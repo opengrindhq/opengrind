@@ -1,0 +1,280 @@
+# The interviewer's notes for Bank System, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a small bank. People open accounts, put money in, take it out and send it to each other. Savings earn interest,
+  and checking accounts pay a fee, exactly once for each period. Say Tara opens a checking account and puts in 50.00, and Joel has a
+  savings account. Which classes would you start with?
+clarifications:
+- ask: Do we need to hold details of customers, such as an address or a login?
+  answer: No. An owner is a name that isn't empty, and one owner may have many accounts.
+- ask: Can an account be closed or removed?
+  answer: Not now. Accounts are never removed.
+- ask: Is there more than one currency?
+  answer: No, one currency. Every amount is a whole number of cents.
+- ask: How long is a period?
+  answer: Think of it as a month. The call only gives its number, 1 or more.
+  shows: month
+- ask: Who ends a period?
+  answer: A person at the bank, the operator, starts a job. Nothing in the bank starts it by itself.
+- ask: Who agrees an overdraft, and can it change?
+  answer: The bank sets a limit for one checking account, and may change it at any time. It starts at 0.
+- ask: If the fee doesn't fit, do we take part of it, or keep it for next month?
+  answer: Neither. It's the whole fee or nothing, and a missed fee isn't charged later.
+- ask: Does an overdrawn account pay interest?
+  answer: No. Only savings earn interest, and an overdraft costs nothing here.
+- ask: What happens to the part of a cent when interest is rounded down?
+  answer: It's dropped. Nobody keeps track of it.
+- ask: Should a refused request say why?
+  answer: No. It says false, or an empty word for an open. Nothing throws.
+- ask: Do changes need dates?
+  answer: Not now. Show each account's changes, oldest first.
+- ask: Is anything saved to a disk?
+  answer: No, it's all in memory, and one request runs at a time. We'll talk about both later.
+entities:
+- class: Account
+  responsibility: Keeps its id, owner, balance, limit, kind and lines, and whether it's frozen. Says whether it can pay an amount.
+- class: Ledger
+  responsibility: Owns the accounts. Every way money moves is one of its methods, with all the checks before any change. Remembers which periods
+    have ended.
+- class: AccountKind
+  responsibility: What every kind must answer. How low an account may go, whether it takes a limit, and what the end of a period does.
+- class: Checking
+  responsibility: May go down to minus the account's limit. Pays the fee when it fits.
+- class: Savings
+  responsibility: Never goes below 0 and takes no limit. Earns interest, rounded down.
+- class: Terms
+  responsibility: The interest rate and the fee in force, held together.
+- class: Bank
+  responsibility: The thin class callers use. Passes each call to the ledger.
+  optional: true
+path:
+- phase: 'Scope: cents, refusals, the kinds, what a period is'
+  minutes: 5
+  steps: []
+- phase: One account, and who may change its balance
+  minutes: 10
+  steps: [one-account, one-place, can-pay]
+- phase: A transfer, and a record of it
+  minutes: 8
+  steps: [whole-transfer, history]
+- phase: Checking and savings
+  minutes: 8
+  steps: [kinds, whose-limit]
+- phase: The end of a month, and running it twice
+  minutes: 8
+  steps: [period-rules, only-once]
+- phase: If time allows, a stolen card and one more change
+  minutes: 6
+  steps: [freeze]
+probes:
+- step: one-account
+  first: The prompt has a bank, customers, accounts, transactions and statements. Which one gets a class first, and why?
+  push:
+  - Tara opens a second account. What changes in your classes?
+  - What type is the balance, and why that one?
+  good: Account, because it must remember an id, an owner and a balance. A customer is a name on the account until it has something to do.
+    A second account is one more Account. The balance is a whole number of cents, because a floating-point number can't hold most
+    cent amounts exactly.
+- step: one-place
+  first: A phone app and a clerk's screen both take deposits. The clerk types -4000 for Tara. What happens in your design?
+  push:
+  - A deposit names account A-9, and there isn't one. Who notices?
+  - An open is refused because the owner is empty. What id does the next account get?
+  good: One class owns all the accounts, and only it moves money, so the check is written once. It finds the account by id, refuses a
+    missing one or an amount that isn't above 0, and only then changes the balance. A refused open uses no id, so the next account
+    gets the number it would have had.
+- step: can-pay
+  first: Tara has 5000 and asks for 6000. Where exactly does your code say no?
+  push:
+  - Now she asks for 5000. And 5001?
+  - What has changed after a refusal?
+  good: Before any change, it compares the balance minus the amount with the lowest balance allowed. 5000 is allowed and leaves 0, and 5001
+    is refused. The account answers the question, so every way money leaves can ask it. After a refusal nothing has changed.
+- step: whole-transfer
+  stage: transfers
+  first: Tara sends 3000 and mistypes the account. Walk me through your transfer, line by line.
+  push:
+  - The account exists, but Tara can't pay. What does Joel see?
+  - Tara sends 3000 to her own account. What comes back?
+  good: Every check comes before the first change. Both accounts exist, they differ, the amount is above 0, and the sender can pay,
+    by the same question a withdrawal asks. Then one goes down and the other up. Any refusal says false and both balances
+    stay. A transfer to the same account is refused too.
+- step: history
+  stage: transfers
+  first: Tara asks where her 3000 went. What can the bank show her?
+  push:
+  - What does a refused transfer leave behind?
+  - A caller takes the list you gave them and adds a line. What happens to the bank's record?
+  good: A list on each account, one line for each change, written by the method that made the change. A transfer writes one on each side,
+    naming the other account. A refused request leaves none. Callers get a copy.
+- step: kinds
+  stage: kinds
+  first: Tara may now go 2000 below zero, and savings may never go below 0. What changes in your code?
+  push:
+  - Does the transfer change?
+  - The bank wants to turn a savings account into a checking one. What happens to its history?
+  good: The lowest balance moves to the kind of account, an object the account holds. The check before a payment asks it, so withdraw and
+    transfer don't change. Only the code that opens accounts, or the table it reads, names the kinds. An account that holds its kind could be given another
+    one and keep its history; subclasses would need a new object.
+- step: whose-limit
+  stage: kinds
+  first: Tara's limit is 2000, and Iris has none. Iris has 0 and asks for 800. Where does your code find her limit?
+  push:
+  - Tara is at -500 and the bank lowers her limit to 200. What happens to her balance, and what can she still do?
+  - Someone sets a limit on Joel's savings. What comes back?
+  good: On Iris's own account, where it's 0, so she's refused. The rule is shared by all checking accounts and holds no number of its own.
+    Lowering a limit changes no balance. Tara can deposit, and can't take out a cent until she's inside it. Savings refuse a limit.
+- step: period-rules
+  stage: periods
+  first: The month ends. Savings earn one percent, and checking pays 300. Tara is at -500 with a limit of 2000, Joel has 4250, and Iris has 0 and
+    no overdraft. What is each balance afterwards?
+  push:
+  - Which class worked each of those out?
+  - Someone sets the fee to a negative number. What happens?
+  good: Tara -800, Joel 4292, because 42.5 is rounded down to 42, and Iris 0, because the fee doesn't fit. Two accounts changed. The kind works the
+    amount out, and the ledger goes through the accounts and writes the lines without asking which kind it has. Negative terms
+    change nothing.
+- step: only-once
+  stage: periods
+  first: The job that ends period 1 finishes, but the operator sees an error and runs it again. What does your bank do?
+  push:
+  - Period 3 was ended before period 2. Now someone ends period 2. What happens?
+  - Period 4 changed nobody, because the rates were 0. They're raised, and someone ends 4 again. What happens?
+  - What comes back from the second run, and what can the operator tell from it?
+  good: It keeps a set of the period numbers it has ended. A number that's there, or below 1, gives 0 and changes nothing. Period 2 still
+    runs after 3. Period 4 counts as used, though nobody changed. The 0 doesn't say whether it was done before or changed nobody.
+- step: freeze
+  stage: freeze
+  twist: freeze
+  first: Tara's card is stolen. Support must stop all money on her account now, and undo that later. What changes?
+  push:
+  - Name every place that has to look at it. How do you know you have them all?
+  - Next month the bank adds standing orders, a new way for money to leave. What keeps a frozen account safe?
+  - Joel sends Tara 10 while she's frozen. What happens?
+  good: A flag on the account, not a new kind. All four ways look at it, deposit, withdraw, transfer on either side, and the end of a
+    period. Four one-line checks with a test that tries each way are fine; one shared method in front of them all is as good, and better
+    once a fifth way comes. Joel gets false. Reading and setting the limit still work.
+- step: two-at-once
+  first: Tara has 5000 and no overdraft. Her phone and a cash machine each ask for 3000 at the same moment. What happens in your code?
+  push:
+  - Which methods need your fix, and do the ones that only read?
+  - Now every call waits for every other, and the bank is slow. How would you speed it up, and what could go wrong?
+  good: Both can see 5000 and both be paid, so she ends at -1000, or at 2000 if one write covers the other. The check and the change must be one step, under one
+    lock on the ledger that readers take too. To speed it up, give each account a lock. But when Tara pays Joel while Joel pays Tara, each
+    call may hold one and wait for the other for ever, so always take two in the same order. Any fixed order will do.
+- step: half-done
+  twist: half-done-transfer
+  first: What if the machine stops after taking money from the source but before adding it to the target?
+  push:
+  - Every check had passed. What does the disk hold after the restart, and what would you want it to hold?
+  - It stops while the period's number is being saved. Who gets paid, and how often?
+  good: In memory a restart loses everything. With each balance saved to a disk on its own, the disk can hold Tara's lower balance and Joel's old one, so
+    the money is in no account. So save one record of the whole transfer first, then change both
+    balances; after a restart, do the records again from the last saved copy, and drop one that was cut off. Or one database transaction with both balances and both lines.
+    The period's number is saved together with the money.
+- step: fixed-deposit
+  twist: fixed-deposit
+  first: A fixed deposit holds money until its term ends and then pays a higher rate. How do you add it?
+  push:
+  - How does it know that its term is over?
+  - Which classes stay as they are?
+  good: A new kind whose lowest balance is the balance itself until the term ends, so withdrawals and transfers need no new code. More than
+    one class changes, since opening an account needs a term and the terms need a third rate. The kind isn't told the period, so it counts
+    them, in an object of its own for each account. Transfers and history stay the same.
+- step: statements
+  twist: statements
+  first: Customers want a monthly statement. What do you keep so it can be produced?
+  push:
+  - Where does the opening balance come from?
+  good: A record for each change with its kind, amount, other account and time or period. The statement is worked out from the records of that
+    month, and not stored as a second copy. The opening balance is the sum of everything before. Asks what a month is.
+wrong_roads:
+- says: A class for every noun, with Customer, Transaction and Statement drawn first
+  exposes: Most of them have nothing to do yet, and none says who may change a balance.
+  case: Tara puts in 5000. Customer and Statement have nothing to do; only the account does.
+  ask: Tara puts in 5000. Which of your classes does something?
+  shows: nouns
+- says: A transfer is a call to withdraw, then a call to deposit
+  exposes: The deposit can fail after the withdrawal has happened, and the money is in no account.
+  case: Tara sends 3000 to A-9, and there is no A-9.
+  ask: Run that one with a mistyped account. What is each balance after each call?
+  shows: halves@start
+- says: An if on the kind of account in withdraw
+  exposes: The same test is needed in transfer and at the end of a period, and each new kind has to find them all.
+  case: Joel has 4250 in savings and sends 4300 to Tara.
+  ask: Joel sends more than he has, instead of withdrawing it. Which line stops him?
+- says: The limit is kept in the object that holds the rule for checking
+  exposes: When accounts share that object, one person's limit is everyone's.
+  case: Tara's limit is set to 2000, and Iris, with 0 and no overdraft, asks for 800.
+  ask: You set Tara's limit. Now Iris asks for 800. What does your code read?
+- says: Remember the last period ended, and refuse it or anything lower
+  exposes: Periods may end in any order, so a late one would never be paid.
+  case: Period 3 is ended, and then period 2.
+  ask: Someone ends 3 by mistake, then 2. Who gets their interest for 2?
+- says: Freeze by setting the limit to what she already owes
+  exposes: Money still comes in and can be taken out again, her real limit is lost, and savings have no limit to lower.
+  case: Tara is at -800 and frozen that way. Her salary arrives.
+  ask: Her salary comes in that evening. What can the thief do now?
+levels:
+  mid: Finds the account and the class that moves the money, and checks what would be left. Gets the transfer whole, with a hint. Adds a second kind
+    without copying the withdrawal.
+  senior: Also keeps each kind's rules in one object and its numbers on the account, and gets the month end right for all three people. Brings up the
+    repeated period without being asked. Says what a freeze changes and what it doesn't.
+  staff: Gets there early and spends the time on two requests at once and on a machine that stops. Says where the period's number is saved, and why. Sees
+    that a fixed deposit needs more than a new class.
+rubric:
+- dimension: modelling
+  strong: One class owns the accounts and moves all the money. Each account holds its own numbers, and its kind holds only rules.
+  weak: Callers change balances, or every noun gets a class.
+  level:
+    mid: Reaches the account and the class that owns them.
+    senior: Splits the rule from the number, so accounts can share a rule.
+    staff: Names the exception, a kind changing the balance it's handed, and says when they'd remove it.
+- dimension: extensibility
+  strong: A new kind brings its own rules, and withdraw and transfer stay the same. Names what changes for each change asked.
+  weak: Tests the kind by name in several methods.
+  level:
+    mid: Adds savings once shown where the difference is.
+    senior: Puts the month end in the kind as well, so the ledger never asks which kind it has.
+    staff: Says what a fixed deposit needs beyond a new class.
+- dimension: correctness
+  strong: Every check comes before the first change. Exactly the limit is allowed. Each period counts once, in any order.
+  weak: Money can vanish in a transfer, or a second run pays again.
+  level:
+    mid: Refuses bad amounts, missing accounts and too large a withdrawal.
+    senior: Gets the fee that doesn't fit, the lowered limit and the repeated period.
+    staff: Finds the two withdrawals that both pass the check, and the save that's cut in half.
+- dimension: codeQuality
+  strong: Each method finds, checks, then changes. The question of whether an account can pay is written once.
+  weak: The same sum is copied into withdraw, transfer and the fee.
+  level:
+    mid: Short methods with plain names.
+    senior: Asking a question changes nothing, and callers get copies.
+    staff: Says when a check written four times should become one method.
+- dimension: testing
+  strong: Traces the month with all three balances after each call, and picks cases that break things.
+  weak: Says it works, or tests only a transfer that goes through.
+  level:
+    mid: Tries a refused withdrawal and a refused transfer.
+    senior: Tries one cent too many, a repeated period and periods out of order, unasked.
+    staff: Describes one test that tries every way money moves on a frozen account.
+- dimension: communication
+  strong: Follows the people's money, says what goes wrong before each change, and keeps to the time.
+  weak: Draws the final picture first, and can't say what each part is for.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, give them a person and an amount, and ask for each balance after each call.
+
+  The prompt says exactly once. If they don't come back to it, ask the question about the second run, and don't say what is to be remembered.
+
+  Two designs for the kinds are both fine: subclasses, and an object the account holds. Ask what happens when savings become checking, and accept
+  either with a reason.
+
+  Two designs for the freeze are both fine too: the same short check in each of the four methods, and one shared method they all call. Listen for whether
+  a fifth way could forget it, and what would catch that. A check only in canPay isn't enough, since deposits, transfers in and the month end never ask it.
+
+  Numbers to keep straight: after the rent Tara is at -500 with a limit of 2000. Period 1 takes her to -800 and Joel from 4250 to 4292, and
+  the call says 2. Period 2 takes Joel to 4334.
+
+  If time is short, let the freeze be spoken. The last phase is extra for a mid-level candidate. A step reached after a nudge counts a level lower."
