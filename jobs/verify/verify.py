@@ -78,6 +78,9 @@ def jdump(obj):
     return "[\n" + ",\n".join("  " + json.dumps(t, separators=(", ", ": ")) for t in obj) + "\n]\n"
 
 
+LANGS = ("python", "cpp", "java", "javascript")
+
+
 def rerun_slow(lang, code, sig, tests, got, per_test_s):
     """A test that ran out of time while many jobs shared the machine is run again, alone, with nothing else started by this check. A solution
     that is really too slow is slow again; one that was only starved of cpu is not. Only tests whose sole error is "slow" are run again."""
@@ -233,6 +236,10 @@ def verify(qid):
                   (f"; failed {slow[:3]}: {[got[i]['error'][:200] for i in slow[:1]]}" if slow else ""))
 
     print(" Other languages")
+    # A question told on pictures (its editorial places them) shows every approach in every language the reader can pick.
+    if "<figure data-figure=" in ((Q / "solutions" / "editorial.md").read_text() if (Q / "solutions" / "editorial.md").exists() else ""):
+        short = sorted(f"{a['id']} ({', '.join(l for l in LANGS if l not in a['code'])})" for a in sol["approaches"] if set(LANGS) - set(a["code"]))
+        check(not short, "every approach has code in all four languages" + (f"; missing: {short}" if short else ""))
     for lang in ("cpp", "java", "javascript"):
         t0 = time.perf_counter()
         got = runner.run(lang, (Q / "solutions" / four["code"][lang]).read_text(), sig, tests, per_test_s=max(10, 10 * limit / 1000))
@@ -246,6 +253,21 @@ def verify(qid):
         elif bad:
             detail = f"; WRONG on {bad[:5]}"
         check(not errors and not bad, f"{four['id']} [{lang}] passes all {len(tests)} tests in {secs:.2f} s total{detail}")
+    # Every other approach in every other language it has: right on the tests it isn't excused from. tooSlowFor is measured
+    # in Python; another language may finish those, but needn't. Only an optimal approach must also finish in time.
+    for a in sol["approaches"]:
+        if a is four:
+            continue
+        run_on = [t for t in tests if t["id"] not in set(a.get("tooSlowFor", []))]
+        for lang in (l for l in ("cpp", "java", "javascript") if l in a["code"]):
+            src = (Q / "solutions" / a["code"][lang]).read_text()
+            got = runner.run(lang, src, sig, run_on, per_test_s=max(10, 10 * limit / 1000))
+            got = rerun_slow(lang, src, sig, run_on, got, max(10, 10 * limit / 1000))
+            errors = {i: r["error"] for i, r in got.items() if "error" in r and (a["optimal"] or r["error"] != "slow")}
+            bad = sorted(i for i, r in got.items() if "value" in r and expected[i] is not None and not right(i, r))
+            detail = (f"; failed {sorted(errors)[:3]}: {next(iter(errors.values()))[:400]}" if errors else
+                      f"; WRONG on {bad[:5]}" if bad else "")
+            check(not errors and not bad, f"{a['id']} [{lang}] right on the {len(run_on)} tests it isn't excused from{detail}")
 
     print(" Wrong approaches")
     ids = set(expected)

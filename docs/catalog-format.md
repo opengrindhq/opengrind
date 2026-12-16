@@ -148,7 +148,7 @@ Kept short on purpose: long scripted teaching notes slow the mentor down.
 
 ## solutions/
 
-- **solutions.yaml** lists the `approaches`, slowest first. Each has a name, idea, time, space, key insight, common bugs and its code files. `tooSlowFor` lists the tests where it exceeds the time limit; the verifier measures this with `--fill` where the question is written, nobody guesses it. At least one optimal approach has code in all four languages, and that one is shown in each language.
+- **solutions.yaml** lists the `approaches`, slowest first. Each has a name, idea, time, space, key insight, common bugs and its code files. `tooSlowFor` lists the tests where it exceeds the time limit; the verifier measures this with `--fill` where the question is written, nobody guesses it. At least one optimal approach has code in all four languages. Every approach should: the reader picks a language once, and an approach without it shows in Python with a note. A question told on pictures (its editorial places `<figure data-figure>` lines) must have every approach in all four, and new or rewritten questions are written that way.
 - **wrongApproaches** each have the idea, why it fails, the hidden test it fails (`counterexample`), how to say that test out loud (`say`), a question that leads the candidate to see it (`probe`), and code in `wrong/`.
 - No approach or wrong idea is called `yours` or `given`: on the board those name the learner's own code and values said in a session.
 - **editorial.md** is what users read from Solution on the question's page: each approach explained, with a walkthrough of one example.
@@ -260,7 +260,7 @@ Questions were once stored as one dossier file, schema 1. The app still reads a 
 
 1. Every file matches its schema; topic and related ids exist.
 2. The four-language approach passes every test in every language, within `limits`.
-3. Every other approach gives the same answers on every test it isn't excused from, and raises no error on any of them. Being slower than `tooSlowFor` says is only a note: CI's machines are slower than the ones the times were measured on.
+3. Every other approach gives the same answers on every test it isn't excused from, in every language it has, and raises no error on any of them; a question told on pictures has every approach in all four languages. Being slower than `tooSlowFor` says is only a note: CI's machines are slower than the ones the times were measured on.
 4. Every wrong approach fails its counterexample.
 5. Hidden tests include every `requiredCovers` label.
 6. The statement contains no `neverReveal` phrase and has its constraints, and does not say "whole number" of values its constraints let go below zero; `learn.md`, when there is one, has its headings and its traps name real tests. The title has no stray spaces, and no text file uses math markup (`$x$`, `\le`, `\text{}`): write numbers and variables in backticks, because the app shows the text as written.
