@@ -1,16 +1,17 @@
 class Solution {
     public int[][] merge(int[][] intervals) {
-        int[][] sorted = intervals.clone();
-        Arrays.sort(sorted, (a, b) -> a[0] != b[0] ? Integer.compare(a[0], b[0]) : Integer.compare(a[1], b[1]));
-        List<int[]> out = new ArrayList<>();
-        for (int[] cur : sorted) {
-            if (!out.isEmpty() && cur[0] <= out.get(out.size() - 1)[1]) {
-                int[] last = out.get(out.size() - 1);
-                last[1] = Math.max(last[1], cur[1]);
+        int[][] ordered = intervals.clone();
+        Arrays.sort(ordered, (a, b) -> a[0] != b[0] ? Integer.compare(a[0], b[0]) : Integer.compare(a[1], b[1]));
+        List<int[]> merged = new ArrayList<>();
+        for (int[] interval : ordered) {
+            int start = interval[0], end = interval[1];
+            if (!merged.isEmpty() && start <= merged.get(merged.size() - 1)[1]) {
+                int[] last = merged.get(merged.size() - 1);
+                last[1] = Math.max(last[1], end);
             } else {
-                out.add(new int[] {cur[0], cur[1]});
+                merged.add(new int[] {start, end});
             }
         }
-        return out.toArray(new int[0][]);
+        return merged.toArray(new int[0][]);
     }
 }
