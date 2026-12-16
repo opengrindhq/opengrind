@@ -1,27 +1,32 @@
 ## Pattern
 
-Combine many sorted sequences by repeatedly merging pairs of them, so that every value is handled only a few times.
+Merge many sorted lists in rounds of pairs, so that each value is handled only a few times. This is divide and conquer, worked from the bottom up.
 
 ## Key insight
 
-Merging two sorted lists is one walk over both. Folding k lists in one at a time walks the growing result again each time, but merging neighbours in rounds touches each value once per round, and there are only about log k rounds.
+A node is walked once for every merge it takes part in. Folding the lists in one at a time puts the early nodes in almost every merge. Merging neighbours in rounds puts each node in one merge a round, and there are only about log k rounds.
 
 ## Questions that lead there
 
-1. How would you merge two sorted lists? How much work is that?
-2. If you fold the lists in one at a time, how many times does the first list's values get walked?
-3. What changes if you pair the lists up before merging?
-4. After one round, how many lists are left? How many rounds until one is left?
-5. What happens to a list when its partner runs out first?
+1. Show `question`. Where can the smallest value of all be?
+2. Take only two of the lists. Which nodes do you need to compare to find the next value? Show `two-lists`, then step through it.
+3. What happens to the rest of a list when the other one runs out?
+4. You can merge two lists now. What is the simplest way to merge all of them? Show `fold`, then step through it.
+5. Look down the tinted column. How many merges walked past the first node, and did it ever move?
+6. So what decides how often a node is walked? How could it take part in fewer merges?
+7. Pair the lists up and merge each pair. How often was each node walked, and how many lists are left? Show `pairs`, and step through the first round.
+8. What happens to the list with no partner?
+9. How many rounds until one list is left? Step through the rest, and count the levels the first node climbs.
 
 ## Traps
 
-- **Ignoring the lists after the first two.** Ask what the code does with a third list. Let them run `three-lists-third-matters`.
-- **Dropping the rest of a list.** Ask what is left over when one list is finished. Let them run `leftover-tail`.
-- **Empty lists.** Ask what the merge does with a missing list. Let them run `all-empty`.
+- **Leaving out the list with no partner.** Ask: "Three lists, so one pair. Where does the third go?" Let them run `three-lists-third-matters`.
+- **Merging only the first two lists.** Ask what the code does with a third list. The same test, `three-lists-third-matters`, catches it.
+- **Dropping the rest of a list.** Ask what is left over when one list runs out. Let them run `two-lists`.
+- **No lists, or only empty ones.** Ask what comes back when there is nothing to merge. Let them run `all-empty`.
 
 ## Prerequisites
 
-- Merging two sorted lists in one pass.
-- Linked lists and relinking nodes.
-- Counting how many times a repeated halving reaches one.
+- Linked lists, and changing a node's link.
+- Walking two sorted lists side by side.
+- Counting how many times a number can be halved before it reaches one.

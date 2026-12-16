@@ -2,6 +2,8 @@ You are given `k` linked lists of integers. Each list is sorted in increasing or
 
 Combine every value from every list into one linked list, sorted in increasing order, and return it. Values that appear more than once must all appear in the result.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `0 <= k <= 10^4`, where `k` is the number of lists
