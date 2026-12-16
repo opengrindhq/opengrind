@@ -213,6 +213,51 @@ public sealed class UserProgressStore(UserStore user)
         catch { }
     }
 
+    /// Makes `question_status` say what History and the marks say, for `only` (or for every question that has either).
+    /// Only rows that differ are written, so calling this after every session costs a read.
+    public void RefreshStatuses(
+        List<SessionHistoryEntry> history, Dictionary<string, LocalProgress.Mark> marks, HashSet<string>? only = null, Dictionary<string, string>? former = null)
+    {
+        if (!User.CanWrite || User.Database is not { } db) return;
+        try { db.Transaction(() => Refresh(history, marks, only, former ?? [], db)); } catch (Exception error) { Log("question_status: " + error.Message); }
+    }
+
+    internal static void Refresh(
+        List<SessionHistoryEntry> history, Dictionary<string, LocalProgress.Mark> marks, HashSet<string>? only, Dictionary<string, string> former, SQLiteDatabase db)
+    {
+        var resolved = UserStore.Resolve(former);
+        var stored = new Dictionary<string, (int Status, string? Solved)>();
+        db.ForEachRow("SELECT question_id, status, last_solved FROM question_status", row => stored[row.Text(0)] = (row.Int(1), row.OptionalText(2)));
+        // A session of a merged question counts for the question that stayed.
+        var byQuestion = history.GroupBy(e => resolved.GetValueOrDefault(e.Problem.Id) ?? e.Problem.Id).ToDictionary(g => g.Key, g => g.ToList());
+        var ids = only ?? byQuestion.Keys.Union(marks.Keys).Union(stored.Keys).ToHashSet();
+        foreach (var id in ids)
+        {
+            var entries = byQuestion.GetValueOrDefault(id) ?? [];
+            var mark = marks.GetValueOrDefault(id);
+            var status = QuestionStatus.From(entries, mark);
+            var solved = LastSolved(entries, mark, status) is { } at ? UserTime.String(at) : null;
+            var isStored = stored.TryGetValue(id, out var row);
+            if (status == QuestionStatus.None && mark is null)
+            {
+                if (isStored) db.Execute("DELETE FROM question_status WHERE question_id = ?", SQLValue.T(id));
+            }
+            else if (!isStored || row.Status != status.Rank || row.Solved != solved)
+            {
+                db.Execute("INSERT OR REPLACE INTO question_status VALUES (?, ?, ?)", SQLValue.T(id), SQLValue.I(status.Rank), SQLValue.T(solved));
+            }
+        }
+    }
+
+    /// When a question was last solved: the end of the newest session that solved it, or the mark that says so. (The Mac's is in `LegacyImport`.)
+    internal static DateTimeOffset? LastSolved(List<SessionHistoryEntry> entries, LocalProgress.Mark? mark, QuestionStatus status)
+    {
+        if (!status.IsSolved) return null;
+        var solved = entries.Where(e => QuestionStatus.From([e], null).IsSolved).Select(e => e.Outcome?.EndedAt ?? e.Practice?.EndedAt ?? e.Date);
+        if (mark is { Status.IsSolved: true }) solved = solved.Append(mark.At);
+        return solved.Select(at => (DateTimeOffset?)at).Max();
+    }
+
     // Your lists and the goal
 
     internal static List<CatalogLists.List> LoadLists(SQLiteDatabase db)
