@@ -1,25 +1,26 @@
 ## Pattern
 
-One pass that keeps the farthest point reached so far.
+Greedy reach: one pass that keeps the farthest point reachable so far.
 
 ## Key insight
 
-Standing on a reachable place lets you reach every place up to that place plus its value. So the farthest reach only grows as you walk, and the answer is yes the moment it covers the last position. A place beyond the reach can never be stood on, so the walk can stop there.
+A jump can be cut short, so the places you can reach form one unbroken block from the start. Only the block's far end matters. Each place inside it may push the end further, and a place past it can never be stood on.
 
 ## Questions that lead there
 
-1. How would you check every jump from every place? Which places get checked more than once?
-2. Suppose you have walked to index 3. How far could you have reached so far, and what does standing on index 3 add?
-3. When does the walk have to stop? What makes an index unreachable?
-4. Can a zero stop you if you never stand on it?
-5. Once the farthest reach covers the last position, is there anything left to check?
-6. Why can one number, the farthest reach, stand in for all the places you have reached?
+1. What is being asked? Show question. Which jumps are open from the start?
+2. How would you try every jump from every place? Show visit, then step through it. What keeps a place from being visited twice?
+3. Look at the places seen. Can there be a gap among them? Why not?
+4. If there is no gap, what is the least you need to remember?
+5. Suppose you stand on a place inside the block. What can it add? Show reach, then step through it.
+6. When does the walk have to stop? Show stuck, then step through it.
+7. Can a zero stop you if you never stand on it?
 
 ## Traps
 
 - **Counting places you can't reach.** A jump from a place past the reach must not extend it. Let them run `unreachable-high`.
 - **Giving up at every zero.** A zero blocks only the place it sits on, not the places a jump lands past it. Let them run `jump-over-zero`.
-- **Forgetting that a zero at the start traps you.** With a zero first, no later value can matter. Let them run `zero-then-value`.
+- **Missing that a zero at the start traps you.** With a zero first and more places after it, no later value matters. Let them run `zero-then-value`.
 
 ## Prerequisites
 

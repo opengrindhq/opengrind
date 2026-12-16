@@ -1,15 +1,37 @@
 ## Try every jump from every place reached
 
-Keep a list of places to visit, starting with the first position, and a set of places already seen. Take a place off the list and try each jump length from it, adding each new place you reach. As soon as the last position is reached, the answer is yes. If the list runs out first, the answer is no.
+The hard part is that the longest jump is not always the best one. A shorter jump may land on a bigger value.
 
-It is correct, because every reachable place gets visited. But a place is checked once for each jump length it allows, so in the worst case the work is O(n²) time, with O(n) space for the seen set. At 10,000 positions that is up to about 50 million steps, and the count grows with the square of the length.
+So the simplest plan is to try them all. Keep a list of places to visit, and a set of places already seen. Both start with the first position.
+
+Take a place off the list and try each jump length from it. Each new place goes into the set and the list. Seeing the last position means yes. An empty list means no.
+
+The picture below walks `[1, 4, 0, 2]`. Shaded cells are the places seen so far. Below them are the places still waiting. Watch the shading grow until the goal is taken and visited.
+
+<figure data-figure="visit"></figure>
+
+It is correct, because every place you can reach gets visited. The set stops a second visit, but many jumps still land on places already seen. The worst case is many long jumps that never reach the goal.
+
+Each place then retries almost the same stretch. That costs O(n²) time, about 50 million tries on the longest lists. The set and the list take O(n) space. We need a way to stop listing places one by one.
 
 ## Keep the furthest place reachable so far
 
-Walk forward once. Keep `reach`, the farthest index you can get to so far, starting at 0. At each index `i`, first check that `i` is not past `reach`. If it is, you can't get to it, so stop. Otherwise, standing on `i` lets you reach up to `i + nums[i]`, so raise `reach` to that. As soon as `reach` covers the last index, the answer is yes.
+Look at the shaded cells again. They form one unbroken block from the start. That always happens, because a long jump can be cut short to any length.
 
-Take `[1, 4, 0, 2]`. At index 0, `reach` is 1. At index 1, which is within reach, `reach` becomes 5, which covers the last index 3, so the answer is yes. The walk looked at two places and stopped.
+So if you can reach a position, you can reach everything before it. We don't need the set, only the far end of the block.
 
-Take `[2, 0, 0, 5]`. At index 0, `reach` is 2. At indexes 1 and 2 the values are 0, so `reach` stays at 2. At index 3, which is past `reach`, the walk stops with no. The answer is no.
+Call that end `reach`, and start it at 0. Walk forward through the indexes. At index `i`, you can stand there if `i` is not past `reach`. From there you can get as far as `i + nums[i]`, so raise `reach` if that is larger. Once `reach` covers the last index, the answer is yes.
 
-Each index is visited once, so the time is O(n), and only a few numbers are kept, so the space is O(1).
+The picture below walks `[1, 4, 0, 2]`. Shaded cells are within reach. Watch the big value stretch the block past the end.
+
+<figure data-figure="reach"></figure>
+
+The walk can also get stuck. If `i` is past `reach`, no earlier place covers it. No later place can help, because you can't get there to use it. So stop and answer no.
+
+The picture below walks `[2, 0, 0, 5]`. Watch `reach` stay put while `i` moves past it.
+
+<figure data-figure="stuck"></figure>
+
+Skipping that check is a common mistake. On `[1, 0, 0, 5, 5]`, a 5 you can't stand on would then reach the end. Giving up at any zero is another. On `[2, 0, 1, 1]`, the first jump passes over the zero.
+
+This is a greedy method: keep only the best reach, and never go back. Each index is visited at most once, so the time is O(n). Only a few numbers are kept, so the space is O(1).
