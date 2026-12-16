@@ -149,13 +149,4 @@ extension SystemDesignQuestion {
         if let chapter { return .systemDesign(chapter, question: self) }
         return nil
     }
-
-    /// The steps the Solutions card lists: a story's question and steps (its other pages are read in order between them), or the
-    /// chapter's question and phases.
-    var solutionSteps: [ChapterStep] {
-        if let story, !story.sections.isEmpty {
-            return SystemDesignStoryPage.steps(story).filter { $0.number == 0 || $0.badge?.isEmpty == false }
-        }
-        return [ChapterStep(number: 0, title: "The question", help: "The question")] + (chapter?.readerSteps ?? [])
-    }
 }

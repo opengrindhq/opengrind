@@ -3,7 +3,7 @@ import OpenGrindDossier
 import OpenGrindSession
 import SwiftUI
 
-/// A question's solution, read a step at a time across the whole window: opened from its page's Solutions tab, or from a practice room.
+/// A question's solution, read a step at a time across the whole window: opened from its page's Solution tile, or from a practice room.
 struct PageSolution {
     enum Kind {
         /// A DSA or SQL solution, with the question as its page shows it (its first step) and its hints.
@@ -32,15 +32,19 @@ struct PageSolution {
 }
 
 /// Where a solution is being read: a step, or all of them. A question's page keeps it in its memo, so Back and Forward and the
-/// Solutions tab's card find it as it was; the memo is watched by no view, hence this. A practice room's lives as long as the room.
+/// Solution tile find it as it was; the memo is watched by no view, hence this. A practice room's lives as long as the room.
 @MainActor @Observable
 final class SolutionPlace {
     static let stepKey = "solutionStep"
     static let allKey = "solutionAll"
+    static let resumesKey = "solutionResumes"
 
     /// The step read last; nil for the first.
     var step: Int?
     var showsAll: Bool
+    /// What the Solution tile offers to continue at: the mark of the step read last, once it is past the first; "" for a page that has no
+    /// number. Nil at the start, or with every step shown. The reader says it, since only it knows every kind's steps.
+    private(set) var resumesAt: String?
     /// A section to open at, by its id (a story's step or deep dive), set before the reader opens; the reader turns it into its step
     /// and clears it. Nil: the step kept.
     var section: String?
@@ -51,6 +55,7 @@ final class SolutionPlace {
     init(app: AppModel) {
         step = app.memo(Self.stepKey).flatMap(Int.init)
         showsAll = app.memo(Self.allKey) == "1"
+        resumesAt = app.memo(Self.resumesKey)
         kept = true
     }
 
@@ -61,10 +66,17 @@ final class SolutionPlace {
         kept = false
     }
 
-    func keep(in app: AppModel) {
+    func keep(in app: AppModel, steps: [ChapterStep]) {
+        resumesAt = resume(in: steps)
         guard kept else { return }
+        app.setMemo(Self.resumesKey, resumesAt)
         app.setMemo(Self.stepKey, step.map(String.init))
         app.setMemo(Self.allKey, showsAll ? "1" : nil)
+    }
+
+    private func resume(in steps: [ChapterStep]) -> String? {
+        guard !showsAll, let step, let first = steps.first, step != first.number else { return nil }
+        return steps.first { $0.number == step }?.mark
     }
 
     /// The step on screen: the one kept, or the first when the kept one isn't there (a switch of format or language took it away).
@@ -243,9 +255,10 @@ struct FullSolutionWindow: View {
                 }
             }
         }
-        .onChange(of: solution.place.step) { solution.place.keep(in: app) }
+        // Also as it opens: a place set before it did (a section, a tour's step) is kept too.
+        .onChange(of: solution.place.step, initial: true) { solution.place.keep(in: app, steps: book?.steps ?? []) }
         .onChange(of: solution.place.showsAll) {
-            solution.place.keep(in: app)
+            solution.place.keep(in: app, steps: book?.steps ?? [])
             scroll = PageScroll(fraction: 0, section: 0)
             jump = nil
         }

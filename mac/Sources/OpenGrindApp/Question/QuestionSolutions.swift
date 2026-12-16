@@ -3,54 +3,33 @@ import OpenGrindDossier
 import OpenGrindSession
 import SwiftUI
 
-/// A DSA or SQL question's Solutions tab: the card that lists the solution's steps, the approaches' names held back until it is
-/// first opened, and opens it across the whole window.
-struct QuestionSolutionsTab: View {
-    let app: AppModel
-    let entry: CatalogEntry
-    let page: QuestionPageData
-    let place: SolutionPlace
-    let retry: () -> Void
-    @Binding var revealed: Bool
-
-    var body: some View {
-        content
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .onChange(of: QuestionTabRequest.shared.revealsSolutions, initial: true) { _, reveals in
-                if reveals { revealed = true }
-            }
-    }
-
-    @ViewBuilder private var content: some View {
-        let solution = ApproachSolution(question: page.question, dossier: page.dossier)
-        if page.isLoading {
-            LoadingSkeleton(shape: .text, inset: false).padding(.horizontal, 26).padding(.top, 22)
-        } else if let failure = page.failure {
-            QuestionUnavailableNote(failure: failure, retry: retry).padded()
-        } else if !entry.formats.isEmpty {
-            // A Build question's solution is its chapter, which has its own tab; one without a chapter has none yet.
-            NoSolutionYet().padded()
-        } else if solution.isEmpty {
-            EmptyNote(systemImage: "lightbulb", title: "No solutions yet",
-                      message: entry.isPlayable
-                        ? "None are published for this question yet."
-                        : "This question isn't written up yet, so it has no solutions.")
-                .padded()
-        } else {
-            let hints = Self.hints(page)
-            let steps = ApproachSteps.steps(solution, hints: hints.count, hasQuestion: page.statement != nil)
-            let hidesNames = !revealed && solution.approaches.count > 1
-            SolutionCard(category: entry.isSQL ? "SQL" : "DSA",
-                         steps: steps.map { hidesNames ? ChapterStep(number: $0.number, title: $0.cardTitle, help: $0.cardTitle, detail: $0.detail) : $0.chapterStep },
-                         place: place, hintsStep: steps.first { $0.kind == .hints }?.number,
-                         fine: hidesNames ? "Approach names stay hidden until you open them." : nil) {
-                revealed = true
-                app.fullSolution = PageSolution(
-                    title: entry.title, category: entry.isSQL ? "SQL" : "DSA",
-                    kind: .approaches(solution, question: page.statement.map { var question = $0; question.title = entry.title; return question }, hints: hints),
-                    place: place, practice: Self.practice(app, entry))
+/// What a question's page opens as its solution: a DSA or SQL question's approaches with the question and the hints before them, a Build
+/// question's chapter in the format picked, or a Codebase question's chapter, loaded only once it is asked for.
+@MainActor
+enum QuestionSolutions {
+    static func source(app: AppModel, entry: CatalogEntry, page: QuestionPageData, place: SolutionPlace) -> SolutionOpener.Source {
+        guard entry.listsSolution else { return .none }
+        func solution(_ category: String, _ kind: PageSolution.Kind) -> PageSolution {
+            PageSolution(title: entry.title, category: category, kind: kind, place: place, practice: practice(app, entry))
+        }
+        if entry.isCodebase {
+            return .heldBack {
+                let heldBack = try await app.codebaseHeldBackLoader(id: entry.id)()
+                return solution("Codebase", .codebase(entry: entry, heldBack: heldBack))
             }
         }
+        if page.isLoading { return .reading }
+        // The Problem tab says why, and offers to try again.
+        guard page.failure == nil else { return .none }
+        // A Build question's solution is its chapter; one without a chapter has none yet.
+        if entry.isBuild {
+            guard let question = page.question, let chapter = question.chapter, !chapter.offered.isEmpty else { return .none }
+            return .ready(solution("Build", .build(entry: entry, question: question, chapter: chapter)))
+        }
+        let approaches = ApproachSolution(question: page.question, dossier: page.dossier)
+        guard !approaches.isEmpty else { return .none }
+        let statement = page.statement.map { var question = $0; question.title = entry.title; return question }
+        return .ready(solution(entry.isSQL ? "SQL" : "DSA", .approaches(approaches, question: statement, hints: hints(page))))
     }
 
     /// The question's hints, gentlest first.
@@ -66,13 +45,6 @@ struct QuestionSolutionsTab: View {
             app.fullSolution = nil
             app.startSession(on: entry.id, kind: .practice)
         }
-    }
-}
-
-private extension View {
-    /// Where a note sits when the tab has no page to show.
-    func padded() -> some View {
-        padding(.horizontal, 26).padding(.top, 42).frame(maxWidth: .infinity, alignment: .top)
     }
 }
 

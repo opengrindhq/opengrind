@@ -160,8 +160,9 @@ struct OpenGrindCommands: Commands {
             Button("Random practice") { app.startRandom(.practice) }
                 .keyboardShortcut("r", modifiers: [.command, .option])
                 .disabled(roomOpen || !app.canStartRandom(.practice))
+            // On a question's page ⌘R reads its solution, so there this one lets the key go.
             Button("Random interview") { app.startRandomInterview() }
-                .keyboardShortcut("r", modifiers: .command)
+                .keyboardShortcut(app.pageReadsSolution ? nil : KeyboardShortcut("r", modifiers: .command))
                 .disabled(roomOpen || !app.canStartRandom(.interview))
             // A coding question, then an app task, each on its own clock: from every question.
             Button("Online assessment…") { app.startAssessmentRun() }

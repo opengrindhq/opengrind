@@ -118,8 +118,7 @@ enum SharedTour {
         if app.searchBox != nil { app.closeSearch() }
         // Only a stop that names a question page's tab picks one; every other page keeps its own choice.
         QuestionTabRequest.current = nil
-        QuestionTabRequest.shared.revealsSolutions = false
-        QuestionTabRequest.shared.opensFullWindow = false
+        QuestionTabRequest.shared.opensSolution = false
         QuestionTabRequest.shared.scrollsAllTo = nil
         // Every stop starts from a clean trail, so a Back row names the stop's own parent and never the stop before it.
         app.go(parts[0] == "history" ? .home : .history)
@@ -153,19 +152,18 @@ enum SharedTour {
             app.go(.companies)
             app.openCompany(argument)
         case "question":
-            // `question:<id>:<tab>` opens the page on that tab (`solutions` shows the Solutions tab's card); `question:<id>:window` opens its
-            // solution's reader across the whole window, as the card's Read does, and `question:<id>:all` opens it on every step, scrolled
-            // part way down.
+            // `question:<id>:<tab>` opens the page on that tab; `question:<id>:window`, and `solutions`, which was a tab once, open its
+            // solution across the whole window, as the Solution tile does, and `question:<id>:all` opens it on every step, scrolled part
+            // way down.
             let question = argument.split(separator: ":", maxSplits: 1).map(String.init)
             let id = question.first ?? ""
             guard app.entry(id) != nil || app.systemDesign.listing(id) != nil else { return false }
             if question.count > 1 {
-                let reads = question[1] == "window" || question[1] == "all"
-                let tab = reads ? .solutions : QuestionTabRequest.Tab(rawValue: question[1])
-                guard let tab else { return false }
+                let reads = ["window", "solutions", "all"].contains(question[1])
+                let tab = QuestionTabRequest.Tab(rawValue: question[1])
+                guard reads || tab != nil else { return false }
                 QuestionTabRequest.current = tab
-                QuestionTabRequest.shared.revealsSolutions = reads
-                QuestionTabRequest.shared.opensFullWindow = reads
+                QuestionTabRequest.shared.opensSolution = reads
                 QuestionTabRequest.shared.scrollsAllTo = question[1] == "all" ? 0.45 : nil
             }
             app.go(.explore)
