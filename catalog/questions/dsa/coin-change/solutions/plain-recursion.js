@@ -12,9 +12,13 @@ function coinChange(coins, amount) {
         let best = -1;
         for (const coin of coins) {
             if (coin <= rest) {
-                const sub = fewest(rest - coin);
-                if (sub !== -1 && (best === -1 || sub + 1 < best)) {
-                    best = sub + 1;
+                const left = rest - coin;
+                const after = fewest(left);  // coins still needed after this one
+                if (after !== -1) {
+                    const count = after + 1;
+                    if (best === -1 || count < best) {
+                        best = count;
+                    }
                 }
             }
         }
