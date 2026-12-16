@@ -21,10 +21,11 @@ There are thousands of questions whose explanations are still to be written or r
 2. **Claim it.** Open a "Write a question" issue with its id. A claim lasts 14 days; open a draft pull request within them, even unfinished, or the question goes back to the list.
 3. **Write it** from its kind's guide, starting at "Where is your question now?":
    - coding (DSA): [docs/writing-coding.md](../docs/writing-coding.md)
+   - SQL: [docs/writing-sql.md](../docs/writing-sql.md)
    - system design, LLD, ML, GenAI and AI infrastructure: [docs/writing-stories.md](../docs/writing-stories.md), then the page for [HLD](../docs/writing-hld.md), [LLD](../docs/writing-lld.md), [ML](../docs/writing-ml.md), [GenAI](../docs/writing-genai.md) or [AI infrastructure](../docs/writing-aiinfra.md)
 
    Each guide's "Writing it with agents" says how to write one with a coding agent, stage by stage.
-4. **Check it.** `jobs/local/local.sh check <id>` passes. For a coding question, look at every step's sheet too.
+4. **Check it.** `jobs/local/local.sh check <id>` passes. For a coding or SQL question, look at every step's sheet too.
 5. **Open a pull request** with the question's folder and nothing else, and link your issue. A maintainer reads it, looks at its pictures, and merges it. A question you write is yours to finish: if a reader finds something, the fix comes to your pull request.
 
 ## Before you open a pull request

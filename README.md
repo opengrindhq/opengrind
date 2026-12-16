@@ -99,6 +99,7 @@ Start with [AGENTS.md](AGENTS.md). It's for people and coding agents alike, and 
 - Add or fix a question: [docs/catalog-format.md](docs/catalog-format.md)
 - Write a design question, start to finish: [docs/writing-stories.md](docs/writing-stories.md), then the page for [system design](docs/writing-hld.md), [low-level design](docs/writing-lld.md), [ML](docs/writing-ml.md), [GenAI](docs/writing-genai.md) or [AI infrastructure](docs/writing-aiinfra.md)
 - Write a coding question: [docs/writing-coding.md](docs/writing-coding.md)
+- Write an SQL question: [docs/writing-sql.md](docs/writing-sql.md)
 - Change the apps: [docs/two-apps.md](docs/two-apps.md) and [docs/mac/](docs/mac/)
 - Change a diagram or a button on this page: edit its spec in [docs/diagrams/specs/](docs/diagrams/specs/), then `jobs/local/local.sh diagrams`
 
