@@ -307,7 +307,8 @@ public sealed partial class CardPanelSplit : UserControl
         if (open is null)
         {
             // Before the card goes: with it the keyboard would go to the first control of the page, Explore's search field.
-            if (was is not null && keyboard.HasIt) GiveToList(was);
+            // The page itself has it when the card came from the search box (`LibraryScreen.GiveKeyboardToPage`).
+            if (was is not null && (keyboard.HasIt || Focused is PageKeyboard)) GiveToList(was);
             place.Content = null;
             split.ShowsSide = false;
         }
@@ -598,6 +599,13 @@ public sealed partial class CardPanel : UserControl
             field.Box.MinHeight = 17 * 3;
             field.Box.VerticalAlignment = VerticalAlignment.Top;
             field.Box.TextChanged += (_, _) => model.Answer = field.Box.Text;
+            // A box of several lines keeps Enter, whatever is held with it, from the button's accelerator: the key is taken before the box has it.
+            field.Box.PreviewKeyDown += (_, e) =>
+            {
+                if (!PageKeys.IsCtrlEnter(e)) return;
+                e.Handled = true;
+                if (!e.KeyStatus.WasKeyDown) model.Reveal();
+            };
             field.Box.GotFocus += (_, _) => model.IsTyping = true;
             field.Box.LostFocus += (_, _) => model.IsTyping = false;
             column.Children.Add(field);

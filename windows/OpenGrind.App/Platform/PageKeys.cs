@@ -50,8 +50,7 @@ public static class PageKeys
 
         root.PreviewKeyDown += (_, e) =>
         {
-            if (e.Key != VirtualKey.Enter || !Held(VirtualKey.Control) || Held(VirtualKey.Menu) || Held(VirtualKey.Shift)) return;
-            if (!Takes(e.OriginalSource is TextBox or RichEditBox or PasswordBox)) return;
+            if (!IsCtrlEnter(e) || !Takes(e.OriginalSource is TextBox or RichEditBox or PasswordBox)) return;
             e.Handled = true;
             // A key held down starts it once.
             if (!e.KeyStatus.WasKeyDown) app.StartPagePractice();
@@ -63,6 +62,10 @@ public static class PageKeys
             else if (key == Solution) solutionKey();
         };
     }
+
+    /// Enter with Ctrl alone.
+    public static bool IsCtrlEnter(KeyRoutedEventArgs e) =>
+        e.Key == VirtualKey.Enter && Held(VirtualKey.Control) && !Held(VirtualKey.Menu) && !Held(VirtualKey.Shift);
 
     private static bool Held(VirtualKey key) =>
         Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
