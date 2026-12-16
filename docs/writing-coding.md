@@ -62,6 +62,24 @@ Short sentences, about 14 words on average and none over 30. One idea per paragr
 
 `learn.md` follows the same story: the questions that lead there are the steps of the editorial, and each trap names its test. Name the pictures Sam should put up by id in the lesson's questions ("show lookup, then step through it"). `interview.yaml` keeps its shape; its follow-ups are the pushes an interviewer makes after the expected answer.
 
+## Look at every step
+
+A run picture can pass every check and still teach the wrong thing. Before you call a question done, draw every picture at every step and read each step against the code:
+
+```
+python3 jobs/build/build.py /tmp/q --ids=<id>
+node mac/board/tools/sheets.mjs /tmp/q/q/<id>.json /tmp/sheets
+```
+
+It writes one sheet per picture, every step side by side. For each step, ask:
+
+- **Is every pointer on the item this step works on?** Say the cell out loud, then find it in the code's variables at that moment.
+- **Do the marks read this pass's values?** A loop that moves its cursor at the end of a pass shows the next item when the step ends. Read the pass's own values with `{{was.name}}`, or step by `change` on what the pass computes.
+- **Is every step a real step?** Stepping by `change` on a variable the code sets before its loop (`best = 0`) makes that first write a step of its own. Step by the loop then, with `was` for what the pass measured.
+- **Does the last step show the answer?** If the code returns positions, mark them, as Two Sum marks the partner it finds.
+- **Does a callout sit on the cell it talks about, and say something no pointer already says?** A callout beside the wrong cell reads as being about that cell.
+- **For SQL, does a table drawn under a table's name use that table's own column names?** The check fails otherwise.
+
 ## Checks
 
-`jobs/local/local.sh check <id>` runs the question's own checks, the figures (schema, every value bound, every placed id known), records every run and shows every picture on a live board. Look at the pictures the build drew before you call it done: build the question (`python3 jobs/build/build.py --ids=<id> /tmp/q`) and open its `figures[].svg`, or read the page on a local site build.
+`jobs/local/local.sh check <id>` runs the question's own checks, the figures (schema, every value bound, every placed id known), records every run and shows every picture on a live board. The checks can't tell whether a step teaches the right thing: that is what "Look at every step" is for.
