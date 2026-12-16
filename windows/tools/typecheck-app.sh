@@ -34,7 +34,7 @@ cat > "$WORK/Check.csproj" <<EOF
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <!-- The same errors the VM build makes of warnings (windows/Directory.Build.props), so a nullable mismatch shows here and not after a push. -->
-    <WarningsAsErrors>nullable;CS4014;CS8509;CS8524</WarningsAsErrors>
+    <WarningsAsErrors>nullable;CS4014;CS8509;CS8524;CS8907</WarningsAsErrors>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
