@@ -176,6 +176,8 @@ public sealed partial class SystemDesignPageView : Grid
           button.textContent = 'Expand';
           // The drawing as it is now: a stepped picture at the step it shows (story.js keeps it on the drawing, data-at).
           button.addEventListener('click', () => {
+            // An id Expand's page sends back with each step taken there, so this drawing follows (story.js, ogFigureStep).
+            if (!svg.hasAttribute('data-expanded')) { svg.setAttribute('data-expanded', 'f' + Math.random().toString(36).slice(2, 10)); }
             window.webkit.messageHandlers.expandFigure.postMessage({ svg: svg.outerHTML, caption: words });
           });
           // Off the drawing: at the end of its caption, or on a line of its own under it.
@@ -205,6 +207,7 @@ public sealed partial class SystemDesignPageView : Grid
             before = null;
             tookFocus = false;
             Palette.Changed -= Restyle;
+            FigureStepped -= FollowStep;
             Done();
             // The page's own web view is closed once the view has stayed out of the tree (a page or room closing), and made again if it returns.
             leaving.Begin(this, () => starting, () =>
@@ -214,10 +217,21 @@ public sealed partial class SystemDesignPageView : Grid
         };
     }
 
+    /// A step taken in an expanded figure, by the drawing's id (data-expanded) and the step: every page hears it, and only the page
+    /// whose drawing it is moves it (story.js, ogFigureStep).
+    public static event Action<string, int>? FigureStepped;
+
+    [System.Text.RegularExpressions.GeneratedRegex("^f[a-z0-9]{1,16}$")]
+    private static partial System.Text.RegularExpressions.Regex FigureId();
+
+    private void FollowStep(string id, int at) => _ = Run($"ogFigureStep('{id}', {at.ToString(System.Globalization.CultureInfo.InvariantCulture)})");
+
     private async Task Start()
     {
         Palette.Changed -= Restyle;
         Palette.Changed += Restyle;
+        FigureStepped -= FollowStep;
+        FigureStepped += FollowStep;
         if (core is not null || starting) return;
         Begin();
         var shown = web;
@@ -405,6 +419,12 @@ public sealed partial class SystemDesignPageView : Grid
                 break;
             case "pageKey":
                 if (body.ValueKind == JsonValueKind.String && body.GetString() is { } key) OnKey?.Invoke(key);
+                break;
+            case "figureStep":
+                // Only an id ExpandScript made goes into the pages' script.
+                if (body.ValueKind != JsonValueKind.Object || !body.TryGetProperty("id", out var id) || id.GetString() is not { } figure
+                    || !body.TryGetProperty("at", out var at) || !at.TryGetInt32(out var step) || !FigureId().IsMatch(figure)) return;
+                FigureStepped?.Invoke(figure, step);
                 break;
             case "copyCode":
                 if (body.ValueKind != JsonValueKind.String) return;

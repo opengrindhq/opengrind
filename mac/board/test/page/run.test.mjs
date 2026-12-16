@@ -57,3 +57,18 @@ test("the map's arrow is drawn: the hand font has the arrows and signs a run's w
   const glyphs = read("mac/board/page/glyphs.json").glyphs;
   for (const ch of ["→", "≤", "≥", "∞"]) assert.ok(glyphs[ch.codePointAt(0)], ch);
 });
+
+test("a kept mark stays on what it named before at a step whose when fails", () => {
+  const crossed = {
+    format: 1, id: "crossed", form: "row", made: "writer", look: "sketch", title: "nums",
+    data: { test: "example-1", given: { two: 2 }, run: { solution: "one-pass-lookup", steps: "loop", loop: 0 } },
+    row: { index: true, strips: [{ id: "nums", from: { each: "{{run.nums}}" } }] },
+    marks: [{ id: "big", kind: "cross", at: ["nums.{{run.i}}"], keep: true, when: { left: "{{run.value}}", is: "gt", right: "{{given.two}}" } }],
+  };
+  const got = sketchRun({ figure: crossed, facts, runs: [run], id: "f3", label: "x" });
+  assert.deepEqual(got.problems, []);
+  // 5 at step 1 and 8 at step 3 are crossed; at step 4 the value 1 is not, and both earlier crosses still show there.
+  const last = got.svg.split("<g ").filter((g) => /^data-in="[13]"/.test(g));
+  assert.ok(last.length > 0, "the crosses are staged");
+  assert.ok(last.every((g) => !/data-out=/.test(g)), "no cross leaves before the end: " + last.map((g) => g.slice(0, 40)).join(" | "));
+});

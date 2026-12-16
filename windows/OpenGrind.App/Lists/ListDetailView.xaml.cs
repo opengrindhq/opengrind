@@ -1,6 +1,5 @@
 // Ported in part: the page, its filters, folds, Next, every row, and the open card beside the list (`CardPanelSplit`). Left out: the line kept at
-// the top when the page is left (`topLine`), a company list's members and dropped questions (company lists aren't shown) and the row's question
-// menu (`QuestionContextMenu`, with Open and Remove).
+// the top when the page is left (`topLine`) and a company list's members and dropped questions (company lists aren't shown).
 using System.ComponentModel;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -754,18 +753,7 @@ public sealed partial class ListItemRow : PlainButton
         };
         Unloaded += (_, _) => app.PropertyChanged -= AppChanged;
 
-        var menu = new MenuFlyout();
-        var open = new MenuFlyoutItem { Text = "Open" };
-        open.Click += (_, _) => Open(toggles: false);
-        menu.Items.Add(open);
-        if (onRemove is not null)
-        {
-            menu.Items.Add(new MenuFlyoutSeparator());
-            var remove = new MenuFlyoutItem { Text = "Remove from this list" };
-            remove.Click += (_, _) => onRemove();
-            menu.Items.Add(remove);
-        }
-        ContextFlyout = menu;
+        if (QuestionContextMenu.Make(app, id, () => Open(toggles: false), beforeSession: () => Open(toggles: false), onRemove) is { } menu) ContextFlyout = menu;
     }
 
     /// `toggles`: a click on the open card's row closes it. A menu's Open only ever opens.

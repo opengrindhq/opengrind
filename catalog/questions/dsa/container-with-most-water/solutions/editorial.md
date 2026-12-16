@@ -22,7 +22,7 @@ That wall is finished. The picture below shows the widest tank, then crosses out
 
 So measure the tank between the two ends, then step past the shorter one. Repeat until the ends meet, keeping the best amount. Moving two ends toward each other like this is called two pointers.
 
-In the picture below, the tinted walls are the two ends. The shaded stretch is what's still in play, and the cross marks the wall being dropped. The first step only sets up, with `best` at zero.
+In the picture below, each step measures the tank between the two tinted ends. The shaded stretch is what's still in play, and the cross marks the wall dropped next.
 
 <figure data-figure="close-in"></figure>
 
