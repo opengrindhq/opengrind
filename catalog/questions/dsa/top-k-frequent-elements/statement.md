@@ -2,6 +2,8 @@ You receive a list of integers `nums` and a number `k`. Report the `k` values th
 
 The answer is unique: each of the `k` values occurs more often than every value outside that set.
 
+<figure data-figure="question"></figure>
+
 Your algorithm must run in better than O(n log n) time, where `n` is the length of `nums`.
 
 ## Constraints
