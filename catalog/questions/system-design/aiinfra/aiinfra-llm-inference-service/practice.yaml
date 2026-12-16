@@ -1,0 +1,180 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the service that runs one large language model of {{params}} for hundreds of internal teams, and
+  streams each answer back a token at a time. Aim for {{ttft_s}} to the first token and {{tpot_ms}} between tokens
+  at the peak of {{peak_rps}}. Keep one team from starving the others, and never show a user another user's text.
+plan:
+- part: 'Scope: the model, the targets, the tenants, what must never happen'
+  minutes: 5
+- part: One copy of the model, and how an answer is made
+  minutes: 12
+- part: Keeping a copy full, and long prompts
+  minutes: 10
+- part: Many teams on one fleet
+  minutes: 8
+- part: Scaling, failures, and showing isolation
+  minutes: 10
+checkpoints:
+- id: too-big
+  case: The weights are {{weight_bytes}} and one accelerator holds {{acc_memory}}. Where does Priya's request run?
+  passes: On a copy of four accelerators in one machine, each holding a slice of every layer, joined by the fast link.
+  steps:
+  - split
+  hints:
+  - What could several accelerators share for each token?
+  - Every layer is mostly tables of numbers, and tables can be cut.
+  - Cut every layer across the accelerators of one machine, and leave room beside the weights.
+- id: idle-copy
+  case: Priya alone on a copy gets a token every {{solo_step_ms}}. What is the copy doing most of that time?
+  passes: Reading the weights. Her token's sums use {{busy_share}} of the step, so the copy is mostly idle.
+  steps:
+  - prefill-decode
+  hints:
+  - What does each decode step have to read?
+  - Compare the time to read the weights with the time for one token's sums.
+  - The step waits on memory, so the sums sit idle.
+- id: peak-fleet
+  case: With one answer per copy, the peak needs {{solo_accelerators}}. What brings that down?
+  passes: Many answers in each step, sharing one read of the weights, since a step for many takes little longer than
+    a step for one.
+  steps:
+  - batch
+  hints:
+  - What does one step spend its time on?
+  - Would two answers in one step read the weights twice?
+  - Batch the answers, so every read of the weights serves all of them.
+- id: how-many
+  case: Step by step, a copy writes answers like Priya's. How many fit in its memory at once?
+  passes: 'About {{mem_batch}}: {{token_cache}} a token, {{seq_cache}} for her at the end, in {{cache_room}} of room.'
+  steps:
+  - cache
+  hints:
+  - What does each answer keep for every token?
+  - A key and a value, in every layer.
+  - Work out the bytes for one token, times her tokens, into the room beside the weights.
+- id: early-finish
+  case: Priya's answer ends after {{answer_tokens}}, while another in her group runs to {{max_answer}}. Who uses her place?
+  passes: A waiting request, from the next step, because the batch is made up again at every step.
+  steps:
+  - continuous
+  hints:
+  - Must every answer in a batch start together?
+  - Each step can be built fresh.
+  - Let answers leave after their last token and new ones join at the next step.
+- id: closed-page
+  case: Arjun closes his page halfway through his answer. What happens on the copy?
+  passes: The gateway tells the copy, and his answer leaves at the next step, freeing its place and its memory.
+  steps:
+  - continuous
+  hints:
+  - Who notices that nobody is reading?
+  - What would the copy waste if nobody told it?
+  - The gateway sends a stop, and the answer leaves at once.
+- id: reserved-room
+  case: Each answer reserves its prompt plus the longest answer. How many fit, and what would you change?
+  passes: Only {{reserved_batch}}. Hand out memory in small blocks as each answer grows, with a table of its blocks,
+    so {{mem_batch}} of Priya's size fit, and more while they are still short.
+  steps:
+  - blocks
+  hints:
+  - How much of the reserved room does Priya ever use?
+  - An operating system doesn't give a program all its memory at the start.
+  - Give out fixed blocks of {{block_tokens}} as an answer grows, listed in a table for each answer.
+- id: long-prompt
+  case: A Search prompt of {{search_prompt}} lands on Priya's copy. Does she see a stall?
+  passes: No. Each step gives every answer its token first and reads the long prompt a slice at a time with the rest.
+    Read whole, it would stall her for {{search_stall_ms}}. Ordinary prompts are read before it, and it always gets a
+    small part of each step.
+  steps:
+  - slices
+  hints:
+  - How long would the prompt take to read in one pass?
+  - Does the prompt have to be read all at once?
+  - Give each step a budget, answers first, then a slice of prompts.
+- id: surge
+  case: Search sends {{search_rps}} summaries, a small share of requests. Does Priya wait?
+  passes: No. Shares are counted in tokens, and Help is under its share, so Priya goes next. Search gets its share
+    and what is idle, and the rest hear "busy, try again".
+  steps:
+  - fair
+  hints:
+  - What does one summary cost, against Priya's request?
+  - Count what each team uses in tokens, not requests.
+  - Take the next request from the team furthest below its share, and lend idle room.
+- id: same-opening
+  case: Arjun's request left Help's instructions on a copy. Priya's prompt starts the same way. What does the copy read?
+  passes: Only her own chat. Her answer points at the instruction blocks already there, so her prompt reads in {{priya_new_ms}}.
+  steps:
+  - prefix
+  hints:
+  - Which part of her prompt has the copy already read?
+  - Blocks can be shared if nobody writes to them.
+  - File each block under the team, the model's version and a hash of every token so far, and reuse the ones that match.
+- id: night
+  case: It's 3 in the morning, and demand is far below the peak. How many copies are running, and how fast can you add one?
+  passes: Fewer, following the day, with a few warm spares. A new copy takes about {{cold_start_s}}, so copies start
+    ahead of the morning rise.
+  steps:
+  - scale
+  hints:
+  - What does a copy cost while it waits?
+  - What does a new copy need before its first answer?
+  - Scale with the day on queue waits and how full copies are, ahead of the curve, with warm spares.
+- id: dead-machine
+  case: The machine under Priya's copy dies at her 240th token. What does she see next?
+  passes: A pause of a second or two, then token 241 from another copy, which read her prompt and the 240 tokens sent.
+  steps:
+  - failure
+  hints:
+  - Who still has everything she has seen?
+  - A new copy can read her answer so far as part of a prompt.
+  - The gateway resends the prompt and the tokens it sent to a healthy copy.
+- id: dead-gateway
+  case: The gateway holding Priya's connection dies, and its record of her stream goes with it. What does she see?
+  passes: A pause. Help's server asks another gateway, with the same request id, her prompt and the tokens it has received,
+    and the answer carries on. A product that kept nothing sees its answer start again.
+  steps:
+  - failure
+  hints:
+  - Who else has the text she has seen?
+  - The product received every token, and it can ask again.
+  - The product sends the prompt and the tokens it received to another gateway, with the same request id.
+- id: leak
+  case: A bug puts one of Priya's private blocks in a second answer's table. How do you find out?
+  passes: The copy's scheduler refuses it when it builds the step, since a private block may be in one table only, and
+    raises an alarm. Marked test prompts are a second net, not a sure one. They may show it only if it happens often and
+    moves text, not if the block just nudges the other answer.
+  steps:
+  - isolation
+  hints:
+  - Who builds every step, and what could it check?
+  - Tests in a lab don't watch the running fleet.
+  - Check each step that a private block is in one table only, and watch marked test prompts at the gateway.
+self_check:
+  mid:
+  - I split the model across accelerators in one machine.
+  - I explained reading the prompt, then a token a step.
+  - I batched answers to share each read of the weights.
+  - I streamed each token as it was made.
+  senior:
+  - I worked out the cache per token, and how many answers fit.
+  - I made the batch up again every step.
+  - I handed out memory in blocks as answers grow.
+  - I read long prompts in slices, so nobody stalls.
+  - I shared the fleet by tokens, with idle room lent.
+  staff:
+  - I turned one copy's work into a fleet and a cost a million tokens.
+  - I scaled ahead of slow starts, with warm spares.
+  - I resumed cut answers from what the gateway had sent.
+  - I watched for leaks in production, and said what silence does and doesn't show.
+variants:
+- id: long-context
+  title: Prompts of a whole book
+  change: One team now sends prompts of hundreds of thousands of tokens. What happens to the cache, the step's budget
+    and the first-token target?
+- id: one-team-alone
+  title: A team that must be alone
+  change: The law now requires one team's prompts never to share a copy with anyone. What changes in placement, cost
+    and scaling?
+- id: two-models
+  title: A small model beside the large one
+  change: Teams may choose a small, cheap model for easy prompts. What changes in the copies, the router and the shares?
