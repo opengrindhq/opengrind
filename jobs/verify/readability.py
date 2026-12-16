@@ -3,7 +3,7 @@
     python readability.py <question-id> [...] [--catalog=DIR]
 
 Reads solution.md and the spoken lines of lesson.yaml (frame, ask, hint, what each beat says) of a question written as a
-story, or chapter.html of one still written as a chapter. It lists, per question (docs/writing-solutions.md, Words):
+story, or chapter.html of one still written as a chapter. It lists, per question (docs/writing-stories.md, Words):
 
   - sentences over 30 words, and the longest ones when more than one in ten has 22 words or more, or the average is over 16;
   - paragraphs over 4 sentences or 70 words;
@@ -28,7 +28,7 @@ CAT = Path(next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--catalog
 
 LONG, MOST, AVERAGE, SHARE = 30, 22, 16, 0.10
 PARA_SENTENCES, PARA_WORDS, PARA_NUMBERS, CORE_NUMBERS = 4, 70, 2, 15
-# The cut list (docs/writing-solutions.md, "Cut what makes text sound machine-written").
+# The cut list (docs/writing-stories.md, "Cut what makes text sound machine-written").
 CUT = ["it's worth noting", "it is worth noting", "worth noting", "in summary", "in conclusion", "let's dive in", "dive in", "let's dive",
        "robust", "seamless", "seamlessly", "crucial", "crucially", "leverage", "leverages", "delve", "delves", "powerful",
        "typically", "it's important to note", "importantly", "in today's", "game-changer", "at its core", "a testament to"]

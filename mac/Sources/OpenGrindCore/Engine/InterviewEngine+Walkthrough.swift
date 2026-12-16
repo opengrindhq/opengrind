@@ -1152,7 +1152,7 @@ extension InterviewEngine {
     // MARK: - The map
 
     /// Step `i`'s part of the map, when the board's menu has the map and that group: what the lesson line names and the board
-    /// lights as the step opens. The classes' map takes the class picture's groups, the stages whose change it shows
+    /// lights as the step opens, or in a written step once its question is settled (`mapPartHeld`). The classes' map takes the class picture's groups, the stages whose change it shows
     /// (`formats/figure.json` engine.classMap); the recap's bare map brings it back whole.
     func mapPartShown(at i: Int) -> String? {
         guard config.usesCues, let part = walk?.outline.mapPart(at: i) else { return nil }
@@ -1173,9 +1173,54 @@ extension InterviewEngine {
     /// two had collided and the teacher's was refused as again. A step with no part of its own lights nothing, and the board's
     /// new step heading darkens what the last step lit. Judged lessons had gone up to five steps with the map lit where an
     /// earlier step left it.
+    /// A written step's part is held while its question waits (`mapPartHeld`); the step before, left before its own was lit, has it lit here.
     func lightMapPart(step i: Int) {
-        guard run != nil else { return }
-        run?.mapLight = mapPartShown(at: i)
+        guard let r = run else { return }
+        let left = r.trigger == .pickedStep ? nil : walk?.current.flatMap { asksWrittenQuestion(at: $0) ? unlitPart(at: $0) : nil }
+        run?.mapLight = (mapPartHeld(at: i) ? nil : mapPartShown(at: i)) ?? left
+    }
+
+    /// Step `i` is a written one (a story question's) of a lesson that asks, with a question to answer before its part is seen.
+    func asksWrittenQuestion(at i: Int) -> Bool {
+        guard let w = walk, w.asks, !w.yourTurn, w.outline.steps.indices.contains(i) else { return false }
+        return w.outline.steps[i].story != nil && !w.outline.steps[i].ask.isEmpty
+    }
+
+    /// They asked twice to be taught, not asked: step `i`'s question is dropped unless it was already answered.
+    func stepQuestionDropped(at i: Int) -> Bool { lostApplies && lost.teachRequests >= 2 && walk?.answeredIn != i }
+
+    /// Written step `i`'s question is settled: answered or told, with the reply that took the answer heard (a wrong answer's reply asks
+    /// again, and `answeredIn` is nil once more), or dropped.
+    func writtenAnswerTaken(at i: Int) -> Bool {
+        guard let w = walk, asksWrittenQuestion(at: i) else { return false }
+        return w.answeredIn == i && !w.answerReplyDue || stepQuestionDropped(at: i)
+    }
+
+    /// Step `i`'s part of the map while it isn't lit and no line on its way lights it.
+    func unlitPart(at i: Int) -> String? {
+        guard let w = walk, let part = mapPartShown(at: i), !w.shownParts.contains(part) else { return nil }
+        let coming = (run?.drawings ?? []) + (utterance?.chunks.flatMap(\.drawings) ?? [])
+        return coming.contains { Self.partsShown($0.drawing).contains(part) } ? nil : part
+    }
+
+    /// Step `i`'s part of the map waits: a written step's part is the answer to its own question. Lit as the step opened, a judged
+    /// lesson's learner read the answer off the board before the question. A part an earlier step lit gives nothing away.
+    func mapPartHeld(at i: Int) -> Bool {
+        guard let w = walk, asksWrittenQuestion(at: i), let part = mapPartShown(at: i) else { return false }
+        return !w.shownParts.contains(part) && !writtenAnswerTaken(at: i)
+    }
+
+    /// The parts of figures a drawing's cues show or add (`diagram:cache`).
+    static func partsShown(_ drawing: BoardDrawing) -> [String] {
+        guard case .cues(let tag) = drawing else { return [] }
+        return tag.cues.filter { ["show", "add"].contains($0.verb) }.compactMap { $0.text.split(separator: " ").dropFirst().first.map(String.init) }
+    }
+
+    /// The lesson line's words on step `i`'s part of the map, empty without one.
+    func mapPartWords(at i: Int) -> String {
+        guard let part = mapPartShown(at: i) else { return "" }
+        let words = mapPartHeld(at: i) ? Self.mapPartHeldLine : writtenAnswerTaken(at: i) ? Self.mapPartSettledLine : Self.mapPartLine
+        return words.replacingOccurrences(of: "{part}", with: part)
     }
 
     /// The light-up waiting for the reply's first cue, sent now: before the tag `raw` the reply is about to read, or before its
@@ -1204,6 +1249,12 @@ extension InterviewEngine {
     /// The lesson line's words on the step's part of the map, `{part}` its group.
     static let mapPartLine = " Its part of the map: {part}. The app lights it as the step opens, so don't show it again; point at a "
         + "part inside it by its name if you need to, and say in a few words where it sits in the whole before you zoom in."
+    /// The same for a written step: while its question waits, and once it is settled.
+    static let mapPartHeldLine = " Its part of the map: {part}. It shows the answer to the step's question, so it isn't up yet: the app "
+        + "lights it after the reply that takes their answer. Until then don't show it, point inside it or name what it will show; frame "
+        + "the step on what is already up."
+    static let mapPartSettledLine = " Its part of the map: {part}. The step's question is settled, so the app lights it now: don't show it "
+        + "again; point at a part inside it by its name if you need to, and say in a few words where it sits in the whole."
 
     static let finishStep = "Take this step to its end with one stretch fewer: leave out a side point, but keep every new word's "
         + "meaning and every number's working, and open the next step once its goal is clear (a question of theirs gets a "

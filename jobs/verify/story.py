@@ -2,7 +2,7 @@
 
 A folder with outline.yaml is one. Its files are outline.yaml, question.yaml, statement.md, numbers.yaml, figures.yaml,
 terms.yaml, solution.md, and for the rooms lesson.yaml, interview.yaml and practice.yaml. docs/catalog-format.md says what
-each holds and docs/writing-solutions.md how to write them; the schemas are catalog/schema/system-design-*.schema.json and the
+each holds and docs/writing-stories.md how to write them; the schemas are catalog/schema/system-design-*.schema.json and the
 built shape is formats/story.schema.json.
 
     is_story(folder)          whether the folder is written this way
@@ -40,7 +40,7 @@ ROOMS = ("lesson", "interview", "practice")
 OLD = ("chapter.html", "solution.yaml", "dossier.yaml")
 MAP = "map"                            # the outline's and solution.md's word for figures.yaml's diagram, a Build question's classes
 FINAL = "final"
-# The page's fixed sections, in order, around the steps (docs/writing-solutions.md, solution.md).
+# The page's fixed sections, in order, around the steps (docs/writing-stories.md, solution.md).
 BEFORE = [("question", "The question"), ("scope", "What we're building"), ("numbers", "The numbers that matter")]
 AFTER = [("final", "The final design"), ("interview", "In the interview"), ("recap", "Recap")]
 DEEPER = ("go-deeper", "Go deeper")
@@ -450,7 +450,9 @@ def problems(folder, track="hld", blueprint=None, built=False):
                     if qf.held_in(text, phrase):
                         out.append(f"{where}: says '{phrase}', which terms.yaml holds back (say '{t['say_instead']}')")
 
-    # the rooms
+    # the rooms: a story opens every room, so none may be left out. Said here and not with NEEDED above, so a writer who
+    # checks the page before the rooms are written still hears what is wrong with the page.
+    out += [f"{FILES[n]} is missing: a story is written with its lesson, interview and practice" for n in ROOMS if f[n] is None]
     if f["lesson"] is not None:
         got = [x["step"] for x in f["lesson"]["steps"]]
         if got != steps:

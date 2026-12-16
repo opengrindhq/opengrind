@@ -5,7 +5,7 @@ what the Build rooms read, made from the same files.
     chapter(story, steps, b, topics)     the chapter of each format: the round's checks, then each section the format shows
     dossier(f, story, blueprint, figs)   what Interview and Learn read, from interview, lesson, practice and terms
 
-docs/catalog-format.md says what each file holds and docs/writing-solutions.md how to write them.
+docs/catalog-format.md says what each file holds and docs/writing-lld.md how to write them.
 """
 import re
 

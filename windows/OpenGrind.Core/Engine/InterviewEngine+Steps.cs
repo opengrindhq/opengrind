@@ -144,9 +144,9 @@ public sealed partial class InterviewEngine
             {
                 line += $"\"{story.Title}\".";
                 if (step.Figures.Count > 0) line += " Its figures: " + string.Join(", ", step.Figures) + ".";
-                if (MapPartShown(i) is { } part) line += MapPartLine.Replace("{part}", part, StringComparison.Ordinal);
+                line += MapPartWords(i);
                 line += PaceLine(i, w);
-                line += LostApplies && Lost.TeachRequests >= 2 && w.AnsweredIn != i
+                line += StepQuestionDropped(i)
                     ? QuestionDropped : StoryState(story, step.Ask, w, i);
             }
             else
@@ -157,7 +157,7 @@ public sealed partial class InterviewEngine
                 if (MapPartShown(i) is { } part) line += MapPartLine.Replace("{part}", part, StringComparison.Ordinal);
                 if (step.Material is { } material) line += " It teaches " + material + ".";
                 line += PaceLine(i, w);
-                line += LostApplies && Lost.TeachRequests >= 2 && w.AnsweredIn != i
+                line += StepQuestionDropped(i)
                     ? QuestionDropped : QuestionState(asked: w.AskedIn == i, answered: w.AnsweredIn == i);
             }
         }
@@ -204,7 +204,7 @@ public sealed partial class InterviewEngine
         return StoryNotAsked.Replace("{frame}", s.Frame, StringComparison.Ordinal).Replace("{ask}", ask, StringComparison.Ordinal);
     }
 
-    internal const string StoryNotAsked = " Its question: not asked yet. Open the step with its frame, \"{frame}\", with the map's stage up, and end "
+    internal const string StoryNotAsked = " Its question: not asked yet. Open the step with its frame, \"{frame}\", on the board as it stands, and end "
         + "that reply on its question, in your own words: \"{ask}\". Then wait.";
     internal const string StoryAsked = " Its question: asked. Their next words are their answer. Right, as the step's right answer says: \"Yes\", its "
         + "point as a note, and leave out the beats it has already said. One of the step's known wrong answers: show its figure "

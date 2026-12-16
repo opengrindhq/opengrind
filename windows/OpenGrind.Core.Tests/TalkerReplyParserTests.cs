@@ -266,6 +266,31 @@ public class TalkerReplyParserTests
     }
 
     [Fact]
+    public void AStrayMarkupTagIsNeverSpokenHoweverItIsSplit()
+    {
+        foreach (var pieceSize in new[] { 1, 2, 3, 5, 50 })
+        {
+            Assert.Equal([Sentence("It finds nothing."), Sentence("An empty list."), Stray("</you>")],
+                Parse("It finds nothing. An empty list.</you>", pieceSize));
+            Assert.Equal([Sentence("How many stops?"), Stray("</think>"), Sentence("Next one.")], Parse("How many stops?</think> Next one.", pieceSize));
+            Assert.Equal([Stray("<think>"), Tag(ControlTag.Wait)], Parse("<think>[WAIT]", pieceSize));   // the control tag still opens the reply
+            Assert.Equal([Stray("</think>"), Sentence("The car stops.")], Parse("The </think> car stops.", pieceSize));
+            Assert.Equal([Sentence("The car stops."), Stray("</thi")], Parse("The car stops.</thi", pieceSize));   // cut by the token limit
+            Assert.Equal([Sentence("The car stops."), Stray("</teacher_note>")], Parse("The car stops.</teacher_note>", pieceSize));
+        }
+    }
+
+    [Fact]
+    public void ComparisonsGenericsAndCodeAreNoMarkup()
+    {
+        string[] texts = ["Is a < b here?", "So a<b and c>d hold.", "Use a Map<K, V> here.", "A List<user> holds them.", "Close it with </div> there.",
+            "Type `</think>` or `<user>` there.", "Is i <n at the end?", "It is x <", "Wrap it in <button> first."];
+        foreach (var text in texts)
+            foreach (var pieceSize in new[] { 1, 2, 50 }) Assert.Equal([Sentence(text)], Parse(text, pieceSize));
+        Assert.Equal([Sentence("Look."), new TalkerReplyParser.Output.Board("BOARD note \"a < b\"", 0), Sentence("Here.")], Parse("Look. [BOARD note \"a < b\"] Here."));
+    }
+
+    [Fact]
     public void AStepWithoutANumberIsNoStep()
     {
         Assert.Null(TalkerReplyParser.StepNumber("STEP"));
