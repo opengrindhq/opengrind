@@ -52,7 +52,7 @@ figures:
         form: grid
         title: choir_singers
         reveal: [{id: singers, role: setup, label: the singers}]
-        grid: {style: table, columns: [singer_id, name], from: {each: "{{given.singers}}", pick: ["[0]", "[1]"]}}
+        grid: {style: table, columns: [singer_id, full_name], from: {each: "{{given.singers}}", pick: ["[0]", "[1]"]}}
       - id: addresses
         form: grid
         title: singer_addresses
@@ -83,10 +83,30 @@ figures:
 
 - A table's values come only from `tables`. Headings and titles are words: a column alias, never a number.
 - Order every query with `ORDER BY`, so the picture's rows never move.
-- Keep a picture narrow: the reading page and the lesson board are about 480 wide. Two tables side by side need two or three short columns each; alias long names (`name`, not `full_name`). A scene that's too wide stacks its tables, and a join's arrows then run down the side, which reads badly.
-- One idea a picture, built in stages: the tables (`setup`), then what the clause does (`answer`). A grid's group with `each: true` shows its rows one at a time.
+- Keep a picture narrow: the reading page and the lesson board are about 480 wide. Two tables side by side need two or three short columns each: drop a column rather than rename one, since a table drawn under a table's name shows that table's own column names (the check fails otherwise). A scene that's too wide stacks its tables, and a join's arrows then run down the side, which reads badly.
+- One idea a picture, built in stages: the tables (`setup`), then what the clause does (`answer`). A grid's group with `each: true` shows its rows one at a time on the lesson board, but has one sentence for all of them, so stage by idea, not by row.
 - YAML reads a bare `on`, `yes`, `no`, `off` and `null` as something else: write `"on":` as a key, and quote such a word as a value or a heading.
 - Figure and group ids are plain words that are not SQL keywords or column names, since the board shows titles, not ids.
+
+## Make every step teach
+
+A picture is the explanation, not an illustration of it. A reader who steps through the pictures alone, without the text, should be able to say what the query does and why it gives the right rows. Design each one for its own question; these hold for all of them:
+
+1. **Draw the result beside what it comes from.** Each clause's output is a table of its own, from a query of its own. A new column (a rank, a count, a share) stands next to the rows it is computed from; a group shows its rows and its total together. A reader should see the sum, not only its answer.
+2. **Say each stage in a sentence.** `say: {stages: {<group id>: "..."}}` writes one under the picture while that group is the last one shown: what this clause did and why, with the rows' own values ("Ben Ayala earns 30,000, the fourth amount in Riverside, so Ben is cut."). A value in a sentence comes from a query marked `value: true`, which gives one cell (`cut_name: {value: true, sql: "SELECT ..."}`, then `{{given.cut_name}}`), never typed. Two short sentences at most, never a restatement of the picture. In a scene, the members' group ids.
+3. **What a clause throws away stays in view.** The rows `WHERE` drops, the rows an inner join loses, the ranks past the cut: keep them, greyed with a `muted` tone or marked with a `bad` highlight, so the reader sees what went and why. Never just leave them out of the next table.
+4. **Show the wrong turn on the rows it gets wrong.** The tempting query (an inner join, `ROW_NUMBER` for ties, a count of the wrong column) runs on the dataset it fails, beside the right one, and the sentence says which row is wrong.
+5. **Stage by idea, not by row.** One stage for each thing the reader should notice, each with its sentence. A row at a time only when every row teaches something new.
+
+Then look at every stage and give only the pictures to a first reader:
+
+```
+python3 jobs/build/build.py /tmp/q --ids=<id>
+node mac/board/tools/sheets.mjs /tmp/q/q/<id>.json /tmp/sheets
+claude -p --model haiku --allowedTools Read "Read every PNG in /tmp/sheets. They step through the answer to an SQL question. Without guessing from the question's name: what does the query do at each step, and why does it give exactly the right rows? Then list any step you couldn't follow."
+```
+
+It must name the key idea and why it is right, in its own words. If it can't, or a step confuses it, redo the picture, not the text.
 
 ## solutions/editorial.md
 
