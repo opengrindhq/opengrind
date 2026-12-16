@@ -1,10 +1,10 @@
 ## Pattern
 
-Walk the grid once. Each time you meet land you have not seen, explore everything connected to it, so every island is found exactly once.
+Walk the grid once. Each time you meet land nobody has marked, explore everything connected to it, so every island is found exactly once.
 
 ## Key insight
 
-Each island has one first cell in scan order. Finding that cell is the moment to count the island. Exploring the island marks its other cells as seen, so the scan never counts them again.
+Each island has one first cell in scan order. Finding that cell is the moment to count the island. Exploring the island marks its other cells, so the scan never counts them again.
 
 ## Questions that lead there
 
@@ -13,6 +13,8 @@ Each island has one first cell in scan order. Finding that cell is the moment to
 3. How can you make sure the same island is never counted twice?
 4. From the cell you found, how do you reach the rest of its island? Which moves are allowed?
 5. In what order would you explore the island, and how much memory does that order need?
+
+Show `scan`, then step through it. Ask what the count did on each step, and why it stayed the same on the rest. Then show `flood`, and ask what happens to the stack when a cell is pushed.
 
 ## Traps
 
