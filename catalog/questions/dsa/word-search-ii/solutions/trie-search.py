@@ -15,18 +15,18 @@ def find_words(board, words):
         ch = board[r][c]
         if ch == "#":  # already on the current path
             return
-        node = parent.get(ch)
-        if node is None:
+        child = parent.get(ch)
+        if child is None:
             return
-        if "$" in node:
+        if "$" in child:
             # Taken out once found, so the same word is never reported twice.
-            found.append(node.pop("$"))
+            found.append(child.pop("$"))
         board[r][c] = "#"
         for nr, nc in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)):
             if 0 <= nr < rows and 0 <= nc < cols:
-                dfs(nr, nc, node)
+                dfs(nr, nc, child)
         board[r][c] = ch
-        if not node:
+        if not child:
             # Nothing below this letter is left to find, so drop the branch.
             del parent[ch]
 

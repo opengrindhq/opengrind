@@ -22,16 +22,16 @@ function findWords(board, words) {
     function dfs(r, c, parent) {
         const ch = grid[r][c];
         if (ch === '#') return;  // already on the current path
-        const node = parent[ch];
-        if (!node) return;
-        if (node.$word !== undefined) {
-            found.push(node.$word);  // taken out once found
-            delete node.$word;
+        const child = parent[ch];
+        if (!child) return;
+        if (child.$word !== undefined) {
+            found.push(child.$word);  // taken out once found
+            delete child.$word;
         }
         grid[r][c] = '#';
         for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
             const nr = r + dr, nc = c + dc;
-            if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) dfs(nr, nc, node);
+            if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) dfs(nr, nc, child);
         }
         grid[r][c] = ch;
     }

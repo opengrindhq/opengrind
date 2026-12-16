@@ -10,10 +10,10 @@ class Solution {
     vector<string> wordAt;
     vector<string> found;
 
-    void dfs(vector<vector<char>>& board, int r, int c, int node) {
+    void dfs(vector<vector<char>>& board, int r, int c, int parent) {
         char ch = board[r][c];
         if (ch == '#') return;  // already on the current path
-        int child = nxt[node][ch - 'a'];
+        int child = nxt[parent][ch - 'a'];
         if (child == 0) return;
         if (endsHere[child]) {
             found.push_back(wordAt[child]);  // taken out once found

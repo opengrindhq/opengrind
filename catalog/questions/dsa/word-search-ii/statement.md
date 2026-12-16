@@ -2,6 +2,8 @@ You are given a board of lowercase letters and a list of words. Find every word 
 
 A word is spelled by a path of cells. Each cell in the path shares an edge with the cell before it, so each step goes up, down, left or right, never diagonally. A cell can be used at most once in a path.
 
+<figure data-figure="question"></figure>
+
 Return the words that can be spelled, in any order.
 
 ## Constraints
