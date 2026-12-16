@@ -184,6 +184,8 @@ export function lay(resolvedList, ctx) {
     if (v !== null && (!log || v > 0)) values.push(v);
   }
   let yPos = () => H;
+  // The value axis, as a mark reads it (marks.js stretchOf): y = H - (v - lo) / (hi - lo) * H, on log10 v when log.
+  let valueAxis = null;
   let yTicks = [];
   if (plotSeries.length) {
     if (log) {
@@ -193,12 +195,14 @@ export function lay(resolvedList, ctx) {
       const every = Math.max(1, Math.ceil((hi - lo) / Math.max(1, Math.floor(H / (axisH + style.gap.band)))));
       for (let k = lo; k <= hi; k += every) yTicks.push({ v: 10 ** k, text: powerText(k) });
       yPos = (v) => (v > 0 ? H - ((Math.log10(v) - lo) / (hi - lo)) * H : H);
+      valueAxis = { H, lo, hi, log: true };
     } else {
       const lo = Math.min(0, ...values);
       const hi = Math.max(0, ...values);
       const t = linearTicks(lo, hi, Math.max(1, Math.floor(H / (axisH + style.gap.band))));
       yTicks = t.ticks;
       yPos = (v) => H - ((v - t.lo) / (t.hi - t.lo)) * H;
+      valueAxis = { H, lo: t.lo, hi: t.hi };
     }
   }
 
@@ -600,5 +604,7 @@ export function lay(resolvedList, ctx) {
 
   drawTitle(f, first);
   const axes = scale && reachDown ? [{ figure: fig.id, kind, scale, slot: slotted ? scale[1] : 0, reach: [0, W], span: reachDown, ...(kind === "category" ? { names: Array.from(categories, (c) => String(c ?? "")) } : {}) }] : [];
+  // The value axis rides along off the contract (laid fixtures hold none), for a mark's y stretch (marks.js levelOf).
+  if (axes[0] && valueAxis) Object.defineProperty(axes[0], "values", { value: valueAxis, enumerable: false });
   return f.finish({ plan: ctx.plan, axes, ...(resolvedList.length > 1 && Object.keys(texts).length ? { texts } : {}) });
 }
