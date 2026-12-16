@@ -8,6 +8,8 @@ The best way to pay an amount is one coin plus the best way to pay what's left, 
 
 ## Questions that lead there
 
+Put up the question picture first: the coins and the amount.
+
 1. Does taking the biggest coin first always work? Can you find coins where it doesn't?
 2. If you can't trust one choice, what do you have to try for the first coin?
 3. After the first coin, what problem is left?
