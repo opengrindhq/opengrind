@@ -31,6 +31,8 @@ struct SectionJump: Equatable {
 /// runs no script. Scripts of ours, in the app's own content world, give each diagram an Expand
 /// button and tell the app which was pressed, and switch and copy a solution's code.
 struct SystemDesignPageView: NSViewRepresentable {
+    /// A step taken in an expanded figure: userInfo id (the drawing's data-expanded) and at.
+    static let figureStepped = Notification.Name("OpenGrindFigureStepped")
     let html: String
     let dark: Bool
     /// The modal's zoom: set here or by pinching, and kept in step both ways.
@@ -154,6 +156,8 @@ struct SystemDesignPageView: NSViewRepresentable {
           button.textContent = 'Expand';
           // The drawing as it is now: a stepped picture at the step it shows (story.js keeps it on the drawing, data-at).
           button.addEventListener('click', () => {
+            // An id Expand's page sends back with each step taken there, so this drawing follows (story.js, ogFigureStep).
+            if (!svg.hasAttribute('data-expanded')) { svg.setAttribute('data-expanded', 'f' + Math.random().toString(36).slice(2, 10)); }
             window.webkit.messageHandlers.expandFigure.postMessage({ svg: svg.outerHTML, caption: words });
           });
           // Off the drawing: at the end of its caption, or on a line of its own under it.
@@ -178,7 +182,7 @@ struct SystemDesignPageView: NSViewRepresentable {
         controller.addUserScript(WKUserScript(source: Self.followScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         // A story's page: the map at its stage, Think first, staged pictures. It does nothing on any other page.
         controller.addUserScript(WKUserScript(source: SystemDesignStoryPage.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
-        for name in ["expandFigure", "codeLanguage", "copyCode", "pageScroll"] {
+        for name in ["expandFigure", "codeLanguage", "copyCode", "pageScroll", "figureStep"] {
             controller.add(context.coordinator.proxy, contentWorld: .defaultClient, name: name)
         }
         configuration.userContentController = controller
@@ -201,6 +205,7 @@ struct SystemDesignPageView: NSViewRepresentable {
         context.coordinator.sections = sections
         context.coordinator.jumped = jump
         context.coordinator.takesFocus = takesFocus
+        context.coordinator.followSteps(in: web)
         context.coordinator.load(html, theme: theme, into: web)
         web.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         return web
@@ -234,6 +239,7 @@ struct SystemDesignPageView: NSViewRepresentable {
 
     static func dismantleNSView(_ web: WKWebView, coordinator: Coordinator) {
         coordinator.giveBackFocus()
+        coordinator.stopFollowingSteps()
         web.configuration.userContentController.removeAllScriptMessageHandlers(from: .defaultClient)
         web.navigationDelegate = nil
     }
@@ -246,6 +252,7 @@ struct SystemDesignPageView: NSViewRepresentable {
         var sections: [PageSection] = []
         var jumped: SectionJump?
         var takesFocus = false
+        private var stepping: NSObjectProtocol?
         /// What had the keyboard before the page took it (a practice room's editor under the reader), given it back as the page goes.
         private weak var before: NSResponder?
         private weak var window: NSWindow?
@@ -267,6 +274,21 @@ struct SystemDesignPageView: NSViewRepresentable {
         override init() {
             super.init()
             proxy.owner = self
+        }
+
+        /// A step taken in an expanded figure reaches every page; only the page whose drawing it is moves it (story.js, ogFigureStep).
+        func followSteps(in web: WKWebView) {
+            stepping = NotificationCenter.default.addObserver(forName: SystemDesignPageView.figureStepped, object: nil, queue: .main) { [weak web] note in
+                guard let id = note.userInfo?["id"] as? String, let at = note.userInfo?["at"] as? Int else { return }
+                MainActor.assumeIsolated {
+                    web?.evaluateJavaScript("ogFigureStep('\(id)', \(at))", in: nil, in: .defaultClient)
+                }
+            }
+        }
+
+        func stopFollowingSteps() {
+            if let stepping { NotificationCenter.default.removeObserver(stepping) }
+            stepping = nil
         }
 
         /// The page in `theme`. The same page (`html` holds no theme) in another theme is not reloaded: its slot is filled again.
@@ -333,6 +355,11 @@ struct SystemDesignPageView: NSViewRepresentable {
                 guard let body = message.body as? [String: Any], let fraction = (body["fraction"] as? NSNumber)?.doubleValue,
                       let section = (body["section"] as? NSNumber)?.intValue else { return }
                 owner?.onScroll(PageScroll(fraction: fraction, section: section))
+            case "figureStep":
+                // Only an id expandScript made goes into the pages' script.
+                guard let body = message.body as? [String: Any], let id = body["id"] as? String, let at = (body["at"] as? NSNumber)?.intValue,
+                      id.range(of: #"^f[a-z0-9]{1,16}$"#, options: .regularExpression) != nil else { return }
+                NotificationCenter.default.post(name: SystemDesignPageView.figureStepped, object: nil, userInfo: ["id": id, "at": at])
             case "copyCode":
                 guard let code = message.body as? String else { return }
                 NSPasteboard.general.clearContents()
