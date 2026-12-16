@@ -290,7 +290,7 @@ export function valueOf(ref, ctx) {
     const steps = stepsOf(ref.slice(1));
     if (steps[0] === "$at") return follow(ctx.at, steps.slice(1), ctx);
     if (steps[0] === "$key") return follow(ctx.key === undefined ? NONE : ctx.key, steps.slice(1), ctx);
-    if (steps[0] && ["$call", "$out", "$kids"].includes(steps[0]) && !ctx.state?.run) refuse("unbound-name", "data.run", "this board has no run");
+    if (steps[0] && ["$call", "$out", "$kids", "$by"].includes(steps[0]) && !ctx.state?.run) refuse("unbound-name", "data.run", "this board has no run");
     return follow(ctx.item, steps, withLookup(ctx));
   }
   const steps = stepsOf(ref);

@@ -140,6 +140,7 @@ def run_calls(st, fn, memo):
         if "out" in call:
             node["$out"] = run_read(st, call["out"], memo)
         node["$kids"] = []
+        node["$by"] = RunMap({k: run_read(st, v, memo) for k, v in call.get("by", {}).items()})
         node.call = i
         nodes[i] = node
     roots = []
@@ -568,7 +569,7 @@ def value_of(ref, state, item=None):
         key, at, value = item
         if steps and steps[0] in ("$at", "$key"):
             return follow(at if steps[0] == "$at" else key, steps[1:], item)
-        if steps and steps[0] in ("$call", "$out", "$kids") and not (isinstance(value, RunMap) and steps[0] in value):
+        if steps and steps[0] in ("$call", "$out", "$kids", "$by") and not (isinstance(value, RunMap) and steps[0] in value):
             raise KeyError(ref)
         return follow(value, steps, item)
     steps = ITEM_STEP.findall(ref)
@@ -1235,7 +1236,10 @@ def build_tree(tree, path, ctx):
             continue
         parent[child] = up
         side[child] = "left" if n == 0 else "right" if n == 1 else None
-        if spec["links"][n].get("label"):
+        # from.edge reads the node's own item (the choice that made it); else the link's label, read from the parent.
+        if "edge" in spec:
+            edge[child] = fill(spec["edge"], ctx.state, (made.items[child]["key"], made.items[child]["at"], made.items[child]["value"]))
+        elif spec["links"][n].get("label"):
             edge[child] = fill(spec["links"][n]["label"], ctx.state, (made.items[up]["key"], up, made.items[up]["value"]))
     nodes = []
     binary = tree.get("style") == "binary"
