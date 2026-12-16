@@ -17,6 +17,7 @@ class Account {
     }
 
     boolean canPay(long cents) {
-        return balance - cents >= kind.lowest(this);
+        long left = balance - cents;
+        return left < balance && left >= kind.lowest(this); // below zero, a huge amount can wrap round to a large left
     }
 }

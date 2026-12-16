@@ -9,7 +9,7 @@ class Checking implements AccountKind {
 
     public String closePeriod(Account account, Terms terms) {
         long fee = terms.feeCents;
-        if (fee > 0 && account.balance - fee >= lowest(account)) {
+        if (fee > 0 && account.balance >= lowest(account) + fee) {
             account.balance -= fee;
             return "fee " + fee;
         }
