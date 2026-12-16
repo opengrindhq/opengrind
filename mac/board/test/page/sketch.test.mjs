@@ -146,3 +146,17 @@ test("a figure laid out once draws each of its stages as a fresh layout does", (
   }
   assert.ok(drawLaid(laid, { id: "f1", label: "x", at: "read" }).svg);
 });
+
+test("two members of a scene may name a mark alike, and each shows from its own member's stage", () => {
+  const member = (id, title, group, from, to) => ({
+    id, form: "row", title, reveal: [{ id: group, role: "answer" }],
+    row: { strips: [{ id: "s", cells: ["d", "v", "w", "f"].map((t, i) => ({ id: `c${i}`, text: t })) }] },
+    marks: [{ id: "span", kind: "bracket", at: [`c${from}`], to: `c${to}`, text: "walk" }],
+  });
+  const scene = { format: 1, id: "walks", look: "sketch", figures: [member("first", "first start", "one", 0, 1), member("second", "second start", "two", 1, 3)], rows: [["first"], ["second"]] };
+  const laid = lay(scene);
+  assert.deepEqual(laid.problems, []);
+  const words = (stage) => laid.drawn[stage].filter((el) => el.type === "text" && el.text === "walk").length;
+  assert.equal(words(0), 1, "the first member's walk shows at the first stage");
+  assert.equal(words(1), 2, "both walks show at the second");
+});
