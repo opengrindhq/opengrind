@@ -441,8 +441,9 @@ public sealed partial class AppModel : Observable
             var old = progress;
             progress = value;
             if (!old.Marks.SequenceEqual(value.Marks)) marksRevision += 1;
-            Changed(nameof(Progress));
+            // Saved first, so a page told of the change reads the new statuses from user.db.
             SaveProgress();
+            Changed(nameof(Progress));
         }
     }
 
@@ -463,7 +464,15 @@ public sealed partial class AppModel : Observable
         var store = checkedStore;
         try
         {
-            if (store.Save(progress, lastSavedProgress)) lastSavedProgress = progress;
+            if (!store.Save(progress, lastSavedProgress)) return;
+            var before = lastSavedProgress.Marks;
+            var changed = progress.Marks.Keys.Union(before.Keys).Where(id => progress.Marks.GetValueOrDefault(id) != before.GetValueOrDefault(id)).ToHashSet();
+            lastSavedProgress = progress;
+            if (changed.Count > 0)
+            {
+                store.RefreshStatuses(History, progress.Marks, only: changed);
+                StatusRevision += 1;
+            }
         }
         catch (Exception e) { Log.Error($"user.db: {e.Message}"); }
     }

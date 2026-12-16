@@ -23,6 +23,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 import figure_format as ff  # noqa: E402
+import question_figures as qf  # noqa: E402
 import run_reading as rr  # noqa: E402
 import runner  # noqa: E402
 
@@ -35,7 +36,7 @@ TRACE_OK = jsonschema.Draft202012Validator(TRACE)
 RUN_OK = jsonschema.Draft202012Validator({"$ref": "opengrind/board.schema.json#/$defs/run"}, registry=_registry)
 FACTS_RUN_OK = jsonschema.Draft202012Validator({"$ref": "opengrind/board.schema.json#/$defs/facts/properties/runs"}, registry=_registry)
 
-CAP = 16384                                   # board.schema.json boardData.runs: bytes of JSON for all of a question's runs
+CAP = 32768                                   # board.schema.json boardData.runs: bytes of JSON for all of a question's runs
 TEACH = ff.LIMITS["teach"]["lesson"]          # formats/figure.json limits: steps a lesson takes one a reply
 STEPS = ff.LIMITS["steps"]["lesson"]          # and the most it offers
 _ID = BOARD["$defs"]["id"]
@@ -121,17 +122,42 @@ class Question:
         return None, False
 
 
-def pairs(facts):
+def pairs(facts, named=()):
     """The runs to record, in order (formats/board.schema.json boardData.runs): one runnable solution on the first public
-    example, each wrong idea on its counterexample, then the remaining solution runs."""
+    example, the runs the question's figures step, each wrong idea on its counterexample, then the remaining solution runs.
+    named is [(solution, test)] in the figures' order; a run named twice is recorded once, at its first place."""
     out = []
     solutions, tests = facts["solutions"], facts["tests"]
     if solutions and tests:
         out += [(solutions[0], tests[0], False)]
+    out += [(s, t, None) for s, t in named]
     out += [(w, t, True) for w, t in facts["wrong"] if t]
     if solutions and tests:
         out += [(solutions[0], t, False) for t in tests[1:]]
         out += [(s, tests[0], False) for s in solutions[1:]]
+    seen, kept = set(), []
+    for s, t, wrong in out:
+        if (s, t) not in seen:
+            seen.add((s, t))
+            kept.append((s, t, wrong))
+    return kept
+
+
+def named_runs(folder, facts):
+    """The (solution, test) of each run a question's written figures step (data.run), in the order figures.yaml has them.
+    A run without its own test steps the figure's test, else the question's example."""
+    if not qf.written(folder):
+        return []
+    example = (facts.get("example") or {}).get("id") or (facts["tests"][0] if facts.get("tests") else None)
+    out = []
+    for fig in qf.figures(folder):
+        data = fig.get("data") or {}
+        run = data.get("run")
+        if not isinstance(run, dict) or run.get("given") or not run.get("solution"):
+            continue
+        test = run.get("test") or data.get("test") or example
+        if test:
+            out.append((run["solution"], test))
     return out
 
 
@@ -206,11 +232,12 @@ def _runs_of(folder, facts):
         return out
     q = Question(folder)
     todo = []
-    for solution, test, wrong in pairs(facts):
+    for solution, test, wrong in pairs(facts, named_runs(folder, facts)):
         if not (ID_OK(solution) and ID_OK(test)):
             out["dropped"].append((solution, test, "an id longer than the board's ids"))
             continue
         code, is_wrong = q.code_of(solution)
+        wrong = is_wrong if wrong is None else wrong
         if code is None or test not in q.tests() or q.tests()[test].get("expected") is None:
             continue
         try:
@@ -261,7 +288,7 @@ def _runs_of(folder, facts):
     for run, wrong, steps, shows in held:
         add = len(json.dumps(run, separators=(",", ":"), ensure_ascii=False).encode()) + 1
         if size + add > CAP:
-            out["dropped"].append((run["solution"], run["test"], "over the 16 KB a page's runs may take"))
+            out["dropped"].append((run["solution"], run["test"], f"over the {CAP} bytes a page's runs may take"))
             continue
         size += add
         kept.append((run, wrong, steps, shows))

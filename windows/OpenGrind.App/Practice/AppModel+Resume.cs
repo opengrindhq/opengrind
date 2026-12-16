@@ -79,6 +79,6 @@ public sealed partial class AppModel
         Log.Notice($"Kept Codebase practice on {kept.Attempt.Question} thrown away for a fresh start");
         sheet.Kept = null;
         sheet.AsksToDiscard = false;
-        ReloadHistory();
+        _ = ReloadHistory();
     }
 }

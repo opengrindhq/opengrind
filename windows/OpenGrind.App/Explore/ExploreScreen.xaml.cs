@@ -49,6 +49,8 @@ public sealed partial class ExploreScreen : UserControl
     private void AppChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(AppModel.CatalogRevision) or nameof(AppModel.Marks) or nameof(AppModel.Progress)) model.RefreshIfNeeded();
+        // After the change that raised it is done: a card's mark opens the next card by the list as it was when you marked it.
+        else if (e.PropertyName is nameof(AppModel.StatusRevision)) DispatcherQueue.TryEnqueue(model.RefreshIfNeeded);
     }
 
     /// Reads the model again once, however many changes a click made.
