@@ -15,7 +15,7 @@ public static class Input {
 "@
 $log = Join-Path $shots 'reader-keys.txt'
 New-Item -ItemType Directory -Force $shots | Out-Null
-$env:OG_TOUR_HOLD = '16'
+$env:OG_TOUR_HOLD = '30'
 $p = Start-Process -FilePath $exe -ArgumentList "--tour=$tour --snapshots=$shots" -PassThru -WorkingDirectory (Split-Path $exe)
 $root = [Windows.Automation.AutomationElement]::RootElement
 $button = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Button)
@@ -40,7 +40,6 @@ function Selected($win) {
   @($win.FindAll([Windows.Automation.TreeScope]::Descendants, $button) | Where-Object { $_.Current.ItemStatus -eq 'Selected' } | ForEach-Object { $_.Current.Name }) -join ' | '
 }
 
-$lastTime = [datetime]::MinValue
 while (-not $p.HasExited) {
   Start-Sleep -Milliseconds 700
   try {
@@ -48,7 +47,7 @@ while (-not $p.HasExited) {
     if (-not $win) { continue }
     $wr = $win.Current.BoundingRectangle
     $back = Back $win $wr
-    if (-not $back -or ((Get-Date) - $lastTime).TotalSeconds -lt 6) { continue }
+    if (-not $back) { continue }
     $name = $back.Current.Name
     Start-Sleep -Milliseconds 2500
     # The page: right of the 264 px rail, under the top row, above the foot.
@@ -66,17 +65,21 @@ while (-not $p.HasExited) {
     1..8 | ForEach-Object { [Input]::Key(0x28) }
     Start-Sleep -Milliseconds 700
     $d = Picture $page
+    # A coding question's hints fit the window, so there is nothing to scroll: the system design stop is the one that shows this.
     Add-Content $log "  down x8 on the new step, no click: $(if ($c -ne $d) { 'SCROLLED' } else { 'did not scroll' })"
     [Input]::Key(0x25)
     Start-Sleep -Milliseconds 1800
-    Add-Content $log "  left x1: step now $(Selected $win)"
+    $step = Selected $win
+    Add-Content $log "  left x1: step now $step"
     [Input]::Click([int]($page.Left + $page.Width / 2), [int]($page.Top + 60))
     Start-Sleep -Milliseconds 500
     [Input]::Key(0x1B)
     Start-Sleep -Milliseconds 1500
-    $still = Back $win $wr
-    Add-Content $log "  click in page, then Esc: reader $(if ($still -and $still.Current.Name -eq $name) { 'STILL OPEN' } else { 'closed' })"
-    $lastTime = Get-Date
+    # By the reader's own list of steps: the Back found may be the one of the room under it.
+    Add-Content $log "  click in page, then Esc: reader $(if (-not $step) { 'NOT OPEN before Esc' } elseif ((Selected $win) -eq $step) { 'STILL OPEN' } else { 'closed' })"
+    # One check a stop: the room under the reader has a Back of its own. The stop's picture says its hold is over.
+    $pictures = @(Get-ChildItem $shots -Filter *.png).Count
+    while (-not $p.HasExited -and @(Get-ChildItem $shots -Filter *.png).Count -eq $pictures) { Start-Sleep -Milliseconds 300 }
   } catch { Add-Content $log "error: $_" }
 }
 Add-Content $log "exit $($p.ExitCode)"
