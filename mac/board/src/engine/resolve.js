@@ -876,7 +876,7 @@ export function joinArrows(fig, fillText = (t) => t) {
     const words = typeof join.label === "string" ? fillText(join.label) || undefined : undefined;
     a.grid.cells.forEach((row, r) =>
       b.grid.cells.forEach((other, s) => {
-        if (ca < row.length && cb < other.length && row[ca] !== null && row[ca] === other[cb]) out.push([`/figures/${ia}/grid/cells/${r}`, `/figures/${ib}/grid/cells/${s}`, words]);
+        if (ca < row.length && cb < other.length && row[ca] !== null && row[ca] !== "" && row[ca] !== "NULL" && row[ca] === other[cb]) out.push([`/figures/${ia}/grid/cells/${r}`, `/figures/${ib}/grid/cells/${s}`, words]);
       }),
     );
   }
