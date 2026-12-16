@@ -1,15 +1,14 @@
 # Chapters and app tasks
 
-**A new HLD, LLD or ML question is written as a story: start at [writing-stories.md](writing-stories.md), not here.** This page is for what isn't a story yet:
+**A new HLD, LLD, ML, GenAI or AI infrastructure question is written as a story: start at [writing-stories.md](writing-stories.md), not here.** This page is for what isn't a story yet:
 
-- a GenAI or AI infrastructure question, which is written as a chapter with HLD's files ("An HLD solution");
 - a fix to a question that still has a `chapter.html`. A fix keeps the chapter's format. Rewriting one means writing its story;
 - an app task, and the checks of a Codebase question;
 - a design round of a new kind.
 
 What each file holds, and the bar each part must meet, are in [catalog-format.md](catalog-format.md). How to write a picture is in [figures.md](figures.md). How an explanation reads, whatever its format, is in writing-stories.md, "The outline" to "Words": a chapter keeps its five steps, which the check requires, and tells the story inside them.
 
-**Examples of the chapter format:** any question with a `chapter.html` (`ls catalog/questions/system-design/*/*/chapter.html`): Vending Machine for Build, Ad Click Prediction for ML, and a GenAI or AI infrastructure question for HLD's files. Where this page names one of URL Shortener's figures, it means how that chapter drew it.
+**Examples of the chapter format:** any question with a `chapter.html` (`ls catalog/questions/system-design/*/*/chapter.html`): Vending Machine for Build, Ad Click Prediction for ML, and an older GenAI or AI infrastructure question for HLD's files. Where this page names one of URL Shortener's figures, it means how that chapter drew it.
 
 **Rules that hold for every kind.** Written fresh in plain words, never copied. No outside site named or linked. No number, cost or result written by hand: HLD and ML numbers are formulas, a figure's numbers are bound by name, and Build answers come from running the reference. The check enforces what it can count; the rest is a reader's judgement, so every solution gets a second reader ("Review" below).
 
