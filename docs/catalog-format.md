@@ -151,7 +151,7 @@ Kept short on purpose: long scripted teaching notes slow the mentor down.
 - **solutions.yaml** lists the `approaches`, slowest first. Each has a name, idea, time, space, key insight, common bugs and its code files. `tooSlowFor` lists the tests where it exceeds the time limit; the verifier measures this with `--fill` where the question is written, nobody guesses it. At least one optimal approach has code in all four languages, and that one is shown in each language.
 - **wrongApproaches** each have the idea, why it fails, the hidden test it fails (`counterexample`), how to say that test out loud (`say`), a question that leads the candidate to see it (`probe`), and code in `wrong/`.
 - No approach or wrong idea is called `yours` or `given`: on the board those name the learner's own code and values said in a session.
-- **editorial.md** is what users read in the Solutions tab: each approach explained, with a walkthrough of one example.
+- **editorial.md** is what users read from Solution on the question's page: each approach explained, with a walkthrough of one example.
 
 ## Types
 
