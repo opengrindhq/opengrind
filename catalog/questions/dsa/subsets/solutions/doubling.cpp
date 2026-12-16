@@ -6,12 +6,11 @@ public:
     vector<vector<int>> subsets(vector<int>& nums) {
         vector<vector<int>> result = {{}};
         for (int num : nums) {
-            size_t size = result.size();
-            for (size_t i = 0; i < size; i++) {
-                vector<int> subset = result[i];
+            vector<vector<int>> copies = result;
+            for (vector<int>& subset : copies) {
                 subset.push_back(num);
-                result.push_back(subset);
             }
+            result.insert(result.end(), copies.begin(), copies.end());
         }
         return result;
     }
