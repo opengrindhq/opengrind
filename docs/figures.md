@@ -70,6 +70,8 @@ The `title` is required, at most 60 characters. It names the figure's subject, o
 
 A `caption` is optional, at most 120 characters, and only for the reading page, which shows the title when there is none. The same rule holds: it says what is shown, never what follows. The chapter's prose says what to notice.
 
+A figure of a run may also carry `say`: a sentence written under it at each step, saying what the step did and why. `docs/writing-coding.md` says how to write it.
+
 ## Reveal groups and their roles
 
 Every figure has `reveal`, a list of groups. Each group has an `id` and a `role`; with two groups or more, each also has a `label`, a few words saying what it adds ("a cache for opens"). A group id may not be `as`, `to`, `all` or `named` (`all` is the address of the whole figure). A part names its group with `reveal: <group id>`; a part with none is in the first group. A part never shows before what it hangs on: an edge comes with the later of its two ends, a line with its box, a message with the later of its actors (`formats/figure.json` reveal.hangs). So an edge needs no `reveal` of its own, unless it is to come later still. A chart's points (bars) and a table's lines can carry their own `reveal`, so one figure can serve two lesson steps. A group that no part belongs to is refused, so the first group must keep at least one part without a `reveal`.

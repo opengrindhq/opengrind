@@ -126,7 +126,12 @@ export function placeMarks(laid, marks, ctx = {}) {
     }
     const ends = (keys) => keys.map((key) => target(laid, key, ctx.resolved, ctx.whole));
     // A highlight on a stretch of a chart's axis tints that stretch; its address names no part.
-    const stretches = mark.kind === "highlight" ? (mark.at ?? []).map((a) => stretchOf(laid, a)).filter(Boolean) : [];
+    const along = mark.kind === "highlight" ? (mark.at ?? []).map((a) => stretchOf(laid, a)).filter(Boolean) : [];
+    // A stretch of the value axis (y=a..b) with one of the x axis tints where the two cross: water between two walls
+    // up to a level (figure.json marks.highlight.does). Alone, it tints across the plot.
+    const levels = mark.kind === "highlight" ? (mark.at ?? []).map((a) => levelOf(laid, a)).filter(Boolean) : [];
+    const between = levels.length ? (mark.at ?? []).map((a) => stretchOf(laid, a, { centres: true })).filter(Boolean) : along;
+    const stretches = !levels.length ? along : (between.length ? between : [null]).flatMap((x) => levels.map((y) => crossing(x, y))).filter(Boolean);
     if (stretches.length) {
       const colour = tone(mark.tone, "accent");
       const rest = ends((mark.targets ?? []).flat());
@@ -134,7 +139,10 @@ export function placeMarks(laid, marks, ctx = {}) {
         hidden.push(mark.id);
         return;
       }
-      for (const box of [...stretches, ...rest.map((t) => tintOf(t.own))]) items.push({ t: "box", x: box[0], y: box[1], w: box[2], h: box[3], shape: "rect", fill: colour, stroke: colour, part: `mark:${mark.id}`, role: "mark" });
+      // A stretch of an axis stands behind the columns it reaches, as water behind its walls does, so it never hides one
+      // (ink.js inkOrder); a part's own tint goes over its body as ever.
+      for (const box of stretches) items.push({ t: "box", x: box[0], y: box[1], w: box[2], h: box[3], shape: "rect", fill: colour, stroke: colour, part: `mark:${mark.id}`, role: "mark", under: true });
+      for (const box of rest.map((t) => tintOf(t.own))) items.push({ t: "box", x: box[0], y: box[1], w: box[2], h: box[3], shape: "rect", fill: colour, stroke: colour, part: `mark:${mark.id}`, role: "mark" });
       return;
     }
     const at = ends((mark.targets ?? []).flat());
@@ -303,7 +311,7 @@ function target(laid, key, resolved, whole) {
  * address x=a..b ([figure:]x=a..b), or null. A place on an index or a category axis is its whole slot.
  * With more than one chart in the figure, an address that names none of them is no stretch.
  */
-function stretchOf(laid, address) {
+function stretchOf(laid, address, { centres = false } = {}) {
   const found = /^(?:([a-z][a-z0-9-]*):)?x=(.+?)\.\.(.+)$/.exec(String(address));
   if (!found || !laid.axes?.length) return null;
   const [, name, a, b] = found;
@@ -317,12 +325,43 @@ function stretchOf(laid, address) {
   const [va, vb] = [read(a), read(b)];
   if (va === null || vb === null) return null;
   const at = (v) => axis.scale[0] + axis.scale[1] * v;
-  const [lo, hi] = [Math.min(at(va), at(vb)) - axis.slot / 2, Math.max(at(va), at(vb)) + axis.slot / 2];
+  // Between two places' centres, for water that stands between two walls; else from slot edge to slot edge.
+  const pad = centres ? 0 : axis.slot / 2;
+  const [lo, hi] = [Math.min(at(va), at(vb)) - pad, Math.max(at(va), at(vb)) + pad];
   // A stretch with no length is a place: a thin band round it.
   const [x0, x1] = hi - lo < STEP ? [(lo + hi) / 2 - STEP / 2, (lo + hi) / 2 + STEP / 2] : [lo, hi];
   const [left, right] = [Math.max(x0, axis.reach[0]), Math.min(x1, axis.reach[1])];
   if (right <= left) return null;
   return [left, axis.span[0], right - left, axis.span[1] - axis.span[0]];
+}
+
+/**
+ * The box a stretch of a chart's value axis covers, for an address y=a..b ([figure:]y=a..b), across the plot, or null.
+ * Read on the axis's own scale, so y=0..5 is from the ground to the height 5 stands at.
+ */
+function levelOf(laid, address) {
+  const found = /^(?:([a-z][a-z0-9-]*):)?y=(.+?)\.\.(.+)$/.exec(String(address));
+  if (!found || !laid.axes?.length) return null;
+  const [, name, a, b] = found;
+  const axis = name ? laid.axes.find((x) => x.figure === name) : laid.axes.length === 1 ? laid.axes[0] : null;
+  if (!axis?.values) return null;
+  const { H, lo, hi, log } = axis.values;
+  // The plot's top is the top of the axis's span, wherever the figure was moved to.
+  const y0 = axis.span[0];
+  const at = (v) => y0 + (log ? (v > 0 ? H - ((Math.log10(v) - lo) / (hi - lo)) * H : H) : H - ((v - lo) / (hi - lo)) * H);
+  const [va, vb] = [valueOf(a).num, valueOf(b).num];
+  if (va === null || vb === null) return null;
+  const [top, bottom] = [Math.max(y0, Math.min(at(va), at(vb))), Math.min(y0 + H, Math.max(at(va), at(vb)))];
+  if (bottom - top < 1) return null;
+  return [axis.reach[0], top, axis.reach[1] - axis.reach[0], bottom - top];
+}
+
+/** Where a stretch of the x axis and one of the value axis cross, or the value axis's alone; null when they miss. */
+function crossing(x, y) {
+  if (!x) return y;
+  const [left, right] = [Math.max(x[0], y[0]), Math.min(x[0] + x[2], y[0] + y[2])];
+  const [top, bottom] = [Math.max(x[1], y[1]), Math.min(x[1] + x[3], y[1] + y[3])];
+  return right > left && bottom > top ? [left, top, right - left, bottom - top] : null;
 }
 
 /** A part's own box, the union of its boxes, when it lies in the part's place; else the place. */

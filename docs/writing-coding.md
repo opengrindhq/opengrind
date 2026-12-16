@@ -62,6 +62,19 @@ Short sentences, about 14 words on average and none over 30. One idea per paragr
 
 `learn.md` follows the same story: the questions that lead there are the steps of the editorial, and each trap names its test. Name the pictures Sam should put up by id in the lesson's questions ("show lookup, then step through it"). `interview.yaml` keeps its shape; its follow-ups are the pushes an interviewer makes after the expected answer.
 
+## Make every step teach
+
+A run picture is the explanation, not a trace of it. A reader who steps through it, without the text, should be able to say what the approach does and why it is right. Design each one for its own question; these rules hold for all of them:
+
+1. **Draw the thing being worked out, with its sum.** Not only the variables: the water between two walls, the window over the string, the reach along the jumps, the island being flooded, the cell of the table and the cells it came from. Name every quantity the picture shows in the code (`width`, `level`, `water`), so the picture reads it: a placeholder holds no sum.
+2. **Say each step in a sentence.** `say` writes one under the picture at each step: what this step did and why it was allowed, with the run's numbers ("Walls 0 and 4 hold 4 wide × 3 high = 12. Wall 0 is shorter: any partner closer in is narrower, still 3 high at most, so none beats 12. Drop wall 0 and its row of pairs."). Give `start` too. An entry with `when` covers one case; the last, without, covers the rest. Two or three short sentences, never a restatement of the picture.
+3. **What is ruled out stays ruled out.** A `cross` or `highlight` with `keep: true`, so the shrinking range is there to see at every step.
+4. **When the trick is skipping work, show the work skipped.** Two pointers, binary search, greedy and pruning are right because of what they never look at. Draw the whole space beside the walk and strike out what each step rules out: Container's grid of every pair, a sorted list's halves, a choice tree's cut branches. The brute force's picture fills the same space, so the two can be compared.
+5. **The variables card only when a variable is the point.** Most of what a card held is better as a sentence or a mark on the picture itself.
+6. **One idea per picture.** The key insight, then the walk. A picture that has to be explained by the text around it is the wrong picture.
+
+The format pieces for these: `say` (`formats/figure.json` steps.say); a highlight at `x={{was.left}}..{{was.right}}` and `y={{given.ground}}..{{run.level}}` together, for water up to a level; a run of cells in a grid's row, `{{was.left}}/{{was.left}}+1..{{was.right}}-1`, or column, for a run the step rules out. `container-with-most-water` uses all three.
+
 ## Look at every step
 
 A run picture can pass every check and still teach the wrong thing. Before you call a question done, draw every picture at every step and read each step against the code:
@@ -79,7 +92,16 @@ It writes one sheet per picture, every step side by side. For each step, ask:
 - **Does the last step show the answer?** If the code returns positions, mark them, as Two Sum marks the partner it finds.
 - **Does a callout sit on the cell it talks about, and say something no pointer already says?** A callout beside the wrong cell reads as being about that cell.
 - **For SQL, does a table drawn under a table's name use that table's own column names?** The check fails otherwise.
+- **Does the sentence say why, not only what?** And is it true at this step: read its numbers against the picture.
+
+Then **give only the sheets to a first reader**, a cheap model that has not seen the text or the code:
+
+```
+claude -p --model haiku --allowedTools Read "Read every PNG in /tmp/sheets. They step through one approach to a coding question. Without guessing from the question's name: what does the approach do at each step, and why does it never miss the answer? Then list any step you couldn't follow."
+```
+
+It must name the trick and why it is safe, in its own words. If it can't, or a step confuses it, redo the picture, not the text, and ask again.
 
 ## Checks
 
-`jobs/local/local.sh check <id>` runs the question's own checks, the figures (schema, every value bound, every placed id known), records every run and shows every picture on a live board. The checks can't tell whether a step teaches the right thing: that is what "Look at every step" is for.
+`jobs/local/local.sh check <id>` runs the question's own checks, the figures (schema, every value bound, every placed id known), records every run and shows every picture on a live board. The checks can't tell whether a step teaches the right thing: that is what "Make every step teach" and "Look at every step" are for.

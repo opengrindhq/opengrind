@@ -1594,6 +1594,7 @@ def resolve_whole(figure, session, state=None):
     state = state or states_of(figure, session)[0]
     fig = copy.deepcopy(figure)
     fig.pop("data", None)
+    fig.pop("say", None)   # the sentence under a run picture is the page's, off the contract (figure.json steps.say)
     ctx = Ctx(state, session)
     ctx.originals = {m["id"]: m for m in figure["figures"]} if "figures" in figure else {None: figure}
     members = fig["figures"] if "figures" in fig else [fig]
@@ -2101,6 +2102,21 @@ def one_target(parts, form, target, address, near, stored):
         return got
     if target == "*/*":
         return [p["key"] for p in parts if p["kind"] == "gridcell"]
+    # A run of cells in a row (2/3..5) or a column (3..5/2): each cell, in order (figure.json address.targets.position).
+    m = re.fullmatch(r"([0-9]+)/([0-9]+)\.\.([0-9]+)", target) or re.fullmatch(r"([0-9]+)\.\.([0-9]+)/([0-9]+)", target)
+    if m:
+        in_row = target.index("/") < target.index("..")
+        fixed, a, b = (m[1], int(m[2]), int(m[3])) if in_row else (m[3], int(m[1]), int(m[2]))
+        if a > b + 1:   # a run that ends just before it starts is empty, as one filled from the run's values may be
+            raise Refused("bad-target", address, f"{target} runs backwards; {has_text(parts)}")
+        out = []
+        for n in range(a, b + 1):
+            cell = f"{fixed}/{n}" if in_row else f"{n}/{fixed}"
+            got = named(cell)
+            if not got:
+                raise Refused("bad-target", address, f"the grid has no {cell}; {has_text(parts)}")
+            out += got
+        return out
     if re.fullmatch(r"(?:[0-9]+|\*)/(?:[0-9]+|\*)", target):
         got = named(target)
         if not got:

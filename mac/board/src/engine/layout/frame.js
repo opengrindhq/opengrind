@@ -263,15 +263,26 @@ export function frame(resolved, ctx = {}) {
         laid.texts = texts;
       }
       if (axes?.length) {
-        laid.axes = axes.map((a) => ({
-          ...a,
-          scale: [round(a.scale[0] + dx), a.scale[1]],
-          reach: [round(a.reach[0] + dx), round(a.reach[1] + dx)],
-          span: [round(a.span[0] + dy), round(a.span[1] + dy)],
-        }));
+        laid.axes = axes.map((a) =>
+          withValues(a, {
+            ...a,
+            scale: [round(a.scale[0] + dx), a.scale[1]],
+            reach: [round(a.reach[0] + dx), round(a.reach[1] + dx)],
+            span: [round(a.span[0] + dy), round(a.span[1] + dy)],
+          }),
+        );
       }
       return laid;
     },
   };
   return api;
+}
+
+/**
+ * An axis moved, with its value axis carried over: the value axis rides off the contract (laid fixtures hold none), read from
+ * the top of the axis's span, so it moves with the span (marks.js levelOf).
+ */
+export function withValues(from, to) {
+  if (from.values) Object.defineProperty(to, "values", { value: from.values, enumerable: false });
+  return to;
 }

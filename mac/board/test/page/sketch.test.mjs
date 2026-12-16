@@ -179,3 +179,28 @@ test("a highlight on a table's row tints every cell of it, over each cell's own 
     assert.ok(cell >= 0 && cell < els.indexOf(tint), "the tint is over its cell");
   }
 });
+
+test("a highlight with a stretch of x and one of y tints water between two columns' centres up to a level, behind the columns", () => {
+  const walls = {
+    format: 1, id: "walls", form: "chart", look: "sketch", title: "walls",
+    data: { given: { heights: [3, 7, 2, 5], ground: 0, level: 3, a: 0, b: 3 } },
+    chart: { x: { kind: "index" }, y: { label: "height" }, series: [{ id: "walls", kind: "columns", from: { each: "{{given.heights}}" } }] },
+    marks: [{ id: "water", kind: "highlight", at: ["x={{given.a}}..{{given.b}}", "y={{given.ground}}..{{given.level}}"], tone: "c1" }],
+  };
+  const laid = lay(walls);
+  assert.deepEqual(laid.problems, []);
+  const els = laid.drawn.at(-1);
+  const [tint] = els.filter((el) => el.customData?.engine?.part === "mark:water");
+  assert.ok(tint, "the water is drawn");
+  const bodies = els.filter((el) => el.type === "rectangle" && !String(el.customData?.engine?.part).startsWith("mark") && el.backgroundColor && el.backgroundColor !== "transparent" && el !== tint);
+  const tallest = bodies.reduce((a, b) => (a.height > b.height ? a : b));
+  const first = bodies.reduce((a, b) => (a.x < b.x ? a : b));
+  const last = bodies.reduce((a, b) => (a.x > b.x ? a : b));
+  // From the first column's centre to the last one's, as high as 3 is on the axis, so lower than the tallest column.
+  assert.ok(Math.abs(tint.x - (first.x + first.width / 2)) < 1.5);
+  assert.ok(Math.abs(tint.x + tint.width - (last.x + last.width / 2)) < 1.5);
+  assert.ok(Math.abs(tint.y + tint.height - (tallest.y + tallest.height)) < 1.5, "it stands on the ground");
+  assert.ok(Math.abs(tint.height - (tallest.height * 3) / 7) < 3, "up to the level");
+  // Behind every column it reaches, even the one it holds whole (the 2).
+  for (const body of bodies) assert.ok(els.indexOf(tint) < els.indexOf(body), "the water is behind a column");
+});
