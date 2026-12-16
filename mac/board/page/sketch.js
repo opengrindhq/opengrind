@@ -75,7 +75,11 @@ export function lay(figure, { values, figures = [], wide = false } = {}) {
   const marked = (isStaged(figure) || figure.look) && first.marks.length;
   // A scene's join arrows are marks too, but the scene's layout draws them, so they are not placed again (as the board).
   const joinDrawn = joinDrawnMark(first);
-  const placing = marked ? first.marks.filter((m) => !m.hidden && !joinDrawn(m)).map((m) => ({ ...m, written: m.at, hidden: false, group: m.group })) : [];
+  // Each member of a scene names its own marks, so two members may both have a "span": each is kept apart here, or the
+  // later one's stages would be taken for both.
+  const listed = marked ? first.marks.filter((m) => !m.hidden && !joinDrawn(m)) : [];
+  const twice = new Set(listed.map((m) => m.id).filter((id, i, ids) => ids.indexOf(id) !== i));
+  const placing = listed.map((m, i) => ({ ...m, id: twice.has(m.id) ? `${m.id}@${i}` : m.id, written: m.at, hidden: false, group: m.group }));
   const placed = placing.length ? placeMarks(laid, placing, { room: "page", resolved: first }) : { items: [] };
   const markSpan = new Map(
     placing.map((m) => {
