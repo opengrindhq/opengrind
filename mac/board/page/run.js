@@ -6,6 +6,7 @@
 
 import { createBoard } from "../src/engine/board.js";
 import { ink } from "../src/engine/ink.js";
+import { plainPen, setPlainPen } from "../src/ink.js";
 import { check } from "../src/engine/layout/check.js";
 import { layout } from "../src/engine/layout/index.js";
 import { placeMarks } from "../src/engine/layout/marks.js";
@@ -38,33 +39,96 @@ function recorder() {
  *   without it, run names the run whose run view code makes by rule, drawn in the sketch look
  * @returns {{svg?: string, width?: number, height?: number, stages?: string[], problems: string[]}}
  */
-export function sketchRun({ figure, run, facts, runs, values, figures = [], id, label }) {
+export function sketchRun({
+  figure,
+  run,
+  facts,
+  runs,
+  values,
+  figures = [],
+  id,
+  label,
+}) {
   const host = recorder();
   const board = createBoard({ layout, placeMarks, check, host });
-  const menu = figure ? [figure, ...figures.filter((f) => f.id !== figure.id)] : figures;
-  board.open({ room: "page", facts: facts ?? {}, figures: menu, values: values ?? {}, runs: runs ?? [] });
+  const menu = figure
+    ? [figure, ...figures.filter((f) => f.id !== figure.id)]
+    : figures;
+  board.open({
+    room: "page",
+    facts: facts ?? {},
+    figures: menu,
+    values: values ?? {},
+    runs: runs ?? [],
+  });
   let seq = 0;
-  const say = (verb, text, args) => board.apply({ text: `[BOARD ${text}]`, cues: [{ verb, text, args }] }, (seq += 1)).results?.[0];
+  const say = (verb, text, args) =>
+    board.apply(
+      { text: `[BOARD ${text}]`, cues: [{ verb, text, args }] },
+      (seq += 1),
+    ).results?.[0];
   const opened = figure
     ? say("show", `show ${figure.id}:all`, { figure: figure.id, upto: "all" })
-    : say("run", `run ${run.solution} on ${run.test}`, { solution: run.solution, test: run.test });
-  if (!opened?.ok) return { problems: [`the board can't put it up: ${opened?.code ?? "no answer"}${opened?.hint ? ` (${opened.hint})` : ""}`] };
+    : say("run", `run ${run.solution} on ${run.test}`, {
+        solution: run.solution,
+        test: run.test,
+      });
+  if (!opened?.ok)
+    return {
+      problems: [
+        `the board can't put it up: ${opened?.code ?? "no answer"}${opened?.hint ? ` (${opened.hint})` : ""}`,
+      ],
+    };
   const shownId = figure ? figure.id : [...host.written.keys()].at(-1);
   const last = board.report().run?.last ?? 0;
   const stages = [];
-  for (let k = 0; k <= last; k += 1) {
-    if (k > 0) {
-      const moved = say("step", `step ${k}`, { to: k });
-      if (!moved?.ok) return { problems: [`the board can't go to step ${k}: ${moved?.code ?? "no answer"}`] };
+  // In the plain pen, as a lesson draws it and as the page draws its other pictures (page/sketch.js): the accent is kept for what
+  // the step points at.
+  const was = plainPen();
+  setPlainPen(true);
+  try {
+    for (let k = 0; k <= last; k += 1) {
+      if (k > 0) {
+        const moved = say("step", `step ${k}`, { to: k });
+        if (!moved?.ok)
+          return {
+            problems: [
+              `the board can't go to step ${k}: ${moved?.code ?? "no answer"}`,
+            ],
+          };
+      }
+      const now = host.written.get(shownId);
+      if (!now)
+        return {
+          problems: [`the board wrote nothing for ${shownId} at step ${k}`],
+        };
+      // The board's title is left to the page's caption, as page/sketch.js leaves it.
+      const shown = now.shown.filter(
+        (i) => now.laid.items[i]?.part !== "/title",
+      );
+      stages.push(
+        ink(now.laid, now.markItems, {
+          origin: [0, 0],
+          figure: shownId,
+          shown,
+        }),
+      );
     }
-    const now = host.written.get(shownId);
-    if (!now) return { problems: [`the board wrote nothing for ${shownId} at step ${k}`] };
-    // The board's title is left to the page's caption, as page/sketch.js leaves it.
-    const shown = now.shown.filter((i) => now.laid.items[i]?.part !== "/title");
-    stages.push(ink(now.laid, now.markItems, { origin: [0, 0], figure: shownId, shown }));
+  } finally {
+    setPlainPen(was);
   }
   const ids = stages.map((_, k) => `step-${k}`);
   const drawn = draw(stages, { id, label, ids });
-  const problems = drawn.missing?.length ? [`the sketch font has no ${drawn.missing.join(" ")}: say it in other words`] : [];
-  return { svg: drawn.svg, width: drawn.width, height: drawn.height, stages: ids, problems };
+  const problems = drawn.missing?.length
+    ? [
+        `the sketch font has no ${drawn.missing.join(" ")}: say it in other words`,
+      ]
+    : [];
+  return {
+    svg: drawn.svg,
+    width: drawn.width,
+    height: drawn.height,
+    stages: ids,
+    problems,
+  };
 }
