@@ -176,6 +176,19 @@ def drawn_figures(q_dir, board, statement, editorial):
     return out
 
 
+def placed_apart(figures, editorial):
+    """A coding question's solution pictures and placed text, kept apart from the fields an app released before them reads
+    (docs/catalog-format.md, "A coding question's figures"): figures keeps the statement's own, editorial loses its figure
+    lines, and the solution's pictures and the text that places them go in placedFigures and editorialPlaced. When the editorial places no figure,
+    only figures and editorial, as they are."""
+    placed = [f for f in figures or [] if f.get("at") == "solution"]
+    if not placed and not PLACED.search(editorial or ""):
+        return {"figures": figures, "editorial": editorial}
+    return {"figures": [f for f in figures or [] if f.get("at") != "solution"],
+            "editorial": re.sub(r"\n{3,}", "\n\n", PLACED.sub("", editorial or "")).strip() + "\n",
+            "placedFigures": placed, "editorialPlaced": editorial}
+
+
 def build_question(q_dir):
     q = yaml.safe_load((q_dir / "question.yaml").read_text())
     sol = yaml.safe_load((q_dir / "solutions/solutions.yaml").read_text())
@@ -207,11 +220,10 @@ def build_question(q_dir):
         **q,
         "status": "reviewed" if q.get("provenance", {}).get("reviewer") else ("reported" if q.get("stub") else "verified"),
         "statement": statement,
-        "figures": figures,
         "learn": text(q_dir / "learn.md"),
         "interview": yaml.safe_load(text(q_dir / "interview.yaml") or "null"),
         "solutions": sol,
-        "editorial": editorial,
+        **placed_apart(figures, editorial),
         "tests": {"examples": examples, "hidden": hidden},
     }
     full["board"] = board
@@ -490,20 +502,20 @@ def build_sql(q_dir):
     board = board_of(q_dir)
     statement = (q_dir / "statement.md").read_text()
     figures = None
+    editorial = text(q_dir / "solutions/editorial.md")
     if fc.qf.written(q_dir):
         # As for DSA: the pictures its text places, drawn by the board's own engine.
-        figures = drawn_figures(q_dir, board, statement, text(q_dir / "solutions/editorial.md"))
+        figures = drawn_figures(q_dir, board, statement, editorial)
         statement = PLACED.sub("", statement).strip() + "\n"
     full = {
         **q,
         "status": "reviewed" if q.get("provenance", {}).get("reviewer") else "verified",
         "statement": statement,
-        **({"figures": figures} if figures is not None else {}),
+        **({k: v for k, v in placed_apart(figures, editorial).items() if k != "figures" or figures is not None}),
         "sql": {"schema": schema, "tables": schema_tables(schema), "columns": out["output"]["columns"], "ordered": out["output"]["ordered"],
                 "tolerance": out.get("compare", {}).get("tolerance", 1e-9)},
         "tests": tests,
         "solutions": sol,
-        "editorial": text(q_dir / "solutions/editorial.md"),
         "learn": text(q_dir / "learn.md"),
         "interview": yaml.safe_load(text(q_dir / "interview.yaml") or "null"),
     }
