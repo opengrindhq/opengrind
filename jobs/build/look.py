@@ -3,7 +3,7 @@
   python jobs/build/look.py <question id> <a folder that doesn't exist yet>      (or jobs/local/local.sh look <id> <folder>)
 
 Builds the question, then writes:
-  page-NN.html      each page of the story, with the map beside it; open them in a browser
+  page-NN.html      each page of the story, each step ending with the map at its stage; open them in a browser
   all.html          the whole story on one page
   sheet-N.html      every picture, twelve to a sheet, each as it stands when its page opens
   *.png             the sheets and the pages, when Google Chrome or Chromium is on this machine
@@ -88,16 +88,30 @@ def make_pages(built, out):
         if s['kind'] == 'step' and s.get('exit'):
             ex = f'<aside class="exit"><p class="k">Before you go on</p><p>{esc(s["exit"])}</p></aside>'
         return (f'<section class="page" data-kind="{s["kind"]}" data-id="{esc(s["id"], True)}" data-number="{s.get("number") or ""}" data-stage="{i}" data-owns="{1 if owns else 0}">'
-                f'<p class="eyebrow">{esc(eyebrow(s))}</p><h2>{esc(short(s))}</h2>' + h + ex + '</section>')
+                f'<p class="eyebrow">{esc(eyebrow(s))}</p><h2>{esc(short(s))}</h2>' + h + so_far(s, i, owns) + way(s) + ex + '</section>')
+
+    # As SystemDesignStoryPage: a step ends with the design at its stage; "What we're building" ends with the steps.
+    def so_far(s, i, owns):
+        if s['kind'] != 'step' or i < 0 or not (story.get('map') or {}).get('html'):
+            return ''
+        first = bool(steps) and steps[0]['id'] == s['id']
+        title = 'The design so far' if first else f"The design after step {s.get('number') or 0}"
+        sub = ('<i></i>The parts in purple are new in this step.' if owns and i > 0
+               else 'The first version that works.' if first else 'This step adds no new parts.')
+        return (f'<section class="sofar" data-stage="{i}" data-owns="{1 if owns and i > 0 else 0}"><h4>{title}</h4><p class="sub">{sub}</p>'
+                '<div class="sofar-fig"></div></section>')
+
+    def way(s):
+        if s['kind'] != 'scope' or not steps:
+            return ''
+        rows = ''.join(f'<li><span>{t.get("number") or 0}</span>{esc(short(t))}</li>' for t in steps)
+        n = len(steps)
+        return (f'<section class="sofar way"><h4>The way through</h4><p class="sub">{n} {"step" if n == 1 else "steps"}, each adding one thing to the design.</p>'
+                f'<ol>{rows}</ol></section>')
 
     def amap():
         drawn = (story.get('map') or {}).get('html') or ''
-        dots = '<i></i>' * len(stages)
-        path = ''.join(f'<li><span>{s.get("number") or 0}</span>{esc(short(s))}</li>' for s in steps)
-        return (f'<aside class="rmap{" path" if not drawn else ""}"><button class="rmap-h"><span class="t">The way through</span><small></small>'
-                f'<span class="chev">›</span></button><div class="rmap-b"><div class="rmap-fig">{drawn}</div>'
-                f'<div class="rmap-f"><span class="dots">{dots}</span><span class="new"></span><button class="big">Expand</button></div>'
-                f'<ol class="rmap-path">{path}</ol></div></aside>')
+        return f'<div class="story-map" hidden>{drawn}</div>' if drawn else ''
 
     def page(at, thinking=False, still=False):
         if at == 0:

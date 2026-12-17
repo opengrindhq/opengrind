@@ -2,9 +2,10 @@ import Foundation
 import OpenGrindDossier
 
 /// A design question written as a story, as the solution reader shows it: the question, then a page for every section after it
-/// (what we build, the numbers, each step, the final design, the interview, the recap, the deep dives), each read beside the
-/// growing map at its stage. The page is the chapter's inert page; `story.js` (shared/web/story) is ours, run by the reader in the
-/// app's own script world: it shows the map's stage, holds a step's answer back under Think first, and steps staged pictures.
+/// (what we build, the numbers, each step, the final design, the interview, the recap, the deep dives), in one column; each step
+/// ends with the growing map at its stage. The page is the chapter's inert page; `story.js` (shared/web/story) is ours, run by the
+/// reader in the app's own script world: it draws each step's map, holds a step's answer back under Think first, and steps staged
+/// pictures.
 enum SystemDesignStoryPage {
     /// A Build question's code: the language its blocks are read in, and the reference project, the last page.
     struct Code {
@@ -60,7 +61,7 @@ enum SystemDesignStoryPage {
         Dictionary(sections(story).enumerated().map { ($1.id, $0 + 1) }, uniquingKeysWith: { first, _ in first })
     }
 
-    /// The map's stage read beside a section, as an index into its stages (-1: none, the way through the steps shows instead), and
+    /// The map's stage drawn at a section's end, as an index into its stages (-1: none), and
     /// whether the section adds that stage. A step shows its own stage or the latest before it; the final design and everything after
     /// it, the whole map.
     static func stage(of section: SystemDesignStory.Section, in story: SystemDesignStory) -> (index: Int, owns: Bool) {
@@ -78,7 +79,7 @@ enum SystemDesignStoryPage {
         }
     }
 
-    /// One page (nil: every page after the question, one under another), beside the map. `thinking` holds each step's answer
+    /// One page (nil: every page after the question, one under another). `thinking` holds each step's answer
     /// back until it is asked for; `still` moves nothing. `code` is a Build question's.
     static func page(_ story: SystemDesignStory, title: String, statement: String, at page: Int?, thinking: Bool, still: Bool,
                      code: Code? = nil) -> String {
@@ -132,19 +133,34 @@ enum SystemDesignStoryPage {
         return "<section class=\"page\" data-kind=\"\(section.kind.rawValue)\" data-id=\"\(MarkdownHTML.escape(section.id, attribute: true))\""
             + " data-number=\"\(section.number.map(String.init) ?? "")\" data-stage=\"\(index)\" data-owns=\"\(owns ? 1 : 0)\">"
             + "<p class=\"eyebrow\">\(MarkdownHTML.escape(eyebrow(section, steps: steps)))</p><h2>\(MarkdownHTML.escape(shortTitle(section)))</h2>"
-            + html + exit + "</section>"
+            + html + designSoFar(story, section, index: index, owns: owns) + wayThrough(story, section) + exit + "</section>"
     }
 
-    /// The map beside the page: drawn once with every stage, the dots of its stages, and the way through the steps for the pages
-    /// before them.
+    /// The end of a step: the design as it stands after it, drawn by story.js from the map at that stage, its new parts marked.
+    static func designSoFar(_ story: SystemDesignStory, _ section: SystemDesignStory.Section, index: Int, owns: Bool) -> String {
+        guard section.kind == .step, index >= 0, story.map?.html.isEmpty == false else { return "" }
+        let number = section.number ?? 0
+        let first = story.steps.first?.id == section.id
+        let title = first ? "The design so far" : "The design after step \(number)"
+        let sub = owns && index > 0 ? "<i></i>The parts in purple are new in this step."
+            : first ? "The first version that works." : "This step adds no new parts."
+        return "<section class=\"sofar\" data-stage=\"\(index)\" data-owns=\"\(owns && index > 0 ? 1 : 0)\"><h4>\(title)</h4><p class=\"sub\">\(sub)</p>"
+            + "<div class=\"sofar-fig\"></div></section>"
+    }
+
+    /// The end of "What we're building": the steps, one line each.
+    static func wayThrough(_ story: SystemDesignStory, _ section: SystemDesignStory.Section) -> String {
+        guard section.kind == .scope, !story.steps.isEmpty else { return "" }
+        let count = story.steps.count
+        let rows = story.steps.map { "<li><span>\($0.number ?? 0)</span>\(MarkdownHTML.escape(shortTitle($0)))</li>" }.joined()
+        return "<section class=\"sofar way\"><h4>The way through</h4><p class=\"sub\">\(count) \(count == 1 ? "step" : "steps"), each adding one thing to the design.</p>"
+            + "<ol>\(rows)</ol></section>"
+    }
+
+    /// The map, drawn once with every stage and kept out of sight: story.js copies it into each step's end at that step's stage.
     private static func map(_ story: SystemDesignStory) -> String {
         let drawn = story.map?.html ?? ""
-        let dots = String(repeating: "<i></i>", count: story.map?.stages.count ?? 0)
-        let path = story.steps.map { "<li><span>\($0.number ?? 0)</span>\(MarkdownHTML.escape(shortTitle($0)))</li>" }.joined()
-        return "<aside class=\"rmap\(drawn.isEmpty ? " path" : "")\"><button class=\"rmap-h\"><span class=\"t\">The way through</span><small></small>"
-            + "<span class=\"chev\">›</span></button><div class=\"rmap-b\"><div class=\"rmap-fig\">\(drawn)</div>"
-            + "<div class=\"rmap-f\"><span class=\"dots\">\(dots)</span><span class=\"new\"></span><button class=\"big\">Expand</button></div>"
-            + "<ol class=\"rmap-path\">\(path)</ol></div></aside>"
+        return drawn.isEmpty ? "" : "<div class=\"story-map\" hidden>\(drawn)</div>"
     }
 
     /// Where each page starts on the page of them all, for the reader to follow its scroll.

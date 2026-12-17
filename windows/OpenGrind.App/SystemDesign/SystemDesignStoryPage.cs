@@ -5,9 +5,9 @@ using OpenGrind.Dossier;
 namespace OpenGrind.App;
 
 /// A design question written as a story, as the solution reader shows it: the question, then a page for every section after it
-/// (what we build, the numbers, each step, the final design, the interview, the recap, the deep dives), each read beside the
-/// growing map at its stage. The page is the chapter's inert page; `story.js` (shared/web/story) is ours, run by the reader after
-/// the page loads: it shows the map's stage, holds a step's answer back under Think first, and steps staged pictures.
+/// (what we build, the numbers, each step, the final design, the interview, the recap, the deep dives), in one column; each step
+/// ends with the growing map at its stage. The page is the chapter's inert page; `story.js` (shared/web/story) is ours, run by the
+/// reader after the page loads: it draws each step's map, holds a step's answer back under Think first, and steps staged pictures.
 public static partial class SystemDesignStoryPage
 {
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
@@ -74,7 +74,7 @@ public static partial class SystemDesignStoryPage
         return pages;
     }
 
-    /// The map's stage read beside a section, as an index into its stages (-1: none, the way through the steps shows instead), and
+    /// The map's stage drawn at a section's end, as an index into its stages (-1: none), and
     /// whether the section adds that stage. A step shows its own stage or the latest before it; the final design and everything after
     /// it, the whole map.
     public static (int Index, bool Owns) Stage(SystemDesignStory.Section section, SystemDesignStory story)
@@ -107,7 +107,7 @@ public static partial class SystemDesignStoryPage
     };
 
 #if !OG_PURE
-    /// One page (null: every page after the question, one under another), beside the map. `thinking` holds each step's answer
+    /// One page (null: every page after the question, one under another). `thinking` holds each step's answer
     /// back until it is asked for; `still` moves nothing. `code` is a Build question's.
     public static string Page(SystemDesignStory story, string title, string statement, int? page, bool thinking, bool still, Code? code = null)
     {
@@ -169,20 +169,37 @@ public static partial class SystemDesignStoryPage
         return $"<section class=\"page\" data-kind=\"{KindName(section.Kind)}\" data-id=\"{MarkdownHTML.Escape(section.Id, attribute: true)}\""
             + $" data-number=\"{(section.Number is { } k ? k.ToString(Invariant) : "")}\" data-stage=\"{index.ToString(Invariant)}\" data-owns=\"{(owns ? 1 : 0)}\">"
             + $"<p class=\"eyebrow\">{MarkdownHTML.Escape(Eyebrow(section, steps))}</p><h2>{MarkdownHTML.Escape(ShortTitle(section))}</h2>"
-            + html + exit + "</section>";
+            + html + DesignSoFar(story, section, index, owns) + WayThrough(story, section) + exit + "</section>";
     }
 
-    /// The map beside the page: drawn once with every stage, the dots of its stages, and the way through the steps for the pages
-    /// before them.
+    /// The end of a step: the design as it stands after it, drawn by story.js from the map at that stage, its new parts marked.
+    public static string DesignSoFar(SystemDesignStory story, SystemDesignStory.Section section, int index, bool owns)
+    {
+        if (section.Kind != SystemDesignStory.Section.KindType.Step || index < 0 || string.IsNullOrEmpty(story.Map?.Html)) return "";
+        var number = section.Number ?? 0;
+        var first = story.Steps.FirstOrDefault()?.Id == section.Id;
+        var title = first ? "The design so far" : $"The design after step {number.ToString(Invariant)}";
+        var sub = owns && index > 0 ? "<i></i>The parts in purple are new in this step."
+            : first ? "The first version that works." : "This step adds no new parts.";
+        return $"<section class=\"sofar\" data-stage=\"{index.ToString(Invariant)}\" data-owns=\"{(owns && index > 0 ? 1 : 0)}\"><h4>{title}</h4><p class=\"sub\">{sub}</p>"
+            + "<div class=\"sofar-fig\"></div></section>";
+    }
+
+    /// The end of "What we're building": the steps, one line each.
+    public static string WayThrough(SystemDesignStory story, SystemDesignStory.Section section)
+    {
+        if (section.Kind != SystemDesignStory.Section.KindType.Scope || story.Steps.Count == 0) return "";
+        var count = story.Steps.Count;
+        var rows = string.Concat(story.Steps.Select(s => $"<li><span>{(s.Number ?? 0).ToString(Invariant)}</span>{MarkdownHTML.Escape(ShortTitle(s))}</li>"));
+        return $"<section class=\"sofar way\"><h4>The way through</h4><p class=\"sub\">{count.ToString(Invariant)} {(count == 1 ? "step" : "steps")}, each adding one thing to the design.</p>"
+            + $"<ol>{rows}</ol></section>";
+    }
+
+    /// The map, drawn once with every stage and kept out of sight: story.js copies it into each step's end at that step's stage.
     private static string Map(SystemDesignStory story)
     {
         var drawn = story.Map?.Html ?? "";
-        var dots = string.Concat(Enumerable.Repeat("<i></i>", story.Map?.Stages.Count ?? 0));
-        var path = string.Concat(story.Steps.Select(s => $"<li><span>{(s.Number ?? 0).ToString(Invariant)}</span>{MarkdownHTML.Escape(ShortTitle(s))}</li>"));
-        return $"<aside class=\"rmap{(drawn.Length == 0 ? " path" : "")}\"><button class=\"rmap-h\"><span class=\"t\">The way through</span><small></small>"
-            + $"<span class=\"chev\">›</span></button><div class=\"rmap-b\"><div class=\"rmap-fig\">{drawn}</div>"
-            + $"<div class=\"rmap-f\"><span class=\"dots\">{dots}</span><span class=\"new\"></span><button class=\"big\">Expand</button></div>"
-            + $"<ol class=\"rmap-path\">{path}</ol></div></aside>";
+        return drawn.Length == 0 ? "" : $"<div class=\"story-map\" hidden>{drawn}</div>";
     }
 
     /// Where each page starts on the page of them all, for the reader to follow its scroll.

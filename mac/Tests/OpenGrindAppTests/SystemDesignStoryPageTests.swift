@@ -97,7 +97,7 @@ struct SystemDesignStoryPageTests {
         #expect(book.page(2).contains("<code>solution.py</code>"))
     }
 
-    // MARK: - The map beside a step, in the web view the reader uses
+    // MARK: - The design at a step's end, in the web view the reader uses
 
     /// A map far wider than its column: a phone calls a server, step 2 adds a store a long way to the right, step 3 adds nothing
     /// and step 4 adds a line across the whole drawing.
@@ -132,7 +132,7 @@ struct SystemDesignStoryPageTests {
         let script = "window.webkit = { messageHandlers: { expandFigure: { postMessage: (m) => { window.sent = m; } } } };\n" + SystemDesignStoryPage.script
         _ = try await web.callAsyncJavaScript(script + "\nreturn true;", contentWorld: .defaultClient)
         let said = try await web.callAsyncJavaScript("""
-            const map = document.querySelector('aside.rmap'), svg = map.querySelector('.rmap-fig svg');
+            const map = document.querySelector('section.sofar[data-stage]'), svg = map && map.querySelector('.sofar-fig svg');
             const frame = (text) => text.split(' ').map(Number);
             const ink = (el) => getComputedStyle(el).stroke;
             \(ask)
@@ -140,27 +140,49 @@ struct SystemDesignStoryPageTests {
         return try #require(said as? [String: Any])
     }
 
-    @MainActor @Test("The map beside a step shows the whole design so far, with what the step adds in the accent; Expand opens the same")
+    @MainActor @Test("A step ends with the whole design so far, with what the step adds in the accent; Expand opens the same")
     func mapWhole() async throws {
         let got = try await Self.read(at: 2, """
             const view = svg.getAttribute('viewBox');
             map.querySelector('.big').click();
             const sent = new DOMParser().parseFromString(window.sent.svg, 'text/html').querySelector('svg');
-            return { wide: frame(view)[2], same: sent.getAttribute('viewBox') === view, newer: map.querySelector('.new').textContent,
+            return { wide: frame(view)[2], same: sent.getAttribute('viewBox') === view, newer: map.querySelector('.sub').textContent,
                      lit: ink(svg.querySelector('g.fresh path[stroke="#2c2a33"]')), cross: ink(svg.querySelector('#struck')),
                      old: ink(svg.querySelector('g > path[stroke]')) };
             """)
         #expect(try #require(got["wide"] as? Double) > 1400)
-        #expect(got["same"] as? Bool == true && got["newer"] as? String == "New in this step")
+        #expect(got["same"] as? Bool == true && got["newer"] as? String == "The parts in purple are new in this step.")
         #expect(got["lit"] as? String == "rgb(75, 68, 214)")
         #expect(got["cross"] as? String == "rgb(224, 49, 49)", "a cross stays red")
         #expect(got["old"] as? String == "rgb(44, 42, 51)")
     }
 
-    @MainActor @Test("Nothing is marked where a step adds nothing, or before Think first's answer", arguments: [(1, false), (3, false), (2, true)])
-    func mapUnmarked(page: Int, thinking: Bool) async throws {
-        let got = try await Self.read(at: page, thinking: thinking, "return { wide: frame(svg.getAttribute('viewBox'))[2], fresh: svg.querySelectorAll('g.fresh').length };")
+    @MainActor @Test("Nothing is marked where a step adds nothing", arguments: [1, 3])
+    func mapUnmarked(page: Int) async throws {
+        let got = try await Self.read(at: page, "return { wide: frame(svg.getAttribute('viewBox'))[2], fresh: svg.querySelectorAll('g.fresh').length };")
         #expect(got["fresh"] as? Int == 0)
         #expect(try #require(got["wide"] as? Double) > 1400)
+    }
+
+    @MainActor @Test("Under Think first a step's picture waits with its answer, and comes with Show the answer")
+    func mapWaits() async throws {
+        let got = try await Self.read(at: 2, thinking: true, """
+            const before = map.getBoundingClientRect().height;
+            document.querySelector('.reveal').click();
+            return { before, after: map.getBoundingClientRect().height, drawn: !!map.querySelector('.sofar-fig svg') };
+            """)
+        #expect(got["before"] as? Double == 0)
+        #expect(try #require(got["after"] as? Double) > 0 && got["drawn"] as? Bool == true)
+    }
+
+    @Test("What we're building ends with the steps; a step ends with its picture's place, before its exit question")
+    func pageParts() {
+        let scope = SystemDesignStory(wayIn: "grow-by-pressure", sections: [.init(id: "scope", kind: .scope, title: "What we're building", html: "<p>Build.</p>")] + Self.mapped.sections.dropFirst(),
+                                      map: Self.mapped.map)
+        let first = SystemDesignStoryPage.page(scope, title: "T", statement: "", at: 1, thinking: false, still: true)
+        #expect(first.contains("<h4>The way through</h4>") && first.contains("<li><span>4</span>Across</li>"))
+        let two = SystemDesignStoryPage.page(Self.mapped, title: "T", statement: "", at: 2, thinking: false, still: true)
+        #expect(two.contains("data-stage=\"1\" data-owns=\"1\"><h4>The design after step 2</h4>"))
+        #expect(!two.contains("aside class=\"rmap") && two.contains("<div class=\"story-map\" hidden>"))
     }
 }
