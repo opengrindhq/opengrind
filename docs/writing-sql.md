@@ -121,16 +121,42 @@ It must name the key idea and why it is right, in its own words. If it can't, or
 
 ## Writing it with agents
 
-One writer per question, in one session, then readers that never saw the writer's notes. Each stage saves its output, so a run cut off by a usage limit resumes where it stopped.
+`jobs/local/local.sh write sql <id>...` runs the whole pipeline below on your Claude plan, in your checkout: one writer per question, in one session, then a reader that never saw the writer's notes. Each stage saves its output, so a run cut off by a usage limit resumes when you run the same command again. It commits nothing: look at the sheets it names yourself, then open the pull request.
 
 | | Stage | Model | What it does |
 |---|---|---|---|
-| 1 | The writer | Sonnet, high effort | Reads this page, "Words" and an example's folder (`sql-confirmation-rate`). Writes `figures.yaml` to "Make every step teach", the editorial, `learn.md`, `interview.yaml` and the hints, adding a hidden dataset only where a picture needs a case none holds. Then draws the sheets and reads every stage itself |
-| 2 | First reader | Haiku, at most three rounds | Sees only the sheets, renamed `01.png`, `02.png` in the editorial's order so no name gives the answer away. A miss goes back to the writer's session, which redraws the picture |
-| 3 | Stage reviewer | Sonnet, medium effort | Reads every sheet against the queries: is each sentence true at its stage, does each stage change something, does each wrong turn fail on the row its sentence names. The writer's session fixes what it lists |
-| 4 | Checks | a script | `jobs/local/local.sh check <id>` |
+| 1 | The writer | Sonnet, high effort | Follows "The writer's steps" below |
+| 2 | First reader | Haiku | Sees only the sheets, renamed `01.png`, `02.png` in the editorial's order so no name gives the answer away. It must name the key idea and why it gives exactly the right rows |
+| 3 | Fixes | the writer's own session | Redraws what the reader missed or got wrong |
+| 4 | First reader again | Haiku | On the fixed sheets |
+| 5 | Checks | a script | `jobs/local/local.sh check <id>`; a failure goes back to the writer's session once |
 
-The fixes go back to the writer's own session: it already knows the question, so a fix costs a fraction of a fresh writer. A question isn't done until both readers pass it.
+The fixes go back to the writer's own session: it already knows the question, so a fix costs a fraction of a fresh writer. A question isn't done until the reader passes it and you have read every sheet: is each sentence under its stage, true at that stage, saying why; does each stage change something; does anything overlap.
+
+### The writer's steps
+
+One session writes the pictures, the editorial, the lesson, the interview, the hints and the statement, and checks its own work. Touch only the question's folder.
+
+**Read, in this order, and nothing else.**
+
+1. This page, all of it. "Make every step teach" is the bar.
+2. [writing-stories.md](writing-stories.md), "Words" only.
+3. The finished question nearest yours: a join (`sql-combine-two-tables`), a group and a rate (`sql-confirmation-rate`), a window (`sql-department-top-three-salaries`) or a recursive query (`sql-all-people-report-to-the-given-manager`). Its `figures.yaml`, `solutions/editorial.md` and `learn.md`.
+4. Your folder: `statement.md`, `schema.sql`, `tests/datasets.yaml`, `solutions/`, `wrong/`, and the old `learn.md` and `interview.yaml`, for facts only.
+
+Look up `formats/question-figures.json` or `docs/figures.md` one section at a time, only when a check names something.
+
+**Write.**
+
+1. The outline, as "The outline" says, in a scratch file: it goes in the pull request's description.
+2. `figures.yaml`: `tables` queries on the running dataset, each result beside what it comes from, a `say` sentence for every stage with values from `value: true` queries, and what a clause throws away kept in view. The wrong idea runs on the dataset it fails, beside the right result. Fewer, richer pictures, and a rate explained before it is shown.
+3. `solutions/editorial.md`, then `learn.md`, `interview.yaml` and the hints, on the editorial's steps.
+4. `statement.md`, by "The statement".
+5. A case no dataset holds: add one hidden dataset and run `python3 jobs/verify/sql.py <id> --fill`. Never edit a dataset's rows or an expected table by hand.
+
+**Check it yourself:** "The checks" below, and draw the sheets (`python3 jobs/build/build.py /tmp/q --ids=<id>`, then `node mac/board/tools/sheets.mjs /tmp/q/q/<id>.json /tmp/sheets`) and read every one as above. No digits or names typed into sentences, titles or labels: values come from the data. Use the made-up people's names, never he or she.
+
+**Report** in under 200 words: each figure and what it teaches, any dataset added, what the statement lost or gained, anything unsure.
 
 ## solutions/editorial.md
 

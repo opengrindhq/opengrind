@@ -24,7 +24,9 @@ There are thousands of questions whose explanations are still to be written or r
    - SQL: [docs/writing-sql.md](../docs/writing-sql.md)
    - system design, LLD, ML, GenAI and AI infrastructure: [docs/writing-stories.md](../docs/writing-stories.md), then the page for [HLD](../docs/writing-hld.md), [LLD](../docs/writing-lld.md), [ML](../docs/writing-ml.md), [GenAI](../docs/writing-genai.md) or [AI infrastructure](../docs/writing-aiinfra.md)
 
-   Each guide's "Writing it with agents" says how to write one with a coding agent, stage by stage.
+   Each guide's "Writing it with agents" says how to write one with a coding agent, stage by stage. For coding and SQL
+   questions, `jobs/local/local.sh write <dsa|sql> <id>` runs those stages for you on your Claude plan (Claude Code
+   signed in, and Playwright for the sheets: `npm ci` and `npx playwright install chromium` in `mac/board`).
 4. **Check it.** `jobs/local/local.sh check <id>` passes. For a coding or SQL question, look at every step's sheet too.
 5. **Open a pull request** with the question's folder and nothing else, and link your issue. A maintainer reads it, looks at its pictures, and merges it. A question you write is yours to finish: if a reader finds something, the fix comes to your pull request.
 

@@ -117,16 +117,46 @@ It must name the trick and why it is safe, in its own words. If it can't, or a s
 
 ## Writing it with agents
 
-One writer per question, in one session, then readers that never saw the writer's notes. Each stage saves its output, so a run cut off by a usage limit resumes where it stopped.
+`jobs/local/local.sh write dsa <id>...` runs the whole pipeline below on your Claude plan, in your checkout: one writer per question, in one session, then readers that never saw the writer's notes. Each stage saves its output, so a run cut off by a usage limit resumes when you run the same command again. It commits nothing: look at the sheets it names yourself, then open the pull request.
 
 | | Stage | Model | What it does |
 |---|---|---|---|
-| 1 | The writer | Opus, high effort; Sonnet, high effort, only for an easy or medium question once a maintainer has compared its pictures with Opus's on the same questions | Reads this page, "Words" and the example's folder. Writes `figures.yaml`, the editorial, `learn.md` and `interview.yaml` to "Make every step teach", and every approach in four languages. Then draws the sheets and checks every step itself, as "Look at every step" asks |
-| 2 | First reader | Haiku, at most three rounds | Sees only the renamed sheets, as above. A miss goes back to the writer's session, which redraws the picture |
-| 3 | Step reviewer | Sonnet, medium effort | Reads every sheet against the code with the questions of "Look at every step", and lists each step that's wrong. The writer's session fixes them |
-| 4 | Checks | a script | `jobs/local/local.sh check <id>` |
+| 1 | The writer | Opus, high effort | Follows "The writer's steps" below. Sonnet fell short of the bar on harder questions, so it doesn't write coding questions |
+| 2 | First reader | Haiku | Sees only the renamed sheets, as "Look at every step" says. A miss goes back to the writer's session, which redraws the picture |
+| 3 | Step reviewer | Sonnet, medium effort | Reads every sheet against the code with the questions of "Look at every step", and the statement against the tests, and lists each step that's wrong. The writer's session fixes them |
+| 4 | First reader again | Haiku | On the fixed sheets |
+| 5 | Checks | a script | `jobs/local/local.sh check <id>`; a failure goes back to the writer's session once |
 
-The fixes go back to the writer's own session: it already knows the question, so a fix costs a fraction of a fresh reader. A question isn't done until both readers pass it.
+The fixes go back to the writer's own session: it already knows the question, so a fix costs a fraction of a fresh reader. A question isn't done until both readers pass it and you have looked at every sheet.
+
+### The writer's steps
+
+One session writes the whole question: pictures, editorial, lesson, interview, code in four languages, the statement, and its own step check. Touch only the question's folder.
+
+**Read, in this order, and nothing else.** Every page you read is paid for again on every later turn.
+
+1. This page, all of it. "Make every step teach" and "Look at every step" are the bar.
+2. [writing-stories.md](writing-stories.md), "Words" only.
+3. `catalog/questions/dsa/container-with-most-water/`: `figures.yaml`, `solutions/editorial.md`, `learn.md`, `interview.yaml` and one solution file. Then one more finished question whose shape is nearest yours: `coin-change` for a table or a tree of calls, `two-sum` for a lookup, or the nearest by technique.
+4. `formats/figure.json`, only the parts you use (`say`, marks, `keep`, `when`, cell runs).
+5. The question's own files. Find its row in "Where is your question now?". An older editorial or lesson is read for facts only (the approaches, the traps, the follow-ups), never for its order or wording.
+
+Look up `docs/catalog-format.md` or `docs/figures.md` one section at a time, only when a check names something.
+
+**Write.**
+
+1. Decide, before any file, what a learner must see to get this question: the quantity worked out and where it comes from, why each step is allowed, what is ruled out or reused. One sentence each.
+2. `figures.yaml`: the question picture, then a run picture for each idea worth watching, designed for this question. `say` on every run picture, `start` too. What is ruled out stays with `keep: true`. Draw every case the code meets, including the ones it rules out (an amount no coin mix can pay, a cell already visited), and let each step's sentence give the sum it computes ("1 + this coin = 2"), with values from the run. Every run picture is a recorded run; only the question picture is a still. Never type a value the run gives, and never tie a sentence to a step number. One example across all of an approach's pictures. A tree of calls names each line's choice (`from.edge` with `$by`) and marks reused answers.
+3. Every approach in `solutions.yaml` in python, cpp, java and javascript, with the same variable names, naming every quantity a picture shows. Never change the logic or the tests.
+4. `solutions/editorial.md`: one `##` part per approach, in `solutions.yaml`'s order, each placing its pictures. 300 to 700 words; a picture replaces a paragraph of trace.
+5. `learn.md` and `interview.yaml` on the same steps and pictures, now, while the story is fresh.
+6. `statement.md`, by "The statement".
+
+**Check it yourself** before anyone else does: draw the sheets and read every step against every question of "Look at every step", fixing and redrawing until each is right. Then `jobs/local/local.sh check <id>`. A C++ compile failure that also fails on `main` is the machine: say so.
+
+**Report** in under 200 words: each picture and what it teaches, the steps per run, what the statement lost or gained, anything the engine couldn't draw, anything you were unsure of.
+
+**Stop and say what's missing** when the engine can't draw what the question needs; never fake it. A question whose solution is a class (a series of method calls, like a running median) can't be recorded yet. Don't name a mark, picture or group with a word `formats/pronunciation.json` lists: the pre-push check refuses it.
 
 ## Checks
 

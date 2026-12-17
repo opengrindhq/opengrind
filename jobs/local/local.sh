@@ -21,6 +21,8 @@
 #   jobs/local/local.sh look <id> <folder> a story's pages and every picture on sheets, as the apps draw them, to look at before a review
 #   jobs/local/local.sh todo <kind> [--claims] which questions of a kind (dsa, sql, hld, lld, ml, genai, aiinfra) still need writing, where
 #                                          each stands, most-asked lists first; --claims marks the ones someone has claimed in an issue
+#   jobs/local/local.sh write <dsa|sql> ids… write coding or SQL questions with agents on your Claude plan, in this checkout: writer,
+#                                          readers, fixes and check, resumable; commits nothing (jobs/local/write.py, the kind's guide)
 #   jobs/local/local.sh catalog            the whole catalog's build and the drawing-needs bench on its pages, the part of check that takes longest
 #   jobs/local/local.sh tests              the whole Swift suite, on demand (a change to shared code, before a release): the built catalog
 #                                          and the dev shards prepared first, so no test skips for want of them, and a missing toolchain
@@ -421,5 +423,6 @@ case "${1:-}" in
   readability) shift; "$PY" jobs/verify/readability.py "$@" ;;
   look) shift; "$PY" jobs/build/look.py "$@" ;;
   todo) shift; "$PY" jobs/local/todo.py "$@" ;;
+  write) shift; "$PY" jobs/local/write.py "$@" ;;
   *) sed -n 2,50p "$0"; exit 2 ;;
 esac
