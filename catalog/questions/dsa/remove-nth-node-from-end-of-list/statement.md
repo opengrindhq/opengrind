@@ -1,6 +1,10 @@
-You are given the first node of a singly linked list, `head`, and a number `n`. Remove the node that is `n` places from the end of the list. The last node counts as one place from the end.
+You are given `head`, the first node of a singly linked list, and a number `n`. Remove the node that is `n` places from the end. The last node is 1 place from the end.
 
-Return the first node of the list after the removal. If the first node is the one removed, the answer is a different node from `head`.
+<figure data-figure="question"></figure>
+
+Return the first node of the list that is left. If the list had only one node, return an empty list.
+
+Values can repeat, so go by a node's place, not its value.
 
 ## Constraints
 
