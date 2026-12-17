@@ -1,9 +1,12 @@
-A staircase has `n` steps. You start on the ground, below the first step, and you want to reach the top step, which is the `n`-th step.
+You climb a staircase of `n` steps, from the ground to the top step, step `n`.
 
-Each move climbs either one step or two steps. A route is the full sequence of moves from the ground to the top. Two routes are different when their sequences of moves differ.
+Each move goes up one step or two steps. You must land exactly on the top step.
 
-Given `n`, return how many different routes reach the top.
+Return the number of different routes to the top. A route is the list of moves in order, so one step then two steps is a different route from two steps then one step.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
+- `n` is an integer.
 - `1 <= n <= 45`

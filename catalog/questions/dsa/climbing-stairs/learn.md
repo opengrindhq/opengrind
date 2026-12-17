@@ -1,26 +1,31 @@
 ## Pattern
 
-Counting the ways to reach a position, where each position's count is built from a few earlier positions.
+Count the ways to reach a position by adding the counts of the positions one move before it. This is dynamic programming along a line.
 
 ## Key insight
 
-The ways to reach a step come from the ways to reach the steps just below it. Only the last two counts matter, so the whole staircase can be counted while keeping two numbers.
+Every route ends with one last move, a single step or a double step. So the routes to a step are the routes to the step below plus the routes to the one below that. Those two counts are all you ever need to keep.
 
 ## Questions that lead there
 
-1. Count the routes for one, two, three and four steps by hand. What do you notice?
-2. What is the last move onto the top step, and how many kinds of last move are there?
-3. How many routes reach the step below the top, and how many reach the one below that?
-4. Does a step's count depend on anything further back than those two steps?
-5. How much memory do you need to keep for each step after you have used its count?
+1. Show `question`. Can you list every route to step 3? What about step 4?
+2. Look at the end of a route, not the start. What can the last move onto the top be?
+3. Show `last-move` with all the routes, then the single group. Take the last move off these routes. What is left?
+4. Now show the double group. Can a route be in both groups? Can it be in neither? So how do you get the total?
+5. How many routes reach the ground, and how many reach the first step? Why is it one for the ground, not zero?
+6. Show `calls`, then step through it. At each step, which last move is being counted, and what does it add? Which step is counted twice?
+7. How would that grow for a staircase of 45 steps? What would save the work?
+8. Show `two-counts`, then step through it. Which two boxes does each new box read? Why can the older one be crossed out?
+9. When `ways` and `before` move up one step, which has to be saved first?
 
 ## Traps
 
-- **Two-step staircase.** Ask how many routes a staircase of two steps has, and to list them. Let them run `two-steps`.
-- **Reducing the answer.** Ask whether the problem asks for a remainder. Let them run `top-of-range`.
-- **Recomputing.** Ask how many times the same smaller step is counted in plain recursion. Let them run `top-of-range`, which is too slow for that approach.
+- **One route for two steps.** A double step is one route, and two single steps are another. Ask them to list both. Let them run `two-steps`.
+- **Taking a remainder.** Ask whether the question asks for one. Let them run `top-of-range`.
+- **Plain recursion on a tall staircase.** Ask how often step 2 would be counted. Let them run `top-of-range`, which is too slow for it.
+- **One loop pass too many or too few.** Ask which step the first pass fills. Let them run `single-step`, where the loop should not run at all.
 
 ## Prerequisites
 
-- Recursion and its base cases.
-- Adding up the counts from a few earlier steps in a loop.
+- A function that calls itself, and where it stops.
+- A loop that carries two values from one pass to the next.
