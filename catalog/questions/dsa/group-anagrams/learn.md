@@ -17,7 +17,8 @@ Shuffling a word changes the order of its letters, never which letters it has or
 7. Show `sorted`, then step through it. How many groups does each word look at now?
 8. Why can't two words that aren't anagrams get the same key?
 9. Could the key just list which letters a word has? Show `which-letters`, then step through it. What did the key forget?
-10. So what must a key hold, and can you work it out without sorting?
+10. Show `every-copy`, then step through it on the same words. What did sorting keep that the last key lost?
+11. So what must a key hold, and can you work it out without sorting?
 
 ## Traps
 

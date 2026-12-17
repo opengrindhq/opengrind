@@ -14,7 +14,7 @@ It is correct: an anagram of a group's first word is an anagram of the whole gro
 
 Those crosses are wasted work. Can a word find its group without trying the others?
 
-Shuffling a word changes the order of its letters and nothing else. So undo the shuffle: sort the letters. Stone, tones and onset all become enost. That string works as a key, a label we can look up.
+Shuffling a word changes the order of its letters and nothing else. So undo the shuffle: sort the letters. Stone, tones and onset all become enost. That string works as a key, a label to look up.
 
 Keep a table from key to words. For each word:
 
@@ -22,7 +22,7 @@ Keep a table from key to words. For each word:
 2. If the key is in the table, add the word to that key's list.
 3. If not, start a new list under that key.
 
-The picture below runs this on the same words. Watch the second line of letters: the words differ, but the sorted line repeats. In the grid, each word now fills one cell, with no crosses.
+The picture below runs this on the same words. Watch the sorted line repeat while the words differ. In the grid, each word now fills one cell.
 
 <figure data-figure="sorted"></figure>
 
@@ -40,7 +40,7 @@ Sorting a word of `L` letters takes O(L log L), so the total is O(n × L log L) 
 
 ## Group by the letter counts
 
-Sorting puts the letters in order, but we only need to know which letters there are, and how many of each.
+We only need to know which letters a word has, and how many of each.
 
 The "how many" matters. The picture below tries a key that leaves it out, on `["aab", "ab", "ba", "abb"]`. Compare the colours in the word with the colours in the key.
 
@@ -48,9 +48,11 @@ The "how many" matters. The picture below tries a key that leaves it out, on `["
 
 All four words get the key ab, so words that are not anagrams share a group. The key has to keep the counts.
 
-So give each word 26 counters, one for each letter of the alphabet, all starting at zero. Read the word once and add one to each letter's counter. The word aab counts two a's and one b, while ab counts one of each. The finished counts are the key, and the table works as before.
+Sorted letters do keep them. The next picture sorts the same four words. Each colour's length is that letter's count.
 
-Two words have the same counts exactly when they are anagrams, so the groups are the same as with sorting.
+<figure data-figure="every-copy"></figure>
+
+So write the counts down directly. Give each word 26 counters, one for each letter of the alphabet, all starting at zero. Read the word once and add one to each letter's counter. The word aab counts two a's and one b, while ab counts one of each. The finished counts are the key. Two words share them exactly when they are anagrams, so the table works as before.
 
 ### The trap in the key
 
