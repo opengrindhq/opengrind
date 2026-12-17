@@ -1,10 +1,10 @@
 // A design question written as a story, read in either app's solution reader: run by the app on the page StoryPage built, in the
 // app's own script world (the page itself runs no script). One copy for both apps, as story.css.
 //
-// Each section.page says what it is (data-kind, data-number), the map's stage read beside it (data-stage, an index; -1 none) and
-// whether it adds that stage (data-owns). The map, aside.rmap, is drawn once with every stage: svg[data-stages], and a part shown at
-// some stages only wrapped in g[data-in][data-out] (indices; no data-out, to the end). With body.thinking a step that adds a stage
-// keeps the map as it was until its Show the answer. On a page of every section the map follows the scroll.
+// Each section.page says what it is (data-kind, data-number). The map, div.story-map (hidden), is drawn once with every stage:
+// svg[data-stages], and a part shown at some stages only wrapped in g[data-in][data-out] (indices; no data-out, to the end). Each
+// step ends with section.sofar[data-stage][data-owns]: the map is copied there at that stage, cut to what it shows by then, the
+// parts the step adds marked. With body.thinking it waits, with the step's answer, until its Show the answer (story.css).
 //
 // A figure the build drew that steps, on any other page (a DSA solution's run, figure.drawn[data-steps]): a stepper under it, Back,
 // the step, Next and Play. A run opens at its start (data-opens="start"); Play walks it a step a second to its end. The step shown is
@@ -91,14 +91,9 @@ window.ogFigureStep = (id, at) => {
 (() => {
   const body = document.body;
   if (!body || !body.classList.contains('story')) { return; }
-  const still = body.classList.contains('still') || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const pages = Array.from(document.querySelectorAll('section.page'));
-  const map = document.querySelector('aside.rmap');
-  const svg = map ? map.querySelector('.rmap-fig svg[data-stages]') : null;
   const parts = (root) => Array.from(root.querySelectorAll('g[data-in], g[data-out]'));
-  const mapParts = svg ? parts(svg) : [];
-  // Counted from the way through, which lists every step: a page of one section holds one step at most.
-  const steps = map ? map.querySelectorAll('.rmap-path li').length : 0;
+  const drawnMap = document.querySelector('.story-map figure') || document.querySelector('.story-map svg[data-stages]');
 
   // Stage s shows the parts with in <= s < out; those that come in at s are marked while `fresh`.
   const setStage = (list, s, fresh) => {
@@ -109,16 +104,6 @@ window.ogFigureStep = (id, at) => {
       g.style.opacity = on ? '1' : '0';
       g.classList.toggle('fresh', !!fresh && on && a === s && a > 0);
     });
-  };
-
-  // The map's first stage is put in place at once. As drawn, the map shows its last stage; set with the fade on, the parts of
-  // later steps would show and fade out over the first page read.
-  let placed = false;
-  const place = (list, s, fresh) => {
-    list.forEach((g) => { g.style.transition = 'none'; });
-    setStage(list, s, fresh);
-    if (svg) { svg.getBoundingClientRect(); }
-    list.forEach((g) => { g.style.transition = ''; });
   };
 
   // A picture's frame, fitted to what it shows. The page draws a picture placed at one stage in the whole figure's frame: it is cut to
@@ -177,91 +162,52 @@ window.ogFigureStep = (id, at) => {
   };
   const WORDS = 16;        // a label's size in a drawing's own units
   const READABLE = 11;     // the least a label may come out on the final design's own page
-  // The map's shapes in the drawing's units, once it is laid out: the stages each shows at, and its box.
-  let shapes = null;
-  const measure = () => {
-    if (shapes) { return shapes; }
-    const screen = svg.getScreenCTM();
-    if (!screen || svg.getBoundingClientRect().width === 0) { return null; }
-    const back = screen.inverse();
-    shapes = [];
-    svg.querySelectorAll('path, use, rect, circle, ellipse, line, polyline, polygon, text, image').forEach((el) => {
-      if (el.closest('defs')) { return; }
-      let b;
-      try { b = el.getBBox(); } catch (e) { return; }
-      if (b.width === 0 && b.height === 0) { return; }
-      const m = back.multiply(el.getScreenCTM());
-      const at = ([x, y]) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
-      const corners = [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]].map(at);
-      const xs = corners.map((c) => c[0]), ys = corners.map((c) => c[1]);
-      let from = 0, to = Infinity;
-      for (let e = el.parentNode; e && e !== svg; e = e.parentNode) {
-        if (e.hasAttribute('data-in')) { from = Math.max(from, parseInt(e.getAttribute('data-in'), 10)); }
-        if (e.hasAttribute('data-out')) { to = Math.min(to, parseInt(e.getAttribute('data-out'), 10)); }
-      }
-      shapes.push({ from, to, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
-    });
-    return shapes;
-  };
   const around = (list) => list.reduce((b, { box }) => (b ? [Math.min(b[0], box[0]), Math.min(b[1], box[1]), Math.max(b[2], box[2]),
     Math.max(b[3], box[3])] : box.slice()), null);
   const wide = (box) => box[2] - box[0], tall = (box) => box[3] - box[1];
   const roomy = (box, by) => [box[0] - by, box[1] - by, box[2] + by, box[3] + by];
   const view = (el, box) => el.setAttribute('viewBox', [box[0], box[1], wide(box), tall(box)].map((v) => Math.round(v * 10) / 10).join(' '));
 
-  let mapAt = null;
-  // The design so far at stage mapAt, in the drawing's units: what shows beside the page and what Expand opens.
-  let full = null;
-  const fitMap = (s) => {
+  // The end of a step: the map at its stage, cut to its ink at that stage and drawn at its own size (story.css keeps it within the
+  // window). Drawn once laid out: one under Think first waits until its answer shows.
+  const drawSoFar = (box) => {
+    if (!drawnMap || box.dataset.drawn) { return; }
+    const s = parseInt(box.dataset.stage || '-1', 10);
+    const hold = box.querySelector('.sofar-fig');
+    if (s < 0 || !hold) { return; }
+    const copy = drawnMap.cloneNode(true);
+    copy.querySelectorAll('figcaption, .expand, .expand-row').forEach((c) => c.remove());
+    hold.appendChild(copy);
+    const svg = copy.matches('svg') ? copy : copy.querySelector('svg');
     if (!svg) { return; }
-    if (s !== null && s !== undefined) { mapAt = s; }
-    if (mapAt === null) { return; }
-    const all = measure();
-    if (!all) { return; }
-    const box = around(all.filter((p) => p.from <= mapAt && mapAt < p.to));
-    if (!box) { return; }
-    full = roomy(box, PAD);
+    const list = parts(svg);
+    list.forEach((g) => { g.style.transition = 'none'; });
+    setStage(list, s, box.dataset.owns === '1');
+    const at = ink(svg, s);
+    if (!at) { hold.removeChild(copy); return; }
+    box.dataset.drawn = '1';
+    list.forEach((g) => { if (g.style.opacity === '0') { g.style.display = 'none'; } });
+    const full = roomy(at, PAD);
     view(svg, full);
-    svg.style.width = wide(full) + 'px'; // never wider than the column (story.css)
+    svg.style.width = Math.round(wide(full)) + 'px';
+    const row = document.createElement('div');
+    row.className = 'expand-row';
+    const big = document.createElement('button');
+    big.className = 'big';
+    big.textContent = 'Expand';
+    big.addEventListener('click', () => {
+      const handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.expandFigure;
+      if (!handler) { return; }
+      const large = svg.cloneNode(true);
+      large.style.width = '';
+      large.style.maxWidth = Math.round(wide(full)) + 'px';
+      handler.postMessage({ svg: large.outerHTML, caption: box.querySelector('h4').textContent });
+    });
+    row.appendChild(big);
+    hold.appendChild(row);
   };
-
-  let current = null;
-  const show = (page, animate) => {
-    if (!map || !page) { return; }
-    current = page;
-    const kind = page.dataset.kind;
-    const stage = parseInt(page.dataset.stage || '-1', 10);
-    const held = body.classList.contains('thinking') && page.dataset.owns === '1' && !page.classList.contains('shown') && !!page.querySelector('p.think');
-    const owns = page.dataset.owns === '1' && !held;
-    const at = held ? stage - 1 : stage;
-    const early = kind === 'question' || kind === 'scope' || kind === 'numbers';
-    const path = early || at < 0 || !svg;
-    map.classList.toggle('path', path);
-    const title = map.querySelector('.rmap-h .t'), after = map.querySelector('.rmap-h small'), newer = map.querySelector('.rmap-f .new');
-    if (path) {
-      title.textContent = 'The way through';
-      after.textContent = steps === 1 ? '1 step' : steps + ' steps';
-      return;
-    }
-    title.textContent = kind === 'step' ? 'The design so far' : 'The whole design';
-    after.textContent = kind !== 'step' || mapParts.length === 0 ? '' : (held ? 'before step ' : 'after step ') + page.dataset.number;
-    if (mapParts.length) {
-      const first = !placed;
-      placed = true;
-      if (animate && owns && !still && at > 0) {
-        (first ? place : setStage)(mapParts, at - 1, false);
-        requestAnimationFrame(() => requestAnimationFrame(() => setStage(mapParts, at, true)));
-      } else {
-        (first ? place : setStage)(mapParts, at, owns);
-      }
-    }
-    fitMap(at);
-    map.querySelectorAll('.rmap-f .dots i').forEach((dot, i) => { dot.classList.toggle('on', i <= at); dot.classList.toggle('now', i === at); });
-    newer.textContent = owns && mapParts.length && mapParts.some((g) => {
-      const a = g.hasAttribute('data-in') ? parseInt(g.getAttribute('data-in'), 10) : 0;
-      return a === at && a > 0;
-    }) ? 'New in this step' : '';
-  };
+  const soFar = Array.from(document.querySelectorAll('section.sofar[data-stage]'));
+  const drawAll = () => soFar.forEach((box) => { if (box.getBoundingClientRect().width > 0) { drawSoFar(box); } });
 
   // Think first: each step's question, and the rest of it behind a tap.
   pages.forEach((page) => {
@@ -275,7 +221,7 @@ window.ogFigureStep = (id, at) => {
     button.addEventListener('click', () => {
       page.classList.add('shown');
       fit();
-      if (page === current) { show(page, true); }
+      drawAll();
     });
     row.appendChild(button);
     think.parentNode.insertBefore(row, think.nextSibling);
@@ -308,12 +254,10 @@ window.ogFigureStep = (id, at) => {
   }));
 
   fit();
-  window.addEventListener('resize', () => { fit(); fitMap(); });
+  window.addEventListener('resize', fit);
 
-  // The final design's own page: its picture is the whole map, so the map beside it steps aside and the picture has the room.
+  // The final design's own page: its picture is the whole map, sized to the window (story.css lets it out of the column).
   if (pages.length === 1 && pages[0].dataset.kind === 'final') {
-    const grid = document.querySelector('.story-grid');
-    if (grid) { grid.classList.add('solo'); }
     fit();
     // The whole design in one look: as tall as what the window has left under the title, while its labels read.
     const picture = document.querySelector('article figure.sketch'), drawing = picture && picture.querySelector('svg');
@@ -329,39 +273,10 @@ window.ogFigureStep = (id, at) => {
     return;
   }
 
-  if (!map) { return; }
-  // Folded above the page on a narrow window: a tap opens it.
-  map.querySelector('.rmap-h').addEventListener('click', () => { map.classList.toggle('open'); fitMap(); });
-  // The map opened large, at the stage it shows.
-  const big = map.querySelector('.rmap-f .big');
-  if (big && svg) {
-    big.addEventListener('click', () => {
-      const handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.expandFigure;
-      if (!handler) { return; }
-      const copy = svg.cloneNode(true);
-      if (full) { view(copy, full); copy.style.width = ''; copy.style.maxWidth = wide(full) + 'px'; }
-      handler.postMessage({ svg: copy.outerHTML, caption: map.querySelector('.rmap-h .t').textContent });
-    });
+  // Each step's end, drawn as it comes near: on a page of every section most are far below.
+  if ('IntersectionObserver' in window) {
+    const near = new IntersectionObserver((seen) => seen.forEach((e) => { if (e.isIntersecting) { drawSoFar(e.target); } }), { rootMargin: '800px' });
+    soFar.forEach((box) => near.observe(box));
   }
-
-  // One section: its stage, the parts it adds coming in. Every section: the one scrolled to.
-  if (pages.length === 1) {
-    show(pages[0], true);
-    return;
-  }
-  const scroller = () => {
-    const doc = document.getElementById('doc');
-    return doc && doc.scrollHeight > doc.clientHeight + 1 ? doc : (document.scrollingElement || document.documentElement);
-  };
-  const follow = () => {
-    const page = scroller();
-    const top = page.id === 'doc' ? page.getBoundingClientRect().top : 0;
-    let read = pages[0];
-    pages.forEach((p) => { if (p.getBoundingClientRect().top - top <= 160) { read = p; } });
-    if (page.scrollTop >= page.scrollHeight - page.clientHeight - 2) { read = pages[pages.length - 1]; }
-    if (read !== current) { show(read, false); }
-  };
-  document.addEventListener('scroll', follow, { capture: true, passive: true });
-  window.addEventListener('resize', follow);
-  follow();
+  drawAll();
 })();
