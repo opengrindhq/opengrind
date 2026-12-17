@@ -1,8 +1,9 @@
 def max_product(nums: list[int]) -> int:
     best = nums[0]
-    for i in range(len(nums)):
+    n = len(nums)
+    for i in range(n):
         product = 1
-        for j in range(i, len(nums)):
+        for j in range(i, n):
             product *= nums[j]
             best = max(best, product)
     return best
