@@ -1,0 +1,678 @@
+# Notification Framework: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A picture is an id in figures.yaml;
+# map:<step> is the class map (the figure `classes`) as it stands at that step, and
+# <figure>:<group> is a staged figure shown up to that group.
+# `stage` and `twist` name build.yaml's. A "code:" comment says which of the reference's
+# methods the step puts in, with {{code: Class.method}}; each appears once, in the step that finishes it.
+# Every return value, outbox line and waiting count here was printed by running the Python reference.
+# Time is in minutes from midnight of the first day: 23:10 is 1390, 07:00 the next morning is 1860.
+outline: 1
+question: lld-notification-framework
+
+hard: >-
+  Not the sending: a loop over three channels does that. What's hard is that one alert splits into
+  parts that live apart. The email goes now, the push waits for the morning, then fails and is tried
+  again, and nothing may go twice. Each of those decisions needs one home, and the features that raise
+  alerts must never see any of them.
+
+way_in:
+  main: grow-by-requirement
+  also: [follow-one-thing, break-every-step]
+  why: >-
+    The story follows one alert through one night. Priya's order ships at 23:10, and the orders
+    feature says only "shipped, for Priya". Each thing that alert runs into is the next requirement,
+    and each adds one class or one rule to the map. It needs to know what Priya wants, then an order of
+    channels. It is sent twice by a caller that timed out. It arrives while she is asleep. Then the
+    push provider is down at 07:00, and in a second telling it stays down. A reader can check every
+    step by moving one alert along a time line, with no code. The night is then traced call by call,
+    and the last step adds chat, to show which classes didn't have to change.
+
+example:
+  story: >-
+    Priya uses a shop app. She has email on, as every new user does, and has turned push on. Text is
+    off. Her quiet hours run from 22:00 to 07:00. At 23:10 her order ships, and the orders feature sends
+    the alert "shipped" for her. The email goes at once. The push waits for the morning. At 07:00 the
+    push provider is down, and the push fails. At 07:05 the orders feature, which never heard back,
+    sends "shipped" again. At 07:10 the push is tried again, and it reaches her phone.
+  small: >-
+    The problem to keep in mind. The push failed at 07:00, and the email went out the night before.
+    At 07:05 the same alert arrives a second time. What goes out, and when? If the framework treats
+    "shipped" as one thing that was sent or not, Priya gets a second email, or never gets the push.
+    Step 9 answers it: the repeat returns 0, and at 07:10 only the push is tried again.
+  values:
+    priya_channels: 'email and push on, text off'
+    quiet_hours: '22:00 to 07:00, minute 1320 to minute 420'
+    shipped_at: '23:10 (1390): email goes, push waits; send returns 1'
+    morning_0659: 'flush at 06:59 (1859): still quiet, returns 0, one waiting'
+    morning_0700: 'flush at 07:00 (1860): push tried and fails, returns 0, due again at 07:10'
+    repeat_0705: 'send "shipped" again at 07:05 (1865): returns 0'
+    morning_0710: 'flush at 07:10 (1870): push goes, returns 1; outbox email shipped, push shipped'
+    stays_down: 'push fails at 07:00, 07:10 and 07:20; given up at 07:20, failed shows push shipped'
+    omar: 'email turned off, so no channel on; "reply" returns 0; email on, "reply" again returns 0'
+    chat: 'chat added, interrupts; Priya turns it on; "password" at 07:40 (1900) returns 3: email, push, chat'
+
+scope:
+  asks:
+    - you: What does an alert carry? A title, a message, a template?
+      them: Only an id. The text of a message, templates and languages are out of scope.
+    - you: Which channels are there, and which are on for a new user?
+      them: Email, push and text, always in that order. A new user has only email on, and can turn any of them on or off.
+    - you: What if a feature sends the same alert twice?
+      them: The second time sends nothing and returns 0. An alert id is used once it's accepted, across all users, even if nothing went out.
+    - you: How are quiet hours given, and which channels do they stop?
+      them: As two minutes of the day. The start is quiet, the end isn't, and a start after the end runs past midnight. Push and text wait. Email still goes at once.
+    - you: When does a delivery that waited go out?
+      them: When flush is called at a time it may go. The quiet hours in force then decide, but the channels were chosen when the alert was sent.
+    - you: What happens when a channel fails?
+      them: Three attempts in all, each at least 10 minutes after the last failure. Then it's given up and shown in failed. Waiting in quiet hours uses no attempt.
+    - you: Will the channels change?
+      them: Yes. Expect a new one, such as chat, added while the framework runs.
+    - you: What unit is time in, and can two calls arrive at once?
+      them: Whole minutes from 0, and calls come in time order. Design for one call at a time, and be ready to say what breaks with two.
+  must:
+    - Add users, and let each turn channels on and off.
+    - Send an alert on every channel the user has on, in a fixed order.
+    - Accept each alert id once, however often a feature sends it.
+    - Hold push and text in a user's quiet hours, and send them later.
+    - Try a failed delivery again, at most three times, resending only the channel that failed.
+    - Add a new channel while the framework runs.
+  well:
+    - Nothing throws. A bad request gets false, 0 or an empty list, and changes nothing.
+    - The same calls always give the same deliveries, in the same order.
+    - No delivery waits for ever.
+  not_now:
+    - Message text, templates and languages.
+    - Real email, push and text services. A channel only says whether its next attempt works.
+    - Time zones. There is one clock for everyone.
+    - Removing a user, or cancelling an alert.
+    - Keeping anything on disk. Everything lives in memory.
+
+steps:
+  # code: Preferences.turn, Preferences.wants. Say send in words for now: ask her preferences about each channel.
+  - id: one-user
+    stage: send
+    title: Keep what each user wants
+    reason:
+      kind: requirement
+      says: >-
+        The orders feature says "shipped, for Priya", and nothing more. It doesn't know she reads email and
+        has turned push on, and it shouldn't have to. Nothing in our code knows either.
+    idea: >-
+      The prompt is full of nouns: alert, user, channel, preference, quiet hours, provider, retry. Give a
+      class only to a noun with something to do or remember. An alert is only an id, so it stays a string.
+      A user is a name. What a user has chosen is worth a class: Preferences, which holds the names of the
+      channels she has on, email to start. It answers one question, wants: is this channel on? Nothing else
+      reads her settings. Priya's Preferences hold email and push.
+    moves: [simplest-design, options-with-verdicts]
+    options:
+      - try: 'A User class with three flags: emailOn, pushOn, textOn'
+        verdict: 'works at a cost'
+        why: 'every caller reads the flags by name, and a fourth channel is a new field on every user'
+      - try: 'A set of the names of the channels she has on'
+        verdict: 'our pick'
+    cost: One small object for each user, and a name per channel kept as text.
+    leaves_open: Priya has two channels on. Something has to walk the channels and ask her about each, in an order.
+    numbers: []
+    term: null
+    pictures: [map:one-user, nouns, flags]
+    ask: Of all the nouns in the prompt, which one needs a class first, and why that one?
+    wrong:
+      - says: 'An Alert class, with a title, a body and a list of channels'
+        works_at_a_cost: 'we were told an alert is only an id; the caller would be choosing channels, which is the framework''s job'
+      - says: 'A class for each channel, Email, Push and Text, that reads the user''s flags'
+        works_at_a_cost: 'three copies of one question, and a fourth when chat comes; ask which single place says whether push is on'
+    exit: Why is Priya's set of channels a class, and the alert only a string?
+
+  # code: Channels.get. Channel is shown whole at step retry, once it has every field.
+  - id: channel-list
+    stage: send
+    title: Walk the channels in a fixed order
+    reason:
+      kind: example
+      says: >-
+        Priya turned push on after email was already on. Walk her set to find what to send, and a set keeps no
+        order, so push may come before email. We were told the order is email, push, text, whatever she turned on first.
+    idea: >-
+      Keep the order in one place that every user shares: Channels, a list of Channel objects in delivery
+      order, also found by name. A Channel has a name for now. send walks the list and asks Priya's
+      Preferences about each one: email, yes; push, yes; text, no. Each yes is one copy of the alert, so one
+      alert fans out to two channels. A name that is no channel, such as "sms", finds nothing in the list and
+      is refused.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      "shipped" for Priya, with email and push on: email goes, push goes, text is skipped. send returns 2, and
+      her outbox reads "email shipped", "push shipped".
+    cost: One list for everyone, walked on every send. It holds three channels.
+    leaves_open: The orders feature waits for an answer, times out, and sends "shipped" again. Priya gets two emails.
+    numbers: []
+    term: fan-out
+    pictures: [map:channel-list, walk]
+    ask: Priya has push and email on. What decides which goes first, and where does that order live?
+    wrong:
+      - says: 'An if for email, one for push and one for text, inside send'
+        works_at_a_cost: 'the order is right, but send names every channel, and we were told new ones are coming'
+      - says: 'Walk her set of channels, and sort it each time'
+        works_at_a_cost: 'the three names happen to sort as email, push, text; the order is a fact about channels, and the next name may not sort last'
+    exit: Where does the order of channels live, and what does send ask at each one?
+
+  # code: none. The check is seen inside Dispatcher.submit at step delivery, where submit is finished.
+  - id: once
+    stage: send
+    title: Remember every alert you accept
+    reason:
+      kind: example
+      says: >-
+        At 23:10 the orders feature sends "shipped". The answer is slow, so it gives up waiting and sends it
+        again. Both calls walk the channels, and Priya gets two emails and two pushes.
+    idea: >-
+      The caller can't know whether its first call landed, so the framework must make a repeat harmless. Give
+      the sending a class of its own, Dispatcher, and let it keep a set of every alert id it has accepted. A
+      send checks the id and adds it in one step. A new id goes on to the channels. A known one returns 0 and
+      sends nothing. The id counts as used the moment it is accepted, for every user, even when nothing went out.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Omar has turned email off, so he has no channel on. "reply" for Omar: accepted, nothing sent, returns 0.
+      He turns email on, and "reply" comes again: returns 0, because the id was used the first time.
+    cost: The set of ids only grows. A few thousand alerts are nothing; a service that runs for years needs a limit, in Go deeper.
+    leaves_open: A send for "pryia", a misspelt name, reaches the Dispatcher. So does a second add_user for Priya. Nobody checks either.
+    numbers: []
+    term: idempotent
+    pictures: [map:once, repeat, omar]
+    ask: The same alert id arrives twice. Where do you notice, and when does an id count as used?
+    wrong:
+      - says: 'Ask the features not to send twice'
+        breaks: 'no: a feature that timed out can''t tell whether its first call landed; only the framework knows'
+      - says: 'Remember an id only once something was sent'
+        breaks: 'no: Omar''s first "reply" sent nothing, so the second, after he turned email on, would go out'
+    exit: When does an alert id count as used, and what does a second send of it return?
+
+  # code: Recipients.add, Recipients.setChannel, Notifier.setChannel. The other Notifier methods have the same
+  # one-line shape, so a sentence does. Say what Recipients.get does before the code uses it.
+  - id: front-door
+    stage: send
+    title: Give users an owner, and callers one door
+    reason:
+      kind: example
+      says: >-
+        The orders feature sends "shipped" to "pryia", a name nobody added. The account page adds Priya a second
+        time, which would put her back to email only. No Preferences can know either thing.
+    idea: >-
+      Add the class that does know: Recipients, which holds every user's Preferences by name. It adds a name
+      once, finds a user, and applies the changes a user makes. A send first looks the user up, and only then
+      records the id, so a refused send uses no id. "Nothing throws" is that lookup seen from outside: a missing
+      user gives false, 0 or an empty list. Features call one thin class, Notifier, which builds Channels,
+      Recipients and Dispatcher and only passes each call along.
+    moves: [wrong-answer-failing]
+    cost: Every call passes through one more class. And Preferences trust their caller; they'd take any channel handed to them.
+    leaves_open: Stage one is done, and Priya's phone buzzed at 23:10. She had asked for quiet from 22:00 to 07:00.
+    numbers: []
+    term: facade
+    pictures: [map:front-door, checks]
+    ask: 'A send names "pryia", a user nobody added. Who notices, what comes back, and is the alert id used?'
+    wrong:
+      - says: 'Throw, and let the feature catch it'
+        breaks: 'no: we were told nothing throws; the send returns 0'
+      - says: 'Record the id first, then look up the user'
+        breaks: 'no: the refused send would use "shipped", and the real send to "priya" would then return 0'
+    exit: Where does "no such user" turn into an answer, and why is the user looked up before the id is recorded?
+
+  # code: QuietHours.covers
+  - id: quiet-window
+    stage: quiet-hours
+    title: Work out when a user is asleep
+    reason:
+      kind: example
+      says: >-
+        Priya's quiet hours run from 22:00 to 07:00, minute 1320 to minute 420. The alert comes at 23:10, minute
+        1390. The obvious check asks whether 1390 is at least 1320 and below 420. It isn't, so her phone buzzes.
+    idea: >-
+      Give the window a class, QuietHours, with a start and an end minute, and one question, covers. First turn
+      the time into a minute of the day: the time modulo 1440, the remainder after dividing by the minutes in a
+      day. A start below the end is one stretch. A start above the end runs past midnight, so it is two: from the
+      start to midnight, and from midnight to the end. Equal minutes mean no quiet hours. The start is quiet and
+      the end isn't, so 07:00 is free.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Quiet 22:00 to 07:00. At 23:10: quiet. At 06:59 the next morning, time 1859, minute 419: quiet. At 07:00,
+      time 1860, minute 420: free. At noon: free.
+    cost: One clock for everyone. A user in another time zone sets her minutes on ours.
+    leaves_open: QuietHours can say Priya is asleep. Nothing yet says which channels that stops, or where that is decided.
+    numbers: []
+    term: null
+    pictures: [map:quiet-window, clock]
+    ask: Quiet hours run from 22:00 to 07:00. How do you tell whether 23:10 is inside, and is 07:00?
+    wrong:
+      - says: 'Refuse quiet hours whose start is after their end'
+        breaks: 'no: we were told they may run past midnight, and most people''s do'
+      - says: 'Compare the time itself with the start and end'
+        breaks: 'no: time counts on past one day; 06:59 the next morning is 1859, after both 1320 and 420'
+    exit: How does a window that runs past midnight decide a time, and is its end minute quiet?
+
+  # code: Preferences.holds
+  - id: one-rule
+    stage: quiet-hours
+    title: Decide in one place what must wait
+    reason:
+      kind: requirement
+      says: >-
+        Push and text must wait in quiet hours, and email must not. Chat is coming, and it will say one way or the
+        other. Some code must decide, for one channel and one time, whether a delivery waits.
+    idea: >-
+      Two facts meet here. Whether a channel interrupts belongs to the channel, so Channel gets a flag,
+      interrupts: off for email, on for push and text. When the user is quiet belongs to her. So the rule goes on
+      Preferences, which already answers questions about her: holds asks whether the channel interrupts and her
+      quiet hours cover the time. It is the only place the rule is written. The sending code asks it and never
+      reads a flag.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'In send: if the channel is push or text, check her quiet hours'
+        verdict: 'works at a cost'
+        why: 'right today; chat means editing send, and so does every channel after it'
+      - try: 'A Push class and a Text class that each check quiet hours'
+        verdict: 'works at a cost'
+        why: 'the rule is written twice, and a change made to one copy is missed in the other'
+      - try: 'A flag on each channel, read by one method on Preferences'
+        verdict: 'our pick'
+    cost: Preferences now knows one thing about channels, the flag. Every channel carries it, even email.
+    leaves_open: At 23:10 holds says the push must wait. But send can only send or not, and the alert has already half gone.
+    numbers: []
+    term: null
+    pictures: [map:one-rule, homes]
+    ask: Push and text wait in quiet hours; email doesn't. Which object knows each half of that, and which one decides?
+    wrong:
+      - says: 'Let QuietHours decide, given the channel'
+        works_at_a_cost: 'it would have to know about channels, and QuietHours only knows minutes; the user''s object already holds both'
+    exit: Where is the rule that holds a delivery written, and what two facts does it read?
+
+  # code: Dispatcher.submit, Delivery.line. Say that submit's check of spent comes into play at step give-up;
+  # a held delivery has used no attempt, so it is never spent here.
+  - id: delivery
+    stage: quiet-hours
+    title: Split the alert into deliveries
+    reason:
+      kind: example
+      says: >-
+        At 23:10 the email for "shipped" should go, and the push should wait until 07:00. Hold the whole alert,
+        and the email is eight hours late. Mark the alert as sent, and the push is lost.
+    idea: >-
+      The thing that goes, waits or fails is never the alert. It is one alert on one channel for one user. So as
+      soon as an alert is accepted, make a Delivery for each channel the user has on: the alert id, the user, the
+      channel, and the time it is due, which is now. Each one is tried on its own. One that must wait goes on the
+      Dispatcher's waiting list, a single list for every user in the order they began waiting. send counts only
+      what went out.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      "shipped" at 23:10. Email: holds says no, it goes. Push: holds says yes, it goes on the waiting list. send
+      returns 1, and pending for Priya is 1.
+    cost: One more object for each channel of each alert, kept until it goes out.
+    leaves_open: The push sits on the list. Nothing in the code runs at 07:00 to send it.
+    numbers: []
+    term: null
+    pictures: [map:delivery, split]
+    ask: At 23:10 the email can go and the push can't. What is the thing that waits?
+    wrong:
+      - says: 'Keep the alert, with a sent flag for each channel'
+        works_at_a_cost: 'it works for one hold, but every later rule loops over the flags, and a channel has nowhere to keep its own times'
+      - says: 'Re-check her channels when the push finally goes'
+        breaks: 'no: we were told the channels are chosen at send; if she turns push off at midnight, the push still goes'
+    exit: What does a Delivery hold, and why is it the thing that waits rather than the alert?
+
+  # code: Dispatcher.flush, Dispatcher.pending. deliver is named here and shown whole at step retry.
+  - id: flush
+    stage: quiet-hours
+    title: Send what waited, later
+    reason:
+      kind: example
+      says: >-
+        It is 07:00 and Priya is awake. Her push is on the waiting list, and our code only runs when it is called.
+        Nothing calls it.
+    idea: >-
+      Add one method, flush, that takes the time. Something outside calls it, such as a scheduler once a minute,
+      or a test with any time it likes. flush walks the waiting list in order and asks holds again, with the
+      quiet hours in force now. A delivery that may go is tried. One that still must wait keeps its place. pending
+      counts a user's waiting deliveries, so a test can see them.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      flush at 06:59: minute 419 is quiet, nothing goes, returns 0, and the push still waits. flush at 07:00:
+      minute 420 is free, so the push goes, returns 1, and pending is 0.
+    cost: Every flush walks the whole list. With a few thousand waiting, that's nothing.
+    leaves_open: That was the good morning. On the real one, the push provider is down at 07:00.
+    numbers: []
+    term: null
+    pictures: [map:flush, morning]
+    ask: It's 07:00 and the push is waiting. What makes it go, and who calls that?
+    wrong:
+      - says: 'Sleep inside send until her quiet hours end'
+        breaks: 'no: every other feature waits behind it, and a test can''t wait eight hours; time is a value the caller gives'
+    exit: What does flush read again at the moment it runs, and what did send already decide?
+
+  # code: Dispatcher.deliver, Channel (whole: name, interrupts, failuresLeft, attempt)
+  - id: retry
+    stage: retries
+    title: Try a failed delivery again
+    reason:
+      kind: example
+      says: >-
+        At 07:00 flush tries the push, and the push provider is down. The attempt fails, and as written the push
+        is simply gone. We were told to try again, at least 10 minutes later.
+    idea: >-
+      A Channel stands in for its provider: attempt says whether one try works, and fail_next lets a test say how
+      many of the next tries fail. A Delivery now counts its attempts. A failure at time t sets its due time to
+      t plus 10 and leaves it in its place on the list; flush tries only deliveries that are due. holds is asked
+      before an attempt is counted, so waiting in quiet hours uses none. Only the push is tried again: the email
+      is its own delivery, and it went out the night before.
+    moves: [wrong-answer-failing, numbered-flow]
+    worked: >-
+      07:00: push attempt 1 fails, due 07:10, flush returns 0. 07:05: "shipped" is sent again and returns 0.
+      07:09: flush, not due, returns 0. 07:10: push attempt 2 works, flush returns 1. Priya's outbox: "email
+      shipped", "push shipped".
+    cost: A delivery that failed is ten minutes late at least. Every delivery now carries a count and a time.
+    leaves_open: Say the provider stays down all morning. The push is tried every 10 minutes, for ever, and never leaves the list.
+    numbers: []
+    term: null
+    pictures: [map:retry, retry, resend]
+    ask: 'The email went out last night and the push just failed. What does the retry send, and when?'
+    wrong:
+      - says: 'Call send again with the same alert'
+        breaks: 'no: the id is used, so it returns 0 and nothing goes; skip that check, and Priya gets the email twice'
+      - says: 'Try again at once, in a loop, until it works'
+        breaks: 'no: a provider that''s down is still down a moment later, and all the tries are gone in an instant'
+    exit: What does a failed attempt change on its delivery, and why can't the email go again?
+
+  # code: Delivery.spent, Dispatcher.failed
+  - id: give-up
+    stage: retries
+    title: Stop after three tries
+    reason:
+      kind: example
+      says: >-
+        The push provider stays down. The push fails at 07:00, 07:10 and 07:20, and flush will keep trying it.
+        Every alert sent to a dead channel adds one more delivery that never leaves the list.
+    idea: >-
+      Give each delivery a limit: three attempts. A delivery is spent when it has made three. When the third
+      fails, it leaves the waiting list and its line goes on the user's failed list, oldest first. That list is
+      where someone can see what Priya missed. The alert id stays used, so a repeat send still does nothing.
+    moves: [tiny-example]
+    worked: >-
+      Push fails at 07:00 (due 07:10), 07:10 (due 07:20) and 07:20: given up. pending is 0. failed reads "push
+      shipped". outbox reads "email shipped". "shipped" sent again at 07:25 returns 0.
+    cost: Priya never gets that push. What she sees is the email from the night before.
+    leaves_open: Every part has been checked alone. Nobody has run the whole night through them, call by call.
+    numbers: []
+    term: dead-letter-queue
+    pictures: [map:give-up, tries]
+    ask: The provider never comes back. What stops the push being tried for ever, and where does it end up?
+    wrong:
+      - says: 'Drop it quietly after the third failure'
+        works_at_a_cost: 'the list stays small, but nobody can tell what Priya missed, or send it again by hand'
+      - says: 'Forget the alert id once its deliveries are given up'
+        breaks: 'no: a repeat of "shipped" would then send the email that already went'
+    exit: When is a delivery given up, where does its line go, and what does a repeat send do then?
+
+  # code: none
+  - id: trace
+    stage: retries
+    title: Run Priya's night by hand
+    reason:
+      kind: requirement
+      says: 'An interviewer will ask "show me it works". Say what each call returns and what is waiting, aloud, before they find the mistake for you.'
+    idea: >-
+      Run every call of the night through the classes, and after each one say three things: what it returned,
+      Priya's outbox, and what is waiting. Look hard at the two places where code usually goes wrong: the minute
+      quiet hours end, and the attempt that fails.
+    moves: [tiny-example, numbered-flow]
+    worked: >-
+      23:10 send "shipped": 1, outbox email, push waiting. 06:59 flush: 0, still waiting. 07:00 flush: push
+      fails, 0, due 07:10. 07:05 send "shipped": 0. 07:09 flush: 0. 07:10 flush: 1, outbox email then push,
+      nothing waiting. failed is empty.
+    cost: A few minutes of the round, and the cheapest bugs you'll ever find.
+    leaves_open: The night is right. Then product asks for a fourth channel.
+    numbers: []
+    term: null
+    pictures: [trace]
+    ask: 'Walk the night from 23:10 to 07:10. After each call, what came back and what is waiting?'
+    wrong:
+      - says: 'At 07:00 flush returns 1, since the quiet hours are over'
+        breaks: 'no: the push was tried and failed; it went out at 07:10'
+      - says: 'At 07:05 the second send makes a new push'
+        breaks: 'no: "shipped" was used at 23:10, so it returns 0 and makes nothing'
+    exit: What does each flush of the night return, and what is waiting after it?
+
+  # code: Channels.add, Notifier.addChannel
+  - id: new-channel
+    stage: new-channels
+    twist: new-channels
+    title: Add chat while it runs
+    reason:
+      kind: requirement
+      says: >-
+        Product wants chat as a fourth channel, and it should wait in quiet hours like push. More channels may
+        follow, and the framework must not stop to add them.
+    idea: >-
+      Channels already builds email, push and text with add, a name and the interrupts flag. Expose it: one more
+      call on Notifier, add_channel. The new channel goes after text. Nothing else changes. send walks the
+      list. Preferences hold names, so chat is off for every user, old and new, until they turn it on. holds reads
+      its flag, and fail_next finds it by name. Adding a channel by adding, not by editing what works, is the
+      open-closed principle.
+    moves: [tiny-example]
+    worked: >-
+      add_channel chat, interrupts: true. Priya turns chat on. "password" at 07:40: email, push, chat; returns 3.
+    cost: A channel can't be removed or renamed, and a misspelt name becomes a channel of its own.
+    leaves_open: Nothing in the tested design. This is the final design.
+    numbers: []
+    term: open-closed-principle
+    pictures: [map:new-channel, chat, twist-new-channels]
+    ask: Product wants chat, held by quiet hours. Which classes change, and which don't?
+    wrong:
+      - says: 'A ChatChannel class, beside Email, Push and Text classes'
+        works_at_a_cost: 'four classes that differ only by a name and a flag; a list entry says the same'
+      - says: 'Turn chat on for everyone who has push on'
+        breaks: 'no: we were told a new channel starts off for every user'
+    exit: What did adding chat change, and why is it off for Priya until she turns it on?
+
+final:
+  picture: map
+  flows:
+    - id: shipped
+      title: The shipped alert, from send to Priya's phone
+      lines:
+        - At 23:10 the orders feature sends "shipped" for Priya. Notifier passes it to the Dispatcher.
+        - The Dispatcher asks Recipients for Priya's Preferences, and records "shipped" as used.
+        - It walks the channels in order. Email is on, push is on, text is off.
+        - The email delivery is not held, since email doesn't interrupt. Its attempt works, and it goes to her outbox.
+        - The push delivery is held, since 23:10 is in her quiet hours. It uses no attempt and goes on the waiting list.
+        - send returns 1.
+        - At 07:00 the scheduler calls flush. The push is due, and 07:00 is the end of her quiet hours, so it isn't held.
+        - Its attempt works, it goes to her outbox and leaves the list. flush returns 1.
+
+recap:
+  picture: map
+  check_yourself: from-exits      # one question per step, from each step's exit; the recap itself is one line a step
+
+go_deeper:
+  - id: must-get-through
+    twist: urgent
+    title: 'An alert that must get through'
+    covers: >-
+      Change: send takes how much an alert matters (a second send keeps today's callers working), Delivery carries
+      it, and holds reads it. Same: Channels, QuietHours, flush, the retry rules. A security push at 23:10 buzzes;
+      a "shipped" push still waits.
+    pictures: [twist-urgent]
+  - id: one-a-day
+    twist: digest
+    title: 'One email a day instead of many'
+    covers: >-
+      A bucket of low-priority alert ids for each user, kept on the Dispatcher; flush turns a due bucket into one
+      email delivery that retries like any other. Each id is still used once. Change: Dispatcher, Delivery (many ids,
+      one line). Same: Preferences, Channels, QuietHours.
+    pictures: [twist-digest]
+  - id: a-cap
+    twist: rate-limit
+    title: 'At most five texts an hour'
+    covers: >-
+      Another reason to wait, beside quiet hours, so it goes where holds is decided. It needs the times of the
+      user's recent texts, at most an hour of them. A text over the cap waits, uses no attempt, and goes once the
+      oldest leaves the hour. Time is still an argument, so a test can step through the hour.
+    pictures: [twist-rate-limit]
+  - id: stop-and-start
+    twist: restart
+    title: 'The service stops between two tries'
+    covers: >-
+      Everything is in memory, so a restart loses the used ids, the waiting list, outboxes and failed lists. Store
+      the ids and the waiting deliveries with their attempts and due times. A crash after the provider took a push,
+      before we wrote it down, sends it again: hand the provider a key of alert id and channel, and it ignores the repeat.
+    pictures: [twist-restart]
+  - id: two-senders
+    title: 'Two features send at the same moment'
+    covers: >-
+      Two calls send "shipped" at once: both find it unused, both send, Priya gets two emails. A send that adds to
+      the waiting list while flush rebuilds it loses a held push. One lock on the Dispatcher, in every method, stops
+      both. The reference has none: its tests call one method at a time. A slow provider inside the lock stalls every feature.
+    pictures: [race, race-locked]
+  - id: coding-round
+    formats: [machine-coding]
+    title: 'In a machine coding round'
+    covers: >-
+      A file for each job, in Java and Python. The time plan: sending and the used ids first, quiet hours next,
+      retries last, with time kept for a demo that prints Priya's night. What the reviewer asks: where a new channel
+      goes, why the alert isn't a class, where the hold rule lives, each with the step that answers it.
+  - id: stage-by-stage
+    formats: [implementation]
+    title: 'In an implementation round'
+    covers: >-
+      Send (steps 1 to 4), quiet hours (5 to 8), retries (9 and 10), new channels (12): what each adds, and the tests
+      that catch people. An id used by a send that sent nothing; a refused send that used one; the end minute; a
+      push turned off while it waits; a held retry that used an attempt; a new channel that started on.
+
+pictures:
+  - id: map
+    shows: 'The classes, a step at a time; the last is the whole design, with fields and methods'
+    kind: 'class diagram, the growing map'
+    look: sketch
+    where: ['every step', final, recap]
+    stages: [one-user, channel-list, once, front-door, quiet-window, one-rule, delivery, flush, retry, give-up, new-channel]
+  - id: app
+    shows: 'Features raising alerts on one side, three channels on the other, and the framework between them'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: night
+    shows: 'Priya''s night on a time line: quiet hours, the alert at 23:10, the failed push at 07:00, the repeat at 07:05'
+    kind: 'hand-made time line'
+    look: sketch
+    where: question
+  - id: nouns
+    shows: 'The nouns in the prompt, and what each one becomes'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: one-user
+  - id: flags
+    shows: 'Three flags on a user, and a set of channel names; what each needs when chat arrives'
+    kind: 'side-by-side drawing, two stages'
+    look: sketch
+    where: one-user
+  - id: walk
+    shows: 'Her set in no order, then the channel list walked in order, asking her about each'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: channel-list
+  - id: repeat
+    shows: 'The shipped alert sent twice: two emails, then a set of used ids that stops the second'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: once
+  - id: omar
+    shows: 'Omar''s two sends of the same alert, with ids kept only when sent, and kept when accepted'
+    kind: 'hand-made grid, two stages'
+    look: sketch
+    where: once
+  - id: checks
+    shows: 'A send on its way in: what Notifier, Recipients and the Dispatcher check, and what comes back'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: front-door
+  - id: clock
+    shows: 'One day as a line, quiet hours running past midnight, and four times tested on it'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: quiet-window
+  - id: homes
+    shows: 'The hold rule written in send, in two channel classes, and once on the user''s object'
+    kind: 'side-by-side drawing, three stages'
+    look: sketch
+    where: one-rule
+  - id: split
+    shows: 'The shipped alert as one thing half sent, then as two deliveries: one gone, one waiting'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: delivery
+  - id: morning
+    shows: 'The waiting list walked by flush at 06:59 and at 07:00'
+    kind: 'hand-made drawing, a frame at a time'
+    look: sketch
+    where: flush
+  - id: retry
+    shows: 'The push delivery on a time line: failed at 07:00, due at 07:10, sent at 07:10'
+    kind: 'hand-made time line'
+    look: sketch
+    where: retry
+  - id: resend
+    shows: 'A retry that sends the alert again, and a retry that tries one delivery'
+    kind: 'side-by-side drawing, two stages'
+    look: sketch
+    where: retry
+  - id: tries
+    shows: 'One push delivery''s three attempts, its due times, and where it ends'
+    kind: 'hand-made grid, a row a try'
+    look: sketch
+    where: give-up
+  - id: trace
+    shows: 'The whole night, call by call: what each returns, the outbox and what waits'
+    kind: 'hand-made drawing, a frame at a time'
+    look: sketch
+    where: trace
+  - id: chat
+    shows: 'The channel list with chat added after text, and the password alert walking it'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: new-channel
+  - id: twist-new-channels
+    shows: 'Adding chat: the classes that change, and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: new-channel
+  - id: shipped
+    shows: 'The shipped alert at 23:10 and the flush at 07:00, through every class'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: twist-urgent
+    shows: 'An alert that must get through: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-digest
+    shows: 'One email a day: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-rate-limit
+    shows: 'A cap on texts an hour: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-restart
+    shows: 'What a restart loses, and what must be stored'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: race
+    shows: 'Two sends of the shipped alert at once, with no lock: two emails'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: race-locked
+    shows: 'The same two sends with one lock: the second waits, then returns 0'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
