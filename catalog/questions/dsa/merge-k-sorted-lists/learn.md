@@ -9,10 +9,10 @@ A node is walked once for every merge it takes part in. Folding the lists in one
 ## Questions that lead there
 
 1. Show `question`. Where can the smallest value of all be?
-2. Take only two of the lists. Which nodes do you need to compare to find the next value? Show `two-lists`, then step through it.
+2. Take only two of the lists. Which nodes do you need to compare to find the next value? What if the two fronts are equal? Show `two-lists`, then step through it.
 3. What happens to the rest of a list when the other one runs out?
 4. You can merge two lists now. What is the simplest way to merge all of them? Show `fold`, then step through it.
-5. Look down the tinted column. How many merges walked past the first node, and did it ever move?
+5. Look down the green boxes. How many merges walked past the first node, and did it ever move?
 6. So what decides how often a node is walked? How could it take part in fewer merges?
 7. Pair the lists up and merge each pair. How often was each node walked, and how many lists are left? Show `pairs`, and step through the first round.
 8. What happens to the list with no partner?

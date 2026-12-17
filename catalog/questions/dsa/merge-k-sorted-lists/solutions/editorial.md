@@ -4,7 +4,7 @@ Merging two sorted lists is easy. With `k` of them, the question is which two to
 
 Start with two. The smallest value left is always at the front of one list or the other. So compare the two fronts, take the smaller, and step on in that list. When one list runs out, link on whatever is left of the other.
 
-The picture below merges the first two lists of the first example. Watch the pointers: no node behind a front is ever looked at.
+The picture below merges two lists that both start with 2. Watch the pointers: no node behind a front is ever looked at. When the fronts are equal, either may go first.
 
 <figure data-figure="two-lists"></figure>
 
