@@ -1,11 +1,12 @@
 def is_palindrome(s):
     left, right = 0, len(s) - 1
     while left < right:
-        if not s[left].isalnum():
-            left += 1
-        elif not s[right].isalnum():
+        first, last = s[left].lower(), s[right].lower()
+        if not first.isalnum():
+            left += 1  # only this end moves: the other hasn't met its partner yet
+        elif not last.isalnum():
             right -= 1
-        elif s[left].lower() != s[right].lower():
+        elif first != last:
             return False
         else:
             left += 1
