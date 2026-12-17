@@ -12,10 +12,10 @@ def find_words(board, words):
     found = []
 
     def dfs(r, c, parent):
-        ch = board[r][c]
-        if ch == "#":  # already on the current path
+        letter = board[r][c]
+        if letter == "#":  # already on the current path
             return
-        child = parent.get(ch)
+        child = parent.get(letter)
         if child is None:
             return
         if "$" in child:
@@ -25,10 +25,10 @@ def find_words(board, words):
         for nr, nc in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)):
             if 0 <= nr < rows and 0 <= nc < cols:
                 dfs(nr, nc, child)
-        board[r][c] = ch
-        if not child:
-            # Nothing below this letter is left to find, so drop the branch.
-            del parent[ch]
+        board[r][c] = letter
+        spent = not child  # no word is left on this letter or after it
+        if spent:
+            del parent[letter]
 
     for r in range(rows):
         for c in range(cols):

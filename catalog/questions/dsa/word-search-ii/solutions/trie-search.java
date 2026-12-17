@@ -26,9 +26,9 @@ class Solution {
     }
 
     private void dfs(char[][] board, int r, int c, Node parent, List<String> found) {
-        char ch = board[r][c];
-        if (ch == '#') return;  // already on the current path
-        Node child = parent.next[ch - 'a'];
+        char letter = board[r][c];
+        if (letter == '#') return;  // already on the current path
+        Node child = parent.next[letter - 'a'];
         if (child == null) return;
         if (child.word != null) {
             found.add(child.word);  // taken out once found
@@ -43,6 +43,6 @@ class Solution {
                 dfs(board, nr, nc, child, found);
             }
         }
-        board[r][c] = ch;
+        board[r][c] = letter;
     }
 }

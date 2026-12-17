@@ -20,9 +20,9 @@ function findWords(board, words) {
     const found = [];
 
     function dfs(r, c, parent) {
-        const ch = grid[r][c];
-        if (ch === '#') return;  // already on the current path
-        const child = parent[ch];
+        const letter = grid[r][c];
+        if (letter === '#') return;  // already on the current path
+        const child = parent[letter];
         if (!child) return;
         if (child.$word !== undefined) {
             found.push(child.$word);  // taken out once found
@@ -33,7 +33,7 @@ function findWords(board, words) {
             const nr = r + dr, nc = c + dc;
             if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) dfs(nr, nc, child);
         }
-        grid[r][c] = ch;
+        grid[r][c] = letter;
     }
 
     for (let r = 0; r < rows; r++) {

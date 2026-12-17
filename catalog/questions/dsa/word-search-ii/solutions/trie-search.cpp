@@ -11,9 +11,9 @@ class Solution {
     vector<string> found;
 
     void dfs(vector<vector<char>>& board, int r, int c, int parent) {
-        char ch = board[r][c];
-        if (ch == '#') return;  // already on the current path
-        int child = nxt[parent][ch - 'a'];
+        char letter = board[r][c];
+        if (letter == '#') return;  // already on the current path
+        int child = nxt[parent][letter - 'a'];
         if (child == 0) return;
         if (endsHere[child]) {
             found.push_back(wordAt[child]);  // taken out once found
@@ -27,7 +27,7 @@ class Solution {
             int nr = r + dr[d], nc = c + dc[d];
             if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) dfs(board, nr, nc, child);
         }
-        board[r][c] = ch;
+        board[r][c] = letter;
     }
 
 public:
