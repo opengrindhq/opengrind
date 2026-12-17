@@ -33,6 +33,15 @@ Every approach in `solutions.yaml` has code in all four languages (python, cpp, 
 
 Say where a picture is in words ("the picture below walks the first example"); a DSA text never writes `{{fig:id}}`.
 
+## The statement
+
+The statement is rewritten with the explanation. It must be correct, plain and no longer than the task needs.
+
+- **True to the tests and the signature.** Check every claim against `question.yaml` (signature, constraints) and the tests' inputs. Integers that can be negative are integers, not whole numbers. Say whether values repeat, whether an input can be empty, what to return when there is no answer, and any tie the tests decide.
+- **Plain.** Short sentences and everyday words, as in [writing-stories.md](writing-stories.md), "Words". A story frame only where it makes the rule easier to picture, never where it hides the task. No word chosen to sound hard.
+- **Short.** One sentence per rule; nothing repeated; no background the task doesn't use.
+- **The task stays the task.** Never change what is asked, the tests or the expected outputs. Where the statement and the tests disagree, the tests win: fix the words.
+
 ## The pictures
 
 Each picture is a figure of the format, drawn by the board's own engine at build time, so the page, both apps and Learn's board show the same thing. Give every picture `look: sketch`.

@@ -17,6 +17,15 @@ Find the first line that matches your folder, and do what it says. Every SQL que
 
 Never change a dataset's rows to suit a picture: the expected tables follow them. Add a hidden dataset instead, with a `covers` label, and run `jobs/verify/sql.py <id>` to fill its expected table.
 
+## The statement
+
+The statement is rewritten with the explanation. It must be correct, plain and no longer than the task needs.
+
+- **True to the tests and the signature.** Check every claim against `schema.sql` and the datasets: column types, which columns can be NULL, whether values repeat, the order the result must have (or that any order passes), and any tie the reference query decides.
+- **Plain.** Short sentences and everyday words, as in [writing-stories.md](writing-stories.md), "Words". A story frame only where it makes the rule easier to picture, never where it hides the task. No word chosen to sound hard.
+- **Short.** One sentence per rule; nothing repeated; no background the task doesn't use.
+- **The task stays the task.** Never change what is asked, the tests or the expected outputs. Where the statement and the tests disagree, the tests win: fix the words.
+
 ## The outline
 
 Write it first, in the pull request description, from [writing-stories.md](writing-stories.md). For SQL:
