@@ -3,14 +3,14 @@
  * @return {number[][]}
  */
 function merge(intervals) {
-    const sorted = intervals.map((p) => [p[0], p[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    const out = [];
-    for (const [start, end] of sorted) {
-        if (out.length > 0 && start <= out[out.length - 1][1]) {
-            out[out.length - 1][1] = Math.max(out[out.length - 1][1], end);
+    const ordered = [...intervals].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const merged = [];
+    for (const [start, end] of ordered) {
+        if (merged.length > 0 && start <= merged[merged.length - 1][1]) {
+            merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], end);
         } else {
-            out.push([start, end]);
+            merged.push([start, end]);
         }
     }
-    return out;
+    return merged;
 }
