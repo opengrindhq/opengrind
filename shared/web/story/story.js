@@ -256,10 +256,8 @@ window.ogFigureStep = (id, at) => {
   fit();
   window.addEventListener('resize', fit);
 
-  // The final design's own page: its picture is the whole map, so the map beside it steps aside and the picture has the room.
+  // The final design's own page: its picture is the whole map, sized to the window (story.css lets it out of the column).
   if (pages.length === 1 && pages[0].dataset.kind === 'final') {
-    const grid = document.querySelector('.story-grid');
-    if (grid) { grid.classList.add('solo'); }
     fit();
     // The whole design in one look: as tall as what the window has left under the title, while its labels read.
     const picture = document.querySelector('article figure.sketch'), drawing = picture && picture.querySelector('svg');
