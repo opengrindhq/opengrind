@@ -1,8 +1,10 @@
-Given a grid of letters and a word, decide whether the word can be spelled out in the grid.
+You are given `board`, a grid of letters, and a string `word`. Return `true` if you can spell `word` on the board, and `false` if you can't.
 
-A word is spelled by a path of cells in which each cell is next to the one before it, sharing an edge. Moves go up, down, left or right, never diagonally. No cell may be used more than once on the same path.
+Start on any cell. Each next letter must be in the cell directly above, below, left or right of the last one, never diagonal. You can't use the same cell twice in the word.
 
-Return `true` if such a path exists, and `false` otherwise. Letters are case-sensitive.
+The same letter may appear in several cells. Upper and lower case are different letters: `A` does not match `a`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
