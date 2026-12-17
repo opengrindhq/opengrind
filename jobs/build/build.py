@@ -241,7 +241,7 @@ def build_system_design(q_dir):
     numbers = None
     if sd.story.is_story(q_dir):
         # Written as a story: the story for the new readers, and today's chapter made from it for the readers that know only
-        # chapters. Learn and Interview open once the apps read the story's lesson and interview.
+        # chapters. Its lesson and interview are part of the story (the check refuses one without them), so all three rooms open.
         full["story"], full["chapter"], numbers = sd.story.build(q_dir, q)
         given = sd.story.load(q_dir)["numbers"] or {}
         sums = [{k: v for k, v in s.items() if k != "how"} for s in given.get("sums") or []]   # how is the page's
@@ -249,7 +249,7 @@ def build_system_design(q_dir):
                                            "results": full["story"]["numbers"]}}
         full["board"] = board_of(q_dir, numbers)
         listing = {**{k: q.get(k) for k in ("id", "title", "knownAs", "track", "category", "difficulty")},
-                   "hasSolution": True, "modes": ["practice"]}
+                   "hasSolution": True, "modes": ["practice", "learn", "interview"]}
         return full, listing
     if sol:
         numbers = sd.compute(sol)
