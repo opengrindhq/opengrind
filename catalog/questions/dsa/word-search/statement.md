@@ -4,6 +4,8 @@ A word is spelled by a path of cells in which each cell is next to the one befor
 
 Return `true` if such a path exists, and `false` otherwise. Letters are case-sensitive.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `m == board.length` and `n == board[i].length`
