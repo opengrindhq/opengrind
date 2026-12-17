@@ -19,7 +19,7 @@ export function lay(resolvedList, ctx) {
   const style = body.style ?? "cells";
   const strips = info.count("/row/strips");
   const index = body.index === true;
-  const outside = info.needsOutside;
+  const outside = ctx.room === "page" ? info.landsOutside : info.needsOutside;
   const budget = budgetWidth(ctx, S);
 
   const sized = [];
@@ -394,13 +394,18 @@ export function statesOf(resolvedList) {
   // Room for the slot just outside a list when a mark may stand there at any state (R7).
   // A placeholder alone names an object or the members of a list of a run, never the slot outside (address.targets.run).
   const position = (a) => a.includes("{{") && !/^(?:[a-z][a-z0-9-]*:)?\{\{[^{}]+\}\}$/.test(a);
-  const needsOutside = resolvedList.some((r) => (r.marks ?? []).some((m) => m.at.some(position) || (m.targets ?? []).flat().some((k) => /@(?:before|after)$/.test(k))));
+  const lands = (m) => (m.targets ?? []).flat().some((k) => /@(?:before|after)$/.test(k));
+  const needsOutside = resolvedList.some((r) => (r.marks ?? []).some((m) => m.at.some(position) || lands(m)));
+  // The reading page lays out every state of a figure at once, so it knows whether a mark ever stands in the slot. Room kept
+  // for one that never does would stand empty between a strip's label and its cells, and push the cells off the middle.
+  const landsOutside = resolvedList.some((r) => (r.marks ?? []).some(lands));
   return {
     base: { figure: first.figure, parts, marks: first.marks ?? [] },
     figure: first.figure,
     many,
     texts,
     needsOutside,
+    landsOutside,
     partAt: (path) => byPath.get(path),
     /** The text at `path` in each state; a missing or null value is "". */
     text: (path) =>
