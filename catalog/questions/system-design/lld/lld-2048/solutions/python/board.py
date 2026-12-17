@@ -48,15 +48,15 @@ class Board:
     def max_tile(self):
         return max(max(line) for line in self.cells)
 
-    def has_move(self):
-        """True if a cell is empty or two neighbours are equal."""
+    def has_move(self, rule):
+        """True if a cell is empty or two neighbours would merge under the rule."""
         for r in range(self.size):
             for c in range(self.size):
                 value = self.cells[r][c]
                 if value == 0:
                     return True
-                if c + 1 < self.size and self.cells[r][c + 1] == value:
+                if c + 1 < self.size and rule.merges(value, self.cells[r][c + 1]):
                     return True
-                if r + 1 < self.size and self.cells[r + 1][c] == value:
+                if r + 1 < self.size and rule.merges(value, self.cells[r + 1][c]):
                     return True
         return False

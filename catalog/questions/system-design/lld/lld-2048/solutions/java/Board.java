@@ -100,18 +100,18 @@ class Board {
         return best;
     }
 
-    /** True if a cell is empty or two neighbours are equal. */
-    boolean hasMove() {
+    /** True if a cell is empty or two neighbours would merge under the rule. */
+    boolean hasMove(MergeRule rule) {
         for (int row = 0; row < size; row++) {
             for (int col = 0; col < size; col++) {
                 int value = cells[row][col];
                 if (value == 0) {
                     return true;
                 }
-                if (col + 1 < size && cells[row][col + 1] == value) {
+                if (col + 1 < size && rule.merges(value, cells[row][col + 1])) {
                     return true;
                 }
-                if (row + 1 < size && cells[row + 1][col] == value) {
+                if (row + 1 < size && rule.merges(value, cells[row + 1][col])) {
                     return true;
                 }
             }

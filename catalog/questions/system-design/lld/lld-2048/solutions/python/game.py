@@ -50,7 +50,7 @@ class Game:
     def status(self):
         if self.board.max_tile() >= self.target:
             return "won"
-        return "playing" if self.board.has_move() else "lost"
+        return "playing" if self.board.has_move(self.rule) else "lost"
 
     def best_tile(self):
         return self.board.max_tile()
