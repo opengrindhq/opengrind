@@ -6,10 +6,12 @@ class Solution {
         while (count > 1) {
             int kept = 0;
             for (int i = 0; i < count; i += 2) {
+                ListNode left = pending[i];
                 if (i + 1 < count) {
-                    pending[kept++] = mergeTwo(pending[i], pending[i + 1]);
+                    ListNode right = pending[i + 1];
+                    pending[kept++] = mergeTwo(left, right);
                 } else {
-                    pending[kept++] = pending[i];
+                    pending[kept++] = left; // no partner this round: carry it over
                 }
             }
             count = kept;
@@ -30,7 +32,7 @@ class Solution {
             }
             tail = tail.next;
         }
-        tail.next = (a != null) ? a : b;
+        tail.next = (a != null) ? a : b; // one list is used up: the other is already in order
         return dummy.next;
     }
 }
