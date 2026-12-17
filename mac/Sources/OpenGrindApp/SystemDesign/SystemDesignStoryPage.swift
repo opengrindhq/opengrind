@@ -138,7 +138,7 @@ enum SystemDesignStoryPage {
 
     /// The end of a step: the design as it stands after it, drawn by story.js from the map at that stage, its new parts marked.
     static func designSoFar(_ story: SystemDesignStory, _ section: SystemDesignStory.Section, index: Int, owns: Bool) -> String {
-        guard section.kind == .step, index >= 0, story.map?.html.isEmpty == false else { return "" }
+        guard section.kind == .step, index >= 0, story.map?.html?.isEmpty == false else { return "" }
         let number = section.number ?? 0
         let first = story.steps.first?.id == section.id
         let title = first ? "The design so far" : "The design after step \(number)"
