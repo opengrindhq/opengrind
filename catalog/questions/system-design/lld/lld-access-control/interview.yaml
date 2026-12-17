@@ -1,0 +1,303 @@
+# The interviewer's notes for Role-Based Access Control, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the part of a system that decides who may do what. A small company has three people and three
+  files. Maya is staff, and staff may read the roadmap. Leo is a lead, and leads edit the budget and do everything
+  staff do. Zoe is the auditor and reads every file. A check names a user, a file and an action, and answers allow or
+  deny. Which classes would you start with?
+clarifications:
+- ask: Are users and files objects we have to create first?
+  answer: No. Each is only a name, compared exactly, and a name is a user once it's used.
+- ask: Do we handle logins or passwords?
+  answer: No. The name given to a check is trusted.
+- ask: Are there groups of users?
+  answer: No, only roles.
+- ask: Is anything stored on disk?
+  answer: No. Everything is in memory.
+- ask: What details can a rule look at?
+  answer: Two kinds for now. Whether the person asking owns the file, and the time of day. Maya owns her notes, and a
+    nightly backup runs from 22:00 to 06:00 with no edits allowed. Expect more kinds later.
+  shows: office
+- ask: How is the time given?
+  answer: In whole minutes, passed in with the check. A plain check uses minute 0, which is midnight.
+- ask: How many roles and users are there?
+  answer: A handful in our example. Don't build in any number.
+- ask: Can two callers use it at the same moment?
+  answer: Design for one call at a time. We may talk about two at the end.
+- ask: What should a call that can't be carried out do?
+  answer: Change nothing, and return false. Nothing throws.
+entities:
+- class: Role
+  responsibility: A name, its own grants, and the names of its parents.
+- class: Permission
+  responsibility: One file and one action, either of which may be a star, and whether it matches a check.
+- class: RoleGraph
+  responsibility: Knows every role and who holds which. Refuses bad changes, walks up the parents, refuses a loop, and
+    saves each role's full set of grants until any change clears them.
+- class: Rule
+  responsibility: An id, allow or deny, a file and action pattern, and a condition it asks.
+- class: Condition
+  responsibility: One method, holds, that each kind of rule's detail answers.
+- class: OwnerOnly
+  responsibility: Holds when the file has an owner and the owner is the one asking.
+- class: DuringHours
+  responsibility: Holds when the minute of the day is inside a window, which may wrap past midnight.
+- class: RuleSet
+  responsibility: Keeps the rules by id, turns a kind's name into a condition, and lists the rules that apply in order
+    of id.
+- class: Request
+  responsibility: One check's details, handed to every condition.
+  optional: true
+- class: Decider
+  responsibility: Holds the owners and settles every check in one order, giving the reason.
+- class: AccessControl
+  responsibility: The thin class callers use. Passes each call along.
+  optional: true
+path:
+- phase: 'Scope: names, the star, which way grants travel, what''s left out'
+  minutes: 5
+  steps: []
+- phase: Roles, grants and the star, and who refuses a bad call
+  minutes: 10
+  steps: [roles, star, one-owner]
+- phase: Parents, and a link that would close a loop
+  minutes: 8
+  steps: [parents, loops]
+- phase: Two kinds of rule, and one order for every check
+  minutes: 12
+  steps: [owner-rule, hours-rule, conflicts]
+- phase: Taking things away, and fast checks while roles change
+  minutes: 6
+  steps: [taking-away, saved-sets]
+- phase: If time allows, one or two more changes
+  minutes: 4
+  steps: []
+probes:
+- step: roles
+  first: The prompt has users, roles, files, actions and permissions. Which gets a class first, and what does a check
+    answer when nothing matches?
+  push:
+  - What would a User object do that the text maya can't?
+  - Someone mistypes Maya's name in a check. What should they get?
+  good: Role, because it keeps what its holders may do. Users, files and actions stay names, and who holds which role
+    is a map. A check says yes only when a role the user holds has the grant, so a typo or an unknown user gets false.
+- step: star
+  first: Zoe must read every file, including ones made next month. How does one grant say that?
+  push:
+  - Maya, who may only read the roadmap, asks to read the file named star. What does she get?
+  good: A star in the grant, read on any file, with the grant itself deciding whether it matches. Each part matches
+    when it's a star or equal. A star in a check is only a name, so Maya gets false, and Zoe gets true for the same
+    check.
+- step: one-owner
+  first: Someone assigns Maya to staf, which is a typo. What happens?
+  push:
+  - The same role is assigned to Maya twice. What does the second call return?
+  - Where does a user get created?
+  good: A class that knows every role checks that the role exists, no name is empty and the call isn't a repeat, and
+    returns false otherwise, changing nothing. Both the typo and the repeat return false. A user is created by its
+    first assignment. Callers use one thin class that passes calls along.
+- step: parents
+  stage: hierarchy
+  first: Leads do everything staff do. Next week staff may read the handbook. How does Leo get that?
+  push:
+  - Does staff get anything from lead?
+  good: Lead keeps staff's name as a parent, and a check walks up from each role the user holds, joining the grants.
+    Nothing is copied, so the handbook reaches Leo on the next check. Grants go from parent to child only, so Maya
+    never edits the budget.
+- step: loops
+  stage: hierarchy
+  first: Someone links staff under lead. What happens?
+  push:
+  - A role is reached by two paths. How many times is it walked?
+  - What does effective_roles give for Leo, and for someone nobody has heard of?
+  good: The link is refused with false, because a walk up from lead already reaches staff. A walk keeps a set of what
+    it has seen, so a role reached twice is walked once. Leo's effective roles are lead and staff, sorted; a stranger
+    gets an empty list.
+- step: owner-rule
+  stage: rules
+  first: Maya may edit her own notes and nobody else's. How do you say that?
+  push:
+  - Where do the owners live, and why there?
+  good: A grant belongs to a role and can't say your own. A rule allows an edit when the asker owns the file. Owners
+    are set separately and kept by the part that decides, not by the roles. At 10:00 Maya edits her notes and is
+    allowed by that rule; Leo is denied.
+- step: hours-rule
+  stage: rules
+  first: Finance wants no edits from 22:00 to 06:00. Where does that rule's code go, so that a third kind of rule
+    changes nothing else?
+  push:
+  - Is 06:00 inside the window? Is a plain check, at minute 0?
+  - A rule from 600 to 600. When does it hold?
+  good: Each kind of rule is its own class behind one method, given one object with the user, file, action, time and
+    owner. The rule only asks it. One place turns a kind's name into one of these. The window holds from the start up
+    to, not including, the end, and wraps past midnight when the start is larger. 06:00 is outside, minute 0 is
+    inside, and equal ends never hold.
+- step: conflicts
+  stage: rules
+  first: At 23:00 Maya edits her own notes. One rule allows, one denies. What's the answer, and what decides it?
+  push:
+  - The two rules were added in the other order. Does the answer change?
+  - Leo holds a grant to edit the budget. Can he edit it at 23:00?
+  - Two deny rules apply. Which one is named in the reason?
+  good: Deny, from the backup rule, whatever the order of adding. One fixed order settles every check, in one method
+    that also gives the reason, deny rules, then grants, then allow rules, then deny. Leo is denied too, since a deny
+    rule beats any grant. With two deny rules, the smallest id is named. The answer is allow exactly when the reason
+    starts with allow.
+- step: taking-away
+  stage: changes
+  first: Staff is deleted. What happens to Maya and to Leo, and to a new role called staff?
+  push:
+  - Lead's budget grant is revoked. What does Leo's edit at 10:00 give?
+  - Can revoking budget read narrow the auditor's star grant?
+  good: The role, its grants, every assignment and every link to it go. Maya holds nothing; Leo keeps lead and the
+    budget and loses the roadmap. A new staff starts empty and nobody holds it. Leo's revoked edit is deny default.
+    revoke is exact, so the star grant stays and that revoke returns false.
+- step: saved-sets
+  stage: changes
+  twist: roles-change
+  first: Roles change while the system is in use. Checks must stay fast and never answer from old data. What do you
+    do?
+  push:
+  - Staff gets a new grant. Whose saved results are now wrong?
+  - Does assigning a role to Maya clear anything?
+  good: Each role's full set of grants is worked out once and kept, and any change to grants, links or roles throws
+    every set away, since a change at a parent reaches every child and a role doesn't know its children. Assigning
+    clears nothing, since the sets belong to roles, not users. Saving a user's answers fails, because the time and the
+    rules change it.
+- step: department-rule
+  twist: new-rule-type
+  first: A new kind of rule is needed, one that looks at the caller's department. How do you add it?
+  push:
+  - Which of your classes stay as they are?
+  good: One new condition class, one more kind name where rules are made, a department on the request, and somewhere
+    to record each user's department, with a call to set it. The rule, the condition's method, the order of settling
+    and the roles stay. Says it isn't one class, because the new fact needs a home.
+- step: folders
+  twist: resource-tree
+  first: Files now sit in folders, and a grant on a folder covers everything inside it. What changes?
+  push:
+  - Does revoke change?
+  good: Matching becomes a question about paths, inside the grant's match and the rule's match, not in the check.
+    Roles, parents, saved sets and the order stay. revoke stays exact. Asks whether a folder's owner owns what's inside.
+- step: until
+  twist: timed-assignment
+  first: A user should hold a role only until a given time. Where does that go?
+  push:
+  - Do the saved sets still hold?
+  good: An assignment gets an end time, and the time is passed down to the question of which roles a user holds. The
+    saved sets stay valid, since they belong to roles. Notes that a plain check is at minute 0, before any end.
+- step: decision-log
+  twist: audit-trail
+  first: Every decision must be recorded with what decided it. How would you add that?
+  push:
+  - A caller asks why right after a check. How many records do you get?
+  good: One step at the end of the one method that decides, since it already makes the reason. Check and why both go
+    through it, so either record only checks or mark each record. The record needs a bound or a store outside memory.
+- step: two-at-once
+  first: A check and a grant now arrive at the same moment, on two threads. What can go wrong?
+  push:
+  - Which methods need the lock, and does any of them wait for a lock it already holds?
+  - Checks write the saved sets too. What does that mean for letting checks run together?
+  good: The check walks, the grant lands and clears the sets, then the check saves its old set, and Leo can't read the
+    handbook until the next change. One lock on the front class, taken once in each public method, stops it, since no
+    public method calls another. A lock that lets checks run together still needs a map safe for two writers.
+wrong_roads:
+- says: A class for every noun, with User and Resource drawn first
+  exposes: Each holds one name and does nothing, and none of them says what Maya may do.
+  case: Maya asks to read the roadmap.
+  ask: What does your User object do in that check that the text maya couldn't?
+  shows: nouns
+- says: A star in a check matches any grant
+  exposes: Someone who may read one file can read them all by asking for star.
+  case: Maya, whose only grant is roadmap read, asks to read the file named star.
+  ask: Walk your match through that check. What does she get?
+- says: Copy a parent's grants into the child when they are linked
+  exposes: A grant given to the parent later never reaches the child.
+  case: Lead copies staff's grants, then staff is given the handbook.
+  ask: Can Leo read the handbook now?
+  shows: copies
+- says: The first rule that applies decides
+  exposes: The same request gets different answers depending on the order the rules were added.
+  case: Maya edits her notes at 23:00. The owner rule and the backup rule both apply, added in either order.
+  ask: Add the two rules the other way round. What does your check say now?
+  shows: adding-order
+- says: Compare the minute with the window's start and end directly
+  exposes: A window that runs past midnight never holds.
+  case: The backup runs from 22:00 to 06:00, and an edit comes at 23:00.
+  ask: Put 23:00 through your test. Is it after the start and before the end?
+- says: Clear only the changed role's saved set
+  exposes: A child's saved set keeps the old grants of its parent.
+  case: Leo and Maya have each checked once, then staff is given the handbook.
+  ask: Leo asks to read the handbook. Which saved set does your code read?
+  shows: saved@before
+levels:
+  mid: Finds Role and a class that knows every role, keeps users as names, and starts from no. Walks parents to a
+    check with a hint, and settles a conflict once shown the order of adding matters.
+  senior: Also refuses a loop at the link, puts each kind of rule behind one method, and settles every check in one
+    fixed order that gives its reason. Saves each role's grants and clears them all on a change, and says why not
+    just one.
+  staff: Gets there early and spends the time on what can go stale. Says what a check and a change at once do to the
+    saved sets, where one lock goes and why nothing waits on itself, and that letting checks run together needs a map
+    safe for two writers.
+rubric:
+- dimension: modelling
+  strong: Role keeps grants, a grant knows whether it matches, one class owns every role, and owners live apart from
+    roles. Users and files stay names.
+  weak: A class for every noun, or roles that know about files and owners.
+  level:
+    mid: Reaches Role, a grant and a class that owns the roles.
+    senior: Keeps rules and the decision apart from the roles.
+    staff: Says who owns each fact, and why, without being asked.
+- dimension: extensibility
+  strong: A new kind of rule is a new condition class and one name where rules are made. Names what each change asked
+    for touches and leaves alone.
+  weak: An if for each kind inside the rule, or a check that branches on the rule's kind.
+  level:
+    mid: Adds the second kind once shown where conditions live.
+    senior: Splits the conditions out before the second kind is asked for.
+    staff: Says which change reaches furthest, and why the department rule isn't one class.
+- dimension: correctness
+  strong: Starts from no, a star only in a grant, a loop refused, a window that wraps, the end left out, deny first
+    and the smallest id named, and every change counted on the next check.
+  weak: Allows by default, lets the first rule win, or saves a set that a change leaves stale.
+  level:
+    mid: Gets grants, the star and the parents right.
+    senior: Gets the wrap, the order and clearing every set.
+    staff: Finds the stale set from a check and a change at once.
+- dimension: codeQuality
+  strong: One method decides and gives its reason, short methods with plain names, and nothing kept twice.
+  weak: The answer and its reason worked out in two places, or one long check method that does everything.
+  level:
+    mid: Readable methods with sensible names.
+    senior: The answer comes from the reason, so they can't disagree.
+    staff: Says what each class hides, and what it trusts its caller for.
+- dimension: testing
+  strong: Traces Maya's 23:00 edit, Leo's walk and a deleted role aloud, and picks the cases that break things.
+  weak: Says it works, or tests only a check that one grant allows.
+  level:
+    mid: Traces one check when asked.
+    senior: Picks the window's end, the loop and the star in a check unasked.
+    staff: Says how to test a check and a change at once.
+- dimension: communication
+  strong: Follows the company, says what breaks before each change, and keeps to the time.
+  weak: Draws the final classes first and can't say what each is for.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, give them one of the company's checks and ask what their
+  code answers. Let their own trace show the mistake: don't say that deny wins, ask what happens to Leo's budget edit
+  at 23:00.
+
+  Asked what a rule can look at, give the clarification and stop. Don't say how the window wraps, or how a conflict is
+  settled: the 23:00 edit is there to test both.
+
+  Two things look alike and are not. A star in a grant means any file, and a star in a check is only a name. And
+  revoke is exact, so revoking one file's read never narrows a star grant.
+
+  Settled comparisons: the first rule that applies and allow wins both fail, for the reasons in the wrong roads; the
+  more specific rule leaves the tie between own and night open. Saving a user's answers fails because the time
+  changes them. Clearing only the changed role's set fails for its children.
+
+  Good for a first round: the order of settling is worth more than the saved sets. If time is short, let the saved
+  sets be spoken. The last phase is extra for a mid-level candidate. Judge by what they reached alone; a step reached
+  after a nudge counts a level lower."
