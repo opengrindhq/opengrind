@@ -24,7 +24,7 @@ A step has the same number of routes every time we ask. So count each step once,
 
 Each new count needs only the two just below it. We keep those two numbers: `ways` for the latest step, and `before` for the one below it. Their sum is the next count. Then both move up one step.
 
-The picture below climbs the same four steps this way. Watch the two arrows: they are the two last moves again. The tree counted step 2 twice, and here it is counted once. A crossed-out box is a count no later step will read.
+The picture below climbs the same four steps this way. One step adds the two counts, and the next moves both names up. Watch the two arrows: they are the two last moves again. The tree counted step 2 twice, and here it is counted once. A crossed-out box is a count no later step will read.
 
 <figure data-figure="two-counts"></figure>
 
