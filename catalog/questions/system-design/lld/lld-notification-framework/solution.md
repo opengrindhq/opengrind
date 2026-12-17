@@ -26,7 +26,7 @@ Ask before you draw a class. These answers decide most of the design.
 |---|---|
 | What does an alert carry? A title, a message, a template? | Only an id. The text of a message, templates and languages are out of scope. |
 | Which channels are there, and which are on for a new user? | Email, push and text, always in that order. A new user has only email on, and can turn any of them on or off. |
-| What if a feature sends the same alert twice? | The second time sends nothing and returns 0. An alert id is used once it's accepted, across all users, even if nothing went out. |
+| What if a feature sends the same alert twice? | The second time sends nothing and returns 0. An alert id is used once it's accepted, across all users, even if nothing went out. So the feature gives each event for each user its own id. |
 | How are quiet hours given, and which channels do they stop? | As two minutes of the day. The start is quiet, the end isn't, and a start after the end runs past midnight. Push and text wait. Email still goes at once. |
 | When does a delivery that waited go out? | When flush is called at a time it may go. The quiet hours in force then decide, but the channels were chosen when the alert was sent. |
 | What happens when a channel fails? | Three attempts in all, each at least 10 minutes after the last failure. Then it's given up and shown in failed. Waiting in quiet hours uses no attempt. |
@@ -88,6 +88,8 @@ Priya turned push on after email was already on. Walk her set to find what to se
 
 The order is a fact about channels, not about Priya. So keep it in one place that every user shares: Channels, a list of Channel objects in delivery order. For now a Channel is only a name.
 
+Channels builds that list with one method, `add`, called for email, push and text in turn. Each new channel goes on the end.
+
 Channels also finds a channel by its name, so a caller's "push" becomes the Channel object. A name that is no channel, such as "sms", finds nothing.
 
 {{code: Channels.get}}
@@ -132,13 +134,15 @@ Then Omar turns email on, and "reply" arrives again. If an id counted as used on
 
 So an id counts as used the moment it is accepted, for every user, even when nothing went out. The second "reply" returns 0.
 
+One set holds the ids for everyone, so an id must name one event for one user, such as "shipped-17" for order 17. Our short ids, such as "shipped", are only to keep the page easy to read. If the orders feature sent plain "shipped" for Priya and then for Omar, Omar's would return 0, and he would never hear.
+
 A call that is safe to repeat, because a second call changes nothing, is **idempotent**. Our `send` is idempotent for each alert id.
 
 {{figure: map@once}}
 
-The check itself is one line inside `submit`, the Dispatcher's method for a send. Step 7 shows `submit` whole.
+The check itself is one line inside `submit`, the Dispatcher's method for a send.
 
-The cost: the set of ids only grows. A few thousand alerts are nothing, but a service that runs for years needs a limit, such as forgetting ids older than any caller would repeat.
+The cost: the set of ids only grows. A few thousand alerts are nothing, but a service that runs for years needs a limit, such as forgetting ids after a day. A repeat that comes later than that goes out again, so the limit must outlast any caller's retries.
 
 There's a gap, too. A send for "pryia", a misspelt name, reaches the Dispatcher. So does a second `addUser` for Priya, and nobody checks either.
 
@@ -174,9 +178,9 @@ That finishes sending. But Priya's phone buzzed at 23:10, and she had asked for 
 
 Priya's quiet hours run past midnight, from 22:00 to 07:00.
 
-The alert comes at 23:10, minute 1390 of the day.
+The alert comes at 23:10, minute 1390 of the day. 22:00 is minute 1320, and 07:00 is minute 420.
 
-The obvious check asks whether that's at least 1320 and below 420. It isn't, so her phone buzzes.
+The obvious check asks whether 1390 is at least 1320 and below 420. It isn't, so her phone buzzes.
 
 {{figure: clock@naive}}
 
@@ -214,7 +218,7 @@ Push and text must wait in quiet hours, and email must not. Chat is coming, and 
 
 > Think first: Email goes at night, and push and text wait. Which object knows each half of that, and which one decides?
 
-Two facts meet here. Whether a channel interrupts belongs to the channel. So Channel gets a flag, `interrupts`: off for email, on for push and text. When the user is quiet belongs to her.
+Two facts meet here. Whether a channel interrupts belongs to the channel. So Channel gets a flag, `interrupts`: it buzzes the user, so quiet hours hold it. It's off for email, and on for push and text. When the user is quiet belongs to her.
 
 {{figure: homes@places}}
 
@@ -236,7 +240,7 @@ Why not let QuietHours decide, given the channel? Then it would have to know abo
 
 {{figure: map@one-rule}}
 
-The cost: Preferences now know one thing about channels, the flag. Every channel carries it, even email. And at 23:10, `holds` says the push must wait. But `send` can only send or not, and the alert has already half gone.
+The cost: Preferences now know one thing about channels, the flag. Every channel carries it, even email. And at 23:10, `holds` says the push must wait. But `send` can only send the alert or not, and here the email may go while the push must wait.
 
 ## Step 7: Split the alert into deliveries {#delivery}
 
@@ -252,11 +256,11 @@ The thing that goes, waits or fails is never the alert. It is one alert on one c
 
 Each Delivery is tried on its own. One that must wait goes on the Dispatcher's waiting list. That's one list for every user, kept in the order the deliveries began waiting. `send` counts only what went out.
 
-Here is `submit`. It looks the user up, records the alert id, and makes a delivery for each channel she wants.
+Here is `submit`. It looks the user up, records the alert id, and makes a delivery for each channel she wants. It calls two names we haven't met: `deliver`, which makes one try, and `spent`, which step 10 adds.
 
 {{code: Dispatcher.submit}}
 
-`deliver` makes one try. It asks `holds` first, and a held delivery comes back false having used nothing. Step 9 shows it whole. The check for `spent` comes into play at step 10: a held delivery has used no attempt, so here it's never spent.
+`deliver` asks `holds` first, and a held delivery comes back false having used nothing. Step 9 shows it whole. A held delivery has used no attempt, so for now it's never spent.
 
 A delivery that goes out adds one line to the user's outbox, the channel's name and the alert id.
 
@@ -337,7 +341,7 @@ Only the push, because the email is its own delivery, and it went out the night 
 
 {{figure: resend}}
 
-One more case tests the order inside `deliver`. Say "sale" is sent at 21:59, minute 1319, while the push provider fails once.
+One more case, away from Priya's morning, tests the order inside `deliver`: a retry that falls due in quiet hours. Say a new alert, "sale", is sent at 21:59, minute 1319, while the push provider fails once.
 
 | Time | What happens | Push attempts |
 |---|---|---|
@@ -385,7 +389,7 @@ Product wants chat as a fourth channel, and like push, it should wait in quiet h
 
 > Think first: Product wants chat, held by quiet hours. Which classes change, and which don't?
 
-Channels already uses `add` to build email, push and text, from a name and the `interrupts` flag. An empty name, or one that's already a channel, is refused.
+Channels already uses `add`, from step 2, to build email, push and text, from a name and the `interrupts` flag. An empty name, or one that's already a channel, is refused.
 
 {{code: Channels.add}}
 
@@ -496,7 +500,7 @@ Channels, QuietHours, `flush` and the retry rules stay the same. So a security p
 
 {{figure: twist-digest}}
 
-`send` needs to know which alerts are low-priority, so it takes how much an alert matters, as for urgent alerts. The Dispatcher keeps a bucket of low-priority alert ids for each user. `flush` turns a due bucket into one email delivery, which retries like any other.
+`send` needs to know which alerts are low-priority, so it takes how much an alert matters, as for urgent alerts. Low-priority alerts are the ones that can wait for the daily email. The Dispatcher keeps a bucket for each user: a list of the low-priority alert ids saved for her. `flush` turns a due bucket into one email delivery, which retries like any other.
 
 A Delivery then carries many ids and writes one line. Each id is still used once, when it's accepted, even though many end up in one message. Preferences, QuietHours and Channels stay the same.
 
@@ -524,6 +528,8 @@ One gap is left. Say the provider took the push, and the service crashed before 
 
 So hand the provider a key made of the alert id and the channel. A provider that remembers its keys ignores the repeat.
 
+With millions of users, the same shapes move out of memory. The used ids become a table whose key refuses a repeat. The waiting list becomes a queue, a list that many machines take work from in order. Several workers then flush it, so a slow provider holds up one worker, not the features that send.
+
 ### Two features send at the same moment {#two-senders}
 
 So far every call came alone. In a real service, two features call at once, each on its own thread: a line of work that runs side by side with others.
@@ -535,6 +541,8 @@ So far every call came alone. In a real service, two features call at once, each
 It's not the only clash. Say a send adds to the waiting list just as `flush` rebuilds it. A held push can be lost. And `addChannel` can grow the list that a send is walking.
 
 So let one caller in at a time, with a lock: something only one thread can hold, while the others wait for it. Put one lock on Notifier, and take it in every public method. That includes the reads, `outbox`, `pending` and `failed`, or they'd see a list half rebuilt.
+
+The code below shows three of them. `addUser`, `setChannel`, `setQuiet`, `failNext` and `addChannel` change shared state too, and take the same lock.
 
 ```java
 public synchronized int send(String alertId, String user, long at) {
@@ -572,7 +580,7 @@ The classes behind Notifier take no lock, since every call reaches them through 
 
 The whole code at the end of this page is what the tests run. They make one call at a time, so it leaves the lock out. Where features call at once, add it as above.
 
-The price is that calls go one at a time. That stays cheap while each is a few steps in memory. A real provider that takes a second to answer, inside the lock, would stall every feature. So decide what to send while holding the lock, let go, and call the provider after.
+The price is that calls go one at a time. That stays cheap while each is a few steps in memory. A real provider that takes a second to answer, inside the lock, would stall every feature. So, under the lock, mark the delivery as in flight, and let go. Call the provider, then take the lock again to count the attempt and set the due time. A flush that runs meanwhile skips a delivery in flight.
 
 ### In a machine coding round {#coding-round}
 
