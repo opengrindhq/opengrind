@@ -4,7 +4,7 @@ Three values must sum to zero, and they can sit anywhere in the list. The same t
 
 The simplest way is to add up every triple. Keep the ones that make zero, each in sorted order. Then equal sets look the same, and a set of sets keeps one copy.
 
-The picture below walks `nums = [1, 4, -3, 2, -3]`. The grid has one cell for every triple: the row gives two values, the column a later third. Watch the two green cells. They use different -3s, but they are the same set.
+The picture below walks `nums = [1, 4, -3, 2, -3]`. The grid has one cell for every triple: the row holds two values, the column a later third. Each label gives the positions first, then the values. Watch the two green cells. They use different -3s, but they are the same set.
 
 <figure data-figure="every-triple"></figure>
 
@@ -22,7 +22,7 @@ Fix one value. Put a pointer called left on the smallest value after it, and one
 
 When the pointers meet, fix the next value. Walking two ends toward each other like this is called two pointers.
 
-The picture below runs this on the same list. The shaded block holds every triple of the fixed value. Watch one sum cross out the rest of a row, or the rest of a column. Brute force added all ten triples; here four sums are enough.
+The picture below runs this on the same list. The shaded block holds every triple of the fixed value, and the bracket holds the values still in play. Watch one sum cross out the rest of a row, or the rest of a column. Brute force added all ten triples; here four sums are enough.
 
 <figure data-figure="sweep"></figure>
 
@@ -43,7 +43,9 @@ Without these skips, that list reports the same set three times.
 
 A pointer moves past a value only when no remaining partner could make zero with it, or when the set it makes is already recorded. So no new set is ever crossed out.
 
-Finding one set doesn't finish the fixed value. In the list from -4 to 4, the value -4 starts two sets: with 0 and 4, and with 1 and 3. Stop at the first, and the second is lost.
+Finding one set doesn't finish the fixed value. In the picture below, the first -2 starts two sets. Stop at the first, and the second is lost. The first set also uses both -2s, which is allowed, since they sit at different positions.
+
+<figure data-figure="two-sets"></figure>
 
 ### Cost
 
