@@ -1,26 +1,33 @@
 ## Pattern
 
-One pass from left to right, keeping two numbers: the best run that ends at the current value, and the best total seen so far.
+Kadane's algorithm: one pass that keeps the best run ending at the current number, and the best total seen so far.
 
 ## Key insight
 
-A run that ends at the current value either starts fresh here or extends the best run that ended at the value before. If that best run has a negative total, it can only lower any later run, so starting fresh is always at least as good. Two running values are enough, so the work per value is constant.
+Two runs that end at the same number gain the same later numbers, so whichever is ahead stays ahead. Only one run needs keeping. If it totals less than zero, drop it and start fresh.
 
 ## Questions that lead there
 
-1. Write the brute force out loud. How many runs is that for 100,000 numbers?
-2. For one number, which runs end exactly there?
-3. If the best run ending at the previous number is negative, does it help the number you are on?
-4. So how does the best run ending here relate to the best run ending before it?
-5. Where do you keep the best total you have seen so far?
+1. Show `question`. What counts as a run? Can a negative number ever belong in the best one?
+2. How would you find the best run with no cleverness at all? Show `every-run`, then step through it: each step adds one number and writes one run's total. What is reused along a row?
+3. How many runs is that for 100,000 numbers?
+4. Now read the grid by columns. What do all the runs in one column share?
+5. Take two runs that end at the same number. Show `same-tail` one stage at a time. What do the later numbers do to the gap between them?
+6. So when is the part in front worth carrying, and when should you drop it?
+7. At each number, how many runs are still worth adding up? Show `walk`, then step through it.
+8. In the first step of `walk`, the kept run falls below zero. Why keep it there, and when does it go?
+9. Once each column has one open run, where is the answer?
+10. What if the part in front totals exactly zero? Show `level`, then step through it.
+11. What if no number is above zero? Show `below-zero`, then step through it.
 
 ## Traps
 
-- **Throwing the total away when it goes negative, starting from empty.** Ask: "What is the best answer when every number is negative?" Let them run `all-negative`.
+- **Resetting the total to zero.** Zero is the total of no numbers, and a run needs at least one. Ask: "What is the answer when every number is negative?" Let them run `all-negative`.
 - **Only the whole list or one number.** Ask whether a run in the middle can win. Let them run `best-middle`.
-- **Taking the whole list when a dip sits inside it.** Ask whether the part after the dip can beat the whole list. Let them run `dip-then-rise`.
+- **Never dropping the old run.** Ask whether the part after a dip can beat the whole list. Let them run `dip-then-rise`.
+- **Returning the last run's total.** The kept run can fall after its peak, so the best must be remembered apart. Let them run `falling-from-peak`.
 
 ## Prerequisites
 
 - Arrays and a single pass over them.
-- Sums of consecutive values, and why a negative sum hurts a later run.
+- Adding negative numbers, and keeping a running total.
