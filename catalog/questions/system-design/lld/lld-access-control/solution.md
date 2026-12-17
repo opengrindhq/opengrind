@@ -139,7 +139,7 @@ The graph answers one question for a check, allows: does any role this user hold
 
 {{code: RoleGraph.allows}}
 
-Callers never see RoleGraph. They use one thin class, AccessControl, which passes each call along. That's a **facade**: one thin class in front that passes each call to the classes behind it. Callers keep one small front while the classes behind it change.
+Callers never see RoleGraph. They use AccessControl, a **facade**: one thin class in front that passes each call to the classes behind it. Callers keep one small front while those classes change.
 
 You could keep the maps in AccessControl itself. It runs. But then the class the tests call holds the data and every rule about it, and each new requirement lands there.
 
@@ -162,7 +162,7 @@ Copy staff's grants into lead, and it works today. Next week staff is given the 
 
 {{figure: copies}}
 
-{{fig:copies}} shows both after staff gets the handbook. The copy missed it. The name didn't need to.
+{{fig:copies}} shows both after staff gets the handbook. The copy lacks the handbook. The name finds it.
 
 So a role holds the names of its parents, and add_parent(lead, staff) adds one. Linking roles this way makes a **role hierarchy**: roles linked to parents, so a role gets everything its parents have.
 
@@ -232,11 +232,11 @@ A rule may deny too, and the next rule will. For now our only rule allows, and s
 
 The rules live in RuleSet, keyed by id: each rule is found by its id. Owners are recorded with set_owner(notes, maya). They belong to neither a role nor a rule, so a new part keeps them.
 
-That part is Decider. It holds the owners, gathers what a check needs, asks the rules and the roles, and answers. The rule's own code waits for step 7, where a second kind of rule shows how to split it.
+That part is Decider. It holds the owners. A check now goes from AccessControl to Decider, which asks the rules and RoleGraph, and answers. The rule's own code waits for step 7, where a second kind of rule shows how to split it.
 
 {{code: Decider.setOwner}}
 
-Rules may look at the time, so a check now takes one: the new call check_at(user, file, action, at), in whole minutes. A plain check is the same call at 0. Deciding from details of the request like this is **attribute-based access control**: rules that decide from the request's details, such as who owns the file or the time.
+Rules may look at the time, so a check now takes one: the new call check_at(user, file, action, at), in whole minutes. A plain check is the same call at 0: midnight, which the coming backup covers. Deciding from details of the request like this is **attribute-based access control**: rules that decide from the request's details, such as who owns the file or the time.
 
 At 10:00, Maya edits her notes: allowed, by the rule own. Leo edits Maya's notes: denied, since nothing says yes. Maya edits the roadmap, which has no owner: denied.
 
@@ -296,8 +296,7 @@ RuleSet.add is the one place that turns a kind's name into a condition. It also 
 
 {{code: RuleSet.add}}
 
-This shape is the **strategy pattern**: rules with the same method in classes of their own, so one can be swapped for another. Say the name now, when there are two kinds. With one, it would only have been decoration.
-
+This shape is the **strategy pattern**: rules with the same method in classes of their own, so one can be swapped for another. 
 {{figure: map@hours-rule}}
 
 The cost: a Request is built on every check, whether a rule reads it or not. And a new kind still needs one more name in RuleSet.add.
@@ -333,7 +332,7 @@ So write one order, once, in Decider.decide.
 
 This is **deny overrides**: when rules disagree, any deny that applies wins. A deny rule beats every grant, star grants too.
 
-RuleSet lists the rules that apply in order of id, sorted as text. So when several could be named, the smallest id is.
+RuleSet lists the rules that apply in order of id, sorted as text, so rule10 comes before rule2. When several could be named, the smallest id is.
 
 {{code: RuleSet.applicable}}
 
@@ -349,13 +348,13 @@ Leo's budget edit at 10:00 is "allow permission", and late at night "deny rule n
 
 A plain check is at midnight, inside the backup, so check(leo, budget, edit) is now false.
 
-Now add a rule freeze, after night, that denies budget edits all day. Leo's edit at 23:00 is now "deny rule freeze": both deny, and freeze sorts first. The order they were added in never matters.
+Now add a rule after night: add_rule(freeze, deny, hours, budget, edit, 0, 1440) denies budget edits all day. Leo's edit at 23:00 is now "deny rule freeze": both deny, and freeze sorts first. The order they were added in never matters.
 
 Grants come before allow rules only to choose the reason. Either order allows.
 
 {{figure: map@conflicts}}
 
-The cost: every check reads every rule, even when a role has already said yes, because a deny rule may still apply.
+The cost: every check reads every rule, even when a role has already said yes, because a deny rule may still apply. With thousands of rules, keep them in a map by file and action, and read only those that could match.
 
 Everything so far only adds. Then lead loses the right to edit the budget, and a role is deleted. What does the next check see?
 
@@ -379,15 +378,15 @@ remove_role deletes the role, its grants, every assignment of it and every link 
 
 {{code: RoleGraph.removeRole}}
 
-Each of these counts on the next check. Start each from the company as step 8 left it.
+Each of these counts on the next check. Start each from the company as step 8 left it, with remove_rule(freeze) called, and check at 10:00.
 
-- Revoke lead's budget edit, and Leo's edit at 10:00 becomes "deny default".
+- Revoke lead's budget edit, and Leo's edit becomes "deny default".
 - Take staff from Maya with unassign, and she can't read the roadmap.
 - Remove lead's link to staff, and Leo can't read it either.
 
 {{figure: remove-staff}}
 
-{{fig:remove-staff}} deletes staff. Maya's effective roles are an empty list, and Leo's are only lead. Leo can't read the roadmap, but still edits the budget. Then add_role(staff) is true, and Maya still can't read the roadmap.
+{{fig:remove-staff}} deletes staff. Maya's effective roles are an empty list, and Leo's are only lead. Leo can't read the roadmap, but at 10:00 still edits the budget. Then add_role(staff) is true, and Maya still can't read the roadmap.
 
 Keeping a deleted role's assignments, in case it's made again, sounds kind. But Maya would then get whatever the new staff is granted, though nobody gave it to her.
 
@@ -403,7 +402,7 @@ Roles change while the system is in use. Checks must stay fast, and must never a
 
 > Think first: Checks must be fast, and roles change while they run. What do you keep between checks, and when do you throw it away?
 
-Walk once, and keep the result. The first time a role is needed, the graph walks up from it, joins every grant it reaches, and saves that set under the role's name. Later checks read the saved set. That's a cache: a copy kept so it needn't be worked out again.
+Walk once, and keep the result. The first time a role is needed, the graph walks up from it, joins every grant it reaches, and saves that set under the role's name. Later checks read the saved set. That's a cache: a copy kept so it needn't be worked out again. A check still scans the set with matches, which stays short for one role.
 
 {{code: RoleGraph.permissionsOf}}
 
@@ -426,9 +425,9 @@ Why every set? A change to staff reaches lead's set too. A role knows its parent
 
 Clear only staff's set, and lead's old set stays: Leo gets false for the handbook, while Maya gets true. Clear every set, and Leo's next check walks lead again and gets true.
 
-Throwing a saved answer away when what it was worked out from changes is **cache invalidation**. Here the rule is short: any change to roles throws every set away.
+Throwing a saved answer away when what it was worked out from changes is **cache invalidation**.
 
-Assign and unassign clear nothing, because the sets belong to roles, not to users. Give Maya lead, and lead's set stays where it is. She can edit the budget at once. Clearing on those too would still be right, but each change of who holds what would walk every role again, for sets that didn't change.
+Assign and unassign clear nothing, because the sets belong to roles, not to users. Give Maya lead, and lead's set stays where it is. She can edit the budget at once. Clearing there too would be right, but wasted.
 
 {{figure: twist-roles-change}}
 
@@ -598,7 +597,7 @@ The whole code at the end of the steps is what the tests run, and it leaves the 
 
 ### In a machine coding round {#coding-round}
 
-You have two hours, and code that has to run. One file for each job, named after the job. The reviewer opens the file tree before any code.
+You have two hours, and code that has to run. Give each job one file, named after it. The reviewer opens the file tree first.
 
 - The class the callers use: `solution.py`, or `AccessControl.java`.
 - Roles, who holds them and the saved sets: `roles.py`, or `RoleGraph.java` and `Role.java`.
