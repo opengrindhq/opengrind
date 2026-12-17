@@ -1,5 +1,5 @@
 function canFinish(numCourses, prerequisites) {
-    const waiting = new Array(numCourses).fill(0);
+    const waiting = new Array(numCourses).fill(0);  // how many unfinished courses each one still needs
     const unlocks = Array.from({ length: numCourses }, () => []);
     for (const [course, needed] of prerequisites) {
         waiting[course]++;
@@ -13,14 +13,16 @@ function canFinish(numCourses, prerequisites) {
     }
     let done = 0;
     while (ready.length > 0) {
-        const c = ready.pop();
+        const taken = ready.pop();
         done++;
-        for (const next of unlocks[c]) {
-            waiting[next]--;
-            if (waiting[next] === 0) {
-                ready.push(next);
+        const freed = [];
+        for (const later of unlocks[taken]) {
+            waiting[later]--;
+            if (waiting[later] === 0) {
+                freed.push(later);
             }
         }
+        ready.push(...freed);
     }
     return done === numCourses;
 }
