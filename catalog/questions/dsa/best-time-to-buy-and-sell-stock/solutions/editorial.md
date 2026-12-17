@@ -1,6 +1,6 @@
 ## Check every pair of days
 
-The lowest price may come after the highest one, so we can't just subtract one from the other. The order of the days matters.
+The lowest price may come after the highest one, so we can't just subtract one from the other.
 
 The sure way is to try every trade. Take each day as the buy, and every later day as the sale. Keep the largest profit, starting from 0 for not trading.
 
@@ -30,7 +30,7 @@ Two walks over the days take O(n) time. The extra row takes O(n) space.
 
 Each box was used once and never again. So we don't need the row, only its newest box. Keep it in one variable, `lowest`, and sell against it as we walk. This is called a running minimum.
 
-The picture below runs it on the first example. The red line is `lowest`. The blue band, from the line up to today's price, is what selling today earns. In the grid, watch the crosses. Brute force filled all fifteen cells. Here, by the time we reach a column, at most one trade in it is left to measure.
+The picture below runs it on the first example. The red line is `lowest`. The blue band, from the line up to today's price, is what selling today earns. Brute force filled all fifteen cells of the grid. Here, the crosses leave at most one trade in each column.
 
 <figure data-figure="one-pass"></figure>
 
@@ -40,7 +40,11 @@ A day leaves the race only when a day at least as cheap is there to replace it. 
 
 `best` must survive a new low. On `[3, 10, 1, 2]` the cheapest day comes after the big rise. Buying there earns 1, but the answer is 7, from the trade already found.
 
-Start `lowest` at the first price, not at 0. From 0, every sale would seem to earn its full price.
+If prices only fall, no trade is worth making. The picture below walks the second example: every trade gets crossed out, and `best` stays 0.
+
+<figure data-figure="only-falls"></figure>
+
+Start `lowest` at the first price. From 0, every sale would seem to earn its full price.
 
 ### Cost
 

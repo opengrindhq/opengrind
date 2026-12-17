@@ -16,7 +16,8 @@ Once you fix the day you sell, only the cheapest earlier day matters. Tomorrow's
 6. Keep stepping into the sales. Once a box has been used, is it needed again?
 7. So what do you keep as you walk the days once? Show `one-pass`, then step through it. Why can the rows above be crossed out when the line drops?
 8. The line drops on day 3, after a trade worth 2 was found. What must happen to the best so far?
-9. If there's time: what does holding the share from one day to the next earn? Show `best-run`, then step through it. When is it right to start the run again?
+9. What if the price falls every day? Let them answer, then show `only-falls` and step through it.
+10. If there's time: what does holding the share from one day to the next earn? Show `best-run`, then step through it. When is it right to start the run again?
 
 ## Traps
 
