@@ -26,13 +26,13 @@ class Solution {
     }
 
     private void dfs(char[][] board, int r, int c, Node parent, List<String> found) {
-        char ch = board[r][c];
-        if (ch == '#') return;  // already on the current path
-        Node node = parent.next[ch - 'a'];
-        if (node == null) return;
-        if (node.word != null) {
-            found.add(node.word);  // taken out once found
-            node.word = null;
+        char letter = board[r][c];
+        if (letter == '#') return;  // already on the current path
+        Node child = parent.next[letter - 'a'];
+        if (child == null) return;
+        if (child.word != null) {
+            found.add(child.word);  // taken out once found
+            child.word = null;
         }
         board[r][c] = '#';
         int[] dr = {-1, 1, 0, 0};
@@ -40,9 +40,9 @@ class Solution {
         for (int d = 0; d < 4; d++) {
             int nr = r + dr[d], nc = c + dc[d];
             if (nr >= 0 && nr < board.length && nc >= 0 && nc < board[0].length) {
-                dfs(board, nr, nc, node, found);
+                dfs(board, nr, nc, child, found);
             }
         }
-        board[r][c] = ch;
+        board[r][c] = letter;
     }
 }

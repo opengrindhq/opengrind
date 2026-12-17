@@ -1,8 +1,10 @@
-You are given a board of lowercase letters and a list of words. Find every word from the list that can be spelled on the board.
+You are given `board`, a grid of letters, and `words`, a list of words. Find every word in the list that can be spelled on the board.
 
-A word is spelled by a path of cells. Each cell in the path shares an edge with the cell before it, so each step goes up, down, left or right, never diagonally. A cell can be used at most once in a path.
+To spell a word, start on any cell and step from cell to cell, reading one letter from each. Each step goes up, down, left or right, never diagonally. One word can't use the same cell twice, but different words can share cells.
 
-Return the words that can be spelled, in any order.
+<figure data-figure="question"></figure>
+
+Return the words you can spell, in any order. List each word once, even if it can be spelled in several ways. If there are none, return an empty list.
 
 ## Constraints
 
