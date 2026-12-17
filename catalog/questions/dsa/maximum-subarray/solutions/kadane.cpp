@@ -5,11 +5,13 @@ using namespace std;
 class Solution {
 public:
     int maxSubArray(vector<int>& nums) {
+        int n = (int)nums.size();
+        int current = nums[0];  // the best total of a run that ends at number i
         int best = nums[0];
-        int current = nums[0];
-        for (size_t i = 1; i < nums.size(); i++) {
+        for (int i = 1; i < n; i++) {
             // A run that ends here either extends the best run before it or starts fresh at this number.
-            current = max(nums[i], current + nums[i]);
+            int extended = current + nums[i];
+            current = max(nums[i], extended);
             best = max(best, current);
         }
         return best;

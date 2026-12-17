@@ -6,11 +6,15 @@ import java.util.Map;
 class Solution {
     public int[] topKFrequent(int[] nums, int k) {
         Map<Integer, Integer> counts = new HashMap<>();
-        for (int value : nums) counts.merge(value, 1, Integer::sum);
+        for (int value : nums) {
+            int count = counts.getOrDefault(value, 0) + 1;
+            counts.put(value, count);
+        }
         List<List<Integer>> buckets = new ArrayList<>();
         for (int i = 0; i <= nums.length; i++) buckets.add(new ArrayList<>());
         for (Map.Entry<Integer, Integer> entry : counts.entrySet()) {
-            buckets.get(entry.getValue()).add(entry.getKey());
+            int value = entry.getKey(), count = entry.getValue();
+            buckets.get(count).add(value);
         }
         int[] result = new int[k];
         int found = 0;

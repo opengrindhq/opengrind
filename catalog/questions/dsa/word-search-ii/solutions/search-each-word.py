@@ -5,19 +5,20 @@ def find_words(board, words):
     def walk(r, c, word, i):
         if board[r][c] != word[i]:
             return False
-        if i == len(word) - 1:
+        matched = i + 1  # letters of the word spelled so far
+        if matched == len(word):
             return True
         seen[r][c] = True
-        found = False
+        spelled = False
         for nr, nc in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)):
-            if 0 <= nr < rows and 0 <= nc < cols and not seen[nr][nc] and walk(nr, nc, word, i + 1):
-                found = True
+            if 0 <= nr < rows and 0 <= nc < cols and not seen[nr][nc] and walk(nr, nc, word, matched):
+                spelled = True
                 break
         seen[r][c] = False
-        return found
+        return spelled
 
-    out = []
+    found = []
     for word in words:
         if any(walk(r, c, word, 0) for r in range(rows) for c in range(cols)):
-            out.append(word)
-    return out
+            found.append(word)
+    return found

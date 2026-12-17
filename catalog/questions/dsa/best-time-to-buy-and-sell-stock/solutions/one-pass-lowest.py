@@ -3,5 +3,6 @@ def max_profit(prices):
     best = 0
     for price in prices:
         lowest = min(lowest, price)
-        best = max(best, price - lowest)
+        profit = price - lowest  # the best trade that sells today
+        best = max(best, profit)
     return best

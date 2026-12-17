@@ -9,10 +9,12 @@ public:
         while (pending.size() > 1) {
             vector<ListNode*> merged;
             for (size_t i = 0; i < pending.size(); i += 2) {
+                ListNode* left = pending[i];
                 if (i + 1 < pending.size()) {
-                    merged.push_back(mergeTwo(pending[i], pending[i + 1]));
+                    ListNode* right = pending[i + 1];
+                    merged.push_back(mergeTwo(left, right));
                 } else {
-                    merged.push_back(pending[i]);
+                    merged.push_back(left); // no partner this round: carry it over
                 }
             }
             pending = merged;
@@ -34,7 +36,7 @@ private:
             }
             tail = tail->next;
         }
-        tail->next = (a != nullptr) ? a : b;
+        tail->next = (a != nullptr) ? a : b; // one list is used up: the other is already in order
         return dummy.next;
     }
 };

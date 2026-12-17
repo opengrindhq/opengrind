@@ -1,5 +1,5 @@
 def can_finish(num_courses, prerequisites):
-    waiting = [0] * num_courses
+    waiting = [0] * num_courses  # how many unfinished courses each one still needs
     unlocks = [[] for _ in range(num_courses)]
     for course, needed in prerequisites:
         waiting[course] += 1
@@ -7,10 +7,12 @@ def can_finish(num_courses, prerequisites):
     ready = [c for c in range(num_courses) if waiting[c] == 0]
     done = 0
     while ready:
-        c = ready.pop()
+        taken = ready.pop()
         done += 1
-        for nxt in unlocks[c]:
-            waiting[nxt] -= 1
-            if waiting[nxt] == 0:
-                ready.append(nxt)
+        freed = []
+        for later in unlocks[taken]:
+            waiting[later] -= 1
+            if waiting[later] == 0:
+                freed.append(later)
+        ready.extend(freed)
     return done == num_courses

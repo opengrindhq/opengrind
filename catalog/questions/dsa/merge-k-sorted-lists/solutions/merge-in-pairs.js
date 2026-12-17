@@ -11,7 +11,7 @@ function mergeTwo(a, b) {
         }
         tail = tail.next;
     }
-    tail.next = a !== null ? a : b;
+    tail.next = a !== null ? a : b; // one list is used up: the other is already in order
     return dummy.next;
 }
 
@@ -21,7 +21,13 @@ function mergeKLists(lists) {
     while (pending.length > 1) {
         const merged = [];
         for (let i = 0; i < pending.length; i += 2) {
-            merged.push(i + 1 < pending.length ? mergeTwo(pending[i], pending[i + 1]) : pending[i]);
+            const left = pending[i];
+            if (i + 1 < pending.length) {
+                const right = pending[i + 1];
+                merged.push(mergeTwo(left, right));
+            } else {
+                merged.push(left); // no partner this round: carry it over
+            }
         }
         pending = merged;
     }

@@ -11,4 +11,8 @@ def exist(board: list[list[str]], word: str) -> bool:
         seen.add((r, c))
         return any(search(r + dr, c + dc, i + 1) for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)))
 
-    return any(search(r, c, 0) for r in range(rows) for c in range(cols))
+    for row in range(rows):
+        for col in range(cols):
+            if search(row, col, 0):
+                return True
+    return False

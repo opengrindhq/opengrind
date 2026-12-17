@@ -1,6 +1,9 @@
 function topKFrequent(nums, k) {
     const counts = new Map();
-    for (const value of nums) counts.set(value, (counts.get(value) || 0) + 1);
+    for (const value of nums) {
+        const count = (counts.get(value) || 0) + 1;
+        counts.set(value, count);
+    }
     const buckets = Array.from({ length: nums.length + 1 }, () => []);
     for (const [value, count] of counts) buckets[count].push(value);
     const result = [];

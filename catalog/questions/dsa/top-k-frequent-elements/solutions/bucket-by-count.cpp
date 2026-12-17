@@ -6,9 +6,15 @@ class Solution {
 public:
     vector<int> topKFrequent(vector<int>& nums, int k) {
         unordered_map<int, int> counts;
-        for (int value : nums) counts[value]++;
+        for (int value : nums) {
+            int count = counts[value] + 1;
+            counts[value] = count;
+        }
         vector<vector<int>> buckets(nums.size() + 1);
-        for (auto& entry : counts) buckets[entry.second].push_back(entry.first);
+        for (auto& entry : counts) {
+            int value = entry.first, count = entry.second;
+            buckets[count].push_back(value);
+        }
         vector<int> result;
         for (int count = (int)nums.size(); count >= 1 && (int)result.size() < k; count--) {
             for (int value : buckets[count]) {

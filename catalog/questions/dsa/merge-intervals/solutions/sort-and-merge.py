@@ -1,8 +1,9 @@
 def merge(intervals: list[list[int]]) -> list[list[int]]:
-    out = []
-    for start, end in sorted(intervals):
-        if out and start <= out[-1][1]:
-            out[-1][1] = max(out[-1][1], end)
+    ordered = sorted(intervals)
+    merged = []
+    for start, end in ordered:
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
         else:
-            out.append([start, end])
-    return out
+            merged.append([start, end])
+    return merged

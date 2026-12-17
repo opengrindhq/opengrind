@@ -1,7 +1,8 @@
 def top_k_frequent(nums, k):
     counts = {}
     for value in nums:
-        counts[value] = counts.get(value, 0) + 1
+        count = counts.get(value, 0) + 1
+        counts[value] = count
     buckets = [[] for _ in range(len(nums) + 1)]
     for value, count in counts.items():
         buckets[count].append(value)

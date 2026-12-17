@@ -9,7 +9,8 @@ public:
         int best = 0;
         for (int price : prices) {
             lowest = min(lowest, price);
-            best = max(best, price - lowest);
+            int profit = price - lowest; // the best trade that sells today
+            best = max(best, profit);
         }
         return best;
     }

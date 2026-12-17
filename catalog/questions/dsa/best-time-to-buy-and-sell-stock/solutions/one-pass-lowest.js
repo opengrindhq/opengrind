@@ -7,7 +7,8 @@ function maxProfit(prices) {
     let best = 0;
     for (const price of prices) {
         lowest = Math.min(lowest, price);
-        best = Math.max(best, price - lowest);
+        const profit = price - lowest; // the best trade that sells today
+        best = Math.max(best, profit);
     }
     return best;
 }

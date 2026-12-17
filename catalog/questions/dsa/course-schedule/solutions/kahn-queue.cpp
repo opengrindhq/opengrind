@@ -4,7 +4,7 @@ using namespace std;
 class Solution {
 public:
     bool canFinish(int numCourses, vector<vector<int>>& prerequisites) {
-        vector<int> waiting(numCourses, 0);
+        vector<int> waiting(numCourses, 0);  // how many unfinished courses each one still needs
         vector<vector<int>> unlocks(numCourses);
         for (auto& pair : prerequisites) {
             waiting[pair[0]]++;
@@ -18,14 +18,17 @@ public:
         }
         int done = 0;
         while (!ready.empty()) {
-            int c = ready.back();
+            int taken = ready.back();
             ready.pop_back();
             done++;
-            for (int next : unlocks[c]) {
-                if (--waiting[next] == 0) {
-                    ready.push_back(next);
+            vector<int> freed;
+            for (int later : unlocks[taken]) {
+                waiting[later]--;
+                if (waiting[later] == 0) {
+                    freed.push_back(later);
                 }
             }
+            ready.insert(ready.end(), freed.begin(), freed.end());
         }
         return done == numCourses;
     }

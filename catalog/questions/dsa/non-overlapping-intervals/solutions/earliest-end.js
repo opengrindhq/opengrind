@@ -1,12 +1,14 @@
 function eraseOverlapIntervals(intervals) {
-    const sorted = [...intervals].sort((a, b) => a[1] - b[1]);
+    const ordered = [...intervals].sort((a, b) => a[1] - b[1]);
     let kept = 0;
-    let lastEnd = -Infinity;
-    for (const [start, end] of sorted) {
+    let lastEnd = -Infinity;  // nothing is kept yet, so nothing is in the way
+    for (const [start, end] of ordered) {
+        // Everything kept so far finishes by lastEnd, so one comparison is enough.
         if (start >= lastEnd) {
             kept++;
             lastEnd = end;
         }
     }
-    return intervals.length - kept;
+    const removed = ordered.length - kept;
+    return removed;
 }

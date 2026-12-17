@@ -1,13 +1,16 @@
-There are `num_courses` courses, numbered from 0 to `num_courses - 1`. Some courses need others to be finished first. Each pair `[a, b]` in `prerequisites` means course `a` can only be taken after course `b` is done.
+There are `num_courses` courses, numbered from `0` to `num_courses - 1`. Each pair `[a, b]` in `prerequisites` means you must finish course `b` before you take course `a`.
 
-A pair may name the same course on both sides. Such a course needs itself finished first, so it can never be taken.
+Return `true` if you can take every course in some order, and `false` if you can't.
 
-Return `true` if every course can be taken in some order, and `false` otherwise.
+The picture shows the fourth example.
+
+<figure data-figure="question"></figure>
+
+A pair can name the same course twice, as in `[1, 1]`. That course needs itself first, so it can never be taken.
 
 ## Constraints
 
 - `1 <= num_courses <= 2000`
-- `0 <= prerequisites.length <= 5000`
-- `prerequisites[i].length == 2`
+- `0 <= prerequisites.length <= 5000`, so the list can be empty.
 - `0 <= a, b < num_courses` for each pair `[a, b]`
-- All the pairs in `prerequisites` are different.
+- No pair appears twice.

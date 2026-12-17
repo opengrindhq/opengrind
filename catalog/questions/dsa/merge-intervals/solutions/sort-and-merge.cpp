@@ -5,16 +5,17 @@ using namespace std;
 class Solution {
 public:
     vector<vector<int>> merge(vector<vector<int>>& intervals) {
-        vector<vector<int>> sorted_intervals = intervals;
-        sort(sorted_intervals.begin(), sorted_intervals.end());
-        vector<vector<int>> out;
-        for (const auto& cur : sorted_intervals) {
-            if (!out.empty() && cur[0] <= out.back()[1]) {
-                out.back()[1] = max(out.back()[1], cur[1]);
+        vector<vector<int>> ordered = intervals;
+        sort(ordered.begin(), ordered.end());
+        vector<vector<int>> merged;
+        for (const auto& interval : ordered) {
+            int start = interval[0], end = interval[1];
+            if (!merged.empty() && start <= merged.back()[1]) {
+                merged.back()[1] = max(merged.back()[1], end);
             } else {
-                out.push_back(cur);
+                merged.push_back({start, end});
             }
         }
-        return out;
+        return merged;
     }
 };

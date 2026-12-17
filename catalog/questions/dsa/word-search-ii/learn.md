@@ -1,29 +1,34 @@
 ## Pattern
 
-Search for many words at once by sharing the walk over the board along their common beginnings.
+Search for many words in one walk: follow a trie of the words while a depth-first search walks the board.
 
 ## Key insight
 
-Walking the board once for each word repeats the same steps. Words that begin the same way can share one walk. Put the words in a tree keyed by letters, then walk the board and the tree together. A branch that no word continues is dropped at once, so the search only follows paths that can still spell something.
+Words that start alike can share one walk. A trie shows which letters may come next, so the walk turns back the moment no word goes on that way.
 
 ## Questions that lead there
 
-1. How many times would you walk the board if you searched once per word? What repeats?
-2. Which words start the same way? What could one walk tell you about all of them?
-3. After a walk spells a letter, which words could still follow it?
-4. A word can be the start of a longer one. What should happen when you reach the end of a word but more letters are still possible?
-5. Can a path reuse a cell? What must happen to a cell when the walk leaves it?
+1. Show `question`. How would you look for just one of these words?
+2. What has to happen to a cell while a walk is using it, and when the walk leaves it?
+3. Now do it for every word, one at a time. Show `each-word`, then step through it. What gets walked again?
+4. How many starts is that for 30,000 words on a 12 by 12 board?
+5. If you walked for all the words at once, what would you need to know after each letter?
+6. How could you store the words so that answer is easy to read? Show `build`, then step through it. Which letters cost nothing to add?
+7. You stand on the `p` of the board and the `p` of the trie. Which neighbours are worth a step? Show `walk` up to its first crossed-out cell. What else did that turn rule out?
+8. Step on until `pi` is found. Should the walk stop here? Why take the word off the trie?
+9. Step through the rest of `walk`. Why does `pip` never get found? Why is one look enough at each later start?
+10. Could a word on the board ever be missed?
 
 ## Traps
 
-- **Reusing a cell.** A path may not step back onto a cell it already used. Let them run `reuse-cell`.
-- **Stopping at a word.** The path has to go on, because a longer word can start with it. Let them run `prefix-words`.
-- **Recording a word once per path.** One word can be spelled by many paths. Let them run `repeated-paths`.
-- **Leaving cells marked.** A cell must be free again after the walk returns from it. Let them run `stale-marks`.
-- **Stepping diagonally.** Only shared edges count as neighbours. Let them run `diagonal-pair`.
+- **Using a cell twice.** Ask: "The walk has just left this cell. Can it step back?" Let them run `reuse-cell`.
+- **Stopping at a found word.** A longer word can start with it. Let them run `prefix-words`.
+- **Reporting a word twice.** Several paths can spell one word. Let them run `repeated-paths`.
+- **Leaving cells marked.** A cell must be free again once the walk leaves it. Let them run `stale-marks`.
+- **Stepping diagonally.** Only cells that share a side are neighbours. Let them run `diagonal-pair`.
 
 ## Prerequisites
 
-- Depth-first search with marks that are undone on the way back.
-- Trees whose edges are letters, and how a word is read from the root to a node.
-- Grids as graphs with four neighbours per cell.
+- Depth-first search on a grid, with marks that are undone on the way back.
+- Trees, and reading a word along the path from the root.
+- Maps from a key to a value, to hold the letters that come next.
