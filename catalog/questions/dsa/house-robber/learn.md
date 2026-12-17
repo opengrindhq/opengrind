@@ -1,26 +1,32 @@
 ## Pattern
 
-A row of choices where each choice rules out its neighbour. Each step depends only on a few earlier answers.
+Dynamic programming along a row: take or skip each item, building on the best answers for the items before it.
 
 ## Key insight
 
-Each shop is either taken or skipped. Taking it means the shop before it was not taken. So the best total up to a shop needs only two numbers from before it: the best when the previous shop was taken, and the best when it was not.
+The newest shop is either skipped or robbed. Skipped, the best total stays as it was. Robbed, its coins go on top of the best total that leaves out the shop before. So each answer needs only the two before it.
 
 ## Questions that lead there
 
-1. Work out the answer for one shop, then two shops, then three. What is the new decision each time?
-2. If you take shop i, which shops are ruled out? What does that leave you to choose from?
-3. Could a simple greedy rule, such as taking the richest shop, always work? Try a row with a rich shop in the middle.
-4. Which earlier answers do you need to know for shop i? Can you keep fewer of them?
-5. After the last shop, which of your two totals is the answer?
+1. Show `question`. What does robbing one shop stop you doing?
+2. Would you rob the richest shop first? Show `richest-first`, then step through it. What did the first pick cost?
+3. If no shop is safe to pick, what are the two choices at each one? Which shops stay open after each choice?
+4. Show `choices`, then step through it. At each box, what does taking give, and what does skipping give? Which boxes ask the same question?
+5. Does the answer for the open shops depend on how you got there? So how often should you work it out?
+6. Now let in the shops from the left, one at a time. If you skip the newest shop, what is the best total? If you rob it, which earlier total can you add to?
+7. Show `fill`, then step through it. Before each step, ask what the two arrows will bring and which one wins.
+8. Which boxes are never read again? How many numbers do you really have to keep?
+9. Show `totals`, then step through it. Why does the new taken total start from the old skipped one? Why can the new skipped total come from either?
+10. After the last shop, which of the two totals is the answer?
 
 ## Traps
 
-- **Taking the richest shop first.** Ask: "What happens to the two shops beside it?" Let them run `middle-richest`.
-- **Fixed patterns.** Ask what the pattern does with both end shops of a row like `5, 1, 1, 5`. Let them run `ends-both-win`.
-- **Updating the taken total before the skipped one.** Ask which total a skipped shop should read. Check the row `middle-richest` after the first update.
+- **Robbing the richest shop first.** Ask: "What do the two shops beside it hold together?" Let them run `middle-richest`.
+- **Every other shop.** Ask whether two shops in a row may both be skipped. Let them run `ends-both-win`.
+- **Changing the taken total first.** The skipped total then reads the new value, and neighbours get robbed. Let them run `middle-richest` and ask how the total got so large.
+- **Returning only the taken total.** Ask whether the last shop is always robbed. Let them run `example-1`.
 
 ## Prerequisites
 
-- Recurrences, where each answer is built from earlier answers.
-- Keeping a few running values instead of a whole table, once you know which ones are read.
+- Recursion that tries both choices and keeps the better.
+- Filling a list from left to right using earlier entries.
