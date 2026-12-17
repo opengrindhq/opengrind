@@ -1,10 +1,10 @@
-You are given a list of intervals. Each interval is a pair `[start, end]` with `start <= end`.
+You are given a list of intervals in any order. Each interval `[start, end]` covers every point on the number line from `start` to `end`, both included. The same interval may appear more than once.
 
-Two intervals overlap when they share at least one point. Intervals that only touch at an end point also overlap: `[2, 5]` and `[5, 6]` overlap at 5. An interval is a stretch of the number line, so `[1, 2]` and `[3, 4]` do not overlap, even though 2 and 3 are neighbouring whole numbers.
+Two intervals overlap when they share at least one point. So `[2, 5]` and `[5, 6]` overlap at 5, but `[1, 2]` and `[3, 4]` do not overlap.
 
 <figure data-figure="question"></figure>
 
-Combine every group of overlapping intervals into one interval that covers all of them. Return the resulting intervals, ordered by their left ends, so that no two of them overlap. Intervals that do not overlap anything are returned as they are.
+Join overlapping intervals into one interval that covers them all, until no two overlap. Return the intervals that are left, from the smallest start to the largest.
 
 ## Constraints
 
