@@ -31,11 +31,11 @@ struct PlanInTheStartCheckTests {
         let app = app(temp)
         signIn(app)
         app.settings.models.usePlan = true
-        app.plan = PlanState(status: .active, used: 12, resets: "2026-12-17T09:30:00Z")
+        app.plan = PlanState(status: .active, used: 12, resets: "2099-12-17T09:30:00Z")
         #expect(app.chatReadiness(speaksWithTeacher: false) == .ready)
         #expect(app.chatReadiness(speaksWithTeacher: true) == .ready)
         #expect(app.sessionReadiness(kind: .interview, mode: .text).isReady)
-        app.plan = PlanState(status: .ending, used: 90, resets: "2026-12-17T09:30:00Z")
+        app.plan = PlanState(status: .ending, used: 90, resets: "2099-12-17T09:30:00Z")
         #expect(app.chatReadiness(speaksWithTeacher: false) == .ready)
         _ = temp
     }
@@ -53,7 +53,7 @@ struct PlanInTheStartCheckTests {
         app.plan = .empty
         #expect(app.chatReadiness(speaksWithTeacher: false) == .planBuy)
         #expect(app.sessionReadiness(kind: .interview, mode: .text).items.first?.fix == .planBuy)
-        app.plan = PlanState(status: .onHold, used: 10, resets: "2026-12-17T09:30:00Z")
+        app.plan = PlanState(status: .onHold, used: 10, resets: "2099-12-17T09:30:00Z")
         #expect(app.chatReadiness(speaksWithTeacher: false) == .planFixPayment)
         _ = temp
     }
@@ -80,7 +80,7 @@ struct PlanInTheStartCheckTests {
         let temp = TemporaryDirectory()
         let app = app(temp)
         signIn(app)
-        app.plan = PlanState(status: .active, used: 1, resets: "2026-12-17T09:30:00Z")
+        app.plan = PlanState(status: .active, used: 1, resets: "2099-12-17T09:30:00Z")
         app.planCache.save(app.plan!)
         app.signOut()
         #expect(app.plan == nil)

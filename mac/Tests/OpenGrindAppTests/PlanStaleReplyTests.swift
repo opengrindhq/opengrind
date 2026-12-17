@@ -62,7 +62,7 @@ final class GatedPlanServer: @unchecked Sendable {
 @Suite("Plan: stale replies", .serialized)
 struct PlanStaleReplyTests {
     nonisolated static func plan(used: Int) -> String {
-        #"{"status":"active","used":\#(used),"resets":"2026-12-17T09:30:00Z","roles":{"talker":{"format":"claude","model":"claude-haiku-5-5","effort":null},"thinker":{"format":"claude","model":"claude-sonnet-5-5","effort":"medium"},"report":{"format":"claude","model":"claude-opus-5-5","effort":"high"},"teacher":{"format":"claude","model":"claude-sonnet-5-5","effort":"low"}}}"#
+        #"{"status":"active","used":\#(used),"resets":"2099-12-17T09:30:00Z","roles":{"talker":{"format":"claude","model":"claude-haiku-5-5","effort":null},"thinker":{"format":"claude","model":"claude-sonnet-5-5","effort":"medium"},"report":{"format":"claude","model":"claude-opus-5-5","effort":"high"},"teacher":{"format":"claude","model":"claude-sonnet-5-5","effort":"low"}}}"#
     }
 
     private func app(_ temp: TemporaryDirectory, _ server: GatedPlanServer) -> AppModel {
@@ -158,7 +158,7 @@ struct PlanStaleReplyTests {
         let server = GatedPlanServer { _, _ in (Self.plan(used: 1), nil) }
         let app = app(temp, server)
         app.account = account("token-a")
-        app.plan = PlanState(status: .active, used: 77, resets: "2026-12-17T09:30:00Z")
+        app.plan = PlanState(status: .active, used: 77, resets: "2099-12-17T09:30:00Z")
         app.planCache.save(app.plan!)
         // Added a login to this account: the plan is the same one.
         app.finishSignIn(account("token-a2", logins: [.github, .google]), sameAccount: true)
@@ -244,7 +244,7 @@ struct PlanStaleReplyTests {
         let server = GatedPlanServer { _, _ in (Self.plan(used: 1), nil) }
         let app = app(temp, server)
         app.account = account(Self.token(account: 7))
-        app.plan = PlanState(status: .active, used: 77, resets: "2026-12-17T09:30:00Z")
+        app.plan = PlanState(status: .active, used: 77, resets: "2099-12-17T09:30:00Z")
         let fresh = account(Self.token(account: 7) + "2")  // another token, the same account id
         #expect(app.completeSignIn(fresh, linkedTo: nil, again: true))
         #expect(app.account?.session == fresh.session)
@@ -260,7 +260,7 @@ struct PlanStaleReplyTests {
         let app = app(temp, server)
         let mine = account(Self.token(account: 7))
         app.account = mine
-        app.plan = PlanState(status: .active, used: 77, resets: "2026-12-17T09:30:00Z")
+        app.plan = PlanState(status: .active, used: 77, resets: "2099-12-17T09:30:00Z")
         app.planCache.save(app.plan!)
         let other = account(Self.token(account: 8))
         let applied = app.completeSignIn(other, linkedTo: nil, again: true)
@@ -281,7 +281,7 @@ struct PlanStaleReplyTests {
         let server = GatedPlanServer { _, _ in (Self.plan(used: 1), nil) }
         let app = app(temp, server)
         app.account = account(Self.token(account: 7))
-        app.plan = PlanState(status: .active, used: 77, resets: "2026-12-17T09:30:00Z")
+        app.plan = PlanState(status: .active, used: 77, resets: "2099-12-17T09:30:00Z")
         app.planCache.save(app.plan!)
         let other = account(Self.token(account: 8))
         #expect(!app.completeSignIn(other, linkedTo: nil, again: true))

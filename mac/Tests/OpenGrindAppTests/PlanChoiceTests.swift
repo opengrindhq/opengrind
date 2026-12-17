@@ -19,7 +19,7 @@ struct PlanChoiceTests {
 
     nonisolated private static func body(used: Int, pack: String? = nil, estimates: String? = nil) -> String {
         let roles = #""roles":{"talker":{"format":"claude","model":"claude-haiku-5-5","effort":null},"thinker":{"format":"chat","model":"deepseek/deepseek-v4.1-flash-1017","effort":"medium"},"report":{"format":"claude","model":"claude-opus-5-5","effort":"high"},"teacher":{"format":"gemini","model":"gemini-3.8-flash","effort":"low"}}"#
-        return #"{"status":"active","used":\#(used),"resets":"2026-12-17T09:30:00Z",\#(pack.map { #""pack":\#($0),"# } ?? "")\#(estimates.map { #""estimates":\#($0),"# } ?? "")\#(roles)}"#
+        return #"{"status":"active","used":\#(used),"resets":"2099-12-17T09:30:00Z",\#(pack.map { #""pack":\#($0),"# } ?? "")\#(estimates.map { #""estimates":\#($0),"# } ?? "")\#(roles)}"#
     }
 
     // MARK: The segmented choice
@@ -131,13 +131,13 @@ struct PlanChoiceTests {
         let temp = TemporaryDirectory()
         let app = app(temp)
         app.choosePlan(true)
-        app.plan = PlanState(status: .active, used: 100, resets: "2026-12-17T09:30:00Z")
+        app.plan = PlanState(status: .active, used: 100, resets: "2099-12-17T09:30:00Z")
         #expect(app.chatReadiness(speaksWithTeacher: false) == .planUsedUp)
         #expect(app.sessionReadiness(kind: .interview, mode: .text).items.first?.fix == .planUsedUp)
         #expect(!app.sessionReadiness(kind: .interview, mode: .text).isReady)
-        app.plan = PlanState(status: .active, used: 100, resets: "2026-12-17T09:30:00Z", pack: .init(left: 30, until: "2027-01-09T00:00:00Z"))
+        app.plan = PlanState(status: .active, used: 100, resets: "2099-12-17T09:30:00Z", pack: .init(left: 30, until: "2099-01-09T00:00:00Z"))
         #expect(app.chatReadiness(speaksWithTeacher: false) == .ready, "a pack carries on after the month")
-        app.plan = PlanState(status: .noPlan, pack: .init(left: 30, until: "2027-01-09T00:00:00Z"))
+        app.plan = PlanState(status: .noPlan, pack: .init(left: 30, until: "2099-01-09T00:00:00Z"))
         #expect(app.chatReadiness(speaksWithTeacher: false) == .ready, "a pack alone is enough")
         _ = temp
     }
@@ -171,7 +171,7 @@ struct PlanChoiceTests {
 
     @Test func aPackAloneStartsASession() async throws {
         let temp = TemporaryDirectory()
-        let body = Self.body(used: 0).replacingOccurrences(of: #""status":"active""#, with: #""status":"none","pack":{"left":40,"until":"2027-01-09T00:00:00Z"}"#)
+        let body = Self.body(used: 0).replacingOccurrences(of: #""status":"active""#, with: #""status":"none","pack":{"left":40,"until":"2099-01-09T00:00:00Z"}"#)
         let server = GatedPlanServer { _, _ in (body, nil) }
         let app = app(temp, server: server)
         app.choosePlan(true)
@@ -203,11 +203,11 @@ struct PlanChoiceTests {
         let temp = TemporaryDirectory()
         let app = app(temp)
         app.choosePlan(true)
-        app.plan = PlanState(status: .active, used: 37, resets: "2026-12-17T09:30:00Z", estimates: .init(interview: 3, lesson: 2, report: 4, summary: 1))
+        app.plan = PlanState(status: .active, used: 37, resets: "2099-12-17T09:30:00Z", estimates: .init(interview: 3, lesson: 2, report: 4, summary: 1))
         #expect(app.planStartNote(kind: .interview) == "Runs on your plan · about 3% · 63% left")
         #expect(app.planStartNote(kind: .learn) == "Runs on your plan · about 2% · 63% left")
         #expect(app.planStartNote(kind: .practice) == nil)
-        app.plan = PlanState(status: .active, used: 37, resets: "2026-12-17T09:30:00Z")
+        app.plan = PlanState(status: .active, used: 37, resets: "2099-12-17T09:30:00Z")
         #expect(app.planStartNote(kind: .interview) == "Runs on your plan · 63% left")
         app.choosePlan(false)
         #expect(app.planStartNote(kind: .interview) == nil, "on the person's own keys the plan says nothing")
@@ -220,13 +220,13 @@ struct PlanChoiceTests {
     @Test func aReportOnThePlanSaysItsUseAndAnOwnKeyReportSaysItsPrice() {
         let temp = TemporaryDirectory()
         let app = app(temp)
-        app.plan = PlanState(status: .active, used: 37, resets: "2026-12-17T09:30:00Z", estimates: .init(report: 4, summary: 1))
+        app.plan = PlanState(status: .active, used: 37, resets: "2099-12-17T09:30:00Z", estimates: .init(report: 4, summary: 1))
         let onPlan = ReportCostEstimator.estimate(
             inputTokens: 9_000, choice: RoleModel(provider: .anthropic, model: "claude-opus-5-5", effort: .high, plan: PlanRoute(format: .claude, role: .report)))
         #expect(app.planned(onPlan, learn: false)?.detail == "Uses about 4% of this month (63% left → 59% left)")
         #expect(app.planned(onPlan, learn: true)?.detail == "Uses about 1% of this month (63% left → 62% left)")
         #expect(app.planned(nil, learn: false) == nil)
-        app.plan = PlanState(status: .active, used: 37, resets: "2026-12-17T09:30:00Z")
+        app.plan = PlanState(status: .active, used: 37, resets: "2099-12-17T09:30:00Z")
         #expect(app.planned(onPlan, learn: false)?.detail == "Uses your plan", "no estimate, no number")
         let own = ReportCostEstimator.estimate(inputTokens: 9_000, choice: RoleModel(provider: .anthropic, model: "claude-opus-5-5", effort: .high))
         #expect(app.planned(own, learn: false) == own)
