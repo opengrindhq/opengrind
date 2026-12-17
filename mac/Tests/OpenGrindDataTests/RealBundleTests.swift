@@ -38,7 +38,7 @@ final class RealBundleTests: XCTestCase {
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: page) as? [String: Any])
         XCTAssertEqual(object["id"] as? String, "two-sum")
         XCTAssertNil((object["tests"] as? [String: Any])?["hidden"])
-        XCTAssertLessThan(page.count, 200_000)
+        XCTAssertLessThan(page.count, 400_000, "its drawn pictures are most of it")
         let size = try FileManager.default.attributesOfItem(atPath: config.file.path)[.size] as? Int ?? 0
         print("catalog.db: \(size / 1_048_576) MB, \(questions) questions")
         XCTAssertNil(r.database.quickCheck())

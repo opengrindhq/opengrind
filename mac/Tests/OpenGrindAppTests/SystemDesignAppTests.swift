@@ -17,7 +17,7 @@ struct SystemDesignAppTests {
         let temp = TemporaryDirectory()
         let app = RoomFixtures.app(root: temp.url)
         try await eventually { app.repo != nil && app.systemDesign.total > 0 }
-        let id = "hld-url-shortener"
+        let id = "hld-distributed-lock-service"   // one with a lesson: a story opens Practice only
         app.go(.explore)
         app.openQuestion(id)
         #expect(app.section == .explore && app.path == [.systemDesignQuestion(id)])

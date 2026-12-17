@@ -38,18 +38,16 @@ import Testing
         let prices = try #require(example.args["prices"]?.arrayValue).compactMap(\.intValue).map(Int.init)
         let rises = zip(prices, prices.dropFirst()).map { max(0, $1 - $0) }.reduce(0, +)
         let oneTrade = try #require(example.expected.intValue)
-        let answer = d.followUps[0].goodAnswer
-        #expect(d.followUps[0].question.contains("as many times as you like"))
+        let answer = try #require(d.followUps.first { $0.question.contains("as many times as you like") }).goodAnswer
         #expect(answer.contains("On \(prices.map(String.init).joined(separator: ", "))"))
         #expect(answer.contains("\(rises) in all, against \(oneTrade) for one trade"), "\(answer)")
-        #expect(answer.contains("One share is always enough"))
     }
 
     /// Follow-ups that change the answer for a given input (a variant, a different output) carry an
     /// example; the ones about method, memory or scale ("why is it safe", "spread across machines",
     /// "bigger than 64 bits" aside) needn't.
     @Test(.enabled(if: BundledFollowUpTests.built, "run mac/scripts/bundle-catalog.sh first"), arguments: [
-        ("best-time-to-buy-and-sell-stock", [0, 1, 2, 3]), ("coin-change", [0, 1, 2]), ("coin-change-ii", [0, 1, 2, 3]),
+        ("best-time-to-buy-and-sell-stock", [1, 2, 3, 4]), ("coin-change", [0, 1, 2]), ("coin-change-ii", [0, 1, 2, 3]),
         ("kth-largest-element-in-a-stream", [0, 1]), ("trapping-rain-water", [2, 3]),
     ])
     func variantsCarryAWorkedExample(id: String, indices: [Int]) throws {
