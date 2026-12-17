@@ -35,6 +35,10 @@ In the picture below, watch the end that doesn't move. When one end crosses out 
 
 <figure data-figure="close-in"></figure>
 
+There the ends meet on the middle character. An even number of characters has no middle, so the ends cross instead, as the next picture shows.
+
+<figure data-figure="even"></figure>
+
 ### Why the pairs are the right ones
 
 Everything outside `left` and `right` is crossed out or matched. Matches use up one character from each end. So when both ends stand on characters that count, they are equally deep in the cleaned text. That makes them partners.
@@ -55,4 +59,8 @@ If both ends had moved past the dash, the `s` would never be compared. What was 
 
 Every step moves at least one end inward or stops, and the ends never move back. So there are at most `n` steps, and the time is O(n). Only two positions are stored, so the space is O(1).
 
-A string with nothing but punctuation needs no special case. The ends skip until they meet, and the answer is `true`.
+### Only punctuation
+
+This needs no special case. `left` skips until it meets `right`, as the third example shows below, and the answer is `true`.
+
+<figure data-figure="nothing-counts"></figure>

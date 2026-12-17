@@ -13,16 +13,16 @@ Each character that counts has exactly one partner, equally deep from the other 
 3. How much extra memory do the copy and its reverse take for 200,000 characters?
 4. When you compare the copy with its reverse, which character does the first one meet? And the second? Show `partners` up to the crossed-out characters, then the pairs.
 5. If you start at both ends of the original string and one end is on a symbol, which end should move? What should the other one do?
-6. Show `close-in`, then step through it. At each step, why is the crossed-out or green character finished?
+6. Show `close-in`, then step through it. At each step, why is the crossed-out or green character finished? Then show `even`: what happens when there is no middle character?
 7. When both ends are on characters that count, how do you know they are partners?
 8. Show `mismatch`, then step through it. What would happen to the `s` if it didn't wait? And why can the walk stop at the first pair that differs?
-9. What happens on a string with only punctuation?
+9. What should happen on a string with only punctuation? Show `nothing-counts`, then step through it.
 
 ## Traps
 
 - **Keeping punctuation.** Ask: "Does a comma change whether a phrase reads the same both ways?" Let them run `commas-and-caps`.
 - **Dropping digits.** Ask: "What does your cleanup do with a digit?" Let them run `digit-not-letter`.
-- **Comparing without ignoring case.** Ask: "Are a capital and its small letter the same here?" Let them run `doubled-caps`.
+- **Comparing without ignoring case.** Ask: "Are a capital and its small letter the same here?" Let them run `capital-trap`.
 - **Moving both ends after a skip.** Ask: "The other end was on a letter. Has it met its partner yet?" Let them run `waiting-letter-trap`.
 
 ## Prerequisites
