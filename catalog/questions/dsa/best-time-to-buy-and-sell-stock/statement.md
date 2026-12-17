@@ -1,12 +1,13 @@
-You are given `prices`, the price of one stock over a number of consecutive days: `prices[i]` is its price on day `i`.
+You are given a list `prices`, where `prices[i]` is the price of a stock on day `i`. Days are numbered from 0.
 
-You may make at most one trade: buy one share on some day, then sell that share on a strictly later day. The profit of the trade is the selling price minus the buying price.
+You may buy one share on one day and sell it on a later day. You can do this at most once. Your profit is the selling price minus the buying price.
 
 <figure data-figure="question"></figure>
 
-Return the largest profit you can make. If no trade makes a positive profit, return `0`: you simply don't trade.
+Return the largest profit you can make. If no trade makes money, return `0`.
 
 ## Constraints
 
 - `1 <= prices.length <= 10^5`
 - `0 <= prices[i] <= 10^4`
+- Every price is a whole number, and prices can repeat.
