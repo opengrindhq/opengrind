@@ -9,11 +9,11 @@ def is_palindrome(piece: str) -> bool:
 
 
 def longest_palindrome(s: str) -> str:
-    best = s[0]
+    best_start, best_length = 0, 1
     n = len(s)
     for start in range(n):
         for end in range(start + 1, n + 1):
             piece = s[start:end]
-            if is_palindrome(piece) and len(piece) > len(best):
-                best = piece
-    return best
+            if is_palindrome(piece) and len(piece) > best_length:
+                best_start, best_length = start, len(piece)
+    return s[best_start:best_start + best_length]

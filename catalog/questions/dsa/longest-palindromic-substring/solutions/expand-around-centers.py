@@ -2,7 +2,8 @@ def longest_palindrome(s: str) -> str:
     best_start, best_length = 0, 1
     n = len(s)
     for center in range(n):
-        for left, right in ((center, center), (center, center + 1)):
+        for parity in range(2):  # 0: the middle is a letter, 1: the gap after it
+            left, right = center, center + parity
             while left >= 0 and right < n and s[left] == s[right]:
                 left -= 1
                 right += 1
