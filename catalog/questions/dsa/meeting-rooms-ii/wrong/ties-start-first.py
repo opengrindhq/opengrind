@@ -6,7 +6,7 @@ def min_rooms(intervals: list[list[int]]) -> int:
         events.append((e, -1))
     events.sort(key=lambda ev: (ev[0], -ev[1]))
     busy = best = 0
-    for _, delta in events:
+    for time, delta in events:
         busy += delta
         best = max(best, busy)
     return best
