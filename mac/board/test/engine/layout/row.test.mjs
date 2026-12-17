@@ -169,4 +169,14 @@ describe("layout/row", () => {
     assert.ok(before[0] + before[2] <= first[0] + 0.01 && after[0] >= last[0] + last[2] - 0.01);
     for (const item of laid.items) assert.ok(![before, after].some((slot) => overlaps(itemBounds(item), slot)), "nothing drawn in a slot");
   });
+
+  test("the reading page keeps the slots only when a mark stands in one, so no empty room sits between a label and its cells", () => {
+    const resolved = resolvedOf(row({ strips: [{ id: "list", label: "coins", cells: cells(3) }] }));
+    resolved.marks = [{ id: "here", kind: "pointer", at: ["list.{{in.k}}"], targets: [[cellKey(0, 0)]], words: "here", hidden: false }];
+    const inside = layOut(resolved, "page");
+    assert.equal(inside.parts.list.outside, undefined);
+    assert.ok(boxOf(inside, cellKey(0, 0))[0] < boxOf(layOut(resolved, "lesson"), cellKey(0, 0))[0], "the cells start nearer their label");
+    resolved.marks = [{ id: "here", kind: "pointer", at: ["list.{{in.k}}"], targets: [["list@before"]], words: "here", hidden: false }];
+    assert.ok(layOut(resolved, "page").parts.list.outside, "a pointer that stands outside keeps its slot");
+  });
 });
