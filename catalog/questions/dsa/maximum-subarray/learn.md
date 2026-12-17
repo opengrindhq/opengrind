@@ -17,7 +17,8 @@ Two runs that end at the same number gain the same later numbers, so whichever i
 7. At each number, how many runs are still worth adding up? Show `walk`, then step through it.
 8. In the first step of `walk`, the kept run falls below zero. Why keep it there, and when does it go?
 9. Once each column has one open run, where is the answer?
-10. What if no number is above zero? Show `below-zero`, then step through it.
+10. What if the part in front totals exactly zero? Show `level`, then step through it.
+11. What if no number is above zero? Show `below-zero`, then step through it.
 
 ## Traps
 

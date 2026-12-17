@@ -4,7 +4,7 @@ A negative number lowers a run's total, but it can also join two good stretches.
 
 The simplest way is to try them all. Fix a start, then stretch the run to the right. Each new number is added to the total so far, so no run is added up from scratch. Keep the largest total seen.
 
-The picture below does this on a short list, `[5, -6, 4, 2]`. Each cell of the grid is one run: its row is the start, its column the end. Each step adds one number and writes one total.
+The picture below does this on a short list, `[2, -2, -1, 4]`. Each cell of the grid is one run: its row is the start, its column the end. Each step adds one number and writes one total.
 
 <figure data-figure="every-run"></figure>
 
@@ -18,7 +18,7 @@ The picture below compares two runs that end at the same 3. Watch what the later
 
 <figure data-figure="same-tail"></figure>
 
-Both runs gain the same numbers from here on. So the one that is ahead now stays ahead, and the other can be dropped for good. All that separates them is the part in front. If it totals less than zero, start fresh. If it totals more than zero, carry on.
+Both runs gain the same numbers from here on. So the one that is ahead now stays ahead, and the other can be dropped for good. All that separates them is the part in front. If it totals less than zero, start fresh. If it totals more than zero, carry on. At exactly zero they are level, and either will do.
 
 That leaves one run to keep as we walk. Call its total `current`. At each number there are only two candidates: `extended = current + nums[i]`, or `nums[i]` alone. The larger becomes the new `current`, and `best` remembers the largest `current` so far.
 
@@ -33,6 +33,10 @@ This is Kadane's algorithm.
 Every run ends at some number, and `current` was the best total ending there. So the largest `current` is the largest total of all. A start is crossed out only when another start is at least as good for every later end.
 
 Notice the first step. The run 2, -4 totals -2, and we still keep it, because -4 alone is worse. We drop it one step later, when it would pull the 3 down.
+
+The picture below walks `[2, -2, -1, 4]`, where the front part cancels out. At the -1 the two runs are level for good, so dropping either one loses nothing.
+
+<figure data-figure="level"></figure>
 
 ### When every number is negative
 
