@@ -30,7 +30,7 @@ When the left letter isn't spare, the window is as short as it gets for this rig
 
 ### Why nothing is missed
 
-The picture below runs the same code beside the grid. Each step settles every piece with the same end.
+The picture below runs the same code beside the grid. Each step moves one end, or measures the window. Watch how each move settles many pieces at once.
 
 <figure data-figure="window"></figure>
 
@@ -38,7 +38,9 @@ While the window lacks a letter, every piece inside it lacks that letter too, so
 
 ### The traps
 
-Counts matter, not just which letters are there. On `s = bab`, `t = aa`, one `a` is not enough, so the answer is the empty string.
+Counts matter, not just which letters are there. On `s = bab`, `t = aa`, one `a` is not enough. The picture below shows it: no window ever works, so the answer is the empty string.
+
+<figure data-figure="too-few"></figure>
 
 Keep dropping while the left letter is spare. On `s = xaaxbc`, `t = ab`, dropping only one letter returns `aaxb`, but the answer is `axb`.
 

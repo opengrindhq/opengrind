@@ -16,7 +16,8 @@ When a piece works, its counts are still good. A count below zero means a spare 
 6. Step to the end of `counts`. Why can two letters go in a row, and why does the window stop at the next one?
 7. Show `window`, then step through it. Why does a window that lacks a letter settle every shorter piece inside it?
 8. When the window works, why is its start finished? Can the left end ever need to come back?
-9. How many times can each letter of `s` come in, and go out? What does that say about the total work?
+9. What if the right end reaches the end of `s` and a letter is still missing? Show `too-few`, then step through it.
+10. How many times can each letter of `s` come in, and go out? What does that say about the total work?
 
 ## Traps
 
