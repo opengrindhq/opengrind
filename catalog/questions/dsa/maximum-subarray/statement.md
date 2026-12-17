@@ -1,6 +1,12 @@
-Given a list `nums` of integers, find a run of neighbouring entries, one or more in a row, whose total is as large as possible. Return that total.
+You are given a list of integers, `nums`. They can be negative, zero or positive, and values can repeat.
+
+A run is one or more numbers that sit next to each other in the list. Its total is the sum of its numbers.
 
 <figure data-figure="question"></figure>
+
+Return the largest total any run has.
+
+When every number is negative, the answer is negative too.
 
 ## Constraints
 
