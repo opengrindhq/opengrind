@@ -1,8 +1,10 @@
-Given a list of integers `nums`, find every set of three values taken from three different positions in the list whose sum is zero.
+You are given a list of integers `nums`. Values may repeat.
 
-Two sets count as the same when they hold the same three values, so each one appears in the answer once. Inside a set, and across the answer, the order does not matter.
+Find every set of three values that adds up to zero. The three values must come from three different positions, so a set may hold equal values.
 
-Return the answer as a list of sets. If no set adds up to zero, return an empty list.
+<figure data-figure="question"></figure>
+
+Return each set as a list of its three values. List a set once, even if other positions give the same three values. The sets, and the values inside each one, may be in any order. If there are none, return an empty list.
 
 ## Constraints
 

@@ -3,17 +3,19 @@ def three_sum(nums: list[int]) -> list[list[int]]:
     n = len(values)
     answer = []
     for i in range(n - 2):
-        if i > 0 and values[i] == values[i - 1]:
+        repeat = i > 0 and values[i] == values[i - 1]
+        if repeat:  # every set with this value is already found
             continue
         left, right = i + 1, n - 1
         while left < right:
-            total = values[i] + values[left] + values[right]
+            low, high = values[left], values[right]
+            total = values[i] + low + high
             if total < 0:
                 left += 1
             elif total > 0:
                 right -= 1
             else:
-                answer.append([values[i], values[left], values[right]])
+                answer.append([values[i], low, high])
                 left += 1
                 right -= 1
                 while left < right and values[left] == values[left - 1]:
