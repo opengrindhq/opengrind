@@ -473,13 +473,12 @@ struct ExpandedFigureView: View {
         .onDisappear { if FigureZoom.Open.shared.zoom === zoom { FigureZoom.Open.shared.zoom = nil } }
     }
 
-    /// The keys the View menu doesn't carry: ⌘+ beside its ⌘=, and ⇧1.
+    /// The keys the View menu doesn't carry: ⌘+ beside its ⌘=.
     private var zoomKeys: some View {
         ZStack {
             Button("Zoom in") { zoom.key(.zoomIn) }.keyboardShortcut("+", modifiers: .command)
             // ⌘+ typed as ⌘⇧=, which the shortcut above doesn't match.
             Button("Zoom in") { zoom.key(.zoomIn) }.keyboardShortcut("=", modifiers: [.command, .shift])
-            Button("Zoom to fit") { zoom.key(.fit) }.keyboardShortcut("1", modifiers: .shift)
         }
         .opacity(0)
         .allowsHitTesting(false)

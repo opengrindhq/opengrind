@@ -149,7 +149,9 @@ struct OpenGrindCommands: Commands {
                     .disabled(!figure.canZoomOut)
                 Button("Actual Size") { figure.key(.actual) }
                     .keyboardShortcut("0", modifiers: .command)
-                Button("Zoom to Fit") { figure.key(.fit) }
+                // ⇧1 has no ⌘, so the menu takes it before the page sees it, or the page answers it and the menu never does: one zoom.
+                Button("Zoom to Fit") { figure.go(.fit) }
+                    .keyboardShortcut("1", modifiers: .shift)
                     .disabled(figure.fitted)
             }
             Divider()
