@@ -125,13 +125,13 @@ The order of the work matters as much as the record, as {{fig:double-tap}} shows
 
 {{figure: double-tap}}
 
-Take the seat first and check after, and the second tap is turned away with 2C already marked taken. One seat is lost to nobody. So book runs every check before it changes anything: no booking for this name yet, and a free seat in the cabin. Only then does it mark the seat and write the booking.
+Take the seat first and check after, and the second tap is turned away with 2C already marked taken. 2C stays taken, and nobody holds it. So book runs every check before it changes anything: no booking for this name yet, and a free seat in the cabin. Only then does it mark the seat and write the booking.
 
 {{code: Flight.book}}
 
 The last two arguments, the fare type and what was paid, arrive in step 5. Until then they're empty and 0.
 
-Priya's second tap now finds her booking, and returns nothing. No seat was touched, and 6 economy seats are still free. Tom asks for his seat, and the flight finds his booking, which says 2B.
+Priya's second tap now finds her booking, and returns nothing: null in Java, None in Python. No seat was touched, and 6 economy seats are still free. Tom asks for his seat, and the flight finds his booking, which says 2B.
 
 Why not a seat field on a Passenger class? Priya may fly OG1 and OG2, so it would become a map of seats by flight. And the flight still couldn't see who has booked it.
 
@@ -155,9 +155,9 @@ Adding a flight shows the shape. Find the model, check the id, then make the fli
 
 Adding a model is the same: a name that is new and not empty, and row counts of 0 or more. A model with no business rows is fine.
 
-The tests call one thin class, Airline. It passes each call to the schedule, and turns "nothing" into each method's own empty answer. That kind of thin front, which only passes calls on, is a **facade**. It lets the classes behind it change while callers keep one small surface.
+The tests call one thin class, Airline. It passes each call to the schedule, and turns null or None into each method's own empty answer. That kind of thin front, which only passes calls on, is a **facade**. It lets the classes behind it change while callers keep one small surface.
 
-One small helper does most of the turning. `seatName` (in Python, `_seat_name`) takes a booking and gives its seat's name, or the empty string when there's no booking.
+One small helper does most of the turning. It takes a booking and gives its seat's name, or the empty string when there's no booking. seatOf, which asks for a passenger's seat, is one line around it.
 
 {{code: Airline.seatOf}}
 
@@ -311,7 +311,7 @@ The cost is one count of the bookings before the move, a few hundred at most. No
 
 ## Step 9: Reseat in the order they booked {#reseat-order}
 
-OG1 moves to the Midi: two business rows, then two economy rows from row 3. Kofi sits in 2B, ahead of Lena in 2C, but Lena booked first. Walked from a plain hash map, Java and Python would seat them differently.
+OG1 moves to the Midi: two business rows, then two economy rows from row 3. Kofi sits in 2B, ahead of Lena in 2C, but Lena booked first. Walked from a plain hash map, a table that finds a value by its key, Java and Python would seat them differently.
 
 > Think first: Lena booked before Kofi but sits behind him. After the swap, who gets 3B, and why?
 
@@ -321,7 +321,7 @@ Two quick answers fail. Reseat by old seat, and Kofi in 2B takes 3B ahead of Len
 
 The rule we were given is the booking order. Going through the bookings in the order they were made, each passenger takes the lowest free seat of their cabin.
 
-So the flight's bookings must remember the order they were added in, their **insertion order**. Python's dict already keeps it. In Java that's a LinkedHashMap, not a HashMap, which may hand its entries back in any order.
+So the flight's bookings must remember the order they were added in, their **insertion order**. Python's dict already keeps it. In Java that's a LinkedHashMap, a map that keeps its entries in the order they were added. A plain HashMap may hand them back in any order.
 
 A cancel takes a booking out, and a new booking goes on the end. So if Tom booked again, he would come last, behind Kofi.
 
@@ -335,7 +335,7 @@ The swap returns 4, and OG1 now has 5 economy seats and 7 business seats free.
 
 Lena then cancels, and gets back 2249, as she would have before the swap. Her booking kept what she paid.
 
-The cost: passengers get new seats even when their old one exists on the new map. A swap to the same model reseats too. OG1 moved back onto a Mini would put Lena in 2B and Kofi in 2C.
+The cost: passengers get new seats even when their old one exists on the new map. A swap to the same model reseats too. Before Lena's cancel, OG1 moved back onto a Mini would put Lena in 2B and Kofi in 2C.
 
 So far every call came one at a time. OG2 is down to its last economy seat, and two buyers press at once.
 
@@ -351,17 +351,17 @@ This is the problem from the start. OG2 has one economy seat left, 3D. Ben and M
 
 The result depends on which call gets there first, and by how much. That's a **race condition**: a result that depends on which of two callers gets there first.
 
-Looking for a free seat and taking it must be one atomic step. So only one call may be inside a flight at a time. A lock does that: something only one thread can hold, while the others wait for it. The question is what it covers.
+Looking for a free seat and taking it must be one atomic step. So only one call may be inside a flight at a time. Each call runs on its own thread, a line of work the computer runs alongside others. A lock lets only one call in: only one thread can hold it, and the others wait for it. The question is what it covers.
 
 | Option | Verdict |
 |---|---|
 | A lock on each seat | Breaks: Priya taps twice, both calls find no booking for her, and each locks a different free seat. She holds two, and one stays taken for ever |
-| One lock for the whole airline | Works at a cost: correct, and fast enough for a few hundred flights. But every flight's sales wait in one line, and a big swap holds them all |
+| One lock for the whole airline | Works at a cost: correct, but every flight's sales wait in one line, and a big swap holds them all |
 | One lock on each flight, held for the whole call | Our pick |
 
 Lock only the scan, and mark the seat after letting go? Then Mia's scan runs in the gap, still sees 3D free, and both are sold it. Check the free count first, and refuse at 0? Both read 1, both go on, and it's the same check and act with a different name.
 
-So the lock covers everything done to that flight, from the passenger check through the price, the scan, the mark and the booking. In Java, `synchronized (flight)` takes the flight's own lock. In Python, the flight makes one when it's built.
+So the lock covers everything done to that flight, from the passenger check through the price, the scan, the mark and the booking. Here is the same book as in step 5, with the lock added. In Java, `synchronized (flight) { ... }` takes the flight's own lock, runs the block, and lets go. In Python, the flight makes a lock when it's built, and `with flight.lock:` holds it for the indented block.
 
 ```java
 Booking book(String flightId, String passenger, String cabin, String fareType) {
@@ -397,9 +397,11 @@ def book(self, flight_id, passenger, cabin, fare_type):
 
 The schedule's cancel, its swap, set_fare and the three reads take the same lock, once each. Without it a read could see a seat marked and its booking not yet written. Flight's own methods never take it, so no call takes it twice and waits on itself.
 
-A sale on OG1 never waits for one on OG2. The cost is that sales on one flight go one at a time, which for a few hundred seats is no queue at all.
+A sale on OG1 never waits for one on OG2. The cost is that sales on one flight go one at a time. Sales on one flight are rare enough for that short wait.
 
-The schedule's maps need care too, since a flight can be added while another is sold. In Java, make them ConcurrentHashMap. In Python, give the schedule a lock of its own, held only while a map is read or changed.
+The schedule's maps need care too, since a flight can be added while another is sold. In Java, make them ConcurrentHashMap, a map many threads can read and change at once. In Python, give the schedule a lock of its own, held only while a map is read or changed.
+
+Adding a flight checks that the id is free, then puts it in. Those two must be one step, or two calls add OG3 at once. In Java that's putIfAbsent; in Python, hold the schedule's lock around both. And never take the schedule's lock while holding a flight's, or the other way round, so no two calls wait on each other.
 
 The whole code at the end of this page is what the tests run. They make one call at a time, so it leaves the locks out on purpose. Where buyers call at once, add them as above.
 
@@ -444,7 +446,7 @@ If time runs short, speak the fare rules rather than writing them: one interface
 
 Then expect a push or two. The usual ones are a flight the airline cancels, a new cabin, a new fare type and a trip of two flights. Go deeper answers each.
 
-Two more come up. Asked to sell more seats than there are, say a cabin may take a set number of extra bookings. Those wait without a seat until someone cancels. If you're asked to let passengers choose, book takes a seat name and checks that one seat instead of scanning.
+Two more come up. Asked to sell more seats than there are, say a cabin may take a set number of extra bookings. Those wait without a seat until someone cancels. That breaks the promise that every booking has a seat, so it opens Flight's book and reseat. If you're asked to let passengers choose, book takes a seat name and checks that one seat instead of scanning.
 
 What each level should show:
 
@@ -503,7 +505,7 @@ Flight's scan and count don't change, and neither does the swap's check, which a
 
 {{figure: twist-change-fee}}
 
-This is the change step 7 was for. One new rule class: what was paid, less the fee, never below 0. The fee goes to its constructor in whole cents.
+This is the change step 7 was for. One new rule class: what was paid, less the fee, never below 0. The fee goes to its constructor, the code that runs when the object is made, in whole cents.
 
 ```java
 class ChangeFee implements FareRule {
@@ -565,6 +567,8 @@ WHERE flight = 'OG2' AND name = '3D' AND taken = false;
 ```
 
 If it changes one row, the seat is yours. If it changes none, someone got there first, and the sale tries the next free seat or says no. Checking a version number on each write works the same way. Both are optimistic locking: no lock is held, and a clash is noticed at the write and tried again.
+
+The seat's write and the booking's insert go in one transaction, a group of writes that are kept all together or not at all. Otherwise a booking refused by a unique key leaves its seat marked, and nobody holds it, as in step 3.
 
 A swap then rewrites a flight's seats and its bookings' seats in one transaction, so a crash halfway leaves the old ones.
 
