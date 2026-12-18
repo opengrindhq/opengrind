@@ -209,8 +209,11 @@ public static partial class SystemDesignStoryPage
     /// The page's stylesheet and script, one copy for both apps (shared/web/story).
     public static string Css => css ??= Resource("story.css");
     public static string Script => script ??= Resource("story.js");
+    /// Expand's page: the drawing in a view that zooms and pans (shared/web/story/zoom.js).
+    public static string ZoomScript => zoomScript ??= Resource("zoom.js");
     private static string? css;
     private static string? script;
+    private static string? zoomScript;
 
     private static string Resource(string name)
     {

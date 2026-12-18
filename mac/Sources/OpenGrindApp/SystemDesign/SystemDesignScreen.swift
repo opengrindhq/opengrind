@@ -61,11 +61,13 @@ struct SystemDesignScreen: View {
         .background { if boardShown && model.expanded == nil { boardZoomKeys } }
     }
 
-    /// ⌘+, ⌘− and ⌘0 zoom the board, the keys the solution's figure uses, whichever part of the room has the keyboard. With the
+    /// ⌘+ (or ⌘=), ⌘− and ⌘0 zoom the board, the keys the solution's figure uses, whichever part of the room has the keyboard. With the
     /// board holding the keyboard the page answers them itself and these do nothing (`zoomKey`).
     private var boardZoomKeys: some View {
         ZStack {
             Button("Zoom in") { model.board.zoomKey(.zoomIn) }.keyboardShortcut("=", modifiers: .command)
+            Button("Zoom in") { model.board.zoomKey(.zoomIn) }.keyboardShortcut("+", modifiers: .command)
+            Button("Zoom in") { model.board.zoomKey(.zoomIn) }.keyboardShortcut("=", modifiers: [.command, .shift])
             Button("Zoom out") { model.board.zoomKey(.zoomOut) }.keyboardShortcut("-", modifiers: .command)
             Button("Actual size") { model.board.zoomKey(.reset) }.keyboardShortcut("0", modifiers: .command)
         }

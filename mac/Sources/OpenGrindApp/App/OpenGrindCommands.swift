@@ -137,6 +137,23 @@ struct OpenGrindCommands: Commands {
             Picker("Colour", selection: Binding(get: { app.colorTheme.id }, set: { app.colorTheme = ColorTheme.named($0) })) {
                 ForEach(ColorTheme.all) { Text($0.name).tag($0.id) }
             }
+            // An expanded diagram's zoom: its modal's keys, the whiteboard's (whose page answers them itself when it has the keyboard).
+            // Only while one is open, so these keys stay a room's own (the board's) the rest of the time.
+            if let figure = FigureZoom.Open.shared.zoom {
+                Divider()
+                Button("Zoom In") { figure.key(.zoomIn) }
+                    .keyboardShortcut("=", modifiers: .command)
+                    .disabled(!figure.canZoomIn)
+                Button("Zoom Out") { figure.key(.zoomOut) }
+                    .keyboardShortcut("-", modifiers: .command)
+                    .disabled(!figure.canZoomOut)
+                Button("Actual Size") { figure.key(.actual) }
+                    .keyboardShortcut("0", modifiers: .command)
+                // ⇧1 has no ⌘, so the menu takes it before the page sees it, or the page answers it and the menu never does: one zoom.
+                Button("Zoom to Fit") { figure.go(.fit) }
+                    .keyboardShortcut("1", modifiers: .shift)
+                    .disabled(figure.fitted)
+            }
             Divider()
             Toggle("Show topics", isOn: $showTopics)
                 .keyboardShortcut("t", modifiers: [.command, .option])

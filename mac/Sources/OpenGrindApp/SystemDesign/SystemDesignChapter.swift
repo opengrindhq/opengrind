@@ -83,15 +83,17 @@ enum SystemDesignChapter {
         ::selection { background: var(--select); }
         @media (max-width: 640px) { article { padding: 24px 28px 72px; } figure { margin-left: -12px; margin-right: -12px; } figcaption { padding: 0 12px; } }
 
-        body.stage { box-sizing: border-box; height: 100vh; padding: 28px; overflow: auto; }
-        body.stage svg.sd { width: 100%; height: 100%; max-width: none !important; min-width: 0 !important; }
+        /* Expand's page: the drawing in a view that zooms and pans (zoom.js); without the script, fitted. */
+        body.stage { box-sizing: border-box; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+        body.stage > svg.sd { flex: 1 1 0; min-height: 0; width: 100%; padding: 28px; max-width: none !important; min-width: 0 !important; }
+        body.stage .viewport { flex: 1 1 0; min-height: 0; position: relative; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+        body.stage .viewport.panning { cursor: grabbing; }
+        body.stage .viewport svg.sd { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none !important; min-width: 0 !important; }
         body.stage .tag { fill: var(--paper); }
         body.stage svg g[data-in], body.stage svg g[data-out] { transition: opacity .25s ease; }
         @media (prefers-reduced-motion: reduce) { body.stage svg g[data-in], body.stage svg g[data-out] { transition: none; } }
         /* A stepped picture opened large: its stepper under it (story.js). */
-        body.stage.stepped { display: flex; flex-direction: column; }
-        body.stage.stepped svg.sd { flex: 1 1 0; min-height: 0; height: auto; }
-        body.stage .stepper { flex: none; display: flex; align-items: center; justify-content: center; gap: 6px; padding-top: 14px; }
+        body.stage .stepper { flex: none; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 0 18px; }
         body.stage .stepper button { width: 32px; height: 30px; border-radius: 7px; border: 1px solid var(--rule2); background: var(--paper);
                                      color: var(--ink); font-size: 14px; line-height: 1; cursor: default; }
         body.stage .stepper button:disabled { opacity: .35; }

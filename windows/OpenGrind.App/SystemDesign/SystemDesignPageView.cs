@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -36,7 +37,7 @@ public sealed partial class SystemDesignPageView : Grid
     private string? loaded;
     private bool loadedDark;
     private bool counted;
-    private double? zoom;
+    private readonly FigureZoom? zoom;
 
     public Action<ExpandedFigure> OnExpand { get; set; }
     /// A code language picked in the page, which switches every block that has it.
@@ -175,10 +176,22 @@ public sealed partial class SystemDesignPageView : Grid
           button.className = 'expand';
           button.textContent = 'Expand';
           // The drawing as it is now: a stepped picture at the step it shows (story.js keeps it on the drawing, data-at).
-          button.addEventListener('click', () => {
+          const expand = () => {
             // An id Expand's page sends back with each step taken there, so this drawing follows (story.js, ogFigureStep).
             if (!svg.hasAttribute('data-expanded')) { svg.setAttribute('data-expanded', 'f' + Math.random().toString(36).slice(2, 10)); }
             window.webkit.messageHandlers.expandFigure.postMessage({ svg: svg.outerHTML, caption: words });
+          };
+          button.addEventListener('click', expand);
+          // A click on the drawing opens it too; not one that ends a drag or a selection.
+          svg.style.cursor = 'zoom-in';
+          let at = null;
+          svg.addEventListener('pointerdown', (e) => { at = e.button === 0 ? [e.clientX, e.clientY] : null; });
+          svg.addEventListener('click', (e) => {
+            const still = at && Math.hypot(e.clientX - at[0], e.clientY - at[1]) < 5;
+            at = null;
+            const selection = window.getSelection();
+            if (!still || (selection && !selection.isCollapsed)) { return; }
+            expand();
           });
           // Off the drawing: at the end of its caption, or on a line of its own under it.
           if (caption) { caption.appendChild(button); return; }
@@ -189,10 +202,11 @@ public sealed partial class SystemDesignPageView : Grid
         });
         """;
 
-    public SystemDesignPageView(string html, double? zoom = null, Action<ExpandedFigure>? onExpand = null, Action<string>? onLanguage = null)
+    public SystemDesignPageView(string html, FigureZoom? zoom = null, Action<ExpandedFigure>? onExpand = null, Action<string>? onLanguage = null)
     {
         this.html = html;
         this.zoom = zoom;
+        if (zoom is not null) zoom.Run = Run;
         OnExpand = onExpand ?? (_ => { });
         OnLanguage = onLanguage ?? (_ => { });
         Children.Add(web);
@@ -241,6 +255,8 @@ public sealed partial class SystemDesignPageView : Grid
         finally { starting = false; }
         if (page is null) { Done(); return; }
         core = page;
+        // A pinch reaches the page (zoom.js), which zooms the drawing alone; the page itself never magnifies.
+        if (zoom is not null) page.Settings.IsPinchZoomEnabled = false;
         page.NavigationCompleted += async (_, _) =>
         {
             if (!ReferenceEquals(core, page)) return;
@@ -254,7 +270,11 @@ public sealed partial class SystemDesignPageView : Grid
                 await page.ExecuteScriptAsync(FollowScript);
                 await page.ExecuteScriptAsync(SystemDesignStoryPage.Script);
                 await page.ExecuteScriptAsync(FollowCall());
-                if (zoom is { } z) await ApplyZoom(z);
+                if (zoom is not null)
+                {
+                    await page.ExecuteScriptAsync(SystemDesignStoryPage.ZoomScript);
+                    zoom.Loaded();
+                }
                 if (OnKey is not null) await page.ExecuteScriptAsync($"window.ogHanded = [{string.Join(",", HandedKeys.Select(k => $"\"{JsonEncodedText.Encode(k)}\""))}];" + KeyScript);
                 if (TakesFocus) await TakeFocus();
             }
@@ -365,23 +385,6 @@ public sealed partial class SystemDesignPageView : Grid
         try { await core.ExecuteScriptAsync(script); } catch { }
     }
 
-    /// The modal's zoom, set by its − and + (WinUI's WebView2 has no zoom factor of its own: the page is scaled with CSS).
-    public double Zoom
-    {
-        set
-        {
-            zoom = value;
-            _ = ApplyZoom(value);
-        }
-    }
-
-    private async Task ApplyZoom(double value)
-    {
-        if (WebPage.IsGone(core)) return;
-        try { await core.ExecuteScriptAsync($"document.documentElement.style.zoom = '{value.ToString(System.Globalization.CultureInfo.InvariantCulture)}';"); }
-        catch { }
-    }
-
     private void Load()
     {
         if (WebPage.IsGone(core)) return;
@@ -426,6 +429,9 @@ public sealed partial class SystemDesignPageView : Grid
                     || !body.TryGetProperty("at", out var at) || !at.TryGetInt32(out var step) || !FigureId().IsMatch(figure)) return;
                 FigureStepped?.Invoke(figure, step);
                 break;
+            case "figureZoom":
+                if (body.ValueKind == JsonValueKind.Object) zoom?.Heard(body);
+                break;
             case "copyCode":
                 if (body.ValueKind != JsonValueKind.String) return;
                 var package = new DataPackage();
@@ -455,13 +461,66 @@ public sealed partial class SystemDesignPageView : Grid
     }
 }
 
-/// The diagram in a modal over the dimmed app: scaled to fit, with − and + (or Ctrl+wheel), and a press on the percentage to fit it again.
-/// Esc or a click outside closes it.
+/// What Expand's drawing shows, as its page (zoom.js) tells it, and the way to zoom it from the modal's buttons and keys. A focused
+/// WebView2 keeps keys from the window's accelerators, so while the page has the keyboard it answers them itself and these never fire twice.
+public sealed class FigureZoom
+{
+    public enum Step { ZoomIn, ZoomOut, Actual, Fit }
+
+    public int Percent { get; private set; } = 100;
+    public bool Fitted { get; private set; } = true;
+    public bool CanZoomIn { get; private set; } = true;
+    public bool CanZoomOut { get; private set; } = true;
+    /// The app's Reduce animations: steps jump instead of easing.
+    public bool ReduceMotion
+    {
+        get => reduceMotion;
+        set
+        {
+            if (reduceMotion == value) return;
+            reduceMotion = value;
+            TellMotion();
+        }
+    }
+    private bool reduceMotion;
+    /// What the page told changed.
+    public event Action? Changed;
+    /// Runs a script in the page (set by the page's view).
+    internal Func<string, Task>? Run { get; set; }
+
+    public void Go(Step step) => Run?.Invoke($"window.ogFigureZoom && window.ogFigureZoom('{Name(step)}')");
+
+    /// A key the app caught: the page had no keyboard, or it would have answered the key itself.
+    public void Key(Step step) => Go(step);
+
+    public void Loaded() => TellMotion();
+
+    public void Heard(JsonElement body)
+    {
+        if (body.TryGetProperty("percent", out var percent) && percent.TryGetInt32(out var value)) Percent = value;
+        if (body.TryGetProperty("fitted", out var fitted) && fitted.ValueKind is JsonValueKind.True or JsonValueKind.False) Fitted = fitted.GetBoolean();
+        if (body.TryGetProperty("canIn", out var canIn) && canIn.ValueKind is JsonValueKind.True or JsonValueKind.False) CanZoomIn = canIn.GetBoolean();
+        if (body.TryGetProperty("canOut", out var canOut) && canOut.ValueKind is JsonValueKind.True or JsonValueKind.False) CanZoomOut = canOut.GetBoolean();
+        Changed?.Invoke();
+    }
+
+    private void TellMotion() => Run?.Invoke($"if (window.ogFigureZoom) {{ window.ogFigureZoom.reduceMotion = {(reduceMotion ? "true" : "false")}; }}");
+
+    private static string Name(Step step) => step switch
+    {
+        Step.ZoomIn => "in",
+        Step.ZoomOut => "out",
+        Step.Actual => "actual",
+        _ => "fit",
+    };
+}
+
+/// The diagram in a modal over the dimmed app, fitted to it. − and + (or Ctrl+− and Ctrl++, a pinch, Ctrl with the wheel) zoom it, the
+/// percentage (Ctrl+0) shows it at 100%, Fit (Shift+1) fits it again: the whiteboard's keys. A drag or the wheel pans it, a double-click
+/// zooms in there. Esc or a click outside closes it.
 public sealed partial class ExpandedFigureView : Grid
 {
-    private readonly SystemDesignPageView page;
-    private readonly TextBlock percent;
-    private double zoom = 1;
+    private readonly FigureZoom zoom = new();
 
     public ExpandedFigureView(ExpandedFigure figure, Action close)
     {
@@ -472,26 +531,19 @@ public sealed partial class ExpandedFigureView : Grid
         caption.MaxLines = 1;
         caption.TextTrimming = TextTrimming.CharacterEllipsis;
         caption.VerticalAlignment = VerticalAlignment.Center;
-        percent = Ui.Text("100%", 12, Palette.Label2, FontWeights.Medium);
-        percent.Width = 44;
-        percent.TextAlignment = TextAlignment.Center;
-        var fit = new PlainButton { Content = percent, Width = 44, HorizontalAlignment = HorizontalAlignment.Center };
-        fit.Click += (_, _) => SetZoom(1);
-        fit.Help("Fit (Ctrl+0)");
-        var minus = new IconButton("minus", "Zoom out", () => SetZoom(zoom / 1.25), "Zoom out (Ctrl+−)");
-        var plus = new IconButton("plus", "Zoom in", () => SetZoom(zoom * 1.25), "Zoom in (Ctrl++)");
         var shut = new IconButton("xmark", "Close", close, "Close (Esc)") { Margin = new Thickness(8, 0, 0, 0) };
         var head = new Grid { Height = 46, Padding = new Thickness(18, 0, 10, 0) };
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.Children.Add(caption);
-        var tools = Ui.Row(6, minus, fit, plus, shut);
+        var tools = Ui.Row(6, new FigureZoomControls(zoom), shut);
         tools.VerticalAlignment = VerticalAlignment.Center;
         SetColumn(tools, 1);
         head.Children.Add(tools);
-        page = new SystemDesignPageView(SystemDesignChapter.FigurePage(figure.Svg), zoom: 1);
+        zoom.ReduceMotion = !Motion.Enabled;
+        var page = new SystemDesignPageView(SystemDesignChapter.FigurePage(figure.Svg), zoom: zoom) { TakesFocus = true };
         // Esc once the figure's page has been clicked, which takes the keyboard from the accelerators below.
-        // ← → and Space stay the page's, for a picture's stepper.
+        // ← → and Space stay the page's, for a picture's stepper; its zoom keys too (zoom.js).
         page.HandedKeys = ["Escape"];
         page.OnKey = key => { if (key == "Escape") close(); };
         var body = new Grid();
@@ -514,15 +566,75 @@ public sealed partial class ExpandedFigureView : Grid
             KeyboardAccelerators.Add(accelerator);
         }
         Key(VirtualKey.Escape, VirtualKeyModifiers.None, close);
-        Key((VirtualKey)189, VirtualKeyModifiers.Control, () => SetZoom(zoom / 1.25));
-        Key((VirtualKey)187, VirtualKeyModifiers.Control, () => SetZoom(zoom * 1.25));
-        Key(VirtualKey.Number0, VirtualKeyModifiers.Control, () => SetZoom(1));
+        // The keys while the header has the keyboard; the page answers the same ones itself (zoom.js).
+        Key((VirtualKey)187, VirtualKeyModifiers.Control, () => zoom.Key(FigureZoom.Step.ZoomIn));
+        Key((VirtualKey)187, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => zoom.Key(FigureZoom.Step.ZoomIn));
+        Key(VirtualKey.Add, VirtualKeyModifiers.Control, () => zoom.Key(FigureZoom.Step.ZoomIn));
+        Key((VirtualKey)189, VirtualKeyModifiers.Control, () => zoom.Key(FigureZoom.Step.ZoomOut));
+        Key(VirtualKey.Subtract, VirtualKeyModifiers.Control, () => zoom.Key(FigureZoom.Step.ZoomOut));
+        Key(VirtualKey.Number0, VirtualKeyModifiers.Control, () => zoom.Key(FigureZoom.Step.Actual));
+        Key(VirtualKey.Number1, VirtualKeyModifiers.Shift, () => zoom.Key(FigureZoom.Step.Fit));
+    }
+}
+
+/// − the percentage + as one group, as the whiteboard's zoom, and Fit after it.
+public sealed partial class FigureZoomControls : StackPanel
+{
+    private readonly FigureZoom zoom;
+    private readonly IconButton minus;
+    private readonly IconButton plus;
+    private readonly TextBlock percent;
+    private readonly PlainButton actual;
+    private readonly TextBlock fitWords;
+    private readonly PlainButton fit;
+
+    public FigureZoomControls(FigureZoom zoom)
+    {
+        this.zoom = zoom;
+        Orientation = Orientation.Horizontal;
+        Spacing = 6;
+        VerticalAlignment = VerticalAlignment.Center;
+        minus = new IconButton("minus", "Zoom out", () => zoom.Go(FigureZoom.Step.ZoomOut), "Zoom out (Ctrl+−)", size: 26, iconSize: 12);
+        plus = new IconButton("plus", "Zoom in", () => zoom.Go(FigureZoom.Step.ZoomIn), "Zoom in (Ctrl++)", size: 26, iconSize: 12);
+        percent = Ui.Text("100%", 12, Palette.Label2, FontWeights.Medium);
+        percent.Width = 46;
+        percent.TextAlignment = TextAlignment.Center;
+        percent.VerticalAlignment = VerticalAlignment.Center;
+        actual = new PlainButton { Content = percent, Width = 46, Height = 26, HorizontalAlignment = HorizontalAlignment.Center };
+        actual.Click += (_, _) => zoom.Go(FigureZoom.Step.Actual);
+        actual.Help("Actual size, 100% (Ctrl+0)");
+        var group = new Border
+        {
+            Background = Palette.Fill,
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(2, 0, 2, 0),
+            Child = Ui.Row(0, minus, actual, plus),
+        };
+        fitWords = Ui.Text("Fit", 12, Palette.Label3, FontWeights.Medium);
+        fitWords.VerticalAlignment = VerticalAlignment.Center;
+        fit = new PlainButton
+        {
+            Content = new Border { Background = Palette.Fill, CornerRadius = new CornerRadius(8), Height = 26, Padding = new Thickness(10, 0, 10, 0), Child = fitWords },
+        };
+        fit.Click += (_, _) => zoom.Go(FigureZoom.Step.Fit);
+        // The buttons say what they are, as the Mac's do: a button's own name, not the words inside it, is what is read.
+        AutomationProperties.SetName(fit, "Fit");
+        fit.Help("Zoom to fit (Shift+1)");
+        Children.Add(group);
+        Children.Add(fit);
+        zoom.Changed += Show;
+        Show();
     }
 
-    private void SetZoom(double value)
+    private void Show()
     {
-        zoom = Math.Min(Math.Max(value, 0.5), 5);
-        percent.Text = $"{(int)Math.Round(zoom * 100)}%";
-        page.Zoom = zoom;
+        percent.Text = $"{zoom.Percent}%";
+        AutomationProperties.SetName(actual, $"Zoom {zoom.Percent} percent. Actual size");
+        minus.IsEnabled = zoom.CanZoomOut;
+        minus.Opacity = zoom.CanZoomOut ? 1 : 0.4;
+        plus.IsEnabled = zoom.CanZoomIn;
+        plus.Opacity = zoom.CanZoomIn ? 1 : 0.4;
+        fit.IsEnabled = !zoom.Fitted;
+        fitWords.Foreground = zoom.Fitted ? Palette.Label3 : Palette.Label2;
     }
 }

@@ -35,8 +35,8 @@ struct SystemDesignPageView: NSViewRepresentable {
     static let figureStepped = Notification.Name("OpenGrindFigureStepped")
     let html: String
     let dark: Bool
-    /// The modal's zoom: set here or by pinching, and kept in step both ways.
-    var zoom: Binding<CGFloat>?
+    /// Expand's page: its drawing zooms and pans in the page (zoom.js), which tells this what it shows.
+    var zoom: FigureZoom?
     var onExpand: (ExpandedFigure) -> Void = { _ in }
     /// A code language picked in the page, which switches every block that has it.
     var onLanguage: (String) -> Void = { _ in }
@@ -155,10 +155,22 @@ struct SystemDesignPageView: NSViewRepresentable {
           button.className = 'expand';
           button.textContent = 'Expand';
           // The drawing as it is now: a stepped picture at the step it shows (story.js keeps it on the drawing, data-at).
-          button.addEventListener('click', () => {
+          const expand = () => {
             // An id Expand's page sends back with each step taken there, so this drawing follows (story.js, ogFigureStep).
             if (!svg.hasAttribute('data-expanded')) { svg.setAttribute('data-expanded', 'f' + Math.random().toString(36).slice(2, 10)); }
             window.webkit.messageHandlers.expandFigure.postMessage({ svg: svg.outerHTML, caption: words });
+          };
+          button.addEventListener('click', expand);
+          // A click on the drawing opens it too; not one that ends a drag or a selection.
+          svg.style.cursor = 'zoom-in';
+          let at = null;
+          svg.addEventListener('pointerdown', (e) => { at = e.button === 0 ? [e.clientX, e.clientY] : null; });
+          svg.addEventListener('click', (e) => {
+            const still = at && Math.hypot(e.clientX - at[0], e.clientY - at[1]) < 5;
+            at = null;
+            const selection = window.getSelection();
+            if (!still || (selection && !selection.isCollapsed)) { return; }
+            expand();
           });
           // Off the drawing: at the end of its caption, or on a line of its own under it.
           if (caption) { caption.appendChild(button); return; }
@@ -182,15 +194,19 @@ struct SystemDesignPageView: NSViewRepresentable {
         controller.addUserScript(WKUserScript(source: Self.followScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
         // A story's page: the map at its stage, Think first, staged pictures. It does nothing on any other page.
         controller.addUserScript(WKUserScript(source: SystemDesignStoryPage.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
-        for name in ["expandFigure", "codeLanguage", "copyCode", "pageScroll", "figureStep"] {
+        if zoom != nil {
+            controller.addUserScript(WKUserScript(source: SystemDesignStoryPage.zoomScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient))
+        }
+        for name in ["expandFigure", "codeLanguage", "copyCode", "pageScroll", "figureStep", "figureZoom"] {
             controller.add(context.coordinator.proxy, contentWorld: .defaultClient, name: name)
         }
         configuration.userContentController = controller
         let web = WKWebView(frame: .zero, configuration: configuration)
         web.navigationDelegate = context.coordinator
-        web.allowsMagnification = zoom != nil
-        if zoom != nil { context.coordinator.watch(web) }
+        // A pinch reaches the page (zoom.js), which zooms the drawing alone; the page itself never magnifies.
+        web.allowsMagnification = false
         context.coordinator.zoom = zoom
+        zoom?.web = web
         web.allowsLinkPreview = false
         web.underPageBackgroundColor = .clear
         web.setValue(false, forKey: "drawsBackground")
@@ -220,9 +236,6 @@ struct SystemDesignPageView: NSViewRepresentable {
         // Back from a figure, or anything else that left the window with no focus: the page takes it again.
         if takesFocus, let window = web.window, window.firstResponder == nil || window.firstResponder === window {
             context.coordinator.focus(web)
-        }
-        if let wanted = zoom?.wrappedValue, abs(web.magnification - wanted) > 0.001 {
-            web.setMagnification(wanted, centeredAt: CGPoint(x: web.bounds.midX, y: web.bounds.midY))
         }
         let appearance: NSAppearance.Name = dark ? .darkAqua : .aqua
         if web.appearance?.name != appearance { web.appearance = NSAppearance(named: appearance) }
@@ -258,18 +271,8 @@ struct SystemDesignPageView: NSViewRepresentable {
         private weak var window: NSWindow?
         let proxy = Proxy()
         let follower = PageThemeFollower()
-        var zoom: Binding<CGFloat>?
+        var zoom: FigureZoom?
         private var loaded: String?
-        private var watching: NSKeyValueObservation?
-
-        func watch(_ web: WKWebView) {
-            watching = web.observe(\.magnification) { [weak self] web, _ in
-                MainActor.assumeIsolated {
-                    let now = web.magnification
-                    if let zoom = self?.zoom, abs(zoom.wrappedValue - now) > 0.001 { zoom.wrappedValue = now }
-                }
-            }
-        }
 
         override init() {
             super.init()
@@ -306,6 +309,7 @@ struct SystemDesignPageView: NSViewRepresentable {
             follower.sync(in: webView, css: SystemDesignChapter.themeCSS(for:))
             follow(in: webView)
             if takesFocus { focus(webView) }
+            zoom?.loaded()
         }
 
         func giveBackFocus() {
@@ -360,6 +364,9 @@ struct SystemDesignPageView: NSViewRepresentable {
                 guard let body = message.body as? [String: Any], let id = body["id"] as? String, let at = (body["at"] as? NSNumber)?.intValue,
                       id.range(of: #"^f[a-z0-9]{1,16}$"#, options: .regularExpression) != nil else { return }
                 NotificationCenter.default.post(name: SystemDesignPageView.figureStepped, object: nil, userInfo: ["id": id, "at": at])
+            case "figureZoom":
+                guard let body = message.body as? [String: Any] else { return }
+                owner?.zoom?.heard(body)
             case "copyCode":
                 guard let code = message.body as? String else { return }
                 NSPasteboard.general.clearContents()
@@ -372,15 +379,65 @@ struct SystemDesignPageView: NSViewRepresentable {
     }
 }
 
-/// The diagram in a modal over the dimmed app: scaled to fit, with − and + (or pinch), and a press
-/// on the percentage to fit it again. Esc or a click outside closes it.
+/// What Expand's drawing shows, as its page (zoom.js) tells it, and the way to zoom it from the modal's buttons, its keys and the View
+/// menu. The page answers the keys itself while it has the keyboard; `key` then leaves them to it, so a key never zooms twice.
+@MainActor @Observable
+final class FigureZoom {
+    /// The open modal's, for the View menu: one modal at a time is open.
+    @MainActor @Observable
+    final class Open {
+        static let shared = Open()
+        var zoom: FigureZoom?
+    }
+
+    enum Step: String { case zoomIn = "in", zoomOut = "out", actual, fit }
+
+    private(set) var percent = 100
+    private(set) var fitted = true
+    private(set) var canZoomIn = true
+    private(set) var canZoomOut = true
+    /// The app's Reduce animations: steps jump instead of easing.
+    var reduceMotion = false {
+        didSet { if reduceMotion != oldValue { tellMotion() } }
+    }
+    @ObservationIgnored weak var web: WKWebView?
+
+    func go(_ step: Step) {
+        web?.evaluateJavaScript("window.ogFigureZoom && window.ogFigureZoom('\(step.rawValue)')", in: nil, in: .defaultClient)
+    }
+
+    /// A key the app caught: nothing while the page has the keyboard, which has answered it. A View menu item chosen with the mouse,
+    /// or from the keyboard's menu navigation or VoiceOver (no ⌘ held), always zooms: the page saw no zoom key.
+    func key(_ step: Step) {
+        if let event = NSApp.currentEvent, event.type == .keyDown, event.modifierFlags.contains(.command),
+           let web, let responder = web.window?.firstResponder as? NSView,
+           responder === web || responder.isDescendant(of: web) { return }
+        go(step)
+    }
+
+    func loaded() { tellMotion() }
+
+    func heard(_ body: [String: Any]) {
+        if let value = (body["percent"] as? NSNumber)?.intValue { percent = value }
+        if let value = body["fitted"] as? Bool { fitted = value }
+        if let value = body["canIn"] as? Bool { canZoomIn = value }
+        if let value = body["canOut"] as? Bool { canZoomOut = value }
+    }
+
+    private func tellMotion() {
+        web?.evaluateJavaScript("if (window.ogFigureZoom) { window.ogFigureZoom.reduceMotion = \(reduceMotion); }", in: nil, in: .defaultClient)
+    }
+}
+
+/// The diagram in a modal over the dimmed app, fitted to it. − and + (or ⌘− and ⌘+, a pinch, ⌘ with the wheel) zoom it, the
+/// percentage (⌘0) shows it at 100%, Fit (⇧1) fits it again: the whiteboard's keys. A drag or the wheel pans it, a double-click zooms
+/// in there. Esc or a click outside closes it.
 struct ExpandedFigureView: View {
     let figure: ExpandedFigure
     let close: () -> Void
     @Environment(\.colorScheme) private var colorScheme
-    @State private var zoom: CGFloat = 1
-
-    private func change(by factor: CGFloat) { zoom = min(max(zoom * factor, 0.5), 5) }
+    @Environment(\.reducesMotion) private var reduceMotion
+    @State private var zoom = FigureZoom()
 
     var body: some View {
         ZStack {
@@ -391,20 +448,7 @@ struct ExpandedFigureView: View {
                 HStack(spacing: 6) {
                     Text(figure.caption).font(.ui(13, .semibold)).foregroundStyle(Palette.label).lineLimit(1)
                     Spacer(minLength: 16)
-                    IconButton(systemImage: "minus", label: "Zoom out", help: "Zoom out (⌘−)") { change(by: 1 / 1.25) }
-                        .keyboardShortcut("-", modifiers: .command)
-                    Button { zoom = 1 } label: {
-                        Text("\(Int((zoom * 100).rounded()))%")
-                            .font(.ui(12, .medium))
-                            .monospacedDigit()
-                            .foregroundStyle(Palette.label2)
-                            .frame(width: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .keyboardShortcut("0", modifiers: .command)
-                    .help("Fit (⌘0)")
-                    IconButton(systemImage: "plus", label: "Zoom in", help: "Zoom in (⌘+)") { change(by: 1.25) }
-                        .keyboardShortcut("=", modifiers: .command)
+                    FigureZoomControls(zoom: zoom)
                     IconButton(systemImage: "xmark", label: "Close", help: "Close (Esc)", action: close)
                         .keyboardShortcut(.cancelAction)
                         .padding(.leading, 8)
@@ -413,7 +457,7 @@ struct ExpandedFigureView: View {
                 .padding(.trailing, 10)
                 .frame(height: 46)
                 Hairline()
-                SystemDesignPageView(html: SystemDesignChapter.figurePage(figure.svg), dark: colorScheme == .dark, zoom: $zoom)
+                SystemDesignPageView(html: SystemDesignChapter.figurePage(figure.svg), dark: colorScheme == .dark, zoom: zoom, takesFocus: true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .panel()
@@ -421,5 +465,67 @@ struct ExpandedFigureView: View {
             .padding(.vertical, 44)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { zoomKeys }
+        .onAppear {
+            zoom.reduceMotion = reduceMotion
+            FigureZoom.Open.shared.zoom = zoom
+        }
+        .onChange(of: reduceMotion) { _, now in zoom.reduceMotion = now }
+        .onDisappear { if FigureZoom.Open.shared.zoom === zoom { FigureZoom.Open.shared.zoom = nil } }
+    }
+
+    /// The keys the View menu doesn't carry: ⌘+ beside its ⌘=.
+    private var zoomKeys: some View {
+        ZStack {
+            Button("Zoom in") { zoom.key(.zoomIn) }.keyboardShortcut("+", modifiers: .command)
+            // ⌘+ typed as ⌘⇧=, which the shortcut above doesn't match.
+            Button("Zoom in") { zoom.key(.zoomIn) }.keyboardShortcut("=", modifiers: [.command, .shift])
+        }
+        .opacity(0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// − the percentage + as one group, as the whiteboard's zoom, and Fit after it.
+struct FigureZoomControls: View {
+    let zoom: FigureZoom
+
+    var body: some View {
+        HStack(spacing: 6) {
+            HStack(spacing: 0) {
+                IconButton(systemImage: "minus", label: "Zoom out", help: "Zoom out (⌘−)", size: 26, iconSize: 12) { zoom.go(.zoomOut) }
+                    .disabled(!zoom.canZoomOut)
+                    .opacity(zoom.canZoomOut ? 1 : 0.4)
+                Button { zoom.go(.actual) } label: {
+                    Text("\(zoom.percent)%")
+                        .font(.ui(12, .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.label2)
+                        .frame(width: 46, height: 26)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Actual size, 100% (⌘0)")
+                .accessibilityLabel("Zoom \(zoom.percent) percent. Actual size")
+                IconButton(systemImage: "plus", label: "Zoom in", help: "Zoom in (⌘+)", size: 26, iconSize: 12) { zoom.go(.zoomIn) }
+                    .disabled(!zoom.canZoomIn)
+                    .opacity(zoom.canZoomIn ? 1 : 0.4)
+            }
+            .padding(.horizontal, 2)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Palette.fill))
+            Button { zoom.go(.fit) } label: {
+                Text("Fit")
+                    .font(.ui(12, .medium))
+                    .foregroundStyle(zoom.fitted ? Palette.label3 : Palette.label2)
+                    .frame(height: 26)
+                    .padding(.horizontal, 10)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(Palette.fill))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(zoom.fitted)
+            .help("Zoom to fit (⇧1)")
+        }
     }
 }

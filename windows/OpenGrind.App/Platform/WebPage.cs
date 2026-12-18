@@ -107,6 +107,9 @@ public static class WebPage
     /// One of a question's page's keys, pressed in a page the app draws (`PageKeys`).
     public static Action<int>? PageKeyPressed { get; set; }
 
+    /// One of the board's zoom keys, pressed in a page the app draws (`PageKeys.ZoomMessage`), with its virtual-key code.
+    public static event Action<int>? PageZoomKeyPressed;
+
     /// Two animation frames after the page's load, so the first has reached the screen.
     private const string DrawnScript = """
         requestAnimationFrame(() => requestAnimationFrame(() => window.chrome.webview.postMessage({ name: 'opengrindPageDrawn' })));
@@ -239,6 +242,11 @@ public static class WebPage
                 if (name.GetString() == PageKeys.Message)
                 {
                     if (root.TryGetProperty("body", out var key) && key.ValueKind == JsonValueKind.Number && key.TryGetInt32(out var code)) PageKeyPressed?.Invoke(code);
+                    return;
+                }
+                if (name.GetString() == PageKeys.ZoomMessage)
+                {
+                    if (root.TryGetProperty("body", out var key) && key.ValueKind == JsonValueKind.Number && key.TryGetInt32(out var code)) PageZoomKeyPressed?.Invoke(code);
                     return;
                 }
                 if (received is null) return;

@@ -1,7 +1,8 @@
 // Ported in part: the library's commands. Windows has no menu bar: a command is a keyboard accelerator on the window's content, with the Mac's key (Ctrl for
 // the Command key, Alt for Option, Shift for Control) and the Mac's conditions for when it rests. The Interview menu's keys (run, mute, captions, the
 // debug drawer, the panes, the results panel's fold, End, a project's Search in files and Go to file) are the room screens' own (`InterviewScreen`, `PracticeScreen`, `PanelTabKeys`), laid on the room they belong to; a System Design
-// board's Finish practice and its finished card's Next question are `SystemDesignScreen`'s.
+// board's Finish practice and its finished card's Next question are `SystemDesignScreen`'s. The View menu's zoom of an expanded diagram is its
+// modal's own keys (`ExpandedFigureView`).
 // `RoomCommandState` has no twin: it carries a room to a SwiftUI menu.
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
