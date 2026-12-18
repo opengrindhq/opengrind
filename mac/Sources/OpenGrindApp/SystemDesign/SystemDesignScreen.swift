@@ -67,6 +67,7 @@ struct SystemDesignScreen: View {
         ZStack {
             Button("Zoom in") { model.board.zoomKey(.zoomIn) }.keyboardShortcut("=", modifiers: .command)
             Button("Zoom in") { model.board.zoomKey(.zoomIn) }.keyboardShortcut("+", modifiers: .command)
+            Button("Zoom in") { model.board.zoomKey(.zoomIn) }.keyboardShortcut("=", modifiers: [.command, .shift])
             Button("Zoom out") { model.board.zoomKey(.zoomOut) }.keyboardShortcut("-", modifiers: .command)
             Button("Actual size") { model.board.zoomKey(.reset) }.keyboardShortcut("0", modifiers: .command)
         }

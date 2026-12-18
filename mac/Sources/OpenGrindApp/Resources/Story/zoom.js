@@ -27,7 +27,8 @@
   svg.style.width = box.width + 'px';
   svg.style.height = box.height + 'px';
 
-  let scale = 1, x = 0, y = 0, fitted = true, frame = 0, said = '';
+  // aim: where a step that is still easing ends, so a key pressed again before then steps on from there, not from part way.
+  let scale = 1, x = 0, y = 0, fitted = true, frame = 0, said = '', aim = null;
   const handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.figureZoom;
   const still = () => window.ogFigureZoom.reduceMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fitScale = () => Math.max(0.01, Math.min((view.clientWidth - 2 * PAD) / box.width, (view.clientHeight - 2 * PAD) / box.height));
@@ -86,6 +87,7 @@
       to = { scale, x, y };
       scale = saved.scale; x = saved.x; y = saved.y;
     }
+    aim = to.scale;
     const start = performance.now();
     const step = (now) => {
       const t = Math.min(1, (now - start) / 180), k = 1 - Math.pow(1 - t, 3);
@@ -95,10 +97,12 @@
       if (t < 1) {
         svg.style.transform = 'translate(' + x + 'px, ' + y + 'px) scale(' + scale + ')';
         frame = requestAnimationFrame(step);
-      } else { end(); }
+      } else { aim = null; end(); }
     };
     frame = requestAnimationFrame(step);
   };
+  // The wheel, a pinch or a drag takes over from a step that is easing.
+  const stop = () => { cancelAnimationFrame(frame); aim = null; };
   const fitNow = () => {
     scale = fitScale();
     x = (view.clientWidth - box.width * scale) / 2;
@@ -109,7 +113,8 @@
   // The next step of the ladder past the scale now, either way; the fitted scale is a step too.
   const next = (up) => {
     const steps = LADDER.concat([fitScale()]).sort((a, b) => a - b);
-    const found = up ? steps.find((s) => s > scale * 1.01) : steps.slice().reverse().find((s) => s < scale / 1.01);
+    const from = aim === null ? scale : aim;
+    const found = up ? steps.find((s) => s > from * 1.01) : steps.slice().reverse().find((s) => s < from / 1.01);
     return found === undefined ? (up ? most() : least()) : found;
   };
 
@@ -143,7 +148,7 @@
   };
   // A pinch WebKit tells as gesture events (Safari's); while one runs, its Ctrl+wheel twins (if any) are left alone.
   let gesture = null;
-  view.addEventListener('gesturestart', (e) => { e.preventDefault(); cancelAnimationFrame(frame); gesture = { scale, at: point(e) }; });
+  view.addEventListener('gesturestart', (e) => { e.preventDefault(); stop(); gesture = { scale, at: point(e) }; });
   view.addEventListener('gesturechange', (e) => {
     e.preventDefault();
     if (gesture) { zoomAt(gesture.scale * e.scale, gesture.at[0], gesture.at[1]); }
@@ -152,7 +157,7 @@
   view.addEventListener('wheel', (e) => {
     e.preventDefault();
     if (gesture) { return; }
-    cancelAnimationFrame(frame);
+    stop();
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view.clientHeight : 1;
     if (e.ctrlKey || e.metaKey) {
       const [px, py] = point(e);
@@ -171,7 +176,7 @@
   let pinch = null, drag = null;
   view.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 && e.pointerType === 'mouse') { return; }
-    cancelAnimationFrame(frame);
+    stop();
     down.set(e.pointerId, point(e));
     view.setPointerCapture(e.pointerId);
     if (down.size === 2) {
