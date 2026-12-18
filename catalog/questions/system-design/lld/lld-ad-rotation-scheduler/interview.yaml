@@ -1,0 +1,277 @@
+# The interviewer's notes for Ad Rotation Scheduler, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the scheduler behind a website's banner slots. A recipe site has a banner across the top of every
+  page, open from minute 480 of the day to 1200. Fizz, Crumb and Spoke have paid for 3, 4 and 2 impressions there, and
+  from minute 500 pages ask for an ad about once a minute. Which classes would you start with?
+clarifications:
+- ask: Is the ad an image or a link we have to store?
+  answer: No. An ad is its campaign's name. Targeting, clicks and billing are out.
+- ask: Who are the advertisers, and do they need a class?
+  answer: We don't track advertisers. A campaign has a name and what it paid for.
+  shows: page
+- ask: How many slots and campaigns are there?
+  answer: A few dozen slots and a few hundred campaigns.
+- ask: Do slots or campaigns get removed or paused?
+  answer: Not today.
+- ask: Does a campaign have to reach its whole quota by the end of the day?
+  answer: No. A quota is the most it gets. If the pages run out first, it ends the day short.
+- ask: Can the same calls give different ads, say at random?
+  answer: No. The same calls must always give the same ads.
+- ask: Do the counts start again each day?
+  answer: Not for now. We may come back to it.
+entities:
+- class: Slot
+  responsibility: Keeps its window, its campaigns in the order added, and its rule. Checks the window, asks the rule
+    who's next, and counts the ad.
+- class: Campaign
+  responsibility: Holds its quota, weight, count and its own hours, and answers whether it can be shown at a minute.
+- class: Window
+  responsibility: A start included and an end left out, in minutes. Says whether a minute is inside.
+- class: Schedule
+  responsibility: Owns every slot and campaign by name, and checks each request before it changes anything.
+- class: Rotation
+  responsibility: What every rule for choosing has in common, one pick method.
+- class: BlockRotation
+  responsibility: Holds the front and the run, scans one lap from the front, and starts a fresh run after a skip.
+- class: AdScheduler
+  responsibility: The thin class callers use. Passes each call on, and turns no campaign into the empty string.
+  optional: true
+path:
+- phase: 'Scope: time, quotas, a closed slot, what''s left out'
+  minutes: 5
+  steps: []
+- phase: 'One slot: its turns, its counts, and the scan'
+  minutes: 10
+  steps: [one-slot, quota, skip]
+- phase: The window, and the class that owns everything
+  minutes: 8
+  steps: [slot-hours, schedule]
+- phase: A bigger share, and a run cut short
+  minutes: 10
+  steps: [weights, fresh-run]
+- phase: One campaign in two slots, and its own hours
+  minutes: 7
+  steps: [shared, own-hours]
+- phase: If time allows, a new rule for choosing
+  minutes: 5
+  steps: [rule]
+probes:
+- step: one-slot
+  first: The top slot runs Fizz, Crumb and Spoke. Pages ask at 500, 501 and 502. Who decides whose turn it is, and what
+    does it remember?
+  push:
+  - What would an Ad object do that the word Fizz can't?
+  - Where do you keep the campaigns, and in what order do they come out in Java and in Python?
+  good: A Slot with its campaigns in a list in the order added, and a front that moves one on each call and wraps round.
+    No class for an ad, an advertiser or a page. A list, since a hash map's order isn't the order added.
+- step: quota
+  first: Spoke paid for 2. The ninth call reaches it a third time. What stops it?
+  push:
+  - Which object knows the count, and which asks?
+  - What's true after every call, whatever the calls were?
+  good: A Campaign holds its quota and its count and answers canShow. The slot asks before serving and counts only the
+    ad it hands out. After every call the count is never above the quota, and a test can check that each time.
+- step: skip
+  first: The front is on Spoke, used up, and Crumb has one left. What does the next call do?
+  push:
+  - And the call after that, when nobody has anything left?
+  - Where is the front after each of those two calls?
+  good: It scans from the front, round past the end, each campaign at most once. Spoke and Fizz are used up, so Crumb is
+    shown and the front moves to the one after Crumb, Spoke. The next call does one lap, finds nobody, returns nothing
+    and leaves the front where it was.
+- step: slot-hours
+  first: A page loaded at minute 470 asks the top slot, which opens at 480. What comes back, and what has changed?
+  push:
+  - Then a page asks at 500. Who gets it?
+  - Is minute 1200 open?
+  good: Nothing comes back and nothing changes, so 500 still serves Fizz. The window is checked before anything moves.
+    The start is included and the end left out, so 1200 is closed and two windows that meet share no minute.
+- step: schedule
+  first: Someone adds a campaign Mint to a slot called footer, which doesn't exist. Someone else adds a second Fizz to
+    the side slot. What happens?
+  push:
+  - Someone asks how many times Mint was shown. What do they get?
+  - Where does "no campaign" become the empty string?
+  good: A class that owns every slot and campaign by name checks the whole request first and returns false for both,
+    changing nothing. Names are unique across slots. Mint's impressions are 0. The thin front class turns nothing into
+    the empty string, and nothing throws.
+- step: weights
+  stage: weights
+  first: Fizz and Crumb pay for two turns in a row for each one Spoke gets. What does the slot need to remember?
+  push:
+  - Why not list Fizz twice?
+  - With weights 2, 2 and 1 on a fresh day, what are the first six ads from 500?
+  - Someone adds a campaign with a weight of 0. What happens?
+  good: A weight on each campaign, and beside the front a count of the turns in the current run. The front moves when the
+    count reaches the weight. Copies make a long list to step over once a campaign is used up. Fizz, Fizz, Crumb, Crumb,
+    Spoke, Fizz. A weight below 1 returns false.
+- step: fresh-run
+  stage: weights
+  first: The sixth call was Fizz's third, its last. The front is still on Fizz, one turn into its run. What do the next
+    three calls give?
+  push:
+  - A page stamped 470 arrives between Fizz's first two turns. What does it do to the run?
+  - How would you test this?
+  good: Crumb, Crumb, Spoke. Crumb was reached by skipping, so it starts a run of its own from its first turn; carrying
+    the count over gives Crumb, Spoke, Crumb. A closed call changes nothing, so the run carries on and Fizz gets two
+    turns, not three. A test needs a run cut short and a weight of 2 or more after it.
+- step: shared
+  stage: windows
+  twist: campaign-windows
+  first: Fizz buys the side slot too, on the same 3 impressions. The top slot shows it at 600 and 601, and the side slot
+    at 730. The side slot asks again at 731. What does it get?
+  push:
+  - How many Fizz objects are there in your design?
+  - Does serving Fizz in the top slot move the side slot's front?
+  good: Nothing. There's one Fizz, held by name, and both slots' lists hold that object, so one count and one quota.
+    Each slot keeps its own front and run. Adding Fizz to side a second time returns false.
+- step: own-hours
+  stage: windows
+  twist: campaign-windows
+  first: Crumb wants to run only until minute 660, but the top slot is open until 1200. Where does that go, and what
+    happens at 702?
+  push:
+  - Does the code that picks the next ad change?
+  - Crumb ends the day on 2 of its 4. Is that a bug?
+  good: Campaign gets an optional window, and canShow takes the minute and checks both the count and the window. The scan
+    doesn't change; Crumb is skipped at 702 like one used up and the next starts a fresh run. Ending short is fine,
+    since a quota is the most a campaign gets.
+- step: rule
+  first: One advertiser wants their campaign shown until its quota is used before the next starts. What changes in
+    your classes?
+  push:
+  - If the rule only picks, who counts, and why there?
+  - Who holds the front now?
+  good: The choosing moves behind an interface with one pick method, and the current rule holds the front and the run.
+    The slot keeps the window check and the count, so no rule can forget to count or count twice; each rule still picks
+    only a campaign canShow accepts. The new rule is one class that returns
+    the first campaign that can be shown, and each slot is handed its rule.
+- step: sequential
+  twist: sequential
+  first: Show me the sequential rule. What's the top slot's day under it?
+  push:
+  - Which classes don't change at all?
+  good: A new class whose pick returns the first campaign that can be shown, with no front. The slot takes its rule when
+    it's made, and adding a slot names the rule. Fizz three times, then Crumb four, then Spoke two. Campaign, Window and
+    the first rule don't change.
+- step: new-day
+  twist: new-day
+  first: At midnight every count starts again from zero. Where does that go?
+  push:
+  - Fizz runs in two slots. How many times is it reset?
+  - What about each slot's front and run?
+  good: One method on the schedule resets every campaign once, through its campaigns map. Each slot's rule starts again
+    too, by a reset or a fresh rule, or the day opens mid-run. Asks who calls it, and what a late call from before
+    midnight does.
+- step: even-pacing
+  twist: even-pacing
+  first: An advertiser wants impressions spread evenly over the day, not all used in the morning. What changes?
+  push:
+  - Can pacing ever give a campaign more than its quota?
+  good: canShow gets a second test, the count so far against the share of the hours gone, over the campaign's own hours
+    or the whole day. It only holds ads back, so the quota stays the most, and a held-back campaign is skipped like any
+    other. The rule doesn't change.
+- step: two-pages
+  twist: two-servers
+  first: Two web servers ask for the next ad at the same instant, one for top and one for side, and Fizz has one left.
+    What goes wrong?
+  push:
+  - Where would you put a lock, and which methods take it?
+  - Why not a lock on each slot?
+  good: Both check Fizz, both hear yes, both count it, so Fizz is shown 4 times and paid for 3. One lock on the schedule,
+    taken in every public method, makes check and count one step. A lock per slot isn't enough, because slots share
+    campaigns.
+wrong_roads:
+- says: A class for every noun, with Ad, Advertiser and Impression drawn first
+  exposes: Most of them hold one name or one number and do nothing, and none says whose turn it is.
+  case: A page asks the top slot at minute 500. Only the slot has anything to do.
+  ask: What does your Ad class do that the word Fizz doesn't?
+  shows: nouns
+- says: Move the front, then check whether the slot is open
+  exposes: A closed call returns nothing but still costs a campaign its turn.
+  case: The top slot opens at 480. Calls come at 470, then 500.
+  ask: Which campaign does the call at 500 get, and whose turn was it?
+  shows: early
+- says: Keep the count in the slot, one per entry
+  exposes: A campaign in two slots gets two counts, and is shown past what it paid for.
+  case: Fizz, paid for 3, runs in the top and the side slot. Top shows it twice, side once, and side asks again.
+  ask: What does the side slot's count say at 731, and how many times has Fizz been shown?
+  shows: one-fizz@copies
+- says: Carry the run count over when the scan skips a campaign
+  exposes: The next campaign's run is broken in two, with another campaign between its turns.
+  case: Weights 2, 2 and 1. Fizz's quota cuts its second run short at minute 505.
+  ask: Walk me through 506 to 508. Who is shown, and how far into its run is each?
+  shows: leftover@carried
+- says: Scan until someone can be shown
+  exposes: When nobody can, the call never returns.
+  case: Every campaign in the top slot has used its quota, and a page asks.
+  ask: How many campaigns does your loop try before it stops?
+- says: Let the rule for choosing count the ad too
+  exposes: Every rule must remember to count, and one that forgets or counts twice breaks the exact quota.
+  case: A second rule is written by someone else next month.
+  ask: What stops their rule from showing Fizz a fourth time?
+levels:
+  mid: Finds the slot and the campaign, puts the count on the campaign, and scans one lap with a hint. Checks the window
+    first once shown the call at 470.
+  senior: Also has a schedule that checks every request without throwing, gives runs of turns with a count beside the
+    front, and finds the fresh run after a skip from a trace. Answers Fizz in two slots in a sentence, and keeps the
+    choosing apart from the count.
+  staff: Gets there early and spends the time on what can go wrong. Says which call changes what, shows the late call
+    that must not reset a run, and says what two servers at once would do to a quota and where the one lock goes.
+rubric:
+- dimension: modelling
+  strong: Slot keeps the turns, Campaign keeps its count and answers canShow, Schedule owns both by name. An ad is a
+    name.
+  weak: A class for every noun, or counts kept in maps inside the slot.
+  level:
+    mid: Reaches Slot and Campaign.
+    senior: Puts the count on the campaign before two slots are asked for.
+    staff: Says who owns each piece of state, and why, without being asked.
+- dimension: extensibility
+  strong: Own hours and two slots need no change to the scan. A new rule for choosing is one new class.
+  weak: Adds a branch to the slot for each rule, or checks hours in the scan.
+  level:
+    mid: Adds own hours once shown where canShow is.
+    senior: Keeps the choosing apart from the count, and says what a new rule changes.
+    staff: Says the slot still makes its own rule, and where a second one plugs in.
+- dimension: correctness
+  strong: Never over a quota, a closed call changes nothing, the end minute is closed, and a skip starts a fresh run.
+  weak: Moves the front on a closed call, carries the run over a skip, or loops for ever when nobody can be shown.
+  level:
+    mid: Gets the quota and the closed slot right.
+    senior: Gets the fresh run, and the late call that must not reset it.
+    staff: Finds both without a hint.
+- dimension: codeQuality
+  strong: Short methods with plain names. Every request is checked before anything changes, and nothing throws.
+  weak: One long method that checks, scans, moves and counts, or exceptions for bad input.
+  level:
+    mid: Readable methods with sensible names.
+    senior: No count kept twice, and a call that serves nobody leaves no mark.
+    staff: Says what each class trusts its caller for.
+- dimension: testing
+  strong: Traces the weighted day aloud with the front and the run after each call, and picks the cases that break
+    things.
+  weak: Says it works, or tests only one turn each.
+  level:
+    mid: Traces the plain day when asked.
+    senior: Picks a run cut short, a quota of 0 and the end minute unasked.
+    staff: Says how to test two calls at once.
+- dimension: communication
+  strong: Follows the recipe site's day, says what breaks before each change, and keeps to the time.
+  weak: Draws the final class diagram first, and can't say what each part is for.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, give a call and a minute and ask what the slot returns and
+  where its front is. Let their trace show the mistake: don't say that a skip starts a fresh run, ask for 506 to 508
+  with the weights.
+
+  Asked about counts that start again, give the answer above and stop: the midnight reset is a follow-up.
+
+  Two things look alike and are not. A campaign skipped by the scan starts a fresh run, but a call that serves nobody
+  changes nothing at all. And a campaign that ends the day short is right: a quota is the most, not a promise.
+
+  Settled comparisons: copies in the list and a weight both give the right turns, and only the cost differs. Keeping the
+  run on the campaign works for one slot but is the slot's business. Judge by what they reached alone; a step reached
+  after a nudge counts a level lower."
