@@ -8,7 +8,8 @@
 // - ⌘ or Ctrl with the wheel, a trackpad pinch (WebKit's gesture events, or Chromium's Ctrl+wheel) and two fingers on a touch
 //   screen: toward the pointer.
 // - A double-click: in toward it, or back to fit when zoomed in.
-// The wheel and a drag (hand cursor) pan a drawing larger than the view; one smaller is kept centred on that side. Every change is told
+// The wheel and a drag pan a drawing larger than the view; one smaller is kept centred on that side. The hand shows over the view at
+// any zoom, closed while dragging (the owner's choice: the text's zoom-in cursor means a click opens it). Every change is told
 // to the app (figureZoom: percent, fitted, and whether it can zoom further either way), which shows the percentage.
 (() => {
   const body = document.body;
@@ -45,8 +46,6 @@
     y = h + 2 * PAD <= vh ? (vh - h) / 2 : Math.min(PAD, Math.max(vh - h - PAD, y));
   };
   const tell = () => {
-    const pans = box.width * scale + 2 * PAD > view.clientWidth + 1 || box.height * scale + 2 * PAD > view.clientHeight + 1;
-    view.classList.toggle('pans', pans);
     const now = { percent: Math.round(scale * 100), fitted, canIn: scale < most() - 1e-6, canOut: scale > least() + 1e-6 };
     const key = JSON.stringify(now);
     if (key === said) { return; }

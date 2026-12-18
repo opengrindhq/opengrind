@@ -86,8 +86,7 @@ enum SystemDesignChapter {
         /* Expand's page: the drawing in a view that zooms and pans (zoom.js); without the script, fitted. */
         body.stage { box-sizing: border-box; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
         body.stage > svg.sd { flex: 1 1 0; min-height: 0; width: 100%; padding: 28px; max-width: none !important; min-width: 0 !important; }
-        body.stage .viewport { flex: 1 1 0; min-height: 0; position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
-        body.stage .viewport.pans { cursor: grab; }
+        body.stage .viewport { flex: 1 1 0; min-height: 0; position: relative; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
         body.stage .viewport.panning { cursor: grabbing; }
         body.stage .viewport svg.sd { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none !important; min-width: 0 !important; }
         body.stage .tag { fill: var(--paper); }
