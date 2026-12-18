@@ -10,7 +10,7 @@ Three campaigns are added to it, in this order: Fizz, a juice, Crumb, a bakery, 
 
 From minute 500, pages ask the top slot for an ad, about one a minute.
 
-Here's one problem to keep in mind. Later the site adds a side slot, open from minute 720, and Fizz buys it too, on the same 3 impressions. The top slot shows Fizz twice. Then the side slot asks at minute 730 and gets Fizz, its third.
+Here's one problem to keep in mind. Later the site adds a side slot, open from minute 720, and Fizz buys it too, on the same 3 impressions. Fizz pays for two turns in a row, so the top slot shows it twice. Then the side slot asks at minute 730 and gets Fizz, its third.
 
 At 731 the side slot asks again. What should it get, and how many times could Fizz be shown in all? Step 8 answers it.
 
@@ -63,6 +63,8 @@ A slot does do something. It answers one question: what's next?
 So the design starts as one class, Slot. It keeps its campaigns in a list, in the order they were added. Beside the list it keeps a front: the place in the list where the next turn starts. The field is called cursor, and it starts at 0, the first campaign.
 
 {{figure: map@one-slot}}
+
+The code in this design comes in Java and in Python. The text names each method the Java way, such as nextAd for the call a page makes, which Python writes next_ad.
 
 Why a list, and not a map from name to campaign? A Java HashMap's order isn't the order things were added. The same calls would give different ads in Java and in Python, and we were told they mustn't.
 
@@ -179,7 +181,7 @@ A bad request returns false and changes nothing. It doesn't throw: we were told 
 
 {{figure: checks}}
 
-{{fig:checks}} sends four requests in. Adding side, open from 720 to 1200, returns true. Fizz to side returns false, since the name is taken.
+{{fig:checks}} sends four requests in. Adding side, open from 720 to 1200, returns true. Fizz to side returns false, since the name is taken. Putting the same Fizz in a second slot is a different call, which comes in step 8.
 
 Mint to footer returns false, because there's no such slot. Mint to side with a quota of -1 is refused too.
 
@@ -235,7 +237,7 @@ The weight comes in when the campaign is added, and the schedule checks it with 
 
 {{code: Schedule.addCampaign}}
 
-The plain add_campaign passes a weight of 1, and add_weighted_campaign passes its own.
+Callers get two ways to add a campaign. The plain addCampaign passes a weight of 1, and addWeightedCampaign passes its own.
 
 {{code: AdScheduler.addCampaign}}
 
@@ -283,7 +285,7 @@ Fizz buys the side slot too, on the same 3 impressions. Copied into the side slo
 
 > Think first: Fizz runs in two slots on one quota of 3. How many Fizz objects are there, and where is its count?
 
-There is still one Fizz: the one the schedule holds by name. also_show puts that same object at the end of the side slot's list, with its weight. Both lists hold one Campaign. So there's one count and one quota, and canShow answers for both slots.
+There is still one Fizz: the one the schedule holds by name. A new call, alsoShow, puts that same object at the end of the side slot's list, with its weight. Both lists hold one Campaign. So there's one count and one quota, and canShow answers for both slots.
 
 {{figure: one-fizz}}
 
@@ -293,7 +295,7 @@ You could split the quota instead, 2 for top and 1 for side. It never goes over.
 
 Each slot keeps its own front and run. So serving Fizz in the top slot doesn't move the side slot's front.
 
-Here's the problem from the start, on a fresh day. The top slot shows Fizz at 600 and again at 601. The side slot shows Fizz at 730, its third.
+Here's the problem from the start, on a fresh day with the weights. The top slot shows Fizz at 600 and again at 601. The side slot shows Fizz at 730, its third.
 
 At 731 the side slot gets nothing, since Fizz is used up. Fizz's impressions are 3, what it paid for.
 
@@ -321,7 +323,7 @@ Crumb should run only from minute 480 until 660. The top slot is open until 1200
 |---|---|
 | Shrink the top slot's window to end at 660 | Breaks: Fizz and Spoke lose every minute from 660 to 1200 too |
 | Check Crumb's hours in the scan | Works at a cost: the scan, and every rule after it, must know about hours |
-| Work out where the two windows overlap once, when set_window is called | Works at a cost: a campaign in two slots needs one overlap for each, and a new window means redoing them all |
+| Work out where the two windows overlap once, when the campaign's hours are set | Works at a cost: a campaign in two slots needs one overlap for each, and a new window means redoing them all |
 | canShow takes the minute, and checks the campaign's own window | Our pick |
 
 Give Campaign an optional Window of its own, the same class the slot uses. canShow now takes the minute. It says true when shown is below the quota, and the minute is inside the campaign's own window, if it has one.
@@ -334,15 +336,15 @@ The scan itself doesn't change. It already skips anyone who can't be shown. A ca
 
 {{figure: both-hours}}
 
-{{fig:both-hours}} runs a fresh day with the weights and Crumb's hours. The four calls from 600 show Fizz, Fizz, Crumb, Crumb. The four from 700 show Spoke, then Fizz, its third.
+{{fig:both-hours}} runs a fresh day with the weights and Crumb's hours. The four calls from 600 show Fizz, Fizz, Crumb, Crumb. The calls at 700 and 701 show Spoke, then Fizz, its third.
 
-The next call is the one to watch. At 702 Fizz is used up and Crumb is outside its hours, so it's Spoke. The call after that finds nobody, and Crumb ends the day on 2 of its 4.
+The call at 702 is the one to watch. Fizz is used up and Crumb is outside its hours, so it's Spoke. The call after that finds nobody, and Crumb ends the day on 2 of its 4.
 
-set_window replaces any earlier window, and refuses the same bad windows as a slot does.
+The call that sets a campaign's hours, setWindow, replaces any earlier window. It refuses the same bad windows as a slot does.
 
 {{code: Schedule.setWindow}}
 
-Should it also refuse hours that reach outside the slot's? Both windows are checked at every call anyway, so the refusal saves nothing. And also_show would have to check again for each new slot.
+Should it also refuse hours that reach outside the slot's? Both windows are checked at every call anyway, so the refusal saves nothing. And alsoShow would have to check again for each new slot.
 
 {{figure: map@own-hours}}
 
@@ -374,9 +376,9 @@ BlockRotation is the rule we built by hand. It holds the front, cursor, and the 
 
 {{code: BlockRotation.pick}}
 
-Every rule we traced by hand is a line of pick. The loop runs one lap at most. canShow skips the used up and those outside their hours. When step is above 0, the campaign was reached by skipping, so its run starts fresh. And the front stays until used reaches the weight.
+Every rule we traced by hand is a line of pick. The loop runs one lap at most. canShow skips the used up and those outside their hours. The loop's counter, step, is how many places past the front it has looked. When step is above 0, the campaign was reached by skipping, so its run starts fresh. And the front stays until used reaches the weight.
 
-The slot keeps the window check and the count. It calls pick, then show on whatever comes back. So no rule can forget to count or break the quota, and a closed slot never reaches the rule.
+The slot keeps the window check and the count. It calls pick, then show on whatever comes back. So no rule can forget to count, or count twice, and a closed slot never reaches the rule. Each rule must still pick only a campaign that canShow accepts, since the slot counts what it's given without asking again.
 
 {{code: Slot.serve}}
 
@@ -483,7 +485,7 @@ class SequentialRotation:
 
 The slot must now be handed its rule, not make one. So Slot takes a Rotation when it's built. AdScheduler and the schedule let a slot be added with a rule's name, such as "block" or "sequential". The schedule makes a new rule for each slot, since each BlockRotation keeps its own front.
 
-Campaign, Window and BlockRotation don't change. Nor do the window check and the count, which stay in the slot, so the new rule can't break a quota.
+Campaign, Window and BlockRotation don't change. Nor do the window check and the count, which stay in the slot. The new rule asks canShow, as every rule must, so it can't break a quota.
 
 On the top slot with plain campaigns, the day goes Fizz three times, then Crumb four times, then Spoke twice.
 
@@ -543,15 +545,22 @@ The schedule's other methods take the same lock, the ones that only read too, so
 
 {{fig:race-locked}} is the same moment with the lock. The side slot's call waits, then finds Fizz used up, and returns nothing. Each call is a few steps in memory, so the wait is short.
 
-A lock on each slot looks finer, but slots share campaigns. Top and side would hold different locks, so both could still pass Fizz's check. Campaign would need its own check and count joined as one step under its own lock. Keep the one lock until it's too slow.
+A lock on each slot looks finer, but slots share campaigns. Top and side would hold different locks, so both could still pass Fizz's check. Whatever lock a call takes must cover every slot that shares a campaign with it, so keep the one lock until it's too slow.
 
 The code the tests run has no lock: they make one call at a time. Where two servers call at once, add it as above.
 
 ### What a restart forgets {#restart}
 
-Everything is in memory: every count, every front and every run. After a restart Fizz starts again from 0, and is shown past what it paid for.
+Everything is in memory, and a restart loses all of it:
 
-A stored version saves each campaign's count, and each slot's front and run. It saves the count before the ad goes out. Then a crash can lose an ad, but it never gives one away free.
+- the slots, each with its window
+- the campaigns, each with its quota, weight, own hours and count
+- which slots hold which campaign, in the order added
+- each slot's front and run
+
+Run the same setup calls again and the first three lists come back, but every count is 0. So Fizz starts again from 0, and is shown past what it paid for. Every front is back on the first campaign too.
+
+A stored version saves every one of these lists. The setup ones change only when a slot or a campaign is added. The count, the front and the run change on every call, so each ad costs a write. It saves the count before the ad goes out. Then a crash can lose an ad, but it never gives one away free.
 
 ### In a machine coding round {#coding-round}
 
@@ -592,7 +601,7 @@ The work comes in three parts, and each adds to the last without rewriting it. R
 **Run times and shared quotas** is steps 8 and 9. These tests catch people:
 
 - a count shared by two slots
-- also_show putting the campaign last in the new slot
+- alsoShow putting the campaign last in the new slot
 - a minute where only one of the two windows is open
 
 Step 10 changes no answer the tests see. Do it when time allows.
