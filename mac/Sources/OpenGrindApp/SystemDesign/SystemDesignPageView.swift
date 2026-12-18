@@ -406,9 +406,11 @@ final class FigureZoom {
         web?.evaluateJavaScript("window.ogFigureZoom && window.ogFigureZoom('\(step.rawValue)')", in: nil, in: .defaultClient)
     }
 
-    /// A key the app caught: nothing while the page has the keyboard, which has answered it.
+    /// A key the app caught: nothing while the page has the keyboard, which has answered it. A View menu item chosen with the mouse
+    /// always zooms: the page saw no key.
     func key(_ step: Step) {
-        if let web, let responder = web.window?.firstResponder as? NSView, responder === web || responder.isDescendant(of: web) { return }
+        if NSApp.currentEvent?.type == .keyDown, let web, let responder = web.window?.firstResponder as? NSView,
+           responder === web || responder.isDescendant(of: web) { return }
         go(step)
     }
 
@@ -475,6 +477,8 @@ struct ExpandedFigureView: View {
     private var zoomKeys: some View {
         ZStack {
             Button("Zoom in") { zoom.key(.zoomIn) }.keyboardShortcut("+", modifiers: .command)
+            // ⌘+ typed as ⌘⇧=, which the shortcut above doesn't match.
+            Button("Zoom in") { zoom.key(.zoomIn) }.keyboardShortcut("=", modifiers: [.command, .shift])
             Button("Zoom to fit") { zoom.key(.fit) }.keyboardShortcut("1", modifiers: .shift)
         }
         .opacity(0)
