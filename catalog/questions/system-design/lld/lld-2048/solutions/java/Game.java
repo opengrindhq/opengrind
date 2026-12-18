@@ -62,7 +62,7 @@ class Game {
         if (board.maxTile() >= target) {
             return "won";
         }
-        return board.hasMove() ? "playing" : "lost";
+        return board.hasMove(rule) ? "playing" : "lost";
     }
 
     int bestTile() {
