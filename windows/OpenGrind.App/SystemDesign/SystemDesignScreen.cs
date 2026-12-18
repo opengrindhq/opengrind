@@ -113,6 +113,14 @@ public sealed partial class SystemDesignScreen : UserControl
     /// board holding the keyboard the page answers them itself and these do nothing (`ZoomKey`).
     private void ZoomKeys()
     {
+        // The question's page, with the keyboard, keeps the keys from the room and hands them on.
+        void PageKey(int code)
+        {
+            if (!BoardShown || model.Expanded is not null || PageKeys.ZoomStep(code) is not { } step) return;
+            model.Board.ZoomKey(step > 0 ? BoardZoom.ZoomIn : step < 0 ? BoardZoom.ZoomOut : BoardZoom.Reset);
+        }
+        Loaded += (_, _) => WebPage.PageZoomKeyPressed += PageKey;
+        Unloaded += (_, _) => WebPage.PageZoomKeyPressed -= PageKey;
         void Key(VirtualKey key, BoardZoom zoom, VirtualKeyModifiers modifiers = VirtualKeyModifiers.Control)
         {
             var accelerator = new KeyboardAccelerator { Key = key, Modifiers = modifiers };

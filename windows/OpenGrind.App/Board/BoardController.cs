@@ -337,14 +337,9 @@ public sealed class BoardController
     public void Zoom(BoardZoom zoom) => Call(zoom.Script(commandKey: false));
 
     /// The room's own key for it. With the board holding the keyboard the page answers the key itself, so a key that reached the room's
-    /// accelerator as well must not zoom a second time.
-    public void ZoomKey(BoardZoom zoom)
-    {
-#if !OG_PURE
-        if (WebView is { } view && view.FocusState != FocusState.Unfocused) return;
-#endif
-        Zoom(zoom);
-    }
+    /// accelerator as well must not zoom a second time. The page says whether it has the keyboard: the view's `FocusState` doesn't, as it
+    /// stays focused after a click on the room's empty space, which takes the keyboard from the page.
+    public void ZoomKey(BoardZoom zoom) => Call(zoom.KeyScript());
 
     /// The page's theme and background ("dark, rgb(19, 20, 25)") and its element count, for the snapshot tour's log.
     public async Task<string> PageState()
@@ -630,6 +625,9 @@ public static class BoardZoomKeys
         var held = commandKey ? "metaKey: true" : "ctrlKey: true";
         return $"{Target}.dispatchEvent(new KeyboardEvent('keydown', {{key: '{key}', code: '{code}', {held}, bubbles: true, cancelable: true}}))";
     }
+
+    /// The script for the room's key: the same key, sent only when the page hasn't the keyboard, as with it the page has had the key already.
+    public static string KeyScript(this BoardZoom zoom) => $"if (!document.hasFocus()) {zoom.Script(commandKey: false)}";
 }
 
 #if !OG_PURE

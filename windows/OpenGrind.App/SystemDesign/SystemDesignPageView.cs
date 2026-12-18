@@ -584,6 +584,7 @@ public sealed partial class FigureZoomControls : StackPanel
     private readonly IconButton minus;
     private readonly IconButton plus;
     private readonly TextBlock percent;
+    private readonly PlainButton actual;
     private readonly TextBlock fitWords;
     private readonly PlainButton fit;
 
@@ -599,7 +600,7 @@ public sealed partial class FigureZoomControls : StackPanel
         percent.Width = 46;
         percent.TextAlignment = TextAlignment.Center;
         percent.VerticalAlignment = VerticalAlignment.Center;
-        var actual = new PlainButton { Content = percent, Width = 46, Height = 26, HorizontalAlignment = HorizontalAlignment.Center };
+        actual = new PlainButton { Content = percent, Width = 46, Height = 26, HorizontalAlignment = HorizontalAlignment.Center };
         actual.Click += (_, _) => zoom.Go(FigureZoom.Step.Actual);
         actual.Help("Actual size, 100% (Ctrl+0)");
         var group = new Border
@@ -616,6 +617,8 @@ public sealed partial class FigureZoomControls : StackPanel
             Content = new Border { Background = Palette.Fill, CornerRadius = new CornerRadius(8), Height = 26, Padding = new Thickness(10, 0, 10, 0), Child = fitWords },
         };
         fit.Click += (_, _) => zoom.Go(FigureZoom.Step.Fit);
+        // The buttons say what they are, as the Mac's do: a button's own name, not the words inside it, is what is read.
+        AutomationProperties.SetName(fit, "Fit");
         fit.Help("Zoom to fit (Shift+1)");
         Children.Add(group);
         Children.Add(fit);
@@ -626,7 +629,7 @@ public sealed partial class FigureZoomControls : StackPanel
     private void Show()
     {
         percent.Text = $"{zoom.Percent}%";
-        AutomationProperties.SetName(percent, $"Zoom {zoom.Percent} percent. Actual size");
+        AutomationProperties.SetName(actual, $"Zoom {zoom.Percent} percent. Actual size");
         minus.IsEnabled = zoom.CanZoomOut;
         minus.Opacity = zoom.CanZoomOut ? 1 : 0.4;
         plus.IsEnabled = zoom.CanZoomIn;
