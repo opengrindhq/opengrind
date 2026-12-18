@@ -406,10 +406,11 @@ final class FigureZoom {
         web?.evaluateJavaScript("window.ogFigureZoom && window.ogFigureZoom('\(step.rawValue)')", in: nil, in: .defaultClient)
     }
 
-    /// A key the app caught: nothing while the page has the keyboard, which has answered it. A View menu item chosen with the mouse
-    /// always zooms: the page saw no key.
+    /// A key the app caught: nothing while the page has the keyboard, which has answered it. A View menu item chosen with the mouse,
+    /// or from the keyboard's menu navigation or VoiceOver (no ⌘ held), always zooms: the page saw no zoom key.
     func key(_ step: Step) {
-        if NSApp.currentEvent?.type == .keyDown, let web, let responder = web.window?.firstResponder as? NSView,
+        if let event = NSApp.currentEvent, event.type == .keyDown, event.modifierFlags.contains(.command),
+           let web, let responder = web.window?.firstResponder as? NSView,
            responder === web || responder.isDescendant(of: web) { return }
         go(step)
     }
