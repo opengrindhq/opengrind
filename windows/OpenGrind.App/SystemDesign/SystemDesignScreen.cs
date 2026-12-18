@@ -109,13 +109,13 @@ public sealed partial class SystemDesignScreen : UserControl
         };
     }
 
-    /// Ctrl+plus, Ctrl+minus and Ctrl+0 zoom the board, the keys the solution's figure uses, whichever part of the room has the keyboard. With the
+    /// Ctrl+plus (or Ctrl+=), Ctrl+minus and Ctrl+0 zoom the board, the keys the solution's figure uses, whichever part of the room has the keyboard. With the
     /// board holding the keyboard the page answers them itself and these do nothing (`ZoomKey`).
     private void ZoomKeys()
     {
-        void Key(VirtualKey key, BoardZoom zoom)
+        void Key(VirtualKey key, BoardZoom zoom, VirtualKeyModifiers modifiers = VirtualKeyModifiers.Control)
         {
-            var accelerator = new KeyboardAccelerator { Key = key, Modifiers = VirtualKeyModifiers.Control };
+            var accelerator = new KeyboardAccelerator { Key = key, Modifiers = modifiers };
             accelerator.Invoked += (_, args) =>
             {
                 if (!BoardShown || model.Expanded is not null) return;
@@ -125,7 +125,11 @@ public sealed partial class SystemDesignScreen : UserControl
             KeyboardAccelerators.Add(accelerator);
         }
         Key((VirtualKey)187, BoardZoom.ZoomIn);
+        // Ctrl with + typed as Shift and =, and the keypad's + and −.
+        Key((VirtualKey)187, BoardZoom.ZoomIn, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
+        Key(VirtualKey.Add, BoardZoom.ZoomIn);
         Key((VirtualKey)189, BoardZoom.ZoomOut);
+        Key(VirtualKey.Subtract, BoardZoom.ZoomOut);
         Key(VirtualKey.Number0, BoardZoom.Reset);
         // Ctrl+. is Finish practice, and Ctrl+Right the card's next question while it is up (the Mac's Interview and Go menus).
         var finish = new KeyboardAccelerator { Key = (VirtualKey)190, Modifiers = VirtualKeyModifiers.Control };

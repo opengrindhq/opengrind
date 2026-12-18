@@ -171,6 +171,8 @@ enum SystemDesignStoryPage {
     /// The page's stylesheet and script, one copy for both apps (shared/web/story).
     static let css = resource("story", "css")
     static let script = resource("story", "js")
+    /// Expand's page: the drawing in a view that zooms and pans (shared/web/story/zoom.js).
+    static let zoomScript = resource("zoom", "js")
 
     private static func resource(_ name: String, _ ext: String) -> String {
         guard let url = Bundle.module.url(forResource: name, withExtension: ext, subdirectory: "Story"),
