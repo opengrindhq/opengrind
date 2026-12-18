@@ -1,0 +1,288 @@
+# The interviewer's notes for Notification Framework, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the part of an app that sends its alerts. Other features raise them, such as "your order
+  shipped", and say only which alert happened and for whom. We send by email, push or text. Say Priya has email and
+  push on, and her order ships at 23:10. Which classes would you start with?
+clarifications:
+- ask: What does an alert carry? A title, a body, a template?
+  answer: Only an id, such as "shipped". The text of a message, templates and languages are out of scope.
+  shows: app
+- ask: What if a feature sends the same alert twice?
+  answer: The second time sends nothing and returns 0. An alert id is used once it's accepted, across all users, even
+    if nothing went out. So the feature gives each event for each user its own id.
+- ask: Do users have quiet hours?
+  answer: Yes, as two minutes of the day, start and end. The start is quiet and the end isn't, and a start after the
+    end runs past midnight. Push and text wait during them; email still goes at once. Priya's are 22:00 to 07:00.
+- ask: When does a delivery that waited go out?
+  answer: When a call named flush comes with a time at which it may go. The quiet hours in force then decide. The
+    channels were chosen when the alert was sent.
+- ask: Can a channel fail?
+  answer: Yes. Give it three attempts in all, each at least 10 minutes after the last failure, then give it up and
+    show it in a list of failures for that user. Waiting in quiet hours uses no attempt.
+- ask: Will the channels change?
+  answer: Yes. Expect a new one, such as chat, added while the framework runs.
+- ask: How is time given, and can calls arrive at once?
+  answer: Whole minutes from 0, passed into every call, and calls come in time order. Design for one call at a time;
+    we may talk about two at the end.
+- ask: What happens on a bad request, such as an unknown user?
+  answer: Nothing throws. It gets false, 0 or an empty list, and changes nothing.
+entities:
+- class: Preferences
+  responsibility: One user's choices. Holds the channels she has on and her quiet hours, and answers whether a channel
+    is wanted and whether a delivery must wait now.
+- class: QuietHours
+  responsibility: A start and an end minute. Says whether a time falls inside them, past midnight included.
+- class: Channels
+  responsibility: Every channel in delivery order, found by name. Adds new ones.
+- class: Channel
+  responsibility: One way to reach a user. Knows whether it interrupts, and stands in for its provider.
+- class: Recipients
+  responsibility: Every user's Preferences by name. Adds a user once, finds one, and applies a user's changes.
+- class: Dispatcher
+  responsibility: Remembers every alert id, makes one delivery per wanted channel, keeps the ones that wait, tries
+    them again, and gives up after three.
+- class: Delivery
+  responsibility: One alert on one channel for one user, with its attempts and the time it's due.
+- class: Notifier
+  responsibility: The thin class features call. Passes each call along.
+  optional: true
+path:
+- phase: 'Scope: what an alert carries, which channels, what''s left out'
+  minutes: 5
+  steps: []
+- phase: 'Sending: a user''s choices, the channels in order, each alert once'
+  minutes: 10
+  steps: [one-user, channel-list, once, front-door]
+- phase: 'Quiet hours: when she sleeps, what waits, and later'
+  minutes: 10
+  steps: [quiet-window, one-rule, delivery, flush]
+- phase: A channel that fails, and one that stays down
+  minutes: 8
+  steps: [retry, give-up]
+- phase: The night by hand
+  minutes: 5
+  steps: []
+- phase: If time allows, a new channel and one or two more changes
+  minutes: 6
+  steps: [new-channel]
+- phase: If time allows, two sends at once
+  minutes: 4
+  steps: []
+probes:
+- step: one-user
+  first: The prompt has alerts, users, channels, preferences, quiet hours and providers. Which one gets a class first,
+    and why?
+  push:
+  - What would an Alert class hold that its id doesn't?
+  - A fourth channel arrives. What changes in your user's choices?
+  good: What the user chose, because it remembers something and answers a question. The alert stays an id. Keeps
+    the channels on as a set of names, so a new channel needs no new field.
+- step: channel-list
+  first: Priya turned push on before email. "shipped" comes in. What goes, in what order, and where does that order live?
+  push:
+  - What does your user's set say about order?
+  - Someone asks for "sms". What happens?
+  good: Email, then push; text is skipped, and send returns 2. The order lives in one list of channels shared by every
+    user, walked on each send. A name that is no channel finds nothing and is refused.
+- step: once
+  first: The orders feature times out and sends "shipped" again. What does your framework do?
+  push:
+  - Omar has every channel off. "reply" comes for him, then he turns email on and "reply" comes again. What goes?
+  - Where does that memory live, and does it ever shrink?
+  good: Keeps every accepted alert id in one set, checked and added in one step, and a known id returns 0. An id counts
+    as used when it's accepted, so Omar's second "reply" sends nothing. Says the set only grows, and what a long-lived
+    service does about that. Forgetting old ids lets a repeat later than that go out again.
+- step: front-door
+  first: A send names "pryia", whom nobody added. What comes back, and can "shipped" still be sent to Priya after?
+  push:
+  - The account page adds Priya a second time. What happens to her settings?
+  - Which class sees every request first?
+  good: One class holds every user by name and is asked first. The bad send returns 0 and uses no id, because the user
+    is looked up before the id is recorded, so the real send still goes. Adding Priya again returns false and changes
+    nothing. Nothing throws.
+- step: quiet-window
+  stage: quiet-hours
+  first: Priya's quiet hours run from 22:00 to 07:00. Show me how you decide whether 23:10 is inside, and whether 07:00 is.
+  push:
+  - Time is minutes since the first midnight. What is 06:59 the next morning, and is it quiet?
+  - Start and end are the same minute. What does that mean?
+  good: Takes the time modulo 1440. A start above the end is two stretches, start to midnight and midnight to end.
+    23:10 and 06:59 are quiet; 07:00 is free, since the end isn't quiet. Equal minutes mean no quiet hours.
+- step: one-rule
+  stage: quiet-hours
+  first: Push and text wait in quiet hours, email doesn't, and chat is coming. Where is that decided?
+  push:
+  - Which object knows whether a channel should wait, and which knows when she's asleep?
+  - How many places change when chat arrives?
+  good: A flag on each channel says whether it interrupts. One method on the user's preferences reads the flag and her
+    quiet hours. It's the only place the rule is written; chat brings its own flag.
+- step: delivery
+  stage: quiet-hours
+  first: '"shipped" comes at 23:10. The email may go, the push must wait. What does your code keep, and what does send return?'
+  push:
+  - She turns push off at midnight. Does the waiting push still go?
+  good: One delivery per wanted channel, each with the alert, the user, the channel and a due time. The email goes,
+    the push goes on one waiting list, and send returns 1. Channels were chosen at send, so the push still goes.
+- step: flush
+  stage: quiet-hours
+  first: It's 07:00. What makes the waiting push go?
+  push:
+  - What does your code read again at that moment, and what not?
+  - It's 06:59 instead. What happens?
+  good: A flush call that takes the time, made by something outside such as a scheduler. It walks the waiting list in
+    order and asks the hold rule again. At 06:59 nothing goes; at 07:00 the push goes and flush returns 1.
+- step: retry
+  stage: retries
+  first: At 07:00 the push provider is down. The email went out last night. What happens next?
+  push:
+  - At 07:05 "shipped" is sent again. What does it return, and what's sent?
+  - A push sent at 21:59 fails once and falls due at 22:09. What happens then?
+  good: Only the push delivery is tried again, at 07:10 or later, keeping its place. The repeat at 07:05 returns 0.
+    The hold is checked before an attempt is counted, so a retry due at 22:09 waits through the night with its
+    attempts intact.
+- step: give-up
+  stage: retries
+  first: The provider never comes back. What stops the push being tried for ever?
+  push:
+  - Where can someone see what Priya missed?
+  - After that, "shipped" comes again. What goes?
+  good: Three attempts, then the delivery leaves the waiting list and its line goes on a per-user list of failures. The
+    alert id stays used, so a repeat sends nothing; the email that went is never sent again.
+- step: new-channel
+  stage: new-channels
+  twist: new-channels
+  first: Product wants chat as a fourth channel, held by quiet hours. More may follow. What changes?
+  push:
+  - Is chat on for Priya?
+  - Which of your classes don't change?
+  good: One call adds chat after text, with its flag; the front class passes it on. Send, the user's preferences and
+    quiet hours don't change. Chat is off for every user until they turn it on.
+- step: must-get-through
+  twist: urgent
+  first: Security alerts must reach the user even during quiet hours. Where does that go?
+  push:
+  - What do the features that raise alerts now have to say?
+  good: The alert gains how much it matters, carried on each delivery and read by the one hold rule. Callers still
+    say only what happened and for whom, plus that one value; today's calls keep working.
+- step: one-a-day
+  twist: digest
+  first: Users want one email a day summing up their low-priority alerts. How would you add it?
+  push:
+  - Is each alert id still used once?
+  good: A bucket of low-priority alerts per user, turned by flush into one email delivery that retries like any other.
+    Each id is still used once, when it's accepted.
+- step: a-cap
+  twist: rate-limit
+  first: No user should get more than five texts an hour. Where does that rule live?
+  push:
+  - How would you test it?
+  good: Beside quiet hours, as another reason a delivery waits, decided in the same place. It keeps the user's recent
+    text times, at most an hour of them. A text over the cap waits without using an attempt. Time is an argument, so a
+    test steps through the hour.
+- step: stop-and-start
+  twist: restart
+  first: The service restarts between a failed attempt and its retry. How do you avoid losing the alert or sending it twice?
+  push:
+  - What exactly is lost in a restart?
+  - The provider took a push, and we crashed before writing that down. What now?
+  good: Names every list lost from memory, users and their settings and added channels included, and stores them,
+    each waiting delivery with its attempts and due time. Hands the provider a key of the alert id and the channel so a
+    resend after a crash is ignored there.
+- step: two-senders
+  first: Two features send "shipped" at the same moment, on two threads. What can go wrong?
+  push:
+  - Which methods need protecting, and why the ones that only read?
+  - Flush calls a method that also takes your lock. What happens?
+  good: Both find the id unused and both send. Also a send can lose a push while flush rebuilds the list. One lock on
+    the front class, taken by every public method, reads too; the classes behind it take none, or the lock must let its
+    holder take it again. Says a slow provider inside the lock stalls every feature.
+wrong_roads:
+- says: An Alert class with a title, a body and its channels
+  exposes: The caller ends up choosing the channels, and the class holds nothing we use.
+  case: The orders feature says only "shipped, for Priya".
+  ask: Who fills in the channels on your Alert?
+- says: Remember an alert id only once something was sent
+  exposes: A repeat goes out to a user who had no channel on the first time.
+  case: Omar has email off. "reply" is sent, he turns email on, and "reply" is sent again.
+  ask: Walk Omar's two sends through your code. What does the second return?
+  shows: omar
+- says: Check quiet hours by comparing the time with the start and the end
+  exposes: Quiet hours past midnight are never quiet, and time past the first day falls outside both.
+  case: Quiet hours 22:00 to 07:00, an alert at 23:10.
+  ask: Put 23:10 through your check. Does her phone buzz?
+- says: Hold or send the alert as one thing
+  exposes: The email waits for the push, or the push is lost with the email marked sent.
+  case: '"shipped" at 23:10, with email and push on, inside her quiet hours.'
+  ask: At 23:10, what has gone, and what is still to go?
+- says: Retry by sending the alert again
+  exposes: The used id stops it, or, without that check, the email goes twice.
+  case: The email went at 23:10, the push failed at 07:00.
+  ask: Your retry runs at 07:10. Count Priya's emails.
+- says: Count an attempt before checking quiet hours
+  exposes: A retry that falls due at night uses up its tries while waiting.
+  case: '"sale" at 21:59; its push fails once and falls due at 22:09.'
+  ask: How many attempts does the push have left at 07:00?
+levels:
+  mid: Finds the user's choices, the channel list and the used ids, and gets quiet hours past midnight right with a
+    hint. Traces the night with help.
+  senior: Also writes the hold rule once, splits the alert into deliveries, and retries only the failed one without
+    spending attempts at night. Says which classes chat changes, and traces the night unasked.
+  staff: Gets there early and spends the time on what breaks outside one call at a time. Names every list a restart
+    loses, the key that stops a resend at the provider, and where one lock goes and what it costs.
+rubric:
+- dimension: modelling
+  strong: The alert stays an id. A user's choices, the channel list, the sending and each delivery each have a class
+    with one job.
+  weak: An Alert class that carries its channels, or one class that does everything with flags.
+  level:
+    mid: Reaches Preferences, Channels and a sending class.
+    senior: Makes the delivery, not the alert, the thing that waits and fails.
+    staff: Says who owns each fact, and why, without being asked.
+- dimension: extensibility
+  strong: A new channel is one entry in a list, and a new reason to wait goes in the one hold rule.
+  weak: Channel names written into send, or a class per channel.
+  level:
+    mid: Adds chat once shown the list.
+    senior: Keeps channels a list before chat is asked for, and names what doesn't change.
+    staff: Says which change reaches furthest, such as urgency touching every layer, and why.
+- dimension: correctness
+  strong: Ids used once accepted; user looked up first; quiet hours past midnight with the end free; holds before
+    attempts; only the failed delivery retried; three tries then failed.
+  weak: A repeat that goes out, a buzz at 23:10, or an email sent twice by a retry.
+  level:
+    mid: Sends once and in order, and refuses bad input.
+    senior: Gets the end minute, a retry due in quiet hours, and Omar's repeat.
+    staff: Finds the check-then-add race on the used ids without a hint.
+- dimension: codeQuality
+  strong: Short methods with plain names, one place for each rule, and time passed in.
+  weak: One long send, a clock read inside the code, or the same rule in two places.
+  level:
+    mid: Readable methods with sensible names.
+    senior: No rule written twice, and asking a question changes nothing.
+    staff: Says what each class trusts its caller for.
+- dimension: testing
+  strong: Traces the night with returns, outbox and what waits after each call, and picks the edge cases.
+  weak: Says it works, or tests only an alert that goes straight out.
+  level:
+    mid: Traces the evening send when asked.
+    senior: Picks the end minute, the repeat at 07:05 and the retry at 22:09 unasked.
+    staff: Says how to test two sends at once.
+- dimension: communication
+  strong: Follows Priya's night, says what breaks before each change, and keeps to the time.
+  weak: Draws every class first, and can't say what each one is for.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, give them a time and ask what Priya's phone does. Let their
+  own trace show the mistake: don't say the end minute is free, ask what happens at 07:00.
+
+  Two things look alike and are not. A held delivery and a failed one both wait on the same list, but only a failure
+  uses an attempt. And an alert id is used even when nothing was sent.
+
+  If a candidate retries by calling send again, both readings fail: with the used-id check it sends nothing, and
+  without it the email goes twice. Neither is acceptable.
+
+  Good for a first round: the trace of the night is worth more than a fifth class. If time is short, let chat be
+  spoken. The last two phases are extra for a mid-level candidate. Judge by what they reached alone; a step reached
+  after a nudge counts a level lower."
