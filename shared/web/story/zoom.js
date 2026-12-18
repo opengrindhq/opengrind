@@ -24,6 +24,8 @@
   view.className = 'viewport';
   svg.parentNode.insertBefore(view, svg);
   view.appendChild(svg);
+  // The text's drawing opens it on a click and says so with a zoom-in cursor, which comes along in its copy: here a click opens nothing.
+  svg.style.removeProperty('cursor');
   svg.style.width = box.width + 'px';
   svg.style.height = box.height + 'px';
 
