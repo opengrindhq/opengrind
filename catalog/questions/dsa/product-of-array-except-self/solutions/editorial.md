@@ -8,7 +8,7 @@ The picture below walks the first example, `nums = [2, 3, 4, 5]`. Its grid has a
 
 <figure data-figure="every-other"></figure>
 
-It is correct, but slow. Each of the n answers takes n - 1 multiplications, so this is O(n²) time: about 10 billion multiplications for 100,000 numbers. Look at the grid, though. Each row differs from the row above in one cell only, and the work is still done again from scratch.
+It is correct, but slow. Each of the n answers takes n - 1 multiplications, so this is O(n²) time: about 10 billion multiplications for 100,000 numbers. Look at the grid, though. Each row differs from the row above by one number, one swapped for another, and the work is still done again from scratch.
 
 Besides the answer list it keeps one product: O(1) extra space.
 
