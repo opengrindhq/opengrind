@@ -1,6 +1,6 @@
 ## Swap across the diagonal, then mirror each row
 
-Every value must move, but the grid has no spare room. Write a value into its new cell and you wipe out the value that was there.
+Almost every value must move, but the grid has no spare room. Write a value into its new cell and you wipe out the value that was there.
 
 With a second grid it is easy. The value at row `r`, column `c` goes to row `c`, column `n - 1 - r`. Copy each value into a fresh grid, then copy it back. That takes O(n²) time but also O(n²) extra space, and the statement rules the second grid out.
 
@@ -22,11 +22,11 @@ The two flips move most values twice. To move each value once, look at where a s
 
 Follow the top-left corner of a 5 by 5 grid. It goes to the top-right, then the bottom-right, then the bottom-left, then back to the start. Four cells trade places in a closed loop, and no other cell joins in. Every cell is in exactly one such loop of four. The one exception is the centre of an odd grid, which a turn leaves in place.
 
-So turn one loop at a time. Save the top value. Pull the left value up into its cell, the bottom value into the left, and the right value into the bottom. Then drop the saved value into the right. One saved value is enough, because every other cell is overwritten only after its value has moved on.
+So turn one loop at a time. Save the top value. Pull the left value up into the top cell, the bottom value into the left, and the right value into the bottom. Then drop the saved value into the right. One saved value is enough, because every other cell is overwritten only after its value has moved on.
 
 The loops sit in rings. On the outer ring, a loop starts at each cell of the top side except the last, because that cell is the next side's corner. Once the outer ring is done, the ring inside it is the same problem on a smaller grid. Each ring is often called a layer.
 
-The picture below runs this on the fourth example. The goal sits under the grid. Watch the green spread: each loop's four cells reach their final values at once, and nothing turned is touched again.
+The picture below runs this on the fourth example. The goal sits under the grid. Watch the green spread: each loop's four cells reach their final values at once, and nothing turned is touched again. A note marks where each saved value lands.
 
 <figure data-figure="rings"></figure>
 
