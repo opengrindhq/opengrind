@@ -2,6 +2,8 @@ You have a list `nums` of `n` distinct whole numbers. Every number is between 0 
 
 Return the missing value.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= n <= 10^4`, where `n` is the length of `nums`
