@@ -4,7 +4,7 @@ Swap the left and right children of every node in the tree. Return the root of t
 
 <figure data-figure="question"></figure>
 
-A node with one child still swaps: that child moves to the other side. An empty tree stays empty. Values may repeat.
+A node with one child still swaps: that child moves to the other side. An empty tree is written `[]` and stays empty. Values may repeat.
 
 ## Constraints
 
