@@ -20,7 +20,7 @@ Keep the current depth in a list, `level`, starting with the root. Read it left 
 
 Why is `next_level` in left-to-right order? The parents are read left to right, and each adds its left child before its right one. Every child of node 2 sits left of every child of node 9, so it is added first.
 
-The picture below runs this on the same tree. Orange nodes wait in `level`, and blue ones have been read. Watch the second step: node 2 adds 5, then node 9 adds 1, so `next_level` reads 5, 1. That is the order the third group needs, with no sorting.
+The picture below runs this on the same tree. Orange nodes wait in `next_level` to be read, and blue ones have been read. Watch the second step: node 2 adds 5, then node 9 adds 1, so `next_level` reads 5, 1. That is the order the third group needs, with no sorting.
 
 <figure data-figure="level-queue"></figure>
 
