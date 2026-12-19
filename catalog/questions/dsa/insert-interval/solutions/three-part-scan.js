@@ -15,8 +15,9 @@ function insert(intervals, newInterval) {
     }
     // Every interval that overlaps or touches the new one is merged into it.
     while (i < n && intervals[i][0] <= end) {
-        start = Math.min(start, intervals[i][0]);
-        end = Math.max(end, intervals[i][1]);
+        const current = intervals[i];
+        start = Math.min(start, current[0]);
+        end = Math.max(end, current[1]);
         i++;
     }
     result.push([start, end]);
