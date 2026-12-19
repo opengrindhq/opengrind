@@ -24,6 +24,10 @@ def pacific_atlantic(heights: list[list[int]]) -> list[list[int]]:
     from_pacific = climb(pacific)
     atlantic = [(rows - 1, c) for c in range(cols)] + [(r, cols - 1) for r in range(rows - 1)]
     from_atlantic = climb(atlantic)
-    both = from_pacific & from_atlantic
-    result = [[r, c] for r, c in sorted(both)]
+    result = [
+        [r, c]
+        for r in range(rows)
+        for c in range(cols)
+        if (r, c) in from_pacific and (r, c) in from_atlantic
+    ]
     return result
