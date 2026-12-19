@@ -1,6 +1,8 @@
-Your input is a search tree, passed in by its top node, along with a number `k`. In this kind of tree, a node's left side holds only smaller values and its right side only larger ones. Every value in the tree is different.
+You get a search tree, by its top node, and a number `k`. In a search tree, every value in a node's left side is smaller than the node's own value, and every value in its right side is larger. No two values are the same.
 
-Return the `k`-th smallest value in the tree, counting from 1.
+Return the `k`-th smallest value in the tree. The smallest value is the first, so `k = 1` asks for the smallest.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
