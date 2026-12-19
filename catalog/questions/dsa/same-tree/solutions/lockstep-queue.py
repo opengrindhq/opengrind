@@ -2,6 +2,7 @@ from collections import deque
 
 
 def is_same_tree(p, q):
+    # Each entry is a pair of places: a node of p and the node in the same place in q.
     queue = deque([(p, q)])
     while queue:
         a, b = queue.popleft()
