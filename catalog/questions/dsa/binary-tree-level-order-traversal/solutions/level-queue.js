@@ -7,18 +7,18 @@ function levelOrder(root) {
     let level = root ? [root] : [];
     while (level.length > 0) {
         const values = [];
-        const next = [];
+        const nextLevel = [];
         for (const node of level) {
             values.push(node.val);
             if (node.left) {
-                next.push(node.left);
+                nextLevel.push(node.left);
             }
             if (node.right) {
-                next.push(node.right);
+                nextLevel.push(node.right);
             }
         }
         result.push(values);
-        level = next;
+        level = nextLevel;
     }
     return result;
 }

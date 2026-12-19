@@ -1,21 +1,37 @@
 ## Walk the whole tree once per depth
 
-Ask for depth 0 first, then depth 1, and so on. For each depth, walk the entire tree, collecting the values at that depth in left-to-right order. Stop at the first depth that has no nodes.
+A tree links each parent to its children, not each node to the others at its depth. In the first example, nodes 2 and 9 sit side by side at depth 1, but nothing links one to the other.
 
-This is correct, and each walk takes O(n) time. There is one walk per depth, so the total is O(n × h), where `h` is the height. On a deep tree that is many walks over many nodes, so it is only a first step.
+The simplest plan asks for one depth at a time. To collect depth 0, walk the whole tree from the root, noting how deep each node is, and keep the values at depth 0. Then walk it again for depth 1, and so on. Stop at the first depth that has no nodes.
+
+The walk uses a stack, a list we add to and take from at the same end. It pushes a node's right child before its left one, so the left child comes off first. Values at one depth then come out left to right.
+
+The picture below runs this on the first example. Each step is one whole walk. Every node it looked at is tinted, and the group it kept joins the table.
+
+<figure data-figure="depth-scan"></figure>
+
+It is correct, because every walk sees every node. But it walks the whole tree once for every depth, and once more to find the end. A chain of 2000 nodes has 2000 depths, so it makes about 4 million node visits to report 2000 values. That is O(n × h) time, where `h` is the height, and O(h) space for the stack.
 
 ## Build each depth from the one before
 
-Keep the current depth as a list of nodes, in left-to-right order. Record their values as one group. Then go through the list once, and collect each node's left child and then its right child, into a new list. That new list is the next depth, and it is still in left-to-right order because the nodes were.
+Every node below the root is a child of a node one depth up. So the nodes of one depth are all we need to find the next depth.
 
-Repeat until the list is empty. Each node is visited once: O(n) time. The list holds at most one depth at a time, so the extra space is O(w), where `w` is the widest depth.
+Keep the current depth in a list, `level`, starting with the root. Read it left to right and write its values as one group. As you read each node, add its left child and then its right child to a new list, `next_level`. When the depth is done, `next_level` holds the next depth, and it becomes `level`. Stop when it comes out empty.
 
-Walk through the tree `[8, 2, 9, null, 5, null, 1]`:
+Why is `next_level` in left-to-right order? The parents are read left to right, and each adds its left child before its right one. Every child of node 2 sits left of every child of node 9, so it is added first.
 
-| Depth list | Values recorded | Next depth built from it |
-|---|---|---|
-| 8 | [8] | 2, 9 |
-| 2, 9 | [2, 9] | 5 (the children of 2 are null, 5), then 1 (the children of 9 are null, 1) |
-| 5, 1 | [5, 1] | none |
+The picture below runs this on the same tree. Orange nodes wait in `next_level` to be read, and blue ones have been read. Watch the second step: node 2 adds 5, then node 9 adds 1, so `next_level` reads 5, 1. That is the order the third group needs, with no sorting.
 
-The groups are [8], [2, 9] and [5, 1].
+<figure data-figure="level-queue"></figure>
+
+Walking a tree one depth at a time like this is called breadth-first search, or BFS. It is often written with one queue of nodes. Keeping each depth in its own list makes the groups easy to cut.
+
+### Why nothing is missed
+
+The root starts in `level`. Every other node has a parent one depth up, so it lands in `next_level` when its parent is read. So each node joins exactly one group, the one for its own depth, and the groups come out top to bottom.
+
+Two near-misses break this. Adding the right child first reverses every group. A depth-first walk that visits right children first fails the same way: on the tree 10, 20, 30, 40, 50, 60, 70, it gives `[30, 20]` for the second group, not `[20, 30]`. Following only left children drops every right child. On the tree 1, with 2 on its right and 3 on the right of 2, it returns one group instead of three.
+
+### Cost
+
+Each node is added to `next_level` once and read once, so the time is O(n). The lists hold at most two depths at once, so the extra space is O(w), where `w` is the widest depth. In a full tree the last depth holds about half the nodes, so `w` can be close to n / 2.

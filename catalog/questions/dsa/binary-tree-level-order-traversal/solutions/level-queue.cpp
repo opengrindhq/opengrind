@@ -11,18 +11,18 @@ public:
         }
         while (!level.empty()) {
             vector<int> values;
-            vector<TreeNode*> next;
+            vector<TreeNode*> nextLevel;
             for (TreeNode* node : level) {
                 values.push_back(node->val);
                 if (node->left != nullptr) {
-                    next.push_back(node->left);
+                    nextLevel.push_back(node->left);
                 }
                 if (node->right != nullptr) {
-                    next.push_back(node->right);
+                    nextLevel.push_back(node->right);
                 }
             }
             result.push_back(values);
-            level = next;
+            level = nextLevel;
         }
         return result;
     }
