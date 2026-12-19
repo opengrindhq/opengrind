@@ -4,7 +4,7 @@ Both targets sit somewhere below the answer, but a node doesn't say where they a
 
 For each node, search its subtree for `p`, then for `q`. A node counts as part of its own subtree. A node that holds both is a common ancestor. All such nodes lie on one path from the root down to the answer, so the deepest of them is the answer. A node no deeper than the best so far can't beat it, so it needs no search.
 
-The picture below walks the first example. Watch the grey: it marks every node a search looked at. The search from the root looks at almost the whole tree, and the ones after it look again at the same nodes.
+The picture below walks the first example. Watch the grey: it marks every node a search looked at. The search from the root looks at the whole tree, and the ones after it look again at the same nodes.
 
 <figure data-figure="every-candidate"></figure>
 
