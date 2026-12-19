@@ -23,7 +23,7 @@ Every value in a node's left side is smaller, and every value in its right side 
 
 - **Visiting the node before its left side.** Ask where the root's value falls in sorted order. Let them run `preorder-trap`.
 - **Keeping k the same when going right.** Ask how many smaller values were already passed on the left and at the node. Let them run `offset-trap`.
-- **Counting a node when it goes on the pile.** Ask whether a node on the pile has had its left side counted yet. Step through the walk picture again and watch when the count rises.
+- **Counting a node when it goes on the pile.** Ask whether a node on the pile has had its left side counted yet. No test catches this one, so step through the walk picture again and watch when the count rises: only when a node comes off the pile, never when it goes on.
 - **Counting from zero.** Ask what k = 1 should return. Let them run `single-node`.
 
 ## Prerequisites
