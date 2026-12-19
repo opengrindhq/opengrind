@@ -1,6 +1,8 @@
-def contains_duplicate(nums):
-    ordered = sorted(nums)
+def contains_duplicate(nums: list[int]) -> bool:
+    ordered = sorted(nums)  # a sorted copy: equal values end up side by side
     for i in range(1, len(ordered)):
-        if ordered[i] == ordered[i - 1]:
+        before = ordered[i - 1]
+        value = ordered[i]
+        if value == before:
             return True
     return False

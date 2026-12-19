@@ -1,26 +1,30 @@
 ## Pattern
 
-Remembering what you have already passed, so that each new value can be checked against it at once.
+One pass over the list, asking a set whether each value was already passed.
 
 ## Key insight
 
-A repeat is a value you have seen before. If the things you have seen are kept somewhere you can ask quickly, a single pass is enough.
+A repeat is a value you have seen before. Keep every value you pass in a set, which answers "is this one here?" in one lookup on average, and one walk settles every pair.
 
 ## Questions that lead there
 
-1. Write the pair check out in full. How many pairs is that for 100,000 values?
-2. In a single walk, what do you know about the values that came before the current one?
-3. What do you need to know about the earlier values to decide about the current one?
-4. Which kind of store lets you answer that question without looking at every earlier value?
-5. Does the order of the values matter for this question?
+1. Show `question`. How would you find a repeat with no cleverness at all?
+2. Show `every-pair`, then step through it. How many pairs does one check settle?
+3. How many pairs is that for 100,000 values?
+4. If the list were sorted, where would two equal values sit?
+5. Show `sorted-neighbours`, then step through it. When two neighbours differ, why can no earlier value equal the later one?
+6. Sorting costs more than one walk. Without sorting, what would you need to know about the values before the current one?
+7. Which store lets you ask "did this value come earlier?" without looking at every earlier value?
+8. Show `seen-set`, then step through it. When a lookup finds nothing, which pairs does it rule out?
+9. Should you add the current value before or after you ask the set? What happens to a list with one value?
 
 ## Traps
 
-- **Opposite signs.** Ask whether 5 and -5 are the same value. Let them run `opposite-signs`.
-- **The last pair.** Ask which pair your loop compares last. Let them run `duplicate-at-end`.
-- **Adding before checking.** Ask what happens to a value the first time it is seen. Let them run `single`.
+- **Adding before asking.** Ask: "What does the set say about a value that was just added?" Let them run `single`.
+- **Stopping one pair early.** Ask: "Which pair does your loop compare last, and is it the last pair of the sorted list?" Let them run `duplicate-at-end`.
+- **Dropping the sign.** Ask: "Are 5 and -5 the same value?" Let them run `opposite-signs`.
 
 ## Prerequisites
 
-- Looping over a list, and the cost of a nested loop.
-- Sets: adding a value, and asking whether it is present.
+- Lists, a single pass over them, and the cost of a loop inside a loop.
+- Sets: adding a value, and asking whether a value is in it.
