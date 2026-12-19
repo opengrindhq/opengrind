@@ -1,14 +1,16 @@
-A linked list is a chain of nodes. Each node holds a value and a link to the next node, and the last node's link is empty. In this list the chain may loop: some node's link can point back to a node earlier in the chain, or to the node itself.
+A linked list is a chain of nodes. Each node holds a value and a link to the next node. The first node is the head, and it is all you are given.
 
-You are given the head of the list, which is the first node. Decide whether the chain loops.
+Follow the links from the head. Either you reach a node whose link is empty, and the list ends, or some link leads back to a node you have already passed, and you go round for ever. That second case is a loop. Its link may lead back to any earlier node, or a node may link to itself.
 
-Return `true` if, starting at the head and following links, you can reach some node a second time. Return `false` if the chain ends at an empty link. A list with no nodes does not loop.
+Return `true` if the list loops, and `false` if it ends. A list with no nodes does not loop.
 
-Only the head is passed in. Where a loop starts is not given.
+Values can repeat. Two nodes with the same value are still two different nodes, so a repeated value is not a loop. Only reaching the same node again is.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - The list has between 0 and 10^4 nodes.
-- Each value is between -10^5 and 10^5.
-- Links are the only connections between the nodes.
-- Try to use constant extra memory.
+- Each value is an integer between -10^5 and 10^5.
+- You are not told where the loop starts, or whether there is one.
+- Try to use a fixed amount of extra memory, however long the list is.
