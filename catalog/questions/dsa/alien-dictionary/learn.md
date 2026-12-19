@@ -1,27 +1,33 @@
 ## Pattern
 
-Neighbouring items give ordering facts, and the question is whether the facts can all hold at once, and one order that holds them.
+Turn ordering facts into arrows between letters, then place letters that nothing unplaced points at.
 
 ## Key insight
 
-Each neighbouring pair says one letter comes before another. Those facts form arrows. An order exists exactly when the arrows have no loop, and an order is found by placing letters with nothing pointing into them.
+Two neighbouring words give at most one fact: their first different letters, the earlier word's first. Counting the arrows into each letter shows at once which letters are free, and a letter caught in a loop never gets free.
 
 ## Questions that lead there
 
-1. For two neighbouring words, where do you learn something about the alphabet?
-2. What does a loop of such facts say about any order you might try?
-3. Which letters can go first, and what happens to the others once they are placed?
-4. What can go wrong when one word is the start of the word before it?
-5. If the same fact comes up twice, how should you count it?
+1. Show `question`. What do the sorted words tell you, and what don't they tell you?
+2. Take `ca` and `cd`. Which letter must come first, and how do you know?
+3. Do the letters after the first difference say anything? Do two words that are not neighbours?
+4. Show `facts`, then step through it. What happens with `a` and `ad`, and with `ab` and `da`?
+5. Which letter can safely go first in the alphabet? Show `rescan`, then step through it.
+6. What work does every round of that search repeat?
+7. What could you keep for each letter so you never search again? Show `take`, then step through it.
+8. When does a letter's count drop to zero, and what does that mean?
+9. What if the words disagree, so two letters each must come before the other? Show `stuck`, then step through it.
 
 ## Traps
 
-- **Missing the prefix case.** A word that starts with the word before it makes the answer empty. Let them run `prefix-trap`.
-- **Recording a pair backwards.** Let them run `reverse-trap`.
-- **Returning a partial order.** A loop must give an empty answer. Let them run `small-cycle`.
+- **Reading past the first difference.** Ask what the second letters of ab and da say. The facts picture crosses them out.
+- **A longer word before its own start.** Ask whether abc may come before ab. Let them run `prefix-trap`.
+- **Arrows drawn backwards.** Ask which letter must come first in ab then ac. Let them run `reverse-trap`.
+- **Returning the letters left over.** Ask whether any order can put d before b and b before d. Let them run `loop-left-over`.
+- **Forgetting letters in no word.** Ask where e goes in the fourth example.
 
 ## Prerequisites
 
 - Comparing two strings letter by letter.
-- Storing a graph of arrows, and walking it.
+- Storing a graph of arrows as a list of the letters each one points at.
 - Counting how many arrows point into each node.

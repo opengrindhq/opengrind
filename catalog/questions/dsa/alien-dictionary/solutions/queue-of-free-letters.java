@@ -1,41 +1,51 @@
+import java.util.*;
+
 class Solution {
     public String alienOrder(String[] words, int k) {
-        boolean[][] has = new boolean[k][k];
-        int[] indeg = new int[k];
+        List<Character> letters = new ArrayList<>();
+        for (int n = 0; n < k; n++) letters.add((char) ('a' + n));
+        List<String> arrows = new ArrayList<>(); // "xy": x comes before y, each fact once
         for (int w = 0; w + 1 < words.length; w++) {
-            String a = words[w], b = words[w + 1];
+            String first = words[w], second = words[w + 1];
             boolean differs = false;
-            for (int i = 0; i < a.length() && i < b.length(); i++) {
-                if (a.charAt(i) != b.charAt(i)) {
-                    int u = a.charAt(i) - 'a', v = b.charAt(i) - 'a';
-                    if (!has[u][v]) {
-                        has[u][v] = true;
-                        indeg[v]++;
-                    }
+            for (int i = 0; i < first.length() && i < second.length(); i++) {
+                char x = first.charAt(i), y = second.charAt(i);
+                if (x != y) {
+                    // The first letters that differ decide. The rest of the two words says nothing.
+                    String arrow = "" + x + y;
+                    if (!arrows.contains(arrow)) arrows.add(arrow);
                     differs = true;
                     break;
                 }
             }
-            if (!differs && a.length() > b.length()) {
-                return "";
+            if (!differs && first.length() > second.length()) {
+                return ""; // a word comes after a shorter word it starts with: no order can fix that
             }
         }
-        int[] stack = new int[k];
-        int top = 0;
-        for (int c = 0; c < k; c++) {
-            if (indeg[c] == 0) stack[top++] = c;
+        Map<Character, List<Character>> after = new HashMap<>(); // the letters each one must come before
+        Map<Character, Integer> waiting = new HashMap<>(); // how many letters must still come before each one
+        for (char c : letters) {
+            after.put(c, new ArrayList<>());
+            waiting.put(c, 0);
         }
-        StringBuilder out = new StringBuilder();
-        while (top > 0) {
-            int c = stack[--top];
-            out.append((char) ('a' + c));
-            for (int d = 0; d < k; d++) {
-                if (has[c][d]) {
-                    indeg[d]--;
-                    if (indeg[d] == 0) stack[top++] = d;
-                }
+        for (String arrow : arrows) {
+            char x = arrow.charAt(0), y = arrow.charAt(1);
+            after.get(x).add(y);
+            waiting.put(y, waiting.get(y) + 1);
+        }
+        Deque<Character> ready = new ArrayDeque<>();
+        for (char c : letters) {
+            if (waiting.get(c) == 0) ready.push(c);
+        }
+        StringBuilder order = new StringBuilder();
+        while (!ready.isEmpty()) {
+            char placed = ready.pop();
+            order.append(placed);
+            for (char later : after.get(placed)) {
+                waiting.put(later, waiting.get(later) - 1);
+                if (waiting.get(later) == 0) ready.push(later);
             }
         }
-        return out.length() == k ? out.toString() : "";
+        return order.length() == k ? order.toString() : "";
     }
 }
