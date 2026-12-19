@@ -14,7 +14,7 @@ A bit can be read without any text. `(n >> position) & 1` shifts `n` right by `p
 
 The trap is checking one position too few. A loop over 30 positions never reads bit 30, so the test `top-bit-thirty`, which is `2^30`, comes out 0 instead of 1.
 
-This is always 31 passes and one counter: O(1) time and O(1) space. But it pays for every position, zeros included. The first example, 21, has three ones, and 28 of the 31 passes find a 0.
+This is always 31 passes and one counter. That is O(log n) time in general, always 31 passes here, and O(1) space. But it pays for every position, zeros included. The first example, 21, has three ones, and 28 of the 31 passes find a 0.
 
 ## Clear the lowest set bit
 

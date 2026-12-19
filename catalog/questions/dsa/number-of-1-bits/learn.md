@@ -18,7 +18,7 @@ Taking one away from `n` turns its lowest 1 into 0 and every 0 under it into 1, 
 
 ## Traps
 
-- **Stopping the loop one step early.** Ask: "What does a loop that runs while `n > 1` do on 1?" Let them run `one`.
+- **Looping only while `n > 1`.** Ask: "What does a loop that runs while `n > 1` do on 1?" Let them run `one`.
 - **Checking too few positions.** Ask: "What is the highest bit position a number up to `2^31 - 1` can have?" Let them run `top-bit-thirty`.
 - **OR or XOR in place of AND.** Ask what `20 | 19` and `20 ^ 19` give in binary. Neither is 20 with one bit gone.
 - **The widest input.** Ask how many passes each approach makes when every bit is 1. Let them run `max-value`.
