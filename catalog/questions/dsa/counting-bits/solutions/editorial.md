@@ -34,7 +34,7 @@ Each answer is built from a smaller answer that is stored. That is dynamic progr
 
 ### The trap
 
-A tempting shortcut copies the box before and adds one when the number is odd. It goes wrong the first time counting up turns several ones into zeros. Going from 3 to 4, `011` becomes `100`, and two ones vanish. The picture below shows the shortcut filling the same boxes.
+A tempting shortcut copies the box before and adds one when the number is odd. It goes wrong the first time counting up turns several ones into zeros. Going from 3 to 4, `011` becomes `100`: two ones turn to zeros and one new one appears, so the count drops by one. The picture below shows the shortcut filling the same boxes.
 
 <figure data-figure="odd-shortcut"></figure>
 
