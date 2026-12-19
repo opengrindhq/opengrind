@@ -3,7 +3,9 @@ def combination_sum(candidates: list[int], target: int) -> list[list[int]]:
 
     def walk(remaining: int, path: list[int]) -> None:
         if remaining == 0:
-            found.add(tuple(sorted(path)))
+            # Every order of one combination sorts the same way, so the set keeps it once.
+            combo = tuple(sorted(path))
+            found.add(combo)
             return
         for c in candidates:
             if c <= remaining:
@@ -12,4 +14,4 @@ def combination_sum(candidates: list[int], target: int) -> list[list[int]]:
                 path.pop()
 
     walk(target, [])
-    return [list(combo) for combo in found]
+    return [list(each) for each in found]
