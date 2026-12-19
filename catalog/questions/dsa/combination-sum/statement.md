@@ -1,8 +1,10 @@
-You get a list of distinct positive whole numbers, `candidates`, and a number `target`. Find every combination of candidates whose values add up to `target`.
+You get a list of different positive whole numbers, `candidates`, and a number `target`. Find every combination of candidates that adds up to `target`.
 
-Any candidate may be used as many times as you like. Two combinations are the same when every number appears the same number of times in each. Within a combination, the order does not matter.
+A candidate may be used any number of times. Two combinations are the same when they hold the same numbers, each the same number of times. The order of the numbers doesn't matter.
 
-Return all the combinations you find, in any order, each as a list in any order. If none reaches the target, return an empty list. For every test, there are fewer than 150 of them.
+<figure data-figure="question"></figure>
+
+Return each combination once, as a list. The combinations, and the numbers inside each one, may come in any order. If no combination adds up to `target`, return an empty list. No test has more than 149 combinations.
 
 ## Constraints
 
