@@ -1,6 +1,6 @@
 ## Collect the values and sort
 
-Both lists are sorted, but their values interleave. You can't put one whole list after the other.
+Both lists are sorted, but their values can interleave. You can't put one whole list after the other.
 
 The plain way ignores the order you were given. Walk the first list and write down every value, then do the same for the second. Sort the values, and build a new list from them, one new node for each value.
 
