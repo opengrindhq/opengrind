@@ -6,15 +6,14 @@ def valid_tree(n: int, edges: list[list[int]]) -> bool:
         adj[a].append(b)
         adj[b].append(a)
     for start in range(n):
-        seen = [False] * n
-        seen[start] = True
+        seen = {start}
         stack = [start]
         count = 1
         while stack:
             u = stack.pop()
             for v in adj[u]:
-                if not seen[v]:
-                    seen[v] = True
+                if v not in seen:
+                    seen.add(v)
                     count += 1
                     stack.append(v)
         if count != n:

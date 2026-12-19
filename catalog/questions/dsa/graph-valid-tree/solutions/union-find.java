@@ -18,7 +18,8 @@ class Solution {
             parent[i] = i;
         }
         for (int[] e : edges) {
-            int ra = find(e[0]), rb = find(e[1]);
+            int a = e[0], b = e[1];
+            int ra = find(a), rb = find(b);
             if (ra == rb) {
                 return false;
             }
