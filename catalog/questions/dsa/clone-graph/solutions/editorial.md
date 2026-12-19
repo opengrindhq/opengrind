@@ -1,11 +1,37 @@
 ## Keep the seen nodes in a list
 
-Walk the graph and collect each distinct node into a list, along with its new copy. Once every node has a copy, link each copy to the copies of its neighbours, finding each neighbour by searching the list. Correct, and simple to follow. Each search is a scan, so the work is O(V·E) time, with O(V) space. With at most a hundred nodes the scans are cheap, so this is not too slow.
+The links are what make this hard. Links go both ways, so any walk through the graph keeps coming back to nodes it has already seen.
+
+The simplest fix is to remember every node met. Walk the graph with a pile of nodes still to visit. Take the top node off. If the list of nodes met has it, skip it. If not, add it to the list, make its copy, and put its neighbours on the pile.
+
+The picture below walks the first example, a triangle of 5, 6 and 7. Watch the last few steps: every node taken off the pile is in the list already, so it is skipped, and the walk ends.
+
+<figure data-figure="walk-list"></figure>
+
+When the pile is empty, every copy sits at the same position in the list as its original. Now link them. For each neighbour of an original, scan the list for that neighbour's position, and link to the copy at that position.
+
+This is correct: each node is copied once, and each link is added once, in order. But every check is a scan of the list. With V nodes and E links, the walk scans the list each time it takes a node off the pile, and the linking scans it once for every link. That is O(V·E) time. The pile can hold a node once for each link that reaches it, so the space is O(V + E). A scan is a slow way to ask "have I seen this node?"
 
 ## Map each original to its copy, depth first
 
-Start at the given node. Look it up in a map of original to copy. If it is there, return the copy. If not, create the copy and store it in the map right away. Only then clone each neighbour, and set the copy's neighbour list to the results.
+A map answers that question in one step. A map is a table you look things up in by key; here the key is the original node, and the value is its copy. It also hands back the copy itself, so a copy can be linked as soon as its neighbour's copy exists. The walk and the linking become one pass.
 
-Take example 1, the triangle with values 5, 6 and 7. Start at 5 and store 5'. Its first neighbour, 6, is new, so store 6' and move on to 6. Its neighbours are 5, already in the map, and 7, new, so store 7'. Going back up, the links are complete: 5' links to 6' and 7', and so on for 6' and 7'. Each node was copied once and each link followed once, so the walk is O(V + E) time, with O(V) space for the map.
+Write it as a call, `clone_from(current)`, that returns the copy of `current`. If the map has `current`, return its copy. Otherwise make the copy and store it in the map. Only then follow the links: for each neighbour, call `clone_from` on it, and add what comes back to the copy's neighbour list. Following each link with a call inside the current one is a depth-first search.
 
-Ordering matters. Storing the copy before visiting the neighbours is what stops the walk from going round the triangle forever.
+The picture below runs it on the same triangle. Each step either stores a new copy or adds one link to a copy. Watch the call for 5 under 6: 5 is already in the map, so its call hands back 5' at once and calls nothing.
+
+<figure data-figure="copy-walk"></figure>
+
+### Why the order matters
+
+The copy goes into the map before its links are followed, and that is what stops the walk. In the triangle, 5 leads to 6, and 6 leads straight back to 5. At that moment 5' has no links yet. But it is in the map, so the call hands it back, and 6' can point at it. The links of 5' are filled in later, when the call for 5 goes on.
+
+Store the copy after following the links instead, and the call for 6 finds no 5 in the map. It copies 5 again, which leads to 6 again, without end. The test `five-cycle`, a ring of five nodes, catches this.
+
+The other near miss copies the given node and its neighbours, then stops. On `chain-trap`, three nodes in a row started from one end, the third node is never copied.
+
+The map is keyed by the node itself, not its value. Values are unique here, but two different nodes with the same value would still need two copies.
+
+### Cost
+
+There is one call for the given node, and one for each entry of each neighbour list. That is 1 + 2E calls, and each does a constant amount of work besides its calls. Each node is copied once, so the time is O(V + E). The map holds V entries, and the calls nest at most V deep, so the space is O(V).
