@@ -32,7 +32,7 @@ The picture below runs this on the same example. Watch `b`: it waits on two lett
 
 All five letters get placed, so `ecadb` is an answer. The rescan gave `cadbe`, which works too: any order that keeps every arrow is accepted.
 
-Now change the last word to `ad`. Then `ad` before `ab` puts `d` before `b`, and `ab` before `ad` says the opposite. The picture below runs the same steps on that list.
+Now replace the example's last two words, `da` and `db`, with one word, `ad`. That leaves six words. Then `ad` before `ab` puts `d` before `b`, and `ab` before `ad` says the opposite. The picture below runs the same steps on that list.
 
 <figure data-figure="stuck"></figure>
 
@@ -48,4 +48,4 @@ This order is called a topological sort, and placing free letters one by one is 
 
 ### Cost
 
-Reading the words costs the same as before, O(L + n·E). Placing takes each letter and each arrow once, O(k + E). So the time is O(L + n·E) and the space O(k + E). Keeping the arrows in a set as well would make the repeat check one step, for O(L + k + E).
+Reading the words costs the same as before, O(L + n·E). Placing takes each letter and each arrow once, O(k + E). So the time is O(k + L + n·E) and the space O(k + E). Keeping the arrows in a set as well would make the repeat check one step, for O(k + L + E).
