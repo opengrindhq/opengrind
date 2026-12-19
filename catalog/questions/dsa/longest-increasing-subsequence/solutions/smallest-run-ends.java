@@ -1,23 +1,27 @@
+import java.util.ArrayList;
+import java.util.List;
+
 class Solution {
     public int lengthOfLis(int[] nums) {
         // ends[k] is the smallest value that can end a rising run of length k + 1.
-        int[] ends = new int[nums.length];
-        int size = 0;
+        List<Integer> ends = new ArrayList<>();
         for (int x : nums) {
-            int lo = 0, hi = size;
+            // Binary search for the first end that is not smaller than x.
+            int lo = 0, hi = ends.size();
             while (lo < hi) {
-                int mid = (lo + hi) >>> 1;
-                if (ends[mid] < x) {
+                int mid = (lo + hi) / 2;
+                if (ends.get(mid) < x) {
                     lo = mid + 1;
                 } else {
                     hi = mid;
                 }
             }
-            ends[lo] = x;
-            if (lo == size) {
-                size++;
+            if (lo == ends.size()) {
+                ends.add(x);
+            } else {
+                ends.set(lo, x);
             }
         }
-        return size;
+        return ends.size();
     }
 }

@@ -4,6 +4,8 @@ Find the longest subsequence whose values rise strictly from left to right: each
 
 Return how many values that longest subsequence holds.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= nums.length <= 2500`
