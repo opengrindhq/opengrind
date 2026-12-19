@@ -5,7 +5,9 @@ function cloneGraph(node) {
         if (copies.has(current)) return copies.get(current);
         const clone = new Node(current.val);
         copies.set(current, clone);
-        clone.neighbors = current.neighbors.map(cloneFrom);
+        for (const x of current.neighbors) {
+            clone.neighbors.push(cloneFrom(x));
+        }
         return clone;
     };
     return cloneFrom(node);

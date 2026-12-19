@@ -3,11 +3,12 @@ def clone_graph(node):
         return None
     copies = {}
 
-    def copy_from(current):
+    def clone_from(current):
         if current in copies:
             return copies[current]
         clone = copies[current] = Node(current.val)
-        clone.neighbors = [copy_from(x) for x in current.neighbors]
+        for x in current.neighbors:
+            clone.neighbors.append(clone_from(x))
         return clone
 
-    return copy_from(node)
+    return clone_from(node)
