@@ -28,7 +28,7 @@ Sorting takes O(n log n) time, and the walk after it O(n). The sorted copy takes
 
 A repeat is a value you have already passed. So keep every value you pass, and ask one question of each new one: did it come by earlier?
 
-A set answers that in one lookup, whatever it holds. Walk the list once. For each value:
+A set answers that in one lookup, on average, however much it holds. Walk the list once. For each value:
 
 1. If it is in the set, return `true`.
 2. If not, add it to the set and move on.
