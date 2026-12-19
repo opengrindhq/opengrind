@@ -6,7 +6,7 @@ A place is found by the same turns from the top in both trees. Each place gives 
 
 A queue of pairs walks every place. A queue is a line: pairs join at the back and leave from the front. It starts with the pair of tops. Take a pair off the front. If both are empty, there is nothing to compare, so skip it. If only one is empty, or the values differ, return false. Otherwise add the two left children as a pair, then the two right children. If the queue runs out, every pair agreed, so return true.
 
-The picture below runs it on the test `missing-right-child`: `p = [10, 20, 30]` and `q = [10, 20]`. Each tree is drawn by places, and a box that says empty is a place with no node. Watch the right children: `p` has 30 there and `q` has nothing.
+The picture below runs it on the test `missing-right-child`: `p = [10, 20, 30]` and `q = [10, 20]`. Watch the right children: `p` has 30 there and `q` has nothing.
 
 <figure data-figure="pair-queue"></figure>
 
@@ -20,7 +20,7 @@ The empty places are the trap. A walk that adds only children that exist, or tha
 
 Two trees are the same when their tops match, their left subtrees are the same, and their right subtrees are the same. Each subtree is a smaller tree, so the same function answers it. An empty place ends it: two empty places are the same, and one empty place against a node is not.
 
-This is a depth-first walk: it goes down one branch as far as it can before it tries the next. The picture below runs it on the same trees. Each call compares one pair, and each answer comes back up to the call that asked.
+This is a depth-first walk: it goes down one branch as far as it can first. The picture below runs it on the same trees. Each call compares one pair, and each answer comes back up to the call that asked.
 
 <figure data-figure="pair-check"></figure>
 
@@ -32,4 +32,4 @@ Compare left with left and right with right. Comparing a left child with a right
 
 **Time** is O(n), where n is the number of nodes in the smaller tree. A call goes deeper only where both trees have a node. So there is one call per such node at most, plus one for each empty place just below. **Space** is O(h), where h is the height of the shorter tree, because one call stays open for each level of the branch being walked.
 
-Both walks are linear. The recursion is shorter, and it is the one to write in an interview.
+Both walks are linear. The recursion is shorter to write in an interview.
