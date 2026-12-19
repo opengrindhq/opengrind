@@ -34,7 +34,7 @@ The picture below runs it on the first example. Watch the bracket marked gap. On
 
 Once both pointers are in the loop, `fast` is some number of links behind `slow`. Each step `fast` moves two and `slow` one, so the gap drops by exactly one. It can't skip from one to below zero: from one it goes to zero, and zero is the same node.
 
-With no loop, `fast` stays ahead and reaches the end first. The picture below runs the same straight list that fooled the set of values. The pointers pass two nodes that both hold 2, but they are different nodes, so that is no meeting. Then `fast` lands on the last node, whose link is empty, and the answer is false.
+With no loop, `fast` stays ahead and reaches the end first. The picture below runs the same straight list that fooled the set of values. At the last step `slow` is on the third node and `fast` on the last. Both hold 2, but they are different nodes, so that is no meeting. The link of `fast` is empty, so the answer is false.
 
 <figure data-figure="run-off"></figure>
 
