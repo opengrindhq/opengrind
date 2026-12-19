@@ -1,25 +1,30 @@
 def alien_order(words: list[str], k: int) -> str:
-    has = [[False] * k for _ in range(k)]
-    indeg = [0] * k
-    for a, b in zip(words, words[1:]):
-        for x, y in zip(a, b):
+    letters = [chr(97 + n) for n in range(k)]
+    arrows = []  # (x, y): x comes before y, each fact once
+    for w in range(len(words) - 1):
+        first, second = words[w], words[w + 1]
+        for i in range(min(len(first), len(second))):
+            x, y = first[i], second[i]
             if x != y:
-                u, v = ord(x) - 97, ord(y) - 97
-                if not has[u][v]:
-                    has[u][v] = True
-                    indeg[v] += 1
+                # The first letters that differ decide. The rest of the two words says nothing.
+                if (x, y) not in arrows:
+                    arrows.append((x, y))
                 break
         else:
-            if len(a) > len(b):
-                return ""
-    ready = [c for c in range(k) if indeg[c] == 0]
-    out = []
+            if len(first) > len(second):
+                return ""  # a word comes after a shorter word it starts with: no order can fix that
+    after = {c: [] for c in letters}  # the letters each one must come before
+    waiting = {c: 0 for c in letters}  # how many letters must still come before each one
+    for x, y in arrows:
+        after[x].append(y)
+        waiting[y] += 1
+    ready = [c for c in letters if waiting[c] == 0]
+    order = []
     while ready:
-        c = ready.pop()
-        out.append(chr(97 + c))
-        for d in range(k):
-            if has[c][d]:
-                indeg[d] -= 1
-                if indeg[d] == 0:
-                    ready.append(d)
-    return "".join(out) if len(out) == k else ""
+        placed = ready.pop()
+        order.append(placed)
+        for later in after[placed]:
+            waiting[later] -= 1
+            if waiting[later] == 0:
+                ready.append(later)
+    return "".join(order) if len(order) == k else ""
