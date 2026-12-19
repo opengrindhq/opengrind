@@ -4,7 +4,7 @@ def count_bits(n: int) -> list[int]:
         count = 0
         x = i
         while x:
-            count += x & 1
-            x >>= 1
+            count += x & 1  # add the lowest bit
+            x >>= 1         # then drop it
         ans.append(count)
     return ans
