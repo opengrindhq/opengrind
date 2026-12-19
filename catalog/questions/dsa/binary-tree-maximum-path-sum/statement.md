@@ -1,8 +1,12 @@
-You are given the root of a binary tree. Each node holds an integer. The tree is given as a level-order list, with `null` for a missing child.
+You are given the root of a binary tree. Each node holds an integer, which may be negative. The tree is given as a level-order list, with `null` for a missing child.
 
-A path is a run of nodes in which each node is joined to the next by an edge. No node may appear twice. A path does not have to go through the root, and it may bend at any node. Its score is the total of the values of the nodes it uses. A path can be a single node.
+A path is a run of nodes where each one is joined to the next by an edge between a parent and its child. It visits no node twice. It can start and end at any node, and it does not have to pass through the root. A single node is a path.
 
-Return the largest score that any non-empty path can have.
+A path's score is the total of its nodes' values. Return the largest score that any path can have.
+
+The picture below shows the second example. Its best path is 4, −3, 5, 6, which scores 12.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

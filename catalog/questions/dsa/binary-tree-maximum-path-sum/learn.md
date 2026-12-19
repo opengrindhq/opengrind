@@ -1,27 +1,33 @@
 ## Pattern
 
-A bottom-up pass over a tree, where each node reports one best side upward and combines two sides for its own score.
+A bottom-up pass over a tree, children before parents. Each node scores the best path with itself on top, using both sides, and hands its parent only one side.
 
 ## Key insight
 
-Every path has a highest node. At that node the path can use both sides, but a path going up to a parent can use only one side. So each node reports the best one-sided gain to its parent, while the best full path that bends at the node is recorded for the answer. Negative gains are dropped, since a side that lowers the total is never worth taking.
+Every path has one highest node, the one closest to the root. Only there can it use both sides; everywhere else it passes through and uses one side at most. So each node hands up its value plus its better side, and a side below zero is left out.
 
 ## Questions that lead there
 
-1. In the path that runs from a node valued 4 up to a node valued 5 and down to a node valued 3, which node is closest to the root?
-2. A path going up from a node to its parent can use how many sides of that node?
-3. What is the best total for a path that bends at the node with value 6, with children 4 and -2?
-4. Should a child with a negative gain be added? Why not?
-5. Where does the answer come from when the best path does not touch the root?
+1. Show `question`. Which path here has the largest total? Does it touch the root?
+2. How would you find the best path with no cleverness at all? How many pairs of ends does a tree of 30,000 nodes have?
+3. Show `highest-node` up to the best path. Which of its nodes is closest to the root?
+4. Now show its highest node. At that node, how many sides does the path use? And at node 5, which it only passes through?
+5. If you knew the best way down each side of a node, how would you score the best path with that node on top?
+6. What should a node hand its parent: one side or both? Why?
+7. A side whose best way down is below zero: should a path take it?
+8. In what order must the nodes be handled, so a node's children are ready first? Show `gains`, then step through it.
+9. Where did the answer come from? Could it have come from a node that isn't the root?
 
 ## Traps
 
-- **Path through the root only.** Ask: "Does the best path have to touch the root?" Let them run `subtree-beats-root`.
-- **Path that goes straight down.** Ask: "Can a path go down one side, then up and down another?" Let them run `bent-at-top`.
-- **Reporting both sides upward.** Ask: "Can a path use both children of a node and still go on to its parent?" Let them run `fork-below-root`.
+- **Handing both sides up.** Ask: "When a path goes on to the parent, how many of this node's children can it have used?" Show fork and step through it, then let them run `fork-below-root`.
+- **Paths through the root only.** Ask: "Does the best path have to touch the root?" Let them run `subtree-beats-root`.
+- **A path that never bends.** Ask: "Can a path go down one side of a node and down the other?" Let them run `bent-at-top`.
+- **Starting the best at zero.** Ask what the answer is when every value is negative. Let them run `example-3`.
+- **Adding a negative side.** Ask whether a side that hands up −1 helps any path. Point at node −1 in the gains picture.
 
 ## Prerequisites
 
-- Recursion or a stack for walking a tree.
-- The idea of a best value that a node passes to its parent.
-- Reasoning about negative values.
+- Walking a tree with a stack or with recursion.
+- A value a node works out from its children's values.
+- Totals with negative numbers.
