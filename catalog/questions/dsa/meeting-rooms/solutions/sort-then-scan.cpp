@@ -5,9 +5,12 @@ using namespace std;
 class Solution {
 public:
     bool canAttendAllMeetings(vector<vector<int>>& intervals) {
-        sort(intervals.begin(), intervals.end());
-        for (size_t i = 1; i < intervals.size(); i++) {
-            if (intervals[i][0] < intervals[i - 1][1]) return false;
+        vector<vector<int>> ordered = intervals;
+        sort(ordered.begin(), ordered.end());
+        for (size_t i = 1; i < ordered.size(); i++) {
+            int prev_end = ordered[i - 1][1];
+            int start = ordered[i][0];
+            if (start < prev_end) return false;
         }
         return true;
     }
