@@ -14,6 +14,10 @@ def max_path_sum(root: TreeNode) -> int:
     for node in reversed(order):
         left = max(gain[node.left], 0) if node.left is not None else 0
         right = max(gain[node.right], 0) if node.right is not None else 0
-        best = max(best, node.val + left + right)
-        gain[node] = node.val + max(left, right)
+        # bend: the best path whose highest node is this one, down both sides.
+        bend = node.val + left + right
+        best = max(best, bend)
+        # up: what this node hands its parent, one side only.
+        up = node.val + max(left, right)
+        gain[node] = up
     return best

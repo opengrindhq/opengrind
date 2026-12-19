@@ -23,8 +23,12 @@ class Solution {
             TreeNode node = order.get(i);
             int left = node.left != null ? Math.max(gain.get(node.left), 0) : 0;
             int right = node.right != null ? Math.max(gain.get(node.right), 0) : 0;
-            best = Math.max(best, node.val + left + right);
-            gain.put(node, node.val + Math.max(left, right));
+            // bend: the best path whose highest node is this one, down both sides.
+            int bend = node.val + left + right;
+            best = Math.max(best, bend);
+            // up: what this node hands its parent, one side only.
+            int up = node.val + Math.max(left, right);
+            gain.put(node, up);
         }
         return best;
     }
