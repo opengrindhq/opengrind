@@ -7,18 +7,18 @@ class Solution {
         }
         while (!level.isEmpty()) {
             List<Integer> values = new ArrayList<>();
-            List<TreeNode> next = new ArrayList<>();
+            List<TreeNode> nextLevel = new ArrayList<>();
             for (TreeNode node : level) {
                 values.add(node.val);
                 if (node.left != null) {
-                    next.add(node.left);
+                    nextLevel.add(node.left);
                 }
                 if (node.right != null) {
-                    next.add(node.right);
+                    nextLevel.add(node.right);
                 }
             }
             result.add(values);
-            level = next;
+            level = nextLevel;
         }
         return result;
     }
