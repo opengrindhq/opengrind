@@ -1,6 +1,8 @@
-A graph has `n` nodes, labelled from `0` to `n - 1`. You are given the edges as pairs `[a, b]`. Each edge joins two different nodes in both directions. There are no repeated edges.
+A graph has `n` nodes, labelled `0` to `n - 1`. You are given its edges as pairs `[a, b]`. Each edge joins two different nodes, and works in both directions. No two edges join the same pair of nodes.
 
-Decide whether the edges form a tree. A tree here means that every node is connected to every other node, with no loops. Return `true` if the graph is a tree, and `false` otherwise.
+Return `true` if the edges form a tree, and `false` otherwise. Here a tree means two things: every node can be reached from every other node by following edges, and there is no loop. A single node with no edges is a tree.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
