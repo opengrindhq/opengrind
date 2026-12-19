@@ -1,8 +1,10 @@
-You are given an `n` by `n` grid of integers that stands for a picture. Row 0 is the top row and column 0 is the left column.
+You are given an `n` by `n` grid of integers. Row 0 is the top row and column 0 is the left column. Values may repeat.
 
-Turn the picture a quarter turn clockwise, so that the value in the bottom-left corner ends up in the top-left corner.
+Turn the grid a quarter turn clockwise. The left column, read from the bottom up, becomes the top row, so the value in the bottom-left corner ends up in the top-left corner.
 
-Change the grid you were given. Do not build a second grid to hold the result.
+<figure data-figure="question"></figure>
+
+Change the grid you were given and return nothing. Do not build a second grid to hold the result.
 
 ## Constraints
 
