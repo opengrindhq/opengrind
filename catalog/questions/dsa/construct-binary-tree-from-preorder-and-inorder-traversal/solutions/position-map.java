@@ -21,13 +21,13 @@ class Solution {
         Deque<Task> tasks = new ArrayDeque<>();
         tasks.push(new Task(0, inorder.length, null, false));
         TreeNode root = null;
-        int next = 0;
+        int nextIndex = 0;
         while (!tasks.isEmpty()) {
             Task task = tasks.pop();
             if (task.lo >= task.hi) {
                 continue;
             }
-            int value = preorder[next++];
+            int value = preorder[nextIndex++];
             TreeNode node = new TreeNode(value);
             int mid = position.get(value);
             if (task.parent == null) {

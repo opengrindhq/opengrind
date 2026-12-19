@@ -17,14 +17,14 @@ public:
         }
         vector<Task> tasks = {{0, (int)inorder.size(), nullptr, false}};
         TreeNode* root = nullptr;
-        size_t next = 0;
+        size_t nextIndex = 0;
         while (!tasks.empty()) {
             Task task = tasks.back();
             tasks.pop_back();
             if (task.lo >= task.hi) {
                 continue;
             }
-            int value = preorder[next++];
+            int value = preorder[nextIndex++];
             TreeNode* node = new TreeNode(value);
             int mid = position[value];
             if (task.parent == nullptr) {

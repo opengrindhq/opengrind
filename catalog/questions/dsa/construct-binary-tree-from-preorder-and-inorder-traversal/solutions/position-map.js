@@ -3,13 +3,13 @@ function buildTree(preorder, inorder) {
     inorder.forEach((value, i) => position.set(value, i));
     const tasks = [{ lo: 0, hi: inorder.length, parent: null, isLeft: false }];
     let root = null;
-    let next = 0;
+    let nextIndex = 0;
     while (tasks.length > 0) {
         const { lo, hi, parent, isLeft } = tasks.pop();
         if (lo >= hi) {
             continue;
         }
-        const value = preorder[next++];
+        const value = preorder[nextIndex++];
         const node = new TreeNode(value);
         const mid = position.get(value);
         if (parent === null) {

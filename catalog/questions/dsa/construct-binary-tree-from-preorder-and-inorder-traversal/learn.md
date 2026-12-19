@@ -1,28 +1,32 @@
 ## Pattern
 
-Split and repeat: the root divides both lists into two smaller problems of the same kind.
+Split and repeat: the root cuts both lists into two smaller problems of the same kind. Then a position map and a stack do it in one pass.
 
 ## Key insight
 
-The first preorder value is the root. Its place in the inorder list tells you how many values belong to its left side. That count is where to cut the preorder list, so no search through the lists is needed.
+The first preorder value is the root, and its place in the inorder list says which values are on its left. If the sides are built in the order preorder lists them, left side first, each side's root is just the next unused preorder value.
 
 ## Questions that lead there
 
-1. Which value in the preorder list is always the root?
-2. Where does that value sit in the inorder list, and what lies on each side of it?
-3. How many values belong to the left side? Where does that leave the right side in the preorder list?
-4. After you cut both lists, what is the same problem again?
-5. What does finding the root cost if you scan the inorder list each time?
-6. How could you find a value's inorder position in one step?
+1. Show `question`. What does preorder list first? What does inorder list first?
+2. Which value must be the root of the whole tree?
+3. Find that value in the inorder list. Which values are on its left side, and how many are there?
+4. In preorder, where does that left side sit? Where does the right side start?
+5. After the cut, what is each side? Show `cut`, then step through it.
+6. What does each piece cost to cut? What happens on a tree that is one long chain?
+7. How could you find a value's inorder position in one step?
+8. Without copying the lists, how do you know which preorder value is a side's root?
+9. In what order must the sides be built for that to work? Show `one-pass`, then step through it.
+10. Why use a stack rather than recursion here?
 
 ## Traps
 
-- **Cutting the left side one short.** Ask what sits just before the root in inorder. Let them run `right-leaning`.
-- **Building the right side first.** Ask which side the preorder list gives first. Let them run `balanced`.
-- **Assuming the tree is balanced.** Ask what happens when every node has only one child. Let them run `left-chain`.
+- **Building the right side first.** Ask which side preorder lists right after a node. Let them run `balanced`.
+- **Cutting the left side one short.** Ask where the left range ends: just before the root, or one earlier? Let them run `right-leaning`.
+- **Recursing on a chain.** Ask how deep the calls go when every node has one child. Let them run `large-left-chain`.
 
 ## Prerequisites
 
-- What the preorder and inorder traversals list first.
+- What preorder and inorder list, and in what order.
 - Maps from a value to its position.
 - Replacing recursion with a stack.
