@@ -1,9 +1,10 @@
 def count_substrings(s: str) -> int:
     n = len(s)
     total = 0
-    for i in range(n):
-        for j in range(i + 1, n + 1):
-            lo, hi = i, j - 1
+    for start in range(n):
+        for end in range(start, n):
+            # Walk in from both ends while the two letters match.
+            lo, hi = start, end
             while lo < hi and s[lo] == s[hi]:
                 lo += 1
                 hi -= 1

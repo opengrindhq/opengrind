@@ -1,6 +1,8 @@
-You are given a string `s`. Count the pieces of `s` that read the same forwards and backwards. A piece is a run of consecutive characters of `s`, and the same text can appear at several places.
+You are given a string `s`. Return how many pieces of `s` read the same forwards and backwards. A piece is a run of one or more neighbouring characters of `s`.
 
-Each place counts on its own. If `aa` appears at two places in `s`, it is counted twice. A single character also reads the same both ways, so every character counts once.
+Each place counts on its own: if `aa` appears at two places in `s`, it is counted twice. A single character reads the same both ways, so every character counts.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
