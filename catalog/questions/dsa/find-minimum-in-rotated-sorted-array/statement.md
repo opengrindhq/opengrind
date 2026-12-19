@@ -1,4 +1,6 @@
-A list of `n` distinct integers was built by taking an ascending run of values and moving some of its last values to the front. The last `m` values were moved to the front, for some `m` from 1 to `n`. Moving all `n` values gives back the original order. For example, `[0, 1, 2, 4, 5, 6, 7]` moved four places becomes `[4, 5, 6, 7, 0, 1, 2]`.
+A list of `n` distinct integers was sorted in ascending order. Then its last `m` values were moved, in order, to the front, for some `m` from 1 to `n`. Moving all `n` values gives back the sorted list. For example, `[0, 1, 2, 4, 5, 6, 7]` with its last four values moved becomes `[4, 5, 6, 7, 0, 1, 2]`.
+
+<figure data-figure="question"></figure>
 
 Return the smallest value in the list. Your method must run in O(log n) time.
 
