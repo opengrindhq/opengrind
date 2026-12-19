@@ -1,21 +1,43 @@
 ## Count the 1 characters
 
-Write `n` in binary as text and count the `1` characters. This is easy to get right, and it reads the input once per bit. It costs O(log n) time and O(log n) space for the text. Its only flaw is the extra space and the detour through text.
+Counting the ones by hand means writing `n` in binary and reading every digit. The question is how much of that reading the code can skip.
+
+The most direct code skips nothing. It turns `n` into its binary text, `binary`, and counts the `1` characters in it. Python's `format(n, "b")`, Java's `Integer.toBinaryString(n)` and JavaScript's `n.toString(2)` all write that text.
+
+The text has one character per bit, so this is O(log n) time and O(log n) space: at most 31 characters here. It is correct, but it builds a string only to read it back, and it leaves the real question unanswered: how do you read one bit of a number?
 
 ## Test each bit position
 
-A number up to 2³¹ − 1 has at most 31 bits. For each position from 0 to 30, shift `n` right by that many places and add the lowest bit. This is O(31) time and O(1) space. The work is fixed, so it is quick, but it does the same 31 steps even when `n` has only a few 1s.
+A bit can be read without any text. `(n >> position) & 1` shifts `n` right by `position` places, so the bit at that place lands in the ones place, and `& 1` keeps only that bit: 1 or 0. Add it to `count`.
+
+`n` is at most `2^31 - 1`, so its bits sit in positions 0 to 30. Checking all 31 positions finds every 1.
+
+The trap is checking one position too few. A loop over 30 positions never reads bit 30, so the test `top-bit-thirty`, which is `2^30`, comes out 0 instead of 1.
+
+This is always 31 passes and one counter: O(1) time and O(1) space. But it pays for every position, zeros included. The first example, 21, has three ones, and 28 of the 31 passes find a 0.
 
 ## Clear the lowest set bit
 
-Subtracting one from `n` turns its lowest 1 bit into 0 and every 0 below it into 1. Combining that with `n` using AND leaves every other bit as it was, except the lowest 1, which is gone. Each step removes one 1 bit, so the loop runs once per 1 bit. This is O(k) time, where k is the number of 1 bits, and O(1) space.
+Taking one away from `n` changes only its lowest 1 and the zeros under it. So ANDing the two clears exactly that 1, and the loop can jump straight from one 1 to the next.
 
-Walk `n = 21`, which is `10101` in binary:
+Subtracting one in binary works like a borrow. The lowest 1 becomes 0, every 0 under it becomes 1, and every bit above it stays as it was. Take 20, which is `10100`. Its lowest 1 is in the fours place, and 19 is `10011`.
 
-| Step | n before | n − 1 | n AND (n − 1) | Count |
-|---|---|---|---|---|
-| 1 | 10101 (21) | 10100 (20) | 10100 (20) | 1 |
-| 2 | 10100 (20) | 10011 (19) | 10000 (16) | 2 |
-| 3 | 10000 (16) | 01111 (15) | 00000 (0) | 3 |
+So `below = n - 1` agrees with `n` above the lowest 1, and from that bit down the two never both hold a 1. `rest = n & below` keeps a bit only where both have it: every 1 above, nothing from the lowest 1 down. That is `n` with its lowest 1 gone. Each pass adds one to `count` and sets `n` to `rest`.
 
-The loop stops at zero, with a count of 3. The bit test gives the same answer by looking at each position in turn.
+The picture below runs it on the first example, `n = 21`, which is `10101`. In each step, compare the top row with the bottom one: exactly one 1 is gone. The bottom row then becomes the next step's top row.
+
+<figure data-figure="clear-lowest"></figure>
+
+### Why it is right
+
+Each pass removes one 1 bit and changes nothing else. So after each pass, `n` holds one fewer 1, and `count` holds how many have been removed. The loop stops when `n` is 0, which has no ones left. At that point `count` is the number of ones `n` started with. `n` is positive, so the loop runs at least once.
+
+### The traps
+
+A loop that runs only while `n > 1` looks safe, since a lone 1 seems to need no work. But the ones place is the lowest bit, so a 1 there is always the first one cleared. `n` can only be exactly 1 if it started as 1. On the test `one` that loop never runs and returns 0.
+
+Swapping AND for OR or XOR breaks the step. `n | below` keeps every 1 of both, and `n ^ below` keeps the bits that differ, so neither removes just the lowest 1.
+
+### Cost
+
+The loop runs once per 1 bit, so it takes O(k) time, where k is the number of ones. That is 3 passes on 21, against 31 for the bit test. The worst case is `max-value`, `2^31 - 1`, with 31 ones: then it does as much work as the bit test, never more. It keeps only `count`, `below` and `rest`, so it takes O(1) space.
