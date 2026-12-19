@@ -1,6 +1,8 @@
-You are given a list of integers, `nums`. Decide whether any value shows up two or more times in it.
+You get a list of integers, `nums`. Return `true` if some value appears at two or more positions, and `false` if every value in the list is different.
 
-Return `true` when at least one value repeats, and `false` when every value in the list is different.
+The list holds at least one value. Values can be negative or zero.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
