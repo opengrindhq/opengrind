@@ -2,7 +2,7 @@ A list of `n` distinct integers was sorted in ascending order. Then its last `m`
 
 <figure data-figure="question"></figure>
 
-Return the smallest value in the list. Your method must run in O(log n) time.
+Given the list `nums`, return its smallest value. Your method must run in O(log n) time.
 
 ## Constraints
 
