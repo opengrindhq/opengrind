@@ -13,12 +13,12 @@ function numDecodings(s) {
             return 0;  // no piece starts with 0
         }
         let piece = s[i];  // the first piece: one digit
-        let rest = countFrom(i + 1);
-        let total = rest;
+        const alone = countFrom(i + 1);  // the ways if the first piece is one digit
+        let total = alone;
         if (i + 1 < n && Number(s.slice(i, i + 2)) >= 10 && Number(s.slice(i, i + 2)) <= 26) {
             piece = s.slice(i, i + 2);  // or two digits, a code from 10 to 26
-            rest = countFrom(i + 2);
-            total += rest;
+            const paired = countFrom(i + 2);  // the ways if it is the pair
+            total += paired;
         }
         return total;
     }

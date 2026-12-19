@@ -8,12 +8,12 @@ def num_decodings(s: str) -> int:
         if s[i] == "0":
             return 0  # no piece starts with 0
         piece = s[i]  # the first piece: one digit
-        rest = count_from(i + 1)
-        total = rest
+        alone = count_from(i + 1)  # the ways if the first piece is one digit
+        total = alone
         if i + 1 < n and 10 <= int(s[i:i + 2]) <= 26:
             piece = s[i:i + 2]  # or two digits, a code from 10 to 26
-            rest = count_from(i + 2)
-            total += rest
+            paired = count_from(i + 2)  # the ways if it is the pair
+            total += paired
         return total
 
     return count_from(0)

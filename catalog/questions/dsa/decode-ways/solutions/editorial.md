@@ -1,12 +1,12 @@
 ## Try every cut from the front
 
-A string of digits can be cut in many ways, and some pieces are not codes. A long string has far too many cuts to list, so we need to count them without listing them.
+A string of digits can be cut in many ways, and some pieces are not codes. A long string has far too many cuts to list, so we count them without listing them.
 
 Look at the first piece. It is one digit or two, since no code is longer. One digit works unless it is 0, because no letter has the code 0. Two digits work when they make a number from 10 to 26. A pair below 10 starts with 0, and a pair above 26 is past Z.
 
 After the first piece, what is left is the same question on fewer digits. So `count_from(i)` counts the ways to cut the digits from position `i` to the end. It tries each first piece that is a code, and adds the ways to cut what is left after it. When nothing is left, the cut is finished, and that counts as one way. Digits that start with 0 have no way at all.
 
-The pictures all use the first example, `107226`. Step through the calls below. Each line is the first piece a call took, and the box under it is where the rest starts. Watch the two orange boxes: the digits from position 5 are cut twice, from scratch each time.
+The pictures all use the first example, `107226`. Step through the calls below. Each line is the first piece a call took. Watch the two orange boxes: nothing is kept, so the digits from position 5 are cut twice, from scratch. The grey box past the end comes up three times, but it answers 1 at once.
 
 <figure data-figure="calls"></figure>
 

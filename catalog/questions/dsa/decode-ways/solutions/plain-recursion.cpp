@@ -18,12 +18,12 @@ private:
             return 0;  // no piece starts with 0
         }
         string piece = s.substr(i, 1);  // the first piece: one digit
-        int rest = countFrom(s, i + 1);
-        int total = rest;
+        int alone = countFrom(s, i + 1);  // the ways if the first piece is one digit
+        int total = alone;
         if (i + 1 < n && stoi(s.substr(i, 2)) >= 10 && stoi(s.substr(i, 2)) <= 26) {
             piece = s.substr(i, 2);  // or two digits, a code from 10 to 26
-            rest = countFrom(s, i + 2);
-            total += rest;
+            int paired = countFrom(s, i + 2);  // the ways if it is the pair
+            total += paired;
         }
         return total;
     }
