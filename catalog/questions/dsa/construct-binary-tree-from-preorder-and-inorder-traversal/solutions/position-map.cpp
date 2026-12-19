@@ -1,3 +1,4 @@
+#include <string>
 #include <unordered_map>
 #include <vector>
 using namespace std;
@@ -9,33 +10,33 @@ public:
             int lo;
             int hi;
             TreeNode* parent;
-            bool isLeft;
+            string side;
         };
         unordered_map<int, int> position;
         for (int i = 0; i < (int)inorder.size(); i++) {
             position[inorder[i]] = i;
         }
-        vector<Task> tasks = {{0, (int)inorder.size(), nullptr, false}};
+        vector<Task> tasks = {{0, (int)inorder.size(), nullptr, ""}};
         TreeNode* root = nullptr;
-        size_t next = 0;
+        size_t nextIndex = 0;
         while (!tasks.empty()) {
             Task task = tasks.back();
             tasks.pop_back();
             if (task.lo >= task.hi) {
                 continue;
             }
-            int value = preorder[next++];
+            int value = preorder[nextIndex++];
             TreeNode* node = new TreeNode(value);
             int mid = position[value];
             if (task.parent == nullptr) {
                 root = node;
-            } else if (task.isLeft) {
+            } else if (task.side == "left") {
                 task.parent->left = node;
             } else {
                 task.parent->right = node;
             }
-            tasks.push_back({mid + 1, task.hi, node, false});
-            tasks.push_back({task.lo, mid, node, true});
+            tasks.push_back({mid + 1, task.hi, node, "right"});
+            tasks.push_back({task.lo, mid, node, "left"});
         }
         return root;
     }
