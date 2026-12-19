@@ -4,11 +4,11 @@ The numbers in a combination have no order. But a search that adds one candidate
 
 The simplest search keeps the amount still left. At each step it tries every candidate that fits, takes it away, and goes on with what is left. Nothing left means the picks add up to the target. An amount smaller than every candidate is a dead end. To drop repeats, sort each finished list and keep it in a set.
 
-The picture below runs this on candidates 2 and 3 with target 7. Each node is the amount still left, and each line is the candidate taken away. Watch the green nodes. Three of them reach 0, but the set ends with one combination: 2, 3, 2 and 3, 2, 2 are 2, 2, 3 again.
+The picture below runs this on candidates 2 and 3 with target 7, a smaller example than the question's, so the tree fits. Each node is the amount still left, and each line is the candidate taken away. Watch the green nodes. Three of them reach 0, but the set ends with one combination: 2, 3, 2 and 3, 2, 2 are 2, 2, 3 again.
 
 <figure data-figure="every-order"></figure>
 
-It is correct. Every order of every combination is built, so none is missed, and the set drops the repeats. But the work grows with the number of orders. With `c` candidates, target `t` and smallest candidate `m`, a path is at most `t/m` picks long, and each node can branch `c` ways. That is up to about `c^(t/m)` calls, and a combination of `k` different numbers is built once for each of its orders.
+It is correct. Every order of every combination is built, so none is missed, and the set drops the repeats. But the work grows with the number of orders. With `c` candidates, target `t` and smallest candidate `m`, a path is at most `t/m` picks long, and each node can branch `c` ways. That is up to about `c^(t/m)` calls, and a combination is built once for each distinct order of its numbers.
 
 ## Backtrack from a start index
 
@@ -32,4 +32,4 @@ Two near-misses break this. Passing `i + 1` instead of `i` forbids taking a cand
 
 ### Cost
 
-The tree can still have about `c^(t/m)` calls in the worst case, because the answers themselves can be that many. Each combination found costs up to `t/m` to copy. The call stack and the current list are at most `t/m` deep, so the extra space is O(t/m), not counting the answer.
+The calls now grow with the number of combinations and their prefixes, not with their orders. Each call is one sorted list of candidates that adds up to at most `t`. There are at most `C(c + t/m, c)` of those, far fewer than `c^(t/m)`: with 2 candidates and up to 10 picks, 66 against 1,024. A loop pass either makes a call or stops the loop, so a call costs little beyond its children. Each combination found costs up to `t/m` to copy. The call stack and the current list are at most `t/m` deep, so the extra space is O(t/m), not counting the answer.
