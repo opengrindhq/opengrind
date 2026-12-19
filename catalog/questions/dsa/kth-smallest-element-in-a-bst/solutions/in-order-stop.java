@@ -8,10 +8,10 @@ class Solution {
                 pending.push(node);
                 node = node.left;
             }
-            node = pending.pop();
+            TreeNode current = pending.pop();
             seen++;
-            if (seen == k) return node.val;
-            node = node.right;
+            if (seen == k) return current.val;
+            node = current.right;
         }
         return -1;
     }

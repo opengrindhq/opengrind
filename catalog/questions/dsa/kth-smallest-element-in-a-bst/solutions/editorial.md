@@ -1,21 +1,35 @@
 ## Collect every value and sort
 
-Visit every node and write its value down. Sort the list and return the entry at position k - 1. Visiting all n nodes and sorting costs O(n log n) time, and the list costs O(n) space. It is correct, and at 10,000 nodes it is quick, but it ignores the order the tree already has.
+The values are spread over the tree, but `k` counts them in sorted order. The tree's shape doesn't look like a sorted list.
+
+The simplest way is to make that list. Visit every node, write its value down, sort what you wrote, and take the `k`-th item. A stack of nodes still to visit is enough to reach them all.
+
+The picture below walks the first example. Watch the list of values: it comes out in the order of the tree's shape, so nothing can be ruled out until every node is in.
+
+<figure data-figure="collect-all"></figure>
+
+It is correct, because every value is written down before the sort. But it always visits all `n` nodes and sorts them, even when `k` is 1. That is O(n log n) time and O(n) space. The tree already keeps its values in order, and this throws that order away.
 
 ## Walk in order and stop at k
 
-A search tree is ordered, so a walk that visits the left side, then the node, then the right side, reads the values from smallest to largest. Keep the walk with an explicit pile of nodes waiting to be visited. Each time a node is recorded, add one to a count. When the count reaches k, that node's value is the answer, and the walk stops.
+Look at any node. Every value in its left side is smaller, and every value in its right side is larger. So in sorted order the node comes right after its whole left side, and right before its whole right side.
 
-Take the tree `6, 2, 9, 1, 4, 8, 10` with k = 4.
+That gives a walk that meets the values smallest first. At each node, walk its left side first, then count the node, then walk its right side. Visiting each node between its two sides like this is called an in-order walk. The `k`-th node it counts is the answer, and the walk can stop there.
 
-| Step | Action | Pile (top on the right) | Count | Value |
-|---|---|---|---|---|
-| 1 | walk left from 6 | 6, 2, 1 | | |
-| 2 | record 1 | 6, 2 | 1 | 1 |
-| 3 | record 2, move to its right child 4 and walk left | 6, 4 | 2 | 2 |
-| 4 | record 4 | 6 | 3 | 4 |
-| 5 | record 6 | | 4 | 6 |
+To walk a left side and come back, keep a pile of nodes still waiting to be counted, the last one added on top. From the current node, go left as far as you can, putting each node on the pile. The node on top then has no left side, and every node under it is larger. So it is the next smallest: count it, then start again from its right child.
 
-The count reaches 4 at the node 6, so the answer is 6. The walk never visited 8, 9 or 10.
+The picture below runs this on the first example. Watch the row of values counted: it fills in sorted order, one per step, and the walk stops when the count reaches `k`.
 
-Every node is pushed and popped at most once, and the walk stops after k records, so the time is O(h + k), where h is the height of the tree. The pile holds at most one path down the tree, so the space is O(h).
+<figure data-figure="walk-in-order"></figure>
+
+In the first example, 8, 9 and 10 are never visited. Everything after the answer in sorted order can be left alone.
+
+### Why nothing is missed
+
+A node is counted only once its whole left side is counted. Every node still on the pile sits above it, and the node is in that node's left side, so the one on the pile is larger. Its own right side, and everything not reached yet, is larger too. So each count is the next smallest value, and the `k`-th count is the `k`-th smallest.
+
+Two near-misses break this. Visiting the node before its left side, a pre-order walk, gives 2, 1, 3 on the tree in `preorder-trap`, so it returns 1 for `k = 2` where the answer is 2. And a version that uses the size of the left side must lower `k` by the values it passes when it goes right. Keeping `k` unchanged finds nothing on `offset-trap`.
+
+### Cost
+
+Every node goes on the pile at most once and comes off at most once. The ones that come off are the `k` counted. The ones still on the pile at the end lie on one path down the tree, at most `h` of them, where `h` is the height. So the time is O(h + k). The pile holds one path down the tree at most, so the space is O(h). On a tree that is a straight line, `h` is `n`.

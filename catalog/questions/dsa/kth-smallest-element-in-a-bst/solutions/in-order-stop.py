@@ -6,9 +6,9 @@ def kth_smallest(root, k: int) -> int:
         while node is not None:
             pending.append(node)
             node = node.left
-        node = pending.pop()
+        current = pending.pop()
         seen += 1
         if seen == k:
-            return node.val
-        node = node.right
+            return current.val
+        node = current.right
     return -1
