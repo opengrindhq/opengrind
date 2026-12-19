@@ -1,27 +1,31 @@
 ## Pattern
 
-With a sorted list, the intervals that a new one changes always form one run next to where it goes. Find the run, merge it, and keep the rest.
+One walk over a sorted list in three parts: copy what lies before the new interval, merge the run that shares a point with it, copy what lies after.
 
 ## Key insight
 
-The intervals are sorted and do not overlap, so the new interval can only touch a single run of neighbours. Everything before the run ends too early to matter, and everything after starts too late.
+The list is sorted by start and no two of its intervals share a point, so the ends rise along the list too. The intervals the new one reaches therefore sit next to each other, in one run. Everything before the run ends too early, and everything after it starts too late, so neither needs merging.
 
 ## Questions that lead there
 
-1. If the list is sorted, where could the new interval go?
-2. Which intervals end before the new one starts? Can any of them change?
-3. Which intervals overlap the new one? How are they related to each other?
-4. What is the combined interval for that run?
-5. What happens when intervals only touch at an end?
-6. After the run, do you need to compare anything again?
+1. Show `question`. Which bars does the new interval reach, and how can you tell from the numbers?
+2. With no cleverness at all, how would you do it? Show `add-and-sort`, then step through it. Before each step, ask: does this bar join the last group, or start a new one?
+3. What did that cost, and what part of the work was wasted? The list came sorted already.
+4. Look at `question` again. In a sorted list with no overlaps, can the bars the new one reaches have a bar between them that it doesn't reach?
+5. Which bars can be copied as they are, before you meet the first one that shares a point? What test tells you a bar is one of them?
+6. Once you are merging, what decides that a bar shares a point with the growing interval? What happens to its start and end?
+7. When a bar starts after the merged end, why can every later bar be copied without a check?
+8. Show `three-parts`, then step through it. At each step, ask which of the three parts the bar is in.
+9. At the bar that only touches the new interval at an end, does it merge? Which comparison makes sure it does?
 
 ## Traps
 
-- **Touching at an end.** Ask whether `[1, 3]` and `[3, 5]` share a point. Let them run `touch-at-start`.
-- **Merging only one.** Ask how many intervals the new one can overlap. Let them run `merge-several-middle`.
-- **Empty list.** Ask what the answer is with nothing to merge. Let them run `empty-list`.
+- **Treating a touch as apart.** Ask whether `[1, 3]` and `[3, 5]` share a point. Let them run `touch-at-start`.
+- **Merging only the first overlap.** Ask how many bars the new interval can reach. Let them run `merge-several-middle`.
+- **Forgetting the empty list.** Ask what to return when there is nothing to merge with. Let them run `empty-list`.
+- **Swallowing everything.** Ask what happens when the new interval covers every bar. Let them run `swallow-all`.
 
 ## Prerequisites
 
-- Sorted lists and a single pass over them.
-- Comparing two closed ranges for overlap.
+- A walk over a list with an index that only moves forward.
+- When two closed intervals share a point: each starts at or before the other's end.

@@ -15,8 +15,9 @@ public:
         }
         // Every interval that overlaps or touches the new one is merged into it.
         while (i < n && intervals[i][0] <= end) {
-            start = min(start, intervals[i][0]);
-            end = max(end, intervals[i][1]);
+            const vector<int>& current = intervals[i];
+            start = min(start, current[0]);
+            end = max(end, current[1]);
             i++;
         }
         result.push_back({start, end});
