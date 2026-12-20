@@ -92,7 +92,8 @@ probes:
   - put b 0, then remove b twice. What does each call return?
   good: -3, and nothing changes. A class in front of the store, SafeMap, checks every call first, so the store only sees
     allowed calls. An empty key is -3 for put and remove, -1 for get, and false for contains_key. put b 0 returns -1,
-    then remove b returns 0, and again -1. -1 means none, and -3 refused. A thin front, StripedMap, passes calls on.
+    then remove b returns 0, and again -1. -1 means none, and -3 refused. A thin front, StripedMap, passes calls on. The
+    store trusts SafeMap to have checked every call.
 - step: take-turns
   stage: locks
   first: a has 5 votes. T1 and T2 each get a, then put back one more. What is a after both?
@@ -124,7 +125,8 @@ probes:
   good: Seven keys times 4 is 28, more than 8 times 3, 24, so a resize starts. put f returns -1. A new, empty table of
     16 buckets, and the old one kept; 8 old buckets wait, size 7. get looks in the new table, then the old, and finds i,
     3. T2 put c 9 returns 1 and moves c to the new table, so size stays 7. put e 7 returns 6 and adds no key, so nothing
-    starts. A copy inside one put makes every reader and writer wait, and the pause grows with the map.
+    starts. A copy inside one put makes every reader and writer wait. Adding up both tables for size walks two tables
+    per call; Store keeps one count.
 - step: move
   stage: growth
   first: The Mover moves buckets 0 and 1 while T1 holds a's lock. Where is i now, and which lock guards it?
@@ -150,11 +152,13 @@ probes:
     between. What is g?
   push:
   - Which classes change to fix it?
+  - Where do the two checks live?
   good: g is 0, and T1's vote is gone. put_if_absent stores only if the key is missing and returns -1; otherwise it
     changes nothing and returns the value stored, even 0. T1 gets -1, adds 1, and T2's put_if_absent returns 1, so g
     stays 1. Its refusals are put's, -3 then -2. One method on SafeMap and one line on StripedMap; Store, Table and
-    existing callers don't change.
+    existing callers don't change. The two checks now repeat in four methods; a small helper can hold them, in order.
 - step: real-writes
+  stage: atomic
   first: Now on real threads. The Mover has taken bucket 1, a and i, out of the old table and not yet put them in the
     new one. T2's put of i 8 runs whole in that gap. What does the map end up saying?
   push:
@@ -165,8 +169,9 @@ probes:
     and size says 8 for seven keys. A short real lock per stripe, held for one call by every write, and by the Mover
     while it moves that bucket; a bucket holds one stripe's keys while the bucket count is a multiple of the lock count.
     T2 then finds i, 3, and writes 8. The count is shared, since both read 3 and write 4, size 4 for five keys, so it becomes
-    an AtomicInteger. One call at a time, a lock would never be contended.
+    an AtomicInteger. One call at a time, a lock would never be contended. The real-thread lines go in Stripes and Store.
 - step: real-reads
+  stage: atomic
   first: The scoreboard reads i, 3 votes, with no lock, while the Mover moves its bucket. It looks in the new table, then
     the Mover moves, then it looks in the old table. What is it told?
   push:
@@ -179,8 +184,8 @@ probes:
 - step: walk
   twist: snapshot-walk
   first: Callers want to walk every entry while other threads keep writing. What do you promise them?
-  good: No lock over the whole map. Copy one bucket at a time under its stripe's short lock, the old table first. Each
-    entry is seen at most once, and one that changes during the walk may or may not show it. Store gets a walk; SafeMap
+  good: No lock over the whole map. Copy one bucket at a time under its stripe's short lock, the old table first. Collect
+    keys in a set so each key shows once; one written meanwhile may show its old or new value, or not show. Store gets a walk; SafeMap
     and StripedMap one call each; Table, Stripes and Hashing stay.
 - step: transfer
   twist: move-between-keys
@@ -255,21 +260,21 @@ rubric:
     senior: Adds put_if_absent without touching any existing method.
     staff: Names, for each twist, every class that changes and every one that doesn't.
 - dimension: correctness
-  strong: -3 before -2, the lock from the hash, growth only on a new key past three quarters, a key in one table only,
-    and a stripe that a move never changes.
+  strong: -3 before -2, the lock from the hash, growth only on a new key past three quarters, a key in one table only in
+    the tested model, and a stripe that a move never changes.
   weak: A lock that waits, a lock from the bucket, or a count that adds both tables.
   level:
     mid: Gets the refusals and the one-lock hand-over right.
     senior: Gets the resize rules and the moves right.
     staff: Finds the lost write and the missed read on real threads unasked.
 - dimension: codeQuality
-  strong: The checks in one place in a fixed order, one search of a chain used by put and remove, and nothing that
-    throws.
+  strong: A helper for the two checks, in a fixed order, one search of a chain, find, used by get and put, and
+    nothing that throws.
   weak: Checks repeated in every method, or a search of a chain written three times.
   level:
     mid: Readable methods with sensible names.
     senior: Keeps the front with no rule of its own and a helper for the two checks.
-    staff: Keeps the code that real threads would change in two classes.
+    staff: Keeps the code that real threads would change in two classes, Stripes and Store.
 - dimension: testing
   strong: Traces the poll call by call with each return, the size, the holder and pending, including a write refused
     mid-resize.
