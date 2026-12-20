@@ -391,9 +391,9 @@ class BuildQuestions(Fixture):
 
 
 class Former(Fixture):
-    def test_this_catalog_gives_88_former_ids_and_each_resolves_to_a_kept_question(self):
+    def test_this_catalog_gives_89_former_ids_and_each_resolves_to_a_kept_question(self):
         rows = model.former_rows(ROOT)
-        self.assertEqual(len(rows), 88)
+        self.assertEqual(len(rows), 89)
         folders = {p.parent.name for p in (ROOT / "catalog/questions").rglob("question.yaml")}
         self.assertTrue(all(kept in folders and old not in folders for old, kept in rows))
 
