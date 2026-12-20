@@ -7,10 +7,19 @@
 # Every credit, balance, stock count, order id, due day and check result here was printed by running the
 # Python reference, except those of a design that fails. Those were made by running a copy of the reference's
 # Shop with the one rule changed: stock taken before the credit check (2 kettles left), the number given before
-# the checks (O-3), every check counting again (4 on day 40, Maya at 3 by day 45), and the two buys of step 11
-# split into a look and a write, both looks first (O-2 and O-3, credit -3000; with a lock a user only, lamp stock -1).
+# the checks (O-3), every check counting again (4 on day 40, and Maya at 3 after a second check that day), a running
+# total that subtracts what was handed in (12000 paid: credit 13000), the fee added only when paid (day 36: dues 3000,
+# credit 7000), and the two buys of step 11 split into a look and a write, both looks first (O-2 and O-3, credit -3000;
+# with a lock for each user only, Maya and Leo both take the last lamp on day 5 and the stock is -1).
 # Say "a running total" until step 5 names a single source of truth. Say "marked" and "late" before step 7 names idempotent.
-# Until step 5 the class map's Account has a field `owed`, the running total; step 5 takes it away.
+# The running total, a field `owed` on Account, is the plain first design that the reference replaced: the tested code
+# never had it. The class map says it in Account's note ("limit and running total") from first-sale to oldest-first,
+# and step 5 (one-number) changes the note to "adds up its orders"; no member line holds owed, since the map beside the
+# page shows no members and the whole diagram is the final design. Account gains `orders` at one-owner and `defaults` at
+# notice-late. Order holds id, user, total
+# and due from first-sale, gains balance and paid at oldest-first, and defaulted at count-once.
+# Gloss before first use: map (a lookup from name to object) and front at one-owner, thread at notice-late, lock at
+# two-buys. Don't say interface before block-rule, or idempotent before count-once, in any file, title or label.
 outline: 1
 question: lld-buy-now-pay-later
 
@@ -109,6 +118,7 @@ scope:
 
 steps:
   # code: Item. Say Account and Order in words: Account is finished at step 5, Order.status at step 7.
+# The running total `owed` is our first design, not the tested code's; say step 5 takes it out.
   - id: first-sale
     stage: purchases
     title: Sell one lamp on credit
@@ -120,7 +130,8 @@ steps:
     idea: >-
       The prompt is full of nouns: user, item, order, limit, payment, due date, default, block, fee. Give a class only to a
       noun that holds something that changes. An Item holds a name, a price and the units left. An Account holds a user's
-      name, limit, and for now a running total of what they owe. An Order is one purchase: an id, the user, the total and
+      name, limit, and for now a running total of what they owe, owed; step 5 takes it out again, and the tested code has
+      none. An Order is one purchase: an id, the user, the total and
       the day it's due. A payment is only a number handed in, and a due date is a number on the order. Money is whole cents
       in a 64-bit long, never a fraction of a dollar. Maya's lamp: 4000 is within 10000, so the lamps go from 2 to 1, the
       order is O-1, due on day 1 plus 30, day 31, and her credit is 6000.
@@ -155,12 +166,12 @@ steps:
         Maya's buy must check the lamps on the shelf and her credit, then change both. An Item can't see any account, an
         Account can't see the shelf, and a buy for a user who isn't registered must answer with an empty string, not a crash.
     idea: >-
-      Add the class that sees everything: Shop. It holds the items by name, the accounts by user and the orders by id, so
-      every register, add and buy is one of its methods, and each rule is written once. An order sits in two places, the
-      shop's map, which numbers orders across all users, and its account's list, which keeps them in the order made. They
-      are the same objects, not copies. Every lookup that finds nothing gives its method's empty answer: false, the empty
-      string or 0. Callers use one thin class, PayLater, which only passes each call to the shop, so the front stays small
-      while the classes behind it change.
+      Add the class that sees everything: Shop. It holds the items by name, the accounts by user and the orders by id, each
+      in a map, a lookup from a name to its object. So every register, add and buy is one of its methods, and each rule is
+      written once. An order sits in two places, the shop's map, which numbers orders across all users, and its account's
+      list, which keeps them in the order made. They are the same objects, not copies. Every lookup that finds nothing
+      gives its method's empty answer: false, the empty string or 0. Callers use one thin class, PayLater, the front: the
+      class the tests call. It only passes each call to the shop, so it stays small while the classes behind it change.
     moves: [options-with-verdicts]
     options:
       - try: 'Let the account buy: account.buy(item, qty)'
@@ -194,8 +205,9 @@ steps:
     idea: >-
       Write buy in two halves: every check, then every change. The checks: the user exists, the item exists, the quantity is
       above 0, the stock is enough, and the total is at most the credit left. Spending exactly what's left is fine. Only
-      when all pass does anything change: the stock goes down, the order gets its number and is stored in both places. The
-      number comes from how many orders exist, so a refused buy uses none.
+      when all pass does anything change: the stock goes down, the order gets its number and is stored in both places, and
+      the running total goes up by the order's total. The number comes from how many orders exist, so a refused buy uses
+      none.
     moves: [wrong-answer-failing, numbered-flow]
     worked: >-
       Three kettles: user, item, quantity and stock pass, and 7500 is more than 6000, so the answer is the empty string. The
@@ -214,7 +226,8 @@ steps:
         breaks: 'no: the refused buy uses O-2, and Maya''s two kettles become O-3'
     exit: In what order does buy check and change things, and why does a refused buy use no order number?
 
-  # code: Order.pay, Shop.pay
+  # code: Order.pay, Shop.pay. Say the code shown is the finished version: until step 5, Shop.pay also took what was
+  #   applied off the running total, owed, one line that step 5 removes and the finished code no longer has.
   - id: oldest-first
     stage: payments
     title: Pay the oldest order first
@@ -227,7 +240,8 @@ steps:
       Each order keeps what it still owes, its balance, and what has been paid on it. Order.pay takes at most its balance
       and says how much it took. Shop.pay walks the account's orders in the order they were made, hands each what's left,
       and stops when nothing is. It returns what was applied, and money beyond what's owed is never taken. The account's
-      list is already in the order made, so oldest first needs no sorting.
+      list is already in the order made, so oldest first needs no sorting. For now pay also takes what was applied off the
+      running total; the code shown is the finished one, from which step 5 has taken that line out.
     moves: [tiny-example, numbered-flow]
     worked: >-
       6000 in. O-1 takes 4000, its balance is 0, and 2000 is left. O-2 takes 2000, its balance is 3000. pay returns 6000.
@@ -255,13 +269,14 @@ steps:
       kind: requirement
       says: >-
         dues must be the sum of what the orders still owe, and order_status must say unpaid, partial or paid. After day 10 the
-        running total and the orders both say 3000. One slip, adding the 12000 handed in instead of the 9000 taken, and the
-        running total gives Maya 13000 of credit on a 10000 limit.
+        running total and the orders both say 3000. One slip breaks them apart: had she paid 12000, a total that subtracts
+        what was handed in, not the 9000 taken, gives 13000 of credit on a limit of 10000.
     idea: >-
       Drop the running total. Account.dues adds up its orders' balances, and available is the limit minus dues. Store no
       status word either: an order with nothing left is paid, one with something paid is partial, and the rest are unpaid.
-      Now only Order.pay changes what an order owes, and everything else only reads it. That's a single source of truth:
-      each fact kept in one place, and everything else worked out from it.
+      Order.pay is the only thing that lowers what an order owes. An order's balance is set once, when buy makes it, and
+      only a late fee adds to it (step 10). Everything else only reads it. That's a single source of truth: each fact kept
+      in one place, and everything else worked out from it.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
       - try: 'Keep the running total beside the balances'
@@ -281,7 +296,7 @@ steps:
     wrong:
       - says: 'Keep the total, and test that it always equals the sum'
         works_at_a_cost: 'the test finds a slip after it happens; summing can''t slip at all'
-    exit: Which class changes what an order owes, and which ones only read it?
+    exit: Which method lowers what an order owes, and what only reads it?
 
   # code: none. Say the loop in words; Shop.checkDefaults is shown at late-fee, where its last line arrives.
   # For now each check counts every late unpaid order it finds: no mark yet. The status can't say overdue yet.
@@ -296,8 +311,8 @@ steps:
     idea: >-
       Time comes in as an argument. check_defaults takes the day, walks every order, and finds each one that still owes
       something and whose due day is before that day. The due day itself is still in time. Each late order it finds adds
-      one default to its user's account, and the call returns how many it found. The shop does it, since it holds every
-      order. Who calls it, such as a job each night, is outside our classes.
+      one default to its user's account, a count that Account gains here, and the call returns how many it found. The shop
+      does it, since it holds every order. Who calls it, such as a job each night, is outside our classes.
     moves: [tiny-example]
     worked: >-
       Day 35: O-2 is due that day, so nothing is found. Day 36: O-2 is late, the call returns 1, and Maya has 1 default.
@@ -312,7 +327,7 @@ steps:
       - says: 'An order is late on its due day'
         breaks: 'no: O-2 would be late on day 35, the last day Maya has to pay'
       - says: 'Give each order a timer that fires on its due day'
-        breaks: 'no: the day comes in on the call; a timer needs a clock and a thread, and the answer would depend on when the test ran'
+        breaks: 'no: the day comes in on the call; a timer needs a clock and a thread, a line of work the computer runs beside others, and the answer would depend on when the test ran'
     exit: On which day is an order due on day 35 first late, and who finds out?
 
   # code: Order.status
@@ -322,8 +337,9 @@ steps:
     reason:
       kind: example
       says: >-
-        The check runs again on day 40. It finds O-2 again, so Maya has 2 defaults for one missed deadline, and by a check on
-        day 45 she has 3. And if defaults were worked out from dates instead, paying O-2 on day 41 would wipe hers out.
+        The check runs again on day 40. It finds O-2 again, so Maya has 2 defaults for one missed deadline, and a second
+        check that day makes it 3. And if defaults were worked out from dates instead, paying O-2 on day 41 would wipe hers
+        out.
     idea: >-
       The order remembers that it was counted: a flag, defaulted, set the moment the check marks it. The check skips marked
       orders, so running it again finds nothing new. That makes it idempotent: running it twice does what running it once
@@ -346,7 +362,9 @@ steps:
         works_at_a_cost: 'it counts once, but the order''s own state is now in two places, and its status must ask the shop'
     exit: Why does the check on day 40 leave Maya at one default, and what does O-2 show after she pays it?
 
-  # code: BlockPolicy, MaxDefaults, Shop.buy (now whole: the block check is its last), Shop.isBlocked, Shop.setBlockAfter
+  # code: MaxDefaults, Shop.buy, Shop.isBlocked, Shop.setBlockAfter. BlockPolicy in words, since Python has no class for
+  #   it. Shop.buy is shown whole here, where the block check arrives: it is the sixth check, in the first if, after the
+  #   quantity and before the stock and the credit.
   - id: block-rule
     stage: defaults
     title: Ask a rule who is blocked
@@ -390,7 +408,9 @@ steps:
     title: Run the month by hand
     reason:
       kind: requirement
-      says: 'An interviewer will ask "show me it works". Say the state after each call, aloud, before they find the mistake for you.'
+      says: >-
+        Each part was checked on its own, and the month has never been run end to end. A reader who hasn't run day 36 and
+        then day 40 may expect the second check to return 4, or think O-3 is late on day 36.
     idea: >-
       Run every call of the month through the classes, and after each one say what it returned, what each user owes and
       has left, and each order's status. Watch the places code usually goes wrong: the refused buy, the payment that
@@ -425,7 +445,8 @@ steps:
     idea: >-
       The check already finds each late order exactly once, which is the right moment for a fee. Ask a second small part,
       FeePolicy, with one method, fee_for, that takes the order; the first rule, FlatFee, gives the same amount every time.
-      The check adds the fee to the order's balance as it marks it. Because dues, credit, payments and status all read that
+      The check adds the fee to the order's balance as it marks it, the one place that adds to a balance after buy sets
+      it. Because dues, credit, payments and status all read that
       balance, none of them changes. The fee in force when an order is marked is the one it gets. Two parts now each answer
       one question, and can be swapped while the shop runs: that's the Strategy pattern.
     moves: [tiny-example]
@@ -442,7 +463,9 @@ steps:
     ask: The shop wants a fee on each late order. Which classes change, and which don't?
     wrong:
       - says: 'Add the fee when the order is paid'
-        breaks: 'no: until then dues and credit miss it; on day 40 Leo would seem to owe 7500, and a buy would trust that'
+        breaks: >-
+          no: until then dues and credit miss it; on day 36 Maya's dues would show 3000, not 3500, and her credit 7000, not
+          6500, so a buy of 7000, for example, would be accepted
       - says: 'Read the fee in force when the order is paid'
         breaks: 'no: raising the fee would change orders already marked; each keeps the fee of its own day'
     exit: Which classes change when a late fee arrives, and why do dues and credit need no change?
@@ -463,8 +486,9 @@ steps:
       Each buy runs on its own thread. Both look at her credit, see 6000, and pass. Then both write: the phone's order is O-2
       and the laptop's is O-3. Maya owes 13000 on a limit of 10000, and her credit is -3000. Each look was right when it was
       made, and out of date when it was used. That's a race condition: a result that depends on which of two callers gets
-      there first. The look and the write must be one step that nobody can enter halfway. So put one lock on the shop, which
-      one caller holds while the others wait, and take it for the whole of every public method.
+      there first. The look and the write must be one step that nobody can enter halfway. So put one lock on the shop, a
+      thing only one caller can hold while the others wait. Each public method takes the lock and none calls another, so
+      no thread waits for itself.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
       - try: 'Check the credit again just before writing'
@@ -491,8 +515,9 @@ steps:
     wrong:
       - says: 'Lock only buy, since only buy checks the limit'
         breaks: >-
-          no: check_defaults walks the shop's map of orders while a buy adds one; Python stops it with a RuntimeError, and Java
-          may throw a ConcurrentModificationException
+          no: check_defaults can add a fee between buy's look and its write; for example, on day 36 with a fee of 500, a buy
+          of 7000 sees 7000 of credit, the check adds 500 to O-2, and Maya owes 10500 on a limit of 10000. The check also
+          walks the orders while a buy adds one. And two payments at once could both take O-2's 3000
       - says: 'Python runs one thread at a time, so it can''t happen'
         breaks: 'no: it can switch threads between any two lines, and between the look and the write is enough'
     exit: Why must the credit check and the new order sit under one lock, and why do pay and check_defaults take it too?
@@ -552,9 +577,9 @@ go_deeper:
   - id: lock-each-user
     title: 'A lock for each user'
     covers: >-
-      One lock lets two users who share nothing wait for each other. A lock for each account lets them run together, but
-      Maya and Leo can both take the last lamp and the shelf shows -1. So an item needs its own lock, always taken after the
-      account's, in one order, or two buys can wait for each other for ever. The check walks every order, so it still needs them all.
+      One lock makes users who share nothing wait. A lock for each account lets them run together, but on day 5, Leo with
+      8000 of credit, he and Maya can both take the last lamp: the shelf shows -1. So an item needs its own lock too, taken
+      after the account's, always in that order, or two buys wait for each other for ever. The check still needs them all.
     pictures: [user-locks]
   - id: restart
     title: 'What a restart loses'
@@ -645,7 +670,7 @@ pictures:
     look: sketch
     where: notice-late
   - id: recount
-    shows: 'Maya''s defaults after the checks of days 36, 40 and 45: counted at every check, and counted once'
+    shows: 'Maya''s defaults after the check of day 36, the check of day 40 and a second that day: counted at every check, and counted once'
     kind: 'hand-made grid, two stages'
     look: sketch
     where: count-once
