@@ -39,7 +39,7 @@ Four numbers shape this design.
 
 **{{strip_ms}} for a strip.** That's time for one pass over the flats that keep the rules, and a small model over a few hundred of them. Nothing heavier fits.
 
-**{{views_first_hour}} in a new flat's first hour.** That's an average flat. A new one has almost nothing to learn from, and a good one is let within days. So it has to be placed by its details, as {{fig:first-hour}} shows.
+**{{views_first_hour}} in a new flat's first hour.** That's an average flat. A new one sits high on today's newest-first strips, so it may get a few times that. Even so, it has almost nothing to learn from, and a good one is let within days. So it has to be placed by its details, as {{fig:first-hour}} shows.
 
 {{figure: first-hour}}
 
@@ -66,7 +66,7 @@ It sorts them newest first, and shows the top {{shown_per_strip}}. The rules are
 
 {{figure: newest}}
 
-Kavya's strip has the Mango Tree first, posted twenty minutes ago, then seven more posted today. A four-bedroom at 39,000 sits beside a studio at 25,000. The Domlur flat, posted nine days ago, isn't there, and neither is anything older than today.
+Kavya's strip has the Mango Tree first, posted twenty minutes ago, then seven more posted today. A four-bedroom at 39,000 sits beside a studio at 25,000. The Domlur flat, posted nine days ago, isn't there. It was on strips like this in its first days, until newer flats pushed it off. Nothing older than today is left.
 
 This strip needs no training, and anyone can say why a flat is there. It stays to the end of the design, as the fallback when a learned part is down.
 
@@ -74,9 +74,9 @@ But newest isn't the same as "would also consider". The strip fills with whateve
 
 ## Step 2: Count a message, not a click {#contact}
 
-Strips showed the Skyline 1,000 times, and 90 renters opened it. Only 1 wrote to the owner.
+In its first days on newest-first strips, the Skyline was shown 1,000 times, and 90 renters opened it. Only 1 wrote to the owner.
 
-The Domlur flat, shown as often, was opened 40 times and written about 8 times. Which one did the strip help?
+The Domlur flat, shown as often in its first days, was opened 40 times and written about 8 times. Which one did the strip help?
 
 > Think first: The Skyline is opened often and rarely written about. Was it a good suggestion?
 
@@ -113,7 +113,7 @@ On paper the Skyline is the Lakeview's twin: same area, a similar rent, more roo
 
 Comparing the details gets this backwards. It calls the Skyline a twin and the Domlur flat a stranger, the opposite of what renters do. Details can't see a noisy main road or a quiet lane.
 
-Renters' visits can. Flats opened one after another in the same visit are flats someone is weighing up. Here are three visits from this month.
+Renters' visits can. A visit is one renter's run of opens in one sitting. Flats opened one after another in the same visit are flats someone is weighing up. Here are three visits from this month.
 
 {{figure: visits@visits}}
 
@@ -141,11 +141,11 @@ Take the eight flats whose vectors are nearest the Lakeview's, across Bengaluru.
 |---|---|
 | Nearest first, rules after | Breaks: most of the nearest break a rule, so the strip comes back short, and worst in a small town |
 | An approximate index over every flat, rules checked inside | Works at a cost: faster on huge sets, but it misses some flats and must be rebuilt as flats come and go |
-| Rules first, then an exact comparison | Our pick |
+| Rules first, then compare with each flat one by one | Our pick |
 
 Fetching more, say the nearest fifty, doesn't fix the first. In a tight rent band, fifty may still leave fewer than eight, and nobody knows how many to fetch.
 
-So apply the rules first, then compare. Each strip machine keeps a city table in memory: every live flat in the city, with its vector and the facts the rules read. Memory is fast to read, so nothing waits on a disk.
+So apply the rules first, then compare. A strip machine is one of the servers that build strips. Each keeps a city table in memory: every live flat in the city, with its vector and the facts the rules read. Memory is fast to read, so nothing waits on a disk.
 
 The rules are a **hard filter**: a rule every result must keep, applied before anything is compared. They pick the flats within {{radius_km}}, in the rent band, still on the market: {{rules_max}} at most, in the busiest area.
 
@@ -155,11 +155,13 @@ We compare the Lakeview's vector with every one of them, exactly, in {{rules_ms}
 
 Is exact too slow? An approximate index finds close vectors without comparing every one.
 
-But even every live flat in the country would take {{country_ms}} on one core. That's {{country_cores}} at the busiest moment: a price, not a wall, and the rules make it far smaller. So we need no index, and a flat's rent or status changes in the table the moment it changes, with nothing to rebuild.
+Without the rules, one strip would compare against every live flat in the country. That takes {{country_ms}} on one core, over the {{compare_ms}} we allow. So each strip's comparison would be split across several cores.
 
-The tables cost memory on every strip machine, {{table_bytes}} for the whole country. Each change has to reach every copy, within a minute.
+At the busiest moment, all strips together would need {{country_cores}}, with twice the peak's cores so there is room to spare. That's a price, not a wall, and the rules make it far smaller.
 
-And a city with a hundred times the flats would take {{grown_ms}}, over the {{compare_ms}} we allow. Then an index would pay, and Go deeper says how.
+So we need no index, and nothing to rebuild when a rent or status changes. The tables cost memory on every strip machine, {{table_bytes}} for the whole country. Each change reaches every copy within a minute.
+
+A product marketplace has no distance rule, so one strip might keep a hundred times as many items. That's {{grown_ms}} on one core, over the {{compare_ms}}. Split over two cores it still fits, so even then an index is a trade. Go deeper says when it pays.
 
 The Mango Tree passes every rule, yet it isn't among the closest {{candidates_kept}}. It isn't compared at all: it has no vector.
 
@@ -211,17 +213,21 @@ The live counts come from a store of flat counts that the events keep up to date
 
 The Banyan flat, closest by vector, drops to the bottom. The Domlur flat, whose owner replies within hours, comes third. The Mango Tree has no history, but its age tells the ranker that no messages yet is normal, and it comes second.
 
-The ranker is a set of boosted trees: many small decision trees whose answers add up, each added to fix the mistakes of those before. They're cheap on mixed facts like these. They get {{per_candidate_us}} a flat, so {{rank_ms}} for the whole set.
+The ranker is a set of boosted trees: many small decision trees whose answers add up, each added to fix the mistakes of those before. They're cheap on mixed facts like these.
 
-At the busiest moment that's about {{rank_cores}}.
+We give the ranker {{rank_ms}}, which is {{per_candidate_us}} a flat. Trees need a small part of that, so the time is a ceiling, not a measurement. Sized for all of it, with room to spare, that's about {{rank_cores}} at the busiest moment.
+
+The top eight make the strip. The ranker also keeps a ninth as a spare, in case one of the eight turns out to be let at the last moment.
 
 A deep model over every fact might find more. It has to beat the trees on new flats, inside {{rank_ms}}, before it earns the place.
 
 It trains on past rows whose labels are final. It keeps every yes, and {{negatives_per_contact}} no rows drawn at random for each, since the rest add little.
 
-That sampling has a price. The score runs high, so it's only an order. Nothing reads it as a chance; anything that did would have to undo the sampling first.
+That sampling has a price. Keeping one no in many makes a yes look far more common than it is, so the score runs high. It's only an order: anything that read it as a chance would have to undo the sampling first.
 
-Offline, the ranker is astonishing. Its strongest fact is messages so far. Live, messages don't move, and new flats sink.
+Only the eight shown flats become rows. The other candidates never get a label, so the ranker learns nothing about flats it never shows.
+
+Offline, the ranker looks astonishing, and its strongest fact is messages so far. Live, messages don't move, and new flats sink. Something in the training rows is wrong.
 
 ## Step 7: Train on the values the ranker saw {#as-used}
 
@@ -257,9 +263,11 @@ A ranker trained last night is ready. Renters must not be its test. It has to sh
 |---|---|
 | Shuffle all rows and hold out a fifth | Breaks: the same renter's visit and the same flat land on both sides, and the test peeks at days after training |
 | Train on past weeks, test on the week after | Our pick |
-| Judge how well it scores every row, yes or no | Works at a cost: a useful check, but the strip only shows eight, so what matters is the order at the top |
+| Judge how well it scores every row, yes or no | Works at a cost: a useful check, but most rows are easy no's; the strip only shows eight, so what matters is the order at the top |
 
 So split by time. Train on {{train_days}} of strips up to a cutoff day, and test on the week after, once its labels are final, {{contact_wait_days}} later.
+
+A strip shown the day before the cutoff may get its message in the test week. That overlap is small. A gap of {{contact_wait_days}} between training and test removes it, at the cost of a week's freshness.
 
 {{figure: weeks}}
 
@@ -283,7 +291,7 @@ The first ranker passes easily. But in the old newest-first logs, the newest fla
 
 The first ranker learned from newest-first strips, where a new flat nearly always sat at the top. In those logs the first slot drew about three times the opens of the last, whatever was in it. So the ranker learned "new gets messages", partly because new meant first.
 
-> Think first: In the old logs, the top slot got far more messages. How much was the flat, and how much the slot?
+> Think first: In the old logs, the top slot got far more opens. How much was the flat, and how much the slot?
 
 {{figure: slots@logged}}
 
@@ -293,19 +301,23 @@ So for {{shuffle_pct}} of strips, take the ranker's top {{shuffle_pool}}, and sh
 
 In those strips a flat's slot is pure chance. So the drop from the first slot to the last is the slot's own pull. That pull is **position bias**: a slot's own pull, which gets the top flat opened whatever it is.
 
+We measure it on opens. They're plentiful, and a renter writes only after opening a flat, so a slot that loses opens loses its messages with them.
+
 {{figure: slots}}
 
 The shuffled drop is smaller than the logged one. The rest of the logged drop was the flats themselves.
 
-Now the ranker is given the slot as a fact when it trains, and the same first slot for every flat when it serves. The slot's pull no longer counts as the flat's.
+The logged strips can't separate the two, since there the slot follows the old ranker and the flat's age. So the slot's pull is fitted on the shuffled rows alone. In training, every row gets that pull as a fixed part of its score, and the ranker learns only the rest, the flat's own pull.
 
-The Domlur flat shows why it matters. It sat in slot 7 of Lakeview strips for a month, and drew few messages. In shuffled strips, where it lands in every slot equally, it's written about more often than most flats near it. It was a good flat in a bad place.
+When it serves, every flat is scored as if it sat in the first slot. Then the order comes from the flats alone.
+
+The Domlur flat shows why it matters. On newest-first strips it showed only in its first days, mostly low down, as newer flats went in above it. In shuffled strips, where it lands in every slot equally, it's written about more often than most flats near it. It was a good flat in a bad place.
 
 Is a share this small enough? The shuffled strips hold {{shuffled_contacts_week}} a week.
 
-On a share near a half, the noise is about {{noise_pts}}, so a gap of a point shows in a week. New flats alone hold a fifth of them; pooled over four weeks, their noise is {{new_noise_pts}}.
+Take the share of those messages whose flat a ranker puts in its top three, near a half. Its noise is about {{noise_pts}}, so a gap of a point shows in a week. New flats alone hold a fifth of them; pooled over four weeks, their noise is {{new_noise_pts}}.
 
-Shuffling every strip would cost every renter a worse strip, when a small share is enough. Even so, shuffled strips are worse for those who get them, so we lose a few messages on purpose. And flats outside the top {{shuffle_pool}} are still never shown.
+Shuffling every strip would cost every renter a worse strip, when a small share is enough. Even so, shuffled strips are worse for those who get them, so we lose a few messages on purpose. And flats outside the top {{shuffle_pool}} are still never shown, so the ranker still learns nothing about them.
 
 In return, these strips are the one test set no ranker ordered, so step 8's gate runs on them too.
 
@@ -327,7 +339,9 @@ Before that, the new ranker scores beside the old for a day, showing nothing, to
 
 {{figure: two-arms}}
 
-The main measure is messages per renter, read once the last labels are final. Each arm collects {{arm_contacts}}. The guardrails must not get worse:
+The main measure is messages per renter, read once the last labels are final. Each arm collects {{arm_contacts}}. A few renters write to many owners, which widens the noise. Even so, a lift of about {{min_lift_pct}} shows.
+
+The guardrails must not get worse, by more than limits the product team sets before the test starts:
 
 - strips shorter than the full eight
 - owners' reply rate
@@ -374,7 +388,7 @@ Spend your time on what similar means and on the data, not on the model. Say ear
 | 9 | Steps 6 and 7: the ranker, and the facts it saw |
 | 10 | Steps 8 to 10: the week after, the shuffled strips, the live test |
 
-Expect a push on a flat let a minute ago, on a part that is slow, on an index, and on owners who fake visits. Go deeper answers each.
+Expect a push on a flat let a minute ago, a slow part, an index, copies of one flat, and owners who fake visits. Go deeper answers each.
 
 What each level should show:
 
@@ -417,15 +431,17 @@ If fewer than eight flats keep the rules, the strip is short. Showing fewer is r
 
 ### When an approximate index pays {#index-pays}
 
-Exact comparison costs a full pass over the flats that keep the rules. A city with a hundred times the flats would take {{grown_ms}}, over the {{compare_ms}} we allow.
+Exact comparison costs a full pass over the items that keep the rules. A product marketplace with no distance rule might keep a hundred times as many: {{grown_ms}} on one core, over the {{compare_ms}} we allow.
 
 {{figure: index-cost}}
 
-Then an **approximate nearest-neighbour index** pays: a structure that finds close vectors fast by not comparing every one, and so misses a few. A graph index, where each vector links to its near neighbours, is the usual kind. The rules are checked as it walks, so it doesn't fill up with flats it must throw away.
+Split over two cores, that still fits. But the cores grow with every item and every strip.
+
+The other way is an **approximate nearest-neighbour index**: a structure that finds close vectors fast by not comparing every one, and so misses a few. A graph index, where each vector links to its near neighbours, is the usual kind. The rules are checked as it walks, so it doesn't fill up with flats it must throw away.
 
 It has two prices. It misses some of the closest flats. And as flats come and go, it must be rebuilt, beside the old one so that strips keep coming, which needs twice the memory while it runs.
 
-A strip whose rules leave only a few thousand flats is still compared exactly, even then.
+So the trade is cores against misses and rebuilds. The index pays once the rule sets reach millions, or a split no longer fits the time. A strip whose rules leave only a few thousand flats is still compared exactly, even then.
 
 ### A flat let a minute ago {#let-today}
 
@@ -455,11 +471,17 @@ So we watch what needs no label, against the same day in past weeks. That's open
 
 When a fact's spread moves far, an alarm goes to the team that owns the ranker. When short strips jump in a city, the rules or the tables have gone wrong there. Then the strip falls back to the newest nearby for that city until it's fixed.
 
-### Owners who fake visits {#fake-visits}
+### Fake visits, copies and an echo {#fake-visits}
 
 An owner can open their own flat beside a popular one, again and again, to pull their vector close. Visits from accounts made this week are counted apart, and so are visits that open one flat many times.
 
 We also cap the pairs any one renter adds in a day. That trims a few real heavy browsers too, which costs little, since their visits repeat each other.
+
+A broker may post one flat several times. The copies' vectors sit together, so they could fill a strip. Before the top eight are taken, flats with near-identical photos and details are grouped, and only the best of each group is shown.
+
+The same pass keeps the eight from all being one building or one owner's flats. It costs a little of the order the ranker chose, for a strip with more to choose from.
+
+The visit vectors carry an echo. Many visits started from a strip, so flats the old strip showed together got opened together. Visits that began with a strip click are weighted down when the vectors train.
 
 ### Two arms, one pool of flats {#shared-flats}
 
