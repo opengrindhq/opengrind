@@ -9,7 +9,7 @@ import { builderOf } from "./aliases.js";
 import { figure as RULES } from "./formats.js";
 import { bodyFor, builderFor, idFromName } from "./made.js";
 import { markId } from "./marks.js";
-import { applyFrame, entryOf, placeParts } from "./run.js";
+import { applyFrame, classRun, entryOf, placeParts, rawPath } from "./run.js";
 import { typeRow } from "./types.js";
 import { NONE, Obj } from "./values.js";
 
@@ -184,6 +184,8 @@ export function runView(run, play, facts, room = "lesson") {
   const entry = entryOf(trace);
   const F = run.walk?.fn ?? entry;
   const { vars, lists, otherNames, elements } = study(run, play, F, entry);
+  // A class run stepped by the calls the test makes: the object rule takes the place of the rest (steps.view object).
+  if (classRun(trace) && !run.walk?.fn) return objectView(run, play, lists, room);
   const last = play.last;
   const holdsAt = (name) => {
     for (let k = 0; k <= last; k += 1) if (play.read(k, [name]) !== NONE) return true;
@@ -324,6 +326,275 @@ export function runView(run, play, facts, room = "lesson") {
   return { figures, scene: (list) => sceneOf(run, list, room) };
 }
 
+/** Every object id reached from a raw value, by the reference's reach (the value's own included). */
+const reachOf = (state, value) => reach(state.heap, [value]);
+
+/** The kind of what a raw value points to in a state, or null. */
+const kindIn = (state, value) => (isPointer(value) && state.heap[value.$] ? state.heap[value.$].kind : null);
+
+/**
+ * steps.view object, step for step with the reference's plan for a class run (run_reading.py object_figures and
+ * add_object_marks): the field figures of the object the calls the test makes are made on, ranked, then the variables
+ * card, then the calls row.
+ */
+function objectView(run, play, lists, room) {
+  const frames = run.trace.frames ?? [];
+  const last = play.last;
+  const at = (k, path) => rawPath(play.steps[k].state, path);
+  const holds = (path) => play.steps.some((_, k) => at(k, path) !== undefined);
+  // Pass one: the object R, the frames that run in a call the test makes, the names each frame writes.
+  let R = null;
+  const bottom = [];
+  const writes = [];
+  {
+    const state = { stack: [], heap: {}, calls: [], leaving: 0, written: new Set() };
+    frames.forEach((frame, i) => {
+      applyFrame(state, frame);
+      bottom.push(state.stack.length === 1);
+      writes.push([...(frame.enter?.args ?? []).map(([name]) => name), ...Object.keys(frame.set ?? {}).filter((p) => placeParts(p)[0] === null)]);
+      const first = frame.enter?.args?.[0];
+      if (R === null && frame.enter && state.stack.length === 1 && first && kindIn(state, first[1]) === "object") R = first[0];
+    });
+  }
+  const stepOf = new Array(frames.length).fill(0);
+  play.steps.forEach((s, k) => {
+    for (let i = Math.max(0, s.from); i <= s.to; i += 1) stepOf[i] = k;
+  });
+  const objectIn = (state) => {
+    if (!state.stack.length || R === null) return null;
+    const v = state.stack[0].names[R];
+    return kindIn(state, v) === "object" ? v.$ : null;
+  };
+  const fieldIn = (state, f) => {
+    const o = objectIn(state);
+    return o !== null && Object.hasOwn(state.heap[o].fields ?? {}, f) ? state.heap[o].fields[f] : undefined;
+  };
+  // Every field R holds at the end of some step, in the order first seen; those that hold a list, set, map or object.
+  const fields = [];
+  if (R !== null) {
+    play.steps.forEach((step, k) => {
+      const v = at(k, [R]);
+      if (kindIn(step.state, v) === "object") for (const f of Object.keys(step.state.heap[v.$].fields ?? {})) if (!fields.includes(f)) fields.push(f);
+    });
+  }
+  const collections = fields.filter((f) => play.steps.some((step, k) => kindIn(step.state, at(k, [R, f]))));
+  // Pass two, per frame: whether it sets or removes a place reached from each field, before or after it ran; when each field
+  // first holds a value; the objects each path holds; the steps that set each plain field; the fields that ever hold an object.
+  const touch = new Map(fields.map((f) => [f, []]));
+  const first = new Map();
+  const pathIds = new Map();
+  const paths = [];
+  const stepsOfField = new Map();
+  const objectField = new Set();
+  const state = { stack: [], heap: {}, calls: [], leaving: 0, written: new Set() };
+  const holdsAt = (st, path) => {
+    const o = objectIn(st);
+    if (o === null) return undefined;
+    let value = { $: o };
+    for (const step of path) {
+      const obj = isPointer(value) ? st.heap[value.$] : null;
+      if (!obj || obj.kind !== "object" || !Object.hasOwn(obj.fields ?? {}, step)) return undefined;
+      value = obj.fields[step];
+    }
+    return value;
+  };
+  const wanted = (path) => {
+    const key = path.join(".");
+    if (!pathIds.has(key)) {
+      pathIds.set(key, []);
+      paths.push(path);
+    }
+    return pathIds.get(key);
+  };
+  for (const f of collections) wanted([f]);
+  // A wrapped list is read through its one field: its objects are known once the field figures are drawn, so every
+  // field's one-field path is followed too.
+  frames.forEach((frame, i) => {
+    const reached = (st) => {
+      const out = new Map();
+      for (const f of fields) {
+        const v = fieldIn(st, f);
+        out.set(f, v === undefined ? new Set() : reachOf(st, v));
+      }
+      return out;
+    };
+    const before = reached(state);
+    const objectsBefore = objectIn(state);
+    applyFrame(state, frame);
+    const after = reached(state);
+    const objectsAfter = objectIn(state);
+    const sets = Object.keys(frame.set ?? {});
+    const all = [...sets, ...(frame.del ?? [])];
+    for (const f of fields) {
+      const inside = new Set([...before.get(f), ...after.get(f)]);
+      touch.get(f).push({ any: all.some((p) => inside.has(placeParts(p)[0])), set: sets.some((p) => inside.has(placeParts(p)[0])) });
+      if (!first.has(f) && fieldIn(state, f) !== undefined) first.set(f, i);
+      if (kindIn(state, fieldIn(state, f))) objectField.add(f);
+    }
+    for (const f of fields) {
+      const v = fieldIn(state, f);
+      if (kindIn(state, v) === "object") for (const g of Object.keys(state.heap[v.$].fields ?? {})) wanted([f, g]);
+    }
+    for (const path of paths) {
+      const v = holdsAt(state, path);
+      const ids = pathIds.get(path.join("."));
+      if (kindIn(state, v) && !ids.includes(v.$)) ids.push(v.$);
+    }
+    if (stepOf[i] > 0) {
+      const objects = new Set([objectsBefore, objectsAfter].filter((o) => o !== null));
+      for (const place of sets) {
+        const [o, key] = placeParts(place);
+        if (o !== null && objects.has(o) && fields.includes(key)) {
+          if (!stepsOfField.has(key)) stepsOfField.set(key, new Set());
+          stepsOfField.get(key).add(stepOf[i]);
+        }
+      }
+    }
+  });
+  const firstOf = (f) => first.get(f) ?? frames.length;
+  const count = (f) => touch.get(f).filter((t) => t.any).length;
+  const ranked = [...collections].sort((a, b) => count(b) - count(a) || firstOf(a) - firstOf(b) || (a < b ? -1 : a > b ? 1 : 0));
+  const most = limit("scene-figures", room) ?? 4;
+  const taken = new Set();
+  const figures = [];
+  for (const f of ranked) {
+    const id = freeId(f, taken);
+    const made = fieldFigure(play, at, [R, f], id, lists, pathIds);
+    figures.push({ ...made, role: "field", name: `${R}.${f}`, field: f });
+  }
+  const plainFields = fields.filter((f) => !collections.includes(f));
+  const cardFields = plainFields
+    .filter((f) => !objectField.has(f) && (stepsOfField.get(f)?.size ?? 0) >= 2 && holds([R, f]))
+    .sort((a, b) => firstOf(a) - firstOf(b))
+    .slice(0, CARD_ITEMS);
+  if (cardFields.length) {
+    const id = freeId("variables", taken);
+    figures.push({ figure: { id, form: "card", title: "variables", card: { items: cardFields.map((f) => ({ key: f, value: `{{run.${R}.${f}}}` })) } }, role: "card", items: cardFields.map((f) => `${R}.${f}`) });
+  }
+  const callsId = freeId("calls", taken);
+  figures.push({
+    figure: { id: callsId, form: "row", title: "calls", row: { strips: [{ id: callsId, from: { each: "{{run.$calls}}", label: "{{.$call}}", value: "{{.$out}}" } }] }, marks: [{ id: "step-call", kind: "highlight", at: ["$call"], tone: "accent" }] },
+    role: "calls",
+  });
+  const kept = figures.slice(0, most);
+
+  // Marks: pointers by object for the variables of the calls the test makes, R left out, then the write highlight.
+  const every = [];
+  frames.forEach((_, i) => {
+    if (bottom[i]) for (const n of writes[i]) if (!every.includes(n) && n !== R) every.push(n);
+  });
+  const written = (n) => writes.filter((w) => w.includes(n)).length;
+  const firstAny = (n) => {
+    const i = writes.findIndex((w) => w.includes(n));
+    return i === -1 ? frames.length : i;
+  };
+  for (const f of kept) {
+    if (f.role !== "field") continue;
+    const parts = new Set();
+    play.steps.forEach((step, k) => {
+      const v = at(k, f.reads);
+      const kind = kindIn(step.state, v);
+      if (!kind) return;
+      const ids = reachOf(step.state, v);
+      if (["list", "set", "map"].includes(kind)) ids.delete(v.$);
+      for (const id of ids) parts.add(id);
+    });
+    const pointers = every.filter((n) => holds([n]) && play.steps.some((step, k) => {
+      const v = at(k, [n]);
+      return kindIn(step.state, v) && parts.has(v.$);
+    }));
+    pointers.sort((a, b) => written(b) - written(a) || firstAny(a) - firstAny(b));
+    const marks = pointers.slice(0, POINTERS).map((n) => ({ id: stepId(n), kind: "pointer", at: [`{{run.${n}}}`], text: n }));
+    const highlights = [];
+    const into = touch.get(f.field).some((t, i) => t.set && stepOf[i] > 0);
+    if (into) highlights.push({ id: "step-wrote", kind: "highlight", at: ["$wrote"], tone: "accent", ...(f.dim ? { keep: true } : {}) });
+    marks.push(...highlights.slice(0, KEEPS));
+    if (marks.length) f.figure.marks = marks;
+    f.pointers = pointers.slice(0, POINTERS);
+  }
+  void last;
+  return { figures: kept, scene: (list) => sceneOf(run, list, room) };
+}
+
+/**
+ * How a field of the object is drawn (steps.view object): (b) a node of its own class, as a tree through the field that
+ * holds its children; (a) nested maps, as a tree; (c) an object whose one field holds a list, as that list; otherwise as a
+ * collection. Returns {figure, reads, dim?}.
+ */
+function fieldFigure(play, at, path, id, lists, pathIds) {
+  const ref = `{{run.${path.join(".")}}}`;
+  const title = path.at(-1);
+  const held = play.steps.map((step, k) => [step.state, at(k, path)]).filter(([st, v]) => isPointer(v) && st.heap[v.$]);
+  const node = nodeShape(held);
+  if (node) {
+    const from = { root: ref, links: [{ at: node.link }], label: "{{.$key}}", ...(node.mark ? { mark: node.mark } : {}) };
+    return { figure: { id, form: "tree", title, tree: { style: "general", from } }, reads: path };
+  }
+  if (held.some(([st, v]) => st.heap[v.$].kind === "map" && st.heap[v.$].entries.some(([, x]) => kindIn(st, x) === "map"))) {
+    return { figure: { id, form: "tree", title, tree: { style: "general", from: builderOf("nested", ref) } }, reads: path };
+  }
+  const inner = wrappedList(held);
+  const reads = inner === null ? path : [...path, inner];
+  const objects = pathIds.get(reads.slice(1).join(".")) ?? [];
+  const x = { name: reads.join("."), path: reads, objects, kinds: objects.map((o) => play.steps.at(-1).state.heap[o]?.kind ?? "list") };
+  const made = collectionFigure(x, id, play, lists);
+  made.figure.title = title;
+  return { ...made, reads };
+}
+
+/** steps.view object (b): {link, mark} when a field holds an object of class C one of whose fields holds a map or a list of
+ * objects of class C at some step; mark is C's first field, in the order first written, that is true or false at every step
+ * it has a value. null otherwise. */
+function nodeShape(held) {
+  if (!held.length || held.some(([st, v]) => st.heap[v.$].kind !== "object")) return null;
+  const types = new Set(held.map(([st, v]) => st.heap[v.$].type));
+  if (types.size !== 1) return null;
+  const [cls] = types;
+  let link = null;
+  for (const [st, v] of held) {
+    for (const [f, inner] of Object.entries(st.heap[v.$].fields ?? {})) {
+      const obj = isPointer(inner) ? st.heap[inner.$] : null;
+      if (!obj || (obj.kind !== "map" && obj.kind !== "list")) continue;
+      const values = obj.kind === "list" ? obj.items : obj.entries.map(([, x]) => x);
+      if (values.some((x) => kindIn(st, x) === "object" && st.heap[x.$].type === cls)) {
+        link = f;
+        break;
+      }
+    }
+    if (link !== null) break;
+  }
+  if (link === null) return null;
+  const order = [];
+  const plain = new Map();
+  for (const [st, v] of held) {
+    const ids = [...reachOf(st, v)].filter((o) => st.heap[o].kind === "object" && st.heap[o].type === cls).sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+    for (const o of ids) {
+      for (const [f, x] of Object.entries(st.heap[o].fields ?? {})) {
+        if (!order.includes(f)) order.push(f);
+        plain.set(f, (plain.get(f) ?? true) && typeof x === "boolean");
+      }
+    }
+  }
+  return { link, mark: order.find((f) => plain.get(f)) ?? null };
+}
+
+/** steps.view object (c): the one field of an object that holds a list at every step it has a value, or null. */
+function wrappedList(held) {
+  const fields = [];
+  let found = false;
+  for (const [st, v] of held) {
+    const obj = st.heap[v.$];
+    if (obj.kind !== "object") return null;
+    for (const f of Object.keys(obj.fields ?? {})) if (!fields.includes(f)) fields.push(f);
+    if (fields.length > 1) return null;
+    if (fields.length && Object.hasOwn(obj.fields, fields[0])) {
+      if (kindIn(st, obj.fields[fields[0]]) !== "list") return null;
+      found = true;
+    }
+  }
+  return found ? fields[0] : null;
+}
+
 /**
  * see run.name with a run on the board (steps.view see): the variable drawn as the run view draws a collection, or as an
  * item of the variables card when it holds no list, set, map or object, under the id see gives it, bound to the run.
@@ -365,7 +636,7 @@ function collectionFigure(x, id, play, lists) {
   const kind = x.kinds[0];
   const ref = `{{run.${x.name}}}`;
   const base = { id, title: x.name };
-  const at = (k) => play.read(k, [x.name]);
+  const at = (k) => play.read(k, x.path ?? [x.name]);
   const steps = play.steps.map((_, k) => at(k)).filter((v) => v !== NONE && v !== null);
   if (kind === "map") return { figure: { ...base, form: "row", row: { strips: [{ id, from: builderOf("entries", ref) }] } }, role: "collection", name: x.name };
   if (kind === "set") return { figure: { ...base, form: "row", row: { strips: [{ id, from: { each: ref } }] } }, role: "collection", name: x.name };
@@ -415,7 +686,7 @@ function sceneOf(run, list, room) {
   // The board is wider than it is tall: the inputs side by side across the top, the data structures in the row under them, the
   // variables card at their right.
   const ids = (roles) => list.filter((f) => roles.includes(f.role)).map((f) => f.figure.id);
-  const rows = [ids(["param"]), ids(["collection", "calls"])].filter((row) => row.length);
+  const rows = [ids(["param", "field"]), ids(["collection", "calls"])].filter((row) => row.length);
   const [card] = ids(["card"]);
   return { format: 1, id, made: "code", data, figures: members, rows, ...(card ? { aside: card } : {}), ...look };
 }

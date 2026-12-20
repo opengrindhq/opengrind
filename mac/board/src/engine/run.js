@@ -216,6 +216,26 @@ export function entered(trace) {
   return out;
 }
 
+/** How many calls the test makes: the frames that enter with nothing under them (figure.json steps.choose). */
+export function bottomCalls(trace) {
+  let depth = 0;
+  let leaving = 0;
+  let n = 0;
+  for (const frame of trace.frames ?? []) {
+    depth -= leaving;
+    leaving = 0;
+    if (frame.enter) {
+      if (depth === 0) n += 1;
+      depth += 1;
+    }
+    if (Object.hasOwn(frame, "exit") && depth) leaving = 1;
+  }
+  return n;
+}
+
+/** A class's run: its test makes two calls or more, the constructor and the methods it calls. A function's trace holds one. */
+export const classRun = (trace) => bottomCalls(trace) >= 2;
+
 /**
  * formats/figure.json steps.choose, step for step with the reference's choose_steps: how a run of a solution is stepped, as a
  * walk ({steps, loop}, {steps} for every loop, or {steps, fn}), or null when the solution is not stepped. teach and most are
@@ -224,16 +244,22 @@ export function entered(trace) {
 export function chooseSteps(trace, { teach, most, least = 2 }) {
   const calls = entered(trace);
   if (!calls.size) return null;
-  const f = calls.keys().next().value;
-  const where = runsIn(trace);
-  const frames = trace.frames ?? [];
-  const loops = [...new Set(frames.filter((frame, i) => Object.hasOwn(frame, "loop") && where[i][0] === f).map((frame) => frame.of ?? 0))].sort((a, b) => a - b);
-  const candidates = [...loops.map((k) => ({ steps: "loop", loop: k })), ...(loops.length ? [{ steps: "loop" }] : [])];
-  if (calls.get(f) > 1) candidates.push({ steps: "call", fn: f });
-  // The function other than F entered most often, the one entered first on a tie.
-  let other = null;
-  for (const [g, n] of calls) if (g !== f && (!other || n > other[1])) other = [g, n];
-  if (other && other[1] >= 2) candidates.push({ steps: "call", fn: other[0] });
+  const candidates = [];
+  if (classRun(trace)) {
+    // A step for each call the test makes.
+    candidates.push({ steps: "call" });
+  } else {
+    const f = calls.keys().next().value;
+    const where = runsIn(trace);
+    const frames = trace.frames ?? [];
+    const loops = [...new Set(frames.filter((frame, i) => Object.hasOwn(frame, "loop") && where[i][0] === f).map((frame) => frame.of ?? 0))].sort((a, b) => a - b);
+    candidates.push(...loops.map((k) => ({ steps: "loop", loop: k })), ...(loops.length ? [{ steps: "loop" }] : []));
+    if (calls.get(f) > 1) candidates.push({ steps: "call", fn: f });
+    // The function other than F entered most often, the one entered first on a tie.
+    let other = null;
+    for (const [g, n] of calls) if (g !== f && (!other || n > other[1])) other = [g, n];
+    if (other && other[1] >= 2) candidates.push({ steps: "call", fn: other[0] });
+  }
   const counted = candidates.map((walk) => [walk, replay(trace, walk).length - 1]);
   const first = counted.find(([, n]) => n >= 2 && n <= teach);
   if (first) return first[0];
@@ -258,6 +284,20 @@ const mine = (state, fn) => state.calls.map((call, i) => [call, i]).filter(([cal
 export function nameAt(state, name) {
   for (let i = state.stack.length - 1; i >= 0; i -= 1) if (Object.hasOwn(state.stack[i].names, name)) return state.stack[i].names[name];
   return undefined;
+}
+
+/**
+ * A path of names from a variable through objects' fields (self.root, self.low.items), read raw in one state: the variable in
+ * the innermost call that has it, then each field; undefined when any step has no value.
+ */
+export function rawPath(state, path) {
+  let value = nameAt(state, path[0]);
+  for (const step of path.slice(1)) {
+    const obj = value !== null && typeof value === "object" && typeof value.$ === "string" ? state.heap[value.$] : null;
+    if (!obj || obj.kind !== "object" || !Object.hasOwn(obj.fields ?? {}, step)) return undefined;
+    value = obj.fields[step];
+  }
+  return value;
 }
 
 /**
