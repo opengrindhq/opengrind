@@ -1,8 +1,10 @@
-You are given two words. Find the length of the longest sequence of letters that can be read from both words, keeping the letters in order.
+You are given two words, `text1` and `text2`. Return the length of the longest word that is a subsequence of both.
 
-To get a subsequence of a word, remove any letters you like and keep the rest in their original order. The letters of a subsequence do not have to sit next to each other in the word.
+A subsequence of a word is what is left after you remove any letters you like, with the rest kept in their order. The letters left need not be side by side. For example, `ct` is a subsequence of `cat`, but `tc` is not.
 
-Return the length of the longest word that is a subsequence of both `text1` and `text2`. If the two words share no letter, return `0`.
+<figure data-figure="question"></figure>
+
+A letter may appear more than once in a word. If the two words share no letter, return `0`.
 
 ## Constraints
 
