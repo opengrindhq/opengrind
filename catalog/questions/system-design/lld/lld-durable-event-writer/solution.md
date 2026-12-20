@@ -1,8 +1,8 @@
 ## The question {#question}
 
-A shop's order service keeps an audit trail. Every step of every order is an event, a short piece of text such as "paid 40". None may be lost once the service has said it is saved.
+A shop's order service keeps an audit trail. Every step of every order is an event. Its payload, the text of the event, is short, such as "paid 40". None may be lost once the service has said it is saved.
 
-One writer keeps the events in a log: a record of events only ever added to at its end. The log lives on the disk, the storage that keeps what it holds when the power goes. A crash, the power going all at once, wipes memory.
+One writer keeps the events in a log: a record of events only ever added to at its end. Memory is where a program works: fast, but emptied when the power goes. The disk is slower storage that keeps its contents, and the log lives there. A crash is the power going all at once.
 
 {{figure: audit-trail}}
 
@@ -12,11 +12,11 @@ Ana's order makes three events: paid 40, packed, and her gift note. The note is 
 
 Later two threads, T1 the checkout and T2 the warehouse, hand events in at once. A thread is one line of work running beside others in the same program. Cy's paid 15 gets caught in a crash, and another team wants its own format.
 
-Here's one problem to keep in mind. The disk holds Ana's three events, 49 characters. A sync starts writing sent, 12 characters, and the power goes after 5. The writer restarts and writes sent again, after what is there.
+Here's one problem to keep in mind. A sync is the call that copies waiting events onto the disk. Ana's three events fill 49 characters there, as step 3 works out. A sync starts writing sent, 12 characters, and the power goes after 5. The writer restarts and writes sent again, after what is there.
 
 Is sent in the log? Step 6 answers it.
 
-Your code is checked by a fixed set of tests: short programs that call one class, EventWriter, one method at a time, and compare each answer with the expected one. The reference is our own working solution, in Java and Python.
+Your code is checked by tests: short programs that call one class, EventWriter, one method at a time, and compare each answer with the expected one. The reference is our own working solution, in Java and Python.
 
 ## What we're building {#scope}
 
@@ -27,11 +27,11 @@ Ask before you draw a class.
 | When is an event safe, and when may the caller hear yes? | Only once it is on the disk, where the log is kept, and only a sync puts it there. A caller is told after that, never before. |
 | Is the disk a real file? | No: text in memory stands for the file, and the tests read it back. Be ready to say what a real file needs. |
 | What does a sync cost? | About a millisecond on a typical server disk to make written bytes safe, about the same for one record or fifty. |
-| How are events numbered? | From 1, in call order; the number is the event's place in the log. An empty payload, the event's text, is refused with -1 and uses no number. |
+| How are events numbered? | From 1, in call order; the number is the event's place in the log. An empty payload is refused with -1 and uses no number. |
 | What does a record look like, and where does the log end? | Its length, a colon, a check number, a colon, the payload and a newline. A reader trusts the disk up to the first bad record. |
 | What can go wrong on the disk? | A crash, the power going, loses everything not synced, and the first waiting record may leave part of itself, never all. The writer is down until recover. damage changes one character. |
 | How do threads show up, and how is a caller told? | A thread is a name on submit, and the tests call one method at a time. take_acks lists thread:number for each event a sync has written. set_batch makes the writer sync by itself once that many wait. |
-| How big does it get? | A few hundred events of short ASCII text, so a scan of the whole disk is fine. |
+| How big does it get? | A few hundred events of short ASCII text, plain English letters, digits and symbols. A scan of the whole disk is fine. |
 
 These are the calls the tests make, written the Python way; Java spells them in camelCase, such as readLog. Each is explained at its step.
 
@@ -42,22 +42,22 @@ These are the calls the tests make, written the Python way; Java spells them in 
 | sync() | how many waiting events it wrote; 0 if none, or while down |
 | durable_count() | how many events sync has written, or recover found |
 | read_log() | the payloads of the good records, up to the first bad one |
-| crash(torn_chars) | nothing; while down it does nothing |
+| crash(torn_chars) | nothing; torn_chars is how much of a waiting record reaches the disk |
 | recover() | the payloads that survived |
 | damage(index) | true; false for a position off the disk |
 | submit(thread, payload) | the same as append; -1, and no wait, when refused |
 | take_acks() | thread:number for each event made safe since the last call |
 | set_batch(size) | nothing; a size below 1 turns it off |
 
-A refused call changes nothing and never throws. There is no clock and no chance, so Java and Python agree.
+A refused call changes nothing and never throws. With no clock and no chance, Java and Python agree.
 
-What the reference fakes: there is no file; the disk is a string in memory, and a crash is a call. The tested code starts no thread; step 11 shows what real threads need. So every promise here holds while calls come one at a time.
+The tested code starts no thread, and a crash is a call; step 11 shows what real threads need. So every promise here holds while calls come one at a time.
 
 Several log files, readers that follow the log, and repairing damage are in Go deeper. An event is its payload and its number.
 
 ## Step 1: Number each event and keep it in a buffer {#numbering}
 
-The order service hands in Ana's events one at a time: paid 40, then packed. Each needs its place in the log, in order, and an empty one must use up nothing.
+The order service hands in Ana's events one at a time: paid 40, then packed. Each needs its place in the log, and an empty one must use up nothing.
 
 > Think first: Two events arrive, and then an empty one. What does each call return, and what is on the disk?
 
@@ -67,17 +67,15 @@ An event's number is that count plus its place in the buffer, so paid 40 is 1 an
 
 | Option | Verdict |
 |---|---|
-| A counter, plus one on every call | Breaks: the empty payload would use number 3, and a refused call must use none |
-| Write each event to the disk inside append | Works at a cost: nothing is lost, but every event pays the disk on its own; step 2 weighs that |
+| A plain counter that also counts the refused call | Breaks: the empty payload would use number 3, and a refused call must use none |
+| Write each event to the disk inside append | Works at a cost: every event pays the disk on its own; step 2 weighs that |
 | The count on the disk plus the place in the buffer | Our pick |
 
 {{figure: first-calls}}
 
 {{fig:first-calls}} runs the three calls on a fresh writer, a row a call. Look at the disk column: it stays empty.
 
-The empty payload returns -1, and the next event would still be 3. durable_count, the events on the disk, is 0.
-
-The tests call EventWriter, a thin class that passes every call to Journal. Journal's append is shown at step 9.
+The empty payload returns -1, and the next event would still be 3. durable_count, the events on the disk, is 0. The tests call EventWriter, a thin class that passes every call to Journal.
 
 {{figure: map@numbering}}
 
@@ -99,15 +97,13 @@ sync writes every buffered event's record to the disk in one step. Then it adds 
 | Write in append, and make it safe later | Breaks: a reader of the file sees the event before it is safe, and a crash can still take it |
 | Buffer in append, and let sync write and make safe the lot | Our pick |
 
-On a real machine a written file is safe only after **fsync**, a call that waits until the device holds it. The reference has no real disk: Disk is text in memory, and one Disk.write stands for a write and its fsync.
+On a real machine a write first lands in the cache of the operating system, the program that runs the machine: memory it keeps for files. **fsync** forces it onto the device and waits until it is there. The reference has no real disk: Disk is text in memory, and one Disk.write stands for a write and its fsync.
 
 {{code: Disk.write}}
 
 {{code: Disk.read}}
 
 {{code: Journal.durableCount}}
-
-Journal's sync comes at step 8.
 
 {{figure: two-piles}}
 
@@ -117,7 +113,7 @@ sync returns 2. durable_count is 2, read_log gives paid 40 and packed, and the d
 
 {{figure: map@sync}}
 
-The cost: each sync costs about a millisecond on a real disk, whatever it holds, and whoever calls sync decides how often. And what exactly is written? Ana's note has two lines, and a colon.
+The cost: each sync costs about a millisecond, a thousandth of a second, on a real disk, whatever it holds. And what exactly is written? Ana's note has two lines, and a colon.
 
 ## Step 3: Write each event with its length first {#record}
 
@@ -139,7 +135,7 @@ So write each event as a record, its form on the disk: its length, a colon, a ch
 
 It never looks for a separator inside the payload, so a payload may hold colons and newlines. That's a **length prefix**: the payload's length written before it, so a reader counts instead of searching.
 
-The check number is a sum over the payload's characters, worked out in step 7; take it as given here. One method writes a record, and nothing else knows the layout.
+The check number is a sum over the payload's characters. Step 7 works it out for packed only, as the sample; take the others as given. One method writes a record, and nothing else knows the layout.
 
 {{code: TextCodec.encode}}
 
@@ -149,7 +145,7 @@ The check number is a sum over the payload's characters, worked out in step 7; t
 
 `\n` is the newline. A record's characters are its parts added up:
 
-| Event | Payload | Check number | Record | Characters |
+| Event | Length | Check number | Record | Characters |
 |---|---|---|---|---|
 | paid 40 | 7 | 1829 | `7:1829:paid 40\n` | 1 + 1 + 4 + 1 + 7 + 1 = 15 |
 | packed | 6 | 2136 | `6:2136:packed\n` | 1 + 1 + 4 + 1 + 6 + 1 = 14 |
@@ -159,7 +155,7 @@ The three records fill 15 + 14 + 20 = 49 characters.
 
 {{figure: map@record}}
 
-The cost: a few characters a record, and the reader must count rather than look. And writing is half of it: something must read the records back, the same way.
+The cost: a few characters a record, and the reader must count rather than look. And something must read the records back, the same way.
 
 ## Step 4: Read the log back from the start {#scan}
 
@@ -168,8 +164,6 @@ read_log must give back the payloads in order, and stop at the first record that
 > Think first: The disk holds 49 characters. How does the reader find the second record, and how does it know to stop?
 
 TextCodec.decode reads the record that starts at a given position. It gives back a Frame: the payload and the position just after the record. If the record is incomplete or fails its check, it gives back nothing. A length or a check number must be 1 to 9 digits.
-
-decode also compares the check number; step 7 shows why it is there.
 
 {{code: TextCodec.decode}}
 
@@ -188,28 +182,21 @@ LogScan starts at 0 and decodes record after record until one fails. It keeps th
 
 {{code: Journal.readLog}}
 
-read_log returns the scan's payloads and changes nothing. The Disk never knows it holds records.
+read_log returns the scan's payloads and changes nothing.
 
 {{figure: scan}}
 
 {{fig:scan}} scans Ana's disk, after append the note returns 3 and a sync returns 1. Look at each next position: it is where the next record starts.
 
-| decode at | Gives | Next at |
-|---|---|---|
-| 0 | paid 40 | 15 |
-| 15 | packed | 29 |
-| 29 | the note | 49 |
-| 49 | nothing: the disk ends | |
-
 read_log gives the three, and the good log ends at 49.
 
 {{figure: map@scan}}
 
-The cost: read_log reads the whole disk every time, which is fine for a few hundred short events. And so far every record is whole.
+The cost: read_log reads the whole disk every time, fine for a few hundred short events. And so far every record is whole.
 
 ## Step 5: Lose the buffer in a crash, and stay down {#down}
 
-The warehouse hands in sent, number 4, and the power goes before any sync. The writer must not carry on as if nothing happened. Steps 5, 6 and 7 each start from Ana's three records, 49 characters.
+The warehouse hands in sent, number 4 (three are on the disk), and the power goes before any sync. The writer must not carry on as if nothing happened. Steps 5, 6 and 7 each start from Ana's three records, 49 characters.
 
 > Think first: The power goes with sent buffered. What is lost, what is kept, and what may the writer do until it restarts?
 
@@ -231,22 +218,27 @@ recover reads the disk, keeps the good part of it, empties the buffer, brings th
 | Call, from the three records | Gives |
 |---|---|
 | append sent | 4 |
-| crash(0) | the buffer is lost; nothing torn |
+| crash(0) | the buffer is lost; no characters written |
 | append x, then sync | -1, then 0 |
 | durable_count, then read_log | 3, then the three |
 | crash(7), while down | nothing; the disk is still 49 characters |
 | recover | the three; durable_count 3 |
 | append sent | 4 again |
 
-On a healthy writer with sent buffered, recover also gives the three, and the next event is 4. Journal gains a field, down; its crash and recover are shown at step 8.
+Journal gains a field, down; its crash and recover are shown at step 8.
 
 {{figure: map@down}}
 
-The cost: sent is lost, and only its sender can hand it in again. Nobody was told it was safe. But this crash came between calls; the power can also go while sync is writing.
+The cost: sent is lost, and only its sender can hand it in again; nobody was told it was safe. And the power can also go while sync is writing.
 
 ## Step 6: Cut the half record off when the writer restarts {#torn-tail}
 
-The power goes while sync is writing sent's record. Five of its 12 characters reach the disk: `4:111`. If recover keeps them, the next sync writes sent behind them, and sent is never read.
+The power goes while sync is writing sent's record. Five of its 12 characters reach the end of the disk. If recover keeps them, the next sync writes sent behind them, and sent is never read.
+
+| | Characters | Positions |
+|---|---|---|
+| sent's record, `4:1111:sent\n` | 1 + 1 + 4 + 1 + 4 + 1 = 12 | 49 to 60 |
+| What reaches the disk, `4:111` | 5 | 49 to 53 |
 
 > Think first: Five characters of sent's record reached the disk. What must recover do before the writer takes another event?
 
@@ -256,14 +248,14 @@ That's a **torn write**: part of a record on the disk, not all of it. In crash(t
 
 {{fig:tail-kept}} keeps the tail, on a changed reference whose recover doesn't cut. Look at where the reader stops: at 49, before sent.
 
-The next sync writes sent behind it: `4:1114:1111:sent\n`. decode at 49 reads a length of 4, a check number of 1114, then 1111, and finds a colon, not a newline. sync said 1 and the count is 4, yet read_log shows three.
+The next sync writes sent's record behind it, so from 49 the disk reads `4:1114:1111:sent\n`. decode at 49 reads a length of 4 and a check number of 1114. It counts 4 characters, 1111, and finds a colon where the newline must be. sync said 1 and the count is 4, yet read_log shows three.
 
 | Option | Verdict |
 |---|---|
 | Keep everything on the disk and write after it | Breaks: sent is synced but never read, and a later recover cuts it: the count falls from 4 to 3 |
 | Cut the disk just after the last whole record | Our pick |
 
-The length shows a torn record: it promises 4 characters, and the disk ends first. So LogScan stops there. recover cuts the disk at LogScan's end, just after the last whole record, so the next record starts on a clean edge.
+A torn record is short: the disk ends before its length, check number or payload is complete. `4:111` ends before its second colon. So decode finds no whole record, and LogScan stops. recover cuts the disk at LogScan's end, just after the last whole record, so the next record starts on a clean edge.
 
 {{code: Disk.truncate}}
 
@@ -274,17 +266,17 @@ The length shows a torn record: it promises 4 characters, and the disk ends firs
 | Call, from the three records | Gives |
 |---|---|
 | append sent | 4 |
-| crash(5) | the disk is 54 characters, ending `4:111` |
+| crash(5) | the disk is 49 + 5 = 54 characters, ending `4:111` |
 | read_log | the three; durable_count 3 |
 | recover | the three; the disk is 49 characters again |
 | append sent, then sync | 4, then 1 |
 | read_log | all four |
 
-A crash(1000) is capped at 11 characters, one less than the record: `4:1111:sent`, 60 in all, not read, and cut back to 49. With sent and paid 15 buffered, crash(5) still writes only `4:111`.
+A crash(1000) is capped at 11 characters, one less than the record: `4:1111:sent`, so 49 + 11 = 60 in all, not read, and cut back to 49. With sent and paid 15 buffered, crash(5) still writes only `4:111`.
 
 {{figure: map@torn-tail}}
 
-The cost: recover reads the whole disk once. And the length finds only a short record; a whole record with one changed character is left to the check number, step 7.
+The cost: recover reads the whole disk once. And a short record is all this finds; a whole record with one changed character is left to step 7.
 
 ## Step 7: Catch a changed character with a check number {#check-number}
 
@@ -292,13 +284,24 @@ A bad spot on the disk changes one character: damage(22) turns the p of packed i
 
 > Think first: One character of packed's record changed. What tells the reader, and what happens to the records after it?
 
-damage(index) turns that character into X, or Y if it was X, and returns true; off the disk, false. Position 22 is the p: packed's record starts at 15, and `6:2136:` is 7 characters.
+damage(index) turns that character into X, or Y if it was X, and returns true. Position 22 is the p: packed's record starts at 15, and `6:2136:` is 7 characters.
 
 {{code: Disk.damage}}
 
 {{code: Journal.damage}}
 
-The check number is each character's code times its position, from 1, summed, then the remainder after dividing by 65521. decode works it out again and compares, and a mismatch makes the record bad. That's a **checksum**: a number worked out from the data, kept beside it, and worked out again to compare.
+The check number is each character's code, its number in ASCII, times its position from 1, summed, then the remainder after dividing by 65521. decode works it out again and compares, and a mismatch makes the record bad. That's a **checksum**: a number worked out from the data, kept beside it, and worked out again to compare.
+
+| Letter of packed | Code | Position | Code x position |
+|---|---|---|---|
+| p | 112 | 1 | 112 |
+| a | 97 | 2 | 194 |
+| c | 99 | 3 | 297 |
+| k | 107 | 4 | 428 |
+| e | 101 | 5 | 505 |
+| d | 100 | 6 | 600 |
+
+They add to 2136, the check number. X's code is 88, so Xacked gives 88 x 1 + 194 + 297 + 428 + 505 + 600 = 2112, and the record is bad.
 
 ```java
 private static int checksum(String text) {
@@ -315,17 +318,15 @@ def checksum(text):
     return sum(ord(c) * (i + 1) for i, c in enumerate(text)) % 65521
 ```
 
-For packed, each code times its position: p 112 x 1 = 112, a 97 x 2 = 194, c 99 x 3 = 297, k 107 x 4 = 428, e 101 x 5 = 505, d 100 x 6 = 600. 112 + 194 + 297 + 428 + 505 + 600 = 2136, the check number. X's code is 88, 24 less than p's, so Xacked sums to 2112, and the record is bad.
-
 | Option | Verdict |
 |---|---|
 | A design with the length alone | Breaks: Xacked has the right length, so it is read as an event |
-| A plain sum of the codes | Works at a cost: it catches one changed character, but not two swapped: packed and pcaked both sum to 616 |
+| A plain sum of the codes | Breaks: it misses two swapped characters; packed and pcaked both sum to 616 |
 | Each code times its position, modulo 65521 | Our pick |
 
 {{figure: two-sums}}
 
-{{fig:two-sums}} puts five short texts under both sums. Look at packed and pcaked: the weights tell them apart, 2136 against 2134.
+{{fig:two-sums}} puts five short texts under both sums. Look at packed and pcaked, a and c swapped: the weights tell them apart, 2136 against 2134.
 
 The log is trusted only up to the first bad record. A changed reader that skips a bad record and reads on gives paid 40 and the note: the note takes packed's place.
 
@@ -340,11 +341,11 @@ The log is trusted only up to the first bad record. A changed reader that skips 
 | append sent, then sync | 4, then 1; read_log still paid 40 |
 | recover | paid 40; the disk is 15 characters; durable_count 1, next event 2 |
 
-Only recover changes the count. We ran all 49 single damages of these three records, and every one is caught. damage(-1) and damage(49) return false.
+We ran all 49 single damages of these three records, and every one is caught. damage(-1) and damage(49) return false.
 
 {{figure: map@check-number}}
 
-The cost: a check finds damage, but can't undo it: recover cut packed and the note, though both were synced. Two changes can cancel: ab and ca both give 293. And a change at position 65521 adds nothing: 65521 a's with the last made X read back as good, and the requirements set no limit on length.
+The cost: a check finds damage, but can't undo it: recover cut packed and the note, though both were synced. Go deeper, on damage, says what can. Two changes can cancel: ab and ca both give 293. And a change at position 65521 adds nothing: 65521 a's with the last made X read back as good, and the requirements set no limit on length.
 
 ## Step 8: Tell each caller only after its sync {#acks}
 
@@ -352,7 +353,7 @@ Two threads now hand events in: T1, the checkout, and T2, the warehouse. T1 must
 
 > Think first: T1 hands in paid 40. At what moment may it tell Ana she has paid, and what tells it so?
 
-A thread is only a name on the call here. submit(thread, payload) is append with a name, and Journal puts the name in AckQueue's waiting list, under the event's number. sync writes, raises the durable count, and only then releases every waiting name up to it, in order, written t1:1.
+A thread is only a name on the call here. submit(thread, payload) is append with a name, and Journal puts the name in AckQueue's waiting list, under the event's number. So T1's submit of paid 40 gets 1, and the list notes t1 waiting for 1. sync writes, raises the durable count, and only then releases every waiting name up to it, in order, written t1:1.
 
 That line is an **acknowledgement**, an ack for short: the message that tells a caller its event is safe. take_acks hands the ready acks over and empties the list. The app calls it whenever it wants to tell its callers.
 
@@ -380,15 +381,15 @@ append is a submit with the empty name, never listed. A crash drops the waiting 
 
 {{figure: waiting}}
 
-{{fig:waiting}} carries on, a row a call, through a crash. Look at T1's paid 15: it waits under 5, and the crash drops it.
+{{fig:waiting}} carries on from there: the disk holds paid 40 and packed, and both acks were taken. It goes a row a call, through a crash. Look at T1's paid 15: it waits under 5, and the crash drops it.
 
-T2's packed 15 then takes number 5. T1 is never told about paid 15, so it hands it in again: number 6, and t1:6 after the next sync. An ack released before a crash stays: submit t1 paid 40, sync, crash(0), and take_acks still gives t1:1.
+T2's packed 15 then takes number 5. T1 is never told about paid 15, so it hands it in again: number 6, and t1:6 after the next sync.
 
-So nothing is acknowledged before it is on the disk, while calls come one at a time. An acked event survives a crash, though not damage.
+So nothing is acknowledged before it is on the disk, while calls come one at a time.
 
 {{figure: map@acks}}
 
-The cost: every caller waits for a whole sync, about a millisecond. The number is a place, not a name: after a crash it can mean another event. And whoever calls sync decides how many callers it covers.
+The cost: every caller waits for a whole sync, about a millisecond. And the number is a place, not a name: after a crash it can mean another event.
 
 ## Step 9: Let one sync cover a batch of callers {#batch}
 
@@ -396,7 +397,7 @@ A sync costs about a millisecond, whatever it holds. Synced one by one, T1 and T
 
 > Think first: Two callers are waiting and the disk costs a millisecond a sync. How many syncs should they cost, and who starts one?
 
-set_batch(size) makes Journal sync by itself right after an accepted event that leaves at least size buffered. One sync then makes them all durable and releases them all, in event order. That's **group commit**: one write to the disk for many callers.
+set_batch(size) makes Journal sync by itself right after an accepted event that leaves at least size buffered. One sync then makes them all durable and releases them all, in event order. That's **group commit**: one write to the disk for many callers. Here the call that fills the batch runs it; with real threads, the waiting callers share that one sync.
 
 | Option | Verdict |
 |---|---|
@@ -409,13 +410,13 @@ A size below 1 turns it off, and it starts off. Nothing is accepted while down, 
 
 {{code: Journal.setBatch}}
 
-EventWriter is finished here: every call passes straight to Journal, and append is submit with the empty name.
+EventWriter is finished here.
 
 {{code: EventWriter}}
 
 {{figure: shared-sync}}
 
-{{fig:shared-sync}} sets a sync for each caller beside batches. Look at the last row. At about a millisecond a sync, 200 callers one by one cost about 200 ms; in batches of 50, 200 / 50 = 4 syncs, about 4 ms.
+{{fig:shared-sync}} sets a sync for each caller beside batches. Look at the last row: 4 syncs for 200 callers. At about a millisecond a sync, 200 callers one by one cost about 200 ms; in batches of 50, 200 / 50 = 4 syncs, about 4 ms.
 
 | Call, on a fresh writer | Gives | Durable count |
 |---|---|---|
@@ -424,8 +425,6 @@ EventWriter is finished here: every call passes straight to Journal, and append 
 | append, empty payload | -1, and no sync | 2 |
 | set_batch(3), submit t2 sent, submit t1 paid 15 | 3 and 4; take_acks none | 2 |
 | sync | 2; take_acks t2:3, t1:4 | 4 |
-
-With three buffered, set_batch(2) waits for the next accepted event, then syncs all four.
 
 {{figure: map@batch}}
 
@@ -475,7 +474,7 @@ We ran a changed reference with a bar format. It writes paid 40 as `1829|7|paid 
 
 {{figure: map@new-format}}
 
-The cost: a log must be read in the format that wrote it, and nothing on the disk says which. A new format needs a new, empty log, or a first line naming the format. And every promise so far needs calls one at a time.
+The cost: a log must be read in the format that wrote it, and nothing on the disk says which. A new format needs a new, empty log, or a first line naming the format.
 
 ## Step 11: Take a number and buffer it in one step {#many-writers}
 
@@ -483,7 +482,9 @@ On real threads, T1 and T2 submit at the same instant. Both add to the buffer, t
 
 > Think first: T1 and T2 submit at the same instant while a sync is writing. What must happen as one step, and what may run outside it?
 
-No test can make two calls overlap, so an implementation round may skip this step. The reference starts no thread and has no lock. We made each race below by splitting a reference method in two and running a call between the halves.
+That's a race: two threads' steps interleave, so the result depends on timing. The smallest one: T1 reads a count of 1 and T2 reads a count of 1; both write 2, and one addition is lost.
+
+No test can make two calls overlap, so the reference has no lock, and an implementation round may skip this step. We made each race below by splitting a reference method in two and running a call between the halves.
 
 {{figure: two-appends}}
 
@@ -498,12 +499,12 @@ sync has a race of its own: it writes, then counts the buffer. {{fig:write-then-
 | Option | Verdict |
 |---|---|
 | No lock, since each call is quick | Breaks: T1 and T2 both get 2, and T1 is never told |
-| One lock around every call, the disk write included | Works at a cost: nothing is lost, but every submit waits for each millisecond-long sync |
+| One lock around every call, the disk write included | Works at a cost: every submit waits for each millisecond-long sync |
 | The lock around the buffer and the counts; the write outside it | Our pick |
 
-append takes the lock, buffers, takes the next number from a counter, and lets go. If its event fills a batch, it runs sync only after letting go: Python's threading.Lock would wait on itself, and Java's ReentrantLock would be held over the disk write.
+append takes the lock, buffers, takes the next number from a counter, and lets go. If its event fills a batch, it runs sync only after letting go, since sync takes the lock itself.
 
-sync takes the lock only to swap the buffer for an empty one and note the last number. That swap is why append needs a counter. sync writes with the lock let go, then takes it again to raise the count and release. A second lock, the sync lock, lets one sync write at a time, so the log stays in number order.
+sync takes the lock only to take the whole buffer, leave an empty one in its place, and note the last number. With the buffer taken away, its length no longer gives the next number: that's why append keeps a counter. sync writes with the lock let go, then takes it again to raise the count and release. A second lock, the sync lock, is held by one sync at a time, so the log stays in number order.
 
 ```java
 // Real threads, code to read: lock guards pending, next, durable, down, acks; syncLock the disk.
@@ -563,13 +564,13 @@ durable_count takes the lock, and read_log the sync lock. crash and recover take
 
 {{figure: map@many-writers}}
 
-The cost: appending threads wait for the lock only for a few moves in memory. They never wait for the disk, except the one whose event fills a batch. read_log, crash and recover do wait on the locks, sometimes for a whole sync.
+The cost: appending threads wait for the lock only for a few moves in memory, never for the disk, except the one whose event fills a batch. read_log, crash and recover may wait for a whole sync.
 
 ## The final design {#final}
 
 {{figure: map}}
 
-Read it from the top. EventWriter passes every call on. Journal alone knows the buffer, the durable count and the disk, and the order they change in. TextCodec alone knows the layout, LogScan alone reads the log, and AckQueue never knows the disk.
+Read it from the top. Journal alone knows the buffer, the durable count and the disk, and the order they change in. TextCodec alone knows the layout, LogScan alone reads the log, and AckQueue never knows the disk.
 
 {{figure: cy-order}}
 
@@ -596,7 +597,7 @@ What each level should show:
 
 ## Recap {#recap}
 
-1. Ana's first events: a number from the disk's count and the buffer.
+1. Ana's first events: numbered from the disk's count and the buffer.
 2. A crash would take them: one sync writes the buffer.
 3. The note's newline: the length first.
 4. Reading back: one codec, and a scan to the first bad record.
@@ -608,7 +609,7 @@ What each level should show:
 10. Another team's format: an interface, a class each.
 11. Fifty threads: a lock around the number and the buffer, the write outside it.
 
-A log like this, safe on the disk before anyone acts on it, is called a write-ahead log.
+Because each event is written to the log before anyone is told, this is called a write-ahead log (WAL).
 
 Check yourself:
 
@@ -618,7 +619,7 @@ Check yourself:
 
 ### What a real file adds {#real-file}
 
-A write lands in the operating system's memory; only fsync makes it safe. A failed fsync can't simply be tried again, since what was lost is unknown: stop and recover. A new file needs its folder synced too, and a crash may leave junk, which the check number catches. Only Disk changes.
+A failed fsync can't simply be tried again, since what was lost is unknown: stop and recover. A new file needs its folder synced too. A crash may leave junk, which the check number very likely catches; real logs use a CRC, a stronger check number. Our damage writes only X or Y, so junk in a length's digits can't be shown here.
 
 ### A crash in the middle of a sync {#mid-sync}
 
@@ -632,13 +633,13 @@ With set_batch(3) and two events, T2 and T1 wait until someone calls sync. Real 
 
 ### When damage cuts acknowledged events {#repair}
 
-After damage(22), recover cuts packed, the note and an acked t2:4 for sent. To repair, keep a second copy of the log on another machine and read the bad record from there, or stop and ask someone. Reused numbers also break event order: with t2:4 untaken, T1's paid 15 becomes 2, and take_acks later gives t2:4, then t1:2.
+After damage(22), recover cuts packed, the note and an acked t2:4 for sent. To repair, keep a second copy of the log on another machine and read the bad record from there, or stop and ask someone. Reused numbers also break event order. Say t2:4 was released but take_acks not yet called: T1's paid 15 becomes 2, and take_acks gives t2:4, then t1:2.
 
 ### Starting a new file when the log is large {#rotation}
 
 {{figure: twist-rotation}}
 
-Look at the last file, the only one written. The disk becomes a list of files, segments, and numbers run on across them. A full one is closed after a sync, so recover scans only the last; damage in an older one still needs its own check.
+Look at the last file, the only one written. The disk becomes a list of files, called segments, and numbers run on across them. A full one is closed after a sync, so recover scans only the last; damage in an older one still needs its own check.
 
 ### A reader following the log {#reader-while-writing}
 
@@ -648,7 +649,7 @@ Look at the last cell. A reader trusts records up to the durable end. It remembe
 
 ### In a machine coding round {#coding-round}
 
-You have two hours. Java has a file for each of the eight classes; Python keeps them in five, with LogScan beside Journal.
+Plan on 110 minutes. Java has a file for each of the eight classes; Python keeps them in five, with LogScan beside Journal.
 
 {{timeplan}}
 
