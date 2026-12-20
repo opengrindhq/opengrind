@@ -1,6 +1,6 @@
 class MedianFinder:
     def __init__(self):
-        self.nums = []
+        self.nums = []  # in the order they arrived
 
     def add_num(self, num):
         self.nums.append(num)

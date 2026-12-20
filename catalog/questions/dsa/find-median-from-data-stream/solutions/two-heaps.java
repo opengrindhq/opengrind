@@ -1,16 +1,20 @@
 class MedianFinder {
-    // The smaller half; peek() is its largest value.
+    // The lower half, a max-heap: peek() is its largest.
     private final PriorityQueue<Integer> low = new PriorityQueue<>(Collections.reverseOrder());
-    // The larger half; peek() is its smallest value.
+    // The upper half, a min-heap: peek() is its smallest.
     private final PriorityQueue<Integer> high = new PriorityQueue<>();
 
     public MedianFinder() {}
 
     public void addNum(int num) {
+        // Every number goes into the lower half, and the lower half's largest crosses to the upper half.
         low.offer(num);
-        high.offer(low.poll());
+        int moved = low.poll();
+        high.offer(moved);
+        // The lower half keeps the extra number when the count is odd.
         if (high.size() > low.size()) {
-            low.offer(high.poll());
+            int back = high.poll();
+            low.offer(back);
         }
     }
 
