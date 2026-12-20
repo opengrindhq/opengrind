@@ -95,7 +95,7 @@ steps:
     title: Search titles and descriptions
     reason:
       kind: requirement
-      says: 'Ana types "washing machine E21 not draining", and a page must come back within {{latency_budget}}. Nothing has been trained, and no search ever saved what people did next.'
+      says: 'Ana types "washing machine E21 not draining", and a page must come back within {{latency_budget}}. Nothing has been trained. The logs say which video was clicked, never which second answered.'
     idea: >-
       Start with the search the platform already has. An inverted index holds, for each word, the list of videos whose
       title or description contains it. The search service looks up each of Ana's words, scores each video by how many
@@ -114,7 +114,7 @@ steps:
     ask: Nothing has been trained yet. What can answer Ana's search today, and what does she get?
     wrong:
       - says: Train a model on past searches first
-        breaks: 'no search has saved what people did after it, so there is nothing to learn from yet'
+        breaks: 'the logs say which video was clicked, never which second answered, so there is nothing to learn seconds from yet'
       - says: Have a large model read every video for each search
         breaks: 'there are {{videos}}, and the page has {{latency_budget}}'
     exit: What does the title search return for Ana, and why isn't it what she wants?
@@ -183,11 +183,12 @@ steps:
     title: Find moments by meaning, not only words
     reason:
       kind: example
-      says: 'Ana typed "not draining". At 7:40 the words are "pump filter", "turn it slowly" and "towel", and the picture is water pouring out. It is her answer, and the word index never returns it.'
+      says: 'Ana typed "not draining". At 7:40 the words are "pump filter" and "towel", and the picture is water pouring out. It is her answer, and the word index never returns it.'
     idea: >-
       Add a second path that matches meaning. An embedding model turns a piece of text into a list of numbers, a vector,
-      so that texts which mean the same land close together; a second model puts a few frames of the segment into the
-      same space. Each segment gets one vector from its words and frames, and each search one from its words. An index
+      so that texts which mean the same land close together. A text model and a picture model are trained together, so
+      both land in one shared space of meaning; a segment's word vector and frame vector are averaged into one, and each
+      search gets one from its words. An index
       of vectors finds the {{path_candidates}} closest to the search's without comparing every one. The word path still
       returns its own {{path_candidates}}. Both lists are merged, and a moment found by both is kept once.
     moves: [options-with-verdicts, tiny-example]
@@ -197,7 +198,7 @@ steps:
         why: 'it never returns 7:40, or any moment that answers in other words'
       - try: Meaning only
         verdict: breaks
-        why: 'a code like E21, a part number or a name has no meaning to be near; exact words find those best'
+        why: 'a vector matches a code like E21, a part number or a name only loosely; exact words find those far more reliably'
       - try: Both paths, merged
         verdict: our pick
     worked: >-
@@ -206,8 +207,8 @@ steps:
     cost: >-
       The index, words and vectors, fills {{index_served_bytes}} with every serving copy, split over many machines. The
       closest-vector search is approximate, so it misses a few. Linking {{segments_total}} vectors to their neighbours
-      is a long batch job, so the vector index is rebuilt each night.
-    leaves_open: 'Ravi uploaded at 09:00. At 20:00 the nightly build hasn''t run, so 7:40 isn''t in the vector index yet.'
+      is a long batch job, so the vector index is rebuilt each night on spare machines, and the word index too.
+    leaves_open: 'Ravi uploaded at 09:00. At 20:00 the nightly build hasn''t run, so neither 0:30 nor 7:40 can be found yet.'
     numbers: [path_candidates, merged_candidates, index_served_bytes, segments_total]
     term: embedding
     pictures: [two-lists, map:meaning]
@@ -216,7 +217,7 @@ steps:
       - says: Add synonyms to the query
         works_at_a_cost: 'it helps with "drain" and "empty", but no list links "not draining" to "pump filter" or to a picture of a hand on a cap'
       - says: Replace the word index with vectors
-        breaks: 'E21 has no meaning to be near, and Ana would lose 0:30, the one moment that holds her code'
+        breaks: 'vectors match E21 only loosely, and Ana would lose 0:30, the one moment that holds her code'
     exit: What does each path find for Ana that the other misses?
 
   - id: fresh
@@ -243,10 +244,12 @@ steps:
     numbers: [speech_ready_min, speech_work_s, fresh_index_bytes, segments_total]
     term: delta-index
     pictures: [upload-day, map:fresh]
-    ask: 'Ravi uploaded at 09:00, and the vector index is rebuilt each night. How does Ana find 7:40 at 20:00?'
+    ask: 'Ravi uploaded at 09:00, and the indexes are rebuilt each night. How does Ana find 7:40 at 20:00?'
     wrong:
       - says: Rebuild the vector index every hour
         breaks: 'each build relinks all {{segments_total}} to add an hour of uploads, and an hour still misses {{speech_ready_min}}'
+      - says: Insert new vectors straight into the big vector index
+        works_at_a_cost: 'some indexes take inserts, but each one links into a web of {{segments_total}} while it serves, deletes leave holes, and quality drifts until a rebuild'
       - says: Wait until frames are ready before indexing anything
         breaks: 'the speech is ready in minutes and the frames within the hour, so every upload hides for longer than it needs to'
     exit: What does a search ask now, and what is searchable about Ravi's video at 09:05 and at 10:00?
@@ -310,8 +313,7 @@ steps:
     moves: [tiny-example, wrong-answer-failing]
     worked: >-
       Ravi uploaded this morning, so almost no watches from 0:30 or 7:40 are counted yet. The trees lean on the word score.
-      0:30 comes first. 7:40, close by meaning but with unsure speech and no watches, comes fourteenth, off the page. Ana finds it only
-      because she drags.
+      0:30 comes first. 7:40, close by meaning but with unsure speech and no watches, comes fourteenth, off the page.
     cost: >-
       The trees see each fact as a number. They can't read "not draining" beside "unscrew the cap", so a new video
       depends on scores made for words. And every row comes from a moment someone met.
@@ -333,17 +335,17 @@ steps:
       kind: number
       n: reader_all_ms
       against: ranking_budget_ms
-      says: 'A model that reads the search and the moment together knows a fix from a complaint. It costs {{heavy_score_ms}} a moment. On the whole merged list that is {{reader_all_ms}}, even shared over several cores, and ranking has {{ranking_budget_ms}}.'
+      says: 'A model that reads the search and the moment together knows a fix from a complaint. It costs {{heavy_score_ms}} a moment. On the whole merged list that is {{reader_all_ms}} on the {{rank_parallel}} a search gets, and ranking has {{ranking_budget_ms}}. {{reader_all_parallel}} a search would fit it, but at the busiest hour ranking would need {{reader_all_cores_planned}}.'
     idea: >-
       Rank in stages, each cheaper per moment than the next. The trees score every moment of the merged list and keep the
       best {{rerank_count}}. The reader, a small model that reads the search's words beside the moment's words and frames,
       scores only those. It is taught by a larger one offline, so it is quick enough for that many. A short set of page rules comes last, such as at most two moments from one video. Each stage
-      takes a count in, a count out and a slice of the time, and the whole of ranking now takes {{ranking_wall_ms}}.
+      takes a count in, a count out and some core time, and shared over a search's cores the whole of ranking takes {{ranking_wall_ms}}.
     moves: [deciding-number, options-with-verdicts]
     options:
       - try: The reader on the whole merged list
-        verdict: breaks
-        why: 'it takes {{reader_all_ms}} of a {{ranking_budget_ms}} slice'
+        verdict: works at a cost
+        why: 'it fits only with more cores a search, and needs {{reader_all_cores_planned}} at the busiest hour'
       - try: The trees alone
         verdict: works at a cost
         why: 'fast, but new moments like 7:40 stay off the page until watches pile up'
@@ -354,14 +356,14 @@ steps:
       searches that a search for what is wrong is answered by hands at work, so it puts 7:40 first. 0:30 comes second,
       and the page rules allow it.
     cost: >-
-      A moment the trees put below {{rerank_count}} never meets the reader, so we measure how often the reader's best
-      moment was still in the trees' list. The reader learns only from moments the trees passed on. Ranking needs about
-      {{ranker_cores_planned}}, planned with room for the peak.
-    leaves_open: 'A moment below the trees'' {{rerank_count}}, or low in the reader''s order, is never shown, so it never gets a row.'
-    numbers: [heavy_score_ms, reader_all_ms, ranking_budget_ms, rerank_count, ranking_wall_ms, ranker_cores_planned, full_scan_cores]
+      A moment the trees put below {{rerank_count}} never meets the reader, so on a small sample of searches the reader
+      also scores the whole merged list offline, and we count how often its best moment was inside the trees' cut. The reader learns only from moments the trees passed on. Ranking needs about
+      {{ranker_cores_planned}}, planned with room for the peak, a fraction of the reader on everything.
+    leaves_open: 'A moment low in the reader''s order is never shown, so it never gets a row.'
+    numbers: [heavy_score_ms, reader_all_ms, ranking_budget_ms, reader_all_cores_planned, rerank_count, ranking_wall_ms, ranker_cores_planned, full_scan_cores]
     term: cascade-ranking
     pictures: [funnel-time, map:two-stages]
-    ask: The reader ranks Ana's list best, and it is far too slow for the whole of it. Where does it go?
+    ask: The reader ranks Ana's list best, but on the whole of it, it is slow and costly. Where does it go?
     wrong:
       - says: Run the reader on every segment and skip the paths
         breaks: 'one search would need {{full_scan_cores}}'
@@ -373,11 +375,12 @@ steps:
     title: Show a few moments the ranker wouldn't
     reason:
       kind: example
-      says: 'Rows come only from moments that were shown, or dragged to. Picture a fix like 7:40 in a video with no 0:30 to land on first. The ranker puts it thirtieth, nobody meets it, and no row ever says it was good. The next ranker learns from the same rows, and ranks it thirtieth again.'
+      says: 'Rows come only from moments that were shown, or dragged to. Picture a fix like 7:40 in another video, with no complaint before it to land on first. The ranker puts it thirtieth, nobody meets it, and no row ever says it was good. The next ranker learns from the same rows, and ranks it thirtieth again.'
     idea: >-
-      Give a few places away by chance. On {{exploration_pct}} of searches, one moment from lower in the list is drawn
-      at random and swapped into a place on the page, and the chance of that draw is saved with the page. A swapped
-      moment's row counts as one over its chance, so a few swaps stand for all the moments like them. In training that
+      Give a few places away by chance. On {{exploration_pct}} of searches, one moment from places 11 to 50 of the
+      reader's order is drawn at random and swapped into a random place on the page, and the chance of that draw is
+      saved with the page. A swapped moment's row is weighted by one over its chance, so over many searches the swapped
+      rows count as if every moment in those places had been shown. In training that
       weight is capped, so one odd row can't swing the model; tests count it in full. The draw must be
       chance alone: swapping in the ones that look nearly good teaches us only about those. The same swaps move
       moments between places, which shows how much the place alone adds; Go deeper uses that.
@@ -396,10 +399,11 @@ steps:
         verdict: our pick
     worked: >-
       On one search in a hundred, a moment from places 11 to 50 takes a place on the page. A noisy-audio fix at thirtieth
-      is drawn, a searcher watches four minutes of it, and its row counts for every moment it stood for.
+      is drawn and lands at place seven, a searcher watches four minutes of it, and its row counts as {{swap_weight}}.
     cost: >-
-      Some pages are a little worse. At most {{explore_watches_at_risk}} are at stake, if no swapped-in moment is
-      ever watched.
+      Some pages are a little worse: about {{explore_watches_at_risk}}, if no swapped-in moment is ever watched and
+      each pushes off an average one. Swaps reach only the reader's order; below the trees' cut, step 8's sample and
+      the graded pairs keep watch.
     leaves_open: A new reader, trained with these rows, beats the old one on the graded moments. Do we switch everyone to it?
     numbers: [exploration_pct, rated_pairs_per_day, explore_watches_at_risk]
     term: exploration
@@ -428,11 +432,13 @@ steps:
     moves: [wrong-answer-failing]
     worked: >-
       Over {{experiment_days}} each arm sees about {{experiment_searches}}. In total the new reader wins. Split by
-      language, Tamil searches come back for a second try more often in its arm. It goes back for more Tamil graded
+      language, Tamil searches come back for a second try more often in its arm. Tamil is a small share of each arm, so
+      that gap is read once the whole run is in, and it holds. It goes back for more Tamil graded
       pairs, and the old reader keeps serving.
     cost: >-
-      A good ranker waits weeks for its answer, since people search differently on different days of the week, and the
-      Tamil slice is a small share of each arm. The arms are large; the slices are what need the time.
+      Searching again is part of the label the reader trained on, so the graded pairs decide beside it. The test runs
+      whole weeks, since people search differently on different days; the total is clear well before that, and slices
+      smaller than Tamil need the whole run or longer.
     leaves_open: Nothing. This is the final design.
     numbers: [arm_pct, experiment_days, experiment_searches]
     term: ab-test
@@ -491,7 +497,7 @@ go_deeper:
     covers: 'NDCG at ten in plain words; recall of each path and of the merged list; how far the opening second is from the graded one; results by language and audio quality; graded pairs drawn from the whole merged list, not only the page'
   - id: new-encoder
     title: Changing the vector model
-    covers: 'vectors from two models can''t be compared; the new index is built beside the old, so memory doubles while both stand; the model and its index switch together; redoing the library takes {{backfill_days}}, so each segment keeps its model version'
+    covers: 'vectors from two models can''t be compared; the new index is built beside the old, so memory doubles while both stand; the model and its index switch together; redoing the library re-encodes stored words and frames, with no speech recognition, and takes about {{backfill_days}} on idle accelerators; each segment keeps its model version'
   - id: surge
     title: When uploads surge or a part is down
     covers: 'speech first and frames wait; {{speech_accels_planned}} planned against {{speech_accels}} on average; an alarm on the age of the queue; the vector index down means word matches alone, in the title search''s order if the ranker is down too; what the searcher sees'

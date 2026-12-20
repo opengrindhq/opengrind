@@ -42,7 +42,7 @@ Four numbers shape this design.
 
 **{{latency_budget}} for a page.** Only cheap work can touch many moments. The costly model reads a few hundred at most.
 
-**{{segments_total}} in the library.** No model can read them all for one search. So cheap paths find candidates first, and the indexes are split over many machines.
+**{{segments_total}} in the library.** Step 2 cuts each video into short moments, and there are that many. No model can read them all for one search. So cheap paths find candidates first, and the indexes are split over many machines.
 
 **{{speech_ready_min}} until a new upload is found.** An upload can't wait for a nightly build. New moments need an index that takes them at once.
 
@@ -52,7 +52,7 @@ Four numbers shape this design.
 
 ## Step 1: Search titles and descriptions {#titles}
 
-Ana types "washing machine E21 not draining", and a page must come back within {{latency_budget}}. Nothing has been trained yet. No search has ever saved what people did next.
+Ana types "washing machine E21 not draining", and a page must come back within {{latency_budget}}. Nothing has been trained yet. The logs say which video was clicked, never which second answered.
 
 > Think first: Nothing has been trained yet. What can answer Ana's search today, and what does she get?
 
@@ -80,7 +80,7 @@ Ana lands at 0:00, and the fix is at 7:40. The answer she wants is spoken inside
 
 Make the result a moment, not a video. Speech recognition turns each upload's audio into words. It also keeps the second each word was said, which gives a **time-aligned transcript**: the words of the audio, each with the second it was said.
 
-Then we cut the video into segments of about {{segment_seconds}}, each ending where a sentence ends. A segment is one moment. Its words go into the same kind of inverted index, under a key made of the video and the second the segment starts.
+Then we cut the video into segments of about {{segment_seconds}}, each ending where a sentence ends. A segment is one moment. Its words go into the same kind of inverted index, under a key made of the video and the second the segment starts. Like the title index, it's built in a batch.
 
 {{figure: ravi-minutes}}
 
@@ -104,7 +104,7 @@ Gather a segment's words from every source, and keep how sure we are of each. Th
 
 Text on the screen is a second source. A frame is taken every few seconds, and **OCR** reads it: software that reads printed letters in a picture. Ravi's sticker says PUMP FILTER, and OCR reads it clearly.
 
-The title and description are a third source. They belong to every segment of their video, at a low weight. So a word's weight in the index comes from where it was found, and from how sure we are of it.
+The title and description are a third source. They belong to every segment of their video, at a low weight. So a word's weight in the index comes from where it was found, and from how sure we are of it. It takes the place of step 1's plain count.
 
 {{figure: minute-seven}}
 
@@ -118,22 +118,24 @@ One gap is left. Ana never typed "filter". The words at 7:40 now describe her an
 
 ## Step 4: Find moments by meaning, not only words {#meaning}
 
-Ana typed "not draining". At 7:40 the words are "pump filter", "turn it slowly" and "towel", and the picture is water pouring out. It's her answer, and the word index never returns it.
+Ana typed "not draining". At 7:40 the words are "pump filter" and "towel", and the picture is water pouring out. It's her answer, and the word index never returns it.
 
 > Think first: The right moment shares none of Ana's words. How could a search still find it?
 
 Add a second path that matches meaning. An **embedding** is a list of numbers, a vector, that a model makes from a piece of text or a picture. Texts that mean the same get vectors that lie close together.
 
-A second model puts a few frames of a segment into the same space. So each segment gets one vector from its words and frames, and each search gets one from its words.
+Two models make these vectors, one for text and one for pictures. They're trained together, so both land in one shared space, the space of meaning. A search's words can then sit close to a picture of the answer.
 
-Comparing Ana's vector with every segment's would take far too long. So a vector index finds the {{path_candidates}} closest to hers without comparing every one. It's approximate: it skips most of the library, and misses a few close ones.
+A segment's word vector and its frames' vector are averaged into one. So each segment gets one vector, and each search gets one from its words. The text model is trained on many languages, so a search in one can land near a moment spoken in another.
+
+Comparing Ana's vector with every segment's would take far too long. So a vector index finds the {{path_candidates}} closest to hers without comparing every one. It links each vector to a few close ones, and a search walks those links. It's approximate: it skips most of the library, and misses a few close ones.
 
 The word path still returns its own {{path_candidates}}. Then the two lists are merged, and a moment found by both is kept once.
 
 | Option | Verdict |
 |---|---|
 | Words only | Breaks: it never returns 7:40, or any moment that answers in other words |
-| Meaning only | Breaks: a code like E21, a part number or a name has no meaning to be near. Exact words find those best |
+| Meaning only | Breaks: a vector matches a code like E21, a part number or a name only loosely. Exact words find those far more reliably |
 | Both paths, merged | Our pick |
 
 Once Ravi's video is in the vector index, Ana's vector lands near 7:40, among the fixes in other videos. The word path brings 0:30 and other complaints.
@@ -144,17 +146,17 @@ Merged, about {{merged_candidates}} go on, and both of Ravi's moments are among 
 
 Synonyms added to the query would help a little. A list can link "drain" and "empty". But no list links "not draining" to "pump filter", or to a hand on a cap.
 
-The cost is memory and time. The index, words and vectors together, fills {{index_served_bytes}} with every serving copy. It's split over many machines, each holding one part, called a shard.
+The cost is memory and time. The index, words and vectors together, fills {{index_served_bytes}} with every serving copy, the copies kept to share the load. It's split over many machines, each holding one part, called a shard.
 
-And linking {{segments_total}} vectors to their neighbours is a long batch job, so the vector index is built once a night.
+And linking {{segments_total}} vectors to their neighbours is a long batch job, so the vector index is built once a night, and the word index with it. Each build is made on spare machines and swapped in, so that room is paid for too.
 
-Ravi uploaded at 09:00. At 20:00 the nightly build hasn't run, so 7:40 isn't in the vector index yet.
+Ravi uploaded this morning, and tonight's build hasn't run. So neither of his moments can be found yet.
 
 ## Step 5: Make an upload searchable within minutes {#fresh}
 
 Speech search must work within {{speech_ready_min}} of an upload. With a nightly build, Ravi's morning video waits until tomorrow, and so does every clip of today's news.
 
-> Think first: Ravi uploaded at 09:00, and the vector index is rebuilt each night. How does Ana find 7:40 at 20:00?
+> Think first: Ravi uploaded at 09:00, and the indexes are rebuilt each night. How does Ana find 7:40 at 20:00?
 
 Keep a small fresh index beside each big one, and send every search to both. That's a **delta index**: a small index beside the big one, that takes new entries at once.
 
@@ -171,6 +173,8 @@ Ravi's twenty minutes of speech take under half a minute of accelerator time. By
 By 10:00 his frames are in too. At 20:00, Ana's search finds 7:40 in the small vector index.
 
 Why not rebuild the vector index every hour? Each build relinks all {{segments_total}} just to add an hour of uploads. And even an hourly build misses the {{speech_ready_min}} target.
+
+Why not add new vectors straight into the big vector index? Some vector indexes take inserts, but each one links into a web of {{segments_total}} while it serves searches, and deletes leave holes. Its quality drifts until the next rebuild. A small index that empties each night keeps that work small.
 
 Why not wait for the frames before indexing anything? Speech is ready in minutes and frames within the hour, so every upload would hide for longer than it needs to.
 
@@ -207,7 +211,9 @@ When someone drags inside the video and settles, the second they settle on is go
 
 A click label calls 0:30 a success. Ours calls it bad, and calls 7:40 good, though that was never on her page.
 
-The search saves what it knew about each moment it showed, and about other candidates from the same videos. It saves them under its request id, an id given to each search. Once the session ends, the label joins that record. Go deeper shows what goes wrong when these numbers are looked up later instead.
+The search saves what it knew about each moment it showed. It also saves the other candidates from the same videos, since a second she drags to, like 7:40, was never on the page.
+
+All of it is saved under the search's request id, an id given to each search. Once the session ends, the label joins that record. Go deeper shows what goes wrong when these numbers are looked up later instead.
 
 A small team also grades {{rated_pairs_per_day}} pairs of a search and a moment. That's a clean set to check against, though far too small to train on.
 
@@ -231,7 +237,7 @@ The model reads a few dozen numbers about each moment:
 - whether its language matches the search
 - how past searchers watched from it
 
-It also reads the place the moment was shown at, since place one gets opened more, whatever it holds. When serving, that input is set to one value for every moment, so the place can't lift a moment.
+It also reads the place the moment was shown at, since place one gets opened more, whatever it holds. When serving, that input is set to one value for every moment, so the place can't lift a moment. A dragged-to second was never shown, so its row gets that same value. Go deeper says more.
 
 The model is boosted trees: many small decision trees whose answers add up, each one fixing the mistakes of those before. They score a moment in a few hundredths of a millisecond, so the whole merged list fits.
 
@@ -241,7 +247,7 @@ Now run the trees on Ana's list. Ravi uploaded this morning, so almost no watche
 
 {{figure: tree-order}}
 
-7:40 is close by meaning, but its speech is unsure and nobody has watched it yet. It comes fourteenth, off the page. Ana finds it only because she drags.
+7:40 is close by meaning, but its speech is unsure and nobody has watched it yet. It comes fourteenth, off the page.
 
 The trees see each fact as a number. They can't read "not draining" beside "unscrew the cap", so a new video depends on scores made for words. And every row still comes from a moment someone met.
 
@@ -251,25 +257,29 @@ Something has to read Ana's words and the moment's together. Models that do are 
 
 A model that reads the search and the moment together can tell a fix from a complaint. It costs {{heavy_score_ms}} for each moment.
 
-On the whole merged list, that's {{reader_all_ms}}, even shared over several cores. Ranking has {{ranking_budget_ms}}.
+On the whole merged list, that's {{reader_all_ms}}, shared over the {{rank_parallel}} one search's ranking gets.
 
-> Think first: The reader ranks Ana's list best, and it's far too slow for the whole of it. Where does it go?
+Ranking has {{ranking_budget_ms}}. More cores would make it fit: {{reader_all_parallel}} for each search.
+
+But every search pays for them. At the busiest hour, ranking would need {{reader_all_cores_planned}}. And a search spread over more cores waits on the slowest of them.
+
+> Think first: The reader ranks Ana's list best, but on the whole of it, it's slow and costly. Where does it go?
 
 Rank in stages, each cheaper per moment than the next. That's **cascade ranking**: a cheap model on many, and a costly one on the few it keeps.
 
 The trees score every moment of the merged list, and keep the best {{rerank_count}}. The reader, a small model, reads the search's words beside each moment's words and frames, and scores only those. A larger model teaches it offline, so it's quick enough for that many.
 
-Last comes a short set of page rules, such as at most two moments from one video.
+Last comes a short set of page rules, such as at most two moments from one video, or from copies of one video.
 
 | Option | Verdict |
 |---|---|
-| The reader on the whole merged list | Breaks: it takes far longer than ranking's slice |
+| The reader on the whole merged list | Works at a cost: it fits only with more cores a search, and needs {{reader_all_cores_planned}} at the busiest hour |
 | The trees alone | Works at a cost: fast, but new moments like 7:40 stay off the page until watches pile up |
 | The trees on everything, the reader on their best few | Our pick |
 
 {{figure: funnel-time}}
 
-Each stage takes a count in, a count out and a slice of the time. The whole of ranking now takes {{ranking_wall_ms}}.
+Each stage takes a count in, a count out and some core time. Shared over the cores one search gets, the whole of ranking now takes {{ranking_wall_ms}}.
 
 For Ana, 7:40 is fourteenth for the trees, well inside the reader's share.
 
@@ -277,21 +287,21 @@ The reader has learned from millions of other searches that a search for what's 
 
 Why not skip the paths, and run the reader on every segment? One search would need {{full_scan_cores}}. And a reader made small enough for the whole list fits, but loses the reading that put 7:40 first.
 
-A moment the trees put below their cut never meets the reader. So we measure how often the reader's best moment was still in the trees' list. The reader also learns only from moments the trees passed on.
+A moment the trees put below their cut never meets the reader. So on a small sample of searches, the reader also scores the whole merged list offline. We count how often its best moment was inside the trees' cut. The reader also learns only from moments the trees passed on.
 
-Ranking needs about {{ranker_cores_planned}}, planned with room for the busiest hour.
+Ranking needs about {{ranker_cores_planned}}, planned with room for the busiest hour. That's a fraction of what the reader on everything would need.
 
-One gap is left. A moment below the trees' cut, or low in the reader's order, is never shown, so it never gets a row.
+One gap is left. A moment low in the reader's order is never shown, so it never gets a row.
 
 ## Step 9: Show a few moments the ranker wouldn't {#never-shown}
 
-Rows come only from moments that were shown, or dragged to. Picture a fix like 7:40 in a video with no 0:30 to land on first. The ranker puts it thirtieth, nobody meets it, and no row ever says it was good. The next ranker learns from the same rows, and puts it thirtieth again.
+Rows come only from moments that were shown, or dragged to. Picture a fix like 7:40 in another video, with no complaint before it to land on first. The ranker puts it thirtieth, nobody meets it, and no row ever says it was good. The next ranker learns from the same rows, and puts it thirtieth again.
 
 {{figure: below-the-page@hidden}}
 
 > Think first: A moment the ranker always puts thirtieth may be the best one. How would we ever find out?
 
-Give a few places away by chance. On {{exploration_pct}} of searches, one moment from places 11 to 50 is drawn at random and swapped into a place on the page. The chance of that draw is saved with the page.
+Give a few places away by chance. On {{exploration_pct}} of searches, one moment from places 11 to 50 of the reader's order is drawn at random. It's swapped into a random place on the page, and the chance of that draw is saved with the page.
 
 That's **exploration**: showing a few results by chance, to learn about the ones we would never show.
 
@@ -302,15 +312,21 @@ That's **exploration**: showing a few results by chance, to learn about the ones
 | Swap in the eleventh, the one just below the page | Breaks: we learn about the edge of the page, and nothing about the thirtieth |
 | Swap at random, and save the chance | Our pick |
 
-A swapped moment's row counts as one over its chance, so a few swaps stand for all the moments like them. In training that weight is capped, so one odd row can't swing the model. Tests count it in full.
+A swapped moment's row is weighted by one over its chance. Over many searches, the swapped rows then count as if every moment in places 11 to 50 had been shown.
+
+One row's weight is large, so it's noisy. In training that weight is capped, so one odd row can't swing the model. Tests count it in full.
 
 {{figure: below-the-page}}
 
-Here's one. A fix with noisy audio sits thirtieth, and it's drawn. A searcher watches four minutes of it, and its row now counts for every moment it stood for.
+Here's one. A fix with noisy audio sits thirtieth, and it's drawn into place seven. A searcher watches four minutes of it, and its row counts as {{swap_weight}}.
+
+Its place is saved too, and the place input of step 7 takes its share.
 
 The draw must be chance alone. Swapping in the ones that look nearly good teaches us only about those. The same swaps also move moments between places, which shows how much the place alone adds. Go deeper uses that.
 
-Some pages are a little worse. At most {{explore_watches_at_risk}} are at stake, if no swapped-in moment is ever watched. Beside the {{good_clicks_per_day}} that pages bring, that's small.
+Some pages are a little worse. If no swapped-in moment were ever watched, the swaps would cost about {{explore_watches_at_risk}}, the watches of an average shown moment. A swap into the top places costs more than that. Beside the {{good_clicks_per_day}} that pages bring, that's small.
+
+Swaps only reach the reader's order. Below the trees' cut, step 8's sample and the graded pairs of step 10 keep watch.
 
 A new reader, trained with these rows, beats the old one on the graded pairs. Do we switch everyone to it?
 
@@ -332,17 +348,19 @@ A stable hash of the account puts each searcher in one arm for the whole test, s
 - results by language and by audio quality
 - how often new uploads reach a page
 
-Over {{experiment_days}}, each arm sees about {{experiment_searches}}. In total the new reader wins: fewer searches are tried again.
+Searching again is also part of the label the reader trained on. So it can't judge alone, and the graded pairs decide beside it.
+
+Over {{experiment_days}}, each arm sees about {{experiment_searches}}. In total the new reader wins: more successful searches per searcher, and fewer searches tried again.
 
 {{figure: arm-results}}
 
-Split by language, Tamil searches are tried again more often in its arm. So it goes back for more Tamil graded pairs, and the old reader keeps serving.
+Split by language, Tamil searches are tried again more often in its arm. Tamil is a small share of each arm, so that gap is read once the whole run is in, and it holds. The new reader goes back for more Tamil graded pairs, and the old reader keeps serving.
 
 Why not split searches at random, instead of searchers? Then one person meets both rankers in one evening, and their second search is shaped by the first.
 
 Not every change needs an experiment. A routine retrain, with the same inputs, passes the offline gates and a shadow run, where it scores live searches beside the live ranker without serving. A new model or a new path also needs the live test.
 
-A good ranker waits weeks for its answer, since people search differently on different days of the week. The arms are large. It's the slices, such as Tamil, that need the time.
+The test runs whole weeks, since people search differently on different days of the week. The total is clear well before that. Smaller slices than Tamil, such as a rare language on poor audio, need the whole run or longer.
 
 ## The final design {#final}
 
@@ -445,7 +463,9 @@ A better model for vectors arrives. Its vectors can't be compared with the old o
 
 So the new index is built beside the old, and memory doubles while both stand. The model that turns searches into vectors and the index it matches switch together, in one step.
 
-Redoing the whole library with the upload fleet would take {{backfill_days}}. So each segment keeps the version of the model that made its vector, and the work runs on spare accelerators, oldest and most searched first.
+Redoing the library needs no speech recognition. The new model reads each segment's stored words and frames. On the accelerators the speech fleet leaves idle, that takes about {{backfill_days}}.
+
+Each segment keeps the version of the model that made its vector, so one the work missed shows up before the switch. Until then, new uploads get a vector from both models.
 
 ### When uploads surge or a part is down {#surge}
 
