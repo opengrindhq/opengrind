@@ -6,7 +6,9 @@ class MedianFinder:
         self.nums = []  # kept in ascending order
 
     def add_num(self, num):
-        bisect.insort(self.nums, num)
+        # Binary search finds the place; every number after it shifts one right.
+        at = bisect.bisect_right(self.nums, num)
+        self.nums.insert(at, num)
 
     def find_median(self):
         mid = len(self.nums) // 2

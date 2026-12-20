@@ -48,8 +48,8 @@ class Heap {
 
 class MedianFinder {
     constructor() {
-        this.low = new Heap((a, b) => a > b);   // max-heap for the smaller half
-        this.high = new Heap((a, b) => a < b);  // min-heap for the larger half
+        this.low = new Heap((a, b) => a > b);   // the lower half, a max-heap
+        this.high = new Heap((a, b) => a < b);  // the upper half, a min-heap
     }
 
     /**
@@ -57,10 +57,14 @@ class MedianFinder {
      * @return {void}
      */
     addNum(num) {
+        // Every number goes into the lower half, and the lower half's largest crosses to the upper half.
         this.low.push(num);
-        this.high.push(this.low.pop());
+        const moved = this.low.pop();
+        this.high.push(moved);
+        // The lower half keeps the extra number when the count is odd.
         if (this.high.size() > this.low.size()) {
-            this.low.push(this.high.pop());
+            const back = this.high.pop();
+            this.low.push(back);
         }
     }
 

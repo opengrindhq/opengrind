@@ -4,21 +4,25 @@
 using namespace std;
 
 class MedianFinder {
-    // The smaller half; top() is its largest value.
+    // The lower half, a max-heap: top() is its largest.
     priority_queue<int> low;
-    // The larger half; top() is its smallest value.
+    // The upper half, a min-heap: top() is its smallest.
     priority_queue<int, vector<int>, greater<int>> high;
 
 public:
     MedianFinder() {}
 
     void addNum(int num) {
+        // Every number goes into the lower half, and the lower half's largest crosses to the upper half.
         low.push(num);
-        high.push(low.top());
+        int moved = low.top();
         low.pop();
+        high.push(moved);
+        // The lower half keeps the extra number when the count is odd.
         if (high.size() > low.size()) {
-            low.push(high.top());
+            int back = high.top();
             high.pop();
+            low.push(back);
         }
     }
 

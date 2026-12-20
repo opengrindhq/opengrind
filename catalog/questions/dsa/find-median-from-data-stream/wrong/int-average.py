@@ -3,17 +3,19 @@ import heapq
 
 class MedianFinder:
     def __init__(self):
-        self.low = []   # max-heap for the smaller half, stored negated
-        self.high = []  # min-heap for the larger half
+        self.low = []   # the lower half, a max-heap: low[0] is its largest
+        self.high = []  # the upper half, a min-heap: high[0] is its smallest
 
     def add_num(self, num):
-        heapq.heappush(self.low, -num)
-        heapq.heappush(self.high, -heapq.heappop(self.low))
+        heapq.heappush_max(self.low, num)
+        moved = heapq.heappop_max(self.low)
+        heapq.heappush(self.high, moved)
         if len(self.high) > len(self.low):
-            heapq.heappush(self.low, -heapq.heappop(self.high))
+            back = heapq.heappop(self.high)
+            heapq.heappush_max(self.low, back)
 
     def find_median(self):
         if len(self.low) > len(self.high):
-            return float(-self.low[0])
+            return float(self.low[0])
         # Wrong on purpose: integer division drops the fraction of the average.
-        return (-self.low[0] + self.high[0]) // 2
+        return (self.low[0] + self.high[0]) // 2
