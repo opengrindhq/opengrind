@@ -8,7 +8,7 @@ question: ml-similar-listings
 
 hard: >-
   Similar has to mean "a renter would also write about it", and only what renters do shows that. But every flat is one
-  of a kind and is let within weeks, so most of its short life passes with almost no behaviour to learn from. The strip
+  of a kind and is let within weeks, so its first hours, when it may suit renters best, pass with almost nothing to learn from. The strip
   must also keep to the renter's rules, and it learns from logs that hold only what the old strip chose to show, in the
   order it chose.
 
@@ -46,7 +46,7 @@ example:
     new: 'the Mango Tree flat, two bedrooms, 29,000, three streets away, posted twenty minutes before'
     bait: 'the Skyline flat, three bedrooms on the main road, 26,000, opened often, rarely written to'
     weighed_together: 'the Domlur flat, one bedroom and a study, 27,000, in the next area'
-    mango_contacts_so_far: 'none when Kavya sees it; nine a week later'
+    mango_contacts_so_far: 'none when Kavya sees it; six a week later'
     outcome: 'Kavya opens the Mango Tree from slot 2 and writes to the owner the next day'
 
 scope:
@@ -77,6 +77,7 @@ scope:
     - Success is messages to owners. Opens alone aren't the goal, since bait gets opened.
     - 'A flat that has been let leaves strips within minutes.'
   not_now:
+    - 'Product listings. We take rentals, where the buyer is a renter and a listing is a flat; products work the same way.'
     - Search results and the home page.
     - 'Checking listings for fraud or policy. A policy service already marks what may be shown.'
     - Messaging and the owner's side of the conversation.
@@ -98,11 +99,11 @@ steps:
       kind: requirement
       says: 'Kavya opens the Lakeview flat, and the page needs a strip within {{strip_ms}}. Nothing has been learned yet, and every result must keep the rules.'
     idea: >-
-      Start with what runs today. A strip service takes the viewed flat and looks up the flats that keep its rules:
-      within {{radius_km}}, rent from {{band_low}} to {{band_high}}, still on the market, not the Lakeview itself. It
-      sorts them newest first and shows the top {{shown_per_strip}}. The rules are checked against a table of live
-      flats, one per city, so the strip never breaks them. It needs no training, anyone can say why a flat is there,
-      and it stays to the end as the fallback when a learned part is down.
+      Start with what runs today. A strip service takes the viewed flat and asks the listings database, which holds
+      every flat and its status, for the flats that keep its rules: within {{radius_km}}, rent from {{band_low}} to
+      {{band_high}}, still on the market, not the Lakeview itself. It sorts them newest first and shows the top
+      {{shown_per_strip}}. The rules are part of the query, so the strip never breaks them. It needs no training,
+      anyone can say why a flat is there, and it stays to the end as the fallback when a learned part is down.
     moves: [simplest-design, tiny-example]
     worked: >-
       Kavya's strip: the Mango Tree first, posted twenty minutes ago, then seven more posted today. A four-bedroom at
@@ -201,12 +202,13 @@ steps:
       kind: example
       says: 'Take the eight flats whose vectors are nearest the Lakeview''s, across Bengaluru, then drop the ones that break Kavya''s rules. One is nine kilometres away, two are over 40,000, one was let this morning. Four are left.'
     idea: >-
-      Apply the rules first, then compare. The rules pick the flats on the city's table within {{radius_km}}, in the
-      rent band, still on the market: a few thousand at most. We compare the Lakeview's vector with every one of them,
-      exactly, and keep the closest {{candidates_kept}} for the next stage. Is comparing exactly too slow? Even every
-      live flat in the country would take {{country_ms}} on one core, about {{country_cores}} at the busiest moment.
-      That is a price, not a wall, and the rules make it far smaller. So we need no approximate index, and a flat's
-      vector, rent or status changes in the table the moment it changes, with nothing to rebuild.
+      Apply the rules first, then compare. Each strip machine keeps a city table in memory: every live flat in the
+      city, with its vector and the facts the rules read. The rules pick the flats within {{radius_km}}, in the rent
+      band, still on the market: {{rules_max}} at most. We compare the Lakeview's vector with every one of them,
+      exactly, in {{rules_ms}}, and keep the closest {{candidates_kept}}. Even every live flat in the country would take
+      {{country_ms}} on one core, about {{country_cores}} at the busiest moment: a price, not a wall, and the rules
+      make it far smaller. So we need no approximate index, and a flat's rent or status changes in the table the
+      moment it changes, with nothing to rebuild.
     moves: [wrong-answer-failing, deciding-number]
     options:
       - try: Nearest first, rules after
@@ -218,10 +220,11 @@ steps:
       - try: 'Rules first, then an exact comparison'
         verdict: our pick
     cost: >-
-      Every request reads a few thousand vectors, so the city tables sit in memory, copied on a few machines. A city
-      that grew a hundred times would need an index after all.
+      The tables sit in memory on every strip machine, {{table_bytes}} for the whole country, and each change must
+      reach every copy. A city with a hundred times the flats would take {{grown_ms}}, over the {{compare_ms}} we
+      allow, and would need an index after all.
     leaves_open: 'The Mango Tree passes every rule, yet it isn''t in the closest {{candidates_kept}}. It isn''t compared at all: it has no vector.'
-    numbers: [radius_km, candidates_kept, live_listings, country_ms, country_cores]
+    numbers: [rules_max, rules_ms, candidates_kept, country_ms, country_cores, table_bytes, grown_ms]
     term: hard-filter
     pictures: [funnel, map:inside-rules]
     ask: The nearest flats by vector often break the renter's rules. Where do the rules go, and can we afford to compare exactly?
@@ -274,7 +277,8 @@ steps:
     idea: >-
       A ranker, a model that scores each of the {{candidates_kept}}, predicts the chance of a yes from step 2. It reads
       the pair (vector distance, the rent gap), the flat (photos, the owner's reply rate, its age, messages so far, opens
-      in the last hour) and the renter (the rents opened tonight). It is a set of boosted trees, many small decision
+      in the last hour) and the renter (the rents opened tonight). The live counts come from a store of flat counts
+      that the events keep up to date, a minute or so behind. It is a set of boosted trees, many small decision
       trees whose answers add up: cheap on mixed facts, {{per_candidate_us}} a flat within {{rank_ms}}. It trains on
       past rows whose labels are final, every yes and {{negatives_per_contact}} no rows drawn at random for each, since
       the rest add little. The top eight make the strip.
@@ -302,7 +306,7 @@ steps:
     title: Train on the values the ranker saw
     reason:
       kind: example
-      says: 'Kavya saw the Mango Tree with no messages so far. The training row, built a week later from the flats table, says nine, and one of the nine is hers. The model learns that flats with many messages get messages.'
+      says: 'Kavya saw the Mango Tree with no messages so far. The training row, built a week later from the listings database, says six, and one of the six is hers. The model learns that flats with many messages get messages.'
     idea: >-
       Write down what the ranker read, at the moment it read it. For every strip, the ranker logs each candidate's
       fact values under the strip's id and slot. When a label is final, training joins it to those logged values, never
@@ -312,19 +316,19 @@ steps:
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
       The Mango Tree's row, logged at 7:40 pm: messages so far 0, opens in the last hour 0, age twenty minutes. The same
-      row looked up a week later: messages 9, opens 140, age seven days. The first is what the ranker will meet for
+      row looked up a week later: messages 6, opens 160, age seven days. The first is what the ranker will meet for
       every new flat; the second has the answer inside it.
     cost: >-
-      Every shown flat's values wait a week for their label, about {{pending_rows}} rows at any moment. And a new fact
+      Every shown flat's values wait {{contact_wait_days}} for their label: {{pending_rows}} rows at any moment, {{pending_bytes}}. And a new fact
       starts with no history: it must be logged for weeks before a ranker can learn from it.
     leaves_open: 'The rows are honest now. Before renters meet a new ranker, how do we know it is better than the old one?'
-    numbers: [pending_rows]
+    numbers: [pending_rows, pending_bytes]
     term: leakage
     pictures: ['mango-row:looked-up', 'mango-row:logged', map:as-used]
     ask: The label for Kavya's strip is final. Where do the facts about the Mango Tree come from?
     wrong:
       - says: Look them up in the flats table when training
-        breaks: 'the table is a week newer; the count includes Kavya''s own message'
+        breaks: 'the database is a week newer; the count includes Kavya''s own message'
       - says: Log only the score the ranker gave
         breaks: 'the next ranker needs the facts behind it, not the old ranker''s opinion'
     exit: What did the Mango Tree's row say at 7:40 pm, what does it say a week later, and which one trains?
@@ -337,8 +341,8 @@ steps:
     idea: >-
       Split by time. Train on strips up to a cutoff day, test on the week after it, once those labels are final,
       {{contact_wait_days}} later. For each test strip that got a message, the new ranker reorders its eight shown
-      flats; we count how often the flat written about lands in the top three. That is recall at three. Do the same for
-      the live ranker. The gate: the new one wins by more than the noise, no slice is worse (new flats, each city, each
+      flats; we count how often the flat written about lands in the top {{top_k}}. That is recall at three. A random
+      order scores {{random_recall}}; do the same for the live ranker. The gate: the new one wins by more than the noise, no slice is worse (new flats, each city, each
       rent band), and it scores inside {{rank_ms}}. The week holds {{contacts_week}} messages, so the overall gap is
       clear; a small slice, such as new flats in a small city, holds a few hundred and is pooled over weeks.
     moves: [options-with-verdicts]
@@ -355,7 +359,7 @@ steps:
       A model trained today is judged on a week at least {{contact_wait_days}} old. And every row comes from the strip
       that ran then: the replay can only reorder the eight it chose.
     leaves_open: 'The first ranker passes easily. But in the old newest-first logs, the newest flat always sat in slot 1. Did it get messages for being new, or for being first?'
-    numbers: [contact_wait_days, rank_ms, contacts_week]
+    numbers: [contact_wait_days, rank_ms, contacts_week, top_k, random_recall]
     term: recall-at-k
     pictures: [weeks, map:next-week]
     ask: A new ranker is ready. What test, on what data, must it pass before any renter sees it?
@@ -374,23 +378,24 @@ steps:
     idea: >-
       For {{shuffle_pct}} of strips, take the ranker's top {{shuffle_pool}} and show eight of them drawn at random, in a
       random order. The draw's chance and the slot are logged with each row. In those strips a flat's slot is pure
-      chance, so the drop from slot 1 to slot 8 is the slot's own pull, and the ranker is given the slot when it trains
-      and a fixed slot when it serves. That pull is position bias. The same strips are the one test set no ranker
-      ordered: the gate of step 8 runs on them too, and a new ranker's picks from the {{shuffle_pool}} are judged even if
-      the live one never showed them.
+      chance, so the drop from the first slot to the last is the slot's own pull. That pull is position bias. The
+      ranker is given the slot as a fact when it trains, and the same first slot for every flat when it serves, so
+      the slot's pull no longer counts as the flat's.
     moves: [tiny-example, deciding-number]
     why_enough: >-
       They hold {{shuffled_contacts_week}} messages a week. On a share near a half, the noise is about {{noise_pts}}, so a
-      gap of a point shows in a week. A slice of new flats alone needs a month.
+      gap of a point shows in a week. New flats alone hold a fifth of them; pooled over four weeks, their noise is
+      {{new_noise_pts}}.
     worked: >-
       The Domlur flat sat in slot 7 of Lakeview strips for a month and drew few messages. In shuffled strips, where it
       lands in every slot equally, it is written about more often than most flats near it. It was a good flat in a bad
       place.
     cost: >-
       Shuffled strips are worse for the renters who get them, so we lose a few messages on purpose. Flats outside the
-      top {{shuffle_pool}} are still never shown, and stay unknown.
+      top {{shuffle_pool}} are still never shown, and stay unknown. In return, these strips are the one test set no
+      ranker ordered, so step 8's gate runs on them too.
     leaves_open: 'A new ranker beats the old one on the shuffled strips too. Offline still can''t show what renters and owners do next.'
-    numbers: [shuffle_pct, shuffle_pool, shuffled_contacts_week, noise_pts]
+    numbers: [shuffle_pct, shuffle_pool, shuffled_contacts_week, noise_pts, new_noise_pts]
     term: position-bias
     pictures: ['slots:logged', 'slots:shuffled', map:shuffle]
     ask: In the old logs, the top slot got far more messages. How much was the flat, and how much the slot?
@@ -408,19 +413,18 @@ steps:
       says: 'The new ranker passes every offline gate. It also puts cheaper flats higher. Offline can''t say whether renters write more, or whether owners of cheap flats get flooded and stop answering.'
     idea: >-
       Let real renters decide. A stable hash of the renter's id puts {{arm_pct}} of renters on the new ranker and
-      {{arm_pct}} on the old, for {{test_days}}, so one renter always meets one ranker. Before that, the new one scores
-      beside the old for a day without showing anything, to check its speed and its mix. The main measure is messages
-      per renter, read once the last week's labels are final. The guardrails must not get worse: strips shorter than
-      eight, owners' reply rate, replies saying "already let", and time at the slowest requests. Each arm collects
-      {{arm_contacts}}. A routine retrain with the same facts passes the offline gate and guardrails and goes out in
-      steps; a new fact, label or rule gets the full test.
+      {{arm_pct}} on the old, for {{test_days}}, so one renter always meets one ranker. A day of scoring beside the old
+      one, showing nothing, checks its speed first. The main measure is messages per renter, read once the last
+      labels are final. The guardrails must not get worse: short strips, owners' reply rate, replies saying "already
+      let", and time at the slowest requests. Each arm collects {{arm_contacts}}.
     moves: [wrong-answer-failing]
     worked: >-
       Kavya's id hashes into the new arm. Every strip she sees for the two weeks comes from the new ranker, the Mango
       Tree's included. Her message the next day counts once, for that arm.
     cost: >-
-      It takes {{test_days}} and the label wait, and two rankers run side by side. Both arms compete for the same flats,
-      so an arm that lets more leaves fewer for the other; Go deeper says when that matters.
+      It takes {{test_days}} and the label wait, and two rankers run side by side. So a routine retrain with the same
+      facts skips it: it passes the offline gate and the guardrails, and goes out in steps. Both arms compete for the
+      same flats; Go deeper says when that matters.
     leaves_open: Nothing. This is the final design.
     numbers: [arm_pct, test_days, arm_contacts]
     term: ab-test
@@ -442,22 +446,22 @@ final:
         - 'The app asks the strip service for the Lakeview''s strip, with Kavya''s id.'
         - 'The service picks the flats on the Bengaluru table that keep the rules, and compares their vectors with the Lakeview''s.'
         - 'It keeps the closest {{candidates_kept}}. The Mango Tree is among them, placed by its details.'
-        - 'The ranker reads each one''s facts and orders them. The Mango Tree comes second.'
-        - 'A last look at each flat''s status drops one let a minute ago.'
+        - 'The ranker reads each one''s facts and orders them, keeping a ninth as a spare. The Mango Tree comes second.'
+        - 'A last look at each flat''s status drops one let a minute ago, and the spare moves up.'
         - 'The service logs the strip: its id, the eight flats, their slots and every value the ranker read.'
     - id: flow-new
       title: The Mango Tree goes up
       lines:
         - The owner posts the flat with photos, rent and rooms.
         - The details encoder turns them into a vector.
-        - 'The flat, its vector and its rules'' facts join the Bengaluru table within a minute.'
+        - 'The flat, its vector and its rules'' facts join the Bengaluru table on every strip machine within a minute.'
         - 'Kavya''s strip, twenty minutes later, finds it.'
         - 'Each night, as visits come in, its vector moves towards where renters put it.'
     - id: flow-learn
       title: From Kavya's message to the next ranker
       lines:
         - Kavya opens the Mango Tree from slot 2 and writes to the owner the next day.
-        - 'Seven days after the strip, its eight rows get labels: the Mango Tree yes, the rest no.'
+        - '{{contact_wait_days}} after the strip, its rows get labels: the Mango Tree yes, the rest no.'
         - 'The trainer joins the labels to the logged values, keeps every yes and a sample of the no rows.'
         - 'A new ranker is tested on the week after, and on the shuffled strips.'
         - 'It scores beside the live one, then meets a share of renters, then everyone.'
@@ -474,7 +478,7 @@ go_deeper:
     pictures: [budget]
   - id: index-pays
     title: When an approximate index pays
-    covers: 'what a hundred times more flats, or longer vectors, does to the exact sum; a graph index with the rules checked inside; a rebuild beside the old one needs twice the memory; a small rule set is still compared exactly'
+    covers: 'a hundred times more flats takes {{grown_ms}}, over the {{compare_ms}}; a graph index with the rules checked inside; a rebuild beside the old one needs twice the memory; a small rule set is still compared exactly'
     pictures: [index-cost]
   - id: let-today
     title: A flat let a minute ago

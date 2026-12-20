@@ -1,0 +1,251 @@
+# The interviewer's notes for Similar Listings, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the strip of similar flats on a rental marketplace. Kavya is moving to Bengaluru,
+  and she opens the Lakeview flat, two bedrooms near the lake in Indiranagar. Below it there's a strip
+  of other flats. Twenty minutes ago, an owner three streets away posted a new flat that nobody has opened.
+  How would you fill that strip?
+clarifications:
+- ask: What should go up if this works?
+  answer: Renters writing to owners about a flat. An opened flat that nobody writes about hasn't helped.
+  shows: question
+- ask: Where is the strip, and how fast must it come back?
+  answer: Below the flat being viewed, {{shown_per_strip}}, within {{strip_ms}} inside our servers.
+- ask: How big is this?
+  answer: About {{renters_per_day}} a day, each opening about {{pages_per_renter}}. {{new_per_day}} are
+    posted, and a flat stays up about {{listing_life_days}}.
+- ask: Are there rules a result must never break?
+  answer: Within {{radius_km}} of the viewed flat, rent within {{band_pct}} of its rent either way, still
+    on the market, never the flat itself, nothing hidden by policy.
+- ask: What runs today?
+  answer: Flats that pass the rules, newest first.
+- ask: What about a flat posted a minute ago?
+  answer: It must be able to appear within minutes, with no views at all.
+- ask: What do we log?
+  answer: What was shown, and what renters did, opens, saves and messages. You may add what you need.
+- ask: How long after seeing a flat do renters write?
+  answer: Most within a day or two. Nearly all within {{contact_wait_days}}.
+- ask: Can we test on real renters?
+  answer: Yes, split by renter, for as long as you need.
+- ask: Is this products or rentals?
+  answer: Rentals. A product marketplace works the same way.
+path:
+- phase: Scope, the goal and the rules
+  minutes: 6
+  steps: []
+- phase: A first strip, what counts as good, and what renters weigh together
+  minutes: 10
+  steps:
+  - newest-nearby
+  - contact
+  - together
+- phase: Finding the closest inside the rules, and placing a new flat
+  minutes: 10
+  steps:
+  - inside-rules
+  - new-flat
+- phase: Ordering the strip, and the facts to train on
+  minutes: 9
+  steps:
+  - rank
+  - as-used
+- phase: Judging a new ranker, offline and live
+  minutes: 10
+  steps:
+  - next-week
+  - shuffle
+  - live-test
+probes:
+- step: newest-nearby
+  first: It's day one and nothing has been learned. What fills Kavya's strip?
+  push:
+  - Which part of that first strip is still there at the end?
+  good: The flats that keep the rules, from the listings database, sorted by something simple such as
+    newest, the top {{shown_per_strip}}. The rules are in the query, so no result breaks them. Keeps it as
+    the fallback when a learned part is down.
+- step: contact
+  first: One flat is opened 90 times out of 1,000 showings and written about once. Another is opened 40
+    times and written about 8 times. Which was the better suggestion?
+  push:
+  - Why not count time on the page?
+  - How long do you wait before calling a showing a no?
+  good: The second. The yes is a message to the owner within a window, {{contact_wait_days}}, after an
+    open from the strip. Opens reward bright photos. Time on the page counts tabs left open. Logs each
+    shown flat as a row, with the strip's id on opens and messages so they join. Knows the wait delays
+    every row, and that a message to an owner who never answers is a weak yes.
+- step: together
+  first: One flat matches the Lakeview on area, rent and rooms. Renters rarely open both. What does that
+    tell you about how to compare flats?
+  push:
+  - Most pairs of flats have never been opened together. What then?
+  good: Details don't show what renters weigh together. Learns a vector per flat from visits, flats opened
+    one after another in a visit placed close, by a nightly job over {{pages_per_day}}. Counting pairs works
+    for busy pairs only; vectors fill the gaps. A flat with few visits has a noisy vector.
+- step: inside-rules
+  first: You have a vector for every flat. Kavya's rules allow {{radius_km}} and a rent band. How do you
+    find her closest flats?
+  push:
+  - How much would comparing with every flat cost?
+  - Why not fetch the nearest fifty and drop the ones that break a rule?
+  good: Rules first, then an exact comparison over what's left, {{rules_max}} at most, {{rules_ms}}. Keeps
+    the closest {{candidates_kept}}. Works out that even every flat in the country is {{country_ms}} on a
+    core, {{country_cores}} at the busiest moment, so no approximate index yet. City tables in memory,
+    {{table_bytes}}, so rent and status change at once. Fetching fifty can leave a short strip.
+- step: new-flat
+  first: The new flat three streets away was posted twenty minutes ago. Where is it in your search?
+  push:
+  - Two flats in one building have the same rooms, one with good photos and one with poor. Where do they
+    sit?
+  good: Nowhere, until it has a vector, and it gets about {{views_first_hour}} in its first hour. A details
+    encoder reads photos, rent, rooms and place, trained to land where busy flats' visit vectors are, and
+    the flat joins the city table within a minute. Blends in the visit vector nightly, weighted by visits.
+    For the push, the details put them close, and visits and the ranker's photo facts pull them apart.
+- step: rank
+  first: The closest flat by vector has an owner who hasn't answered in three weeks. What do you do?
+  push:
+  - Your score says a flat has a one in five chance of a message. Do you believe it?
+  good: A ranker over the closest {{candidates_kept}} predicts the chance of a message, from the pair (distance,
+    rent gap), the flat (reply rate, age, messages so far, opens this hour) and the renter. Boosted trees,
+    inside {{rank_ms}}. Trains on final rows, every yes and a sample of the no rows, so the score runs high
+    and is only an order. Live counts come from a store a minute behind.
+- step: as-used
+  first: Offline the ranker is excellent. Live, new flats sink. Its strongest fact is messages so far.
+    What happened?
+  push:
+  - Where do your training rows get the messages-so-far count?
+  - A stream that keeps the counts falls an hour behind. What do the rows from that hour hold?
+  good: The rows were built later from the database, so the count includes messages that came after the
+    strip, even the one that made the label. Logs every fact the ranker read under the strip id and slot,
+    and joins labels to that. For the stream push, the rows hold the stale counts that were really served,
+    which is right; watches the counts' age. Checks a daily sample against a fresh computation.
+- step: next-week
+  first: A new ranker is ready. What has to be true before any renter sees it?
+  push:
+  - It wins overall but loses on flats under a week old. Do you ship?
+  good: Trains up to a cutoff and tests on the week after, once labels are final. Measures how often the
+    flat written about lands in the top {{top_k}} against the live ranker, and knows a random order scores
+    {{random_recall}}. Slices by new flats, city and rent band, and a loss on new flats stops it. Knows
+    a replay can only reorder what the old strip showed.
+- step: shuffle
+  first: In your old logs, the first slot got three times the opens of the last. How much of that was
+    the flats?
+  push:
+  - Offline your new ranker wins on old logs, and on the shuffled strips it shows no change. Which do you
+    believe?
+  good: Can't tell from those logs, since the old order put new flats first. Shows a small share of strips,
+    {{shuffle_pct}}, as eight drawn at random from the top {{shuffle_pool}} in a random order, logs the
+    chance and the slot, and measures the slot's own pull there. Gives the ranker the slot in training and
+    a fixed slot when serving. Believes the shuffled strips, since no ranker ordered them, and they hold
+    {{shuffled_contacts_week}} a week.
+- step: live-test
+  first: The new ranker wins on every offline test, and it puts cheaper flats higher. What could still
+    go wrong?
+  push:
+  - Why not split by strip?
+  good: Owners of cheap flats may be flooded and stop answering, and offline can't see it. A live test
+    split by a stable hash of the renter's id, {{arm_pct}} each, for {{test_days}}, after a day scoring
+    beside the old one. Messages per renter as the main measure, with guardrails on owners' reply rate,
+    short strips, "already let" replies and slow strips. A routine retrain goes out in steps without it.
+- step: slow-part
+  first: The flat counts store doesn't answer in time. What does the strip do?
+  good: Marks the facts missing, not zero, since zero means new and quiet. The ranker has seen missing
+    marks in training. No ranker means closest by vector; no vectors means newest nearby. The strip
+    always comes back, and the log says which path ran.
+- step: index-pays
+  first: When would you add an approximate index?
+  good: When the flats that keep the rules are too many to compare in {{compare_ms}}, such as a city a
+    hundred times bigger at {{grown_ms}}. A graph index with the rules checked as it walks. It misses a
+    few, and a rebuild beside the old one needs twice the memory.
+- step: let-today
+  first: A festival weekend, and flats are let faster than ever. What does Kavya's strip look like?
+  good: Status changes reach the city tables within a minute, and a last check against the listings database
+    drops let flats, with a spare to move up. Owners who forget show up as "already let" replies, which
+    lower the reply-rate fact. Short strips are watched by city.
+- step: fake-visits
+  first: An owner opens their own flat beside a popular one, hundreds of times. What happens?
+  good: Their vector is pulled close. Counts visits from new accounts and repeated one-flat visits apart,
+    and caps the pairs one renter adds a day, which trims a few real heavy browsers too.
+wrong_roads:
+- says: Counts a click as a good suggestion
+  exposes: Bright photos and low rents get opened and never written about, so the strip fills with bait.
+  shows: two-flats
+- says: Compares flats by their details alone
+  exposes: The main-road twin looks closest, and the flat renters really weigh looks far.
+  shows: visits@visits
+- says: Takes the nearest vectors first and filters by the rules after
+  exposes: In a tight band or a small town the strip comes back short.
+- says: Waits for visits before showing a new flat
+  exposes: It gets about {{views_first_hour}} in its first hour, and the best flats are let in days.
+- says: Builds training rows from the database when the label arrives
+  exposes: The counts include the message that made the label, so the ranker trusts a fact new flats never
+    have.
+  shows: mango-row@looked-up
+- says: Treats the old logs' slot as the flat's merit
+  exposes: The ranker learns which flats sat at the top, and agrees with the old one.
+  shows: slots@logged
+levels:
+  mid: Makes a message the goal, not a click. Keeps the rules in every result, and starts from a strip
+    that needs no training. Learns vectors from visits.
+  senior: Applies the rules before an exact comparison, and backs it with the sum. Places a new flat by
+    its details. Ranks the closest by the chance of a message, trains on logged facts, and tests on the
+    week after, by slice.
+  staff: Sees that the old strip's order taught the data, and shuffles a few strips to measure the slot's
+    pull. Splits a live test by renter with guardrails for owners, and knows when an index would pay.
+rubric:
+- dimension: framing
+  strong: Asks what should go up, and makes a message the yes. Says the rules are never broken, and that
+    new flats are the normal case.
+  weak: Calls similar a match on details, and aims at clicks.
+  level:
+    mid: Picks a message over a click.
+    senior: Says how long the label waits, and what it misses.
+    staff: Names the cost of the wait and plans for faster signals beside it.
+- dimension: dataAndFeatures
+  strong: Learns similarity from visits, logs every fact the ranker read, and joins labels by strip id.
+  weak: Uses details alone, or looks facts up when the label comes.
+  level:
+    mid: Uses visits to say what renters weigh together.
+    senior: Trains on the facts as the ranker saw them.
+    staff: Checks a daily sample against a fresh computation, and knows how a new fact gets its history.
+- dimension: modelChoice
+  strong: Visit vectors, a details encoder for new flats, and boosted trees to order the closest by the
+    chance of a message.
+  weak: One big model over everything, or the nearest vectors shown as they are.
+  level:
+    mid: Separates finding the closest from ordering them.
+    senior: Places new flats by details, blended with visits.
+    staff: Says what each part can't see, and when a deeper model would earn its place.
+- dimension: evaluation
+  strong: Tests on the week after with a top-of-list measure, by slice, then on shuffled strips, then
+    live by renter with guardrails.
+  weak: Holds out random rows and ships on an overall gain.
+  level:
+    mid: Splits by time.
+    senior: Slices by new flats and city, and knows what a replay can't show.
+    staff: Measures the slot's pull with shuffled strips, and sizes each test.
+- dimension: servingAndMonitoring
+  strong: Fits the strip in {{strip_ms}} with the sums, falls back to simpler strips, drops let flats late,
+    and watches the same day without labels.
+  weak: Has no answer for a slow part or a flat let a minute ago.
+  level:
+    mid: Has a fallback strip.
+    senior: Keeps city tables in memory, and checks status last.
+    staff: Moves vectors, encoder and ranker together under one version.
+- dimension: communication
+  strong: Follows Kavya and the new flat through the design, and says what each choice costs.
+  weak: Lists parts and models, with no flat and no price.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads the talk to the risky parts, and says what stays unknown.
+notes: 'The new flat is the Mango Tree, two bedrooms, 29,000 rupees. The Lakeview''s rent is {{viewed_rent}}.
+  The Skyline is the main-road three-bedroom at 26,000, opened often, rarely written about. The Domlur flat,
+  one bedroom and a study at 27,000, is opened with the Lakeview in about one visit in five.
+
+
+  If the candidate reaches for an approximate index early, ask for the sum. Both a nearest-first search
+  and an index over every flat fail here for different reasons: the first comes back short, the second
+  isn''t needed yet. Don''t say either could work.
+
+
+  If they never ask how the old strip''s order shaped the logs, ask the shuffle probe with time to spare.
+  It''s the one that tells levels apart.'
