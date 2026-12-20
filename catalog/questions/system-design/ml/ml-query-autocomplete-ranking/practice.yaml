@@ -1,0 +1,184 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the ranking behind a search box's suggestions. At each pause in typing, the box shows {{shown}}
+  full queries that start with the prefix. Our servers get {{server_ms}}, the peak is {{peak_qps}}, and a
+  query rising with the news should be in the box within {{trend_min}}.
+plan:
+- part: 'Scope: the time limit, what a helpful suggestion is, what we log'
+  minutes: 6
+- part: A first list, what counts as yes, and grading on old searches
+  minutes: 10
+- part: The model, the short list and the reads
+  minutes: 10
+- part: What the logs can't say about slots and unseen entries
+  minutes: 9
+- part: Tonight's news, harmful entries, and the live test
+  minutes: 10
+checkpoints:
+- id: day-one
+  case: Nothing has ever recorded what the box showed. What fills Lena's eight slots at "sto"?
+  passes: Last month's eight most searched for that prefix, worked out each night and held in memory. One
+    lookup, no training.
+  steps:
+  - most-searched
+  hints:
+  - What could be worked out before she types?
+  - Counting millions of matches live won't fit between two key presses.
+  - Count last month's searches each night, and keep the top eight for every prefix in a tree.
+- id: mistaken-tap
+  case: Lena taps "storm shelter near me" by mistake and searches again five seconds later. What does that
+    suggestion's row say?
+  passes: No. A yes needs a tap whose search worked, and hers led straight to another search.
+  steps:
+  - helpful
+  hints:
+  - Did the tap get her what she wanted?
+  - A tap alone rewards mistakes and bait.
+  - Call a shown entry yes only if it was tapped and its search worked.
+- id: typed-in-full
+  case: Lena types "storm surge warning" in full, and the search works. Which row says the box helped?
+  passes: None. It was never shown, so it has no row.
+  steps:
+  - helpful
+  hints:
+  - Which entries get rows at all?
+  - The box didn't show it.
+  - Rows exist only for shown entries.
+- id: unseen-list
+  case: A new list has never been shown to anyone. How do you score it before launch?
+  passes: Replay yesterday's finished searches cut at each pause, and score where each final search sits in
+    the new list's eight.
+  steps:
+  - replay
+  hints:
+  - After a search, what do you know for sure about what the person wanted?
+  - Cut each search where the person paused.
+  - Ask the list for its eight there, and give 1 for first, a half for second, nothing if absent.
+- id: sunday-row
+  case: On Sunday you rebuild the row for storm warning, shown on Saturday at 18:20. What count for yesterday
+    does the row hold?
+  passes: The count the box used at 18:20, copied from the log, not the storm day's total looked up on Sunday.
+  steps:
+  - learn-order
+  hints:
+  - What did the box know at 18:20?
+  - Saturday's total includes the rest of the storm evening.
+  - Train on the values the box logged when it served the entry.
+- id: letter-s
+  case: The prefix "s" matches {{short_prefix_matches}}. What does the model score?
+  passes: Only the {{kept}} kept by count for "s" each night, in {{stage_ms}}. Every match would take {{full_scan_s}}.
+  steps:
+  - short-list
+  hints:
+  - How long would every match take?
+  - A cheap cut can be made ahead of time.
+  - Keep a short list by count each night, and let the model order only that.
+- id: hundred-reads
+  case: Each read from your value store is slow one time in a thousand. A request reads a hundred times. Does
+    it meet a target of 99 requests in 100?
+  passes: No. {{slow_share_entries}} of requests meet a slow read. Packing values into the list makes it two
+    reads, {{slow_share_request}}.
+  steps:
+  - one-read
+  hints:
+  - A request waits for its slowest read.
+  - Work out the chance that all hundred are quick.
+  - Put each entry's values beside it in the list, and read the person once at the same time.
+- id: slot-four
+  case: Storm warning is taken by 60 in 100 who wanted it in slot 1, and 30 in 100 in slot 4. Does your model
+    learn it's worse in slot 4?
+  passes: No. A good accept in slot 4 counts twice, since slot 4 is looked at half as often as slot 1.
+  steps:
+  - slots
+  hints:
+  - Everyone counted wanted storm warning.
+  - What differs is how often people look at each slot.
+  - Weigh each good accept by one over its slot's rate, next to slot 1.
+- id: place-eleven
+  case: Storm surge warning is eleventh for "storm s". How does a row ever say it was wanted?
+  passes: A small share of requests draw slot 8 at random from below the eight and log the chance, so it is
+    sometimes shown and tapped.
+  steps:
+  - never-shown
+  hints:
+  - Can anyone tap an entry that's never shown?
+  - Something has to show entries below the eight now and then.
+  - Draw the last slot at random on a few requests, and save the chance.
+- id: storm-named
+  case: The storm is named at 18:00. By when is "storm mira path" in the box?
+  passes: Within {{trend_min}} of its rise. A stream job spots it rising at 18:03, and it is in the overlay
+    by 18:07.
+  steps:
+  - rising
+  hints:
+  - The nightly lists can't know it.
+  - Count searches every minute, against the usual for that hour.
+  - Add risers to an overlay that every server merges before scoring.
+- id: own-rise
+  case: Storm mira path is shown, tapped a lot, and its count jumps. Does that make it a bigger riser?
+  passes: No. Rises are counted only from searches typed in full, so the box's own taps don't feed it.
+  steps:
+  - rising
+  hints:
+  - Where do the extra searches come from?
+  - The box would be boosting itself.
+  - Count rises from typed searches only.
+- id: rumour
+  case: A false rumour about the storm rises fast at 19:04. What keeps it out of Lena's box?
+  passes: A check on every riser holds it for a reviewer, and a filter after the model drops anything blocked,
+    within {{block_s}} on every server.
+  steps:
+  - unsafe
+  hints:
+  - Has any model ever seen this rumour?
+  - The part that orders shouldn't decide what's allowed.
+  - A filter after the model, blocks pushed to every server, and a check before the overlay.
+- id: more-taps
+  case: In the test, the new box gets more taps, and good accepts don't change. Do you launch?
+  passes: No. The main measure is good accepts for each search. More taps with no more good accepts means people
+    tap near misses and search again.
+  steps:
+  - live-test
+  hints:
+  - What happens after those taps?
+  - A tap isn't the goal.
+  - Judge the test on good accepts for each search, with guardrails.
+- id: split-by-search
+  case: Your test puts each search, not each person, into a group at random. What's wrong?
+  passes: One person meets both boxes, and one person's searches move together, so the test looks surer than
+    it is. Split once by account.
+  steps:
+  - live-test
+  hints:
+  - Can one person see both boxes?
+  - Searches by one person aren't independent.
+  - Draw people once, by a hash of the account.
+self_check:
+  mid:
+  - I asked what a helpful suggestion is, and made it more than a tap.
+  - I started with something that needs no training.
+  - I kept the model to a short list inside the time limit.
+  - I had an offline check and a test on people.
+  senior:
+  - I logged what the box showed, with the values it used.
+  - I trained on those logged values.
+  - I said what the replay of old searches favours.
+  - I kept a request to a couple of reads, and thought about the slowest requests.
+  - I kept safety outside the model.
+  staff:
+  - I said early that the logs only cover what was shown, in its slot.
+  - I weighed slots, and drew a random slot with its chance saved.
+  - I kept the box from feeding its own rises.
+  - I sized every gate.
+variants:
+- id: no-context
+  title: No context allowed
+  change: The law now forbids using a person's earlier searches. What changes in the model, its values and
+    the replay?
+- id: one-language
+  title: A new language
+  change: You launch in a language with no history at all. What does the box show on the first day, and how
+    does it learn?
+- id: shopping
+  title: A shop's search box
+  change: The same box now suggests products in a shop. What counts as a helpful suggestion, and what must
+    never be shown?

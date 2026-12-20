@@ -35,7 +35,7 @@ example:
   small: >-
     For "sto", last month's counts put stock market today, stomach flu symptoms, storage units near me, stopwatch, store
     opening hours, stone fruit recipes, stomach ache remedies and storm warning in the eight slots, and storm surge map at
-    place 14. "storm mira path" is 15 letters; tapped after "sto", it saves 12. Of people whose search was storm warning,
+    place 14. "storm mira path" is 15 letters; tapped after "sto", it gives 12 letters saved. Of people whose search was storm warning,
     60 in 100 took it when it sat in slot 1, and 30 in 100 when it sat in slot 4.
   values:
     person: Lena
@@ -46,7 +46,7 @@ example:
     second_search: 'at 18:20, "storm mira path", pauses after s, sto, storm, storm mi and storm mira p'
     count_list_sto: 'stock market today, stomach flu symptoms, storage units near me, stopwatch, store opening hours, stone fruit recipes, stomach ache remedies, storm warning'
     model_list_sto: storm warning first, storm surge map second
-    fresh_list_sto: storm mira first, storm mira path second; she taps slot 2 after three letters
+    fresh_list_sto: storm mira first, storm mira path second; she taps slot 2 after three letters, 12 letters saved
     riser_times: '"storm mira" in the box at 18:05; "storm mira path" starts rising at 18:03 and is in at 18:07'
     rumour: '"storm mira evacuation cancelled", false; rises at 19:04, in the box at 19:06, Lena sees it in slot 3 at 19:10, blocked at 19:12, gone by 19:13'
     slot_takes: storm warning taken by 60 in 100 in slot 1, by 30 in 100 in slot 4
@@ -106,7 +106,7 @@ steps:
     idea: >-
       Start with what runs today. Each night a job counts last month's searches in each language. For every prefix
       people type, it keeps the eight queries searched most, in order of count. The result is a trie, a tree of prefixes
-      with one letter on each branch, and each node keeps its eight. Serving machines hold it in memory. A request is one
+      with one letter on each branch, and each node keeps its eight. Serving machines hold it in memory, {{top_store_bytes}}. A request is one
       lookup, so it is quick at {{peak_qps}}. It needs no training, and it stays to the end: as the order every model
       must beat, and as the fallback when the model is down.
     moves: [simplest-design, tiny-example]
@@ -116,7 +116,7 @@ steps:
       old storms and storm chasers. Nothing says Mira, so she types all 15 letters.
     cost: One list for everyone, a month old. It can't see that Lena's last search was about the storm, and it can't see tonight.
     leaves_open: Is this list bad, or only bad for Lena? We can't say yet how good a suggestion is, or even what the box showed.
-    numbers: [server_ms, peak_qps]
+    numbers: [server_ms, peak_qps, top_store_bytes]
     term: trie
     pictures: [three-pauses, map:most-searched]
     ask: 'Lena pauses after "sto" and we have nothing to learn from. What could fill the eight slots in time?'
@@ -157,7 +157,7 @@ steps:
       searched again in five seconds: no. The other seven: no. Her typed search for "storm surge warning" worked, and
       it gives no row, because it was never shown.
     cost: >-
-      Every request now writes a log line, {{log_bytes_per_day}}. "Worked" is a guess from what people opened. And a
+      Every request now writes a log line, and the log grows by {{log_bytes_per_day}} a day. "Worked" is a guess from what people opened. And a
       row exists only for what was shown.
     leaves_open: We can mark each shown entry. Can we tell whether a whole list is better, before anyone sees it?
     numbers: [session_min, log_bytes_per_day]
@@ -225,7 +225,7 @@ steps:
       Rebuild storm warning's row on Sunday and its count for yesterday is the storm day's, many times its usual. The
       row would teach that a hugely popular entry was tapped. At 18:20 it was an ordinary one.
     why_enough: >-
-      A day gives {{rows_per_day}}, of which {{good_accepts_per_day}} are good accepts, so there is no shortage. The
+      A day gives {{rows_per_day}}, and {{good_accepts_per_day}}, so there is no shortage. The
       trainer keeps every good accept and a random share of the rest. That raises every score by the same odds, so the
       order holds. Nothing here reads the score as a chance, so it isn't corrected.
     cost: >-
@@ -249,7 +249,7 @@ steps:
       kind: number
       n: full_scan_s
       against: server_ms
-      says: 'The prefix "s" matches {{short_prefix_matches}}. Scoring them all takes {{full_scan_s}} on one core. The request has {{server_ms}}.'
+      says: 'The prefix "s" matches {{short_prefix_matches}}. Scoring them all takes {{full_scan_s}}. The request has {{server_ms}}.'
     idea: >-
       Keep the nightly job, and let it keep more. For every prefix it stores the {{kept}} with the highest count, a cheap
       score that needs no person and no moment. The model orders only those. This cut, made before any model, is
@@ -271,11 +271,11 @@ steps:
         verdict: our pick
     worked: >-
       Storm surge map is 14th for "sto" by count, inside the {{kept}}, so the model can lift it to second. Scoring the
-      list takes {{stage_ms}}, so the peak keeps {{ranker_cores}} busy; at half load, twice that. The lists take
-      {{bare_store_bytes}}.
-    cost: A query below the cut for a short prefix can't be shown until the person types more letters.
-    leaves_open: 'The model needs values for each of the {{kept}}: counts, length, words. Where does it read them, {{kept}} times a request?'
-    numbers: [short_prefix_matches, full_scan_s, server_ms, kept, stage_ms, ranker_cores, bare_store_bytes]
+      list takes {{stage_ms}}, so the peak keeps {{ranker_cores}} busy. We plan {{ranker_cores_planned}}, so none runs
+      past half its load. The lists take {{bare_store_bytes}}.
+    cost: A query below the cut for a short prefix can't be shown until the person types more letters. And a long, rare prefix has no stored list at all, so it uses the longest stored prefix it starts with.
+    leaves_open: 'The model needs values for each of the {{kept}}: counts, length, words. Where does it read them, for every entry of every request?'
+    numbers: [short_prefix_matches, full_scan_s, server_ms, kept, stage_ms, ranker_cores, ranker_cores_planned, bare_store_bytes]
     term: candidate-generation
     pictures: [narrowing, map:short-list]
     ask: 'The model is ready, and "s" matches {{short_prefix_matches}}. Which of them does it score?'
@@ -287,24 +287,24 @@ steps:
     exit: What decides which queries the model may ever see, and how do we check that it keeps the right one?
 
   - id: one-read
-    title: Read once for each key press
+    title: Two reads for each key press
     reason:
       kind: number
       n: slow_share_entries
       against: server_ms
-      says: 'Reading each entry''s values from a store is {{kept}} reads a request, {{entry_reads}} at the peak. A request waits for its slowest read, and {{slow_share_entries}} of requests meet a read slower than 99 reads in 100.'
+      says: 'Reading each entry''s values from a store is a read for each of the {{kept}}. Say one read in a thousand is slow. A request waits for its slowest read, so {{slow_share_entries}} of requests meet a slow one, and our target allows one in a hundred.'
     idea: >-
       Put each entry's own values in the list, next to the entry: its counts, its length, its words. The nightly job
       writes them, and the shard that holds the prefix serves the list in one read. A second read, made at the same
       time, brings the person's values: the session's searches, language, device. Words shared with the session are
       worked out on the spot. Two reads, not a hundred. How long the slowest requests take, here the slowest one in a hundred,
-      is the tail latency, and our target is {{server_ms}} at that tail. We keep each night's lists too, so a training row reads the very values
-      that were served.
+      is the tail latency, and our target is {{server_ms}} at that tail. Each read gets a tighter target than the request,
+      slow only one time in a thousand. We keep each night's lists for some weeks, so the replay can score old searches with the values they had.
     moves: [deciding-number, options-with-verdicts]
     options:
       - try: One read for each entry
         verdict: breaks
-        why: 'the request is as slow as the worst of its hundred reads'
+        why: 'the request is as slow as the worst of its hundred reads, so about one request in ten is slow'
       - try: Batch the hundred reads into one call
         verdict: works at a cost
         why: 'fewer calls, but the keys sit on many shards, and the answer waits for the slowest'
@@ -312,21 +312,22 @@ steps:
         verdict: our pick
     worked: >-
       Lena's "sto" request reads the list of {{kept}} with their values, and her session at once. With two reads,
-      {{slow_share_request}} of requests meet a slow one. The peak needs {{request_reads}}, against {{entry_reads}}.
+      {{slow_share_request}} of requests meet a slow one, inside the one in a hundred allowed. The peak needs {{request_reads}},
+      against {{entry_reads}}.
     cost: >-
       The lists grow to {{packed_store_bytes}}. And a packed value is as old as last night's build: it can't say what is
       happening this evening.
     leaves_open: 'The box is fast. Now look at what it learns from: storm warning got a no from people who wanted it.'
-    numbers: [kept, entry_reads, slow_share_entries, server_ms, slow_share_request, request_reads, packed_store_bytes]
+    numbers: [kept, slow_share_entries, server_ms, slow_share_request, request_reads, entry_reads, packed_store_bytes]
     term: tail-latency
     pictures: [hundred-reads, map:one-read]
-    ask: 'The model needs values for {{kept}} entries, and the request has {{server_ms}}. Where do they come from?'
+    ask: 'The model needs values for each of the {{kept}}, and the request has {{server_ms}}. Where do they come from?'
     wrong:
       - says: 'A fast store; each read takes a millisecond'
-        breaks: 'the average is fine; the request waits for the slowest of its reads, and with a hundred one is nearly always slow'
+        breaks: 'the average is fine; the request waits for the slowest of its hundred reads, so about one request in ten is slow, ten times what the target allows'
       - says: Cache every entry's values on every server
         works_at_a_cost: 'the common entries fit, the long tail of rare ones doesn''t, and each miss is a read again'
-    exit: Why do a hundred reads make a slow request even when each read is fast?
+    exit: Why do a hundred reads make a slow request even when nearly every read is fast?
 
   - id: slots
     title: Measure what each slot is worth
@@ -338,7 +339,7 @@ steps:
       count how often it was taken in each slot. It is what they searched, so it was right for them. On one device, with
       the same letters left to type, what changes from slot to slot is mostly how often people look. That pull of the place is position bias. A good accept then counts for one over its slot's
       look rate, next to slot 1, with a ceiling. Rates differ by device and by letters left to type, so each is measured
-      apart. A small share of requests swaps two neighbours at random, to check the estimate on the big languages.
+      apart.
     moves: [tiny-example, deciding-number]
     worked: >-
       Slot 4 is looked at half as often as slot 1. So a good accept of storm warning in slot 4 counts twice, and the two
@@ -346,8 +347,7 @@ steps:
     why_enough: >-
       The rarest case is slot 8, where people take a wanted entry least. To pin its rate within {{slot_error_pct}} of itself takes
       {{cases_per_cell}} for each device and letters-left band. A big language has that in minutes. A language with
-      {{small_language_pct}} of searches needs {{small_language_days}}, so small languages share their region's rates until they
-      have their own.
+      {{small_language_pct}} of searches needs {{small_language_days}}, so a small language measures its rates over a week of searches.
     cost: The weights are noisy at the bottom slots, so they have a ceiling. And people who wanted an entry but searched something else are not counted.
     leaves_open: We can correct an entry seen in a low slot. Storm surge warning, at place 11, is never seen at all.
     numbers: [slot_error_pct, cases_per_cell, small_language_pct, small_language_days]
@@ -367,8 +367,8 @@ steps:
       kind: example
       says: 'The planted problem. Storm surge warning sits at place 11 for "storm s". It is never shown, so no row ever says yes, so it stays at 11. Every request leaves {{unshown_per_request}} of its list with no row.'
     idea: >-
-      Now and then, show one at random. On {{explore_pct}} of requests, slot 8 gets an entry drawn evenly from places 9
-      to {{kept}} of the model's order, and the log saves that it was drawn and its chance. This is exploration. One
+      Now and then, show one at random. On {{explore_pct}} of requests, slot 8 gets an entry drawn evenly from the
+      {{unshown_per_request}} below the eight in the model's order, and the log saves that it was drawn and its chance. This is exploration. One
       entry is drawn rarely, about {{entry_draw_odds}} of its prefix's requests. So the model learns about kinds of
       entries, such as ones whose count rose this week, more than about storm surge warning alone. In training a drawn row
       counts with the weight of its slot, since one over its chance would swamp everything else. The chance is saved so
@@ -383,8 +383,13 @@ steps:
         why: 'far more entries than slots, and anyone can make one'
       - try: One slot drawn at random, its chance saved
         verdict: our pick
+    worked: >-
+      At 18:10 Lena's request for "storm s" was one of the many with no draw. On a request that has one, the box can show
+      storm surge warning in slot 8, one of the {{unshown_per_request}} the draw picks from. Someone who wanted it taps it,
+      and the row says yes. But one entry is drawn on only about {{entry_draw_odds}} of its prefix's requests, so the model
+      learns it as a kind of entry, a storm query whose count rose this week, not alone.
     why_enough: >-
-      That is {{explored_per_day}}, and {{explored_good_per_day}} good accepts of drawn entries: plenty to learn how a kind
+      That is {{explored_per_day}}, and {{explored_good_per_day}} among them: plenty to learn how a kind
       of entry does, while nearly every request is untouched.
     cost: '{{explore_pct}} of requests have a weaker eighth slot. And it reaches only the {{kept}} kept last night.'
     leaves_open: 'At 18:20 Storm Mira is twenty minutes old. No list built last night holds it, at any place.'
@@ -409,13 +414,14 @@ steps:
       minutes with that hour in past weeks. A query far above its usual, typed by enough different accounts older than a
       day, is a trending query. Within a minute it goes into a small overlay for each of its prefixes, with fresh values:
       searches this hour, and how far above usual. Every server holds the overlay in memory and adds it to the stored
-      list before the model scores. The model knows what a rise means, because past risers were logged with the values
-      served.
+      list before the model scores. At first no logged row has these values, so the model can't weigh them. So a riser
+      starts with a capped place, at most one slot, set by a plain rule on how far it rose. Each riser is logged with its
+      values, and once some weeks of risers have rows, the model learns the values and the rule goes.
     moves: [tiny-example]
     worked: >-
       "storm mira" is in the overlay at 18:05. "storm mira path" starts rising at 18:03 and is in at 18:07. At 18:20 Lena
-      types "sto". With the overlay and her session, the model puts storm mira first and storm mira path second. She taps
-      slot 2 after three letters, saving 12, and reads the map of its path.
+      types "sto". With the overlay and her session, the box puts storm mira first and storm mira path second. She taps
+      slot 2 after three letters, so 12 letters saved, and reads the map of its path.
     cost: >-
       The job counts only searches typed out in full: once the box shows a query, taps would feed its own rise. A rise
       can be faked, which the accounts rule only slows. And nobody has checked what a riser says.
@@ -441,7 +447,8 @@ steps:
       a block list held in every server's memory, which the block service pushes within seconds. It also drops entries
       no check has passed. The nightly lists are checked as they are built. Each riser goes through a check before it
       enters the overlay, and one that makes a claim about an emergency or a person waits for a reviewer. A server whose
-      copy of the block list is older than {{block_s}} shows only last night's checked entries.
+      copy of the block list is older than {{block_s}} stops answering until it catches up, and its requests go to the
+      others. If every copy is old, the box shows nothing, and search still works.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
       - try: Teach the model to score harmful entries low
@@ -456,9 +463,9 @@ steps:
       With the riser check, the rumour waits at 19:06 and a reviewer turns it down at 19:09; nobody sees it. Without the
       check it is blocked at 19:12 and gone from every box by 19:13. Storm mira path is a plain question, and passes at
       once.
-    cost: A riser held for a reviewer reaches the box minutes later. A wrong block empties a slot. Reviewers must be on hand at night.
+    cost: 'A riser about an emergency waits for a reviewer, so it can miss the {{trend_min}} asked, true ones too. People still find it by typing; the official warnings are added to the overlay by hand. A wrong block empties a slot. Reviewers must be on hand at night.'
     leaves_open: 'The box now has a model, short lists, two reads, weights, a drawn slot, an overlay and a filter. It wins the replay. Is it better for people?'
-    numbers: [block_s]
+    numbers: [block_s, trend_min]
     term: block-list
     pictures: [rumour, map:unsafe]
     ask: 'A false rumour about the storm is rising fast. What keeps it out of Lena''s box, and how fast?'
@@ -476,15 +483,15 @@ steps:
       says: 'The new box wins the replay in every language. But the replay asks only where each final search sat, and those searches were made with the count list. It can''t say whether people tap more and then search again.'
     idea: >-
       First, the new box runs in shadow: it scores live requests and logs its order, and shows nothing, to check speed
-      and errors. Then an A/B test: people are split once by a hash of their account, and {{test_pct}} get the new box
-      for {{experiment_days}}, weekends included. The main measure is good accepts for each search, then letters saved.
+      and errors. Then an A/B test: people are split once by a hash of their account, and two groups of {{test_pct}} each, one with the new box,
+      run for {{experiment_days}}, weekends included. The main measure is good accepts for each search, then letters saved.
       What must not get worse: the server's slow tail, searches typed again within a minute, any blocked entry shown, and
       each language apart. A routine daily retrain takes a shorter road: the replay gate, shadow, then everyone.
     moves: [wrong-answer-failing]
     worked: >-
-      In the test, taps rise much more than good accepts: people tap storm entries that are near what they meant, then
-      search again. The main measure catches it, and taps alone would not. One language's letters saved fall, so the
-      launch waits for its fix.
+      Suppose that in the test taps rise and good accepts don't: people tap storm entries near what they meant, then
+      search again. The main measure shows it, and a count of taps would call it a win. Suppose too that one language's
+      letters saved fall while the total rises. That guardrail holds the launch until the language is fixed.
     why_enough: >-
       {{test_people}} in each group, counted by person, not by search, since one person's searches move together. A
       change of {{detectable_gap}} in good accepts for each search shows.
@@ -526,7 +533,7 @@ final:
       title: From Lena's tap to the next model
       lines:
         - 'Her session goes quiet. {{session_min}} later, the join marks storm mira path a good accept, and the other seven no.'
-        - The rows join the values that were served, from the logged request and that night's list.
+        - The rows carry the values that were served, copied from the logged request.
         - A good accept is weighted by its slot's look rate. A drawn row keeps its slot's weight.
         - The trainer takes every good accept and a share of the rest, every day.
         - 'The new model must pass the replay on the newest day, in every language.'
@@ -540,7 +547,7 @@ recap:
 go_deeper:
   - id: slow-parts
     title: When a part is slow or down
-    covers: 'how {{server_ms}} is shared between the two reads, the model and the filter; an answer for a prefix she has typed past is dropped; a model too slow returns the stored order; a missing overlay means last night''s lists; a missing session means no context; a stale block list means only checked entries'
+    covers: 'how {{server_ms}} is shared between the two reads, the model and the filter; an answer for a prefix she has typed past is dropped; a model too slow returns the stored order; a missing overlay means last night''s lists; a missing session means no context; a stale block list takes a server out, and an empty box is the last resort'
     pictures: [budget]
   - id: hot-prefixes
     title: The busiest prefixes, and a new night's lists
