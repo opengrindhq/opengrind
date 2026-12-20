@@ -1,0 +1,261 @@
+# The interviewer's notes for Query Autocomplete Ranking, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the ranking behind a search box's suggestions. Take Lena, who starts typing "storm
+  mira path" on her phone twenty minutes after a storm got that name. At each pause the box asks us for
+  eight full queries. How would you choose them, and their order?
+clarifications:
+- ask: How many people, and how fast must it be?
+  answer: About {{people_per_day}} search on a usual day, {{searches_per_person}} each, with a request at each
+    pause, about {{requests_per_search}} for a search. Our servers get {{server_ms}} for 99 requests in 100.
+  shows: question
+- ask: How many suggestions does the box show?
+  answer: '{{shown}}.'
+- ask: What runs today?
+  answer: For each prefix, the eight queries searched most last month, in that order, rebuilt every night.
+- ask: What counts as a helpful suggestion?
+  answer: That's for you to propose. The goal is people reaching a search that works, with less typing.
+- ask: What do we log?
+  answer: Every search, with what was typed before it and what was opened after. Nobody logs what the box
+    showed.
+- ask: May we use the person's context?
+  answer: 'Yes, with consent: the searches earlier in the session, the language and the device.'
+- ask: How fresh must it be?
+  answer: A query that starts rising with the news should be in the box within {{trend_min}}.
+- ask: What must never be shown?
+  answer: Hateful completions, false claims that could hurt people, private details, and anything on the
+    legal list. A query someone blocks must leave every box within {{block_s}}. A block service exists.
+- ask: Can we test on people?
+  answer: Yes, on a share of people.
+- ask: How many queries start with one letter?
+  answer: For a common letter, about {{short_prefix_matches}}.
+path:
+- phase: Scope, the time limit, and what a helpful suggestion is
+  minutes: 6
+  steps: []
+- phase: A first list, what counts as yes, and grading on old searches
+  minutes: 10
+  steps:
+  - most-searched
+  - helpful
+  - replay
+- phase: The model, the short list and the reads
+  minutes: 10
+  steps:
+  - learn-order
+  - short-list
+  - one-read
+- phase: What the logs can't say about slots and unseen entries
+  minutes: 9
+  steps:
+  - slots
+  - never-shown
+- phase: Tonight's news, harmful entries, and the live test
+  minutes: 10
+  steps:
+  - rising
+  - unsafe
+  - live-test
+probes:
+- step: most-searched
+  first: It's day one and nothing records what the box showed. What fills Lena's eight slots at "sto"?
+  push:
+  - Why not count the matching searches when the request arrives?
+  - Which part of this is still there at the end?
+  good: Last month's searches counted each night, the eight most searched kept for every prefix in a tree
+    held in memory, {{top_store_bytes}} in all. One lookup a request, quick at {{peak_qps}}. Knows a short prefix
+    matches millions, too many to count live. Keeps it as the order to beat and the answer when the model
+    is down.
+- step: helpful
+  first: Lena taps the top suggestion by mistake and is back in five seconds. Was that suggestion a success?
+  push:
+  - She types her real search in full, and it works. Does the box get credit?
+  - When do you know the answer for a shown entry?
+  good: 'No. Logs what the box showed: request id, session, prefix, the eight with slots and values. A shown
+    entry is yes only if tapped and its search worked: a result opened and read, no new wording. Everything
+    else is no. A typed search gets no row, since it was never shown. Final after {{session_min}} of quiet.
+    Judges the box by good accepts for each search, and letters saved.'
+- step: replay
+  first: You have a new list nobody has seen. How do you know, before launch, whether it beats today's?
+  push:
+  - Is one day of a small language enough to decide?
+  - What can this test not tell you?
+  good: 'Cuts yesterday''s finished searches at each pause, asks the new list for its eight, and scores where
+    the final search sits: 1 for first, a half for second, nothing if absent. Also letters saved. Uses the
+    newest day, by language and prefix length. A language with {{small_language_pct}} gives {{small_language_searches}},
+    enough to see a gap of {{replay_margin}}. Knows it favours the live list, and can''t say if people would tap.'
+- step: learn-order
+  first: What should a model predict for each entry under "sto", and where do its rows come from?
+  push:
+  - Why not predict the chance of a tap?
+  - You rebuild each row's values on Sunday from today's tables. What goes wrong?
+  good: The chance of a good accept, higher is better, the box shows the eight highest. Rows are shown entries
+    with the values the box used, copied from the log. Values looked up later let the storm day's counts in.
+    Boosted trees, fast and good on values like these. {{rows_per_day}} is plenty; keeps every good accept
+    and a share of the rest, which keeps the order.
+- step: short-list
+  first: The model is ready. The prefix "s" matches {{short_prefix_matches}}. Which does it score?
+  push:
+  - How do you know the cut keeps the query people want?
+  - How many cores does scoring need at the peak?
+  good: 'Scoring all of them takes {{full_scan_s}}, so the nightly job keeps the {{kept}} by count for each
+    prefix and the model orders those, in {{stage_ms}}. Measures the cut apart: how often the final search
+    is among the kept, by prefix length. {{ranker_cores}} busy at the peak, plans {{ranker_cores_planned}}.
+    Lists of {{bare_store_bytes}} move to shards. A long rare prefix uses the longest stored prefix.'
+- step: one-read
+  first: The model needs counts, length and words for each kept entry. Where does it read them?
+  push:
+  - Each read takes a millisecond on average. Why is that not enough?
+  - Two reads still miss now and then. What does each read need?
+  good: 'A read per entry means {{slow_share_entries}} of requests meet a read slow one time in a thousand, against
+    one in a hundred allowed. Packs each entry''s values into the list, read in one go from its shard, and
+    reads the person from a session store at the same time. Two reads: {{slow_share_request}}. Each read gets
+    a tighter target than the request. Lists grow to {{packed_store_bytes}}; nights kept for the replay.'
+- step: slots
+  first: Storm warning was taken by 60 in 100 people who wanted it in slot 1, and 30 in 100 in slot 4. Is it
+    worse in slot 4?
+  push:
+  - How do you measure what a slot is worth without changing anyone's list?
+  - A small language has few searches. Is a day enough for slot 8?
+  good: 'No, fewer people looked at slot 4. Among searches whose final query was shown, counts how often it
+    was taken in each slot, by device and letters left. A good accept is weighted by slot 1''s rate over its
+    slot''s rate, capped. Slot 8 within {{slot_error_pct}} needs {{cases_per_cell}} in each band; a small language needs
+    {{small_language_days}}, so it uses a week.'
+- step: never-shown
+  first: Storm surge warning is eleventh for "storm s" and never shown. How would the model ever learn people
+    wanted it?
+  push:
+  - Why at random? Why not the ones the model is least sure of?
+  - How much does one such row count?
+  good: 'On {{explore_pct}} of requests draws slot 8 evenly from the {{unshown_per_request}} below the eight, and
+    logs that it was drawn and its chance. One entry is drawn on only {{entry_draw_odds}} of requests, so the
+    model learns kinds of entries. Training uses slot 8''s weight; an offline estimate counts a drawn yes once for each of the {{draw_weight}} it stands for. {{explored_good_per_day}}
+    good accepts a day from it.'
+- step: rising
+  first: The storm was named at 18:00. How does "storm mira path" get into Lena's box by 18:20?
+  push:
+  - The box shows it, people tap it, its count rises. Is that a problem?
+  - Your model has never seen these fresh counts. How does it score them?
+  good: 'A stream job counts searches a minute against that hour in past weeks. Far above usual, from enough
+    accounts older than a day, it goes into an overlay for every prefix within {{trend_min}}, which servers
+    merge before scoring. Only searches typed in full start a rise, so the box can''t feed it. Once shown, a
+    riser stays in the overlay until the nightly build, since its typed count falls. Risers take at most three of the
+    eight, placed by a plain rule on how far each rose, until logged risers teach the model.'
+- step: unsafe
+  first: At 19:04 a false rumour that the evacuation is cancelled starts rising fast. What keeps it out of
+    Lena's box?
+  push:
+  - The block service can't reach one server. What does that server do?
+  - A true emergency query rises. Does it wait too?
+  good: 'A filter after the model on every request, against blocked queries pushed to every server within
+    {{block_s}}, and anything no check has passed is dropped. Each riser is checked before the overlay, and
+    a classifier sends claims about an emergency or a person to a reviewer. A heartbeat tells a server its
+    list is stale; then it stops answering; if the block service is down, every box is empty. Says true emergency risers wait too, so official warnings go in by hand.'
+- step: live-test
+  first: The new box wins the replay in every language. Do you launch it?
+  push:
+  - Taps went up in the test. Is that good news?
+  - Why split by person and not by search?
+  good: 'Not yet. Shadow first, for speed and errors. Then two groups of {{test_pct}}, split once by account,
+    for {{experiment_days}}. Main measure good accepts for each search, then letters saved; guardrails on the
+    slow tail, retyping, blocked entries and each language. {{test_people}} a group shows {{detectable_gap}}
+    of the average. A small language has only {{small_language_test_people}} a group, so only a drop of about
+    {{small_language_gap}} shows; it leans on the replay and a longer test. A daily retrain takes the replay gate and shadow only.'
+- step: slow-parts
+  first: The session store is slow today. What does Lena see?
+  good: The read is cut off within its share of the time, and the model scores with no context. A missing
+    overlay means last night's lists; a slow model means the stored count order. Each degraded path still
+    shows a list.
+- step: hot-prefixes
+  first: One-letter prefixes get a huge share of requests. Where do their lists live?
+  good: In every server's own memory, with longer prefixes split over shards. A new night loads beside the
+    old, so room for both, and the model and the lists switch at the same moment.
+- step: own-counts
+  first: An entry is shown high, tapped, and its count rises, so it stays high. How do you break that?
+  good: A rise starts only from typed searches, and the drawn slot gives others a showing. Watches taps, retyped
+    searches and typed searches by language and hour against last week, which needs no labels.
+- step: pushed-queries
+  first: A thousand accounts type the same phrase to push it into the box. What stops it?
+  good: Only accounts older than a day count, a few searches each, and crowds typing together are discounted.
+    The riser check and the block list are the last line.
+wrong_roads:
+- says: Counts any tap as a success
+  exposes: A mistaken tap and bait both count as wins.
+  shows: one-session@session
+- says: Trains on values looked up when the outcome is known
+  exposes: Storm-day counts leak into rows the box served on an ordinary evening.
+- says: Scores every query that matches the prefix
+  exposes: A common letter matches millions, far past the time a key press allows.
+  shows: narrowing
+- says: Reads each entry's values with its own call
+  exposes: A hundred reads make about one request in ten slow.
+  shows: hundred-reads@many
+- says: Takes a low tap rate in a low slot as a bad entry
+  exposes: People who wanted it simply looked at that slot less.
+  shows: slot-takes
+- says: Lets the model decide what is safe
+  exposes: A rumour an hour old is in no training row.
+  shows: rumour@unchecked
+levels:
+  mid: Starts from counts per prefix, defines a good suggestion as more than a tap, and keeps the model
+    to a short list for the time limit.
+  senior: Logs what the box showed, trains on the values it used, grades on old searches and knows the lean,
+    packs values to keep reads to two, and keeps safety outside the model.
+  staff: Sees early that the logs only cover what was shown, in its slot. Weighs slots, draws a random slot
+    with its chance saved, keeps the box from feeding its own rises, and puts numbers on every gate.
+rubric:
+- dimension: framing
+  strong: Asks what a helpful suggestion is, and makes it a tap whose search worked, with letters saved beside
+    it. Says safety and freshness are separate from the order.
+  weak: Counts taps, or ranks by popularity and calls it done.
+  level:
+    mid: Defines success as more than a tap.
+    senior: Ties the label, the replay and the live test to the same goal.
+    staff: Says early what the logs can never show.
+- dimension: dataAndFeatures
+  strong: Logs what the box showed with its values, joins it to what followed after a quiet half hour, and
+    trains on the logged values.
+  weak: Trains on search logs alone, or looks values up later.
+  level:
+    mid: Logs what was shown, and when the outcome is known.
+    senior: Copies served values into rows, and says why.
+    staff: Weighs slots by how often each is looked at, and plans rows for entries never shown.
+- dimension: modelChoice
+  strong: Counts first, then boosted trees over a short list kept by count, with the cut measured apart.
+  weak: A large model over every match, with no word on time.
+  level:
+    mid: Picks a fast model and a short list.
+    senior: Works out why every match can't be scored, and checks the cut.
+    staff: Knows what the cut hides, and how a riser gets in.
+- dimension: evaluation
+  strong: Replays old searches cut at pauses, by language and prefix length, then shadow and a test split by
+    person with guardrails.
+  weak: Quotes tap rate, or launches on the replay alone.
+  level:
+    mid: Has an offline and an online check.
+    senior: Knows the replay favours the live list, and sizes both checks.
+    staff: Uses saved chances to count drawn rows, and gives a routine retrain a shorter road.
+- dimension: servingAndMonitoring
+  strong: Two reads within {{server_ms}}, an overlay within {{trend_min}}, a filter with blocks in {{block_s}},
+    and a degraded path for each part.
+  weak: One read per entry, nightly lists only, or safety inside the model.
+  level:
+    mid: Keeps the request inside its time.
+    senior: Thinks in the slowest requests, not the average.
+    staff: Says what the box shows when each part is down.
+- dimension: communication
+  strong: Follows Lena's evening through the design, and says what each choice costs.
+  weak: Lists parts with no case and no price.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Steers the talk to what the logs can't show.
+notes: 'If the candidate counts taps, show them Lena''s mistaken tap and let them fix the label themselves.
+
+
+  The storm was named at 18:00. Don''t mention the rumour until they have a way to bring in risers, then
+  give it: it starts at 19:04 and is false.
+
+
+  If they never mention entries that are never shown, ask the never-shown probe with time to spare. It''s
+  the one that tells levels apart. If they propose both shuffling all eight and a random last slot, the
+  random slot is the better trade: shuffling costs more people their right answer.'
