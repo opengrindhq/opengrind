@@ -1,6 +1,8 @@
-You get two strings, `s` and `t`. Decide whether `t` uses exactly the same letters as `s`, with each letter used the same number of times. The letters may come in a different order.
+You get two strings, `s` and `t`. Return `true` if `t` is an anagram of `s`: it uses the same letters as `s`, each one the same number of times, in any order. Otherwise return `false`.
 
-Return `true` if they match, and `false` otherwise.
+<figure data-figure="question"></figure>
+
+The two strings may have different lengths. Then `t` can't be an anagram of `s`, and the answer is `false`.
 
 ## Constraints
 
