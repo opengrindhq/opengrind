@@ -1,9 +1,10 @@
 def product_except_self(nums: list[int]) -> list[int]:
+    n = len(nums)
     answer = []
-    for i in range(len(nums)):
+    for i in range(n):
         product = 1
-        for j, value in enumerate(nums):
+        for j in range(n):
             if j != i:
-                product *= value
+                product *= nums[j]
         answer.append(product)
     return answer

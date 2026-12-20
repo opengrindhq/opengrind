@@ -1,8 +1,10 @@
-You are given a list of integers, `nums`. Build a new list of the same length. The number at each position in the new list is the product of every number in `nums` except the one at that position.
+You get a list of integers, `nums`. Return a new list of the same length. The number at each position of the new list is the product of every number in `nums` except the one at that position.
 
-You must not use division. Every answer fits in a 32-bit signed integer.
+The list holds at least two numbers, and they can be negative or zero.
 
-The algorithm must run in O(n) time, where n is the length of `nums`.
+<figure data-figure="question"></figure>
+
+You must not use division, and the solution must run in O(n) time, where n is the length of `nums`.
 
 ## Constraints
 
