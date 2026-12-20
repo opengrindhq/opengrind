@@ -1,20 +1,21 @@
 class Codec {
     public String serialize(TreeNode root) {
-        StringBuilder out = new StringBuilder();
-        List<TreeNode> queue = new ArrayList<>();
+        int i = 0;
+        List<TreeNode> queue = new ArrayList<>();  // the queue holds nodes and gaps; out gets one token for each
         queue.add(root);
-        for (int i = 0; i < queue.size(); i++) {
+        List<String> out = new ArrayList<>();
+        while (i < queue.size()) {
             TreeNode node = queue.get(i);
-            if (i > 0) out.append(',');
+            i++;
             if (node == null) {
-                out.append('#');
-                continue;
+                out.add("#");
+            } else {
+                queue.add(node.left);
+                queue.add(node.right);
+                out.add(String.valueOf(node.val));
             }
-            out.append(node.val);
-            queue.add(node.left);
-            queue.add(node.right);
         }
-        return out.toString();
+        return String.join(",", out);
     }
 
     public TreeNode deserialize(String data) {
@@ -24,14 +25,18 @@ class Codec {
         List<TreeNode> queue = new ArrayList<>();
         queue.add(root);
         int pos = 1;
-        for (int i = 0; i < queue.size(); i++) {
+        int i = 0;
+        while (i < queue.size()) {
             TreeNode node = queue.get(i);
-            String left = tokens[pos++];
+            i++;
+            String left = tokens[pos];
+            pos++;
             if (!left.equals("#")) {
                 node.left = new TreeNode(Integer.parseInt(left));
                 queue.add(node.left);
             }
-            String right = tokens[pos++];
+            String right = tokens[pos];
+            pos++;
             if (!right.equals("#")) {
                 node.right = new TreeNode(Integer.parseInt(right));
                 queue.add(node.right);
