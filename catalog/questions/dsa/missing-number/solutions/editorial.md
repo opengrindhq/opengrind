@@ -1,26 +1,43 @@
 ## Sort, then scan for the first gap
 
-Sort the numbers. If the list is complete from 0 to n - 1, each value matches its index. The first position where they differ is the missing value. If every position matches, the missing value is n.
+One number from 0 to n is missing, and the list comes in no order, so the gap could be anywhere.
 
-Sorting takes O(n log n) time. The scan is O(n). Space is O(1) if the sort is in place.
+Sort the list first. Then, as long as nothing below it is missing, each position holds its own number: position 0 holds 0, position 1 holds 1, and so on. So walk the sorted list and stop at the first position that holds something else.
 
-## Look each value up in a set
+The picture below walks the first example, `nums = [3, 5, 0, 1, 6, 2]`. Watch the green run grow until a box holds more than its position.
 
-Put the numbers in a set, then test 0, 1, 2 and so on up to n. The first value not in the set is the answer. Building the set is O(n) time and O(n) space.
+<figure data-figure="sort-scan"></figure>
 
-## Exclusive-or everything together
+Why is that position the answer? Call it i. The positions before it hold every number below i. The values are all different and in order, so the value at i is above i, and every later value is bigger still. So i is nowhere in the list.
 
-Start with n. Then exclusive-or it with every index and every value. Every number from 0 to n shows up once among the start value and the indices (n is the start, 0 to n - 1 are the indices) and once among the values, except the missing one, which shows up only among the start and the indices. Equal numbers cancel to zero, so only the missing number is left.
+If every position holds its own number, the list is 0 to n - 1, and n is the one missing: return it after the loop. Looking only for a jump between neighbours misses the other end. It never looks below the smallest value, so it answers 3 for `[3, 1, 2]`, whose missing number is 0. The test `missing-zero` catches it.
 
-On `[2, 0, 3]`, with n = 3:
+Sorting takes O(n log n) time and the walk O(n). Sorting in place needs no copy, only the sort's own working memory.
 
-| Step | Index | Value | Running result |
-|---|---|---|---|
-| start | | | 3 |
-| 1 | 0 | 2 | 3 ^ 0 ^ 2 = 1 |
-| 2 | 1 | 0 | 1 ^ 1 ^ 0 = 0 |
-| 3 | 2 | 3 | 0 ^ 2 ^ 3 = 1 |
+## Look each number up in a set
 
-The answer is 1. This takes one pass, O(n) time, and one number of memory, O(1) space.
+Sorting does more than the question needs. For each number from 0 to n, we only need to know: is it in the list?
 
-With n up to 10,000, even the sort is fast, so every approach here passes. The exclusive-or version is still the one to give in an interview, because it needs no extra memory.
+A set answers that in one lookup, on average. Put every value in a set, then ask it about 0, 1, 2 and so on. The first number it lacks is the answer. The picture below runs this on the same example.
+
+<figure data-figure="set-lookup"></figure>
+
+The numbers asked about must run up to n itself. A loop that stops at n - 1 finds every number of `[2, 0, 3, 1]` and returns nothing, but the answer is 4. The test `missing-largest` catches it.
+
+Building the set takes O(n) time, and so do the n + 1 lookups at most. The set holds every value, so it takes O(n) space.
+
+## Exclusive-or every index and value together
+
+Can the gap be found with no extra memory? Count what the list gives you. Its positions are 0 to n - 1, and its length is n. So every number from 0 to n shows up once among the positions and the length. Every number but the missing one shows up once more, as a value.
+
+So the missing number is the only one met an odd number of times. Exclusive-or, written `^`, picks it out. It compares two numbers bit by bit and keeps a 1 wherever their bits differ. So `x ^ x` is 0, `x ^ 0` is `x`, and the order of the numbers doesn't matter. Fold every position, every value and n into one number, and each pair cancels.
+
+Start `result` at n. At each position `i`, holding `v`, set `result` to `result ^ i ^ v`. The picture below runs this on the same example. Watch the table: each row is tinted once as an index and once as a value, except one.
+
+<figure data-figure="xor-pairs"></figure>
+
+Start from n, not 0. Starting from 0 leaves n out of the count. On `[0]` it returns 0, but the answer is 1. The test `example-3` catches it.
+
+Sums give the same cancelling: add 0 to n, take away every value, and the missing number is left. With n at most 10,000 the sums stay small. Exclusive-or never needs more bits than the largest number has, so it can't overflow for any n.
+
+One pass over the list takes O(n) time. Only `result` is kept, so the space is O(1).
