@@ -10,10 +10,10 @@ We'll follow one app. It sends invoices for companies, called tenants, and two o
 
 1. Ann, a tester at Zen, gets the new page first.
 2. Acme asks for it for its users, Bo and Cy. But Bo's screen reader can't use it yet.
-3. The team lets in about 30 of every 100 users, Di, Fay, Hal and Ivy at Zen among them, and later 60. Another team does the same with a new chat.
+3. The team lets in about 30 of every 100 users, and later 60. Di, Fay, Hal and Ivy at Zen are among those asking. Another team does the same with a new chat.
 4. Last, every customer on the pro plan gets pay.
 
-One problem to keep in mind. pay has two rules: Ann on, then Acme on. Bo is at Acme and must stay off, so an admin adds a third rule, Bo off. Bo asks. Is pay on for him? Step 5 answers it.
+A rule is a condition on who is asking, plus on or off. One problem to keep in mind. pay has two rules: Ann on, then Acme on. Bo is at Acme and must stay off, so an admin, a person who manages the flags, adds a third rule, Bo off. Bo asks. Is pay on for him? Step 5 answers it.
 
 Your code is checked by a fixed set of tests. They call one class, FeatureFlags, one call at a time, and compare each answer with the expected one.
 
@@ -58,7 +58,7 @@ The pay team ships its new page switched off, and dark mode is already on for ev
 
 A Flag holds two fields: a name and a default, on or off. Before any rule, that's all a flag is.
 
-FlagStore keeps every flag in a map. A map is a lookup from a key to a value, here from a flag's name to its Flag, so finding one is one step. define refuses an empty name and a name already known. It returns false and changes nothing, so the first default stays.
+FlagStore keeps every flag in a lookup table, a map in code, from a flag's name to its Flag, so finding one is one step. define refuses an empty name and a name already known. It returns false and changes nothing, so the first default stays.
 
 {{code: FlagStore.define}}
 
@@ -72,8 +72,6 @@ Case matters: Pay and pay are two flags. The tests call FeatureFlags, whose defi
 {{figure: first-flags}}
 
 {{fig:first-flags}} runs the first calls. Look at the third row: pay is defined again, with on, and the call answers false, so pay stays off. In the last row, a visitor gets dark on: a default doesn't look at who asks.
-
-define checks, then adds. With one call at a time, nothing comes between the two; Go deeper comes back to that.
 
 This is the class diagram. It grows with each step; here it has three boxes.
 
@@ -119,9 +117,9 @@ Ann, a tester at Zen, needs the new pay page now. Everyone else keeps the defaul
 
 > Think first: Ann needs the page and nobody else does. What does pay hold now, and how does is_on find her answer?
 
-A rule is a test on the request and the value it gives. The test needs to know who is asking, so FeatureFlags builds a Context for each call, holding the user and the tenant. That's the **evaluation context**: what is known about one request, made once per call and never changed.
+A rule is a condition on the request and the value it gives. The condition needs to know who is asking, so FeatureFlags builds a Context for each call, holding the user and the tenant. That's the **evaluation context**: what is known about one request, made once per call and never changed.
 
-UserIs is the test for one user. It fits when the request's user is exactly Ann. A Rule holds that test, its condition, and its value, on.
+UserIs is the condition for one user. It fits when the request's user is exactly Ann. A Rule holds that condition and its value, on.
 
 {{code: UserIs.test}}
 
@@ -131,7 +129,7 @@ A Flag keeps its rules in a list, an ordered row of items. evaluate walks the li
 
 {{code: Flag.evaluate}}
 
-A rule gets added like this: add_user_rule asks UserIs to make the test, and the store puts a Rule holding it at the end of the flag's list. Step 6 shows the store's part, with its checks; here is the flag's.
+A rule gets added like this: add_user_rule asks UserIs to make the condition, and the store puts a Rule holding it at the end of the flag's list. Step 6 shows the store's part, with its checks; here is the flag's.
 
 {{code: Flag.addRule}}
 
@@ -147,7 +145,7 @@ FeatureFlags.is_on builds the Context. This is its final form: Context.of also r
 |---|---|
 | An if for Ann inside is_on | Breaks: every tester is a change to the code and a new release |
 | A set of users who get on, on each flag | Works at a cost: a set, a collection that holds each name once, fits Ann. But a rule may also turn a flag off, and each new kind of rule is another set |
-| A list of rules, each a test and a value | Our pick |
+| A list of rules, each a condition and a value | Our pick |
 
 {{figure: pay-one-rule}}
 
@@ -155,7 +153,7 @@ FeatureFlags.is_on builds the Context. This is its final form: Context.of also r
 
 add_user_rule pay, Ann, on answers true. Ann at Zen gets on, and so does Ann with no tenant, since the rule looks only at the user. Di at Zen gets off, the default. ann, in lower case, gets off: the match is exact.
 
-So far: pay holds one rule, Ann on, and its default, off. The diagram adds Context, Rule and UserIs.
+The diagram adds Context, Rule and UserIs.
 
 {{figure: map@one-user}}
 
@@ -165,15 +163,15 @@ Acme wants the page for all its users. Naming each one is a rule per person.
 
 ## Step 4: Let each kind of rule test the request its own way {#two-kinds}
 
-Acme asks for the new page for every one of its users, Bo and Cy among them. That is a rule on the tenant, a second kind of test.
+Acme asks for the new page for every one of its users, Bo and Cy among them. That is a rule on the tenant, a second kind of condition.
 
 > Think first: A rule on the tenant arrives. How does the walk test it without knowing it isn't a user rule?
 
-TenantIs is the test for one tenant. It fits when the request's tenant is exactly Acme.
+TenantIs is the condition for one tenant. It fits when the request's tenant is exactly Acme.
 
 {{code: TenantIs.test}}
 
-The walk shouldn't care which kind of test it holds. So every kind answers one method, test, given the Context, with yes or no. In Java that promise is an interface, Condition: a list of methods a class promises to have, with no code of its own. UserIs and TenantIs keep it.
+The walk shouldn't care which kind of condition it holds. So every kind answers one method, test, given the Context, with yes or no. In Java that promise is an interface, Condition: a list of methods a class promises to have, with no code of its own. UserIs and TenantIs follow it.
 
 ```java
 interface Condition {
@@ -186,7 +184,7 @@ interface Condition {
 """Python has no Condition class: any object with a test(context) method will do."""
 ```
 
-Python needs no interface, since a Rule calls test on whatever it holds. In both languages Rule never asks the kind, and step 3's walk doesn't change. add_tenant_rule makes the test and passes it to the store, as add_user_rule does.
+In both languages Rule never asks the kind, and step 3's walk doesn't change. add_tenant_rule makes the condition and passes it to the store, as add_user_rule does.
 
 {{code: FeatureFlags.addTenantRule}}
 
@@ -205,7 +203,7 @@ So far: pay holds Ann on, then Acme on, and its default, off. The diagram adds C
 
 {{figure: map@two-kinds}}
 
-The cost: a small class for each kind of rule. FeatureFlags builds it, so each kind is one more method there too.
+The cost: a small class for each kind of rule. FeatureFlags builds the condition, so each kind is one more method there too.
 
 Two rules can now fit one request, and they can disagree. Bo is at Acme and must stay off.
 
@@ -234,15 +232,16 @@ There is no call to move or remove one rule. So the admin clears pay's rules, wh
 | add Bo off, Ann on, Acme on | true each |
 | is_on for Bo; Cy; Ann; Di | off; on; on; off |
 
-A fixed order by kind, users before tenants, also gets Bo right, but by luck. Zen asks that none of its users get the page during an audit, testers too. On a fresh library, the admin adds Zen off first, then Bo off, Ann on and Acme on.
+A fixed order by kind, users before tenants, also gets Bo right, but by luck. Zen asks that none of its users get the page during an audit, a review period, testers too. On a fresh library, the admin adds Zen off first, then Bo off, Ann on and Acme on.
 
 {{figure: zen-audit}}
 
-{{fig:zen-audit}} runs Zen's audit both ways; we ran the users-then-tenants design on a copy of the reference changed in that one part. Look at Ann's row: the map of users holds Ann on and is read first, so she gets on. One list in order gives her off, from Zen's rule.
+{{fig:zen-audit}} runs Zen's audit both ways; we ran the users-then-tenants design on a copy of the reference changed in that one part. Look at Ann's row: the table of users holds Ann on and is read first, so she gets on. One list in order gives her off, from Zen's rule.
 
 | Option | Verdict |
 |---|---|
-| One map of users and one of tenants, users looked at first | Breaks: on Zen's audit, Ann at Zen still gets on |
+| One table of users and one of tenants, users looked at first | Breaks: on Zen's audit, Ann at Zen still gets on |
+| The most specific rule wins, a user rule over a tenant rule | Breaks on Zen's audit, where a tenant rule must beat Ann's user rule |
 | The last rule that fits decides | Breaks: we were told the first decides, and the admin's order would read backwards |
 | One list in the order added, the first that fits decides | Our pick |
 
@@ -276,7 +275,7 @@ The store's add_rule refuses an unknown flag or a missing condition: it returns 
 
 So every rule in a list can be tested. When a request lacks what a rule looks at, the rule doesn't fit and the walk goes on. A visitor never fits a user rule, but a visitor at Acme fits Acme's.
 
-This answers what happens when a rule can't be evaluated. Nothing in the reference can fail while answering: a bad rule is refused when added, and Flag.evaluate catches nothing, since no condition throws. Go deeper covers a condition that could.
+This answers what happens when a rule can't be evaluated. Nothing in the reference can fail while answering: a bad rule is refused when added, and Flag.evaluate catches nothing, since no condition throws for non-null text. Go deeper covers a condition that could.
 
 The empty user and the empty tenant are refused, and so is add_user_rule for search, never defined. A visitor with no tenant gets off. We ran a copy of the reference whose UserIs.of accepts the empty user: the rule is added, and a visitor gets on.
 
@@ -304,19 +303,19 @@ To let in about 30 in every 100 users, a first idea is a weighted coin flipped o
 
 > Think first: How can Ann land on the same side of a 30 percent split on every call, with nothing stored?
 
-Give each user a bucket, a whole number from 0 to 99, worked out from text by a fixed sum. A sum that turns text into a number like this is a hash. The same text always gives the same number, on every call, every server and after every restart, with nothing stored. That's **deterministic hashing**.
+A hash is a fixed recipe that turns text into a number. Give each user a bucket, a whole number from 0 to 99, hashed from text. The same text always gives the same number, on every call, every server and after every restart, with nothing stored. That's **deterministic hashing**.
 
-The text is the flag's name, a slash and the user: pay/Ann. Start with h at 0. For each character, h becomes h times 131, plus the character's code, mod 1,000,000,007. Mod keeps the remainder after dividing, so h stays below that number. The bucket is the last h mod 100, its last two digits.
+The text is the flag's name, a slash and the user: pay/Ann. Each character has a code: p is 112, a is 97, y is 121. Mod keeps the remainder after dividing: 17 mod 5 = 2.
+
+Start with h at 0. For each character, h becomes h times 131, plus the character's code, mod 1,000,000,007, so h stays below that number. The bucket is the last h mod 100, its last two digits.
 
 {{figure: hash-trace}}
 
-{{fig:hash-trace}} hashes pay/Ann a character at a time. Look at the first two rows: 0 × 131 + 112 = 112, then 112 × 131 + 97 = 14,672 + 97 = 14,769. In the last row, 219,947,610 mod 100 = 10, so Ann's bucket for pay is 10. The same sum gives Bo 41, Cy 82, Di 97, Fay 23, Hal 32 and Ivy 57.
-
-A character's code is its UTF-16 unit, the number Java keeps for each character. The Python reference reads the same units, so the two languages agree on every name.
+{{fig:hash-trace}} hashes pay/Ann, a row for each of its seven characters. Look at the first two rows: 0 × 131 + 112 = 112, then 112 × 131 + 97 = 14,672 + 97 = 14,769. In the last row, 219,947,610 mod 100 = 10, so Ann's bucket for pay is 10. The same sum gives Bo 41, Cy 82, Di 97, Fay 23, Hal 32 and Ivy 57.
 
 {{code: Bucketer}}
 
-Bucketer is a function with no memory. Step 9 says why the flag's name is in the text.
+Bucketer is a function with no memory.
 
 | Option | Verdict |
 |---|---|
@@ -324,13 +323,13 @@ Bucketer is a function with no memory. Step 9 says why the flag's name is in the
 | Toss once per user and store the result | Works at a cost: one entry per user per flag, and nobody bounds the users. Every server must share it, and it must survive restarts |
 | A hash of the text, worked out on each call | Our pick |
 
-It is about 30 in every 100, not exactly. Of user-1 to user-1000, 287 have a bucket below 30 for pay: 287 / 1000 is 28.7 in every 100. The diagram adds Bucketer.
+It is about 30 in every 100, not exactly. Counted with the reference over user-1 to user-1000, 287 have a bucket below 30 for pay: 287 / 1000 is 28.7 in every 100. The diagram adds Bucketer.
 
 {{figure: map@bucket}}
 
 The cost: ids that differ only in their last character land next to each other. Go deeper shows it.
 
-Every user now has a number. Nothing uses it yet.
+Every user now has a number. Nothing uses it yet; step 9 says why the flag's name is in the text.
 
 ## Step 8: Let in the users whose number is below the percent {#percent}
 
@@ -350,15 +349,23 @@ A visitor is never inside: every visitor would hash the same text, pay/, and sha
 
 {{fig:number-line}} places the seven users by their buckets for pay. Look at who is lit at 30, then at 60: Fay, at 23, is in both, and Di, at 97, in neither.
 
-The admin adds the rule after Bo off, Ann on and Acme on, so their rules answer first: Ann and Cy get on and Bo off. Fay gets on from the rollout; Hal, Ivy, Di and the visitor get off.
+The admin adds the rule after Bo off, Ann on and Acme on, so their rules answer first. No call changes one rule's percent, so to raise it the admin clears pay and adds the three rules, then a rollout at 60.
 
-No call changes one rule's percent, so the admin clears pay and adds the three rules, then a rollout at 60. Fay, Hal and Ivy get on; Di, the visitor and Bo get off. A percent of 101 or -1 answers false, as does ghost, a flag never defined. On a fresh library, 0 percent lets in none of the seven, and 100 lets in Di but not the visitor.
+| pay for | At 30 | At 60 |
+|---|---|---|
+| Ann, Cy | on, from their rules | on |
+| Bo | off, from his rule | off |
+| Fay | on | on |
+| Hal, Ivy | off | on |
+| Di, a visitor | off | off |
+
+A percent of 101 or -1 answers false, as does ghost, a flag never defined. On a fresh library, 0 percent lets in none of the seven, and 100 lets in Di but not the visitor.
 
 We ran the first two options below on copies of the reference, each changed in that one part.
 
 | Option | Verdict |
 |---|---|
-| At or below the percent | Breaks: 0 percent still lets in bucket 0, so 12 of 1000 users get the page, user-60 among them |
+| At or below the percent | Breaks: 0 percent still lets in bucket 0, so 12 of user-1 to user-1000 get the page, user-60 among them |
 | Hash the empty user like any other | Breaks: pay/ is bucket 7, so every visitor is inside at 30 |
 | Below the percent, and never the empty user | Our pick |
 
@@ -382,7 +389,7 @@ The flag's name in the text gives each flag buckets of its own, so two flags at 
 
 {{fig:two-flags}} puts the seven users on both flags, each with a rollout at 50 on a fresh library. Look for the users below 50 on both: only Hal.
 
-Over 1000 users, 483 are inside pay at 50, and 492 inside chat. Two separate coins would put about 483 × 492 / 1000 = 237.6 of them in both, so about 238. The real count is 211, near that.
+Of user-1 to user-1000, 483 are inside pay at 50, and 492 inside chat. If the two picks had nothing to do with each other, about 483 × 492 / 1000 = 237.6, so about 238, would be in both. The real count is 211, a little under, so the two flags overlap about as chance would, a bit less.
 
 The tenant stays out of the text. Fay's tenant is Zen, but a page that doesn't know it sends it empty, and her bucket must not change.
 
@@ -394,7 +401,7 @@ We ran the first two options on copies of the reference whose bucket hashes othe
 
 | Option | Verdict |
 |---|---|
-| Hash the user alone | Breaks: Ann is 85, Di 13 and Hal 7 for every flag, so every flag at 50 picks the same 484 of 1000 users |
+| Hash the user alone | Breaks: Ann is 85, Di 13 and Hal 7 for every flag, so every flag at 50 picks the same 484 of user-1 to user-1000 |
 | Hash the flag, the user and the tenant | Breaks: Fay is 23 at Zen and 64 with no tenant, so at 30 she flips |
 | Hash the flag and the user | Our pick |
 
@@ -412,13 +419,15 @@ Every customer on the pro plan should get the new page. The plan comes with the 
 
 > Think first: A rule on the customer's plan arrives. Which classes change, which don't, and where does the plan come from?
 
-is_on_with carries the details as key=value text. Context.of splits each at its first equals sign, so q=a=b is the key q with the value a=b. It skips an entry with no equals sign or no key, and keeps the last of a repeated key, in a map from key to value.
+is_on_with carries the details as key=value text. Context.of splits each at its first equals sign, so q=a=b is the key q with the value a=b. It skips an entry with no equals sign or no key, and keeps the last of a repeated key, in a lookup table from key to value.
 
 {{code: Context}}
 
 HasAttribute tests whether the detail with its key is exactly its value. It goes in the same list as every other rule.
 
 {{code: HasAttribute}}
+
+add_attr_rule adds it; attr is short for attribute, a detail.
 
 {{code: FeatureFlags.addAttrRule}}
 
@@ -437,16 +446,16 @@ The admin adds plan pro on after the four rules at 60, and the add answers true.
 | Di at Zen, plan=pro; is_on for Di | on; off |
 | Di, plan=free; plan=free then plan=pro; plan=pro then plan=free | off; on; off |
 | Di, plan alone; =pro; Plan=pro | off; off; off |
-| Bo at Acme, plan=pro; a visitor, plan=pro | off, his rule first; on |
+| Bo at Acme, plan=pro; a visitor, plan=pro | off (his own rule is first); on |
 
 add_attr_rule with an empty key or an empty value answers false.
 
-What changed: Context gained the details, HasAttribute is new, and FeatureFlags gained two methods. What didn't: Flag's walk, Rule, FlagStore and the other conditions. That's the **open-closed principle**: the walk is closed to edits, and new kinds come as new classes.
+What changed: Context gained the details, HasAttribute is new, and FeatureFlags gained two methods. What didn't: Flag's walk, Rule, FlagStore and the other conditions. That's the **open-closed principle**: the walk is closed to edits, open to new classes.
 
 | Option | Verdict |
 |---|---|
 | A plan field on Context, and a branch for it in the walk | Works at a cost: the next detail, a region, is another field and another branch in the code every request runs |
-| A map of details on Context, and one new condition class | Our pick |
+| A lookup table of details on Context, and one new condition class | Our pick |
 
 So far: pay holds Bo off, Ann on, Acme on, a rollout at 60 and plan pro on, and its default, off. The diagram adds HasAttribute.
 
@@ -520,7 +529,7 @@ A rule at the head of the list can't be revived: no call removes a rule. Rule, t
 
 "New rules arrive while requests are being answered. How do you pick them up safely?"
 
-The reference has no reload, no snapshot, no lock and no thread. It changes the map and each flag's list in place, and its tests make one call at a time.
+The reference has no reload, no snapshot, no lock and no thread. It changes the lookup table and each flag's list in place, and its tests make one call at a time.
 
 With two threads, in Java, a walk over a list that a clear is emptying can throw, and two threads can both define one name. Between a clear and the adds, every request gets the default.
 
@@ -550,7 +559,7 @@ def replace_all(self, built):
     self.flags = built  # one step: the old set or the new one
 ```
 
-volatile makes every Java thread see the newest reference; in Python, rebinding one name is a single step. A set, once swapped in, is never changed. One lock around each change and each walk also works, but every request then waits behind a reload.
+In Java, volatile, a mark on the field, makes every thread see the newest reference, the field that points to the set. In Python, rebinding one name is a single step. A set, once swapped in, is never changed. One lock around each change and each walk also works, but every request then waits behind a reload.
 
 ### A rollout by whole tenants {#tenant-rollout}
 
@@ -576,7 +585,9 @@ The sum adds the last character's code last, with nothing after it to mix it in.
 
 {{figure: user-ids}}
 
-Look at how close the buckets sit: user-1 to user-9 get 63 to 71, so test accounts numbered in a row land together. A stronger hash mixes every character into every bit.
+Look at how close the buckets sit: user-1 to user-9 get 63 to 71, so test accounts numbered in a row land together. A stronger hash makes small changes in the text spread buckets widely.
+
+A character's code is its UTF-16 unit, the number Java keeps for each character; the Python reference reads the same units.
 
 A share of half a percent needs more buckets. With h mod 1000, buckets run 0 to 999, and the percent is given in tenths, so half a percent is 5 of 1000.
 
@@ -594,6 +605,6 @@ Build the flag, the store and the walk first, then the rules, then the rollout. 
 
 ### In an implementation round {#stage-by-stage}
 
-Flags are steps 1 and 2, rules steps 3 to 6, the rollout steps 7 to 9, and details step 10.
+An implementation round builds the code a stage at a time, with tests at each stage. Flags are steps 1 and 2, rules steps 3 to 6, the rollout steps 7 to 9, and details step 10.
 
 The tests that catch people: a name defined twice, case, an unknown flag, a rule added after one that fits, an empty user, 0 and 100 percent, a visitor, a detail q=a=b, and a repeated key.
