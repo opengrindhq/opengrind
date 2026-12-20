@@ -1,0 +1,328 @@
+# The interviewer's notes for File Search, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything here. Every value was printed by the Python reference on Mia's
+# calls in order, or by a copy changed in one named part, as a probe says.
+opening: Let's design the classes of a file search. A tree of folders holds files, starting at the root folder /. A
+  caller lists every file below a folder, and searches by extension, name or size, combined with AND, OR and NOT. Some
+  folders can't be opened. Say Mia makes /work, then adds /work/plan.md, /notes.txt and /work.md. Which classes would
+  you start with?
+clarifications:
+- ask: How is a path written, and what exists at the start?
+  answer: Names joined by /, starting with /, like /work/plan.md. Only the empty root folder / exists at the start. A
+    path that is empty, lacks the leading /, ends in /, or has an empty part like //work is not valid.
+- ask: What is a file, and is there a real disk?
+  answer: A name, its full path and a size in whole bytes, 0 or more. No contents, dates or owners. No disk; the tree is
+    built by calls and lives in memory, and a restart loses it. Names are case sensitive, so /A and /a are two.
+- ask: When does an add fail?
+  answer: When the path isn't valid or is /, when its parent folder doesn't exist, when the parent already holds that
+    name as a file or a folder, or when a size is below 0. A refused add answers false and changes nothing. Nothing
+    throws.
+- ask: In what order do results come back?
+  answer: Sorted by full path as plain text, character by character. Folders are never listed. A root that is not an
+    existing folder gives an empty list.
+- ask: How does a caller say what to search for?
+  answer: Define a condition under a name, by extension, by part of the file's own name, or by a size range with both
+    ends in, then search by that name. A name is used once, by any kind, and never changes. Conditions combine with AND,
+    OR and NOT, to any depth. An unknown name gives an empty list.
+- ask: What is a file's extension, and does case matter?
+  answer: The text after the last dot, ignoring case, written without the dot. A name with no dot, a dot only at the
+    start like .bashrc, or a dot at the very end like draft. has none. A name search ignores case too.
+- ask: What is on Mia's laptop?
+  answer: /work holds plan.md, Plan-old.TXT, budget.xlsx and /work/old with archive.tar.gz. /photos holds beach.JPG at
+    2,400,000 bytes, cat.png at 1,800,000, draft., and /photos/raw with sunset.jpg at 6,000,000. / holds notes.txt,
+    work.md and .bashrc. Leo's /leo holds diary.txt and /leo/games.
+  shows: laptop
+- ask: What if a folder can't be opened?
+  answer: set_readable marks a folder. A search skips it and everything inside it, and carries on. unreadable_under
+    lists the closed folders a walk from a root runs into. Adding under a closed folder still works.
+- ask: How big can it get, and can calls come at once?
+  answer: A few dozen entries in the tests; the design is for a few thousand. The tests make one call at a time. Links,
+    dates and two calls at once may come up later.
+entities:
+- class: FileSearch
+  responsibility: The class the tests call. It passes every call to the tree or the book, and turns an unknown match
+    name into an empty list.
+- class: FileTree
+  responsibility: Owns the root folder, reads paths, adds after checking the whole path, walks with its own list of
+    folders still to visit, sorts once, and lists closed folders.
+- class: Folder
+  responsibility: One folder's files and folders, each in a map by name, its full path, and whether it can be opened.
+- class: FileEntry
+  responsibility: One file's name, full path and size, and its own extension.
+- class: Criterion
+  responsibility: One question about one file, yes or no. A Java interface; in Python any object with matches. AnyFile
+    says yes to every file, so listing is a search too.
+- class: ExtensionIs
+  responsibility: Says yes when a file's extension is this one.
+- class: NameContains
+  responsibility: Says yes when a file's own name holds this text, ignoring case.
+- class: SizeBetween
+  responsibility: Says yes when a file's size is in the range, both ends in.
+- class: AndCriterion
+  responsibility: Holds two matches and says yes when both do, asking the second only when the first says yes.
+- class: OrCriterion
+  responsibility: Holds two matches and says yes when either does.
+- class: NotCriterion
+  responsibility: Holds one match and says the opposite.
+- class: CriteriaBook
+  responsibility: Keeps every defined match by name, in one map for every kind, and refuses a bad or taken name.
+path:
+- phase: 'Scope: paths, what an add refuses, the order of results, closed folders'
+  minutes: 5
+  steps: []
+- phase: The tree, checks before an add, the walk's own list, one sort
+  minutes: 10
+  steps: [two-maps, look-first, walk, sort-once]
+- phase: A match handed to the walk, the file's extension, two more kinds
+  minutes: 10
+  steps: [one-question, extension, more-kinds]
+- phase: AND, OR and NOT, and why folders never appear
+  minutes: 10
+  steps: [both, turn-around]
+- phase: Closed folders
+  minutes: 5
+  steps: [closed-folder]
+- phase: A change, such as a date, a deep chain or links
+  minutes: 5
+  steps: []
+probes:
+- step: two-maps
+  stage: tree
+  first: Mia makes /work and adds /work/plan.md, /notes.txt and /work.md. What does each class keep, and what does
+    listing /work return?
+  push:
+  - Both paths start with /work. How does your design tell them apart?
+  - Which class do the tests call, and what does it do itself?
+  good: /work/plan.md only. A folder keeps a map of its files and a map of its folders, by name; /work.md is in the
+    files map of / and work in its folders map, so listing /work opens one folder and never sees /work.md. A file keeps
+    its name, full path and size. The tested class passes calls on and holds no rule. One flat map of paths would also
+    match /work.md and /work2/todo.txt on the prefix /work.
+- step: look-first
+  stage: tree
+  first: Mia adds /work/old/archive.tar.gz before /work/old exists, then /work/plan.md/x, where plan.md is a file. What
+    does each answer, and what is left behind?
+  push:
+  - In what order does your add check things?
+  - What if a check failed after you had made something?
+  good: false both times, and nothing is made. An add reads the path into names, walks down through folders only to the
+    parent, refuses a missing folder or a file on the way, refuses a name already held as a file or a folder, and only
+    then makes one entry. A refusal returns before the only change, so there's nothing to undo. A second /work, a size
+    of -1 and //work are refused the same way.
+- step: walk
+  stage: tree
+  first: Mia adds /work/Plan-old.TXT, /work/budget.xlsx and /work/old/archive.tar.gz. Walk me through files_under /work.
+    What does the walk hold after each folder?
+  push:
+  - The tree is a chain a few thousand folders deep. Does your walk survive?
+  - What does files_under /work/plan.md return?
+  good: The walk keeps its own list of folders still to visit, starting with /work. Taking /work keeps three files and
+    puts /work/old on the list; taking /work/old keeps the archive; the list is empty. It never calls itself, so depth
+    can't overflow the call stack. A walk that calls itself raised RecursionError in Python on a chain 1,000 deep. A
+    file or a missing root gives an empty list.
+- step: sort-once
+  stage: tree
+  first: Python's walk meets /work/plan.md before /work/Plan-old.TXT, and Java's the other way round. What do you
+    return, and in what order?
+  push:
+  - Where do /work.md and /work/plan.md come, and why?
+  - Why not keep each folder's entries sorted and walk them in order?
+  good: Sort the full paths once, at the end, as plain text. /work.md comes before /work/plan.md, since a dot comes
+    before a slash, and /work/Plan-old.TXT before /work/budget.xlsx, since capitals come first. Sorting each folder by
+    name puts the folder work before the file work.md, so /work/plan.md would come out first. Ignoring case would put
+    budget.xlsx before Plan-old.TXT.
+- step: one-question
+  stage: criteria
+  first: Mia defines md, files with the extension md, and searches / with it. Where does the question about one file
+    live, and what does the walk know of it?
+  push:
+  - What does files_under hand the walk now?
+  - Tomorrow she wants names and sizes. What changes in the walk?
+  good: /work.md and /work/plan.md. The question is an object with one method that takes a file and says yes or no;
+    the walk keeps a path on yes and never learns what is checked. files_under hands it a match that says yes to every
+    file, so there's one walk. A book keeps matches by name; search asks the book, then the tree, and an unknown name
+    gives an empty list. Nothing in the walk changes for names or sizes.
+- step: extension
+  stage: criteria
+  first: Mia adds beach.JPG, draft. and .bashrc. What are their extensions, and which class works them out?
+  push:
+  - What does archive.tar.gz have?
+  - Where is the case of the caller's extension handled?
+  good: jpg, none and none; archive.tar.gz has gz. The extension is the text after the last dot, in lower case, unless
+    that dot is the first or last character. The file works it out, since it holds the name, so any match on the
+    extension asks the file. The book lowers the caller's extension once at define time. tar.gz is accepted and never
+    matches.
+- step: more-kinds
+  stage: criteria
+  first: Mia adds a match on plan in the name, and one on files from 2,000,000 bytes up. Then she defines plans again,
+    and a size range called jpg. What changes in your classes, and what do the defines answer?
+  push:
+  - Does the name match look at the folders on the way?
+  - Why must a size range called jpg be refused?
+  good: Two new classes with the same one method, and one define each on the book and the tested class; the walk and
+    the other matches don't change. plans finds Plan-old.TXT and plan.md; big finds beach.JPG and sunset.jpg. Both later
+    defines answer false, since the book keeps every kind in one map and refuses a taken name. A name match on work
+    finds /work.md only.
+- step: both
+  stage: combine
+  first: Mia wants photo, jpg or png, then big-photo, photos of 2,000,000 bytes or more. How is big-photo built, and
+    what does it ask about cat.png?
+  push:
+  - When are photo and big looked up, at define time or for each file?
+  - Can one condition appear twice in one AND?
+  good: An AND holding photo, an OR of jpg and png, and big; each is a match itself, so they nest to any depth. On
+    cat.png the OR asks jpg, no, then png, yes; the AND then asks big, no at 1,800,000. big-photo finds beach.JPG and
+    sunset.jpg. The parts are looked up once, at define time; a name never changes, so that buys no lookup per file. jpg
+    AND jpg is allowed. An AND over an undefined name is refused.
+- step: turn-around
+  stage: combine
+  first: Mia defines not-txt, everything that isn't a text file. Can a folder show up in its list? And is NOT of md AND
+    plans the same as not md AND not plans?
+  push:
+  - Name a file of Mia's where the two differ.
+  - What does NOT of not-txt give?
+  good: No folder can appear, because only files are asked; asking folders too would list /photos, /photos/raw, /work
+    and /work/old. not-txt gives nine files. NOT of md AND plans holds ten, not md AND not plans eight; /work.md and
+    /work/Plan-old.TXT each fail one part, so they are in the first and out of the second. NOT of not-txt gives txt's two
+    files.
+- step: closed-folder
+  stage: unreadable
+  first: Leo's /leo, with /leo/games inside, can't be opened. What do files_under / and files_under /leo/games give, and
+    which closed folders does a walk from / report?
+  push:
+  - Where in your code is the folder checked?
+  - Mia adds a file under /leo/games while /leo is closed. What happens?
+  - Which three tests would you write for this?
+  good: files_under / gives the other eleven files, and unreadable_under / gives /leo. files_under /leo/games gives
+    chess.exe and go.exe, since only folders the walk reaches count, the root included. A flag on the folder is checked
+    where each loop takes a folder off its list, so nothing throws. The add still works. Good tests are a closed root, a
+    search started inside a closed folder, and a closed folder inside a closed one.
+- step: modified-date
+  twist: modified-date
+  first: Callers also want to search by the date a file last changed. How would you add it?
+  good: The file gains a modified time, a whole number given in the add call, so the add gains it, perhaps as a second
+    add method. A new match class with the same one method checks a range, and the book and the tested class gain one
+    define. The walk, the folder and every other match, AND, OR and NOT included, don't change.
+- step: deep-tree
+  twist: deep-tree
+  first: A tree can be a hundred thousand levels deep. What happens to your design?
+  good: The walk survives, since its list is its own. The tree doesn't, because every entry keeps its full path, so the
+    paths grow with the square of the depth; Java, given 256 MB, ran out of heap building such a chain. Keep a name and a
+    parent link, and build a path only for a file kept. Each add still walks down from the root.
+- step: links
+  twist: links
+  first: Some folders are shortcuts that point back up the tree. How do you avoid walking forever?
+  good: A link is a new kind of entry in a folder. Both loops that visit folders keep a set of folders already visited
+    and skip one seen twice, so a link back to /work ends and each file is listed once. The matches don't change, since
+    a match still sees one file.
+- step: first-matches
+  twist: first-matches
+  first: Callers want only the first ten matches, and the tree is huge. What changes?
+  good: Simplest is to collect, sort and cut. To stop early the walk must meet files in full path order. Name order
+    isn't it; it puts /work/Plan-old.TXT where /work.md belongs. Keying each folder by its name and a slash gives path
+    order, so the walk can stop at ten. Or keep the ten smallest paths in a heap.
+- step: two-at-once
+  first: Two callers use the search at the same moment. What can go wrong, and what would you add?
+  push:
+  - Two callers define big at once. What can each be told?
+  - Do your tested classes need it?
+  good: A walk can read a folder's map while an add changes it; Python raised RuntimeError in a side run. Two defines of
+    one name can both pass the check before either stores, so both are told true and the second wins. One read-write
+    lock on the tested class lets searches run together and adds and defines alone. The tests make one call at a time,
+    so the reference has none.
+wrong_roads:
+- says: Make any missing folders on the way when adding a file
+  exposes: A refused add changes the tree.
+  case: Mia adds /work/old/archive.tar.gz before /work/old exists.
+  ask: What does the add answer, and does /work/old exist afterwards?
+- says: A walk that calls itself on each folder inside
+  exposes: The depth of the tree reaches the call stack.
+  case: A chain of a few thousand folders with one file at the bottom.
+  ask: What does files_under / do in Python?
+- says: Keep each folder's entries in name order and walk in that order
+  exposes: Name order is not full path order.
+  case: / holds the file work.md and the folder work, which holds plan.md.
+  ask: In which order do /work.md and /work/plan.md come out?
+  shows: first-few
+- says: Ask the condition about folders as well as files
+  exposes: A turned-around condition lists folders.
+  case: Mia's tree after her photos, and not-txt, everything that isn't a txt file.
+  ask: Does /work appear in the list?
+- says: Keep a separate map of conditions for each kind
+  exposes: One name can mean two conditions.
+  case: jpg is an extension condition. Mia defines a size range called jpg.
+  ask: What does search jpg then look up?
+- says: Throw an error when the walk meets a folder it can't open
+  exposes: One closed folder hides every other file.
+  case: /leo is closed, and Mia lists /.
+  ask: What does files_under / return?
+levels:
+  mid: Builds folders with their files and folders, lists every file below a folder, and adds one kind of condition and
+    a search. Adds AND and OR once asked.
+  senior: Also checks the whole path before any change, walks with its own list, sorts full paths once, hands the walk a
+    one-method condition, keeps every kind in one map, nests AND, OR and NOT, and skips closed folders where the walk
+    takes them.
+  staff: Gets there early and spends the time on costs. Says why name order isn't path order, why a NOT never lists a
+    folder, what a very deep chain does to stored paths, where links and a date go, and what two callers at once need.
+rubric:
+- dimension: modelling
+  strong: A folder with two maps by name, a file with its own extension, one interface for a condition with a class per
+    kind, combined conditions that hold conditions, a book by name, and a thin tested class.
+  weak: One flat map of paths, a class for every noun, or the walk and the conditions in one class.
+  level:
+    mid: Reaches folders, files and something that keeps conditions by name.
+    senior: Says why the file works out its own extension and why the book keeps one map.
+    staff: Says what each class would change for links, dates or a deep chain.
+- dimension: extensibility
+  strong: A new kind of condition is one new class and one define on the book and the tested class; the walk and the
+    other conditions never change. AND, OR and NOT hold any condition, to any depth.
+  weak: A search method per kind, flags for AND or OR, or a walk that checks which kind it holds.
+  level:
+    mid: Adds a size condition once shown the extension one.
+    senior: Says exactly which classes a date touches.
+    staff: Says why holding conditions, not names, needs nothing but the file.
+- dimension: correctness
+  strong: Refused adds change nothing, results sorted by full path, /work.md before /work/plan.md, .bashrc with no
+    extension, names refused across kinds, files only in any result, and closed folders skipped only where the walk
+    reaches them.
+  weak: Folders made on the way, results in visiting order, folders in a NOT, or a closed folder that throws.
+  level:
+    mid: Gets the tree, the listing and one condition.
+    senior: Gets the sort, the extension's edge cases and the NOT.
+    staff: Spots name order, the folders in a NOT and the deep chain before being shown.
+- dimension: codeQuality
+  strong: Every check before the one change in an add, a walk with its own list, one sort at the end, short one-method
+    classes, nothing that throws.
+  weak: Changes made and undone, a walk that calls itself, sorting inside the loop, or long chains of if on the kind.
+  level:
+    mid: Readable methods with sensible names.
+    senior: Writes the add as checks, then one change, and the walk as a loop over a list.
+    staff: Says why the AND asks its second part only on yes, and what the order of parts costs.
+- dimension: testing
+  strong: Traces Mia's calls with real paths and answers, and picks cases that break things, such as a file on the way,
+    /work.md and /work/plan.md, .bashrc, a size range called jpg, NOT of an AND, and a search inside a closed folder.
+  weak: Says it works, or tests one search.
+  level:
+    mid: Traces a few calls when asked.
+    senior: Asked for three closed-folder tests, picks a closed root, a search started inside, and one closed inside another.
+    staff: Says how to test a deep chain without a huge tree, and why the tests can't show two callers at once.
+- dimension: communication
+  strong: Follows Mia's laptop, says what breaks before each change, and keeps to the time.
+  weak: Draws every class first and can't say why each is there.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, give Mia's next call and ask what it returns. Don't say the
+  sort comes at the end; ask where /work.md and /work/plan.md come. Don't say folders are never asked; ask whether
+  /work is in not-txt.
+
+  Asked about dates, links or a very deep tree before their probe, give the clarification and say they may come later.
+  Asked about two callers at once, say it comes at the end. Asked about file contents, say they are out.
+
+  Two things look alike and are not. A closed folder above the root of a search doesn't count, while the root itself
+  does. And a define of tar.gz is accepted and can never match, since an extension never holds a dot.
+
+  Settled comparisons: a walk that calls itself works at a cost; on Python it fails a chain 1,000 deep. Name order
+  breaks; a sort of full paths is the answer. A search per kind works at a cost; flags break on nesting. Holding names
+  and looking them up per file works at a cost; holding the conditions is the answer. A map per kind breaks. Asking
+  folders breaks a NOT. Throwing on a closed folder breaks. Judge by what they reached alone; a step reached after a
+  nudge counts a level lower."
