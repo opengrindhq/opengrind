@@ -20,11 +20,13 @@
 #    Dev's stale cancel of B-4 answers true and cancels Eve's; Gus is then told B-4 too;
 #  - the bill worked out from today's rate (step bill-once): Ann's bill 16000, then 18000 after single goes to 9000;
 #  - extend asking about the whole stay from its first night (step extend): Eve to 7 false, to 8 false, always;
-#  - a rate never set (step rates): one single, Ann 1 to 3, in at 1, out at 3: bill 0, lines room 2 x 0;
+#  - a rate never set (step bill-once cost): one single, Ann 1 to 3, in at 1, out at 3: bill 0, lines room 2 x 0;
 #  - a group of three singles taken one at a time (go deeper group): B-1, B-2, then the empty string, two rooms
 #    held for a group that can't all come;
 #  - overstay (step room-state cost): Ann in at 1 on 1 to 3; check_out at 4 false; extend to 4 false (Ben holds
 #    night 3); Ben's check_in at 3 the empty string while she is in; check_out at 3 true;
+#  - the first-or-last-night test (step nights): a Booking for Cara, 2 to 4, asked about 1 to 6: neither 1 nor 5
+#    nor 6 is inside her stay, and Booking.blocks(1, 6) answers true;
 #  - late arrival (step bill-once cost): Eve double 2 to 6, in at 4: Gus double 2 to 4 refused; out at 6, rate
 #    12000: bill 24000, room 2 x 12000. Nights 2 and 3 were held and not billed;
 #  - Gus is a name used only in side runs and go deeper; the prose introduces him where he appears;
@@ -99,11 +101,13 @@
 # Words, one for each idea. "night" for a whole number; "stay" for from_night up to to_night; "booking" for the
 # record, B-1 and on. "type" for single, double or suite ("kind" only in code names). Two meanings of free kept
 # apart from step room-state on: "available on those nights" is the calendar (available, is_free); "free" is a
-# room's status, clean and empty now. Say once at step room-state that is_free is about nights despite its name.
+# room's status, clean and empty now. Say once, at step room-state and nowhere else, that is_free is about nights
+# despite its name.
 # "check in", "check out" (verbs), "in the hotel" for the state in. "extra" for a Charge ("charge" only as a code
 # name); "rate" for the price of a night; "bill" for what check-out makes. "the desk" for FrontDesk, "the
 # reservations" for Reservations, "housekeeping" for whoever calls mark_clean, never a class.
-# Gloss before use: map (a lookup from a key to a value), facade, state machine, snapshot.
+# Gloss before use: map (a lookup from a key to a value), facade, state machine (a thing in one of a few states
+# that moves only by set moves), snapshot, lock, interface, index, unique key, conditional insert.
 # "So far:" opens a step's worked text wherever bookings have piled up, so the reader can see who holds what.
 # No numbers.yaml: no decision here turns on a size. "A few hundred rooms and a few thousand bookings" is said in
 # words only, in scope and in the cost of step one-place.
@@ -169,9 +173,9 @@ example:
     rates: 'set_rate single -5: nothing changes; set_rate penthouse 100: nothing changes. The single rate stays 8000'
     extras: >-
       add_charge B-2 minibar 450: true; an empty item at 100: false; spa at 0: false; B-1 minibar 300, Ann has
-      left: false. B-5 spa 3500: true. bill B-2: -1; bill_lines B-2: empty
+      left: false. B-5 spa 3500: true
     bill_once: >-
-      bill B-1: 16000, lines room 2 x 8000. bill B-3: 8000, lines room 1 x 8000. set_rate single 9000. Ben checks
+      bill B-2, Ben still in: -1; bill_lines B-2: empty. bill B-1: 16000, lines room 2 x 8000. bill B-3: 8000, lines room 1 x 8000. set_rate single 9000. Ben checks
       out B-2 on night 5: true; bill 18450, lines room 2 x 9000, minibar 450. bill B-1: still 16000. set_rate single
       10000: bill B-2 still 18450. add_charge B-2 minibar 450 after check-out: false; bill still 18450. bill B-4,
       cancelled: -1; B-9: -1
@@ -228,7 +232,7 @@ scope:
   well:
     - A refused call returns the empty string, false, -1, 0 or an empty list, never throws, uses no id, and changes nothing.
     - The same calls always give the same answers. Rooms lowest number first, extras in the order added.
-    - Money in whole cents, and a bill total as a long, so a large extra can't overflow.
+    - Money in whole cents, and a bill total as a long, since add_charge takes its cents as a long.
     - A few hundred rooms and a few thousand bookings in memory, so a scan of the rooms and the bookings is fine for each call.
   not_now:
     - Payment, guest records, dates and a clock. A night is a number on the call; a guest is a name.
@@ -253,8 +257,9 @@ steps:
     idea: >-
       The prompt names rooms, guests, bookings and bills. Start with the one the hardest rule is about: a booking,
       one room held for a run of nights. A Booking keeps its guest, its room and two nights, start and end. The end
-      night isn't held, so 1 to 3 is nights 1 and 2. That's a half-open range. Two stays share a night when each
-      starts before the other ends: one line, and no special case for back to back. A guest is only a name, and a
+      night isn't held, so 1 to 3 is nights 1 and 2. That's a half-open range: its first night counts and its last
+      doesn't. A booking blocks a night it holds, and two stays share a night when each starts before the other
+      ends: one line, and no special case for back to back. A guest is only a name, and a
       type is a word on the room, so neither is a class yet.
     moves: [simplest-design, wrong-answer-failing, tiny-example]
     options:
@@ -273,14 +278,14 @@ steps:
     cost: One comparison a pair of stays, however long the stays are.
     leaves_open: Two bookings can say whether they clash. Nothing yet holds all of 101's bookings, or asks them.
     numbers: []
-    term: half-open-interval
-    pictures: [map:nights, nouns, nights]
+    term: half-open-range
+    pictures: [map:nights, nouns, three-stays]
     ask: Ann holds 101 for nights 1 to 3. Can Ben have 101 from night 3, and what single comparison decides it?
     wrong:
       - says: 'A Guest class and a class for each room type'
         works_at_a_cost: 'boxes with no behaviour: a guest is only a name here, and Single, Double and Suite differ only by a word the room already holds'
       - says: 'Check whether the new first or last night falls inside the old stay'
-        breaks: 'no: Cara''s 2 to 4 asked against a stay of 1 to 6 has neither end inside it, yet every night clashes'
+        breaks: 'no: a request for 1 to 6 against Cara''s 2 to 4: neither of its ends is inside her stay, yet they share nights 2 and 3'
     exit: When do two half-open stays share a night, and why do 1 to 3 and 3 to 5 not?
 
   # code: Reservations.isFree. Reservations' field by_id in a sentence; create comes at step ids. The per-room
@@ -297,7 +302,7 @@ steps:
       Reservations keeps every booking in the hotel in a map, a lookup from each booking's id to the booking.
       is_free(room, start, end) asks every booking on that room whether it shares a night with the stay, and says
       yes only if none does. It is the one place that answers "is this room available on these nights?", so booking
-      and counting can't drift apart. Its name says free, but it is about nights only.
+      and counting can't drift apart.
     moves: [options-with-verdicts, tiny-example]
     options:
       - try: 'Each room keeps its own list of bookings'
@@ -310,7 +315,7 @@ steps:
       is_free(102, 2, 4): no booking is on 102, so yes.
     cost: >-
       Each check reads every booking in the hotel, a few thousand, to find the few on one room. In memory that is
-      fine; go deeper database says what changes when it isn't.
+      quick for one call; go deeper database says what changes when it isn't.
     leaves_open: Something must try 101, then 102, and pick one. And only singles may be tried for a single.
     numbers: []
     term: null
@@ -335,8 +340,9 @@ steps:
     idea: >-
       A FrontDesk owns the rooms in one list, in number order: 101, 102, 201, 301. To book, it checks the stay
       (a guest, a known type, a first night of 0 or more and before the last), then walks the list and books the
-      first room of the type that the reservations say is available. Because the list is in number order, the
-      first match is the lowest. available counts the same walk instead of stopping, so the two always agree.
+      first room of the type that the reservations say is available. Reservations.create files the booking and
+      hands it back; step ids says how it is named. Because the list is in number order, the first match is the
+      lowest. available counts the same walk instead of stopping, so, one call at a time, the two agree.
     moves: [numbered-flow, tiny-example]
     options:
       - try: 'Collect the available rooms of the type, then take the smallest number'
@@ -348,18 +354,22 @@ steps:
       Before any booking, two singles are available for 1 to 3. So far: Ann and Ben booked on 101. Cara, 2 to 4: 101 is
       Ann's on night 2, 102 is available, so B-3 in 102. Dev, 2 to 3: 101 and 102 both clash, so the empty string.
       available single 2 to 3: 0; 5 to 7: 2.
-    cost: A request walks every room of the hotel, and asks the reservations about each room of its type.
+    cost: >-
+      A request walks every room of the hotel, and asks the reservations about each room of its type, each of which
+      reads every booking. Nothing ever leaves the map (step cancel), so with 99 rooms of a type and 3,000 bookings
+      one book is 99 x 3,000 = 297,000 checks, about 300,000. Quick in memory for one call; go deeper database
+      shows the index that reads only the room's bookings.
     leaves_open: >-
       The tests ask for a booking id, B-1 and on, and a refused request must use none. Dev's next requests are
       bad ones.
     numbers: []
     term: null
-    pictures: [map:lowest-room, room-order]
+    pictures: [map:lowest-room, rooms-walk]
     ask: Ann holds 101 for 1 to 3. Cara asks for a single for 2 to 4. Which rooms are looked at, in which order, and which does she get?
     wrong:
       - says: 'Give the first available room of any type'
         breaks: 'no: Dev asks for a single and would be given 201, a double'
-    exit: Why is the first match the lowest room, and why do book and available always agree?
+    exit: Why is the first match the lowest room, and why do book and available agree, one call at a time?
 
   # code: Reservations.create, Hotel.book. The other Hotel methods in a sentence: each passes the call on and turns
   # None into "", false, -1, 0 or []; room_of and check_in turn a Room into its number. Never {{code: Hotel.number}}
@@ -394,13 +404,13 @@ steps:
     numbers: []
     term: facade
     pictures: [map:ids, dev-books]
-    ask: Dev's four bad requests come before his double. What does each answer, and why is his booking B-4?
+    ask: Dev's three bad requests and one with no guest come before his double. What does each answer, and why is his booking B-4?
     wrong:
       - says: 'Return the empty string from the desk and the reservations too'
         works_at_a_cost: 'every inner class then checks for "" as a room or a booking; nothing inside means one thing, and only the front turns it into each method''s answer'
       - says: 'Throw when the type is unknown'
         breaks: 'no: we were told nothing throws; book answers the empty string and changes nothing'
-    exit: Who makes a booking's id, and why does a refused request use none?
+    exit: Who makes a booking's id, and why do the four refused requests use none?
 
   # code: FrontDesk.cancel, FrontDesk.roomOf. Booking gains state (booked or cancelled here; in and out at
   # room-state). Booking.blocks's cancelled line in words; the whole method at early-out. The deleting design is a
@@ -428,13 +438,15 @@ steps:
     worked: >-
       So far: B-1 to B-3 singles, B-4 Dev's double. Dev cancels B-4: true; again: false; B-9: false. room_of B-4:
       the empty string. available double 2 to 5: 1. Eve books the double for 2 to 6: B-5, in 201.
-    cost: Cancelled bookings stay in the map for good, and every check reads past them.
+    cost: >-
+      Cancelled bookings stay in the map for good, and so will checked-out ones, so is_free reads every booking
+      ever made. That is the 300,000 checks of step lowest-room; go deeper database cuts it.
     leaves_open: >-
       Every booking is a promise of nights. On night 1 Ann arrives at the desk, and nothing yet says who is in a
       room.
     numbers: []
     term: null
-    pictures: [map:cancel, deleted-id]
+    pictures: [map:cancel, b4-again]
     ask: Dev cancels B-4, then Eve books the double. Why is she B-5, and what does a second cancel of B-4 say?
     wrong:
       - says: 'Let anyone cancel at any time'
@@ -477,12 +489,12 @@ steps:
       available single 5 to 7 still says 2. mark_clean 101: true; again: false. Ben: 101.
     cost: >-
       Two facts about one room, kept by two classes. A dirty room can still be booked for later nights, and should
-      be. A guest who stays past their last night can't be checked out on a later night: the desk extends them
-      first, or checks them out on their last night, and the next guest waits for the room.
+      be. A guest who stays past their last night can't be checked out on a later night: the guest asks to
+      extend; if the room is wanted, they check out on their last night, and the next guest waits for the room.
     leaves_open: Cara is booked for 2 to 4, and she wants to leave on night 3. Her night 3 is still held.
     numbers: []
     term: state-machine
-    pictures: [map:room-state, room-moves, night-three]
+    pictures: [map:room-state, room-states, night-three]
     ask: Ann leaves 101 on night 3 and Ben arrives for it. What does his check-in say, and what has to happen first?
     wrong:
       - says: 'Take a dirty room out of available too'
@@ -555,7 +567,7 @@ steps:
         verdict: 'our pick'
     worked: >-
       single 8000, double 12000, suite 20000. set_rate single -5: nothing changes. set_rate penthouse 100: nothing
-      changes. Side run, a rate never set: Ann's stay of two nights reads 0 a night.
+      changes. Rates.of answers 0 for a type never set.
     cost: One rate a type for every night. A dearer weekend needs more, and go deeper seasonal-rates says where.
     leaves_open: Ben is in 101 and opens the minibar. Nothing records it.
     numbers: []
@@ -591,7 +603,7 @@ steps:
         verdict: 'our pick'
     worked: >-
       So far: Ben in 101, Eve in 201, Finn in 102; Ann and Cara have left. Ben, minibar 450: true. An empty item:
-      false. spa at 0: false. Ann, minibar 300: false. Eve, spa 3500: true. bill B-2: -1, Ben hasn't left.
+      false. spa at 0: false. Ann, minibar 300: false. Eve, spa 3500: true.
     cost: An extra can't be taken back; a refund would be a new kind of line.
     leaves_open: Ben checks out. His bill needs his nights, his rate and his minibar, and the single rate is about to change.
     numbers: []
@@ -630,12 +642,13 @@ steps:
       - try: 'Make the bill at check-out and keep it'
         verdict: 'our pick'
     worked: >-
-      Ann's bill: 16000, room 2 x 8000. Cara's: 8000, room 1 x 8000. single goes to 9000. Ben out on night 5:
+      Ben is still in: bill B-2 says -1 and bill_lines is empty. Ann's bill: 16000, room 2 x 8000. Cara's: 8000, room 1 x 8000. single goes to 9000. Ben out on night 5:
       18450, room 2 x 9000 and minibar 450. Ann's still 16000. single goes to 10000: Ben's still 18450. Ben,
       minibar after leaving: false. B-4, cancelled: -1.
     cost: >-
       A late arrival pays only from the night they came, though the nights before stayed held: side run, Eve in at
-      4 on 2 to 6 pays for 2 nights, and Gus was turned away from 2 to 4.
+      4 on 2 to 6 pays for 2 nights, and Gus was turned away from 2 to 4. And a type whose rate was never set bills
+      its nights at 0: side run, one single, Ann 1 to 3: bill 0, lines room 2 x 0.
     leaves_open: Eve, in 201 for 2 to 6, asks to stay on. Dev has booked 201 again from night 7.
     numbers: []
     term: snapshot
@@ -645,7 +658,7 @@ steps:
       - says: 'Keep the extras on the booking and read them when the bill is asked for'
         works_at_a_cost: 'today nothing adds an extra after check-out, so the total agrees; the day something does, a bill already made would change'
       - says: 'Store the total in an int'
-        works_at_a_cost: 'it fits today''s numbers, but an extra may be large and many nights times a rate pass what an int holds; the total is a long'
+        breaks: 'breaks when one extra passes what a Java int holds, 2,147,483,647 cents: add_charge takes its cents as a long, so the total is a long too'
     exit: Which three things does check-out copy into the bill, and why does a later rate not change it?
 
   # code: FrontDesk.extend. The extend-from-the-first-night design is a side run. Only members of FrontDesk: its
@@ -680,7 +693,7 @@ steps:
     leaves_open: Nothing. This is the final design.
     numbers: []
     term: null
-    pictures: [map:extend, room-201]
+    pictures: [map:extend, one-double]
     ask: Eve holds 201 for 2 to 6 and Dev holds it for 7 to 9. Which nights does extend ask about for night 8, and for 7?
     wrong:
       - says: 'Move her to the suite for the extra night'
@@ -716,7 +729,8 @@ go_deeper:
     covers: >-
       Change: Rates.of takes the night as well as the type, behind an interface for a rate rule, the first place one
       earns it. Bill keeps a price for each night, or their sum, and its first line changes. check_out asks for each
-      night from check-in to check-out. Same: Booking, Room, Reservations, extras. Whole cents still.
+      night from check-in to check-out. Java's Rates.setRate and Bill's rate are ints, so the rate's type changes
+      too. Same: Booking, Room, Reservations, extras.
     pictures: [twist-seasonal]
   - id: upgrade
     twist: upgrade
@@ -724,7 +738,7 @@ go_deeper:
     covers: >-
       Change: book tries the double, then the suite, as an ordered list of types; a Booking keeps the type paid
       for, since today check-out reads the room's type; available per type must say whether upgrades count. Same:
-      blocks, is_free, Room's moves, Bill.
+      blocks, is_free, Room's moves, Bill, and Rates, asked the type paid for.
     pictures: [twist-upgrade]
   - id: group
     twist: group-booking
@@ -745,11 +759,11 @@ go_deeper:
   - id: two-desks
     title: 'Two desks booking at once'
     covers: >-
-      book checks, then makes. Two desks can both check before either makes: two bookings in 201 for 2 to 6. Inside
-      create, both can read the same id: both told B-5, one booking lost. One lock on the desk, taken in every
-      public method, the reads too, makes calls take turns. The tested code leaves it out: the tests make one call
-      at a time. java and python blocks.
-    pictures: [desks, desks-in-turns]
+      book checks, then makes: two threads both check, two bookings in 201. In create, both read B-5, one booking
+      lost. One lock on the desk, taken in every public method, covers create too. It holds in one process only;
+      two desk machines need the database dive's conditional insert or unique key. The tests make one call at a
+      time, so the code has none.
+    pictures: [desks, desks-second]
   - id: database
     title: 'Bookings that outlive a restart'
     covers: >-
@@ -786,7 +800,7 @@ pictures:
       (rates), Charge (extras), Bill (bill-once). Steps cancel, room-state, early-out and extend add only members, so
       they change a class's note through `given`.
   - id: week
-    shows: 'The hotel before the first call: four rooms by number and type, the rates, and the six guests with the nights they want'
+    shows: 'The hotel before the first call: four rooms by number and type, and the first three requests'
     kind: 'question picture'
     look: sketch
     where: question
@@ -795,7 +809,7 @@ pictures:
     kind: 'hand-made drawing, two stages'
     look: sketch
     where: nights
-  - id: nights
+  - id: three-stays
     shows: 'A strip of nights 1 to 5 with Ann''s, Ben''s and Cara''s stays laid on it, a stay at a time'
     kind: 'hand-made grid, a frame at a time'
     look: sketch
@@ -805,7 +819,7 @@ pictures:
     kind: 'hand-made drawing, two stages'
     look: sketch
     where: one-place
-  - id: room-order
+  - id: rooms-walk
     shows: 'The rooms in number order, and the walk for Cara''s single, then Dev''s'
     kind: 'hand-made grid, a frame at a time'
     look: sketch
@@ -815,12 +829,12 @@ pictures:
     kind: 'numbered flow'
     look: sketch
     where: ids
-  - id: deleted-id
+  - id: b4-again
     shows: 'Side run: a deleted B-4 lets Eve be told B-4, and Dev''s stale cancel lands on her'
     kind: 'hand-made drawing, a frame at a time'
     look: sketch
     where: cancel
-  - id: room-moves
+  - id: room-states
     shows: 'A room''s three states and the moves between them'
     kind: 'state diagram'
     look: sketch
@@ -850,12 +864,12 @@ pictures:
     kind: 'hand-made drawing, a frame at a time'
     look: sketch
     where: bill-once
-  - id: room-201
+  - id: one-double
     shows: 'Room 201''s nights 2 to 9: Eve''s stay, Dev''s, and the nights each extend asks about'
     kind: 'hand-made grid, a frame at a time'
     look: sketch
     where: extend
-  - id: eve-flow
+  - id: eve-stay
     shows: 'Eve''s stay through every class, from book to bill'
     kind: 'numbered sequence'
     look: sketch
@@ -885,7 +899,7 @@ pictures:
     kind: sequence
     look: sketch
     where: 'go deeper'
-  - id: desks-in-turns
+  - id: desks-second
     shows: 'The same two calls with one lock on the desk: the second waits'
     kind: sequence
     look: sketch
