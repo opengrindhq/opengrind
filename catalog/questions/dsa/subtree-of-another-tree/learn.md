@@ -1,25 +1,30 @@
 ## Pattern
 
-Try every node as a starting point, and at each one compare two trees together, pair by pair, stopping at the first difference.
+Try every node of the big tree as a start. From each start, compare the two trees pair by pair, and stop at the first pair that differs.
 
 ## Key insight
 
-A copy has to start at some node of the big tree, so try every node as a start. At each start, the shapes must agree at every pair of positions: value, left child, and right child, with a missing child matching only a missing child.
+Every copy has a top, and that top is some node of `root`, so trying every node as a start misses nothing. From a start, a pair is a node of each tree in the same place. A pair matches when both places are empty, or both hold the same value. An empty place against a node is a difference in shape.
 
 ## Questions that lead there
 
-1. Which nodes of the big tree could be the top of a copy?
-2. Two nodes can have the same value. What else must match before you call it a copy?
-3. When one node has a left child and the other has none, what should the check say?
-4. How do you compare the two trees, one level at a time or one branch at a time, and when do you stop?
-5. What is the cost if you try every start and each comparison goes all the way down?
+1. Show `question`. The value 6 is in both trees. Is the 6 in `root`, with everything below it, a copy of `sub_root`? What differs?
+2. Where in `root` could a copy begin? Which nodes must you try as its top?
+3. From one start, what must agree besides the top value? How do you find "the same place" in two trees?
+4. One tree has a node in a place and the other has nothing. Is that a match?
+5. How could a list of pairs still to check walk every place, empty ones included? Show `pairs`, then step through it.
+6. Why does start 6 fail even though its top matched? Why is start 4 dropped after one pair?
+7. Why can the walk stop at the first pair that differs, and why can it never miss a copy?
+8. How many pairs can one start check, and how many starts are there? What does that cost, and how much do the two lists hold?
 
 ## Traps
 
-- **Matching values only.** Ask whether the children below the matching top node also have to match. Let them run `values-only-trap`.
-- **Missing children.** Ask what the check says when one side has a child and the other side does not. Let them run `missing-child-trap`.
+- **Matching values only.** Ask whether the children below a matching top must match too. Let them run `values-only-trap`.
+- **Treating a missing child as a match.** Ask what the pair is when one tree has a child and the other has none. Let them run `missing-child-trap`.
+- **Trying only the top node.** Ask where a copy could sit if not at the top. Let them run `inner-balanced`.
 
 ## Prerequisites
 
-- Binary trees: nodes, children, and what a subtree is.
-- Walking two structures together, pair by pair.
+- Binary trees: nodes, left and right children, and missing children.
+- A stack: a list where the last item added is the first taken off.
+- Walking two trees together, one pair of places at a time.

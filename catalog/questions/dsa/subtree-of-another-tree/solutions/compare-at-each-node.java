@@ -5,25 +5,24 @@ class Solution {
             nodes.push(root);
         }
         while (!nodes.isEmpty()) {
-            TreeNode node = nodes.pop();
-            if (sameTree(node, subRoot)) {
+            TreeNode start = nodes.pop();
+            if (same(start, subRoot)) {
                 return true;
             }
-            if (node.left != null) {
-                nodes.push(node.left);
-            }
-            if (node.right != null) {
-                nodes.push(node.right);
+            for (TreeNode child : new TreeNode[] {start.left, start.right}) {
+                if (child != null) {
+                    nodes.push(child);
+                }
             }
         }
         return false;
     }
 
-    private boolean sameTree(TreeNode a, TreeNode b) {
-        Deque<TreeNode[]> pending = new ArrayDeque<>();
-        pending.push(new TreeNode[] {a, b});
-        while (!pending.isEmpty()) {
-            TreeNode[] pair = pending.pop();
+    private boolean same(TreeNode start, TreeNode sub) {
+        Deque<TreeNode[]> waiting = new ArrayDeque<>();
+        waiting.push(new TreeNode[] {start, sub});
+        while (!waiting.isEmpty()) {
+            TreeNode[] pair = waiting.pop();
             TreeNode x = pair[0];
             TreeNode y = pair[1];
             if (x == null || y == null) {
@@ -35,8 +34,8 @@ class Solution {
             if (x.val != y.val) {
                 return false;
             }
-            pending.push(new TreeNode[] {x.left, y.left});
-            pending.push(new TreeNode[] {x.right, y.right});
+            waiting.push(new TreeNode[] {x.left, y.left});
+            waiting.push(new TreeNode[] {x.right, y.right});
         }
         return true;
     }
