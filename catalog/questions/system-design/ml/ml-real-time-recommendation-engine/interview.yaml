@@ -1,0 +1,259 @@
+# The interviewer's notes for Real-Time Recommendation Engine, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the suggestions on a big shop's home screen. Take Arjun, who usually buys phone accessories
+  and books. At 21:00:00 he searches for trail running shoes for the first time, and twenty seconds later he goes
+  back to his home screen. How would you make that screen reflect what he just did?
+clarifications:
+- ask: What should go up if this works?
+  answer: Purchases, and visits where people stay on what they opened. A click left after a few seconds counts
+    for nothing.
+  shows: question
+- ask: Where are the suggestions shown?
+  answer: The home screen's list, and a strip under each product page. One engine serves both.
+- ask: What does fresh mean?
+  answer: What someone does should show on their next page. Take a tap as usable once a list can read it, within
+    {{tap_target}}.
+- ask: How many people, taps and items?
+  answer: '{{dau}} on a usual day. Each asks for {{lists_per_user}} and makes {{events_per_user}}. The catalogue
+    holds {{catalog}}. The busiest hour is about three times the average.'
+- ask: How fast must a list come back?
+  answer: Within {{latency_budget}}, inside our servers. A list shows {{shown_per_request}}.
+- ask: What runs today?
+  answer: A nightly job writes each person's list, best-sellers in the categories they browse plus items like
+    the ones they viewed yesterday.
+- ask: What do we log?
+  answer: Every tap, with the time it was made and an id the phone gives it. Lists aren't logged yet.
+- ask: How soon after a tap do people ask for another list?
+  answer: About {{sensitive_pct}} of lists are asked within {{refresh_minutes}} of the same person's last tap.
+- ask: Can we test on real people?
+  answer: Yes, on a share of them, for as long as you need.
+- ask: Do we decide what may be shown?
+  answer: No. Another service marks items that may not be shown, and you drop them. Ads, prices and stock are
+    someone else's too.
+path:
+- phase: Scope, what fresh means, and the two clocks
+  minutes: 6
+  steps: []
+- phase: A first list, building on request, and the tap's path
+  minutes: 10
+  steps:
+  - nightly
+  - on-request
+  - tap-path
+- phase: A short list, a label, and the values to train on
+  minutes: 10
+  steps:
+  - few-hundred
+  - lasting-visit
+  - as-served
+- phase: The ranker, and keeping it current
+  minutes: 9
+  steps:
+  - last-taps
+  - every-hour
+- phase: The loop's own bias, proving it pays, and a surge
+  minutes: 10
+  steps:
+  - slot
+  - live-test
+  - sale-night
+probes:
+- step: nightly
+  first: It's day one, and nobody has trained anything. What does Arjun see at 21:00:20?
+  push:
+  - Which part of today's setup do you still have at the end?
+  good: Last night's list from a key-value store, keyed by person id, written by the nightly job. No training
+    and it always answers. Knows it can't show the search. Keeps it as the fallback and the list every model
+    must beat.
+- step: on-request
+  first: Why not just run the nightly job every couple of minutes?
+  push:
+  - Arjun buys the Kestrel at 21:04:00 and goes home at 21:04:10. What does a rebuilt list show him?
+  - How would you know the page is fresh enough, day to day?
+  good: A run every {{refresh_minutes}} that began before the search still misses it at 21:00:20, and at 21:04:10
+    it offers the shoe he just bought. It builds {{rebuild_ratio}} as many lists as are asked for. Builds each
+    list on request, with a target of {{tap_target}} from tap to usable. Measures the age of taps when first
+    readable and the share of lists that missed one. Knows every list now has {{latency_budget}}.
+- step: tap-path
+  first: How does a search made at 21:00:00 reach a list asked for at 21:00:20?
+  push:
+  - Why not read the raw log when the list is asked for?
+  - Give me a time for each hop.
+  good: 'A log split by person, a stream job that keeps a small state per person (last twenty taps, counts by
+    category) and counts by item, written to a store read in one row. Hops of {{ingest_s}}, {{stream_s}} and
+    {{store_s}}: {{tap_seconds}}, inside the target. Takes {{peak_event_qps}} at the busiest hour. The same
+    function turns taps into inputs for serving and training.'
+- step: few-hundred
+  first: The catalogue holds {{catalog}}. What does the ranker score for one list?
+  push:
+  - How do you know your finders aren't hiding good items?
+  good: Works out that scoring everything needs {{catalog_cores}}. A few finders, led by the last taps, bring a
+    few hundred; the ranker scores {{ranked_per_request}}. Includes the nightly list so the page is never empty.
+    Measures how often the item someone stayed on was on the short list.
+- step: lasting-visit
+  first: Arjun opens a shoe with a bright photo and leaves after four seconds. Was that suggestion good?
+  push:
+  - Why not train on purchases, since that's what the business wants?
+  - When is a row final?
+  good: 'No. Logs each list with a request id and joins taps to it. A yes is a visit of {{engaged_seconds}} or a
+    cart add; final {{engaged_settle_minutes}} after the list. Purchases are {{engaged_per_purchase}} rarer and
+    slow, so they judge the live test. Taps from search make no row. Knows an unseen item''s no is weak.'
+- step: as-served
+  first: The Kestrel's row is final. Where do the values you train on come from?
+  push:
+  - A teammate rebuilds them at night with the same code. What's wrong?
+  good: The inputs the list service read, saved under the request id when the list was built, for {{logged_pct}}
+    of lists drawn by hash. A nightly rebuild sees the purchase at 21:04:00 and never shows a late state. Keeps
+    every shown item of a saved list, so the mix is real. A new input needs time to build a past.
+- step: last-taps
+  first: Ten seconds after buying the Kestrel, Arjun goes home. What stops the ranker showing it again?
+  push:
+  - Why not boosted trees over counts of recent taps?
+  - What does it cost to run?
+  good: A ranker that reads the last twenty taps in order, each with kind, item and age, so a purchase means
+    something different from an open. Predicts the chance of a lasting visit. A rule drops recent purchases and
+    keeps variety. Sizes it at {{ranker_cores}}, {{ranker_machines}} with room to spare.
+- step: every-hour
+  first: A new shoe went on sale at 18:00, and lots of people love it. When does your ranker know?
+  push:
+  - What stops a bad hour from reaching everyone?
+  - Is a quarter hour of rows enough to judge a model?
+  good: Trains the live model further each hour on final rows, holds the newest quarter hour back for a gate
+    that compares the new and live models on the same rows. Live about {{model_age_minutes}} after its newest
+    row. A failed model stays out; the old one stays loaded. Drops taps from scripts. A nightly retrain keeps
+    it from drifting.
+- step: slot
+  first: Tonight the Osprey sits first and the Kestrel sixth for trail shoe searches. The Kestrel gets far fewer
+    long visits. Is it worse?
+  push:
+  - Why does updating every hour make this worse?
+  good: Can't tell; the first place gets looked at more. Hourly updates lock that in within hours. Swaps two
+    places at random in {{explore_pct}} of lists, saving the chance, to measure the place's own lift. Gives the
+    ranker the place as an input and scores everything as if first. Knows swaps don't fix the short list.
+- step: live-test
+  first: How would you show that a page changing in seconds sells more than one changing every few minutes?
+  push:
+  - Why not split by list?
+  - How big does the test need to be?
+  good: Splits people by a fixed hash, {{arm_pct}} per arm, seconds against every {{refresh_minutes}}. Purchases
+    and lasting visits per person decide it; list time, fallbacks and hides are guardrails. Knows only
+    {{sensitive_pct}} of lists can differ, so the effect is diluted. Over {{experiment_days}} it sees about
+    {{detectable_lift}} in purchases per person. Notes both arms share item counts.
+- step: sale-night
+  first: A sale brings far more taps than the stream was built for. What does Arjun's next list show?
+  push:
+  - How do you know, from the outside, that lists are stale?
+  - Why not drop some taps to keep up?
+  good: Watches how far the stream is behind. Past the target, uses the last taps the phone sends, through the
+    same function, or the nightly list. Never refuses a list; counts fallbacks. Keeps every tap, adds workers
+    before a known sale, marks rows saved during a fallback. Knows the lag keeps growing after the rush ends.
+- step: sent-twice
+  first: The phone resends a cart add because its answer got lost. What happens?
+  good: The tap carries the phone's own id, and the stream skips ids it has seen. Late taps are placed by when
+    they were made. State and log position are saved together, so a restart doesn't count twice.
+- step: hot-item
+  first: On the sale night, one shoe gets a huge share of all opens. Where does it hurt?
+  good: Its counter is one key, so one worker takes every update. Each worker sums for a second and writes once,
+    and a hot counter is split in parts that a read adds up.
+- step: learned-finder
+  first: Your finders are tables and counts. How would you find items no table links?
+  good: 'A two-tower model: the last taps on one side, items on the other. The item side is indexed nightly, the
+    person side runs on request. New items wait in a small list searched exactly. Model and index swap together.
+    Judged by how often the stayed-on item was on the short list.'
+- step: purchases-too
+  first: The business asks you to weigh purchases, not only long visits. How?
+  good: A second output, the chance of a purchase after a lasting visit, trained daily once its day has passed.
+    Multiplies the two chances, so each must be a real chance, checked on later rows.
+- step: first-visit
+  first: Someone opens the app for the first time. What do they see?
+  good: Best-sellers for their region and page, then their first few taps through the stream within seconds.
+    Fresh helps most here.
+- step: shared-counts
+  first: Both arms of your test read the same counts by item. Does that matter?
+  good: The slow arm gets part of the fast arm's freshness, so the test measures only a person's own fresh taps.
+    Separate counts per arm, or alternate whole periods, to test the counts too.
+- step: watching
+  first: The lag looks fine, but sales drop. What else do you watch?
+  good: The share of lists that fell back, by page and app version; the list's slowest times; inputs going
+    missing; the spread of scores; a daily sample of saved inputs worked out again from the log.
+wrong_roads:
+- says: Rebuilds every list every few minutes
+  exposes: A list asked twenty seconds after a tap still misses it, and it builds far more lists than anyone asks for.
+  shows: when-built@every-few
+- says: Trains on clicks
+  exposes: The bright photo people leave in four seconds wins.
+- says: Rebuilds training inputs from the log at night
+  exposes: The row sees the purchase that came after the list.
+  shows: kestrel-row@rebuilt
+- says: Takes the first item's extra visits as proof it's better
+  exposes: Its place earned much of them, and the hourly loop locks it in.
+  shows: two-slots@usual
+- says: Judges freshness by replaying old logs
+  exposes: Those logs came from nightly lists, so they hold no visit to a list that reacted in seconds.
+- says: Drops or refuses work when taps surge
+  exposes: Dropped taps may be purchases, and an empty page is worse than a slightly stale one.
+levels:
+  mid: Builds the list on request from a stream of taps with a time for each hop, cuts the catalogue to a short
+    list before ranking, and picks a label better than a click.
+  senior: Saves the inputs each list read, ranks with the last taps in order, updates hourly behind a gate, and
+    tests seconds against minutes by person, with guardrails.
+  staff: Sees that the fast loop learns its own bias within hours and fixes it with random swaps. Sizes the test
+    for the few lists that can differ, and plans the surge with the lag, a fallback and marked rows.
+rubric:
+- dimension: framing
+  strong: Defines fresh as the time from a tap to a list that can read it, with a target. Names purchases and
+    lasting visits as the goal, and keeps the two clocks apart.
+  weak: Says real time and names a stream engine, with no target and no path.
+  level:
+    mid: Gives a freshness target and a list time.
+    senior: Measures freshness two ways, per tap and per list.
+    staff: Says early that the fast loop changes how the model learns.
+- dimension: dataAndFeatures
+  strong: Logs lists with a request id, labels lasting visits, and trains on the inputs the list read, with
+    session features from the last taps.
+  weak: Trains on clicks, or rebuilds inputs from today's tables.
+  level:
+    mid: Logs lists and picks a label better than a click.
+    senior: Saves the inputs each list read, and uses the last taps in order.
+    staff: Keeps the real mix of yes and no, and plans how a new input gets its past.
+- dimension: modelChoice
+  strong: Finders led by the last taps, then a ranker that reads them in order, updated hourly from the live model.
+  weak: Scores the whole catalogue, or one large model over all history.
+  level:
+    mid: Splits finding from ranking, with a reason from the numbers.
+    senior: Reads the last taps in order, and updates hourly.
+    staff: Knows what each finder misses, and when a learned finder pays.
+- dimension: evaluation
+  strong: Gates each hourly model on held-back rows, measures the finders alone, and proves freshness with a test
+    split by person.
+  weak: Replays old logs, or compares with last month.
+  level:
+    mid: Tests a new model before it serves.
+    senior: Splits by person, with guardrails.
+    staff: Sizes the test for the diluted effect, and corrects for an item's place.
+- dimension: servingAndMonitoring
+  strong: A time for every hop and every part of a list, the lag watched live, and a planned fallback when the
+    stream falls behind.
+  weak: No fallback, or one that refuses lists.
+  level:
+    mid: Has a fallback when the fresh path fails.
+    senior: Watches the lag and the share of lists that fell back.
+    staff: Handles repeats, late taps, hot items and restarts.
+- dimension: communication
+  strong: Follows one search through the design with a stopwatch, says what each choice costs, and takes a push
+    as news.
+  weak: Lists parts with no times and no example.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads the talk to the loop and the surge, and says what stays unknown.
+notes: 'Arjun bought the Kestrel at 21:04:00 and went home at 21:04:10. Use that only after the candidate has a
+  ranker, to test whether it reads the order of taps.
+
+
+  The Osprey was listed at 18:00. Ask about it only once the candidate trains a ranker nightly.
+
+
+  If they never mention an item''s place on the page, ask the slot probe with time to spare. It''s the one that
+  tells levels apart. A replay of old logs and a split by list both fail as tests of freshness; don''t accept
+  either.'

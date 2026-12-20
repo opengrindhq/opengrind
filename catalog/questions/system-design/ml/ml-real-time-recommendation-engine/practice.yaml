@@ -1,0 +1,162 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a recommendation engine whose next page shows what a person just did. {{dau}} people make
+  {{peak_event_qps}} at the busiest hour, a tap must be usable within {{tap_target}}, and each list must come
+  back within {{latency_budget}} from a catalogue of {{catalog}}.
+plan:
+- part: 'Scope: what goes up, what fresh means, the two clocks'
+  minutes: 6
+- part: A first list, building on request, and the tap's path
+  minutes: 10
+- part: A short list, a label, and the values to train on
+  minutes: 10
+- part: The ranker, and keeping it current
+  minutes: 9
+- part: The loop's own bias, proving it pays, and a surge
+  minutes: 10
+checkpoints:
+- id: day-one
+  case: It's the first day, with no model and no logged lists. What does Arjun's home screen show at 21:00:20?
+  passes: Last night's list, from a key-value store. It can't show his search, and it stays as the fallback.
+  steps:
+  - nightly
+  hints:
+  - What already runs every night?
+  - It needs no training, and always answers.
+  - Look up the list the nightly job wrote, by his person id.
+- id: two-minute-rebuild
+  case: Every list is rebuilt every {{refresh_minutes}}. Does Arjun's 21:00:20 list show his search?
+  passes: No. The run under way at 21:00:20 began before the search. Only a list built on request can read it.
+  steps:
+  - on-request
+  hints:
+  - When did the run he gets its list from start?
+  - A list made before a tap can't show it.
+  - Build each list when it's asked for.
+- id: just-bought
+  case: Arjun buys the Kestrel at 21:04:00 and goes home at 21:04:10. With a rebuild every two minutes, what does
+    he see?
+  passes: The Kestrel, the shoe he just bought, since the newest list was made before the purchase.
+  steps:
+  - on-request
+  hints:
+  - When did the newest rebuild read his taps?
+  - Was the purchase in it?
+  - A list built ahead knows nothing after its run began.
+- id: sixteen-seconds
+  case: His search leaves the phone at 21:00:00. When can a list read it, and how?
+  passes: At 21:00:04, after the log, the stream job and the store, {{tap_seconds}} in all.
+  steps:
+  - tap-path
+  hints:
+  - What has to hold every tap in order?
+  - Something must turn taps into one row per person.
+  - Log, stream job, store; add up each hop.
+- id: score-it-all
+  case: Could the ranker score every item in the catalogue for each list?
+  passes: No. It would need {{catalog_cores}}. Finders led by his last taps bring a few hundred instead.
+  steps:
+  - few-hundred
+  hints:
+  - How long does one score take?
+  - Multiply by the catalogue and by lists a second.
+  - Pick a short list cheaply, then score that.
+- id: bright-photo
+  case: He opens the Marlin and leaves after four seconds. Is that a yes for training?
+  passes: No. A yes is a visit of {{engaged_seconds}} or a cart add, joined to the list by its request id.
+  steps:
+  - lasting-visit
+  hints:
+  - What does a quick exit say about the suggestion?
+  - The business wants purchases; what is close to one and common?
+  - Count lasting visits and cart adds, not clicks.
+- id: from-search
+  case: His first open of the Kestrel, at 21:00:06, came from the search results. Is it a row?
+  passes: No. It joins no list, so no list can take credit for it.
+  steps:
+  - lasting-visit
+  hints:
+  - Which list showed him the Kestrel then?
+  - A row is a shown item from a logged list.
+  - No request id, no row.
+- id: night-rebuild
+  case: At night you rebuild the Kestrel's row from the log. What does it say that the list never knew?
+  passes: That he bought it. Train on the inputs the list service saved at 21:00:20 instead.
+  steps:
+  - as-served
+  hints:
+  - What happened after 21:00:20?
+  - The log holds the whole day.
+  - Save what the list read, under its request id.
+- id: after-purchase
+  case: Ten seconds after buying the Kestrel he goes home. What does your ranker show first?
+  passes: Add-ons such as socks, because it reads his last taps in order, and a rule drops what he bought.
+  steps:
+  - last-taps
+  hints:
+  - What's his last tap?
+  - Counts of taps lose their order.
+  - Read the last twenty taps in order, with their kinds.
+- id: new-shoe
+  case: The Osprey was listed at 18:00. When does the ranker learn how people use it?
+  passes: Within the hour. The model that goes live at 21:30 has learned from rows up to 20:15, after a gate.
+  steps:
+  - every-hour
+  hints:
+  - When is a row final?
+  - Train from the live model, not from scratch.
+  - Hourly runs on final rows, with a held-back quarter hour as a gate.
+- id: first-place
+  case: The Osprey sits first and gets far more long visits than the Kestrel, sixth. Is it the better shoe?
+  passes: Not from that. Swap two places at random in a few lists, and learn the place apart.
+  steps:
+  - slot
+  hints:
+  - Which item gets looked at most, whatever it is?
+  - You need lists where chance chose the place.
+  - Random swaps, with the chance saved, and the place as an input.
+- id: does-it-pay
+  case: How do you show a page that changes in seconds sells more?
+  passes: Split people by a fixed hash into seconds and every {{refresh_minutes}}, and compare purchases per person,
+    sized for the {{sensitive_pct}} of lists that can differ.
+  steps:
+  - live-test
+  hints:
+  - Who must stay in one arm?
+  - Which lists can differ at all?
+  - A live test by person, with guardrails.
+- id: sale-night
+  case: Two minutes into the sale the stream is {{lag_two_minutes}} behind. What does Arjun's 20:02:20 list use?
+  passes: The last taps his phone sends with the request, since his state is past the target. The fallback is
+    counted.
+  steps:
+  - sale-night
+  hints:
+  - How old is his state?
+  - What else knows his last taps?
+  - Watch the lag, and fall back by plan.
+self_check:
+  mid:
+  - I said what fresh means, as a time from a tap to a list, with a target.
+  - I started with something that needs no training.
+  - I gave a time for each hop of the tap's path.
+  - I cut the catalogue to a short list before ranking.
+  - I picked a label better than a click.
+  senior:
+  - I trained on the inputs each list really read.
+  - I gave the ranker the last taps in order.
+  - I updated the ranker often, behind a gate.
+  - I tested seconds against minutes by person, with guardrails.
+  - I had a fallback for when the stream falls behind.
+  staff:
+  - I saw that the fast loop locks in an item's place, and fixed it with random swaps.
+  - I sized the test for the few lists that can differ.
+  - I handled taps sent twice, taps sent late, and one item everyone opens.
+variants:
+- id: no-phone-taps
+  title: The phone sends nothing
+  change: An old app version can't send its last taps with a request. What does a list use when the stream falls
+    behind, and how would you see it?
+- id: video-feed
+  title: A feed that changes with every swipe
+  change: The same engine serves a feed of short videos, where a person swipes every few seconds. Which clock
+    gets tighter, and what moves?
