@@ -101,9 +101,11 @@ Each review gets {{raters_per_review}}. The majority wins, and a three-way split
 
 {{figure: three-raters}}
 
-How do we know the guide is clear? We count how often the raters agree, by language. That's **inter-annotator agreement**: how often people who label the same item give it the same label.
+How do we know the guide is clear? We count how often the raters agree. That's **inter-annotator agreement**: how often people who label the same item give it the same label.
 
 On a pilot of 300 reviews, all three raters agree on 6 in 10 without the guide. With it, 8 in 10 agree.
+
+That pilot holds too few reviews in each language to compare languages. So it settles the guide as a whole, and the weekly draws keep counting agreement by language.
 
 Where raters still split often, the guide is unclear there. So we fix the guide, not the raters.
 
@@ -138,7 +140,9 @@ We draw from every review, with stars or without. A model never chooses: there i
 
 Each rated review saves its weight: how many reviews of its language it stands for. A Polish review stands for far fewer than an English one. So any figure over all languages counts each review by its weight, or English counts for too little.
 
-Then we split by time. This starter set trains the model. From then on, a fresh draw of {{rated_per_language}} per language every week is the test, and it's never trained on. That's {{weekly_ratings}} every week.
+Then we split by time. This starter set trains the first model. From then on, a fresh draw of {{rated_per_language}} per language every week is the test. That's {{weekly_ratings}} every week.
+
+A draw tests first. It joins training only once newer draws have taken its place, so no model is judged on reviews it learned from.
 
 A small language costs as much to rate as a big one. And every overall figure must count by weight, which is easy to forget.
 
@@ -158,25 +162,27 @@ These pieces are **subword tokens**: pieces of words from one learned vocabulary
 
 {{figure: cut-up}}
 
-Split on spaces, Kenji's sentence is one long word nobody has seen. Cut into pieces, it's a handful of common ones. Arjun's review gets the same pieces whatever tag it carries, so the model can learn "mast" from other reviews written like his.
+Split on spaces, Kenji's sentence is one long word nobody has seen. Cut into pieces, it's a handful of common ones. Arjun's review gets the same pieces whatever tag it carries, so the model can learn "mast", slang for great, from other reviews written like his.
 
 The **scorer**, a service that takes each review as it's posted, does this cutting. A few more choices go with it:
 
 - It works out the language from the text itself, with a small detector trained on text whose language is known. It keeps the language beside the score, since the site's tag can be wrong.
 - It keeps emoji. A thumbs-down says a lot.
-- It cuts a review at {{max_pieces}}, which covers nearly all of them.
+- It cuts a review at {{max_pieces}}, which covers nearly all of them. A longer one keeps its start and its end, where people often sum up, and loses the middle.
+
+The detector errs too, most on short, mixed reviews. It calls Arjun's Hindi. Quotas, weights and each language's score all use the detected language. So an error moves a review to another language, and never loses it.
 
 The model reads the text and nothing else. The product, the stars and the buyer stay out, kept beside the score for counting. Give the model the product, and it learns each product's usual share; a release that turns sour then still scores like the last one.
 
 The cutting code ships inside the model, so training and scoring cut every review the same way.
 
-There's a cost. A language the vocabulary favours less splits into more pieces, so its reviews are longer for the model, and slower. And a long review cut at the limit loses its end, where people often sum up.
+There's a cost. A language the vocabulary favours less splits into more pieces, so its reviews are longer for the model, and slower. And a long review loses its middle, which sometimes holds the complaint.
 
 The reviews are numbers now. What reads them?
 
 ## Step 5: Train one model for every language {#one-model}
 
-Reviews come in {{languages}}, each with {{quota_per_lang}} rated, and Arjun's belongs to two at once. A model per language could learn from that. But it means twelve models to test, rescale and rescore each time one changes, and a choice of which one reads Arjun.
+Reviews come in {{languages}}, each with {{quota_per_lang}} rated, and Arjun's belongs to two at once. A model per language could learn from that. But it means twelve models to test and rescore each time one changes, and a choice of which one reads Arjun.
 
 > Think first: Twelve languages, each with its own rated reviews. One model per language, or one for all?
 
@@ -184,23 +190,23 @@ Reviews come in {{languages}}, each with {{quota_per_lang}} rated, and Arjun's b
 |---|---|
 | A word list per language | Breaks: it misses "not great", sarcasm and every new word |
 | A simple model on pieces, one per language | Works at a cost: a fair second baseline, but twelve models to run, and none learns from the others' rated reviews |
-| Ask a large general model about each review | Works at a cost: no training, but far more computing per review, chances nobody has checked, and answers that change when its maker updates it |
+| Ask a large general model about each review | Works at a cost: no training, but far more computing per review, chances that may not mean what they say, and answers that change when its maker updates it |
 | A large multilingual model | Works at a cost: a few points better per review, on far more cores |
 | A small multilingual encoder, trained on every language at once | Our pick |
 
-Start from a small multilingual encoder: a model already trained on a great deal of text in many languages. It places words that mean the same near each other, such as "wonderful" and the Polish "wspaniały".
+Start from a small multilingual encoder. An encoder is a model that turns text into numbers that carry its meaning. This one was already trained on a great deal of text in many languages, and places words that mean the same near each other, such as "wonderful" and the Polish "wspaniały".
 
-We train it once more on all {{starter_rated}} together. That's **fine-tuning**: training a model that already reads text a little further, on your own labelled examples. A small last layer gives three chances that add to one.
+We train it once more on all {{starter_rated}} together. That's **fine-tuning**: training a model that already reads text a little further, on your own labelled examples. A small last layer gives three raw scores, one per label, and turns them into three chances that add to one.
 
 {{figure: one-encoder@inputs}}
 
 Its labels are the raters' labels under the guide, never the stars. Trained on the stars of millions of reviews, it would learn the stars, and call Lucía's complaint positive again.
 
-What it learns from Spanish complaints helps it read Polish ones. That's why Polish gains most: it has the least of its own. And Arjun's mixed sentence needs no router to pick a model.
+What it learns from Spanish complaints helps it read Polish ones. Polish gains most, since the encoder read far less Polish than English before we began. And Arjun's mixed sentence needs no router to pick a model.
 
 {{figure: one-encoder}}
 
-It scores {{small_rate}} on one core. We keep each core at most {{core_load_pct}} busy, so a burst or a lost machine has room.
+It scores {{small_rate}} on one core, one of a machine's processors. We keep each core at most {{core_load_pct}} busy, so a burst or a lost machine has room.
 
 At that load, the peak needs {{small_cores_peak}}. A large model would need {{large_cores_peak}}. That's a price, not a wall, and step 11 shows where it really hurts.
 
@@ -218,11 +224,11 @@ And a model that calls every review positive would get {{all_positive_acc}} righ
 
 Not yet. That 86 is accuracy, the share of reviews it labels right, and it hides two things.
 
-The first is a small label. Negatives are few, so a model can miss most of them and still look good. So we score each label: how many of its reviews the model finds, and how often it's right when it says so.
+The first is a small label. Negatives are few, so a model can miss most of them and still look good. So we score each label on two things. Recall is the share of that label's reviews the model finds. Precision is how often it's right when it says that label.
 
-**Macro-F1** is a score for each label, averaged, so a rare label counts as much as a common one. Macro-F1 decides; accuracy is only for talking.
+F1 joins the two into one score. **Macro-F1** is a score for each label, averaged, so a rare label counts as much as a common one. Macro-F1 decides; accuracy is only for talking.
 
-The second is a small language. We score each language apart, on its own test draws, which are never trained on.
+The second is a small language. We score each language apart, on its own test draws, which no model has trained on.
 
 How big is one language's test? One week gives it {{rated_per_language}}, and its score moves by about {{acc_moe_week_lang}} by chance alone.
 
@@ -230,13 +236,13 @@ How big is one language's test? One week gives it {{rated_per_language}}, and it
 
 So a language is judged on its last {{window_weeks}} together. That's {{pooled_per_language}}, and the score moves by about {{acc_moe_pooled}}.
 
-Is that enough? Pooled, a language still holds only {{neg_per_lang_pooled}}. So the share of negatives the model finds is known to about {{recall_moe_pooled}}, which is coarse.
+Is that enough? Pooled, a language still holds only {{neg_per_lang_pooled}}. So the model's recall on negatives is known to about {{recall_moe_pooled}}, which is coarse.
 
 Two things help. Comparing two models on the same reviews only counts the reviews where they differ, which is far less noisy. And a language where a few points matter gets a bigger quota.
 
 An overall figure counts each review by its weight. Now we have a gate: a new model replaces the live one only if, on the same test reviews, no language gets worse by more than its noise.
 
-This costs time and money. Small languages are judged a month late. And Polish at 74 needs more rated Polish reviews in training, paid for every week.
+This costs time and money. Small languages are judged a month late. And Polish at 74 needs a bigger Polish quota, paid for every week. Those reviews test first and train later.
 
 The model reads every language well enough. But the team doesn't read reviews. It reads a share. How do we count a day?
 
@@ -264,9 +270,9 @@ A sum of chances is only right if each chance is. A 0.4 must mean that 4 such re
 
 ## Step 8: Make a chance mean what it says {#honest-chances}
 
-Take last month's test draws, and the reviews the model gave about 0.9 positive. In English, 87 in 100 of them were positive, and in Polish only 72.
+Take last month's test draws, and the reviews the model gave about 0.9 positive. In English, 87 in 100 of them were positive. In Polish, {{calib_n}} got about 0.9, and only 72 in 100 were positive.
 
-That's {{calib_n}} in Polish. Were the chances right, they would land within {{calib_moe}} of 90, so the gap is no accident.
+Were the chances right, they would land within {{calib_moe}} of 90, so the gap is no accident.
 
 The model is too sure, most of all in Polish, and its sums lean toward the top label again.
 
@@ -282,7 +288,9 @@ The simple way is temperature scaling. Before the model's raw scores become chan
 
 One number for all languages won't do: English fills the fit, and Polish stays too sure. One per language jumps about, since a small language has few rated reviews. So we fit one per group of languages. Each big language gets its own, and the small ones share, with each review counted by its weight.
 
-We fit the scales on last month's test draws, and judge them on this month's. So a draw fits a scale only after it has judged one, and a test never grades its own fitting.
+Fitting a scale isn't training. The model stays as it is, and only one number per group is chosen. Still, a test must never grade its own fitting.
+
+So each weekly draw does three jobs, in order. In its first month it tests. In its second, it fits the scales. After that, it joins training, as step 3 said.
 
 After rescaling, Polish reviews given about 0.9 positive are positive about 9 times in 10, and so are English ones.
 
@@ -312,9 +320,13 @@ So the page draws a band around each share, and calls a trend only when a change
 
 {{figure: daily-band}}
 
-Wednesday's rise is inside {{two_day_moe}}, so the page says "not yet".
+Wednesday's rise is inside {{two_day_moe}}, so Thursday's page says "not yet".
 
-Thursday comes in at 19% and Friday at 20%, each further above Tuesday than that. Now it's a trend, and the team looks at the earbud fault.
+Friday's page shows Thursday at 19%, and Saturday's shows Friday at 20%. Each is further above Tuesday than that. The team looks every morning, and with that many looks, one day clears the band by luck now and then. Two days running outside it is far less likely.
+
+The band rules out chance, not who writes when. In a release's first days, buyers with a problem write first, as Go deeper shows. So the page also draws the team's last release at the same days since launch. It stayed flat over those days, and Mivo 2 rises.
+
+Now it's a trend, and the team looks at the earbud fault.
 
 To compare days, the job keeps every product's daily shares in a store of their own, each with its band, its count and its model version.
 
@@ -336,15 +348,19 @@ Not the shares themselves. A release is supposed to move them: that's the team's
 
 Watch what needs no label instead. When live reviews move away from the ones the model learned from, that's **drift**, and some of it shows the same day.
 
-The summary job checks each product and language every night, against the same weekday in past weeks. The main check is the unsure share: reviews whose top chance is under one half. It's usually {{unsure_pct}} of a day's reviews.
+The summary job checks each product and language every night. A product with history is checked against its own same weekday in past weeks. Mivo 2 has no past weeks, so it's checked against other products in its languages that day, until it has weeks of its own.
+
+The main check is the unsure share: reviews whose top chance is under one half. It's usually {{unsure_pct}} of a day's reviews.
 
 On a day of {{release_reviews_per_day}}, chance moves that by {{unsure_moe}}. So a real jump shows the next morning.
+
+Thousands of product and language pairs are checked, so some clear a 95-in-100 band every night by chance. An alarm needs a pair outside its band two nights running, or more than twice the band's width away in one night. Pairs too small for a band are checked by the week.
 
 {{figure: unsure-share}}
 
 We also watch the mix of languages, review length, and how many pieces are rare. A share that moves is news for the team. An unsure share that moves is an alarm for us.
 
-Mivo 2's unsure share rises from {{unsure_pct}} to {{unsure_mivo_pct}}, while other products stay where they were. So the alarm fires on Saturday morning.
+Mivo 2's unsure share rises from {{unsure_pct}} to {{unsure_mivo_pct}}, while other products stay where they were. That's far outside its band, so the alarm fires on Saturday morning.
 
 On an alarm, the job asks for a rush draw. It sends {{rush_rated}} random reviews of that product to a paid, faster lane of raters, back in {{rush_days}}.
 
@@ -358,7 +374,7 @@ An alarm says that something changed, not what. A rush draw costs ratings meant 
 
 ## Step 11: Change the model without breaking the trend {#switch}
 
-A new model, trained with the rated "ghosting" reviews, reads the word, and calls fewer reviews neutral. On its first day, every product's negative share jumps about 2 points. To every team, it looks as if their product got worse overnight.
+A new model, trained with the rated "ghosting" reviews, reads the word. Each model leans its own way, and this one calls fewer mild complaints neutral, for every product. On its first day, every product's negative share jumps about 2 points. To every team, it looks as if their product got worse overnight.
 
 {{figure: switch-day@jump}}
 
@@ -368,7 +384,7 @@ Keeping the old model isn't the answer either: it keeps reading "ghosting" as ne
 
 First, the new model runs beside the live one for {{shadow_days}}. Both score every review, and only the old one feeds the page. That doubles the scoring cores for that week.
 
-It must pass the gate: each language on the pooled test draws, its chances against the raters, and its daily shares beside the old ones, product by product.
+It must pass the gate, which is judged on the raters' labels: each language on the pooled test draws, and its chances against the raters. Its daily shares are set beside the old ones, product by product. A gap there isn't a failure, since a better model should move them. Each gap is explained, and a big one is checked with raters.
 
 Then we score the last {{backfill_days}} of reviews again with it, before the page switches. That's a **backfill**: scoring past data again with a new model, so old and new days match. Every day on the page then comes from one model.
 
@@ -455,6 +471,8 @@ The scales were fitted on ordinary weeks, when about {{negative_pct}} of reviews
 {{figure: mix-pull}}
 
 The rush draw measures the gap: Mivo 2's chances added to {{rush_model_pct}}, and raters found {{rush_raters_pct}}. That's the main fix. Rated reviews from the product itself say how big the gap is.
+
+Another fix corrects the count with the raters' table of which label the model confuses with which. It needs that table for each language and each mix, and small languages can't fill it. So we add chances, and let rush draws measure what's left.
 
 Between draws, the mix can be estimated again from the chances themselves, then checked with raters. And the page marks any share far from the mix the scales were fitted on, so the team knows to read it as a floor.
 
