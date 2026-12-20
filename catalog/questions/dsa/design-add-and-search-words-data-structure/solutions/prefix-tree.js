@@ -1,4 +1,5 @@
 function newNode() {
+    // next holds the node after each letter; end says a stored word ends here.
     return { end: false, next: new Array(26).fill(null) };
 }
 
@@ -9,8 +10,8 @@ class WordDictionary {
 
     addWord(word) {
         let node = this.root;
-        for (const c of word) {
-            const k = c.charCodeAt(0) - 97;
+        for (const letter of word) {
+            const k = letter.charCodeAt(0) - 97;
             if (node.next[k] === null) node.next[k] = newNode();
             node = node.next[k];
         }
@@ -18,16 +19,21 @@ class WordDictionary {
     }
 
     search(word) {
-        return this.matchFrom(this.root, word, 0);
+        return this.match(this.root, word, 0);
     }
 
-    matchFrom(node, word, i) {
-        if (i === word.length) return node.end;
-        const c = word[i];
-        if (c === ".") {
-            return node.next.some((child) => child !== null && this.matchFrom(child, word, i + 1));
+    // node is where the first i letters of the query lead.
+    match(node, word, i) {
+        if (i === word.length) return node.end; // the query is used up: does a stored word end here?
+        const letter = word[i];
+        if (letter === ".") {
+            for (let key = 0; key < 26; key++) { // a dot tries every letter that comes next
+                const child = node.next[key];
+                if (child !== null && this.match(child, word, i + 1)) return true;
+            }
+            return false;
         }
-        const child = node.next[c.charCodeAt(0) - 97];
-        return child !== null && this.matchFrom(child, word, i + 1);
+        const child = node.next[letter.charCodeAt(0) - 97];
+        return child !== null && this.match(child, word, i + 1);
     }
 }
