@@ -1,0 +1,184 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+# Every value was printed by running the Python reference, StripedMap(8, 4) unless a case says one lock.
+# The real-thread checkpoints come from splitting one call into its parts; no test holds them.
+brief: Design a hash map that many threads of one server share. Every call that changes it names its thread, and a
+  refused call answers -3 for bad input or -2 for another thread's lock, never throwing. Writers of keys under different
+  locks carry on, and reads never wait. The table doubles when it fills, and a helper moves the old buckets a few at a
+  time while the map is in use. Later, callers add to a value, or store a key only if it's missing, in one call.
+plan:
+- part: 'Scope: threads as names, -1, -2 and -3, waiting without blocking'
+  minutes: 5
+- part: 'Steps 1 to 3: buckets, the count, the checks'
+  minutes: 8
+- part: 'Steps 4 and 5: turns on a lock, then a lock for each group of keys'
+  minutes: 9
+- part: 'Steps 6 and 7: when to grow, and moving a bucket at a time'
+  minutes: 9
+- part: 'Steps 8 and 9: the operations done in one call'
+  minutes: 6
+- part: 'Steps 10 and 11: real locks, and the order of writes for readers'
+  minutes: 8
+checkpoints:
+- id: shared-bucket
+  case: A map has 8 buckets. a hashes to 97 and i to 105. put a 5, then put i 3. What do get a and get i return, and
+    which bucket is each in?
+  passes: 5 and 3, both in bucket 1, since 97 and 105 each leave 1 mod 8. The bucket holds a chain, and get compares keys.
+  steps: [buckets]
+  hints:
+  - What is 105 mod 8?
+  - Can one bucket hold two keys?
+  - A bucket is a chain of entries, and a search walks it comparing keys.
+- id: replaced
+  case: On a map with a at 5, put a 6. What does the call return, and what is get b if b was never stored?
+  passes: 5, the value it replaced, and -1, no such key. A new key's put also returns -1.
+  steps: [buckets]
+  hints:
+  - What did a hold before?
+  - What number can a stored value never be?
+  - put returns the old value, and -1 stands for none.
+- id: keys-order
+  case: put a 5, i 3 and b 2 into a map of 8 buckets. What do size and keys return?
+  passes: 3, and a, b, i. Bucket by bucket they'd read a, i, b, and a, b, i once the table has 16, so keys sorts.
+  steps: [store]
+  hints:
+  - Which bucket is each key in?
+  - Will that order hold when the table grows?
+  - Store keeps the count as one number and sorts the keys.
+- id: bad-value
+  case: On an empty map, put b -4, then put b 0, then remove b twice. What does each call return?
+  passes: -3, then -1, then 0, then -1. The first changes nothing, and a stored 0 is a value.
+  steps: [checks]
+  hints:
+  - Can a count be below 0?
+  - What does -1 mean to a caller?
+  - SafeMap refuses -4 with -3 before the store sees it; 0 is stored.
+- id: one-lock-turns
+  case: A map has one lock, with a at 5 and b at 2. T1 locks a. T2 locks a, then puts b 3. What do T2's two calls
+    return, and who holds the lock after T1's unlock_key?
+  passes: waiting, then -2. T1's unlock_key returns T2, who now holds the lock.
+  steps: [take-turns]
+  hints:
+  - Can two threads hold one lock?
+  - Does b have its own lock here?
+  - T2 is queued, a write by a non-holder is -2, and unlock hands the lock to the first in the queue.
+- id: no-sleep
+  case: A map has one lock and a at 5. T1 holds the lock, and T2 calls put a 6. Why can't the call wait until the
+    lock is free?
+  passes: The tests make one call at a time. A put that waits stops every later call, so T1's unlock_key would never run.
+    It answers -2 at once.
+  steps: [take-turns]
+  hints:
+  - Who calls unlock_key, and when?
+  - What happens to later calls while one is waiting?
+  - A wait is a place in the queue, and a write that meets a held lock is refused.
+- id: four-locks
+  case: The map has 4 locks, and T1 has locked a (hash 97). T2 puts b 3 (hash 98), then puts i 4 (hash 105). What do
+    the two puts return, if b was stored as 2?
+  passes: 2, since b's lock, 98 mod 4, is 2 and free. -2 for i, since 105 mod 4 is 1, a's lock.
+  steps: [stripes]
+  hints:
+  - Which lock guards each key?
+  - What is the remainder of each hash by 4?
+  - The lock is the hash mod the lock count, and keys sharing one take turns.
+- id: no-overwrite-grow
+  case: a, i, b, c, d and e are stored in 8 buckets, at 5, 3, 2, 1, 4 and 6. Then put e 7, then put f 1. What is the bucket count
+    after each?
+  passes: 8, then 16. Overwriting e adds no key; f makes seven, and 7 times 4 is 28, more than 8 times 3, 24.
+  steps: [grow]
+  hints:
+  - Does put e 7 add a key?
+  - When does the map grow?
+  - When a new key makes the keys times 4 more than the buckets times 3.
+- id: during-resize
+  case: a, i, b, c, d and e are stored at 5, 3, 2, 1, 4 and 6, then put f 1 starts the resize. Nothing has moved.
+    T2 puts c 9. What does it return, where is c,
+    and what is size?
+  passes: 1. c is now in the new table, taken out of the old one, and size stays 7.
+  steps: [grow]
+  hints:
+  - Where does a write go while two tables exist?
+  - Could c be in both?
+  - A put writes the new table and removes the key from the old, so the count is unchanged.
+- id: lock-after-move
+  case: The resize has 16 new buckets, with seven keys stored, i at 3 in old bucket 1, and nothing moved. T1 has
+    locked a. The Mover calls migrate 2, moving old buckets 0 and 1. What
+    does bucket_of i return, and who holds i's lock?
+  passes: 9, since 105 mod 16 is 9. T1, since i's lock is still 105 mod 4, 1.
+  steps: [move]
+  hints:
+  - Where does i go in 16 buckets?
+  - What does a key's lock come from?
+  - The hash and the lock count, so a move never changes it.
+- id: migrate-done
+  case: Of the 8 old buckets, 2 have moved, so 6 are left. The Mover calls migrate 100, then migrate 1. What does each return, and what is pending?
+  passes: 6, then 0, and pending is 0. The old table is gone once its last bucket moves.
+  steps: [move]
+  hints:
+  - How many buckets are left?
+  - Can it move more than are left?
+  - migrate returns how many it moved, and nothing when no resize runs.
+- id: add-order
+  case: a is at 7, and T1 has locked a. T2 calls update_add a -100, then T1 calls update_add a -8. What does each return?
+  passes: -2, then -3, and a stays 7. The lock is checked before the range, and 7 minus 8 is below 0.
+  steps: [one-call]
+  hints:
+  - Which refusal comes first?
+  - May T1 change a?
+  - Empty key -3, then another thread's lock -2, then a result out of range -3.
+- id: first-vote
+  case: g is new. T1 calls put_if_absent g 0, then update_add g 1. Then T2 calls put_if_absent g 0. What does each call
+    return, and what is g?
+  passes: -1, 1, then 1. T2 changes nothing, so g stays 1.
+  steps: [if-absent]
+  hints:
+  - Is g there when T2 asks?
+  - What does put_if_absent return for a key that's there?
+  - The value already stored, and nothing changes.
+- id: lost-write
+  case: On real threads, seven keys are stored and the Mover has taken bucket 1, a at 5 and i at 3, out of the old table,
+    not yet into the new one; i was 3 and size 7 before. T2's put of i 8 runs whole, then the Mover puts a and i in.
+    What are i and size?
+  passes: i is 3 and size says 8 for seven keys. A short real lock per stripe, taken by every write and by the Mover for
+    the bucket it moves, makes T2 find i at 3 and write 8.
+  steps: [real-writes]
+  hints:
+  - Where is i during the gap?
+  - What does T2's put count?
+  - Make the Mover and T2 take the same short lock for their one call.
+- id: missed-read
+  case: On real threads, the scoreboard reads i, at 3, with no lock. It looks in the new table, then the Mover moves
+    bucket 1, then it looks in the old table. What is it told, and what order fixes it?
+  passes: -1. The Mover fills the new bucket before it empties the old, and a read looks in the old table first, then
+    the new.
+  steps: [real-reads]
+  hints:
+  - Where is i at each look?
+  - When does i leave the old table?
+  - Only after it's in the new one, so looking old first always finds it.
+self_check:
+  mid:
+  - I put each key in a bucket by its hash and walked one chain to find it.
+  - I kept the count in a class above the table and sorted keys.
+  - I refused bad input with -3 before the store saw it.
+  - I queued a thread asking for a held lock, and refused another thread's write with -2.
+  senior:
+  - I picked a key's lock from its hash and the lock count, never its bucket.
+  - I grew only on a new key past three quarters, and kept each key in one table during a resize.
+  - I moved whole buckets with a cursor, lowest first.
+  - I added update_add and put_if_absent as one call each, with their refusals in order.
+  staff:
+  - I said why the tested code has no real lock, where the short locks go, and what the stripes don't cover.
+  - I said why the Mover fills before it empties and why a read looks in the old table first.
+variants:
+- id: walk
+  title: Walk every entry
+  change: Callers walk every entry while others write, as Go deeper shows. What do you promise about an entry that
+    changes during the walk?
+- id: transfer
+  title: Move votes between keys
+  change: A caller moves votes from one key to another in one step, holding both keys' locks at once (see Go
+    deeper). In what order are the two locks taken, so two callers never wait on each other for ever?
+- id: expiry
+  title: Entries that expire
+  change: Entries disappear after a time to live, a set time after they're written (see Go deeper). Where does the
+    time come from, and who skips an expired entry?
