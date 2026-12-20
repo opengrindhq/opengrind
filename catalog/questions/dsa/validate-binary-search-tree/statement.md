@@ -1,6 +1,8 @@
-Decide whether a binary tree is a valid binary search tree. The tree is given by its `root`.
+Decide whether a binary tree is a valid binary search tree. The tree is given by its `root`, and it has at least one node.
 
-A tree is valid when, for every node, each value in its left subtree is strictly smaller than the node's value, each value in its right subtree is strictly larger, and both subtrees are valid too. A repeated value breaks the rule.
+A node's left side is its left child and everything under it; its right side is the same on the right. The tree is valid when, at every node, every value in the left side is strictly smaller than the node's value and every value in the right side is strictly larger. So a value equal to one of its ancestors breaks the rule.
+
+<figure data-figure="question"></figure>
 
 Return `true` if the tree is valid, and `false` otherwise.
 
