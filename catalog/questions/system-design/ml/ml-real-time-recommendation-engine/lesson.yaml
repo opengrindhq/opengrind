@@ -109,7 +109,7 @@ steps:
   - say: It writes that to a live store keyed by person id, beside counts by item for the last ten minutes. The
       list service reads one row.
   - say: The hops. Onto the log in {{ingest_s}}, into his state in {{stream_s}}, readable in {{store_s}}. That's
-      {{tap_seconds}}, with {{tap_spare}} to spare.
+      {{tap_seconds}}, with {{tap_spare}} to spare. These are usual times; the spare covers a slow tap.
     board: one-tap
   - say: So the search is readable at 21:00:04, sixteen seconds before he asks.
   - say: One small function turns a list of taps into the model's inputs. The stream job uses it, and later so
@@ -172,6 +172,8 @@ steps:
   - say: A label is the answer we give a shown item, yes or no, for a model to learn from. Ours is yes if he stayed
       {{engaged_seconds}} or added it to the cart.
     note: 'label: lasting visit or cart add'
+  - say: Each shown item makes one training row, an example to learn from. It holds the item, the inputs the model
+      reads, and its label.
   - say: Three items from his list. The Marlin, left after four seconds, a no. The Kestrel, two minutes and the
       cart, a yes. The phone case, never opened, a no.
     board: three-shown
@@ -181,7 +183,7 @@ steps:
   - say: A no isn't always a no. An item low on the page may never have been seen. We come back to that.
   term: label
 - step: as-served
-  frame: The Kestrel's row has a yes. At night we could rebuild its inputs from the day's log. By then Arjun's taps
+  frame: The Kestrel's training row has a yes. At night we could rebuild its inputs from the day's log. By then Arjun's taps
     say he opened it twice and bought it. At 21:00:20 he had opened it once.
   ask: The Kestrel's label is final. Where do we get the values to train on?
   answers:
@@ -210,6 +212,8 @@ steps:
       drawn by a hash of the request id.
     board: map@as-served
   - say: Every shown item of a saved list is a row, so the mix of yes and no is real. That's {{training_rows_per_day}}.
+  - say: The stream job now joins taps to saved lists only, so at the busiest hour it holds {{join_lists_held}}.
+      Other lists' taps can be joined at night from the log.
   - say: 'The cost: more to write, and a new input has no past until it''s been saved a while.'
   term: training-serving-skew
 - step: last-taps
@@ -237,12 +241,15 @@ steps:
       last twenty taps comes with its kind, its item and its age.
     note: 'session features: the last taps, in order'
   - say: A small part of the network turns those twenty taps into a summary of what he's doing now. The ranker
-      also reads his long-term interests and each item's facts.
+      also reads his long-term interests and each item's facts and counts.
   - say: It predicts the chance of a lasting visit, and the page shows the highest. A rule drops what he bought
       in the last month, and keeps a few kinds on a page.
   - say: At 21:00:20, shoes lead and the Osprey sits far down. At 21:04:10, socks and a bottle belt lead, and the
       Kestrel is gone.
     board: two-moments
+  - say: Item reads for {{ranked_per_request}} items a list come to {{item_reads_qps}}, too many for a store in
+      {{feature_ms}}. So each ranker machine keeps every item's facts and counts in memory, counts copied in every
+      ten seconds.
   - say: A trainer learns it each night from the saved rows.
     board: map@last-taps
   - say: '{{ranked_per_request}} items a list keeps {{ranker_cores}} busy at the busiest hour. Each machine kept
@@ -250,8 +257,9 @@ steps:
   - say: But it only knows items as of last night. The Osprey went on sale at 18:00.
   term: session-features
 - step: every-hour
-  frame: By 21:00 hundreds of people have stayed on the Osprey's page. The finders bring it, but last night's
-    ranker has no row for it. So at 21:00:20 it ranks low.
+  frame: By 21:00 hundreds of people have stayed on the Osprey's page, most from search, which makes no rows. The
+    finders bring it, but last night's ranker has never had a row for it. So at 21:00:20 it sits far below the
+    twenty shown.
   ask: The ranker learned last night, and a new shoe appeared at 18:00. How soon can the ranker know it, and
     what stops a bad update?
   answers:
@@ -271,6 +279,8 @@ steps:
         far cheaper, and the nightly retrain still starts fresh.
   hint: When is a row shown at 20:30 final, and what has to happen before a new model serves?
   beats:
+  - say: First, a new item needs to be shown to get rows. In {{explore_pct}} of lists, the twentieth place goes to an
+      item drawn at random from the rest of the short list, and the chance is saved.
   - say: Training the live model further on new rows is incremental training.
     note: 'incremental training: go on from the live model'
   - say: Rows wait {{engaged_settle_minutes}}. At 21:00 every row shown before 20:30 is final. The run trains on
@@ -282,15 +292,18 @@ steps:
   - say: Training and the gate take half an hour, so it's live at 21:30. Its newest row is {{model_age_minutes}}
       old.
     board: hour-cycle
+  - say: Its Osprey rows come from saved lists that showed it, from the draw and from people who had just opened it.
+      Far fewer than its visits, but they went well, so it now places the Osprey beside the Kestrel.
   - say: A quarter hour holds {{gate_rows}}, {{gate_yes_rows}} among them. Both models score the same rows, so
-      a small drop shows. Small slices are judged on the nightly retrain's whole day.
+      a small drop shows. Small slices are judged on the nightly retrain's whole day, and new items are watched
+      live, model against model.
   - say: A failed model stays out, and the old one stays loaded. Taps faster than any person are dropped before
       they become rows.
   - say: The gate only re-scores lists already shown. And now the model learns within the hour from lists it
       built itself.
   term: incremental-training
 - step: slot
-  frame: From 21:30 the Osprey sits first for most people who search for trail shoes, and the Kestrel sixth.
+  frame: The 21:30 model has learned that people stay on the Osprey. From 21:30 it sits first for most people who search for trail shoes, and the Kestrel sixth.
     By 23:00 the Osprey has far more lasting visits, and each hourly model moves the Kestrel lower.
   ask: The Kestrel got fewer lasting visits than the Osprey this evening. Is it the worse shoe?
   answers:
@@ -313,13 +326,14 @@ steps:
       hours.
     note: 'position bias: the place earns the taps'
     board: two-slots@usual
-  - say: In {{explore_pct}} of lists, two places in the top ten swap at random, and the chance is saved with the
-      list.
+  - say: The lists with a random draw, {{explore_pct}} of them, also swap two places in the top ten at random, and
+      the chance is saved with the list.
     board: map@slot
-  - say: On those lists, sometimes the Kestrel is first. At the same place, the two shoes do about the same.
+  - say: One pair of shoes gets too few swaps in an evening, so we pool every item. That's {{lists_per_place_pair}}
+      for each pair of places. Place one beats place six by about the Osprey's lead.
     board: two-slots
-  - say: The ranker learns with the place as an input, and serves every item as if it were first. The swapped
-      lists check the place input's size.
+  - say: The ranker learns with the place as an input, and serves with the place set to first for every item. The
+      swapped lists check the place input's size.
   - say: 'The cost: {{explored_lists_per_day}} a little worse on purpose. And swaps fix the order, not the short
       list.'
   term: position-bias
@@ -378,18 +392,19 @@ steps:
       breaks: It sits idle most days, and a surprise still comes.
   hint: What one number says how old the state is right now?
   beats:
-  - say: How far a reader of the log is behind its newest entry is consumer lag. It's our live measure of freshness.
+  - say: How far a reader of the log is behind its newest entry is consumer lag. We read it as the age of the
+      oldest tap not yet processed. It's our live measure of freshness.
     note: 'consumer lag: how far behind the stream is'
   - say: Taps queue on the log. By the rush's end the state is {{sale_end_lag}} behind, and it keeps falling
-      behind until the stream reaches the rush's last tap.
+      behind until the stream reaches the rush's last tap, {{peak_lag}} behind. Then it shrinks.
     board: sale-lag@lag
-  - say: Each state carries its age. Past {{tap_target}}, the list service uses the last few taps the phone sends,
+  - say: The ranker only ever learned from states a few seconds late, so past {{tap_target}}, the list service uses the last few taps the phone sends,
       through the same function. If none, the nightly list.
     board: map@sale-night
-  - say: Arjun searches for socks at 20:02:00. Two minutes in, the stream is {{lag_two_minutes}} behind, so his
+  - say: On that Friday, Arjun searches for socks at 20:02:00. Two minutes in, the stream is {{lag_two_minutes}} behind, so his
       search is queued. His phone's taps still give him socks.
     board: sale-lag
-  - say: The stream needs {{drain_minutes}} after the rush to catch up. A sale on the calendar gets more workers
+  - say: The stream needs {{drain_minutes}} after the rush to catch up, if taps then come at the busiest hour's rate. A sale on the calendar gets more workers
       before it opens.
   - say: Rows saved during a fallback are marked, and the gate checks them apart.
   term: consumer-lag

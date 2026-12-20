@@ -135,7 +135,7 @@ steps:
       about the person at that moment. Rebuilding everyone's list every few minutes is the wrong answer people give: it
       still misses a list asked twenty seconds after a tap, and it builds {{rebuild_ratio}} as many lists as anyone asks
       for, mostly for people who are asleep.
-      We name the target here: a tap is usable within {{tap_target}}. We measure it two ways: the age of each tap
+      We name the target here: every tap but the slowest hundredth is usable within {{tap_target}}. We measure it two ways: the age of each tap
       when a list can first read it, and the share of lists that missed a tap older than the target.
     moves: [wrong-answer-failing, deciding-number]
     options:
@@ -193,6 +193,7 @@ steps:
     worked: >-
       The search leaves the phone at 21:00:00. It goes onto the log, then into Arjun's state, and is
       readable at 21:00:04. That is {{tap_seconds}} in all, with {{tap_spare}} to spare, and sixteen seconds before he asks.
+      These are usual times; the spare covers a slow tap, and a tap later than the target is used late and counted.
     cost: >-
       A stream job and a store that take {{peak_event_qps}} at the busiest hour, each tap writing a few rows. The state
       must stay small, or reading it eats the list's time.
@@ -295,7 +296,8 @@ steps:
       different program and sees the whole day, so it leaks what came after, such as the purchase at 21:04:00, and never
       shows a state that was late or missing, which serving meets. To keep the logs affordable, every list's items are
       kept, and the full inputs for {{logged_pct}} of lists, drawn by a hash of the request id. Every shown item of a
-      saved list becomes a row, so the rows keep the real mix of yes and no.
+      saved list becomes a row, so the rows keep the real mix of yes and no. The stream job joins taps to saved lists
+      only, so it holds {{join_lists_held}} at the busiest hour; other lists' taps can be joined at night from the log.
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
       The Kestrel's row, saved at 21:00:20: searched for trail shoes twenty seconds ago, opened the Kestrel once, fourteen seconds ago.
@@ -305,7 +307,7 @@ steps:
       More to write for every list, {{training_rows_per_day}}. And a new input has no past: it must be saved for a while before any model
       can learn from it.
     leaves_open: Honest rows exist now. What should the ranker read in them, and how does it use the last taps?
-    numbers: [logged_pct, training_rows_per_day]
+    numbers: [logged_pct, training_rows_per_day, join_lists_held]
     term: training-serving-skew
     pictures: [kestrel-row, map:as-served]
     ask: The Kestrel's label is final. Where do we get the values to train on?
@@ -327,6 +329,8 @@ steps:
       that sequence into a summary of what the person is doing now, so "searched, opened, bought" means something different
       from "searched, opened". It predicts the chance of a lasting visit for each item on the short list, and the page shows
       the highest, after a rule drops what the person bought in the last month and keeps a few kinds on one page.
+      Item reads come to {{item_reads_qps}} at the busiest hour, too many for a store inside {{feature_ms}}, so each
+      ranker machine keeps every item's facts and counts in memory, counts copied in every ten seconds.
     moves: [tiny-example, options-with-verdicts]
     options:
       - try: Boosted trees over counts of recent taps
@@ -345,7 +349,7 @@ steps:
       {{ranker_machines}}: a price, not a wall. And the model is only as fresh as its training: it knows each item as of
       the night it learned.
     leaves_open: The Osprey was listed at 18:00. Last night's ranker has never seen a row for it.
-    numbers: [ranker_cores, ranker_machines, ranked_per_request, rank_ms]
+    numbers: [ranker_cores, ranker_machines, ranked_per_request, rank_ms, item_reads_qps, feature_ms]
     term: session-features
     pictures: [two-moments, map:last-taps]
     ask: Arjun has just bought the Kestrel. What tells the ranker to stop showing it, and what to show instead?
@@ -360,9 +364,11 @@ steps:
     title: Update the ranker every hour
     reason:
       kind: example
-      says: 'By 21:00, hundreds of people have stayed on the Osprey''s page. The finders bring it to Arjun from the last ten minutes'' counts. The ranker, trained last night, has no row for it and treats it as an unknown item, so at 21:00:20 it ranks low.'
+      says: 'By 21:00, hundreds of people have stayed on the Osprey''s page, most from search, which makes no rows. The finders bring it to Arjun from the last ten minutes'' counts. Last night''s ranker has never had a row for it, so at 21:00:20 it sits far below the twenty shown.'
     idea: >-
-      Train on the stream of finished rows. Each hour, the newest rows whose labels are final train the live model further,
+      A new item must be shown to get rows: the ranker learns only from shown items, yet scores the whole short list.
+      So in {{explore_pct}} of lists the twentieth place goes to an item drawn at random from the rest of the short list,
+      and the chance is saved. Then train on the stream of finished rows. Each hour, the newest rows whose labels are final train the live model further,
       starting from where it is, not from scratch. Before it goes live, a gate tests it on the newest quarter hour of final
       rows, held back from training: do items people stayed on sit higher than under the live model? Those rows come from
       saved lists with every item kept, so the mix of yes and no is the real one. A model that fails stays out, and the
@@ -371,18 +377,20 @@ steps:
     worked: >-
       At 21:00 every row shown before 20:30 is final. The run holds back 20:15 to 20:30 for the gate and trains on the
       rest. Training and the gate take half an hour, so the model goes live at 21:30, {{model_age_minutes}} after the
-      newest row it learned from. It has seen two hours of the Osprey, and for the next people who search for trail shoes
-      it places the Osprey beside the Kestrel. Arjun's two visits came before it.
+      newest row it learned from. Its Osprey rows come from saved lists that showed it from 18:00 to 20:15, some from the
+      random draw, more from people who had just opened it from search: far fewer than its visits, but they went well. So
+      for the next people who search for trail shoes it places the Osprey beside the Kestrel. Arjun's two visits came before it.
     why_enough: >-
       A quarter hour holds {{gate_rows}}, {{gate_yes_rows}} among them, enough to show a drop of a fraction of a percent
       overall. A small slice, such as items listed today, has far fewer, so the gate asks only that no large slice gets
-      worse, and the nightly retrain is judged on a whole day.
+      worse, and the nightly retrain is judged on a whole day. New items, the slice this step is for, are watched live:
+      lasting visits on items listed today, for each model against the one before.
     cost: >-
       A training run every hour, and a bad hour now reaches the model within the next one, such as a burst of clicks from
       a script. The gate and checks on the inputs stop most. The gate only scores lists that were already shown, so it
       can't show what people would do with a new list.
     leaves_open: The model now learns within the hour from the lists it built itself. What it put first gets the visits, and it learns from those.
-    numbers: [gate_rows, gate_yes_rows, model_age_minutes]
+    numbers: [explore_pct, gate_rows, gate_yes_rows, model_age_minutes]
     term: incremental-training
     pictures: [hour-cycle, map:every-hour]
     ask: The ranker learned last night, and a new shoe appeared at 18:00. How soon can the ranker know it, and what stops a bad update?
@@ -397,22 +405,24 @@ steps:
     title: Don't blame an item for its place
     reason:
       kind: example
-      says: 'From 21:30 the Osprey sits first for most people who search for trail shoes, and the Kestrel sixth. Arjun had his shoes by then. By 23:00 the Osprey has far more lasting visits, and each hourly model moves the Kestrel lower.'
+      says: 'The 21:30 model has learned that people stay on the Osprey. From 21:30 it sits first for most people who search for trail shoes, and the Kestrel sixth. Arjun had his shoes by then. By 23:00 the Osprey has far more lasting visits, and each hourly model moves the Kestrel lower.'
     idea: >-
       An item first on the page gets looked at more, whatever it is. That is position bias, and an hourly loop locks it in
-      within hours, not weeks. So in {{explore_pct}} of lists, two places in the top ten are swapped at random, and the chance is
-      saved with the list. Those lists show how much the place alone adds. The ranker learns with the place as one of its
-      inputs and, when it serves, every item is scored as if it were first. Rows from the swapped lists are weighted by
+      within hours, not weeks. So the lists with a random draw, {{explore_pct}} of them, also swap two places in the top ten
+      at random, and the chance is saved with the list. Every list keeps its items and taps, so all
+      {{explored_lists_per_day}} count, {{lists_per_place_pair}} for each pair of places; pooled over every item, they show
+      how much the place alone adds. One pair of shoes on one evening gets far too few to decide. The ranker learns with the place as one of its
+      inputs and, when it serves, the place input is set to first for every item. Rows from the swapped lists are weighted by
       their chance.
     moves: [tiny-example, wrong-answer-failing]
     worked: >-
-      On ordinary lists the Osprey, first, gets far more lasting visits than the Kestrel, sixth. On the swapped lists,
-      where each sometimes sits in the other's place, their rates at the same place are nearly the same.
+      On ordinary lists the Osprey, first, gets far more lasting visits than the Kestrel, sixth. Pooled over every item,
+      the swapped lists show place one beating place six by about as much. So most of the gap was the place.
     cost: >-
       Some lists are a little worse on purpose, {{explored_lists_per_day}} a day. And an item the finders never bring is never
       swapped in, so the swaps fix the order, not the short list.
     leaves_open: The ranker looks better each hour on its own logs. Does a page that changes within seconds sell more than one that changes every few minutes?
-    numbers: [explore_pct, explored_lists_per_day]
+    numbers: [explore_pct, explored_lists_per_day, lists_per_place_pair]
     term: position-bias
     pictures: [two-slots, map:slot]
     ask: The Kestrel got fewer lasting visits than the Osprey this evening. Is it the worse shoe?
@@ -431,7 +441,7 @@ steps:
     idea: >-
       Test on people. A fixed hash of each person's id puts {{arm_pct}} in each arm: one where taps reach the list in
       seconds, and one where the state is refreshed every {{refresh_minutes}}. Everything else is the same. Only lists asked
-      soon after a tap can differ, {{sensitive_pct}} of them, so the effect on the rest is zero and the test is sized for that.
+      soon after a tap can differ, {{sensitive_pct}} of them, so the effect on the rest is nearly zero and the test is sized for that.
       Purchases and lasting visits per person decide it; the list's time, how often it falls back and how often people hide an item
       are guardrails, and a breach stops it. It runs {{experiment_days}} to cover two weekends.
     moves: [options-with-verdicts, deciding-number]
@@ -475,9 +485,10 @@ steps:
       against: tap_target
       says: 'Next Friday at 20:00 a sale brings {{sale_factor}} the day''s average of taps for {{sale_minutes}}, and the stream was built for {{stream_capacity_factor}}. Taps queue on the log, and by the sale''s end the state is {{sale_end_lag}} behind.'
     idea: >-
-      Watch the lag, the age of the newest tap each part of the log has processed, and act on it. It is the live measure of freshness.
-      Each person's state carries that age, and the ranker learned from saved rows where the state was sometimes late,
-      after a restart or a busy minute on a usual day, so a stale state counts for less. Past the target, the list service stops trusting the state and uses the last few taps the
+      Watch the lag, the age of the oldest tap each part of the log hasn't processed yet, and act on it. It is the live
+      measure of freshness. It keeps growing after the rush, while the stream reads taps made in it, and peaks at
+      {{peak_lag}} when it reaches the rush's last tap. Each person's state carries its part's lag, but the ranker learned
+      only from states a few seconds late, so it isn't trusted with a stale one. Past the target, the list service stops trusting the state and uses the last few taps the
       app sends with its request, turned into inputs by the same function. If the app sent nothing, the nightly list fills the page. No list is refused,
       and the share of lists that fell back is watched like the list's time. A sale on the calendar gets more stream workers before it opens.
     moves: [deciding-number, numbered-flow]
@@ -493,12 +504,12 @@ steps:
     worked: >-
       Arjun searches for running socks at 20:02:00 and goes home at 20:02:20. Two minutes into the sale the stream is
       already {{lag_two_minutes}} behind, so his search is still queued, and his state shows nothing new. The phone sends its last taps with the request, and his list shows socks. Once the sale ends the stream
-      needs {{drain_minutes}} to catch up.
+      needs {{drain_minutes}} to catch up, if taps then come at the busiest hour's rate.
     cost: >-
       For a while, lists know only this phone's taps and nothing about counts across people. And the rows saved then are
       different from usual, so they are marked, and the gate checks them apart.
     leaves_open: Nothing. This is the final design.
-    numbers: [sale_factor, sale_minutes, stream_capacity_factor, sale_end_lag, tap_target, lag_two_minutes, drain_minutes]
+    numbers: [sale_factor, sale_minutes, stream_capacity_factor, sale_end_lag, tap_target, lag_two_minutes, drain_minutes, peak_lag]
     term: consumer-lag
     pictures: [sale-lag, map:sale-night]
     ask: The sale brings more taps than the stream can take. What does Arjun's next list show, and how do we know?
@@ -546,7 +557,7 @@ recap:
 go_deeper:
   - id: sent-twice
     title: A tap sent twice, or late
-    covers: 'the phone retries, so the stream skips tap ids it has seen; a tap from a phone that was offline arrives late and is placed by when it was made, not when it came; the state and the log position are saved together, so a restarted job resumes without counting twice; a daily replay of the log checks the state'
+    covers: 'the phone retries, so the stream skips tap ids of the last hour; a tap from a phone that was offline arrives late and is placed by when it was made, not when it came; the state and the log position are saved together, so a restarted job resumes without counting twice; a daily replay of the log checks the state'
     pictures: [twice]
   - id: hot-item
     title: One item everyone opens
