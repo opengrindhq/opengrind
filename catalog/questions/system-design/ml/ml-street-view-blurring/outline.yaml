@@ -44,6 +44,8 @@ example:
     false_alarm: 'the same car''s wheel hub'
     scores: 'plate 0.91, wheel 0.40, Ana 0.12, sign 0.03'
     cuts: 'balanced 0.3, set for misses 0.1'
+    hold: 'doubtful boxes from 0.05 up to the cut, blurred and held for a person'
+    child: 'a child half hidden by a pram, on another panorama of the street, scored 0.08'
     second_panorama: 'Q, capture c-8e15, the same street that afternoon'
     tomas: 'a face behind a bus window, scored 0.02'
     new_country: 'plates square, in two lines, never seen in training'
@@ -130,11 +132,14 @@ steps:
       says: '"Blur only the faces and plates" is not something a model can learn, or a test can score. A label of "has a face" for the whole of P passes even if only the plate is blurred.'
     idea: >-
       Label each object, not each image. A label is a box drawn by hand around one face or plate at least
-      {{smallest_face_px}} wide, with its class. A miss is a labelled box that no blur covers. Specks smaller
+      {{smallest_face_px}} wide, with its class. A miss is a labelled box that no blur covers whole: a face half
+      blurred is still a miss. Specks smaller
       than that are labelled as their own kind, and never counted as misses. The goal is a rate of misses:
       at most {{miss_target_pct}} of objects, which is {{misses_per_thousand_images}} in every thousand images.
       Its other side, recall, is the share of labelled objects that were blurred. False alarms are a cost too,
-      counted as blurred area, never as a reason to leave a face clear.
+      counted as blurred area, never as a reason to leave a face clear. The first labels come from people who
+      box every face and plate on about {{labelled_per_week}} from the earlier cities, and the tests keep whole
+      cities apart from training.
     moves: [options-with-verdicts, tiny-example]
     options:
       - try: 'One yes or no for the whole image'
@@ -151,7 +156,7 @@ steps:
       The wheel and the sign have no label: blurring them costs picture, not a miss.
     cost: 'Every label is a box someone drew. Tiny or half-hidden faces are hard to box, and two people draw them differently.'
     leaves_open: 'We know what to find and how to count failure. Now something has to find {{sensitive_per_day}}.'
-    numbers: [smallest_face_px, miss_target_pct, misses_per_thousand_images]
+    numbers: [smallest_face_px, miss_target_pct, misses_per_thousand_images, labelled_per_week]
     term: recall
     pictures: [four-things, map:misses]
     ask: P has a face and a plate, and we blurred only the plate. Which way of labelling notices?
@@ -165,9 +170,8 @@ steps:
   - id: one-pass
     title: Find boxes with one detector pass
     reason:
-      kind: number
-      n: sensitive_per_day
-      says: 'About {{sensitive_per_day}} faces and plates must be found every day. Only a model can, and P is waiting.'
+      kind: requirement
+      says: 'We know what to find and how to count a miss. Now something must box every face and plate on {{panos_per_day}}, and no team of people can.'
     idea: >-
       An object detector reads an image and returns boxes, each with a chance for every class and its position.
       We train one on the boxes people drew on earlier cities. It is a single-stage detector: one pass reads the
@@ -186,15 +190,15 @@ steps:
       Ana is not among the boxes at all.
     cost: 'The detector reads {{tile_px}} across, and P is {{pano_width}} wide.'
     leaves_open: Where did Ana go?
-    numbers: [sensitive_per_day, tile_px, one_pass_accelerators]
+    numbers: [panos_per_day, sensitive_per_day, tile_px, one_pass_accelerators]
     term: object-detector
     pictures: [what-it-reads, map:one-pass]
     ask: 'What kind of model finds every face and plate in a photo, and gives us something to blur?'
     wrong:
       - says: A classifier that says whether a face is present
         breaks: 'it gives no position, so there is nothing to blur, and no box to count a miss on'
-      - says: Add the city and the camera as inputs
-        breaks: 'the model leans on them instead of the pixels; they are better kept to split the results by'
+      - says: One detector for faces and another for plates
+        works_at_a_cost: 'it works, and reads every image twice; one detector with two classes shares the reading'
     exit: What does the detector return for each box, and why one pass rather than two stages?
 
   - id: pieces
@@ -203,23 +207,23 @@ steps:
       kind: number
       n: face_px_shrunk
       against: smallest_face_px
-      says: 'Shrinking P to fit divides it by {{shrink_ratio}}. Ana''s face, {{smallest_face_px}} wide, comes out {{face_px_shrunk}} wide: a smudge no detector can find.'
+      says: 'Shrinking P to fit makes it {{shrink_ratio}} smaller. Ana''s face, {{smallest_face_px}} wide, comes out {{face_px_shrunk}} wide: a smudge no detector can find.'
     idea: >-
       Read P at full size, in pieces. A cutter splits P into {{tiles_per_pano}} squares the detector's size, in two
-      rows over the band, overlapping their neighbours by more than a face. A face narrower than the overlap then
+      rows over the band, overlapping their neighbours on every side by more than a face. A face narrower than the overlap then
       sits whole in at least one piece. One more pass reads the whole panorama shrunk, for a face so close that
       every piece cuts it. A merger maps each piece's boxes back onto P and joins the copies that neighbouring
-      pieces both found.
+      pieces both found, keeping the higher score.
     moves: [deciding-number, tiny-example]
     worked: >-
       In the shrunk pass Ana is {{face_px_shrunk}} wide and nothing is found. In her piece, read at full size, she
       is 40 pixels wide again, and the detector scores her 0.12. The plate turns up in two neighbouring pieces at
-      0.91 and 0.89, and the merger keeps one box.
+      0.91 and 0.89, and the merger keeps one box, at 0.91.
     cost: >-
-      Fifteen reads of P instead of one: {{scans_per_day}} a day. At the day's window that is {{accelerators}}
+      {{reads_per_pano}} of P instead of one, every day. At the day's window that is {{accelerators}}
       instead of a handful. It is a price, not a wall, and it is what a far face costs.
     leaves_open: 'Every box now has a score. Ana''s 0.12 is low, the wheel''s 0.40 is higher. Which boxes get blurred?'
-    numbers: [shrink_ratio, smallest_face_px, face_px_shrunk, tiles_per_pano, scans_per_day, accelerators]
+    numbers: [shrink_ratio, smallest_face_px, face_px_shrunk, tiles_per_pano, reads_per_pano, accelerators]
     term: tiling
     pictures: [face-pixels, map:pieces]
     ask: 'P is {{pano_width}} wide and the detector reads {{tile_px}}. What happens to Ana, and what do we do about it?'
@@ -240,13 +244,15 @@ steps:
       privacy, and can't be taken back. So the cut is set from the miss target: on hand-checked images, take the
       highest cut that still keeps misses at or under {{miss_target_pct}}. Everything above it is blurred. The
       false alarms that brings are paid for in blurred area, which we watch, but never by raising the cut past the target.
+      For now the hand-checked images are whole cities of the boxed set kept out of training. That is a first
+      guess: people picked those images to label, so they are not a fair draw of today's street.
     moves: [compare-on-one-input, wrong-answer-failing]
     worked: >-
       Put P's four boxes side by side under two cuts. At 0.3: plate and wheel blurred, Ana clear, the sign clear.
       One miss. At 0.1: plate, wheel and Ana blurred, the sign clear. No miss, one wheel blurred for nothing.
     cost: >-
-      More of every image is blurred. And even at the target, {{misses_per_day}} faces and plates a day stay
-      clear somewhere. The cut is only as good as the hand-checked images it was set on.
+      More of every image is blurred. And even at the target, {{misses_per_day}} stay
+      clear somewhere. The cut is only as good as the hand-checked images it was set on, and ours were picked by people.
     leaves_open: 'Ana''s box is marked for blurring. What does "blurred" have to mean, so nobody can read her face back?'
     numbers: [misses_per_day]
     term: confidence-threshold
@@ -290,16 +296,18 @@ steps:
     title: Hold doubtful images for a person
     reason:
       kind: example
-      says: 'Ana''s 0.12 is near the cut. Boxes just under it are where the faces we still miss are most likely to be. A person could settle each one, but looking at every image would take {{manual_reviewers}}.'
+      says: 'Ana''s 0.12 is near the cut. Boxes just under it are where the faces we still miss are most likely to be. Lowering the cut blurs every sign and wheel there too. A person could settle each one, but looking at every image would take {{manual_reviewers}}.'
     idea: >-
-      Hold back the images the model is least sure of. Any image with a box in a doubtful band, just under the
-      cut, has that box blurred anyway, and waits for a person before it is published. The person removes a wrong
-      blur, confirms a right one, and adds a box for any face they see nearby that the model missed. That is about
+      Hold back the images the model is least sure of. A second, lower line, the hold line at 0.05, marks a doubtful
+      band from it up to the cut. A box in that band is blurred anyway, and its image waits for a person before it
+      is published. The person removes a wrong blur, confirms a right one, and adds a box for any face they see
+      nearby that the model missed. So the cut decides what is blurred with no person, and the hold line what a
+      person sees. The miss target counts what is published, so both lines are set together. That is about
       {{review_images_per_day}}, work for {{review_people}}. Every fix is saved as a label for the next model.
     moves: [deciding-number, tiny-example]
     worked: >-
-      P has no box in the doubtful band, so it goes out at once. Another panorama from the same street has a box at
-      0.08, a child half hidden by a pram. It is blurred and held. A person confirms it is a face, and the image
+      P's sign scores 0.03, under the band, so P has no doubtful box and goes out at once. Another panorama from
+      the same street has a box at 0.08, a child half hidden by a pram. It is blurred and held. A person confirms it is a face, and the image
       goes out the same day.
     cost: 'A held image waits for a person, and people are the slowest part of the day. When they fall behind, images wait rather than go out unchecked.'
     leaves_open: 'People see only the images the model flagged. Tomás''s face in Q scored 0.02, under every band. Nobody will ever look at Q.'
@@ -324,7 +332,7 @@ steps:
       a fixed share of every day's images, and a person draws every face and plate in each, missed or not. The
       chance of each draw is saved with the image. These audited images are the only ones that can show a miss
       the model never flagged, so they alone set the cut and judge every model. At the target they turn up about
-      {{audit_misses_per_day}} a day.
+      {{audit_misses_per_day}}.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
       - try: Judge the model on what reviewers fixed
@@ -336,7 +344,7 @@ steps:
       - try: Draw images at random, check every object, and save the chance
         verdict: our pick
     worked: >-
-      Q falls in the draw. The person draws two boxes: a plate the model blurred, and Tomás, whom it didn't. His
+      One image in a thousand is drawn, and today Q is one of them. The person draws two boxes: a plate the model blurred, and Tomás, whom it didn't. His
       face is blurred before Q is published, and his box becomes a labelled miss. Without the draw, the same face
       in the same kind of window is missed every day and counted nowhere.
     cost: >-
@@ -389,17 +397,17 @@ steps:
     title: Judge a new model before it blurs anything
     reason:
       kind: example
-      says: 'The new model, trained with Tomás''s row, finds faces behind glass. On last month''s audit it misses fewer. But last month''s audit is what it trained on, and at night it blurs far more of every image.'
+      says: 'The new model, trained with rows like Tomás''s, finds faces behind glass. On last month''s audit it misses fewer. But last month''s audit is what it trained on, and at night it blurs far more of every image.'
     idea: >-
       Test on what it never saw, then let it run without publishing. The newest {{eval_days}} of audited images are
       kept out of training. The new model gets its own cut, set on them to meet the target, since its scores mean
-      something different. It must miss no more than the live model in total and in every slice: country, camera,
-      size, night. Blurred area and the share sent to review are its guardrails. Then a shadow run: both models
+      something different. It must miss no more than the live model in total, and show no rise in any slice
+      (country, camera, size, night) beyond what that slice's count can tell from noise. Blurred area and the share sent to review are its guardrails. Then a shadow run: both models
       read the same day of images, and only the live one's blurs are published. Every box one finds and the other
       doesn't goes to a person. Only then do the model and its cut go live together, with the old one kept to go back to.
     moves: [wrong-answer-failing, deciding-number]
     why_enough: >-
-      A month of audit holds about {{eval_misses}} misses at the target, enough to see a real drop overall. One
+      A month of audit holds about {{eval_misses}} at the target, enough to see a large drop overall, not a small one. One
       camera or one night slice holds far fewer, so a slice can stop a model but rarely proves it better.
     worked: >-
       Offline, the new model misses fewer faces overall and at night, at its own cut. In the shadow run it blurs
@@ -432,14 +440,15 @@ steps:
       retrained, and a fresh sample is drawn.
     moves: [deciding-number, tiny-example]
     worked: >-
-      The first sample finds four square plates left clear. The city stays held. The plates are labelled, the model
-      is retrained and passes its gate, and a new sample of {{plate_check_images}} finds no miss. The city goes
-      live, with a larger audit share for its first months.
+      The first images checked already show square plates left clear, so the city is paused at once. The people
+      finish boxing every plate in the sample, hundreds of them, and those become rows. The model is retrained and
+      passes its gate, and a fresh sample of the same size finds no miss. The city goes live, with a larger audit
+      share for its first months.
     cost: >-
       The test is strict: a city exactly at the target passes only {{pass_chance_at_target}} of the time, so a
-      city must be well under it to pass. And a new country waits weeks for people to check thousands of images.
+      city must be well under it to pass. And each sample is {{city_check_hours}} of people's time.
     leaves_open: The city is live and cleared. Six months on, its cameras and streets are not what they were.
-    numbers: [audit_objects_needed, city_check_images, plate_check_images, pass_chance_at_target]
+    numbers: [audit_objects_needed, city_check_images, pass_chance_at_target, city_check_hours]
     term: rule-of-three
     pictures: [city-sample, map:new-city]
     ask: 'The model meets the target everywhere we have audits. A country with new plates opens next month. What do we know about it?'
@@ -451,7 +460,7 @@ steps:
     exit: How large must a clean sample be, what does a clean one prove, and what does the first miss start?
 
   - id: drift
-    title: Notice a change before the audit does
+    title: Notice a change before the draw does
     reason:
       kind: number
       n: rig_days_per_miss
@@ -487,28 +496,20 @@ final:
     - id: flow-publish
       title: P from the camera to the published image
       lines:
-        - Intake stores P under its capture id. The original stays private.
-        - 'The cutter cuts {{tiles_per_pano}} overlapping pieces, and one shrunk whole.'
-        - The detector scores each, and the merger joins boxes across piece edges.
-        - 'Boxes above the cut are blurred, padded and replaced: the plate, the wheel and Ana.'
-        - P has no doubtful box and isn't drawn for the audit, so it is published blurred.
-        - 'The log keeps every piece''s crop, its boxes and scores, the model and the cut.'
+        - 'The cutter reads P from the private originals, and cuts it into {{tiles_per_pano}} that overlap, and one shrunk whole.'
+        - The detector scores each one, and the cutter joins boxes found twice across piece edges.
+        - 'The scoring log keeps every piece''s crop, its boxes and scores, the model and the cut.'
+        - 'The blurrer takes the boxes above the cut: the plate, the wheel and Ana. It pads and replaces each.'
+        - P has no doubtful box, its city is cleared, and it isn't drawn, so it is published blurred.
     - id: flow-learn
       title: From Tomás's face to the next model
       lines:
         - The random draw picks Q, and saves its chance.
-        - A person draws every object, Tomás included, and Q is published blurred.
+        - A person boxes every face and plate, Tomás included. Q is published once he is blurred.
         - 'His box becomes a row: the logged crop of his piece, its source and its chance.'
         - The trainer learns from every row. Only audited rows judge.
         - 'The new model gets its own cut on the newest audit, kept out of training, and passes every slice.'
         - A shadow day, then the model and its cut go live together.
-    - id: flow-request
-      title: A blur request
-      lines:
-        - Someone finds a clear face in a published image and asks for a blur.
-        - The region is blurred at once and the image replaced.
-        - A person confirms it was a face the model missed.
-        - It becomes a labelled miss, and the request is counted for its city and camera.
   stored: stores
 
 recap:
@@ -540,12 +541,12 @@ go_deeper:
 
 pictures:
   - id: question
-    shows: 'Panorama P with Ana, the plate, the wheel and the sign; and P as published'
+    shows: 'Camera cars sending panoramas, the unknown in the middle, and the published image'
     kind: 'question picture'
     look: sketch
     where: question
   - id: goal
-    shows: 'The goal, the miss rate measured on random images, and the guardrails beside it'
+    shows: 'The goal, the misses counted on random images, and the guardrails beside it'
     kind: 'metric tree, three stages'
     look: sketch
     where: scope
@@ -576,7 +577,7 @@ pictures:
     stages: [reads, returns]
   - id: face-pixels
     shows: 'Ana''s face in the shrunk panorama, then whole in one overlapping piece'
-    kind: 'hand-made drawing to scale, two stages'
+    kind: 'hand-made drawing, two stages'
     look: sketch
     where: pieces
     stages: [shrunk, pieces]
@@ -633,11 +634,6 @@ pictures:
     where: final
   - id: flow-learn
     shows: 'From Tomás''s face to the next model'
-    kind: 'numbered sequence'
-    look: sketch
-    where: final
-  - id: flow-request
-    shows: 'A blur request'
     kind: 'numbered sequence'
     look: sketch
     where: final
