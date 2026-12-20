@@ -168,7 +168,7 @@ Rebuild storm warning's row on Sunday, and its count for yesterday is the storm 
 
 That gap between what training sees and what serving saw is **training-serving skew**. Nothing fails when it happens. The model is only worse than its tests say.
 
-There is no shortage of rows. A day gives {{rows_per_day}}, and {{good_accepts_per_day}}. The trainer keeps every good accept and a random share of the rest. That raises every score by the same odds, so the order holds, and the box only uses the order.
+There is no shortage of rows. A day gives {{rows_per_day}}, and {{good_accepts_per_day}}. The trainer keeps every good accept and a random share of the rest. That shifts every entry's score the same way, so the order is unchanged, and the box only uses the order.
 
 The cost is in what it learns from: only shown entries, eight a request, from lists the count chose. And it scores every query that starts with what Lena typed. For "s", how many is that?
 
@@ -197,7 +197,7 @@ Storm surge map is 14th for "sto" by count, inside the {{kept}}, so the model ca
 
 Scoring the list takes {{stage_ms}}. At the peak that keeps {{ranker_cores}} busy, and we plan {{ranker_cores_planned}}, so none runs past half its load.
 
-The lists now take {{bare_store_bytes}}, too much to copy onto every server. So they move to a store split by prefix over many machines, each part a shard, held in memory.
+The lists now take at most {{bare_store_bytes}}, since long prefixes hold fewer entries. That is too much to copy onto every server. So they move to a store split by prefix over many machines, each part a shard, held in memory.
 
 A faster model wouldn't save the full scan. It would have to be thousands of times faster, and the matches grow as people type new queries.
 
@@ -223,7 +223,7 @@ How long the slowest requests take, here the slowest one in a hundred, is the **
 
 Put each entry's own values in the list, next to the entry: its counts, its length, its words. The nightly job writes them, and the shard that holds the prefix serves the list in one read.
 
-A second read, at the same time, brings the person's values from a session store: the session's searches, language and device. Words shared with the session are worked out on the spot. Each read gets a tighter target than the request: slow only one time in a thousand.
+A second read, at the same time, brings the person's values from a session store: the session's searches, language and device. Words shared with the session are worked out on the spot. Each store must keep its reads slow only one time in a thousand, the rate we assumed above.
 
 {{figure: hundred-reads}}
 
@@ -231,7 +231,7 @@ Lena's "sto" request reads the list with its values, and her session, at once. W
 
 Caching every entry's values on every server doesn't work as well. The common entries fit, the long tail of rare ones doesn't, and each miss is a read again.
 
-The lists grow to {{packed_store_bytes}}. We keep each night's lists for some weeks, so the replay can score old searches with the values they had. And a packed value is as old as last night's build: it can't say what is happening this evening.
+The lists grow to at most {{packed_store_bytes}}. We keep each night's lists for some weeks, so the replay can score old searches with the values they had. And a packed value is as old as last night's build: it can't say what is happening this evening.
 
 The box is fast now. So look at what it learns from. Storm warning got a no from people who wanted it.
 
@@ -251,7 +251,7 @@ On one device, with the same letters left to type, what changes from slot to slo
 
 {{figure: slot-takes}}
 
-So a good accept counts for one over its slot's rate, next to slot 1.
+So a good accept gets a weight: slot 1's rate divided by its own slot's rate.
 
 Slot 4 is looked at half as often as slot 1, so a good accept of storm warning in slot 4 counts twice. The two slots stop disagreeing about it.
 
@@ -263,7 +263,7 @@ To pin its rate within {{slot_error_pct}} of itself takes {{cases_per_cell}} in 
 
 Why not shuffle all eight now and then? It measures every slot, but for those people the right entry often lands at the bottom.
 
-The weights are noisy at the bottom slots, so each has a ceiling. And people who wanted an entry but searched something else aren't counted.
+The weights are noisy at the bottom slots, so each weight is capped. Someone who typed past the entry before looking counts as not taking it, so a rate mixes looking with typing speed. And people who wanted an entry but searched something else aren't counted.
 
 We can now correct an entry seen in a low slot. Storm surge warning, at place 11, is never seen at all.
 
@@ -281,7 +281,7 @@ Waiting doesn't help: nobody can tap an entry that is never shown.
 | Show every new entry for a while | Breaks: far more entries than slots, and anyone can make one |
 | One slot drawn at random, its chance saved | Our pick |
 
-So now and then, show one at random. On {{explore_pct}} of requests, the experiments service draws slot 8 evenly from the {{unshown_per_request}} below the eight in the model's order. The log saves that it was drawn, and its chance. This is **exploration**: showing a few entries chosen at random, with their chance saved, to learn about them.
+So now and then, show one at random. The experiments service picks which requests get a test or a draw. On {{explore_pct}} of requests, it draws slot 8 evenly from the {{unshown_per_request}} below the eight in the model's order. The log saves that it was drawn, and its chance. This is **exploration**: showing a few entries chosen at random, with their chance saved, to learn about them.
 
 {{figure: bottom-slot@list}}
 
@@ -293,7 +293,11 @@ One entry is drawn rarely, on about {{entry_draw_odds}} of its prefix's requests
 
 It must be chance alone. If we drew the entries the model is least sure of, nobody would know the chance each was shown with, and the rows couldn't be weighed.
 
-In training, a drawn row counts with the weight of its slot. One over its chance would swamp everything else. The chance is saved so that a test can count each drawn row for all the entries it stands for.
+Why save the chance? Storm surge warning is drawn about once in {{draw_weight}}, so each drawn yes stands for about that many. When we estimate offline how often a new order would get good accepts below the eight, each drawn yes counts that many times.
+
+Training doesn't use that weight. A few lucky draws would outweigh thousands of ordinary rows and swing the model. So a drawn row counts like any row in slot 8, with slot 8's weight from step 7.
+
+That leaves a lean. The draw is even over the whole list below the eight, so most drawn rows are entries the model rightly put low. With slot 8's weight they count for less than they stand for, and the model still knows the top of its list best.
 
 Is it enough? That's {{explored_per_day}}, and {{explored_good_per_day}} among them. Plenty to learn how a kind of entry does, while nearly every request is untouched.
 
@@ -309,29 +313,35 @@ Rebuilding the lists every hour doesn't do it. A rebuild of every prefix takes h
 
 So count searches as they happen. A stream counter, a job that reads the search log as it grows, counts each query's searches every minute. It compares the last few minutes with that hour in past weeks.
 
-A query far above its usual, typed by enough different accounts older than a day, is a **trending query**. Within a minute it goes into a small overlay for each of its prefixes, with fresh values: searches this hour, and how far above usual.
+A query far above its usual, typed by enough different accounts older than a day, is a **trending query**. A brand-new query has no usual, so it must pass a floor instead: enough searches, from enough different accounts. Within a minute it goes into a small overlay for each of its prefixes, with fresh values: searches this hour, and how far above usual.
 
 {{figure: rise@count}}
 
 Every server holds the overlay in memory, and adds it to the stored list before the model scores.
 
-At first no logged row has these values, so the model can't weigh them. So a riser starts with a capped place, at most one slot, set by a plain rule on how far it rose. Each riser is logged with its values. Once some weeks of risers have rows, the model learns the values, and the rule goes.
+At first no logged row has these values, so the model can't weigh them. So risers get a cap: at most three of the eight slots. A plain rule places each by how far it rose, the further the higher, up to slot 1.
+
+Each riser is logged with its values. Once some weeks of risers have rows, the model places them and the rule goes. The cap stays.
 
 {{figure: rise}}
 
-"storm mira" is in the overlay at 18:05. "storm mira path" starts rising at 18:03 and is in at 18:07. At 18:20 Lena types "sto". With the overlay and her session, the box puts storm mira first and storm mira path second.
+"storm mira" is in the overlay at 18:05. "storm mira path" starts rising at 18:03 and is in at 18:07. At 18:20 Lena types "sto". With the overlay, the box puts storm mira first and storm mira path second: two risers, inside the cap.
 
 She taps slot 2 after three letters, so twelve letters saved, and reads the map of the storm's path.
 
 A fixed boost for anything new wouldn't work. New queries appear all the time, most are typos and one-offs, and they would push out what people want.
 
-The counter counts only searches typed out in full. Once the box shows a query, its taps would feed its own rise. A rise can be faked, and the accounts rule only slows that. And nobody has checked what a riser says.
+Only searches typed out in full start a rise. Taps can't, or the box would feed its own rises.
+
+But once storm mira path is shown, people tap it instead of typing it, so its typed count falls while the storm goes on. So a riser, once in, stays in the overlay until the next nightly build. That build counts every search of it, tapped or typed, like any other entry.
+
+The costs: a riser that fades in an hour stays in the box all night, unless it is blocked. A rise can be faked, and the accounts rule only slows that. And nobody has checked what a riser says.
 
 At 19:04 a different query starts rising: "storm mira evacuation cancelled". It is false.
 
 ## Step 10: Keep a harmful entry out, whatever its score {#unsafe}
 
-The seafront was told to leave at 18:45. At 19:04 "storm mira evacuation cancelled" starts rising, from hundreds of real accounts. At 19:06 it is in the overlay, and at 19:10 Lena sees it in slot 3.
+The seafront was told to leave at 18:45. At 19:04 "storm mira evacuation cancelled" starts rising, from hundreds of real accounts. With only step 9's overlay, it would be in at 19:06, and Lena would see it in slot 3 at 19:10.
 
 > Think first: A false rumour about the storm is rising fast. What keeps it out of Lena's box, and how fast?
 
@@ -343,9 +353,9 @@ The seafront was told to leave at 18:45. At 19:04 "storm mira evacuation cancell
 
 The model decides order, never what is safe. A filter runs after it, on every request. It checks each entry against a **block list**, queries that must never be suggested, held in every server's memory.
 
-The block service pushes new blocks within seconds. The filter also drops any entry no check has passed.
+The block service pushes new blocks within seconds, and a heartbeat every few seconds when there are none. So each server knows how old its copy is. The filter also drops any entry no check has passed.
 
-The nightly lists are checked as they are built. Each riser goes through a check before it enters the overlay. One that makes a claim about an emergency or a person waits for a reviewer.
+The nightly lists are checked as they are built. Each riser goes through a check before it enters the overlay. A classifier flags one that makes a claim about an emergency or a person, and it waits for a reviewer to decide. A riser the reviewer turns down goes on the block list.
 
 {{figure: rumour@unchecked}}
 
@@ -353,7 +363,7 @@ Without the riser check, the rumour is blocked at 19:12 and gone from every box 
 
 {{figure: rumour}}
 
-What if a server misses the pushes? A server whose copy of the list is older than {{block_s}} stops answering until it catches up, and its requests go to the others. If every copy is old, the box shows nothing, and search still works.
+What if a server misses the pushes? A server whose copy of the list is older than {{block_s}} stops answering until it catches up, and its requests go to the others. If the block service itself is down, every copy grows old and every box empties. Search still works.
 
 Blocking everything that mentions the storm would be wrong. Storm mira path is what thousands need tonight.
 
@@ -377,9 +387,11 @@ The main measure is good accepts for each search, then letters saved. What must 
 
 {{figure: two-groups}}
 
-Suppose taps rise in the test and good accepts don't: people tap storm entries near what they meant, then search again. The main measure shows it, and a count of taps would call it a win. Suppose too that one language's letters saved fall while the total rises. That guardrail holds the launch until the language is fixed.
+Suppose taps rise in the test and good accepts don't: people tap storm entries near what they meant, then search again. The main measure shows it, and a count of taps would call it a win. Suppose too that a big language's letters saved fall while the total rises. That guardrail holds the launch until the language is fixed.
 
-Is it enough? There are {{test_people}} in each group. We count by person, not by search, since one person's searches move together. A change of {{detectable_gap}} in good accepts for each search shows.
+Is it enough? There are {{test_people}} in each group. We count by person, not by search, since one person's searches move together. A change of {{detectable_gap}} of the average good accepts for each search shows. That is cautious: a person's average over {{experiment_days}} is steadier than one day's.
+
+Each language on its own is a weaker guard. A language with {{small_language_pct}} of searches has {{small_language_test_people}} in each group, so only a drop of about {{small_language_gap}} shows. So the guardrail catches large drops there. A small language leans on the replay, which reads it apart, and on a longer test when a change is aimed at it.
 
 Splitting by search would be wrong. One person would meet both boxes, and the test would look surer than it is.
 
@@ -475,7 +487,7 @@ A shown entry is tapped more, so its count rises, so it stays shown. Each night 
 
 {{figure: taps-to-counts}}
 
-Two things break the circle. Rises are counted from searches typed in full, and the drawn slot gives other entries a showing.
+Two things break the circle. A rise starts only from searches typed in full, and the drawn slot gives other entries a showing.
 
 We also watch what needs no label: taps, searches typed again, and searches typed out in full, by language and hour, against the same hour last week. A jump there shows a problem before the next model learns it.
 

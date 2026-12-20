@@ -148,7 +148,8 @@ steps:
       and the future leaks in. That gap is called training-serving skew.
     note: 'training-serving skew: training on values serving never saw'
   - say: A day gives {{rows_per_day}}, and {{good_accepts_per_day}}. The trainer keeps every good accept and
-      a random share of the rest, which keeps the order, and the box only uses the order.
+      a random share of the rest. Every entry's score shifts the same way, so the order is unchanged, and the box
+      only uses the order.
   - say: But it scores every query that starts with what Lena typed. For "s", how many is that?
   term: training-serving-skew
 - step: short-list
@@ -215,13 +216,13 @@ steps:
     note: 'tail latency: how slow the slowest requests are'
   - say: So pack each entry's own values into the list. The nightly job writes them, and the shard holding
       the prefix serves the list in one read.
-  - say: A second read, at the same time, brings the person from a session store. Each read gets a tighter
-      target, slow one time in a thousand.
+  - say: A second read, at the same time, brings the person from a session store. Each store must keep its
+      reads slow only one time in a thousand, the rate we assumed.
     board: hundred-reads
   - say: With two reads, {{slow_share_request}} of requests meet a slow one. The peak needs {{request_reads}},
       against {{entry_reads}}.
     board: map@one-read
-  - say: The lists grow to {{packed_store_bytes}}. We keep each night's lists for some weeks, so the replay
+  - say: The lists grow to at most {{packed_store_bytes}}. We keep each night's lists for some weeks, so the replay
       can score old searches with the values they had. And a packed value is as old as last night.
   term: tail-latency
 - step: slots
@@ -251,15 +252,15 @@ steps:
     board: slot-takes
   - say: On one device, with the same letters left to type, what changes from slot to slot is mostly how often
       people look.
-  - say: So a good accept counts one over its slot's rate, next to slot 1. Slot 4 is looked at half as often,
-      so storm warning there counts twice.
+  - say: So a good accept gets a weight, slot 1's rate divided by its own slot's rate. Slot 4 is looked at half
+      as often, so storm warning there counts twice.
     board: map@slots
   - say: The join job measures these rates each day, by device and by letters left. Slot 8 is the rarest.
       Pinning it within {{slot_error_pct}} takes {{cases_per_cell}} in each band.
   - say: A big language has that in minutes. A language with {{small_language_pct}} of searches needs {{small_language_days}},
       so it measures over a week.
-  - say: The bottom weights are noisy, so each has a ceiling. And storm surge warning, at place 11, is never
-      seen at all.
+  - say: The bottom weights are noisy, so each is capped. Someone who typed past the entry before looking counts
+      as not taking it. And storm surge warning, at place 11, is never seen at all.
   term: position-bias
 - step: never-shown
   frame: This is the problem from the start. Storm surge warning sits at place 11 for "storm s". It's never
@@ -280,8 +281,9 @@ steps:
       breaks: It's free and helps, but only for entries people bother to type, never for ones they gave up on.
   hint: Which entries ever get a row at all?
   beats:
-  - say: On {{explore_pct}} of requests, slot 8 is drawn evenly from the {{unshown_per_request}} below the eight.
-      The log saves that it was drawn, and its chance.
+  - say: The experiments service picks which requests get a test or a draw. On {{explore_pct}} of requests, slot
+      8 is drawn evenly from the {{unshown_per_request}} below the eight. The log saves that it was drawn, and its
+      chance.
     board: bottom-slot@list
   - say: Showing a few entries chosen at random, with their chance saved, is called exploration.
     note: 'exploration: a random slot, its chance saved'
@@ -291,8 +293,10 @@ steps:
   - say: One entry is drawn on only about {{entry_draw_odds}} of its prefix's requests. So the model learns
       kinds of entries, such as storm queries that rose this week.
     board: map@never-shown
-  - say: In training a drawn row gets its slot's weight, since one over its chance would swamp the rest. A
-      test uses the chance to count each drawn row for all it stands for.
+  - say: Why save the chance? Storm surge warning is drawn about once in {{draw_weight}}, so a drawn yes stands
+      for that many. An offline estimate of a new order below the eight counts it that many times.
+  - say: Training doesn't. A few lucky draws would swing the model, so a drawn row gets slot 8's weight. Most
+      drawn rows are entries rightly put low, so the model still knows the top of its list best.
   - say: That's {{explored_per_day}}, and {{explored_good_per_day}} among them. The price is a weaker eighth
       slot on {{explore_pct}} of requests.
   - say: And the draw reaches only what was kept last night. Storm Mira is twenty minutes old.
@@ -320,22 +324,28 @@ steps:
       compares the last few minutes with that hour in past weeks.
     board: rise@count
   - say: A query far above its usual, typed by enough different accounts older than a day, is a trending query.
+      A brand-new query has no usual, so it must pass a floor of searches and accounts.
     note: 'trending query: far above its usual, now'
   - say: Within a minute it goes into an overlay for each of its prefixes, with fresh values. Every server holds
       the overlay in memory and adds it to the stored list.
     board: rise
-  - say: At first no logged row has these values, so the model can't weigh them. A riser gets a capped place,
-      at most one slot, by a plain rule. Once weeks of risers have rows, the model takes over.
+  - say: At first no logged row has these values, so the model can't weigh them. Risers get a cap, at most
+      three of the eight slots, and a plain rule places each by how far it rose. Once weeks of risers have rows,
+      the model places them. The cap stays.
     board: map@rising
-  - say: Storm mira path starts rising at 18:03 and is in at 18:07. At 18:20 Lena types "sto", and it's second.
-      She taps it after three letters, twelve letters saved.
-  - say: The counter counts only searches typed in full, or the box's own taps would feed the rise. And nobody
-      has checked what a riser says.
+  - say: Storm mira path starts rising at 18:03 and is in at 18:07. At 18:20 Lena types "sto". Storm mira is
+      first and storm mira path second, two risers inside the cap. She taps it after three letters, twelve letters
+      saved.
+  - say: Only searches typed in full start a rise, or the box's own taps would feed it. But once shown, a riser
+      is tapped instead of typed, so its typed count falls. So once in, it stays in the overlay until the nightly build,
+      which counts its taps like any entry's.
+  - say: The cost is that a riser that fades in an hour stays in the box all night, unless it's blocked. And
+      nobody has checked what a riser says.
   term: trending-query
 - step: unsafe
   frame: The seafront was told to leave at 18:45. At 19:04 "storm mira evacuation cancelled" starts rising,
-    from hundreds of real accounts. It's false. At 19:06 it's in the overlay, and at 19:10 Lena sees it in
-    slot 3.
+    from hundreds of real accounts. It's false. With only the overlay, it would be in at 19:06, and Lena would
+    see it in slot 3 at 19:10.
   ask: A false rumour about the storm is rising fast. What keeps it out of Lena's box, and how fast?
   answers:
     right:
@@ -355,16 +365,17 @@ steps:
   - say: The model decides order, never what is safe. A filter runs after it, on every request.
     board: rumour@unchecked
   - say: It checks each entry against a block list, queries that must never be suggested, held in every server's
-      memory. The block service pushes new blocks within seconds.
+      memory. The block service pushes new blocks within seconds, and a heartbeat when nothing is new.
     note: 'block list: never suggested, on every server'
-  - say: The nightly lists are checked as they're built. Each riser is checked before the overlay, and one
-      that claims something about an emergency or a person waits for a reviewer.
+  - say: The nightly lists are checked as they're built. Each riser is checked before the overlay. A classifier
+      flags one that claims something about an emergency or a person, and it waits for a reviewer. A rejected one
+      goes on the block list.
     board: rumour
   - say: With the check, the rumour waits at 19:06 and is turned down at 19:09. Nobody sees it. Without it,
       it's blocked at 19:12 and gone by 19:13.
     board: map@unsafe
-  - say: A server whose copy is older than {{block_s}} stops answering until it catches up. If every copy
-      is old, the box shows nothing, and search still works.
+  - say: A server whose copy is older than {{block_s}} stops answering until it catches up. If the block service
+      is down, every copy grows old and every box empties. Search still works.
   - say: The cost is that a true emergency riser waits too, and can miss the {{trend_min}}. Official warnings
       go into the overlay by hand.
   term: block-list
@@ -396,11 +407,14 @@ steps:
   - say: The main measure is good accepts for each search, then letters saved. The slow tail, retyped searches,
       any blocked entry shown and each language must not get worse.
     board: two-groups
-  - say: There are {{test_people}} in each group, counted by person. A change of {{detectable_gap}} in good
-      accepts for each search shows.
+  - say: There are {{test_people}} in each group, counted by person. A change of {{detectable_gap}} of the average
+      good accepts for each search shows.
     board: map@live-test
-  - say: If taps rise and good accepts don't, the main measure catches it. If one language falls while the
+  - say: If taps rise and good accepts don't, the main measure catches it. If a big language falls while the
       total rises, that guardrail holds the launch.
+  - say: A language with {{small_language_pct}} of searches has only {{small_language_test_people}} a group, so
+      only a drop of about {{small_language_gap}} shows. It leans on the replay, and on a longer test when a change
+      is aimed at it.
   - say: A routine daily retrain takes a shorter road, the replay gate, shadow, then everyone.
   term: ab-test
 recap:

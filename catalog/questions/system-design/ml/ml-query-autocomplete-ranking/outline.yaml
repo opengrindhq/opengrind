@@ -48,7 +48,7 @@ example:
     model_list_sto: storm warning first, storm surge map second
     fresh_list_sto: storm mira first, storm mira path second; she taps slot 2 after three letters, 12 letters saved
     riser_times: '"storm mira" in the box at 18:05; "storm mira path" starts rising at 18:03 and is in at 18:07'
-    rumour: '"storm mira evacuation cancelled", false; rises at 19:04, in the box at 19:06, Lena sees it in slot 3 at 19:10, blocked at 19:12, gone by 19:13'
+    rumour: '"storm mira evacuation cancelled", false; rises at 19:04; with no riser check, in the box at 19:06, Lena sees it in slot 3 at 19:10, blocked at 19:12, gone by 19:13; with the check, held at 19:06 and turned down at 19:09'
     slot_takes: storm warning taken by 60 in 100 in slot 1, by 30 in 100 in slot 4
 
 scope:
@@ -226,8 +226,8 @@ steps:
       row would teach that a hugely popular entry was tapped. At 18:20 it was an ordinary one.
     why_enough: >-
       A day gives {{rows_per_day}}, and {{good_accepts_per_day}}, so there is no shortage. The
-      trainer keeps every good accept and a random share of the rest. That raises every score by the same odds, so the
-      order holds. Nothing here reads the score as a chance, so it isn't corrected.
+      trainer keeps every good accept and a random share of the rest. That shifts every entry's score the same way, so
+      the order is unchanged. Nothing here reads the score as a chance, so it isn't corrected.
     cost: >-
       It learns only from shown entries: eight a request, from lists the count chose. And it scores every query that
       starts with what Lena typed.
@@ -337,8 +337,8 @@ steps:
     idea: >-
       Here the box knows what the person wanted: the search they finished. So among searches whose final query was shown,
       count how often it was taken in each slot. It is what they searched, so it was right for them. On one device, with
-      the same letters left to type, what changes from slot to slot is mostly how often people look. That pull of the place is position bias. A good accept then counts for one over its slot's
-      look rate, next to slot 1, with a ceiling. Rates differ by device and by letters left to type, so each is measured
+      the same letters left to type, what changes from slot to slot is mostly how often people look. That pull of the place is position bias. A good accept then gets a weight, slot 1's rate
+      divided by its own slot's rate, capped. Rates differ by device and by letters left to type, so each is measured
       apart.
     moves: [tiny-example, deciding-number]
     worked: >-
@@ -348,7 +348,7 @@ steps:
       The rarest case is slot 8, where people take a wanted entry least. To pin its rate within {{slot_error_pct}} of itself takes
       {{cases_per_cell}} for each device and letters-left band. A big language has that in minutes. A language with
       {{small_language_pct}} of searches needs {{small_language_days}}, so a small language measures its rates over a week of searches.
-    cost: The weights are noisy at the bottom slots, so they have a ceiling. And people who wanted an entry but searched something else are not counted.
+    cost: The weights are noisy at the bottom slots, so they are capped. Someone who typed past the entry before looking counts as not taking it, so a rate mixes looking with typing speed. And people who wanted an entry but searched something else are not counted.
     leaves_open: We can correct an entry seen in a low slot. Storm surge warning, at place 11, is never seen at all.
     numbers: [slot_error_pct, cases_per_cell, small_language_pct, small_language_days]
     term: position-bias
@@ -370,9 +370,11 @@ steps:
       Now and then, show one at random. On {{explore_pct}} of requests, slot 8 gets an entry drawn evenly from the
       {{unshown_per_request}} below the eight in the model's order, and the log saves that it was drawn and its chance. This is exploration. One
       entry is drawn rarely, about {{entry_draw_odds}} of its prefix's requests. So the model learns about kinds of
-      entries, such as ones whose count rose this week, more than about storm surge warning alone. In training a drawn row
-      counts with the weight of its slot, since one over its chance would swamp everything else. The chance is saved so
-      that a test can count each drawn row for all the entries it stands for.
+      entries, such as ones whose count rose this week, more than about storm surge warning alone. It is drawn about once
+      in {{draw_weight}}, so a drawn yes stands for that many; an offline estimate of a new order below the eight counts it
+      that many times. Training doesn't: a few lucky draws would swing the model, so a drawn row gets slot 8's weight.
+      Drawn rows are mostly entries rightly put low, and count for less than they stand for, so the model still knows the
+      top of its list best.
     moves: [options-with-verdicts, deciding-number]
     options:
       - try: Train on searches people typed out in full
@@ -393,7 +395,7 @@ steps:
       of entry does, while nearly every request is untouched.
     cost: '{{explore_pct}} of requests have a weaker eighth slot. And it reaches only the {{kept}} kept last night.'
     leaves_open: 'At 18:20 Storm Mira is twenty minutes old. No list built last night holds it, at any place.'
-    numbers: [unshown_per_request, explore_pct, kept, entry_draw_odds, explored_per_day, explored_good_per_day]
+    numbers: [unshown_per_request, explore_pct, kept, entry_draw_odds, draw_weight, explored_per_day, explored_good_per_day]
     term: exploration
     pictures: [bottom-slot, map:never-shown]
     ask: 'Storm surge warning is never shown for "storm s". How could the model ever learn it was wanted?'
@@ -412,19 +414,22 @@ steps:
     idea: >-
       Count searches as they happen. A stream job counts each query's searches per minute and compares the last few
       minutes with that hour in past weeks. A query far above its usual, typed by enough different accounts older than a
-      day, is a trending query. Within a minute it goes into a small overlay for each of its prefixes, with fresh values:
+      day, is a trending query; a brand-new query has no usual, so it must pass a floor of searches and accounts. Within a minute it goes into a small overlay for each of its prefixes, with fresh values:
       searches this hour, and how far above usual. Every server holds the overlay in memory and adds it to the stored
-      list before the model scores. At first no logged row has these values, so the model can't weigh them. So a riser
-      starts with a capped place, at most one slot, set by a plain rule on how far it rose. Each riser is logged with its
-      values, and once some weeks of risers have rows, the model learns the values and the rule goes.
+      list before the model scores. At first no logged row has these values, so the model can't weigh them. So risers
+      get a cap, at most three of the eight slots, and a plain rule places each by how far it rose, up to slot 1. Each
+      riser is logged with its values; once some weeks of risers have rows, the model places them and the rule goes. The
+      cap stays.
     moves: [tiny-example]
     worked: >-
       "storm mira" is in the overlay at 18:05. "storm mira path" starts rising at 18:03 and is in at 18:07. At 18:20 Lena
-      types "sto". With the overlay and her session, the box puts storm mira first and storm mira path second. She taps
+      types "sto". With the overlay, the box puts storm mira first and storm mira path second, two risers inside the cap. She taps
       slot 2 after three letters, so 12 letters saved, and reads the map of its path.
     cost: >-
-      The job counts only searches typed out in full: once the box shows a query, taps would feed its own rise. A rise
-      can be faked, which the accounts rule only slows. And nobody has checked what a riser says.
+      Only searches typed out in full start a rise, or the box would feed its own rises. Once shown, a riser is tapped
+      instead of typed, so its typed count falls while the storm goes on; so once in, it stays in the overlay until the next
+      nightly build, which counts its taps like any entry's. A riser that fades in an hour stays in the box all night,
+      unless blocked. A rise can be faked, which the accounts rule only slows. And nobody has checked what a riser says.
     leaves_open: 'At 19:04 a different query starts rising: "storm mira evacuation cancelled". It is false.'
     numbers: [trend_min]
     term: trending-query
@@ -441,14 +446,15 @@ steps:
     title: Keep a harmful entry out, whatever its score
     reason:
       kind: example
-      says: 'The seafront was told to leave at 18:45. At 19:04 "storm mira evacuation cancelled" starts rising, from hundreds of real accounts. At 19:06 it is in the overlay, and at 19:10 Lena sees it in slot 3.'
+      says: 'The seafront was told to leave at 18:45. At 19:04 "storm mira evacuation cancelled" starts rising, from hundreds of real accounts. With only the overlay, it would be in at 19:06, and Lena would see it in slot 3 at 19:10.'
     idea: >-
       The model decides order, never what is safe. A filter runs after it, on every request. It checks each entry against
-      a block list held in every server's memory, which the block service pushes within seconds. It also drops entries
-      no check has passed. The nightly lists are checked as they are built. Each riser goes through a check before it
-      enters the overlay, and one that makes a claim about an emergency or a person waits for a reviewer. A server whose
+      a block list held in every server's memory, which the block service pushes within seconds, with a heartbeat when
+      nothing is new. It also drops entries no check has passed. The nightly lists are checked as they are built. Each riser goes through a check before it
+      enters the overlay; a classifier flags one that makes a claim about an emergency or a person, and it waits for a
+      reviewer, who sends a rejected one to the block list. A server whose
       copy of the block list is older than {{block_s}} stops answering until it catches up, and its requests go to the
-      others. If every copy is old, the box shows nothing, and search still works.
+      others. If the block service is down, every copy grows old and every box empties; search still works.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
       - try: Teach the model to score harmful entries low
@@ -490,14 +496,17 @@ steps:
     moves: [wrong-answer-failing]
     worked: >-
       Suppose that in the test taps rise and good accepts don't: people tap storm entries near what they meant, then
-      search again. The main measure shows it, and a count of taps would call it a win. Suppose too that one language's
+      search again. The main measure shows it, and a count of taps would call it a win. Suppose too that a big language's
       letters saved fall while the total rises. That guardrail holds the launch until the language is fixed.
     why_enough: >-
       {{test_people}} in each group, counted by person, not by search, since one person's searches move together. A
-      change of {{detectable_gap}} in good accepts for each search shows.
+      change of {{detectable_gap}} of the average good accepts for each search shows, a cautious figure since a person's
+      fortnight is steadier than one day. Each language apart is a weaker guard: a language with {{small_language_pct}}
+      of searches has {{small_language_test_people}} a group, so only a drop of about {{small_language_gap}} shows. A
+      small language leans on the replay, and on a longer test when a change is aimed at it.
     cost: '{{experiment_days}} for a new design, and {{test_pct}} of people meet an untested box.'
     leaves_open: Nothing. This is the final design.
-    numbers: [test_pct, experiment_days, test_people, detectable_gap]
+    numbers: [test_pct, experiment_days, test_people, detectable_gap, small_language_pct, small_language_test_people, small_language_gap]
     term: ab-test
     pictures: [two-groups, map:live-test]
     ask: 'The new box wins the replay. What could still be wrong, and how do we find out?'
@@ -534,7 +543,7 @@ final:
       lines:
         - 'Her session goes quiet. {{session_min}} later, the join marks storm mira path a good accept, and the other seven no.'
         - The rows carry the values that were served, copied from the logged request.
-        - A good accept is weighted by its slot's look rate. A drawn row keeps its slot's weight.
+        - A good accept is weighted by its slot's rate against slot 1's. A drawn row keeps its slot's weight.
         - The trainer takes every good accept and a share of the rest, every day.
         - 'The new model must pass the replay on the newest day, in every language.'
         - It runs in shadow, then reaches everyone, with its lists swapped in at the same moment.
