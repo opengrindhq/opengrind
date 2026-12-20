@@ -1,0 +1,164 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+# Every value was printed by running the Python reference on a queue of two.
+brief: Design a bounded blocking queue for producer and consumer threads inside one program. Every call names its thread,
+  and a call that would block returns WAITING at once while the queue remembers the thread. Items come out once, in the
+  order they went in, and a waiting thread is served oldest first. Later, a wait can also end by a timeout, an interrupt
+  or the queue closing.
+plan:
+- part: 'Scope: threads as names, WAITING, BAD, who goes first'
+  minutes: 5
+- part: 'The queue, the line, serving the oldest, the log'
+  minutes: 14
+- part: The handover, and what must always hold
+  minutes: 8
+- part: Deadlines and the caller's clock
+  minutes: 8
+- part: Taking one out, and closing
+  minutes: 5
+- part: Real threads
+  minutes: 5
+checkpoints:
+- id: tiny-capacity
+  case: A queue is made with capacity 0. Thread a puts x, then puts y. What do the calls return?
+  passes: OK, then WAITING. A capacity below 1 counts as 1, so one item fits and the second put waits.
+  steps: [one-shelf]
+  hints:
+  - What does a capacity of 0 become?
+  - How many items fit then?
+  - It counts as 1, so the first put fits and the second waits.
+- id: rice-held
+  case: The queue holds tea and jam. Paul puts rice, then Pia puts soap. What is the size, and who waits?
+  passes: The size is 2, and paul, pia wait in that order. Rice and soap are held by their waiters, outside the queue.
+  steps: [wait-in-line]
+  hints:
+  - Can rice go in the queue?
+  - Where does the queue remember Paul?
+  - A record of Paul with his rice, at the back of a line of waiters; size counts queued items only.
+- id: call-again
+  case: Paul waits with rice. He calls put with milk. What happens?
+  passes: BAD, and nothing changes. A waiting thread can't make another call, so it stays in the line once.
+  steps: [wait-in-line]
+  hints:
+  - Could a blocked thread make another call?
+  - How does your put know Paul is waiting?
+  - It asks both lines whether they hold him, and returns BAD if so.
+- id: first-take
+  case: Paul and then Pia wait on a full queue of tea and jam. Cora takes. What does she get, and what is the queue after?
+  passes: Tea. Paul's rice goes in at the back, so the queue is jam, rice, and only Pia waits.
+  steps: [free-place]
+  hints:
+  - Who has waited longest?
+  - Does Paul need to call again?
+  - The take removes the front, then stores the oldest producer's item at the back in the same call.
+- id: woken-twice
+  case: After Cora's take stores Paul's rice, a test calls woken twice. What does each call return?
+  passes: First paul stored, then an empty list. woken hands out the lines and forgets them.
+  steps: [wake-log]
+  hints:
+  - Who writes the line?
+  - What happens to a line once read?
+  - The take writes it to a log, and woken empties the log as it returns it.
+- id: milk-to-cal
+  case: The queue is empty, and Cal then Cora wait. Paul puts milk. What is the size, and who still waits?
+  passes: Size 0, and cora waits. The milk went straight to Cal, the oldest consumer, and woken says cal got milk.
+  steps: [hand-over]
+  hints:
+  - Who has waited longest for an item?
+  - Does the milk need to enter the queue?
+  - A put first asks the consumers' line, and hands the item over without storing it.
+- id: both-lines
+  case: Could your design ever have a producer and a consumer waiting at the same time?
+  passes: No. Consumers wait only on an empty queue, producers only on a full one, and with a capacity of at least 1 it
+    can't be both.
+  steps: [nobody-stuck]
+  hints:
+  - When does a consumer wait, and when a producer?
+  - Can a queue be empty and full at once?
+  - Not with a capacity of at least 1, so at most one line has waiters.
+- id: zero-timeout
+  case: The queue holds tea and jam. Paul calls put_timed with rice at 20 and a timeout of 0. What happens?
+  passes: TIMEOUT, and nobody waits. A timeout of 0 or less gives up at once when the call can't finish.
+  steps: [deadline]
+  hints:
+  - Can the call finish at once?
+  - What does a timeout of 0 ask for?
+  - Not to wait at all, so TIMEOUT and no waiter.
+- id: two-due
+  case: Paul waits from 20 with a timeout of 8, Pia from 22 with 5. The caller calls advance at 26, then at 28. What does
+    each return?
+  passes: Nobody at 26. At 28, paul then pia, the order they started to wait. The size stays 2, and woken is empty.
+  steps: [clock]
+  hints:
+  - When is each one due?
+  - Which order were the names asked for?
+  - The order they started to wait, though Pia's deadline is earlier.
+- id: late-but-served
+  case: Paul waits from 30 with a timeout of 8. Nobody calls advance, and Cora takes. What happens?
+  passes: Cora gets tea and Paul's rice is stored, paul stored. A thread past its deadline keeps waiting until advance is
+    called, so advance at 40 removes nobody.
+  steps: [clock]
+  hints:
+  - Who takes a thread out when its time is up?
+  - Does anything run between calls?
+  - Only advance does, so until then a take can still serve him.
+- id: pia-out
+  case: Paul, Pia and Dan wait with rice, soap and milk. Pia, due at 15, is interrupted. What does advance at 20 return,
+    and who is stored by the next two takes?
+  passes: Nobody, since her deadline went with her. The takes store Paul, then Dan. Her soap is dropped.
+  steps: [interrupt]
+  hints:
+  - What does Pia own in the queue's state?
+  - Is she marked, or removed?
+  - Removed, with her item and deadline; the others keep their order.
+- id: close-drain
+  case: The queue holds tea and jam, and Paul waits with rice. The queue is closed. What does woken say, and what do
+    Cora's next three takes return?
+  passes: woken says paul refused. The takes return tea, jam, then CLOSED.
+  steps: [close]
+  hints:
+  - What was promised about tea and jam?
+  - What happens to a thread already waiting?
+  - Close wakes every waiter, oldest first, and takes drain the queue before returning CLOSED.
+- id: closed-bad
+  case: After the close, Pia puts Soap with a capital S. What does it return?
+  passes: BAD. The BAD checks come before the closed check.
+  steps: [close]
+  hints:
+  - Which check comes first?
+  - Is a bad request still bad on a closed queue?
+  - BAD first, then CLOSED.
+- id: gap
+  case: On real threads, Cal sees an empty queue, and before he joins the line Pia's put adds tea. Then Cal joins. What is
+    wrong, and what stops it?
+  passes: Cal sleeps beside the tea until another put. Looking and joining must be one step, under one lock, with a wait
+    that lets go of the lock as it sleeps.
+  steps: [real-threads]
+  hints:
+  - In our model, how many calls does Cal's look and join take?
+  - What happens between them on real threads?
+  - One lock around every method, and a condition whose wait lets go of it.
+self_check:
+  mid:
+  - I returned WAITING at once and kept the waiting thread, with its item, in a line.
+  - I served the oldest producer inside the take that freed a place.
+  - I wrote each wake-up to a log that a test reads once.
+  - I passed time in as an argument, never a clock.
+  senior:
+  - I handed an item straight to the oldest waiting consumer, leaving the size alone.
+  - I kept the items and both lines in one class and checked after every call that nobody could be served.
+  - I let a thread past its deadline be served until the caller moved the clock.
+  - I made close wake everyone and let the queue drain.
+  staff:
+  - I said why looking and waiting must be one step on real threads, and where the lock goes.
+  - I said how a newcomer can take the item first on real threads, and how a record per waiter stops it.
+variants:
+- id: priority
+  title: Urgent orders first
+  change: Some orders are urgent and come out first. Which part do you replace, and does a waiting producer lose its
+    place?
+- id: by-size
+  title: A limit by size
+  change: The limit is the total size of the items. What happens when a big item waits at the front of the line?
+- id: batch
+  title: Several in one take
+  change: A consumer takes up to ten items in one call. How many producers can one call serve?

@@ -13,8 +13,11 @@
 # Threads are data here. A thread is a name on a call, a wait is a place in a line, and an
 # interleaving is the order of the lines in a table, so every traced case has one right answer.
 # The ticket (Waiter.seq): only one line ever holds waiters (step 6), so inside a line the list order
-# is already arrival order. The ticket orders the names when both lines are read as one (waiting_threads,
-# advance, close). Say it is a cheap guard; don't claim it changes a tested answer.
+# is already arrival order. The ticket sorts the names where both lines are read together (waiting_threads,
+# advance, close). Say it is a cheap guard that changes no tested answer. Waiter is shown whole at step 8,
+# where seq is named; step 7 adds only the deadline.
+# The race in step 11 can't be made from public calls, so no test holds its values: they come from
+# splitting one call into its look and its change, and the text says so. No {{code}} for them.
 outline: 1
 question: lld-blocking-queue
 
@@ -73,6 +76,7 @@ example:
     interrupt: 'queue tea, jam; waiting paul (rice), pia (soap, put_timed at 10, timeout 5), dan (milk); interrupt(pia) -> true; again -> false; advance(20) -> none; cora take -> tea, paul stored; take -> jam, dan stored; pia put soap -> WAITING, last in line; interrupt(cora) -> false'
     close: 'queue tea, jam; paul waits with rice; close -> woken paul refused; pia put soap -> CLOSED; pia put Soap -> BAD; cora take -> tea, then jam, then CLOSED; cal take -> CLOSED; close again changes nothing'
     close_consumers: 'empty queue; cal take -> WAITING; cora take_timed at 5, timeout 10 -> WAITING; close -> woken cal closed, cora closed; advance(100) -> none'
+    # gap and two_producers_gap come from splitting one call into its look and its change, not from a test.
     gap: 'empty queue; cal looks and sees empty; pia put tea -> OK, woken empty; cal joins the line: size 1, waiting cal, consistent false; paul put jam -> OK, woken cal got jam; tea still queued'
     two_producers_gap: 'queue holds tea; pia and paul both see a free place, both add: queue tea, jam, rice; size 3; consistent false'
 
@@ -112,6 +116,8 @@ scope:
 steps:
   # code: none. A table of four calls: two OK, then the third put that has nowhere to go.
   # Say here that the tests call BoundedQueue, which passes each call to Channel; step 7 shows what that split buys.
+  # Steps 1 to 6 read put and take on Channel as what the front passes along. BoundedQueue joins the map only at
+  # step 7, where Channel.put and Channel.take gain now and timeout. No class changes home.
   - id: one-shelf
     stage: fifo
     title: Start with a queue that holds two
@@ -119,8 +125,9 @@ steps:
       kind: requirement
       says: 'Pia puts tea, then jam. Cora must get tea first, then jam, each once, and the queue may never hold more than two.'
     idea: >-
-      One class, Channel, holds the items in a double ended queue, a list you can add to at the back
-      and take from the front cheaply. It also holds the capacity, and a capacity below 1 counts as 1.
+      A producer is a thread that puts items in, a consumer one that takes them out. One class, Channel,
+      holds the items in a double ended queue, a list you can add to at the back and take from the front
+      cheaply. Its put and take are what the tests' class passes along. It also holds the capacity, and a capacity below 1 counts as 1.
       put checks the thread's name and the item, then adds to the back if there is room and returns OK.
       take returns the front item. A bad name or item is BAD and changes nothing. This is a bounded
       buffer, a store with a fixed number of places shared by threads that fill it and threads that
@@ -140,7 +147,7 @@ steps:
         breaks: 'no: Paul''s thread must wait for a place, not be turned away; trying again in a loop is waiting with extra steps'
     exit: Where does a put add, where does a take remove, and what does a capacity of 0 become?
 
-  # code: WaitList.add, WaitList.has, Channel.isWaiting (Python's is _is_waiting). Waiter is shown whole at step 7.
+  # code: WaitList.add, WaitList.has, Channel.isWaiting (Python's is _is_waiting). Waiter is shown whole at step 8.
   - id: wait-in-line
     stage: fifo
     title: Say WAITING, and remember who waits
@@ -191,7 +198,7 @@ steps:
     options:
       - try: 'Wake every waiting producer, and let them all put again'
         verdict: breaks
-        why: 'Cora takes tea and both wake. Pia retries first: soap is OK. Paul retries: WAITING again. Queue jam, soap, and the one who waited longest is still waiting'
+        why: 'Cora takes tea and both wake. If Pia''s call comes first, soap is OK. Paul retries: WAITING again. Queue jam, soap, and the one who waited longest is still waiting'
       - try: 'Wake only the oldest, and let it call put again'
         verdict: 'works at a cost'
         why: 'the place stays free until Paul calls, and any put that lands first takes it'
@@ -200,7 +207,10 @@ steps:
     worked: >-
       cora take: tea. The queue is jam, rice, and only Pia waits. cora take again: jam. Pia's soap goes
       in: queue rice, soap, and nobody waits.
-    cost: Taking the oldest from the front of a short list. A thread is found in a line by scanning it.
+    cost: >-
+      Both references remove the oldest from the front of a plain list (pop(0), remove(0)), so it costs the line's
+      length, and finding a thread in a line is a scan. Cost grows with the number of waiting threads, small for one
+      program's threads. Only the item store is constant time.
     leaves_open: Cora's take returned tea. Nothing has told Paul that his rice went in.
     numbers: []
     term: fairness
@@ -274,7 +284,7 @@ steps:
     ask: 'Cal waits on an empty queue and Paul puts milk. Where should the milk go, and what is the size after?'
     wrong:
       - says: 'Add milk to the queue, then wake Cal so he takes it'
-        breaks: 'no: say only Cal waits. Cora''s take lands first and gets the milk, and Cal''s take finds an empty queue: WAITING again'
+        breaks: 'no: say only Cal waits. If Cora''s take lands first, she gets the milk, and Cal''s take finds an empty queue: WAITING again'
     exit: Why does a put look for a waiting consumer before it looks for room?
 
   # code: Channel.consistent. Its last check, about a closed queue, is read at step 10.
@@ -307,7 +317,7 @@ steps:
         breaks: 'no: a take must change both together, and nothing makes it; if it forgets the producers, rice waits beside a free place, and no class can see both to notice'
     exit: Why can't a consumer and a producer ever be waiting at the same time?
 
-  # code: Waiter (whole), BoundedQueue.put, BoundedQueue.putTimed, Channel.deadline (Python's is _deadline).
+  # code: BoundedQueue.put, BoundedQueue.putTimed, Channel.deadline (Python's is _deadline). Waiter is shown at step 8.
   # BoundedQueue joins the map here. FOREVER is the timeout that means no deadline, stored as -1.
   - id: deadline
     stage: timeouts
@@ -316,7 +326,7 @@ steps:
       kind: requirement
       says: >-
         Cal's packer wants to give up if nothing comes in time. take_timed and put_timed carry the time now and a timeout,
-        as whole numbers of seconds.
+        as whole numbers.
     idea: >-
       A timed call is the same rule with two numbers added. If it can finish at once, it does, and the
       timeout makes no difference. If it can't, a timeout of 0 or less returns TIMEOUT and nobody waits.
@@ -341,7 +351,7 @@ steps:
         breaks: 'no: the thread says WAITING and sits in the line; it was asked not to wait at all'
     exit: What does a timed call do when it can finish at once, and what does the plain put pass for its timeout?
 
-  # code: WaitList.expire, Channel.expire. BoundedQueue.advance only passes it on.
+  # code: Waiter (whole), WaitList.expire, Channel.expire. BoundedQueue.advance only passes it on.
   - id: clock
     stage: timeouts
     title: Let the caller move the clock
@@ -355,8 +365,9 @@ steps:
       It returns their names in the order they started to wait: Paul, then Pia, though Pia's deadline is
       earlier. A producer that gives up loses its item. Nobody was served, so nothing goes in the log.
       A thread whose time has passed keeps waiting until advance is called, and until then a take can
-      still serve it. Each waiter also carries an arrival ticket from one counter, so the two lines can be
-      read as one in the order threads came.
+      still serve it. Each waiter also carries an arrival ticket, seq, from one counter. Only one line ever
+      holds waiters, so the list order already is arrival order; the ticket sorts the names where both lines
+      are read together. It is a cheap guard, and it changes no tested answer.
     moves: [options-with-verdicts, tiny-example]
     options:
       - try: 'Keep waiters sorted by deadline, soonest first'
@@ -364,13 +375,13 @@ steps:
         why: 'the names come back Pia, Paul, but we were asked for the order they started to wait; and the line for a place would no longer be oldest first'
       - try: 'Walk each line in the order it already has'
         verdict: 'our pick'
-        why: 'one pass over a short list, and the order is the one asked for'
+        why: 'one pass over each line, and the order is the one asked for'
     worked: >-
       advance(26): nobody. advance(28): paul, pia. size: 2. woken: empty. On a quieter day Cal waits from
       10 with a timeout of 5: advance(14) removes nobody, advance(15) removes Cal. Another day Paul waits
-      from 30, due at 38. The next call is Cora's take, with no clock call before it: tea, and "paul stored".
-      advance(40): nobody.
-    cost: Each clock call scans every waiter. The lines are a handful long.
+      from 30, due at 38. The clock may be past 38, but nobody called advance, and a plain take has no clock.
+      The next call is Cora's take: tea, and "paul stored". advance(40): nobody.
+    cost: Each clock call scans every waiter, so it grows with the number of waiting threads, small for one program's threads.
     leaves_open: A thread can leave the line by being served or by time. Its owner can't take it out.
     numbers: []
     term: null
@@ -389,7 +400,8 @@ steps:
       kind: requirement
       says: >-
         A third producer thread, Dan, waits with milk behind Paul and Pia. Pia's part of the program is being stopped.
-        She waits in the middle of the line with soap, due at 15, and nothing lets her out until a place frees for her.
+        She waits in the middle of the line with soap, stuck behind Paul. Only a place or the clock could move her, and
+        neither fits her part being stopped.
     idea: >-
       interrupt(thread) looks for the thread in the producers' line, then in the consumers', and removes
       it. It returns true if it found one. A producer's item goes with it, and so does its deadline. The
@@ -423,8 +435,8 @@ steps:
     reason:
       kind: example
       says: >-
-        At night the website stops. The queue holds tea and jam, and Paul waits with rice. Cora takes tea and jam. Her
-        next take waits, and nobody will ever put again.
+        At night the website stops. The queue holds tea and jam, Paul waits with rice, and nobody will
+        ever put again. The consumers' side is the second scene: Cal and Cora waiting on an empty queue.
     idea: >-
       Channel gets a closed flag, and close sets it. Every way in checks it right after the BAD checks,
       so a bad request is still BAD. put returns CLOSED. take still returns what is queued, oldest first,
@@ -453,7 +465,8 @@ steps:
   # code: none from the reference, which has no lock. Two fenced blocks, java then python: a channel with one lock and
   #   two conditions, put and take each waiting in a while loop. Java: ReentrantLock, two Conditions, await, signal.
   #   Python: threading.Lock, two threading.Condition on it, wait, notify.
-  # No stage: the tests call one method at a time, and the reference has no lock on purpose. Say so plainly.
+  # No stage: the tests call one method at a time, and the reference has no lock on purpose. Say so plainly: calls
+  #   arrive one at a time, so a lock taken and freed inside one call would never be contended and would test nothing.
   # Put "condition variable" in a Know first box; the step's term is lost-wakeup.
   - id: real-threads
     title: Run it on real threads without losing a wake-up
@@ -466,7 +479,9 @@ steps:
       Now the queue holds tea and Cal waits beside it: consistent says false. Nobody will wake him until
       another order comes, and then jam goes to Cal ahead of tea. That is a lost wakeup: a thread goes to
       sleep just after the event that should have woken it. The same gap lets Pia and Paul both see one free
-      place and both add. In our model it can't happen, because one call looks and joins the line. Real
+      place and both add. In our model it can't happen, because one call looks and joins the line. The
+      reference has no lock: calls arrive one at a time, so a lock taken and freed inside one call would never
+      be contended and would test nothing. Real
       threads need the same: one lock around every method, readers too, so a look and the change after it
       are one step. A thread that must wait can't sleep holding the lock, so it waits on a condition variable,
       which lets go of the lock and sleeps in one step. One condition for each side: a put signals "not
@@ -486,9 +501,10 @@ steps:
       lets go. Pia's put takes the lock, adds tea and signals. Cal wakes, takes the lock back, checks again,
       finds tea and takes it.
     cost: >-
-      Calls to one queue take turns, each a few steps in memory. And a condition wakes some waiting thread,
-      not the oldest, and a thread that just arrived can get the item first. Keeping the order takes more:
-      Go deeper says how.
+      Calls to one queue take turns, each a few steps in memory. And the order can slip. A signal wakes the
+      thread that has waited longest on that condition, but a thread that just arrived can take the lock and
+      the item before the woken one gets the lock back. That is barging. Keeping the order takes more: Go
+      deeper says how.
     leaves_open: Nothing. This is the final design.
     numbers: []
     term: lost-wakeup
@@ -525,9 +541,9 @@ go_deeper:
     twist: priority
     title: 'Urgent orders first'
     covers: >-
-      Change: Channel's store of items becomes a part with add, remove the front and count; a PriorityStore orders by
-      urgency, then arrival. BoundedQueue gains a put that says how urgent; Waiter carries it. Same: both lines, the
-      log, every waiting rule. A waiting producer keeps its place in line; only the order out changes.
+      The store is the replaced part: Channel's items become a part with add, remove the front and count, and a
+      PriorityStore orders by urgency, then arrival. Waiter gains one field, the front one call. Same: both lines,
+      the log, every waiting rule. A waiting producer keeps its place in line; only the order out changes.
     pictures: [twist-priority]
   - id: by-size
     twist: byte-capacity
@@ -556,10 +572,10 @@ go_deeper:
   - id: fair-order
     title: 'Keep the order on real threads'
     covers: >-
-      A condition wakes any waiter, and a newcomer can take the item first. To keep first come, first served, each
-      waiter gets its own record and wake-up, filled under the lock: the handover of step 5. A timed wait, and an
-      interrupt, which Java throws out of await, remove the waiter under the lock. The reference's lines are this
-      same logic, made visible.
+      A signal wakes the longest waiter on that condition, but a newcomer can take the lock and the item
+      first: barging. To keep the order, each waiter gets its own record, filled under the lock: the
+      handover of step 5. A timeout or an interrupt removes the waiter under the lock. The reference's
+      lines are this logic made visible.
     pictures: [fair]
   - id: coding-round
     formats: [machine-coding]
@@ -585,7 +601,8 @@ pictures:
     stages: [one-shelf, wait-in-line, free-place, wake-log, hand-over, nobody-stuck, deadline, clock, interrupt, close, real-threads]
     note: >-
       Channel's note changes with given words: "holds the items", then "items and lines", and at real-threads
-      "one lock, two conditions" (said as the real version; the reference has none). BoundedQueue joins at deadline.
+      "one lock, two conditions" (said as the real version, in the java and python blocks; the reference has none,
+      and the final map gives Channel no lock field). BoundedQueue joins at deadline.
   - id: shelf
     shows: 'A queue of two places, Pia and Paul putting on one side, Cora and Cal taking on the other'
     kind: 'question picture'
