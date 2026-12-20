@@ -6,7 +6,9 @@ Build a system that finds faces and car licence plates in street photos and blur
 
 We'll follow one photo. Camera cars drive every street and take panoramas: one wide picture that shows all the way round. Panorama P is taken on a market street, in a city that is already live.
 
-Ana waits at a bus stop across the road. Her face is {{smallest_face_px}} wide in P, the smallest that can still identify someone. A car is parked in front of her, and its plate is easy to read. Further along there is a shop sign, and a house with a number on its door.
+Ana waits at a bus stop across the road. Her face is {{smallest_face_px}} wide in P, the smallest that can still identify someone. A car is parked in front of her, and its plate is easy to read.
+
+The car's front wheel, round and dark, faces the camera. Further along there is a shop sign, and a house with a number on its door.
 
 Later the same afternoon, panorama Q is taken on the same street. In it, Tomás sits behind a bus window. His face is clear, but half lost in reflections.
 
@@ -43,7 +45,7 @@ Four numbers shape this design.
 
 **{{panos_per_day}}.** No team can look at every one. A model does the bulk, and people see a small, chosen share.
 
-**{{window_hours}} for a day's batch.** Nobody is waiting on one image, so this is a batch job, not a reply in milliseconds. What it decides is how many accelerators we need, not how fast one is.
+**{{window_hours}} for a day's batch.** Nobody is waiting on one image, so this is a batch job, not a reply in milliseconds. What it decides is how many accelerators we need, not how fast one is. An accelerator is a chip built to run models, such as a GPU.
 
 **{{miss_target_pct}} left clear, at most.** The goal is counted in misses. Every line we set, every check and every sample is sized to show a rate this small.
 
@@ -53,23 +55,25 @@ Four numbers shape this design.
 
 ## Step 1: Blur the band where people appear {#band}
 
-P must be published tomorrow with nobody in it identifiable. Nothing has been trained on this street yet.
+Go back to the system's first day. P must be published tomorrow with nobody in it identifiable. We have boxes from earlier cities, but no model has been trained yet.
 
 > Think first: Nothing is trained yet and P must go out tomorrow. How can we publish it safely?
 
-Start with a blur that needs no model. Faces and plates appear in a band around eye level, between the sky and the road beside the camera car. Blur that whole band in every panorama, and publish the rest.
+Start with a blur that needs no model. Faces and plates appear in a band around eye level, between the sky and the road beside the camera car. The boxes from earlier cities show how high and how low it must reach. Blur that whole band in every panorama, and publish the rest.
 
 The camera car uploads each panorama to a store of originals, which is never published. A small job, the band blur, reads each original, blurs its band, and writes the blurred copy to the published store.
 
 {{figure: band-blur@taken}}
 
-Run P through it. Ana, the plate, the car's wheel and the shop sign are all inside the band, so all are hidden. Anyone can check that by looking, and no face is ever left clear.
+Run P through it. Ana, the plate, the car's wheel and the shop sign are all inside the band, so all are hidden. Anyone can check that by looking.
 
 {{figure: band-blur}}
 
 But so is every shop front, every street sign and every door number. Of P's street, only the sky and the road are left. People open these images to see shops, signs and doors, and those sit in the same band as the faces.
 
-The band blur stays to the end, for one job. When the detector we build next can't finish an image, that image is held back, or published with its band blurred. It is never published clear.
+Nor is it airtight. A face above the band, on a high balcony or a bus's top deck, is left clear. The band is set wide so such faces are rare, and Step 8 shows how we count them.
+
+The band blur stays to the end, for one job. When the detector we build next can't finish an image, that image is held back, or published with its band blurred. It is never published unblurred.
 
 To keep the street, we must blur only the faces and plates. Then we need to say what counts as one, and when we have failed.
 
@@ -85,7 +89,9 @@ To keep the street, we must blur only the faces and plates. Then we need to say 
 | A mask of every pixel to blur | Works at a cost: slow to draw by hand, and a half-blurred face still scores well on pixels |
 | A box per object, a miss per box no blur covers | Our pick |
 
-So label each object, not each image. A label is a box drawn by hand around one face or plate at least {{smallest_face_px}} wide, with its class. A miss is a labelled box that no blur covers whole. A face blurred only by half is still a miss.
+So label each object, not each image. A label is a box drawn by hand around one face or plate at least {{smallest_face_px}} wide, with its class. A face on a poster, in a mirror or behind a windscreen counts too.
+
+A miss is a labelled box that no blur covers whole. A face blurred only by half is still a miss.
 
 {{figure: four-things@image}}
 
@@ -111,7 +117,7 @@ We know what to find, and how to count a miss. Now something must box every face
 
 > Think first: What kind of model finds every face and plate in a photo, and gives us something to blur?
 
-A model that answers yes or no for a face gives no position, so there is nothing to blur. We need an **object detector**: a model that reads an image and returns boxes, each with a class and a score. The score is its chance that the box holds a face, or a plate.
+A model that answers yes or no for a face gives no position, so there is nothing to blur. We need an **object detector**: a model that reads an image and returns boxes, each with a class and a score. The score says how sure the model is that the box holds a face, or a plate: higher means surer.
 
 We train one on the boxes people drew in the earlier cities. A trainer job reads the labels and writes each new model.
 
@@ -124,7 +130,7 @@ There are two common kinds.
 | Two stages: first propose regions, then judge each | Works at a cost: a little better on hard boxes, but slower on every read, and the reads are the bill |
 | One pass that returns every box at once | Our pick |
 
-Ours is a single-stage detector. Its shared layers read the image once, and give every box at once, for both classes. So its cost is one read for each square it is shown.
+Ours is a single-stage detector: one network reads the image once and returns every box, for both classes. So its cost is one read for each square it is shown.
 
 {{figure: what-it-reads}}
 
@@ -144,27 +150,29 @@ Shrinking P to fit makes it {{shrink_ratio}} smaller. So Ana's face comes out {{
 
 Read P at full size, in pieces. This is **tiling**: reading a large image as overlapping pieces, each at full size.
 
-A cutter splits P into {{tiles_per_pano}}, squares of the detector's size. They lie in two rows over the band, and each overlaps its neighbours on every side by more than a face. So a face narrower than the overlap sits whole in at least one piece.
+A cutter splits P into {{tiles_per_pano}}, squares of the detector's size. They lie in two rows, one above the other, which together cover the band. Each overlaps its neighbours on every side by more than the widest face the pieces must find. So a face cut by one piece's edge is whole in its neighbour, which reaches past that edge by more than the face is wide.
 
 Pieces with no overlap would fail. A face on the line between two pieces is half in each, and each half scores low.
 
 {{figure: face-pixels}}
 
-One more read takes the whole panorama shrunk, for a face so close that every piece cuts it. Then the cutter maps each piece's boxes back onto P. Where two neighbouring pieces found the same thing, it keeps one box, at the higher score.
+One more read takes the whole panorama shrunk, for a face so close that every piece cuts it. Then the cutter maps each piece's boxes back onto P. Where two neighbouring pieces found the same thing, it joins their boxes into one, at the higher score.
 
-Run P again. In the shrunk read, Ana is a speck, and nothing is found. In her piece she is {{smallest_face_px}} wide again, and the detector scores her 0.12.
+Above and below the band, the shrunk read is all there is. So a far face on a high balcony can be missed. Go deeper comes back to it.
 
-The plate turns up in two neighbouring pieces, and the cutter keeps one box, at 0.91.
+Run P again. In the shrunk read, Ana is a speck, and nothing is found. In her piece she is {{smallest_face_px}} wide again, and the detector scores her 0.12. That's low: faces this small are hard, and few training boxes are this small.
+
+The plate turns up in two neighbouring pieces, and the cutter joins them into one box, at 0.91.
 
 The price is the reads: {{reads_per_pano}} of every panorama instead of one. Within the day's window, that's {{accelerators}} instead of a handful.
 
-That isn't a wall. It's a few machines' worth of accelerators, and it is what a far face costs. A detector with a larger input would cost about the same: the reads just get bigger.
+That's a price, not a wall: it is what a far face costs. A detector with a larger input doesn't save it. It reads about the same pixels, so roughly it costs the same, and it must be trained at that size.
 
 Every box now has a score. Ana's 0.12 is low, and the wheel's 0.40 is higher. Which boxes get blurred?
 
 ## Step 5: Set the cut for misses, not balance {#cut}
 
-The cut is the score above which a box is blurred. The usual way to place it balances false alarms against misses, and for P's boxes that puts it at 0.3.
+The cut is the score above which a box is blurred. The usual way to place it treats a false alarm and a miss as equally bad, and picks the score that best balances them on a test set. Say that puts it at 0.3.
 
 {{figure: two-cuts@scores}}
 
@@ -180,7 +188,9 @@ So set the **confidence threshold**, the score above which a box is blurred, fro
 
 Put P's four boxes under both cuts. At 0.3, one miss: Ana. At 0.1, the plate, the wheel and Ana are blurred, and the sign stays clear. No miss, and one wheel blurred for nothing.
 
-A cut at 0.5 fails too, though it sounds natural. Ana and every far face score lower than that. Here a score ranks boxes; it doesn't promise a face.
+A cut at 0.5 fails too, though it sounds natural. Ana and every far face score lower than that. A score ranks boxes; it isn't a chance.
+
+Small, far faces score lowest, so they decide where the cut lands. We check the target on them as their own slice, not only overall.
 
 The false alarms a low cut brings are paid in blurred area. We watch that area, but we never pay for it by raising the cut past the target.
 
@@ -212,7 +222,7 @@ Ana's padded box now covers her ear, her hair and her jaw. Her face becomes a fe
 
 A black box would be as safe, and as final. It is harsher to look at, and hides no more.
 
-Only the blurred image is published. The original stays in the private store, so a later model can blur it again. That copy must be protected, and bigger blurs hide a little more street around each box.
+Only the blurred image is published. The original stays in the private store, so a later model can blur it again. That copy must be kept private, and Go deeper says how. And the padding costs a little more street around each box.
 
 Ana scored 0.12, just over the cut. A face a step further back may score just under it, and be left clear.
 
@@ -226,11 +236,13 @@ Boxes just under the cut are where the faces we still miss are most likely to be
 
 Hold back only the images the model is least sure of. That's **human in the loop**: people settling the cases the model is least sure of, before anything is published.
 
-Draw a second, lower line: the hold line, at 0.05. Between it and the cut is the doubtful band. A box in that band is blurred anyway, and its image waits in a review queue until a person has looked.
+Draw a second, lower line: the hold line, at 0.05. Between it and the cut is the doubtful band. A box in that band is blurred for now, so it can't go out clear by mistake. Its image waits in a review queue until a person has looked.
 
 The person removes a wrong blur, confirms a right one, and adds a box for any face nearby that the model missed. Every fix is saved as a label for the next model.
 
-So the cut decides what is blurred with no person, and the hold line decides what a person sees. The miss target counts what is published, so the two lines are set together.
+Lowering the cut to 0.05 instead would publish every wheel and sign in the band blurred, with nobody to lift a wrong blur. Holding blurs the same boxes, but a person lifts the wrong ones before the image goes out. The price is the wait.
+
+So there are two lines. Above the cut, a box is blurred and nobody looks. Between the lines, it is blurred until a person decides. The miss target counts what is published, so the two lines are set together.
 
 About {{review_images_per_day}} are held, work for {{review_people}}.
 
@@ -240,7 +252,7 @@ Another panorama of the same street has a box at 0.08: a child half hidden by a 
 
 Why not publish now and review later? A face the review would have caught is public by then, and can't be taken back.
 
-A held image waits for a person, and people are the slowest part of the day. When they fall behind, images wait. They don't go out unchecked.
+A held image waits for a person, and people are the slowest part of the day. When they fall behind, images wait. They don't go out unchecked. Past a limit agreed with the business, a waiting image goes out with its band blurred instead.
 
 But people see only the images the model flagged. Tomás's face in Q scored 0.02, under every line. Nobody will ever look at Q.
 
@@ -261,13 +273,13 @@ None does. That's **selection bias**: learning only from the cases our own model
 | Audit the images the model is least sure of | Breaks: Q looked sure; a draw the model steers can't show what it doesn't see |
 | Draw images at random, box everything, and save the chance | Our pick |
 
-So check some images the model didn't choose. Before publishing, a random draw takes {{audit_images_per_day}}, a fixed share of each day. A person boxes every face and plate in each, missed or not. The chance of each draw is saved with the image.
+So check some images the model didn't choose. Before publishing, a random draw takes {{audit_images_per_day}}, a fixed share of each day. A person boxes every face and plate in each, missed or not. The chance of each draw is saved with the image, so that later, when some places are drawn more often, each image still counts by its share.
 
 {{figure: four-images}}
 
 One image in a thousand is drawn, and today Q is one of them. The person draws two boxes: a plate the model blurred, and Tomás, whom it didn't. His face is blurred before Q is published, and his box becomes a labelled miss.
 
-On a day Q isn't drawn, the same kind of face behind the same kind of window is missed, and counted nowhere. The draw finds a fair share of those days.
+Most of the time Q isn't drawn. Then the same kind of face behind the same kind of window is missed, and counted nowhere. The draw doesn't catch those. It catches the same kind of miss on other images, about as often as it happens, so the count is right on average.
 
 These drawn images are the only ones that can show a miss the model never flagged. So from now on they alone set the cut and judge every model. At the target they turn up about {{audit_misses_per_day}}.
 
@@ -287,7 +299,7 @@ That needs a scoring log. For every piece it reads, the cutter writes the crop, 
 
 Each row holds the boxes people drew in it, where they came from, and the chance it was drawn.
 
-A drawn piece was checked whole, so an empty one is truly empty. A reviewed image was checked only where the person looked, around the doubtful box. So only those pieces become rows. Treat the whole image as checked, and a face elsewhere in it becomes a row that says "no face".
+A drawn piece was checked whole, so an empty one is truly empty. A reviewed image was checked only where the person looked, around the doubtful box. So only the pieces around that box become rows. Treat the whole image as checked, and a face elsewhere in it becomes a row that says "no face".
 
 Some things the model keeps taking for faces, like the wheel. Rows of those are a **hard negative**: an example the model keeps taking for a face, kept to teach it what a face is not.
 
@@ -295,37 +307,41 @@ Some things the model keeps taking for faces, like the wheel. Rows of those are 
 
 Here are three rows. Tomás's piece of Q, from the draw, with one face box. The wheel's piece of P, from a reviewer who removed its blur, with no box. And a piece of Q's shop fronts, from the draw, with no box at all: an empty piece we can trust, because a person checked all of Q.
 
-Rows chosen by people, such as the wheel, teach well, but they aren't a fair sample. So they train, and never judge. And the log grows with every read.
+Rows chosen by people, such as the wheel, teach well, but they aren't a fair sample. So they train, and never judge. The other cost is the log, which gains a line for every piece read, every day.
 
 A new model is trained on these rows. It looks better. Do we swap it in tonight?
 
 ## Step 10: Judge a new model before it blurs anything {#gate}
 
-The new model, trained with rows like Tomás's, finds faces behind glass. On last month's draw it misses fewer. But last month's draw is what it trained on. And at night it blurs far more of every image.
+The new model, trained with rows like Tomás's, finds faces behind glass. On last month's draw it misses fewer. But last month's draw is what it trained on.
 
 > Think first: The new model misses fewer faces on last month's draw. What still has to be true before it blurs a published image?
 
 Test it on what it never saw, then let it run without publishing.
 
-The newest {{eval_days}} of drawn images are kept out of training. The new model gets its own cut, set on them to meet the target, since its scores mean something different. Keeping the old cut could meet the target, or miss it by far.
+The newest {{eval_days}} of drawn images are kept out of training. A new model's scores mean something different, so it gets its own cut and its own hold line. Keeping the old ones could meet the target, or miss it by far. The cut is set on the older half of those days, and judged on the newer half, so it isn't marked on the images it was fitted to.
 
-It must miss no more than the live model in total. We also split the results by country, camera, face size and night, and no slice may rise beyond what its own count can tell from noise.
+Set this way, both models leave about the same share clear. So what we compare is the price each pays for it. The new model must blur no more area, and hold no more images for people. On the newer half, its misses must stay under the target.
+
+We also split the misses by country, camera, face size and night. No slice may be worse than the live model's beyond what its own count can tell from noise.
 
 {{figure: before-swap@offline}}
 
-How much can a month show? It holds about {{eval_misses}} at the target. That's enough to see a large drop overall, not a small one. One camera or one night holds far fewer, so a slice can stop a model, but rarely proves it better.
+How much can the newer half show? It holds about {{eval_misses}} at the target. That's enough to see a cut that misses by a lot, not by a little. One camera or one night holds far fewer, so a slice can stop a model, but rarely proves it better.
 
-Then a **shadow run**: a new model reading the same images as the live one, with none of its blurs published. Both read the same day. Every box one finds and the other doesn't goes to a person.
+Then a **shadow run**: a new model reading the same images as the live one, with none of its blurs published. Both read the same day. A random sample of the boxes one finds and the other doesn't goes to a person.
 
 Why not give the new model half of today's images? Its misses would be published before anyone counted them.
 
 {{figure: before-swap}}
 
-Offline, at its own cut, the new model misses fewer faces overall and at night. In the shadow run, it blurs twice the area at night: it takes street lamps for faces. People look at a sample of those boxes, the lamps join the hard negatives, and the model is trained again.
+Offline, at its own cut, the new model meets the target with less area blurred, and fewer misses at night. In the shadow run, in one city, it blurs twice the area at night: it takes that city's street lamps for faces. The draw held too few of those images to show it.
 
-Only then do the model and its cut go live together, with the old one kept to go back to.
+People look at a sample of the lamp boxes, the lamps join the hard negatives, and the model is trained again.
 
-A shadow day reads every image twice. And a model waits a month for a test set it never trained on.
+Only then do the model and its two lines go live together, with the old ones kept to go back to.
+
+A shadow day reads every image twice, so it needs another {{accelerators}} for that day. And the newest month of draws teaches nothing until the next model.
 
 Every test so far used cities we already have draws for. The new country opens next month.
 
@@ -343,45 +359,49 @@ How big must the sample be? Use the **rule of three**: a clean sample of n rules
 
 {{figure: city-sample@sample}}
 
-Each class is counted apart, so the rarer plates set the size. That's {{city_check_images}}, and {{city_check_hours}} of people's time. A few hundred clean images can't tell our rate from one ten times larger.
+Each class is counted apart, so the rarer plates set the size. That's {{city_check_images}}, and {{city_check_hours}} of people's time. A few hundred clean images can't rule out a rate ten times our target.
 
 The first miss pauses the city. What was missed is boxed, the model is retrained, and a fresh sample is drawn.
 
 {{figure: city-sample}}
 
-Here, the first images checked already show square plates left clear. So the city is paused at once. The people finish boxing every plate in the sample, hundreds of them, and those become rows.
+Here, the first images checked already show square plates left clear. So the city is paused at once. The people still box the whole sample, and every square plate in it becomes a row.
 
 The model is retrained and passes its gate. A fresh sample of the same size finds no miss, and the city goes live. Its share of the draw stays larger for its first months.
 
-The test is strict. A city exactly at the target passes only {{pass_chance_at_target}} of the time, so a city must be well under it to pass.
+A new camera rig we know about is cleared the same way, before any of its images go out.
+
+The test is strict. A city exactly at the target passes only {{pass_chance_at_target}} of the time, so a city must be well under it to pass. That's what we want for a place with no history of its own. The price is retries, each a full sample of people's time.
 
 The city is live and cleared. Six months on, its cameras and streets are not what they were.
 
 ## Step 12: Notice a change before the draw does {#drift}
 
-A new camera rig with a wider lens starts in one city. Its faces come out smaller and softer. The draw sees a miss from that rig about once every {{rig_days_per_miss}} at the target, so even a tripling takes weeks to show.
+One city's camera cars are repaired with new lenses, sold as the same part. They are a little wider, so faces come out smaller and softer. The draw sees a miss from those lenses about once every {{rig_days_per_miss}} at the target, so even a tripling takes weeks to show.
 
-> Think first: A new camera starts today. Its misses won't show in the draw for weeks. What could tell us tonight?
+> Think first: New lenses went into one city's cars today, and nobody told us. Their misses won't show in the draw for weeks. What could tell us today?
 
-Retraining every night doesn't help. Last night's images have no labels yet, so tonight's model learns nothing about the lens.
+A camera rig we know is new is cleared like a city, before its images go out. This change came with no notice. And retraining every night doesn't help: last night's images have no labels yet, so tonight's model learns nothing about the lens.
 
 Watch what needs no label. When the images coming in move away from the ones the model learned from, that's **drift**, and some of it shows at once.
 
-A monitor reads the scoring log every day, for each camera, city and time of day. It counts the boxes in the doubtful band, the boxes in an image, the blurred area, and the images waiting for review.
+A monitor reads the scoring log through the day, for each camera, city and time of day. It counts the boxes in the doubtful band, the boxes in an image, the blurred area, and the images waiting for review.
 
 {{figure: one-camera@ordinary}}
 
-On the new rig's first day, its images hold fewer boxes than the old rig's on the same streets, and more of them doubtful. The alarm goes off that evening.
+On the new lenses' first morning, their images hold far more doubtful boxes than the old lenses' on the same streets. The alarm goes off within hours.
 
 {{figure: one-camera}}
 
-When a slice moves, raise its share of the draw at once, and save that larger chance with each draw. Its rows then still count right in every test. Send more of its doubtful band to people, and retrain once the new rows are in.
+When a slice moves, treat it as a new place. Hold its images, and raise its share of the draw until a clean sample, sized as for a city, clears it. Save that larger chance with each draw, so its rows still count right in every test.
 
-Here, in a week the draw has found the faces the new lens shrinks too far. They become rows, and the next model, through its gate, knows the lens.
+What went out in the hours before the alarm can't be taken back. Those images are read again by the next model, and replaced where it finds more. That's one reason the originals are kept.
+
+Here, the sample finds faces the new lenses shrink too far. They become rows, the next model passes its gate, a fresh sample is clean, and the slice goes out again. If that takes past the agreed limit, held images go out with their band blurred.
 
 Blur requests, about {{requests_per_day}}, are an alarm too. They come only for faces someone noticed, so they say that something was missed, never how much.
 
-Alarms fire for harmless changes too, such as a festival or snow, so a person decides. And a larger share of the draw costs people's time.
+Alarms fire for harmless changes too, such as a festival or snow, so a person decides before a slice is held. And each sample costs people's time.
 
 ## The final design {#final}
 
@@ -393,7 +413,7 @@ Two flows run through it. First, P goes from the originals to the published imag
 
 {{figure: flow-publish}}
 
-Then Tomás's face, found by the draw, teaches the next model.
+Then Tomás's face teaches the next model. This is the rare case: Q had a one in a thousand chance of being drawn, and it was.
 
 {{figure: flow-learn}}
 
@@ -448,13 +468,15 @@ These go past most interviews. Read them once the core makes sense.
 
 ### A face on a piece's edge {#edge-faces}
 
-Pieces overlap by {{overlap_px}}, wider than any face we must find. So a face that crosses one piece's edge sits whole in its neighbour.
+Pieces overlap by {{overlap_px}}, wider than the largest face the pieces must find. Larger faces come from the shrunk read. So a face that crosses one piece's edge sits whole in its neighbour.
 
 {{figure: edge-face}}
 
-Both pieces may find it, and the cutter joins the two boxes into one, at the higher score. It joins boxes that overlap, rather than dropping one as a copy, so a face found only in halves still gets a whole box.
+Both pieces may find it, and the cutter joins the two boxes into one, at the higher score. Joining, rather than dropping one as a copy, means a face found only in halves still gets a whole box.
 
 A face wider than the overlap is close to the camera, and it is whole in the shrunk read. A panorama wraps all the way round, so its last piece overlaps its first.
+
+The two rows cover the band, not the whole height. A far face above it, on a high balcony, is only in the shrunk read, where it is a speck. It counts against the target like any other miss, and the draw boxes whole images, so it finds such misses. If they add up, a third row of pieces is the fix, at the price of more reads.
 
 ### When the detector stops mid-window {#detector-down}
 
@@ -468,7 +490,7 @@ What survives a restart: the originals and the scoring log. So only pieces with 
 
 ### When review falls behind {#queue-full}
 
-Held images wait. They never go out unchecked. First look at which line, camera or city fills the queue: a new rig or a bad model often does.
+Held images wait. They never go out unchecked. Past a limit agreed with the business, a waiting image goes out with its band blurred, as when the detector is down. First look at which line, camera or city fills the queue: a new lens or a bad model often does.
 
 Reviewers may ask for a higher cut, since most of what they see is wheels. Check on the draw what that would cost in misses first. Adding the wheels as hard negatives usually does more.
 
@@ -493,3 +515,9 @@ Reviewers who see the model's boxes tend to agree with them. In the draw, people
 A new city or a new camera is drawn at a larger share. When we pool results across slices, each drawn image counts by one over its chance. Otherwise the slices we drew more of would weigh too much.
 
 A row with no saved chance can train, but it can't judge. And rows chosen by people never judge.
+
+### Who may see an original {#originals}
+
+The originals are the one place every face is clear. Only the jobs and the people who box images read them, and every view by a person is logged.
+
+An original is kept only while a later model may need to blur it again, for as long as the business has agreed. A confirmed blur request blurs the original too, not only the published copy. That face still counts as a miss, but it never trains a model.
