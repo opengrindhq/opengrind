@@ -1,6 +1,8 @@
-Add two integers, `a` and `b`, and return their total.
+Add two integers, `a` and `b`, and return their sum. Either one can be negative, and so can the sum.
 
-Your solution may not use the `+` or `-` operators, which includes `+=`, `-=`, `++`, `--` and a unary minus. Other operators are allowed.
+<figure data-figure="question"></figure>
+
+Your code may not use the `+` or `-` operators. That rules out `+=`, `-=`, `++`, `--` and a minus sign in front of a value too. Every other operator is allowed.
 
 ## Constraints
 
