@@ -1,26 +1,30 @@
 ## Pattern
 
-Store the words by their letters, so that words with a common beginning share the same steps.
+Store the words by their letters, so that words that start the same share one path.
 
 ## Key insight
 
-Walking down a path of letters answers a prefix question in one pass, because a prefix is any path that exists. A whole word is a path that also ends at a node marked as the end of a word. Both questions cost time in proportion to the length of the text asked about, not the number of stored words.
+A start of a stored word is any path of letters that exists, and a stored word is a path whose last node is marked as a word's end. Both questions are one walk, as long as the text asked about, however many words are stored.
 
 ## Questions that lead there
 
-1. How many stored words must you look at to answer one prefix question, if you keep a plain list?
-2. Which stored words share the same first letter? What about the same first two letters?
-3. If you follow the letters of "app" and stop, what have you found?
-4. How can a path for "apple" tell you whether "app" was also added on its own?
-5. What should a node store for each letter that can come after it?
-6. What is the cost of one search, in terms of the word's length?
+1. Show `question`. What does each call ask, and what must the trie remember between calls?
+2. What is the plainest way to remember the words? Show `scan`, then step through it.
+3. To answer one starts-with question that way, how many stored words do you read? What if 30,000 words are stored?
+4. Could you store the answers ahead of time? Show `sets`, then step through it.
+5. Now each question is one lookup. What does an insert of a 2,000-letter word cost in this version?
+6. Look at "cat" and "ca" in the set of starts. What do they share? Show `letters` up to the first insert.
+7. If you follow c, then a, from the root and stop, what have you found? Step to the starts-with call.
+8. Search for "ca" follows the same two letters. Why is its answer false before "ca" is inserted, and true after? Step to the end and watch the a node.
+9. What does one call cost now, in terms of the text's length?
 
 ## Traps
 
-- **Forgetting the end marker.** A path for "apple" also exists for "app", so without a mark, search says "app" was stored. Let them run `prefix-not-word`.
-- **Matching whole words for prefixes.** A prefix question only needs the path to exist. Let them run `starts-with-trap`.
+- **No mark where a word ends.** Ask: "You inserted apple. Is app stored?" Let them run `prefix-not-word`.
+- **Answering starts-with as if it were search.** Ask whether a longer word counts as starting with the prefix. Let them run `starts-with-trap`.
+- **A start stored twice.** In the sets version, ask what happens to "c" when "ca" is inserted after "cat". A set keeps it once.
 
 ## Prerequisites
 
-- Dictionaries or arrays indexed by a letter.
-- Walking a path one step at a time.
+- Maps or arrays looked up by a letter.
+- Following a path one step at a time.

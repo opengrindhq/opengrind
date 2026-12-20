@@ -33,6 +33,7 @@ public:
     }
 
     bool startsWith(string prefix) {
-        return walk(prefix) != nullptr;
+        TrieNode* node = walk(prefix);
+        return node != nullptr;
     }
 };
