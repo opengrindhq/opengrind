@@ -7,7 +7,8 @@ def is_valid_bst(root):
             return False
         if node.right is not None and node.right.val <= node.val:
             return False
-        for child in (node.left, node.right):
+        # The right child goes on first, so the left child comes off first.
+        for child in (node.right, node.left):
             if child is not None:
                 stack.append(child)
     return True
