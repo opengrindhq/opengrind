@@ -1,28 +1,32 @@
 ## Pattern
 
-Pack structured data into one string so the reader can find each piece again.
+Pack many pieces into one string by writing each piece's size before it, so the reader never has to search for where a piece ends.
 
 ## Key insight
 
-A separator fails as soon as the data can contain it. Put the size of each piece in front of it, and the reader knows where the piece ends without looking at its contents.
+Any separator can also appear inside a string. If the decoder knows how many characters the next string has, it can take them whole and never look inside them.
 
 ## Questions that lead there
 
-1. What breaks if one of the strings contains the character you chose to split on?
-2. What would the decoder need to know before reading each string?
-3. How many characters does the decoder have to read for a string, and where can it get that number?
-4. Does the number need to fit in one character? What if a string is eleven characters long?
-5. How do you tell the number apart from the text that follows it?
+1. Show `question`. The two machines share only the one string. What must decode be able to find in it?
+2. What is the simplest way to join the strings so they can be split again? Show `split-trap`, then step through it.
+3. Why did three strings come back as four? Would a different separator character fix it?
+4. Suppose decode knew how long the next string is before reading it. Would it need a separator at all?
+5. Where can that number go so decode reads it first? How does decode tell where the number's own digits stop?
+6. Show `round-trip`, then step through it. While it packs, what goes in front of each string?
+7. While it unpacks, where does each step look for a colon, and which characters does it never look at?
+8. These strings hold colons and digits. Why can none of them confuse decode?
+9. What does an empty string become, and does it come back?
 
 ## Traps
 
-- **Separator inside the text.** A comma in a string splits it in two. Let them run `edge-separator-chars`.
-- **Empty strings disappear.** Dropping empty pieces loses real strings. Let them run `edge-all-empty`.
-- **Length in one digit.** Eleven characters need two digits. Let them run `edge-two-digit-lengths`.
-- **Colon searched from the start.** Searching from the beginning finds the first colon in the text, not the one after the current length. Let them run `edge-digits-and-colons`.
+- **A separator inside a string.** Ask what happens when a string holds the separator. Let them run `edge-separator-chars`.
+- **Empty strings vanish.** A decoder that drops empty pieces loses real strings. Let them run `edge-all-empty`.
+- **A one-digit length.** Ask what a string of eleven characters writes in front of it. Let them run `edge-two-digit-lengths`.
+- **Searching from the start.** Looking for the colon from the start of the text, not from the current position, finds the first header's colon every time. Let them run `edge-digits-and-colons`.
 
 ## Prerequisites
 
-- Reading and slicing strings by index.
-- Converting between text and integers.
-- Why a decoder can work from left to right with a current position.
+- Reading and slicing a string by position.
+- Turning digits into a number and back.
+- Walking a string left to right with a current position.
