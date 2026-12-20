@@ -1,0 +1,281 @@
+# The interviewer's notes for Car Rental, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a car rental service. Customers reserve a car of a chosen class at a branch for a range of days,
+  pick it up and return it, maybe at another branch. A car must never be promised twice for days that overlap, and the
+  price follows the days and the class. Say there are two branches, north with compacts N-1 and N-2 and a van V-1, and
+  south with a compact S-1. Which classes would you start with?
+clarifications:
+- ask: How are days written, and is the end day held?
+  answer: A whole day number from 0. A booking from start to end holds start up to but not including end, so 3 to 5 is
+    days 3 and 4. end must be greater than start.
+- ask: Can one car have a booking that ends on the day the next starts?
+  answer: Yes. Two bookings clash only when they share a day, so one that ends on day 3 and one that starts on day 3
+    can share a car.
+- ask: Which car does a customer get when several are free?
+  answer: The one of that class at that branch whose plate comes first as plain text, so B-10 comes before B-2.
+- ask: What makes a reservation fail, and how are they named?
+  answer: An empty customer, bad days, or no free car. Ids are R-1, R-2 and so on in the order made. A refused request
+    uses no number, and a cancelled reservation keeps its id.
+- ask: How is a stay priced, and when?
+  answer: Whole cents a day for each class. A rate not set is 0, and a negative one is ignored. The price is worked out
+    when it's asked for, with the rates and rules in force then.
+- ask: What happens on a call that isn't allowed?
+  answer: It returns false, -1 or the empty string, and changes nothing. Nothing throws.
+- ask: When can a car be picked up and returned?
+  answer: Picked up on a reserved day, while the car is at the branch it was booked at. Returned at any branch that has
+    had a car, and its days are free again at once. A car that is out is still at the branch it left.
+- ask: What may change later?
+  answer: More price rules, a weekend extra and a long-stay discount first. Later perhaps repairs, late returns and
+    young drivers.
+  shows: week
+entities:
+- class: CarRental
+  responsibility: The class the tests call. It passes each call on, turns a missing result into the answer, and says -1
+    for an unknown or cancelled quote.
+- class: Reservation
+  responsibility: One car held for the days start up to end, with its customer, branch and state. Says whether it
+    overlaps some days, and whether it is active.
+- class: Car
+  responsibility: A plate, a class, the branch it is at now, and every reservation made on it. Says whether it is free
+    for some days.
+- class: Fleet
+  responsibility: Every car by plate and the branches seen. Finds the free cars of a class at a branch, in plate order.
+- class: Bookings
+  responsibility: Makes reservations, numbers them, and moves them through cancel, pick-up and return.
+- class: Pricing
+  responsibility: A day rate for each class, then the rules in a fixed order, each adjusting the total.
+- class: WeekendRule
+  responsibility: Adds a percent to each weekend day, each day rounded down.
+- class: LongStayRule
+  responsibility: Takes a percent off the whole price of a stay of at least some days.
+- class: PriceRule
+  responsibility: The one question every price rule answers, the total after it.
+  optional: true
+path:
+- phase: 'Scope: days, back to back, which car, what''s refused'
+  minutes: 5
+  steps: []
+- phase: 'Bookings: the overlap rule, a car''s list, the fleet'
+  minutes: 9
+  steps: [days, car, fleet]
+- phase: 'Making and cancelling reservations'
+  minutes: 7
+  steps: [reserve, cancel]
+- phase: 'Prices: a day rate, then two rules'
+  minutes: 10
+  steps: [rates, weekend, long-stay]
+- phase: 'Pick-ups and returns at another branch'
+  minutes: 9
+  steps: [pick-up, one-way]
+- phase: Two customers at once, or another change
+  minutes: 5
+  steps: [two-customers]
+probes:
+- step: days
+  stage: booking
+  first: Ann holds a car for days 0 to 3. Can Cy have the same car from day 3? How does your code decide?
+  push:
+  - Bo holds 2 to 5, and someone asks for 1 to 6. Does your test catch it?
+  - Where does that rule live?
+  good: Yes. The end day isn't held, so 0 to 3 is days 0, 1 and 2. Two ranges overlap when each starts before the other
+    ends, so 1 to 6 against 2 to 5 overlaps though neither end is inside. One method on the reservation holds the rule.
+- step: car
+  stage: booking
+  first: North has two compacts. Ann books 0 to 3 and Bo 2 to 5. Can Cy get a compact for 3 to 5, and where does the code
+    look to know?
+  push:
+  - Why not keep a count of free compacts?
+  good: Yes, the car Ann has, back to back. Each car keeps its reservations and asks each one whether it overlaps. A
+    count has no days in it, so with both compacts booked it would refuse Cy.
+- step: fleet
+  stage: booking
+  first: Both compacts at north are free. Which one does Ann get?
+  push:
+  - How many compacts are free at north for days 3 to 3?
+  - How do you keep the count of free cars right?
+  good: N-1, the plate first in plain string order, so the same calls always give the same car. A fleet holds the cars
+    by plate and walks them in that order. Days 3 to 3 are not valid, so 0. available counts the same list reserve
+    takes from.
+- step: reserve
+  stage: booking
+  first: Ann gets R-1 and Bo R-2. Cy asks for 1 to 4 and is refused, then asks for 3 to 5. What id does she get?
+  push:
+  - Where is the reservation recorded?
+  good: R-3. The id is made only after a free car is found, from the number of reservations made so far, so a refusal
+    uses none. The reservation goes into the car's list and a map by id. The tested class only passes the call on.
+- step: cancel
+  stage: booking
+  first: Bo cancels R-2. What changes, and what's the next id?
+  push:
+  - Bo cancels R-2 again. What happens?
+  good: R-2 is marked cancelled and kept, so N-2 is free at once and ids never repeat; the next is R-4. A second cancel
+    returns false. Deleting it would shrink the map and hand out R-3 again.
+- step: rates
+  stage: pricing
+  first: A compact is 4000 cents a day. What does Ann's 0 to 3 cost, and what if the rate goes to 5000 afterwards?
+  push:
+  - What does Bo's cancelled R-2 quote?
+  - What type holds the money?
+  good: 12000, then 15000, since the rate is read when the quote is asked for and nothing is stored. A cancelled or
+    unknown reservation quotes -1. Whole cents in a 64-bit number; the tests go to 4000000000 a day.
+- step: weekend
+  stage: rules
+  first: Weekend days now cost 50 percent more. Di has the van, 9000 a day, for days 4 to 9. What's her quote?
+  push:
+  - At 999 a day, what do two weekend days cost?
+  good: 54000. Days 5 and 6 are the weekend, each costing 13500, 4500 more, so 45000 plus 9000. Each day is rounded down
+    on its own, so 999 gives 1498 a day and 2996 for two, not 2997.
+- step: long-stay
+  stage: rules
+  first: Stays of at least 5 days now get 10 percent off the whole price. What does Di pay, and how do you add the rule?
+  push:
+  - Does the order of the two rules matter?
+  - What does a third rule touch?
+  good: 48600, the discount taken off 54000 after the weekend extra. The other way round gives 49500. Each rule is a
+    class that adjusts the total, kept in a list in a fixed order. A third rule is a class, its place in the list, a
+    setter on Pricing and one call on the tested class; the bookings never change.
+- step: pick-up
+  stage: rentals
+  first: Ann comes to north for her car on day 3, then on day 0. What does each call return?
+  push:
+  - Can she cancel once she has it?
+  - Do you make a new object for the rental?
+  good: The empty string on day 3, which isn't one of her days, then N-1. A pick-up needs a booked reservation, a
+    reserved day and the car at the reservation's branch; it marks the reservation picked, still holding its days. Cancel
+    then returns false. No new object; the state says it.
+- step: one-way
+  stage: rentals
+  twist: one-way-return
+  first: Ann returns N-1 at south. Cy's booking holds N-1 at north for days 3 and 4. What happens on day 3 when she comes
+    to north?
+  push:
+  - How many compacts are free at south for days 5 to 7?
+  - What can Cy do?
+  good: The car now says it is at south, and searches go by where cars are, so south has 2 free for 5 to 7. Cy's booking
+    stays on N-1, so her pick-up at north returns the empty string. She can cancel and book again, and gets N-2.
+- step: two-customers
+  stage: rentals
+  first: Eve and Fay ask for the last compact at north at the same moment, from two phones. What can go wrong?
+  push:
+  - Which methods need protecting?
+  - Does your tested code need it?
+  good: Both can find N-2 free before either adds, both make R-6, and the map keeps one. One lock on the tested class,
+    taken in every public method, reads too, makes the look and the add one step; the classes behind it are reached only
+    through it. The tests make one call at a time, so the reference leaves it out.
+- step: class-at-pickup
+  first: Instead of a car, could a booking hold only a class, with the car chosen at pick-up?
+  good: Yes. reserve then checks that on each day the class's bookings at the branch stay below its cars there, and
+    pick-up chooses. A one-way return can then leave a branch short for days already promised, so each return must check
+    again.
+- step: young-driver
+  twist: young-driver
+  first: Drivers under 25 pay a fee on top. Where does that go?
+  good: A new rule in the list, but the age must reach pricing, so the reservation keeps it and every rule is handed the
+    reservation instead of two days. Its place before or after the discount changes the price.
+- step: maintenance
+  twist: maintenance
+  first: A car must be taken off the road for a few days for repairs. What changes?
+  good: A repair holds days the way a booking does, so the car's list holds both and the same overlap check keeps it out
+    of searches. It has no price, no pick-up and no reservation id.
+- step: late-return
+  twist: late-return
+  first: A car comes back after its end day and the customer owes extra. How would you charge for it?
+  good: The return carries its day and the reservation keeps it; the extra days are priced by the same rules. Pick-up
+    must also refuse a car that is still out, since the late reservation holds only its booked days.
+- step: two-companies
+  twist: two-companies
+  first: Two rental companies share one system. What has to change?
+  good: Cars, branches, rates and rules are kept for each company. The simplest version keeps one tested class per
+    company behind a small class that picks it by name.
+wrong_roads:
+- says: Count the end day as held, or check whether either end falls inside the old booking
+  exposes: Back to back clashes, or a request that covers a booking from both sides slips through.
+  case: Ann's 0 to 3 against Cy's 3 to 5, and Bo's 2 to 5 against a request for 1 to 6.
+  ask: Walk me through your check on those two pairs.
+- says: Keep a count of free cars for each class and branch
+  exposes: A count has no days, so a car free straight after a booking is refused.
+  case: Both compacts at north are booked, 0 to 3 and 2 to 5, and Cy asks for 3 to 5.
+  ask: What does your count say, and which car could she have had?
+- says: A counter for ids that moves on at every request
+  exposes: A refused request uses an id.
+  case: Cy's 1 to 4 is refused, then her 3 to 5 succeeds.
+  ask: What id does her second request get?
+- says: Delete a reservation when it's cancelled
+  exposes: An id worked out from the map's size repeats.
+  case: Bo cancels R-2, and then someone books.
+  ask: What id does the next booking get?
+- says: Each rule returns its own amount, and the quote adds them up
+  exposes: A percent off the whole price can't see what the weekend rule added.
+  case: Di's van, 9000 a day for 4 to 9, with 50 percent on weekends and 10 percent off stays of 5 days.
+  ask: What does each rule return, and what does she pay?
+- says: Count each car at its home branch
+  exposes: A car returned elsewhere is booked where it isn't.
+  case: N-1 is returned at south, and someone asks south for a compact for 5 to 7.
+  ask: How many does your code say are free there?
+levels:
+  mid: Writes the overlap test right for back to back, keeps bookings on each car, finds a free car, makes ids and
+    cancels. Prices days times a rate, and adds a weekend rule with a hint.
+  senior: Also makes ids only after a car is found, keeps cancelled reservations as a state, reads the rate at the
+    quote, runs the rules in a list in the brief's order, and moves a returned car's branch so searches follow.
+  staff: Gets there early and spends the time on costs. Says what a third rule touches, why a booking stays on its car
+    after a one-way return and what that costs, and where one lock goes and what it doesn't fix.
+rubric:
+- dimension: modelling
+  strong: A reservation with its days and state, a car that keeps its reservations and its branch, a fleet, a bookings
+    class, and pricing with rules, behind a thin tested class. No separate rental object.
+  weak: One class holding everything, or a rental object that copies the reservation.
+  level:
+    mid: Reaches a reservation, a car and a fleet.
+    senior: Makes the rental a state and says why.
+    staff: Says what each class keeps and which class may change it.
+- dimension: extensibility
+  strong: Price rules are classes in a list in a fixed order; a new rule never touches bookings. A return changes only
+    the car's branch.
+  weak: An if per rule inside the quote, or rules that each return an amount.
+  level:
+    mid: Adds the weekend rule once shown where rules go.
+    senior: Adds the discount as a second rule in the right order, unasked.
+    staff: Names every place a third rule touches, and what a young driver's fee would change.
+- dimension: correctness
+  strong: Half-open overlap, ids made only on success, cancelled days free at once, rates read at the quote, each
+    weekend day rounded on its own, and a returned car booked from where it is.
+  weak: The end day counted, a refused request using an id, or a stored price.
+  level:
+    mid: Gets back to back right.
+    senior: Gets the ids, the rounding and the rule order right.
+    staff: Finds the stranded booking after a one-way return unasked.
+- dimension: codeQuality
+  strong: Short methods, every check before any change, money in whole cents in a 64-bit number, and nothing that
+    throws.
+  weak: Money in floating point, or a refusal that changes state.
+  level:
+    mid: Readable methods with sensible names.
+    senior: Every check comes before any change.
+    staff: Says what each class trusts its caller for.
+- dimension: testing
+  strong: Traces the week with real days and values, and picks cases that break things.
+  weak: Says it works, or tests one booking.
+  level:
+    mid: Traces a few calls when asked.
+    senior: Picks back to back, a refused request and the rule order, unasked.
+    staff: Says how to test two calls at once, and why the tests here can't.
+- dimension: communication
+  strong: Follows one week, says what breaks before each change, and keeps to the time.
+  weak: Draws the final classes first, and can't say why each is there.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, give the next call of the week and ask what it returns. Don't
+  say where the overlap rule lives; ask what Cy's 3 to 5 gets after Ann's 0 to 3.
+
+  Asked about prices before bookings work, say they come later and stop. Asked about two calls at once, say it may come
+  up at the end.
+
+  Two things look alike and are not. A cancelled reservation and a returned one both stop holding days, but only a
+  returned one still quotes. And a car that is out and a car that has moved: an out car is still at the branch it left.
+
+  Settled comparisons: booking a class and choosing the car at pick-up is a sound design too, but every one-way return
+  must then check the branch it leaves; the tested code keeps a booking on its car. A set of booked days per car gives
+  right answers but costs a day per entry. Each rule returning its own amount is wrong for a discount on the whole
+  price, not just less tidy. Judge by what they reached alone; a step reached after a nudge counts a level lower."
