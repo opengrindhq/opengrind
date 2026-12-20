@@ -899,7 +899,11 @@ public sealed partial class InterviewEngine
         var (solution, test, held, named) = (will.Solution, will.Test, will.Held, will.Args);
         if (held) return new TryRun.Ready();
         if (recorder is null) return new TryRun.Failed("there is no Python 3 on this Mac to record it");
-        if (dossier.Signature is not Signature.Function { Value: var signature }) return new TryRun.Failed("this question is not a function to run");
+        // A class question's run is one of its tests, the constructor and every call (engine.try): never on given values.
+        List<string> names;
+        if (dossier.Signature is Signature.Function { Value: var signature }) names = signature.Params.Select(p => p.Name).ToList();
+        else if (test == "given") return new TryRun.Failed("a class question is tried on its tests");
+        else names = ["calls", "inputs"];
         var approach = dossier.SolutionLadder.FirstOrDefault(s => s.Id == solution);
         string code;
         if (solution == "yours")
@@ -916,7 +920,6 @@ public sealed partial class InterviewEngine
         {
             return new TryRun.Failed($"{solution} has no Python to run");
         }
-        var names = signature.Params.Select(p => p.Name).ToList();
         List<JSONValue> args;
         JSONValue? expected = null;
         if (test == "given")

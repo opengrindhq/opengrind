@@ -744,7 +744,14 @@ extension InterviewEngine {
         }
         if held { return .ready }
         guard let recorder else { return .failed("there is no Python 3 on this Mac to record it") }
-        guard case .function(let signature) = dossier.signature else { return .failed("this question is not a function to run") }
+        // A class question's run is one of its tests, the constructor and every call (engine.try): never on given values.
+        let names: [String]
+        switch dossier.signature {
+        case .function(let signature): names = signature.params.map(\.name)
+        case .design:
+            guard test != "given" else { return .failed("a class question is tried on its tests") }
+            names = ["calls", "inputs"]
+        }
         let approach = dossier.solutionLadder.first { $0.id == solution }
         let code: String
         if solution == "yours" {
@@ -756,7 +763,6 @@ extension InterviewEngine {
         } else {
             return .failed("\(solution) has no Python to run")
         }
-        let names = signature.params.map(\.name)
         var args: [JSONValue] = [], expected: JSONValue?
         if test == "given" {
             let values = names.compactMap { named?[$0] }

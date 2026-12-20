@@ -212,6 +212,59 @@ public class LiveTryTests
     }
 
     [Fact]
+    public void AClassRunSaysACallTheTestMakesEach()
+    {
+        var held = new BoardHeld.HeldType("yours", "ex1", new BoardHeld.WalkType("call"), 4, ["calls"]);
+        var line = YoursWords.Held(held, LiveTry.Trace("yours", "ex1", result: LiveTry.Arr(new JSONValue.Null(), 3)), expected: LiveTry.Arr(new JSONValue.Null(), 2));
+        Assert.True(line?.Contains("4 steps, a call the test makes each (calls)", StringComparison.Ordinal) == true, line);
+    }
+
+    /// A class question: Tally's test, its calls and their inputs.
+    private static ProblemDossier ClassDossier
+    {
+        get
+        {
+            var d = LiveTry.Dossier;
+            d.Signature = new Signature.Design(new DesignSignature("Tally", [], []));
+            d.Tests = [new TestCase("ex1", [LiveTry.Arr("Tally", "add", "total"), LiveTry.Arr(LiveTry.Arr(), LiveTry.Arr(2), LiveTry.Arr())],
+                LiveTry.Arr(new JSONValue.Null(), new JSONValue.Null(), 2), visible: true)];
+            return d;
+        }
+    }
+
+    [Fact]
+    public async Task AClassQuestionIsTriedOnItsTests()
+    {
+        var answer = LiveTry.Arr(new JSONValue.Null(), new JSONValue.Null(), 2);
+        var recorder = new FakeRunRecorder(r => new RunRecordOutcome.Recorded(LiveTry.Trace(r.Solution, r.Test, result: answer), answer));
+        var page = new FakeBoardPage(op => op["op"]?.StringValue switch
+        {
+            "args" => """{"v":1,"id":"t","ok":true,"args":{"cue":"try ex1","ok":true,"solution":"set","test":"ex1","held":false}}""",
+            "trace" => """{"v":1,"id":"t","ok":true,"held":{"solution":"set","test":"ex1","walk":{"steps":"call"},"steps":3,"shows":["calls"]}}""",
+            _ => LiveTry.Ok,
+        });
+        var tried = await InterviewEngine.TryRunOf("try ex1", page.Call, recorder, ClassDossier, yours: null);
+        Assert.Equal<TryRun>(new TryRun.Ready(), tried);
+        var stored = ClassDossier.Tests[0];
+        Assert.True(recorder.Requests[0].Single().Args.SequenceEqual(stored.Args));
+        var run = page.Ops[^1]["run"]!;
+        Assert.Equal<JSONValue?>(new Dictionary<string, JSONValue> { ["calls"] = stored.Args[0], ["inputs"] = stored.Args[1] }, run["args"]);
+        Assert.Equal<JSONValue?>(stored.Expected, run["expected"]);
+    }
+
+    [Fact]
+    public async Task AClassQuestionIsNotTriedOnGivenValues()
+    {
+        var recorder = new FakeRunRecorder(_ => new RunRecordOutcome.Refused("error", ""));
+        var page = new FakeBoardPage(op => op["op"]?.StringValue == "args"
+            ? """{"v":1,"id":"t","ok":true,"args":{"cue":"try calls = 1","ok":true,"solution":"set","test":"given","held":false,"args":{"calls":1}}}"""
+            : LiveTry.Ok);
+        var tried = await InterviewEngine.TryRunOf("try calls = 1", page.Call, recorder, ClassDossier, yours: null);
+        Assert.Equal<TryRun>(new TryRun.Failed("a class question is tried on its tests"), tried);
+        Assert.Empty(recorder.Requests);
+    }
+
+    [Fact]
     public async Task APassingRunOrAnotherLanguageSendsForgetAlone()
     {
         var recorder = new FakeRunRecorder(_ => new RunRecordOutcome.Refused("error", ""));
@@ -491,8 +544,12 @@ public class LiveTryTests
         config.Purpose = SessionPurpose.Interview;
         Assert.False(CueRights.Records(config), "a lesson's only");
         config.Purpose = SessionPurpose.Learn;
+        var tally = Fixtures.Dossier;
+        tally.Signature = new Signature.Design(new DesignSignature("Tally", [], []));
+        config.Dossier = tally;
+        Assert.True(CueRights.Records(config), "a class question's run is its test");
         config.Dossier = Fixtures.DesignDossier;
-        Assert.False(CueRights.Records(config), "a function question's only");
+        Assert.False(CueRights.Records(config), "a system design question has no run");
     }
 
     [Fact]

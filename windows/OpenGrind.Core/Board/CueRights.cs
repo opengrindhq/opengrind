@@ -28,15 +28,12 @@ public static class CueRights
     /// question kinds that have a walkthrough's prompt (`PromptName.walks`). Its sheet says a group goes up as the teacher explains.
     public static bool Walks(InterviewConfig config) => PromptName.Walks(config);
 
-    /// The record flag (`formats/sheet.json` session.build.record): a lesson on a question of kind function with
+    /// The record flag (`formats/sheet.json` session.build.record): a lesson on a question of kind function or class with
     /// board data, when the host found a Python 3 and gave the engine a recorder (`InterviewConfig.recordsRuns`). Only then does
     /// the session have try, list run and step with no stored runs, and record the learner's runs.
-    public static bool Records(InterviewConfig config)
-    {
-        if (config.RecordsRuns != true || !config.IsLearning || !config.UsesCues || config.Dossier.Sql is not null || config.Dossier.IsDesign
-            || config.Dossier.IsBuildRound || config.Dossier.Signature is not Signature.Function) return false;
-        return true;
-    }
+    public static bool Records(InterviewConfig config) =>
+        config.RecordsRuns == true && config.IsLearning && config.UsesCues && config.Dossier.Sql is null && !config.Dossier.IsDesign
+        && !config.Dossier.IsBuildRound;
 
     /// The verbs the policy holds, out of `verbs`: every one under an off policy, else none. A held cue is dropped with no-right,
     /// silently.
