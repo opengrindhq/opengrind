@@ -1,0 +1,257 @@
+# The interviewer's notes for Video Search, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design search for a video platform, where people type a phrase and land on the moment
+  that answers it. Take Ana. Her washing machine stopped full of water with E21 on its display, and she
+  types "washing machine E21 not draining". This morning someone uploaded a twenty-minute repair video
+  that shows the fix. How would you get her there?
+clarifications:
+- ask: What does a result look like?
+  answer: A moment, a video and the second it opens at, with a thumbnail from that second. A page shows
+    {{results_per_page}}.
+  shows: question
+- ask: How many searches and videos?
+  answer: About {{searchers_per_day}} search on a usual day, {{searches_per_day}} in all, over {{videos}}.
+    Uploads come to {{uploads_per_day}}.
+- ask: How fast must a page come back?
+  answer: Within {{latency_budget}}, inside our servers.
+- ask: How soon must a new upload be searchable?
+  answer: By its speech within {{speech_ready_min}}, and fully within {{visual_ready_hours}}.
+- ask: Which languages, and how good is the audio?
+  answer: Many languages, and poor audio is common. For about {{low_resource_pct}} of uploads the speech
+    text can't be trusted.
+- ask: What exists today?
+  answer: Word search over titles and descriptions. It returns whole videos.
+- ask: Do we have past searches with what people did after them?
+  answer: No. Nothing has saved what people did after a search.
+- ask: Can people grade results, and can we test on real searchers?
+  answer: A small team grades {{rated_pairs_per_day}}. Experiments may use a share of searchers, for as
+    long as needed.
+- ask: Do we build the speech recogniser?
+  answer: No, you have one. It gives words, their seconds and how sure it is of each.
+- ask: Where exactly is the fix in the video?
+  answer: At 7:40 he opens a small door and unscrews the pump filter. A sticker on the
+    door reads PUMP FILTER. At 0:30 he describes the problem in her words.
+path:
+- phase: 'Scope: a moment as the result, the time for a page, how fast uploads are found'
+  minutes: 6
+  steps: []
+- phase: A first search, moments, and the words in a video
+  minutes: 10
+  steps:
+  - titles
+  - moments
+  - screen-text
+- phase: Finding by meaning, and new uploads within minutes
+  minutes: 9
+  steps:
+  - meaning
+  - fresh
+- phase: What a good moment is, and the order of the list
+  minutes: 10
+  steps:
+  - good-moment
+  - learn-order
+  - two-stages
+- phase: What the ranker never shows, and testing a new one
+  minutes: 10
+  steps:
+  - never-shown
+  - live-test
+probes:
+- step: titles
+  first: Nothing has been trained yet. What answers Ana's search today?
+  push:
+  - Which part of this do you keep once you have models?
+  good: The word search over titles and descriptions that exists, an index from each word to the videos
+    that hold it, scored by her words with rare ones counting more. Sees that it returns a whole video
+    opened at 0:00. Keeps it as the fallback and the bar to beat.
+- step: moments
+  first: She lands at 0:00 and the fix is at 7:40. How do you return the second?
+  push:
+  - Why not cut every video into one-minute pieces?
+  - How big is your index now?
+  good: Transcribes with the second of each word, cuts segments of about {{segment_seconds}} at sentence
+    ends, and indexes each one by video and start second. Knows the index grows to about {{segments_total}}.
+    Sees that her words land on 0:30, the complaint.
+- step: screen-text
+  first: The speech at 7:40 was heard as "turn the cat". What carries that segment?
+  push:
+  - Why not leave the noisy uploads out?
+  - The title is on every segment. Does that help pick a second?
+  good: Keeps each word's confidence and lets unsure words count for little. Reads text on screen from frames,
+    such as the sticker. Adds the title at a low weight on every segment, knowing it can't pick a second.
+    Knows about {{low_resource_pct}} of uploads have speech text that can't be trusted.
+- step: meaning
+  first: The fix shares none of her words. How could search still find it?
+  push:
+  - Why keep the word search at all?
+  - Searching every vector is too slow. What do you do?
+  good: Vectors for segments, from words and frames, and for the search, close when they mean the same.
+    An approximate index finds the nearest {{path_candidates}}. Keeps the word path for codes like E21
+    and merges the lists. Knows the vector index is large and built in a long batch job.
+- step: fresh
+  first: The repair video was uploaded at nine this morning, and your vector index is built each night.
+    Can Ana find it at eight in the evening?
+  push:
+  - Why not rebuild every hour?
+  - What can be searched five minutes after the upload, and what an hour after?
+  good: A small index beside each big one that takes new segments at once, asked on every search and folded
+    in each night. Speech first, since it's cheap, with a vector from words; frames within the hour replace
+    it. Knows this costs memory and twice the index lookups.
+- step: good-moment
+  first: Ana opened the 0:30 result, left after six seconds, dragged to 7:40 and watched three minutes.
+    What did each of those teach you?
+  push:
+  - A teammate wants to use clicks as the label. What do you say?
+  - Which moments are your bad examples?
+  good: 0:30 bad and 7:40 good, though 7:40 was never shown. Good means watching {{good_watch_seconds}}
+    or more from the moment with no new search; bad means left fast, a new search, or shown and never opened,
+    sampled. Saves what the search knew under a request id, and joins the label after the session.
+- step: learn-order
+  first: You have labelled rows. What orders Ana's list, and what does it read?
+  push:
+  - The first result gets opened more, whatever it is. Does that hurt your rows?
+  good: A model that learns the order, good above bad for the same search, such as boosted trees on a few
+    dozen numbers. Gives it the place each moment was shown at, set to one value when serving. Sees that
+    with no watches yet, the trees put 7:40 low.
+- step: two-stages
+  first: A model that reads her words beside each moment's words and frames gets 7:40 right, at {{heavy_score_ms}}
+    a moment. Where does it go?
+  push:
+  - How long would it take on the whole merged list?
+  - What does a moment need to reach it at all?
+  good: 'On the whole merged list it takes {{reader_all_ms}} against a ranking slice of {{ranking_budget_ms}}.
+    So the trees score every candidate and keep about {{rerank_count}}, and the slow model orders only
+    those, in {{ranking_wall_ms}}. Measures how often its best moment was in the trees'' list.'
+- step: never-shown
+  first: A great moment sits at place thirty for every search. How would you ever learn that it's great?
+  push:
+  - Why not show place eleven instead?
+  - Your product manager asks why you would show a worse result on purpose. What do you say?
+  good: 'It can''t learn from watches alone, since only what is shown gets watched. Swaps a moment from lower
+    in the list into the page at random on about {{exploration_pct}} of searches, and saves the chance.
+    Counts each row by one over its chance, with a cap in training. At most {{explore_watches_at_risk}}
+    at stake.'
+- step: live-test
+  first: The new ranker wins on graded pairs. Do you switch everyone to it?
+  push:
+  - How do you split people into the two groups?
+  - The total looks better. What else do you look at?
+  good: Not yet. Graded pairs are drawn from the whole merged list, not old pages, but graders judge answers,
+    not watching. Runs an experiment, each searcher kept in one arm by a stable hash, {{arm_pct}} each
+    for {{experiment_days}}. Reads results by language and audio, with guardrails such as searching again.
+- step: as-served
+  first: When you build a training row for last Tuesday's search, which day's watch count does it carry?
+  good: Tuesday's, as the search used it, saved under the request id. A count looked up later leaks what
+    happened after. Works a daily sample out again as of its own time, to catch a number counted another
+    way.
+- step: place-effect
+  first: How do you know how much of a watch is due to the place a moment was shown at?
+  good: Gives the place to the model in training and sets one value when serving. Measures the place's
+    own effect from moments moved between places by chance.
+- step: offline-tests
+  first: How do you judge a new ranker before any searcher sees it?
+  good: A ranked-list score on the top ten, such as NDCG, on graded pairs drawn from the whole merged list.
+    How often each path finds the graded best moment. How far the opening second is from the graded one.
+    Every number by language and audio.
+- step: new-encoder
+  first: A better model for vectors arrives. How do you switch to it?
+  good: Old and new vectors can't be compared. Builds the new index beside the old, so memory doubles for
+    a while, and switches the model and its index together. Redoing the library takes about {{backfill_days}},
+    so each segment keeps its model version.
+- step: surge
+  first: Uploads double for a day, and the transcription queue grows. What do you protect?
+  good: Speech first, frames wait. Plans the fleet for the busiest hour with room, and alarms on the age
+    of the oldest upload in the queue. If the vector index is down, word matches alone; if ranking is down
+    too, the title search's order. The searcher still gets a page.
+- step: short-answers
+  first: A search for a person's name is answered in five seconds. What does your label say about it?
+  good: It looks bad under the watching rule. For such searches no new search is the stronger sign, and
+    graders check them. Watching counts only while the searcher is there, so autoplay doesn't inflate it.
+wrong_roads:
+- says: Returns whole videos matched on titles
+  exposes: Ana lands at 0:00, and the fix at 7:40 is never found by its words.
+  shows: lands-at-start
+- says: Trusts the transcript like any other text
+  exposes: '"turn the cat" matches the wrong searches, and the sticker''s words are missing.'
+  shows: minute-seven@heard
+- says: Replaces the word index with vectors
+  exposes: E21 has no meaning to be near, and the 0:30 moment with her code is lost.
+- says: Rebuilds the vector index nightly and stops there
+  exposes: A video uploaded in the morning can't be found until tomorrow.
+  shows: upload-day@nightly
+- says: Uses clicks as the label
+  exposes: 0:30 counts as a success though she left after six seconds, and 7:40 counts for nothing.
+  shows: ana-watch@session
+- says: Runs the heavy model on every candidate
+  exposes: It takes far longer than ranking's slice of the page's time.
+- says: Trusts that more data will fix what the ranker never shows
+  exposes: Watches only come for what is shown, so a moment at place thirty never gets a row.
+  shows: below-the-page@hidden
+levels:
+  mid: Makes the result a moment, from timed speech. Adds a second path by meaning, and knows a click isn't
+    a good moment.
+  senior: Keeps how sure each word is and reads the screen. Gets new uploads in within minutes with a small
+    index. Defines the label by watching, trains a ranker on what the search knew, and ranks in stages
+    by the time each takes.
+  staff: Sees early that the ranker only learns about what it shows, and fixes it with swaps by chance and
+    saved chances. Handles where a moment was shown. Tests a new ranker on searchers, slice by slice, and
+    says what graded pairs can't show.
+rubric:
+- dimension: framing
+  strong: Makes the result a second in a video, and success a searcher who keeps watching with no new search.
+    Asks how fast uploads must be found.
+  weak: Returns videos, and counts clicks.
+  level:
+    mid: Returns a moment, not a video.
+    senior: Defines a good moment by watching from it, not a click.
+    staff: Says early that labels only exist for what was shown.
+- dimension: dataAndFeatures
+  strong: Timed transcripts with each word's confidence, text on screen, the title at a low weight. Rows
+    built from what the search knew, saved under its request id, with the place each moment was shown.
+  weak: Trusts the transcript, or looks features up when the row is built.
+  level:
+    mid: Transcribes speech with its seconds.
+    senior: Keeps confidence, reads the screen, and saves what the search knew.
+    staff: Handles the place a moment was shown, and checks saved numbers against reworked ones.
+- dimension: modelChoice
+  strong: Two paths, words and meaning, merged. Boosted trees that learn the order, then a slow reader on
+    the best few.
+  weak: One model on everything, or vectors alone.
+  level:
+    mid: Adds a path by meaning beside words.
+    senior: Learns the order, and ranks in stages by cost.
+    staff: Knows the reader only learns from what the trees pass on, and measures it.
+- dimension: evaluation
+  strong: Graded pairs drawn from the whole merged list, scored on the top ten, sliced by language and audio.
+    An experiment by searcher, with guardrails.
+  weak: Replays old pages, or reads one average.
+  level:
+    mid: Uses graded pairs and an experiment.
+    senior: Splits by searcher, and reads results by language and audio.
+    staff: Uses swaps by chance to see past the ranker's own choices.
+- dimension: servingAndMonitoring
+  strong: A page within {{latency_budget}}, with ranking in its slice. New uploads searchable within minutes.
+    A fallback when a part is down, and alarms on the upload queue.
+  weak: Nightly builds only, and no plan when the vector index is down.
+  level:
+    mid: Knows the page's time limits what a model can read.
+    senior: Adds a small index for new uploads, and a fallback.
+    staff: Plans fleets for the peak, and switches a vector model with its index.
+- dimension: communication
+  strong: Follows Ana's search through the design, says what each choice costs, and takes a push as news.
+  weak: Lists parts and models, with no search and no price.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads the talk to the risky parts, and says what stays unknown.
+notes: 'The fix is at 7:40, and its audio is poor. Let the candidate find that the title search opens at
+  0:00, and that words alone land on 0:30, the complaint.
+
+
+  Ravi uploaded at 09:00, and Ana searches at 20:00. Don''t mention the nightly build until they reach a
+  vector index; then ask whether she can find it.
+
+
+  If they never mention moments the ranker doesn''t show, ask the never-shown probe with time to spare.
+  It''s the one that tells levels apart.'
