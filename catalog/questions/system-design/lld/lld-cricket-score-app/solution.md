@@ -1,30 +1,34 @@
 ## The question {#question}
 
-Design the back end of a cricket score app. A scorer records one innings, one delivery at a time, and the app keeps the score and every player's figures. Later the scorer may fix an earlier delivery, and every figure must follow.
+Design the back end of a cricket score app. A scorer records one innings, one side's turn to bat, a delivery at a time. The app keeps the score and every player's figures. Later the scorer may fix an earlier delivery, and every figure must follow.
 
-Here is the game in a few words. Two sides take turns to bat, and an innings is one side's turn. A bowler sends the ball to a batter, and that is a **delivery**. The batter hits it and runs to the other end, and each run scores one.
+Here is the game in a few words. A bowler sends the ball, and that is a **delivery**. The batter stands in front of the stumps, three sticks he guards, and tries to hit it. Two batters are on the field, one at each end. After a hit they may run to the other end, and each run scores one.
 
 {{figure: pitch}}
 
-{{fig:pitch}} shows one delivery and one run. Look at the two ends: two batters are on the field at once, and a run takes each to the other end.
+{{fig:pitch}} shows Rob bowling, Ann hitting, and the two batters crossing for one run.
 
-Six legal balls by one bowler make an over; step 6 says which deliveries aren't legal balls. Runs the side gets that no batter hit are **extras**. A **wicket** is a batter out, in one of five ways here:
+A legal ball is a normal delivery, and six legal balls by one bowler make an over. The overs figure 2.3 means two complete overs and three balls of the next. It is not the decimal 2.3.
 
-- bowled: the ball hits the stumps, three sticks at each end;
+Two kinds of delivery are not legal balls, and don't count toward the six. A wide is bowled too far from the batter to hit. A no-ball is bowled against the rules. Each gives the side 1 run.
+
+Runs the side gets that no batter hit are **extras**. Besides wides and no-balls, a bye is runs taken when the ball passes everything. A leg bye is runs taken when it glances off the batter's body.
+
+A **wicket** is a batter out, in one of five ways here:
+
+- bowled: the ball hits the stumps;
 - caught: a fielder catches the hit before it lands;
-- lbw: the ball hits the batter's body in front of the stumps;
-- stumped: the keeper behind the stumps hits them while the batter is out of his ground;
+- lbw: the ball hits the batter's leg in front of the stumps and would have gone on to hit them;
+- stumped: the keeper, the fielder behind the stumps, hits them while the batter is away from the crease line;
 - run out: the stumps are hit while the batters run.
 
 A score of 24/2 is 24 runs for 2 wickets.
 
-We'll follow one innings of a two-over game. Ann, Ben and Cal bat; Rob bowls over 1 and Sam over 2. Over 1 is six plain deliveries. Tom is a name typed once by mistake.
-
-Over 2 has a wide, out of the batter's reach, and a no-ball, bowled against the rules. It has a bye, runs taken when the ball passes everything. Then Ann is caught and Ben run out.
+We'll follow one innings of a two-over game. Ann, Ben and Cal bat; Rob bowls over 1 and Sam over 2. Over 1 is six plain deliveries. Over 2 has a wide, a no-ball and a bye, then Ann is caught and Ben run out. Tom is a name the scorer types by mistake; we use it to show a refusal.
 
 {{figure: innings}}
 
-{{fig:innings}} is the innings as the scorer typed it. Look at the last column: the innings closes at 24/2.
+{{fig:innings}} is the innings as the scorer typed it. Look at the last column: the innings closes at 24/2. Closed means it refuses everything.
 
 Here's one problem to keep in mind. Delivery 3 was typed as 1 run, but Ben hit a 4. Delivery 14, the last, was typed as plain, but the umpire had called a wide.
 
@@ -38,11 +42,11 @@ Ask before you draw a class.
 
 | You ask | They say |
 |---|---|
-| What does the scorer send? | Each delivery: who faced it, who bowled it, and what it was. The app never picks a player. Ann and ann are two names. |
-| How are runs and overs counted? | A plain delivery scores 0 to 6 runs. Six legal balls make an over. The figure is complete overs, a dot, then balls: 2.3 is two overs and three balls. |
+| What does the scorer send? | Each delivery: who faced it, who bowled it, and what it was. The app never picks a player, and doesn't check that the ends could have swapped. Ann and ann are two names. |
+| How are runs and overs counted? | A plain delivery scores 0 to 6 runs. Six legal balls make an over. |
 | Who may bowl which over? | In this app, the bowler of an over's first delivery bowls all of it, and the next over goes to someone else. Also in this app, a name that has batted can't bowl, and one that has bowled can't bat. |
 | How long does an innings last? | The constructor's number of overs, or no limit for 0 or less. A 50-over game is 300 legal balls. Ten wickets close it too, and a closed innings refuses everything. |
-| Which deliveries aren't plain runs? | A wide and a no-ball give 1 run plus any runs, and don't count toward the six. A bye: the ball passes everything. A leg bye: it glances off the batter's body. Either way the runs are taken without a hit, and go to the side only. |
+| Which deliveries aren't plain runs? | A wide and a no-ball give 1 run plus any runs. Bye and leg bye runs go to the side only. |
 | Who gets credit for a wicket? | The bowler, for every way out but a run out. A wicket falls on a legal ball, and runs completed first count. A batter who is out can't appear again. |
 | What does a correction do? | It replaces one numbered delivery and works the innings out again. If the delivery is bad, the number wrong, or a later delivery would now be refused, nothing changes. undo takes back the last delivery; the next reuses its number. |
 | Two scorers at once? | The tests make one call at a time. Say what would break, but the tested code needn't guard it. |
@@ -61,7 +65,7 @@ The calls the tests make, written the Java way (Python's are snake_case, such as
 | batterLine, bowlerLine, bowlerWickets, isOut | a name | 14/5, 0.1-6, 1, true; 0/0, 0.0-0, 0, false for a stranger |
 | entries | nothing | lines such as 7 wide Ben Sam 0 |
 
-A refused call changes nothing and never throws. Not every noun of the prompt earns a class: steps 1, 3 and 4 say which do. We leave out the toss, squads, who is on strike, and wickets or byes on a no-ball. A free hit, a cap on a bowler's overs, a second innings and a push to fans are in Go deeper.
+A refused call changes nothing and never throws. Not every noun of the prompt earns a class: steps 1, 3 and 4 say which do. We leave out the toss, squads, who is on strike, who comes in next, wickets on a wide, and wickets or byes on a no-ball. A free hit, a cap on a bowler's overs, a second innings and a push to fans are in Go deeper.
 
 ## Step 1: Add up the runs and count the overs {#runs}
 
@@ -69,7 +73,7 @@ Rob bowls to Ann, who hits 4, then nothing. Ben then takes a single run. The scr
 
 > Think first: After 15 legal balls, what does the overs figure say, and where does it come from?
 
-A Delivery holds what the scorer saw: its kind, the batter, the bowler and the runs. For now every kind is run, a plain delivery. It never changes once made, so any part can keep it or pass it on safely. That makes it a **value object**: a small object that never changes once made.
+A Delivery holds what the scorer saw: its kind, the batter, the bowler and the runs. For now every kind is run, a plain delivery, so every delivery is a legal ball. It never changes once made, so any part can keep it or pass it on safely. That makes it a **value object**: a small object that never changes once made.
 
 A Scorecard is handed deliveries one at a time; step 2 brings the class that hands them over. It keeps two counts: runs, the total, and legalBalls. The overs figure isn't stored. It is worked out: whole sixes, a dot, then what's left over.
 
@@ -109,11 +113,9 @@ For now accepts asks one question: is the delivery valid? The delivery answers t
 
 An Innings owns the scorecard. Its record asks accepts, and calls apply only on a yes; on a no it returns false. Step 9 shows record whole.
 
-The tests call CricketScorer. Its ball builds a Delivery of kind run and hands it to the innings, and it holds no rule of its own. That's a **facade**: one small class in front that passes calls on, so the classes behind it can change.
+The tests call CricketScorer. Its ball builds a Delivery of kind run and hands it to the innings. It holds no rule of the game; later, extra and wicket only ask the Delivery whether the kind is theirs. That's a **facade**: one small class in front that passes calls on, so the classes behind it can change.
 
 {{code: CricketScorer.ball}}
-
-total and overs pass on the same way, to the scorecard.
 
 {{figure: refuse-flow}}
 
@@ -196,13 +198,13 @@ A format's limits go in one small object, Rules, made from maxOvers. ballLimit i
 
 The scorecard is handed the Rules. closed isn't a flag, a yes-or-no field someone sets. It is worked out on every call: true once legalBalls reaches a limit above 0.
 
-state reads closed as live or closed, and accepts refuses everything once closed. The same count feeds the overs figure and closed, so the two can't disagree. Step 8 shows closed whole.
+state reads closed as live or closed, and accepts refuses everything once closed. Step 8 shows closed whole.
 
 {{figure: closing}}
 
-{{fig:closing}} runs Rob's same six deliveries in three games. Look at the first row: a one-over game is closed at 1.0, and Sam's next delivery is refused. With 0 overs it stays live, and Sam's next makes 1.1. Our game is live, six of its twelve legal balls gone.
+{{fig:closing}} runs Rob's same six deliveries in three games. Look at the first row: for example, a one-over game is closed at 1.0, and Sam's next delivery is refused. With 0 overs it stays live, and Sam's next makes 1.1. Our game is live, six of its twelve legal balls gone.
 
-This is how the prompt's formats plug in. A Test innings has no over limit, Rules with 0; a one-day game is 50, and T20 is 20. They differ only by numbers, so no interface is needed.
+This is how the prompt's formats plug in. A Test innings has no over limit, Rules with 0 (a Test also ends by declaration, which we leave out); a one-day game is 50, and T20 is 20. They differ only by numbers, so no interface is needed.
 
 | Option | Verdict |
 |---|---|
@@ -220,21 +222,25 @@ Sam opens over 2 with a wide, then bowls a no-ball. Both are deliveries, yet the
 
 > Think first: Sam opens over 2 with a wide. Has a ball of the over gone, and who may bowl the next delivery?
 
-A batter may still hit a no-ball, but not a wide. Neither is a legal ball, so the over's count and the overs figure don't move. The scorecard doesn't read the kind to decide. It asks the delivery: legal says whether it counts toward the six, and faced whether the batter faced it.
+A wide is too far away to hit, so it is not counted as a ball the batter faced; a no-ball is. Neither is a legal ball, so the over's count and the overs figure don't move. The scorecard doesn't read the kind to decide. It asks the delivery: legal says whether it counts toward the six, and faced whether the batter faced it.
+
+| Kind | legal | faced |
+|---|---|---|
+| run, bye, legbye | yes | yes |
+| noball | no | yes |
+| wide | no | no |
 
 {{code: Delivery.legal}}
 
 {{code: Delivery.faced}}
 
-apply sets openBowler on any delivery, so a wide that starts an over fixes its bowler. Only a legal ball moves inOver and legalBalls; a bye and a leg bye are legal. extra on the front asks the delivery isExtra, whether its kind is one of the four, so extra with the kind run is refused.
+apply sets openBowler on any delivery, so a wide that starts an over fixes its bowler. Only a legal ball moves inOver and legalBalls. extra on the front asks the delivery isExtra, whether its kind is one of the four. So extra with the kind run is refused, and so are six and Wide: kinds are lower case.
 
 {{code: CricketScorer.extra}}
 
 {{figure: over-two}}
 
 {{fig:over-two}} runs the calls around the start of over 2, each written as kind, batter, bowler, runs. Look at Sam's wide: not a legal ball, yet the over is now his. So Tom is refused next: an over is open, and he didn't open it. The bye is the first legal ball: 1.1.
-
-Earlier, the kinds six and Wide were refused: kinds are lower case.
 
 | Option | Verdict |
 |---|---|
@@ -275,10 +281,10 @@ batterLine and extras read the same way. After delivery 9, the bye:
 
 | Figure | Reads | From |
 |---|---|---|
-| total | 20 | 13 + 1 + 5 + 1 |
-| extras | 3 | 1 from each |
-| Ann | 14/5 | 10 + 4 runs, 3 + 2 faced |
-| Sam | 0.1-6 | the bye's legal ball; 1 + 5 + 0 runs |
+| total | 20 | 13 from over 1, then 1 from the wide, 5 from the no-ball, 1 from the bye |
+| extras | 3 | 1 from the wide, 1 from the no-ball, 1 from the bye |
+| Ann | 14/5 | 10 off 3 in over 1, then 4 off the no-ball and 0 off the bye |
+| Sam | 0.1-6 | one legal ball, the bye; 1 from the wide and 5 from the no-ball |
 | Tom | 0.0-0 | refused, so never added |
 
 Ben stays 3/3: he didn't face the wide. For example, a wide with 4 runs gives the side 5, all extras.
@@ -312,17 +318,19 @@ accepts gains one question: a batter who is out can't appear again. closed gains
 
 {{figure: out}}
 
-{{fig:out}} follows the two wickets. Look at Sam's wickets: 1 after Ann is caught, still 1 after Ben is run out. The rest of over 2:
+{{fig:out}} follows the two wickets. Look at Sam's wickets: 1 after Ann is caught, still 1 after Ben is run out.
 
-| Call | Returns | Score, overs |
-|---|---|---|
-| wicket Ann Sam, how hit | false | 20/0, 1.1 |
-| 10 caught Ann Sam 0 | true | 20/1, 1.2 |
-| any delivery naming Ann | false | 20/1, 1.2 |
-| 11 run Cal Sam 1 | true | 21/1, 1.3 |
-| 12 runout Ben Sam 1 | true | 22/2, 1.4 |
-| 13 run Cal Sam 2 | true | 24/2, 1.5 |
-| 14 run Cal Sam 0 | true | 24/2, 2.0, closed |
+The rest of over 2 follows. Before it, Sam has bowled the bye, so the score is 20 for 0 at 1.1.
+
+| Call | Returns | Why | Score, overs |
+|---|---|---|---|
+| wicket Ann Sam, how hit | false | not a way out | 20/0, 1.1 |
+| 10 caught Ann Sam 0 | true | a wicket, no runs | 20/1, 1.2 |
+| any delivery naming Ann | false | Ann is out | 20/1, 1.2 |
+| 11 run Cal Sam 1 | true | 20 + 1 | 21/1, 1.3 |
+| 12 runout Ben Sam 1 | true | 21 + 1, and a wicket | 22/2, 1.4 |
+| 13 run Cal Sam 2 | true | 22 + 2 | 24/2, 1.5 |
+| 14 run Cal Sam 0 | true | the twelfth legal ball | 24/2, 2.0, closed |
 
 The lines end at Ann 14/6 and Ben 4/4, both out, Cal 3/3, Rob 1.0-13, and Sam 1.0-10 with 1 wicket. For example, ten batters bowled on ten legal balls, six by Rob and four by Sam, leave 0/10, closed at 1.4.
 
@@ -330,7 +338,6 @@ The lines end at Ann 14/6 and Ben 4/4, both out, Cal 3/3, Rob 1.0-13, and Sam 1.
 |---|---|
 | Credit the bowler with every wicket | Breaks: Sam would show 2 wickets |
 | A run out scores no runs | Breaks: we were told completed runs count; it would read 21/2 |
-| Store closed as a flag at the tenth wicket | Works at a cost: one figure that could disagree with the counts |
 
 {{figure: map@out}}
 
@@ -354,7 +361,7 @@ Now the log holds the facts. Feed a fresh scorecard the log in order, accepts be
 
 {{figure: log}}
 
-{{fig:log}} lists the fourteen entries, then feeds them to a fresh scorecard. Look at the last row: 24/2, 2.0, closed, as the live one reads. No refused delivery has a line. "The scorecard always matches a replay of the log" holds one call at a time.
+{{fig:log}} lists the fourteen entries, then feeds them to a fresh scorecard. Look at the last row: 24/2, 2.0, closed. No refused delivery has a line. "The scorecard always matches a replay of the log" holds one call at a time.
 
 | Option | Verdict |
 |---|---|
@@ -406,11 +413,11 @@ This design rewrites an entry in place; the last Go deeper section keeps correct
 |---|---|
 | Take the old runs off, add the new | Breaks: Rob's over is left a ball short, and nothing checks delivery 7 again |
 | Clear the live scorecard and replay into it | Breaks: refused at delivery 7, the live figures are half rebuilt and the old ones gone |
-| A second set of checks for the replay | Works at a cost: the two drift apart |
+| A second set of checks for the replay | Breaks the day they differ: a delivery accepted live is refused in a replay |
 
 {{figure: map@fix-a-ball}}
 
-The cost: a correction or an undo replays every delivery, a few hundred cheap steps in a 50-over innings, at least 300. With no limit it grows with the innings. Every stage is done, but two scorers may use the innings at once.
+The cost: a correction or an undo replays every delivery, at least 300 cheap steps in a 50-over innings, and with no limit it grows with the innings. Every stage is done, but two scorers may use the innings at once.
 
 ## Step 11: Let only one call change the innings at a time {#two-scorers}
 
@@ -424,7 +431,13 @@ Each call runs on its own thread, one line of work running alongside another, so
 
 {{figure: race}}
 
-{{fig:race}} shows the two calls with nothing between them. Look at the last line. Vic's call copies the log of six and replays it. Meanwhile Uma's wide is added to the old log: 14, seven entries. Then Vic's call swaps in its copy, 16 with six entries.
+{{fig:race}} shows the two calls with nothing between them. Look at the last line. In order:
+
+| | Vic's call | Uma's call | The innings |
+|---|---|---|---|
+| 1 | copies the log of six, and replays it | | 13, six entries |
+| 2 | | checks, applies and adds the wide: true | 14, seven entries |
+| 3 | swaps in its copy | | 16, six entries |
 
 That's a **race condition**: a result that depends on which of two calls gets where first. One at a time, in either order, it ends at 17 with seven entries: 13, plus 3 for Ben's 4, plus 1.
 
@@ -458,7 +471,7 @@ def correct(self, number, kind, batter, bowler, runs):
         return self.innings.correct(number, Delivery(kind, batter, bowler, runs))
 ```
 
-Every public method takes the same lock, the reads too. We paused apply in Ben's run out, just before it counts the wicket, and called score: it read 22/1, a score that never stood, then 22/2. No public method calls another, which matters in Python: its Lock lets nobody back in, not even its holder.
+Every public method takes the same lock, the reads too. We paused apply in Ben's run out, just before it counts the wicket, and called score: it read 22/1, a score that never stood, then 22/2. No public method calls another. That matters in Python: Java's ReentrantLock lets its holder take it again, but Python's Lock doesn't, and a second try waits for ever.
 
 {{figure: race-locked}}
 
@@ -466,7 +479,7 @@ Every public method takes the same lock, the reads too. We paused apply in Ben's
 
 {{figure: map@two-scorers}}
 
-The cost: calls take turns, and a correction holds the lock through its replay, at least 300 cheap steps in a 50-over innings. The lock doesn't stop a delivery sent twice in mid-over. For example, Ben's 0 sent twice at 0.4 ends Rob's over at 1.0, before Ann's 6. Only a call carrying the number it expects would stop it.
+The cost: calls take turns, and a correction holds the lock through its replay. The lock doesn't stop a delivery sent twice in mid-over. For example, Ben's 0 sent twice at 0.4 ends Rob's over at 1.0, before Ann's 6. Only a call carrying the number it expects would stop it.
 
 ## The final design {#final}
 
@@ -476,7 +489,7 @@ Read it from the top. CricketScorer passes every call on, and would hold the loc
 
 {{figure: no-ball}}
 
-{{fig:no-ball}} is Sam's no-ball, delivery 8. Follow it from the front to the scorecard's shares and back. With step 11's lock, CricketScorer would take it first.
+{{fig:no-ball}} is Sam's no-ball, delivery 8. Follow it from the front to the scorecard's shares and back.
 
 {{figure: fix-three}}
 
@@ -528,7 +541,7 @@ For each change, name the classes that change and the ones that don't, before an
 
 ### A free hit after a no-ball {#free-hit}
 
-"After a no-ball the next delivery is a free hit, and the batter can only be run out on it. Where does that go?"
+"After a no-ball the next delivery is a free hit, and the batter can only be run out on it. Where does that go?" Of our five ways out, that leaves run out alone.
 
 {{figure: twist-free-hit}}
 
@@ -580,4 +593,4 @@ Get plain deliveries right first, with the check and the over, then extras, wick
 
 ### In an implementation round {#stage-by-stage}
 
-Balls is steps 1 to 5, extras 6 and 7, wickets 8, and corrections 9 and 10; step 11 has no stage. The tests that catch people: a bowler changed mid-over, the wide that opens an over, byes charged to the bowler, and a fix that breaks a later delivery.
+Balls is steps 1 to 5, extras 6 and 7, wickets 8, and corrections 9 and 10; step 11 has no stage. The tests that catch people: a bowler changed mid-over, the wide that opens an over, byes wrongly charged to the bowler, and a fix that breaks a later delivery.
