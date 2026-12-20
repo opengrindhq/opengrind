@@ -8,11 +8,14 @@
 # (python3 -B) on one innings of a two-over game: CricketScorer(2), Ann, Ben and Cal batting, Rob bowling
 # over 1 and Sam over 2. Tom is a name that never gets into the innings. The ten-wicket collapse, the
 # one-over games and the ball limits were run beside it. The two races were run as halves on Innings and
-# Scorecard (accepts, apply and _replay called in the order the race gives).
+# Scorecard (accepts, apply and _replay called in the order the race gives). The read of 22/1 in the middle of
+# Ben's run out was run by pausing Scorecard.apply (a line trace) just before `self.lost += 1` and calling score():
+# it printed 22/1, then 22/2 once apply finished.
 # Each class has one home from the step that brings it, and no rule moves between classes later:
 # Delivery is the only class that reads a delivery's kind; the check (Scorecard.accepts) and the change
 # (Scorecard.apply) both live in Scorecard, and so does the over (a count and two names); closed is worked
-# out from the counts, never stored; the keys of the two line maps are the two sides; Rules holds the
+# out from the counts, never stored; the keys of the two line maps say who has batted and who has bowled
+# (a name has one role; "side" means only the team); Rules holds the
 # format's numbers; Innings owns the scorecard from the step that brings it, and later the log, and is the
 # only class that records, replays or swaps; CricketScorer builds a Delivery, makes extra and wicket take
 # only their own kinds (it asks the Delivery), and turns a refusal into false.
@@ -23,7 +26,8 @@
 # The reference has no lock: the tests make one call at a time. Step two-scorers says so plainly. These claims
 # hold only one call at a time, and the pages must say so where they make them: "a refused call changes
 # nothing", "a refused correction leaves everything as it was", "the scorecard always matches a replay of
-# the log", and "undo can't be refused" (each delivery was accepted after the ones before it).
+# the log", and "undo is refused only when the log is empty; with deliveries in it, one call at a time, it can't be
+# refused" (each delivery was accepted after the ones before it).
 outline: 1
 question: lld-cricket-score-app
 
@@ -43,7 +47,7 @@ way_in:
     of delivery is the next thing the design can't handle, so each step adds one class or one rule, and the
     class map grows with it. Three plain runs need a scorecard. A run of 7 needs a check that comes before any
     change. Sam trying to take over Rob's over needs the over in the scorecard, and Ann trying to bowl needs
-    the two sides. Over 2 brings a wide, a no-ball, a bye and two wickets, and the last legal ball closes the
+    each name kept in one role. Over 2 brings a wide, a no-ball, a bye and two wickets, and the last legal ball closes the
     innings. Then the planted problem pays off: two deliveries were typed wrong, and the scorecard alone can't
     be fixed. The deliveries become the facts and the figures are worked out from them. Two scorers on one
     innings come last. Every value can be checked with a pencil and the two overs on one sheet.
@@ -52,9 +56,11 @@ example:
   story: >-
     Cricket in a few words. Two sides take turns: one bats, one bowls. An innings is one side's turn to bat. A
     bowler sends the ball to a batter: that's a delivery. The batter hits it and runs, and each run scores one.
-    Six legal balls by one bowler make an over. Our game lasts two overs. Ann, Ben and Cal bat. Rob bowls over
-    1, and Sam over 2. Over 1 is six plain deliveries. Over 2 has a wide, a no-ball, a bye, Ann caught and Ben
-    run out. The last delivery closes the innings at 24 for 2. Then the scorer finds two mistakes.
+    Six legal balls by one bowler make an over. Extras are runs no batter hit. A wicket is a batter out:
+    bowled (ball hits the stumps), caught (taken before it lands), lbw (hits the body in front of the stumps),
+    stumped or run out. Our game lasts two overs. Ann, Ben and Cal bat; Rob bowls over 1, Sam over 2. Over 2
+    has a wide, a no-ball, a bye, Ann caught and Ben run out. It closes at 24 for 2. Then the scorer finds two
+    mistakes.
   small: >-
     The problem to keep in mind. Delivery 3 was typed as 1 run, but Ben hit a 4. And delivery 14, the last one,
     was typed as a plain delivery with no runs, but the umpire had called it a wide. The innings reads 24/2 and
@@ -64,7 +70,7 @@ example:
     over_1: >-
       Rob bowls 1 Ann 4, 2 Ann 0, 3 Ben 1, 4 Ben 2, 5 Ben 0, 6 Ann 6; total 4, 4, 5, 7, 7, 13; overs 0.1 to 1.0;
       lines Ann 10/3, Ben 3/3, Rob 1.0-13
-    refused_mid_over: 'at 0.3: Ben Sam 2, Ben Rob 7, Ben Rob -1, an empty batter, Ben Rob to Ben; all false, still 5 and 0.3'
+    refused_mid_over: 'at 0.3: Ben Sam 2 (from step 3), Ben Rob 7, Ben Rob -1, an empty batter, Ben Rob to Ben; all false, still 5 and 0.3'
     refused_over_2: >-
       before delivery 7: Ann Rob 1 false (Rob bowled over 1); Ben Ann 1 false (Ann has batted); Rob Sam 1 false
       (Rob has bowled); a wide by Rob false; extra kinds six and Wide false
@@ -100,8 +106,9 @@ scope:
         overs, a dot, then the balls of the over in progress: 2.3 is two overs and three balls.
     - you: Who may bowl which over, and can one person bat and bowl?
       them: >-
-        The bowler of an over's first delivery bowls all of it, and the next over goes to someone else. The
-        first over is open to anyone. A name that has batted can't bowl, and a name that has bowled can't bat.
+        In this app, the bowler of an over's first delivery bowls all of it, and the next over goes to someone
+        else. The first over is open to anyone. Also in this app, a name that has batted can't bowl, and a name
+        that has bowled can't bat.
     - you: How long does an innings last?
       them: >-
         The constructor's number of overs; 0 or less means no limit. A 20-over game is 120 legal balls and a
@@ -110,11 +117,13 @@ scope:
     - you: Which deliveries are not plain runs, and who gets their runs?
       them: >-
         A wide (out of the batter's reach) and a no-ball (bowled against the rules) give 1 run plus any runs,
-        and don't count toward the six. Byes and leg byes are runs taken when the ball missed the bat. They go to
-        the side only. Runs a batter didn't hit are extras.
+        and don't count toward the six. A bye: the ball passes everything. A leg bye: it glances off the batter's
+        body. Either way the runs are taken without a hit. They go to the side only. Runs a batter didn't hit
+        are extras.
     - you: How is a batter out, and who gets the credit?
       them: >-
-        Bowled, caught, lbw, stumped or run out, on a legal ball. Runs completed first still count. The bowler is
+        Bowled (the ball hits the stumps), caught (a fielder takes the hit before it lands), lbw (the ball hits
+        the body in front of the stumps), stumped or run out, on a legal ball. Runs completed first still count. The bowler is
         credited with every wicket except a run out. A batter who is out can't appear again.
     - you: What does a correction do, and when can it fail?
       them: >-
@@ -124,7 +133,7 @@ scope:
     - you: Will two scorers use one innings at once?
       them: The tests make one call at a time. Say what would break with two, but the tested code needn't guard it.
   must:
-    - Record each delivery under the over and side rules, and keep the total, the overs and whether the innings is live.
+    - Record each delivery under the over and role rules, and keep the total, the overs and whether the innings is live.
     - Score wides, no-balls, byes and leg byes, and keep a line of figures for each batter and each bowler.
     - Record wickets, credit the bowler except on a run out, and close the innings at ten wickets or its last legal ball.
     - Number every delivery, correct any one of them, and take back the last, with every figure following.
@@ -193,8 +202,7 @@ steps:
       answers what it can about itself: valid says the kind is known, both names are there and differ, and the
       runs are 0 to 6. An Innings owns the scorecard and records a delivery: it asks accepts, and calls apply
       only on a yes. The tests call one class, CricketScorer. Its ball builds a Delivery of kind run and hands it
-      to the innings. A refusal comes back as false, so nothing throws. That front is a facade: one small class
-      that stays put while the classes behind it change.
+      to the innings, and turns a refusal into false, so nothing throws: a facade.
     moves: [wrong-answer-failing, numbered-flow]
     worked: >-
       At 0.3: Ben Rob 7, false. Ben Rob -1, false. An empty batter, false. Ben bowling to Ben, false. After all
@@ -249,36 +257,37 @@ steps:
 
   # code: none. BatterLine and BowlerLine arrive with runs and balls; their last fields (out, wickets) come at
   # out, and both classes are shown whole in the final design's map. Scorecard keeps a map of each.
-  - id: two-sides
+  - id: two-roles
     stage: balls
-    title: Keep each name on one side
+    title: Keep each name in one role
     reason:
       kind: example
       says: >-
         Over 2 is starting. The scorer types Ann as its bowler, though she has batted, and then Rob as a batter,
         though he has bowled. The over rule lets Ann in: she isn't Rob.
     idea: >-
-      The scorecard must remember who has played, and on which side. It keeps a map for each side: a lookup
-      from each name to that player's figures. A BatterLine holds a batter's runs and the deliveries faced. A
-      BowlerLine holds a bowler's legal balls and the runs charged. The keys of the two maps are the two
-      sides, so accepts refuses a batter already among the bowlers, or a bowler among the batters. apply makes
+      The scorecard must remember who has played, and in which role. It keeps two maps, one for batters and
+      one for bowlers: a lookup from each name to that player's figures. A BatterLine holds a batter's runs
+      and the deliveries faced. A BowlerLine holds a bowler's legal balls and the runs charged. The keys of the
+      two maps say who has batted and who has bowled, so accepts refuses a batter already among the bowlers,
+      or a bowler among the batters. apply makes
       a line the first time a name plays. A refused delivery never reaches apply, so it adds nobody.
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
-      After over 1 the batters are Ann and Ben, and the bowlers Rob. Ben Ann 1: false. Rob Sam 1: false. Ann's
+      After over 1 the batter map's keys are Ann and Ben, and the bowler map's key is Rob. Ben Ann 1: false. Rob Sam 1: false. Ann's
       line holds 10 runs off 3 faced, Ben's 3 off 3, Rob's six legal balls and 13 runs.
     cost: One line per name, made on its first delivery. Every check looks a name up in both maps.
     leaves_open: Nothing ends the innings. A two-over game must close on its twelfth legal ball.
     numbers: []
     term: null
-    pictures: [map:two-sides, sides]
+    pictures: [map:two-roles, roles]
     ask: Ann has batted. Why is Ann bowling the first delivery of over 2 refused, when she isn't Rob?
     wrong:
       - says: 'A Player class, with Batter and Bowler below it'
-        breaks: 'no: the two would differ only by the side a name is on; and asked for Ann as a bowler, no class says she is already a batter'
-      - says: 'Keep a separate set of names for each side, beside the lines'
+        breaks: 'no: the two would differ only by which list a name is in; and asked for Ann as a bowler, no class says she is already a batter'
+      - says: 'Keep a separate set of names for batters and for bowlers, beside the lines'
         works_at_a_cost: 'it works, but it is a second record of the same thing; the line maps already know who has played where'
-    exit: Where does the scorecard keep the two sides, and why does a refused delivery add nobody to them?
+    exit: Where does the scorecard keep who has batted and who has bowled, and why does a refused delivery add nobody?
 
   # code: Rules.ballLimit. Rules' field wicketsToClose is said at out, where closed reads it. Scorecard.closed and
   # Scorecard.state in words here; closed is shown at out, where it gains the wickets.
@@ -295,13 +304,13 @@ steps:
       A format's limits go in one small object, Rules, made from the number of overs. ball_limit is the overs
       times six, or -1 for no limit when the number is 0 or less. The scorecard is handed the rules. closed
       isn't a flag anyone sets: it is worked out on every call, from the legal balls and the limit. state reads
-      it as live or closed, and accepts refuses everything once it is closed. Nothing has to be undone to
-      reopen an innings, which step 10 will need.
+      it as live or closed, and accepts refuses everything once it is closed. The same count feeds the overs
+      figure and closed, so the two can't disagree.
     moves: [options-with-verdicts, tiny-example]
     options:
       - try: 'A flag set to closed by the delivery that ends the innings'
         verdict: 'works at a cost'
-        why: 'it works until a figure changes afterwards; then something must remember to clear it'
+        why: 'a second record of what the count of legal balls already says; worked out each time, closed is fed by the same count as the overs figure and can''t disagree with it'
       - try: 'A subclass of the scorecard for each format'
         verdict: breaks
         why: 'the formats differ only by numbers, and a new one would need a new class that does nothing new'
@@ -316,7 +325,7 @@ steps:
     numbers: []
     term: null
     pictures: [map:last-ball, closing]
-    ask: When does a two-over innings close, and what has to be cleared if a figure later changes?
+    ask: When does a two-over innings close, and which count feeds closed as well as the overs figure?
     wrong:
       - says: 'Close after twelve deliveries'
         breaks: 'no: wides and no-balls are deliveries that don''t count; our over 2 has eight deliveries and six legal balls'
@@ -382,7 +391,7 @@ steps:
         why: 'the same split is written in four places, and the day one is missed the lines stop adding up'
       - try: 'A subclass of Delivery for each kind'
         verdict: 'works at a cost'
-        why: 'ten small classes for four answers each; and a correction can change a delivery''s kind, which is one word on a value'
+        why: 'ten small classes for four answers each; and a kind may be fixed later, which is one word on a value'
       - try: 'Delivery answers four questions, and only it reads its kind'
         verdict: 'our pick'
     worked: >-
@@ -456,8 +465,8 @@ steps:
       changes, and only then adds the delivery to the log, so a refused one gets no place. A delivery's number
       is its place in the log, from 1. entries writes one line each: number, kind, batter, bowler, runs. Now
       the log holds the facts, and the scorecard is worked out from them. Feed a fresh scorecard the log, in
-      order, and it comes out the same as the live one. Keeping every change as a fact, and working the
-      present out from them, is event sourcing.
+      order, and it comes out the same as the live one. Keeping the events as the record, and working the
+      present out from them, is the idea of event sourcing; step 10 says where ours stops short of it.
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
       Fourteen entries, from 1 run Ann Rob 4 to 14 run Cal Sam 0; line 7 reads 7 wide Ben Sam 0, and line 10 reads
@@ -476,9 +485,10 @@ steps:
         works_at_a_cost: 'it works now, but the brief says the next delivery after an undo reuses the number; a place in the list does that by itself'
     exit: Why does a delivery's number come from its place in the log, and what does a refused delivery get?
 
-  # code: Innings.correct, Innings.replay, Innings.undo. Say plainly that undo can't be refused one call at a time:
-  # every delivery in the log was accepted after the ones before it. Also say this design rewrites an entry in
-  # place, where event sourcing in full would add a correction; Go deeper shows that form.
+  # code: Innings.correct, Innings.replay, Innings.undo. Say plainly that undo is refused only when the log is empty;
+  # with deliveries in it, one call at a time, it can't be refused: every delivery in the log was accepted after the
+  # ones before it. Also say this design rewrites an entry in place, where event sourcing in full would add a
+  # correction; the last Go deeper section keeps corrections as entries.
   - id: fix-a-ball
     stage: corrections
     twist: corrections
@@ -495,7 +505,9 @@ steps:
       fresh scorecard is thrown away, and the old one was never touched. The scorecard is a projection: figures
       worked out from the log, which can be thrown away and built again. closed is worked out from the counts,
       so a replay reopens an innings with nothing to clear. undo is the same replay with the last delivery left
-      off.
+      off. It is refused only when the log is empty; with deliveries in it, one call at a time, it can't be
+      refused, since each was accepted after the ones before it. This design rewrites an entry in place; the
+      last Go deeper section keeps corrections as entries.
     moves: [wrong-answer-failing, tiny-example, numbered-flow]
     worked: >-
       Correct 3 to Ben 4: true, 27/2, still closed, Ben 7/4, Rob 1.0-16. Correct 14 to a wide: true, 28/2, 1.5,
@@ -503,8 +515,8 @@ steps:
       over still open at 0.5, so Sam's wide is refused, and nothing changes. Number 99, number 0, 7 runs: false.
       Cal 4: 32/2, closed. undo: 28/2, live; the next delivery becomes entry 15.
     cost: >-
-      A correction or an undo replays every delivery from the first: at least 300 in a 50-over innings, each a
-      few sums in memory. With no limit, the replay grows with the innings.
+      A correction or an undo replays every delivery from the first: a few hundred cheap steps in a 50-over
+      innings, at least 300. With no limit, the replay grows with the innings.
     leaves_open: Every stage is done. But two scorers may work on the same innings at the same moment.
     numbers: []
     term: projection
@@ -551,12 +563,13 @@ steps:
       Without the lock: Uma's wide returns true and shows 14 with seven entries; Vic's swap leaves 16 with six.
       With it, either order ends at 17 with seven entries. And if both send Ann's 6 as delivery 6 together, both
       pass the check: the innings reads 19 at 1.1, with Rob opening over 2, and a replay of that log refuses its
-      seventh entry, so every later correction that leaves it alone is refused. With the lock, the second is refused.
+      seventh entry, so every later correction that leaves it alone is refused. With the lock, the second is
+      refused, only because Rob can't open over 2.
     cost: >-
       Calls take turns, and a correction holds the lock through its whole replay, at least 300 deliveries in a
       50-over innings. The lock doesn't stop one delivery sent twice in mid-over: both are accepted, one after
       the other. That needs each call to carry the number it expects to get.
-    leaves_open: Nothing. This is the final design.
+    leaves_open: Only a delivery sent twice in mid-over, which a call-carried number would stop.
     numbers: []
     term: race-condition
     pictures: [map:two-scorers, race, race-locked]
@@ -670,7 +683,7 @@ pictures:
     kind: 'class diagram, the growing map'
     look: sketch
     where: ['every step', final, recap]
-    stages: [runs, refuse, one-bowler, two-sides, last-ball, not-six, who-gets-runs, out, keep-the-log, fix-a-ball, two-scorers]
+    stages: [runs, refuse, one-bowler, two-roles, last-ball, not-six, who-gets-runs, out, keep-the-log, fix-a-ball, two-scorers]
   - id: innings
     shows: 'The two overs on one score sheet: each delivery, its bowler, batter and runs, and the score after it'
     kind: 'question picture'
@@ -696,11 +709,11 @@ pictures:
     kind: 'hand-made table, a row at a time'
     look: sketch
     where: one-bowler
-  - id: sides
-    shows: 'The batter map and the bowler map after over 1, and Ann and Rob each asked onto the other side'
+  - id: roles
+    shows: 'The batter map and the bowler map after over 1, and Ann and Rob each asked into the other role'
     kind: 'hand-made drawing, two stages'
     look: sketch
-    where: two-sides
+    where: two-roles
   - id: closing
     shows: 'Legal balls against the limit for a one-over game, our two-over game and a game with no limit'
     kind: 'hand-made drawing, three stages'
