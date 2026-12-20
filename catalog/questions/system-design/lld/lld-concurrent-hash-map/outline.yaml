@@ -1,0 +1,760 @@
+# Concurrent Hash Map: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A picture is an id in figures.yaml;
+# map:<step> is the class map (the figure `classes`) as it stands at that step, and
+# <figure>:<group> is a staged figure shown up to that group.
+# `stage` and `twist` name build.yaml's. A "code:" comment says which of the reference's
+# methods the step puts in, with {{code: Class.method}}; each appears once, in the step that finishes it.
+# Every return value, bucket, stripe, holder, count and order here was printed by running the Python
+# reference, StripedMap(8, 4) unless a line says StripedMap(8, 1). The threads are named "T1", "T2" and
+# "Mover" in the calls; the scoreboard only reads, so it is never named in a call. Each scene starts from
+# the state it names, run on a new map brought there.
+# The two races in steps 10 and 11 can't be made from public calls, so no test holds their values. They were
+# run on the reference by splitting one call into its parts (the Mover's take of bucket 1 and its put into the
+# new table; a get's look in the new table and its look in the old) and letting the other call run whole in
+# between. The shared count's race in step 10 was run the same way. Nothing of that is kept in the repo.
+# Class homes never change. Table, Entry and Hashing come at step 1, Store at 2 (owns Table from then on),
+# SafeMap and StripedMap at 3 (SafeMap owns Store), Stripes at 4 (owned by SafeMap, holding one lock until
+# step 5 gives it four). Steps 10 and 11 add only lines to classes already there.
+# Held-back words: say "in one step" or "in one call", not "atomic", before step 8 (the question section too);
+# say "stripe" only from step 5 (the class Stripes is named at step 4, holding one lock). "lock" is an everyday
+# word the API uses, so the scope may say it; step 4 glosses it.
+outline: 1
+question: lld-concurrent-hash-map
+
+hard: >-
+  Not the map: an array of buckets does that. What's hard is many threads at once. Two threads that
+  read a count and write it back can lose a change. One lock for the whole map is safe, but then a
+  thread waits for work on keys it never touches. And the table must grow while readers, who take no
+  lock at all, keep finding every key.
+
+way_in:
+  main: grow-by-requirement
+  also: [two-people-one-thing, follow-one-thing]
+  why: >-
+    The story starts from the plainest map that works for one thread, and follows one live poll whose
+    votes are counted in it. Each thing the poll needs is the next thing the design can't do, so each
+    step adds one class or one rule, and the class map grows with it. Finding a's count needs buckets.
+    Two votes for a at once need the threads to take turns. T2's vote for b, held up by T1's for a, needs
+    more than one lock. The seventh option needs a bigger table, and the Mover moves it across. Threads
+    become data: a thread is a name on a call, and an overlap is the order of rows in a table, so a reader
+    checks every step on paper. The problem planted at the start, the scoreboard missing i while its bucket
+    moves, is paid off last, once the reader knows how a move works and why reads take no lock.
+
+example:
+  story: >-
+    A live poll counts votes in one map that all the threads of one server share. Each option has a
+    one-letter name, and its value is its number of votes. The map starts with 8 buckets and 4 locks.
+    Option a has 5 votes. T1 and T2, two of the server's threads, each take a vote for a at the same
+    moment. Then i joins the poll and lands in a's bucket. More options are written in, and the seventh,
+    f, makes the table too full, so it starts to grow. A third thread, the Mover, carries the old buckets
+    across while T1 and T2 keep voting and the scoreboard keeps reading the counts.
+  small: >-
+    The problem to keep in mind. The scoreboard asks for i, which has 3 votes, just as the Mover moves
+    i's bucket. The read looks in the new table first: i isn't there yet. The Mover moves the bucket. The
+    read looks in the old table: i has gone. The scoreboard is told -1, no such option. Step 11 answers it:
+    the Mover fills before it empties, and a read looks in the old table first.
+  values:
+    buckets: 8
+    locks: '4 (1 in the step 4 scene)'
+    hashes: 'a 97, b 98, i 105'
+    buckets_of_8: 'a 1, i 1, b 2'
+    stripes_of_4: 'a 1, i 1, e 1, b 2, c 3, d 0'
+    lost_vote: 'a at 5; T1 get 5, T2 get 5; T1 put 6 -> 5; T2 put 6 -> 6; a is 6'
+    one_lock: 'StripedMap(8, 1): T1 lock a granted; T2 lock a waiting; T2 put b 3 -> -2; T1 get 5, put 6 -> 5; T1 unlock a -> [T2]; T2 get 6, put 7 -> 6; T2 unlock a -> []; a is 7'
+    four_locks: 'T1 lock a granted; T2 put b 3 -> 2; T2 put i 4 -> -2; T2 lock i waiting; holder i T1; T1 unlock a -> [T2]'
+    growth: 'a 5, i 3, b 2, c 1, d 4, e 6: size 6, 8 buckets; put e 7 -> 6, still 8; put f 1 -> -1, 16 buckets, pending 8, size 7, all seven in the old table'
+    during: 'get i -> 3; T2 put c 9 -> 1, c now in the new table, size 7'
+    moving: 'T1 lock a granted; Mover migrate 2 -> 2, pending 6; new holds a, c, i; bucket_of i 9; stripe_of i 1; holder i T1; get i 3; size 7; migrate 100 -> 6; pending 0; migrate 1 -> 0'
+    add: 'a at 5: T1 update_add a 1 -> 6; T2 update_add a 1 -> 7'
+    first_vote: 'two calls: contains g false, false; T1 put g 0 -> -1; T1 update_add g 1 -> 1; T2 put g 0 -> 1; g is 0. One call: T1 put_if_absent g 0 -> -1; T1 update_add g 1 -> 1; T2 put_if_absent g 0 -> 1; g stays 1'
+    # lost_write, lost_count and missed_read come from splitting a call, not from a test.
+    lost_write: 'seven keys, no bucket moved; Mover takes bucket 1 (a 5, i 3); T2 put i 8 -> -1; Mover puts a and i in the new table; get i 3; size 8 for seven keys'
+    locked_write: 'Mover moves buckets 0 and 1 whole; T2 put i 8 -> 3; get i 8; size 7'
+    lost_count: 'a, i, b stored, count 3; T1 adds c (stripe 3), T2 adds d (stripe 0), both read 3 and write 4; size 4, keys a, b, c, d, i'
+    missed_read: 'seven keys, no bucket moved; read looks in new: no i; Mover migrate 2; read looks in old: no i; answer -1'
+    found_read: 'Mover copies a and i into the new table; read looks in old: i 3; Mover empties old bucket 1; later reads find i 3 in the new table'
+
+scope:
+  asks:
+    - you: What are keys and values, and how do I know which thread is calling?
+      them: 'A key is a non-empty string. A value is a whole number from 0 up to 2147483647. Every call that changes the map names its thread; a read names nobody.'
+    - you: What comes back for a key that isn't there, or for input that isn't allowed?
+      them: '-1 for a missing key, and a stored 0 is a value. A write with an empty key or a value below 0 gets -3 and changes nothing. Nothing throws.'
+    - you: How does a key find its place?
+      them: 'By one fixed hash, the same in every language. Start at 0; for each character, times 31 plus its code, keeping the lowest 31 bits. The bucket is the hash mod the bucket count.'
+    - you: Can a thread keep other writers off a key while it works on it?
+      them: 'Yes, with lock_key and unlock_key, and the constructor says how many locks there are. Another thread''s write is refused with -2, never made to wait. A thread asking for a held lock is told waiting and queued, first come, first served. Reads never wait.'
+    - you: When does the table grow, and who moves the entries?
+      them: 'When a new key makes the keys more than three quarters of the buckets, the buckets double. One resize at a time. Entries move only when migrate is called, a bucket at a time.'
+    - you: How big does it get?
+      them: 'A few thousand keys at most, so searching one bucket is fine. The tests name a handful of threads.'
+    - you: Will real threads call the class?
+      them: 'The tests call one method at a time, and a thread is only a name. Be ready to say what real threads would need.'
+    - you: Will callers want more operations later?
+      them: 'Yes. Put-if-absent and an add in one call first, and more after, without changing callers that already work.'
+  must:
+    - 'put, get, remove, contains_key, size and keys, giving what a map for one thread gives.'
+    - Let writers take turns on a key, so that writers of keys under other locks carry on and readers never wait.
+    - Grow the table when it fills, moving its entries a bucket at a time while the map is in use.
+    - Change a value with one call, so that no change from another thread is lost.
+  well:
+    - No key is lost, half-written or counted twice, during a resize too.
+    - A refused call changes nothing and never throws. Bad input is refused before a lock is looked at.
+    - The same calls always give the same answers. keys comes back in alphabetical order, whatever the layout.
+  not_now:
+    - Shrinking the table when keys are removed.
+    - Values that aren't whole numbers, and a stored "nothing".
+    - Real threads, blocking or sleeping inside the tested code. Steps 10 and 11 show the real version as code to read.
+    - A walk over every entry while others write, a time to live, and a limit on size. They are in Go deeper.
+
+steps:
+  # code: Hashing.of, Table.bucketOf, Table.find, Table.put, Table.remove
+  - id: buckets
+    stage: basic
+    title: Put each key in a bucket
+    reason:
+      kind: requirement
+      says: >-
+        The poll keeps one count for each option, and every vote must find its option's count at once.
+        A list of pairs would be read from the start on every vote, past every other option.
+    idea: >-
+      Keep an array of buckets, numbered from 0. A hash function turns a key into a number: start at 0,
+      and for each character take the number times 31 plus the character's code, keeping the lowest 31 bits.
+      The key's bucket is that number mod the bucket count. a is 97, so it sits in bucket 1 of 8; b is 98,
+      bucket 2. Two keys can land together: i is 105, bucket 1 too. So a bucket holds a short list, a chain,
+      of entries, each a key and its value, and a search walks the chain comparing keys. Three classes:
+      Table, the array, which finds, adds, replaces and removes; Entry, one key and its value; and Hashing,
+      the one function, on its own because a key's number belongs to the key, not to any one table. put
+      returns the value it replaced, or -1 for a new key, and get returns -1 for a missing one. No stored
+      value is below 0, so a stored 0 is a value.
+    moves: [simplest-design, tiny-example, wrong-answer-failing]
+    worked: >-
+      put a 5: -1, bucket 1. put i 3: -1, bucket 1, so the chain is a, i. get a: 5. get i: 3. get b: -1.
+      put a 6: 5, the value it replaced.
+    cost: >-
+      A search walks its key's chain. Chains stay short while the table has room, and step 6 keeps it
+      that way.
+    leaves_open: The table can find a key. Nothing yet answers for the whole map, its size or its keys, and the table won't stay this size.
+    numbers: []
+    term: hash-function
+    pictures: [map:buckets, hashing, chain]
+    ask: 'a is 97 and i is 105. In a table of 8 buckets, where does each go, and how does get tell them apart?'
+    wrong:
+      - says: 'One entry per bucket'
+        breaks: 'no: i lands in bucket 1, where a already is, and either a''s 5 votes are overwritten or i can''t be stored'
+      - says: 'One list of every key and value'
+        works_at_a_cost: 'it is right, but every vote reads past every other option to find its own'
+    exit: Why does a bucket hold a list, and what does a search compare as it walks it?
+
+  # code: Store.size. Store.get, put and remove are finished at step 6, keys there too.
+  - id: store
+    stage: basic
+    title: Keep the count above the table
+    reason:
+      kind: requirement
+      says: >-
+        size and keys answer for the whole map, and we were told the table grows while in use, so these
+        8 buckets will be replaced. Listed bucket by bucket, the keys come out a, i, b now, and a, b, i in 16 buckets.
+    idea: >-
+      Add Store, the owner of the table. It knows what the whole map knows. It keeps the count of keys as
+      one number: a put asks first whether the key is there, and adds 1 only for a new key; a remove takes
+      1 off only when it found one. keys sorts the keys alphabetically, so the answer never depends on the
+      layout. Table knows only its buckets. For now Store holds one table; step 6 gives it a second.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      put a 5, i 3, b 2: size 3, keys a, b, i. Bucket by bucket the same keys read a, i, b in 8 buckets,
+      and a, b, i in 16.
+    cost: keys sorts on every call, a few thousand keys at most. And a class with little in it, for now.
+    leaves_open: Anything can be stored, an empty key or a negative count, and a negative count would read as a missing key.
+    numbers: []
+    term: null
+    pictures: [map:store, layout-order]
+    ask: Where should the count of keys live, given that the table will be swapped for a bigger one?
+    wrong:
+      - says: 'Count by walking every bucket when size is asked'
+        works_at_a_cost: 'right, but each call reads the whole table to give one number'
+      - says: 'Keep the count inside Table'
+        works_at_a_cost: 'right today, but the count belongs to a table that is about to be replaced'
+    exit: What does Store know that Table doesn't, and why does keys sort?
+
+  # code: SafeMap.containsKey, SafeMap.bucketOf. SafeMap.put and remove are finished at step 4.
+  # Name StripedMap, the thin class the tests call, before a picture shows it.
+  - id: checks
+    stage: basic
+    title: Check each call before the data
+    reason:
+      kind: example
+      says: >-
+        A buggy caller stores -1 for b. The store takes it, so get b says -1, which means no such key,
+        while size counts b. An empty key goes in just as easily.
+    idea: >-
+      Put SafeMap in front of the store. It checks every call before the data is touched. A put with an
+      empty key or a value below 0, and a remove with an empty key, are refused: -3, and nothing changes.
+      A get of an empty key is -1, and contains_key of it is false. Nothing throws. These answers are
+      sentinel values, numbers a real value can never be, so -1 means none and -3 means refused. The store
+      sees only calls that were allowed, and never learns why one wasn't. Callers use one thin class,
+      StripedMap, which only passes each call to SafeMap, so they keep one small front while the classes
+      behind it change.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      put with an empty key: -3. put b -4: -3. get of an empty key: -1, contains_key false. put b 0: -1,
+      then get b 0 and contains_key true. remove b: 0. remove b again: -1.
+    cost: Every call passes through two more classes. And the store trusts its caller completely.
+    leaves_open: The map is right for one thread. T1 and T2 take a vote for a at the same moment.
+    numbers: []
+    term: sentinel-value
+    pictures: [map:checks, refusals]
+    ask: A caller puts -4 for b. Who should notice, and what comes back?
+    wrong:
+      - says: 'Throw, and let the caller catch it'
+        breaks: 'no: we were told nothing throws; the put is refused with -3'
+      - says: 'Check inside Store'
+        works_at_a_cost: 'it works, but the store learns the rules, and the lock rules to come would land there too'
+    exit: What does SafeMap refuse, what does it answer for a missing key, and why can a stored 0 never be mistaken for one?
+
+  # code: Stripes.acquire, Stripes.release, SafeMap.put, SafeMap.remove (SafeMap.lockKey, unlockKey and holder in a sentence)
+  # Scene: StripedMap(8, 1), a at 5, b at 2. The class is Stripes from the start; say its name looks ahead.
+  - id: take-turns
+    stage: locks
+    title: Make writers take turns
+    reason:
+      kind: example
+      says: >-
+        a has 5 votes. T1 and T2 each take a vote for a: each reads 5, and each writes back 6. Two votes
+        went in, and the count went up by one.
+    idea: >-
+      That is a race condition: the answer depends on which thread gets where first. A thread that reads a
+      value and then writes it must keep other writers off it in between. So the map gets a lock, something
+      only one thread can hold at a time. Stripes keeps it: who holds it, and a queue of threads waiting for
+      it. lock_key says granted if the lock was free or this thread already held it; otherwise it says
+      waiting, and the thread joins the end of the queue, once however often it asks. unlock_key by the
+      holder hands the lock to the first in the queue and returns who got it; by anyone else it changes
+      nothing. Before each write, SafeMap asks Stripes whether another thread holds the lock: if so, -2, and
+      nothing changes. Bad input is still refused first, with -3. Reads never look at the lock. No call ever
+      blocks: a wait is a place in the queue, because the tests make one call at a time.
+    moves: [wrong-answer-failing, tiny-example, numbered-flow]
+    worked: >-
+      T1 lock a: granted. T2 lock a: waiting. T1 get a: 5. T2 put a 6: -2. T1 put a 6: 5. T1 unlock a:
+      T2 now holds it. T2 get a: 6, put a 7: 6, unlock a: nobody waits. a is 7: both votes counted.
+    cost: >-
+      One lock for the map. T2's vote for b is refused while T1 works on a, though they share nothing:
+      every writer waits for every other writer.
+    leaves_open: a and b share no data, yet T2 waits for T1.
+    numbers: []
+    term: race-condition
+    pictures: [map:take-turns, lost-vote, one-lock]
+    ask: T1 and T2 both read 5 for a and both write back 6. What must T1 hold between its read and its write, and what happens to T2 meanwhile?
+    wrong:
+      - says: 'Make reads take the lock too'
+        works_at_a_cost: 'safe, but the scoreboard then waits for every vote, and we were told reads never wait'
+      - says: 'Let T2''s put wait until the lock is free'
+        breaks: 'no: the tests make one call at a time, so nobody could ever free the lock; the put is refused with -2'
+      - says: 'Refuse T2''s lock_key instead of queueing it'
+        works_at_a_cost: 'T2 has to keep asking, and a thread that asks at the right moment can jump the line'
+    exit: What does lock_key answer for a held lock, who gets it on unlock_key, and what does a write by another thread get?
+
+  # code: Stripes.stripeOf, Stripes.blocked
+  - id: stripes
+    stage: locks
+    title: Give each group of keys its own lock
+    reason:
+      kind: example
+      says: >-
+        With one lock, T2's vote for b is refused while T1 holds the lock to work on a. Nothing that T1
+        reads or writes is b's.
+    idea: >-
+      Use several locks, each guarding a group of keys. That is lock striping, and each lock is a stripe.
+      A key's stripe is its hash mod the stripe count, 4 here: a is in stripe 1, b in stripe 2. Writers on
+      different stripes never meet; writers on one stripe take turns, even for different keys. The stripe
+      comes from the hash and the stripe count only, never from the bucket, because the bucket count
+      changes when the table grows, and a lock must keep guarding the same keys while that happens. The
+      holder may write any key of its stripe. Reads still look at no lock.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'A lock for every key'
+        verdict: 'works at a cost'
+        why: 'no false sharing, but a holder and a queue for each of a few thousand keys, made and dropped with the keys'
+      - try: 'A lock for every bucket'
+        verdict: 'works at a cost'
+        why: 'eight locks today, but a key''s bucket number changes when the table doubles, so its lock would change under the holder'
+      - try: 'A fixed number of stripes, picked by the hash'
+        verdict: 'our pick'
+    worked: >-
+      T1 lock a: granted, stripe 1. T2 put b 3: 2, since stripe 2 is free. T2 put i 4: -2, since i is in
+      stripe 1 too. T2 lock i: waiting, and holder of i is T1. T1 unlock a: T2 now holds stripe 1.
+    cost: >-
+      Different keys on one stripe still take turns: a, i and e are all in stripe 1. More stripes mean
+      fewer clashes, and a holder and a queue for each.
+    leaves_open: The poll keeps adding options, and the table still has 8 buckets. Chains get longer as it fills.
+    numbers: []
+    term: lock-striping
+    pictures: [map:stripes, stripes]
+    ask: 'T1 holds a''s lock. Should T2 be able to write b? And i, whose hash leaves the same remainder as a''s?'
+    wrong:
+      - says: 'Use the bucket number as the stripe'
+        works_at_a_cost: 'right until the table grows; step 7 shows a key changing bucket while its writer holds the lock'
+    exit: What decides a key's stripe, and why not its bucket?
+
+  # code: Store.maybeGrow (Python's is _maybe_grow), Store.get, Store.put, Store.remove, Store.keys
+  - id: grow
+    stage: growth
+    title: Start a bigger table when this one fills
+    reason:
+      kind: example
+      says: >-
+        a, i, b, c, d and e are stored: six keys in 8 buckets. Then f is written in, the seventh. The
+        fuller the buckets, the longer the chains every vote walks.
+    idea: >-
+      The load factor is keys per bucket. We grow above three quarters: when a new key makes the keys
+      times 4 more than the buckets times 3. Six keys give 24, not more than 24. Seven give 28, so f starts
+      a resize. Store makes a new, empty table with twice the buckets and keeps the old one as it is:
+      nothing moves yet. While both exist, get looks in the new table, then the old. put writes the key
+      into the new table and takes it out of the old, so it sits in one place. remove takes it from both.
+      The count is Store's one number, so a key is counted once. keys lists both tables, and bucket_of
+      uses the new one. Overwriting a key never starts a resize, since no key was added. Only one resize
+      runs at a time.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Build the bigger table and copy everything, in the put that fills it'
+        verdict: 'works at a cost'
+        why: 'a few thousand keys is a short copy, but every reader and writer waits for it, and the pause grows with the map'
+      - try: 'Keep the old table, start an empty one, and move entries later'
+        verdict: 'our pick'
+    worked: >-
+      After six puts: size 6, 8 buckets. put e 7: 6, still 8 buckets. put f 1: -1, 16 buckets, 8 old
+      buckets waiting, size 7, and all seven keys still in the old table, f too. get i: 3, found in the old
+      table. T2 put c 9: 1, and c is now in the new table; size stays 7.
+    cost: For a while there are two tables, 8 buckets and 16, and a read of a key that hasn't moved looks twice.
+    leaves_open: Nothing has moved. The old table can't be dropped until it's empty, and somebody has to empty it.
+    numbers: []
+    term: load-factor
+    pictures: [map:grow, fill, two-tables]
+    ask: f is the seventh key in 8 buckets. What starts, and where do a read of i and a write of c go?
+    wrong:
+      - says: 'Grow when an overwrite makes the table look full'
+        breaks: 'no: put e 7 adds no key, so the keys per bucket didn''t change'
+      - says: 'Count the keys by adding up both tables'
+        works_at_a_cost: 'right, since a key is never in both, but each size call walks two tables; Store''s one count doesn''t'
+    exit: When exactly does a resize start, and while it runs, where does a read look and where does a write go?
+
+  # code: Store.migrate, Table.take, Store.pending
+  - id: move
+    stage: growth
+    title: Move the old buckets a few at a time
+    reason:
+      kind: requirement
+      says: >-
+        8 old buckets wait to be moved, and the old table stays until the last one has. Moving must never
+        make a reader wait, and a test must decide exactly when it happens.
+    idea: >-
+      migrate(count) moves up to count whole buckets from the old table, lowest number first, and a
+      cursor in Store says which comes next. A background thread, the Mover, calls it. Each entry goes to
+      its own bucket in the new table: a to bucket 1, i to bucket 9. pending says how many old buckets are
+      left. When the last one moves, the old table is gone. A move changes where an entry sits, never its
+      value, its stripe or who holds that stripe. i's stripe is 1 before and after, because it came from
+      the hash. Moving waits for no lock.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      T1 holds a's stripe. Mover migrate 2: 2, buckets 0 and 1, so pending is 6. The new table holds a, c
+      and i. bucket_of i: 9. stripe_of i: still 1, and holder of i: still T1. get i: 3. size: 7. migrate
+      100: 6, all that was left. pending 0, 16 buckets. migrate 1: 0, nothing to move.
+    cost: >-
+      The resize lasts until the Mover finishes. Until then a read may look twice, and no second resize can
+      start, so keys added meanwhile make the new table's chains longer.
+    leaves_open: >-
+      Back to the votes. Every vote is four calls, lock_key, get, put and unlock_key, and a caller who skips
+      the lock loses a vote.
+    numbers: []
+    term: incremental-rehashing
+    pictures: [map:move, moving]
+    ask: 'The Mover moves buckets 0 and 1 while T1 holds stripe 1. Where is i now, which stripe guards it, and who holds that?'
+    wrong:
+      - says: 'Use the bucket number as the lock'
+        breaks: 'no: i moves from bucket 1 to bucket 9; T1 holds lock 1, so T2 asks for lock 9, gets it, and both write i'
+      - says: 'Move entries one at a time in key order'
+        works_at_a_cost: 'it works, but finding the next key means a search; a cursor over buckets is one number'
+    exit: What does migrate move, what does it leave alone, and when is the old table gone?
+
+  # code: SafeMap.updateAdd. Say the Java sum is a long, so it can't wrap before it is checked.
+  - id: one-call
+    stage: atomic
+    title: Add to a count in one call
+    reason:
+      kind: example
+      says: >-
+        A vote is four calls: lock_key, get, put, unlock_key. A caller who forgets the lock is back where
+        T1 and T2 were: both read 5 for a, both write 6.
+    idea: >-
+      Give callers update_add(thread, key, delta): SafeMap reads the value, adds, and writes, inside one
+      call, so no other call can fall between the read and the write. That is an atomic operation: no
+      other thread sees it half done. A missing key counts as 0, so a delta of 0 creates the key with 0.
+      The checks come in a fixed order: an empty key is -3, another thread's lock is -2, and a result below
+      0 or above 2147483647 is -3, with nothing changed. It is made of the store's get and put, so the
+      growth rules hold as they are.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      a at 5. T1 update_add a 1: 6. T2 update_add a 1: 7. Both votes counted, with no lock_key. With T1
+      holding stripe 1: T2 update_add a 1 is -2, T2 update_add a -100 is -2, the lock checked before the
+      range, and T2 update_add i 1 is -2. At 7, update_add a -8 is -3, and a stays 7. A key at 2147483646:
+      adding 1 gives 2147483647; adding 1 more is -3.
+    cost: Only the operations we write are done in one call. Any other read and write still needs lock_key.
+    leaves_open: A new option's count is started by whichever thread sees it first, and two threads can both see it missing.
+    numbers: []
+    term: atomic-operation
+    pictures: [map:one-call, add-race]
+    ask: Callers add votes with get then put. What one call would make every vote land, and what must it refuse?
+    wrong:
+      - says: 'Tell callers to always lock_key first'
+        works_at_a_cost: 'correct while every caller remembers; one that forgets loses votes without any error'
+      - says: 'Add, store, and let a sum past the limit wrap'
+        breaks: 'no: in Java''s int, 2147483647 plus 1 wraps to a negative count; the sum is checked first and refused with -3'
+    exit: Why is update_add safer than a get followed by a put, and in what order are its refusals?
+
+  # code: SafeMap.putIfAbsent (and its one-line pass on StripedMap)
+  - id: if-absent
+    stage: atomic
+    title: Add an operation without touching callers
+    reason:
+      kind: example
+      says: >-
+        Option g is new. T1 and T2 each ask contains_key g: false, false. T1 puts 0 and adds its vote: 1.
+        Then T2 puts 0. g is back to 0, and T1's vote is gone.
+    idea: >-
+      That is check-then-act: a check, and an act that is right only if the check still holds. The two must
+      be one call. put_if_absent stores the value only if the key is missing and returns -1; if the key is
+      there it changes nothing and returns the value already stored, even 0. It has put's refusals, -3 then
+      -2. It is one more method on SafeMap, made of the store's get and put, and one line on StripedMap.
+      No method that exists changes, Store and Table don't change, and callers that already work, and their
+      tests, don't change.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      T1 put_if_absent g 0: -1. T1 update_add g 1: 1. T2 put_if_absent g 0: 1, and g stays 1.
+    cost: Each new operation repeats the two checks. A small helper in SafeMap can hold them.
+    leaves_open: >-
+      Every answer so far assumes one call at a time. On real threads, the Mover and a writer can be in the
+      same bucket at once.
+    numbers: []
+    term: check-then-act
+    pictures: [map:if-absent, first-vote]
+    ask: Two threads both see g missing and both store 0. What one call fixes it, and which classes does it touch?
+    wrong:
+      - says: 'Add a flag to put that says "only if new"'
+        works_at_a_cost: 'it works, but every caller of put now passes the flag, and put''s answer means two things'
+    exit: What does put_if_absent return when the key was there, and which classes changed to add it?
+
+  # code: none from the reference, which has no real lock on purpose. Two fenced blocks, java then python:
+  #   Stripes with one short lock and one condition per stripe; lockKey waits on the condition until the stripe is
+  #   handed to it; put takes the key's stripe lock, checks the holder, writes, lets go. Java: ReentrantLock and
+  #   Condition, and an AtomicInteger for Store's count. Python: threading.Lock and threading.Condition, and a
+  #   small lock of Store's own for the count. The Mover takes each entry's stripe lock while it moves it.
+  # No stage: the tests call one method at a time. Say plainly that a lock taken and freed inside one call would
+  #   never be contended there, and would test nothing. The map adds lines to Stripes and Store only.
+  # Put "condition variable" in a Know first box; the step's term is critical-section.
+  - id: real-writes
+    title: Make each stripe a real lock
+    reason:
+      kind: example
+      says: >-
+        On real threads, the Mover has taken bucket 1 out of the old table, a and i, and not yet put them in
+        the new one. T2's put of i 8 runs whole in that gap: it finds no i, answers -1 and counts a new key.
+        Then the Mover puts the old i back.
+    idea: >-
+      Now i is 3, T2's 8 is gone, and size says 8 for seven keys. A critical section is a stretch of code
+      that only one thread may run at a time, and a lock guards one only if every thread that touches the
+      data takes it. So each stripe gets a real lock, held for the length of one call: a write takes its
+      key's stripe lock, checks the holder, changes the store and lets go. The holder and the queue stay as
+      they are; a thread told waiting sleeps on that stripe's condition until the stripe is handed to it.
+      The Mover takes each entry's stripe lock while it moves that entry, and never waits for a holder. Three things are shared across
+      stripes. A bucket holds keys of one stripe only while the bucket count is a multiple of the stripe
+      count: 8 and 4, and doubling keeps it so. The count is touched by every new key, so it becomes an
+      atomic counter. A resize is started once, by the one thread that wins a compare-and-set, a write that
+      lands only if the field still holds what the thread last read.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'One lock around every call on the map'
+        verdict: 'works at a cost'
+        why: 'correct, and it is step 4 again: every write waits for every other'
+      - try: 'One lock per stripe, held from lock_key to unlock_key, taken by every write'
+        verdict: 'works at a cost'
+        why: 'writes are safe, but the Mover now waits for any thread that holds a stripe across calls, and we were told moving waits for no lock'
+      - try: 'A short lock per stripe for each call, beside the holder and the queue'
+        verdict: 'our pick'
+    worked: >-
+      The same two calls with the locks. The Mover holds stripe 1 while it moves a and i. T2's put of i
+      waits, then finds i in the new table: it answers 3 and writes 8. size stays 7. And the count: with a,
+      i and b stored, T1 adds c in stripe 3 while T2 adds d in stripe 0. Both read 3 and write 4, so size
+      says 4 for five keys, unless the count is atomic.
+    cost: >-
+      Every write takes a lock, even with nobody near. The count is one spot that every new key, in every
+      stripe, touches.
+    leaves_open: Readers still take no lock at all, and the Mover can move a bucket in the middle of a read.
+    numbers: []
+    term: critical-section
+    pictures: [map:real-writes, lost-write, short-lock]
+    ask: 'The Mover has taken bucket 1 out of the old table and not yet filled the new one. T2 puts i 8. What does the map end up saying, and what lock stops it?'
+    wrong:
+      - says: 'Each stripe''s lock covers everything its writers touch'
+        breaks: 'no: the count is shared by all four stripes; T1 adding c and T2 adding d both read 3 and write 4'
+      - says: 'Python runs one thread at a time, so it can''t happen'
+        breaks: 'no: it can switch threads between any two steps, and between the Mover''s take and its put is enough'
+    exit: Which locks does a write take on real threads, and what do the stripes not cover on their own?
+
+  # code: none from the reference. The reference's Store.get looks in the new table first and its migrate empties
+  #   a bucket before it fills the new one; with one call at a time the tests can't tell. Two fenced blocks, java
+  #   then python: Store.get looking in the old table first, and a move that copies, then clears. Java: the table
+  #   fields and each entry's value and next are volatile, and an entry is built whole before it is linked.
+  #   Python: say the same order matters, and that the interpreter doesn't promise it without a lock.
+  #   Read the two table fields in a fixed order too: a resize sets old before current, so a reader reads current
+  #   first, then old, then searches old, then current.
+  # No stage. Say that real libraries go further: a moved bucket keeps a marker that sends readers to the new table.
+  - id: real-reads
+    title: Read during a move without a lock
+    reason:
+      kind: example
+      says: >-
+        The problem from the start. The scoreboard asks for i, 3 votes, as the Mover moves bucket 1. The read
+        looks in the new table: no i yet. The Mover moves the bucket. The read looks in the old table: no i.
+    idea: >-
+      The scoreboard is told -1. A reader that takes no lock must find every key, whole, at every moment, so
+      the order of the writes matters. Safe publication means a thread makes an object visible to others
+      only once it is whole. A new entry is built, key and value, and then linked into its chain by one
+      write that other threads see. The Mover copies an entry into the new table before it takes it out of
+      the old one, and a put writes the new table before it clears the old. A read looks in the old table
+      first, then the new. A key leaves the old table only after it is in the new one, so a read always finds
+      it in one of them.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Make reads take the stripe lock'
+        verdict: 'works at a cost'
+        why: 'correct, but every read waits for writers, and we were told reads never wait'
+      - try: 'Empty the old bucket, then fill the new one; read new, then old'
+        verdict: breaks
+        why: 'the read misses i, which is in neither table between the two halves of the move'
+      - try: 'Fill the new bucket, then empty the old; read old, then new'
+        verdict: 'our pick'
+    worked: >-
+      The same read, the new order. The Mover copies a and i into the new table. The read looks in the old
+      table: i is 3. The Mover empties old bucket 1. Any read after that finds i in the new table: 3.
+    cost: >-
+      A read during a move may look in two tables, and may see a value one write old while a put is still
+      running.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: safe-publication
+    pictures: [map:real-reads, missed-read, read-order]
+    ask: 'The scoreboard reads i while the Mover moves its bucket. In what order must the Mover write, and the reader look, so i is always found?'
+    wrong:
+      - says: 'Read old first, and keep the move as it is'
+        breaks: 'no: the Mover has emptied old bucket 1 and not filled the new one, so both looks miss i'
+      - says: 'A move is one call, so a read can''t fall inside it'
+        breaks: 'no: on real threads a read takes no lock, so nothing stops it running between the Mover''s two writes'
+    exit: Why must the Mover fill before it empties, and why must a read look in the old table first?
+
+final:
+  picture: map
+  flows:
+    - id: vote-read
+      title: T1's vote for b, then the scoreboard reads it
+      lines:
+        - T1 calls update_add for b with 1. StripedMap passes the call to SafeMap.
+        - SafeMap finds the key isn't empty, takes stripe 2's lock, and sees that no other thread holds stripe 2.
+        - It asks the store for b. There is no old table, so Store looks in its table, bucket 2, and finds 2.
+        - 2 plus 1 is 3, inside the limits, so SafeMap asks the store to put 3.
+        - The table replaces b's value. The old value was 2, so b isn't new; the count stays 3, and no resize starts.
+        - SafeMap lets go of the lock, and T1 is told 3.
+        - The scoreboard asks for b. It takes no lock. Store looks in the old table, there is none, then in its table, and finds 3.
+
+recap:
+  picture: map
+  check_yourself: from-exits
+
+go_deeper:
+  - id: walk
+    twist: snapshot-walk
+    title: 'Walk every entry while others write'
+    covers: >-
+      No lock over the whole map. Copy one bucket at a time under its stripe's short lock, the old table
+      first. Each entry is seen at most once; one that changes during the walk may or may not show it.
+      Change: Store (a walk), SafeMap and StripedMap (one call). Same: Table, Stripes, Hashing.
+    pictures: [twist-snapshot-walk]
+  - id: transfer
+    twist: move-between-keys
+    title: 'Move votes from one key to another'
+    covers: >-
+      Two stripes held at once, taken in stripe order so two callers can't wait on each other for ever. a
+      and b: stripe 1, then 2. a and i share stripe 1, taken once. Check both keys and both results before
+      the first change. Change: SafeMap, StripedMap. Same: Store, Table, Stripes.
+    pictures: [twist-move-between-keys]
+  - id: expiry
+    twist: expiry
+    title: 'Entries that expire'
+    covers: >-
+      Time comes in as an argument, and each entry carries its own deadline. An expired entry is treated as
+      missing when it is met, so no cleaner has to run for a read to be right. Change: Entry, Table's search,
+      SafeMap and StripedMap (a time on each call). Same: Stripes, Hashing, the resize.
+    pictures: [twist-expiry]
+  - id: bounded
+    twist: bounded
+    title: 'A map with a limit on entries'
+    covers: >-
+      Dropping the oldest needs one order of age that every writer changes, which brings back the one lock
+      that step 5 removed. A limit and an order for each stripe is cheaper, and less exact: the dropped entry
+      is the oldest of its stripe only. Change: Store, Entry. Same: Stripes, Hashing.
+    pictures: [twist-bounded]
+  - id: replace-if
+    twist: replace-if
+    title: 'Replace a value only if it is unchanged'
+    covers: >-
+      replace_if(thread, key, expected, value) is one more check-then-act beside put_if_absent: one call,
+      the same -3 and -2 refusals, then compare and write. Change: SafeMap and one line on StripedMap. Same:
+      every other class, and every existing caller and test.
+    pictures: [twist-replace-if]
+  - id: how-many
+    title: 'How many stripes'
+    covers: >-
+      Two writes on two keys picked at random share a stripe one time in the stripe count: one in 4 here.
+      More stripes, fewer clashes, a holder, a queue and a short lock each. Keep the bucket count a multiple
+      of it, both powers of two, so each bucket has one stripe. A key many threads write is one stripe
+      whatever the count.
+  - id: coding-round
+    formats: [machine-coding]
+    title: 'In a machine coding round'
+    covers: >-
+      A file for each class, and what is in it, in Java and Python. The time plan: buckets and one map's
+      answers first, the turns next, growth after, the one-call operations last, with time for a demo and a
+      live change. The demo is the poll: two votes for a, i in a's bucket, f starting the resize.
+  - id: stage-by-stage
+    formats: [implementation]
+    title: 'In an implementation round'
+    covers: >-
+      Basic (steps 1 to 3), locks (4, 5), growth (6, 7), atomic (8, 9): what each adds and the tests that
+      catch people. A stored 0, an empty key, a chain of two; a stranger's unlock, a waiter asking twice, -3
+      before -2; the seventh key, an overwrite, a remove mid-resize; a delta of 0, the limit, a lock before the range.
+
+pictures:
+  - id: map
+    shows: 'The classes, a step at a time; the last is the whole design, with fields and methods'
+    kind: 'class diagram, the growing map'
+    look: sketch
+    where: ['every step', final, recap]
+    stages: [buckets, store, checks, take-turns, stripes, grow, move, one-call, if-absent, real-writes, real-reads]
+  - id: poll
+    shows: 'One map, the voting threads T1 and T2, the scoreboard reading, and option a at 5 votes'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: mid-move
+    shows: 'The scoreboard looking for i in the new table, then the old, as the Mover carries bucket 1 across'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: question
+  - id: hashing
+    shows: 'Keys a, b and i turned into numbers and then into buckets of a table of 8'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: buckets
+  - id: chain
+    shows: 'Bucket 1 holding a and i in a chain, and a search for i walking it'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: buckets
+  - id: layout-order
+    shows: 'The keys a, i and b listed bucket by bucket in 8 buckets and in 16, then sorted'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: store
+  - id: refusals
+    shows: 'Calls on their way in: which SafeMap refuses, and what reaches the store'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: checks
+  - id: lost-vote
+    shows: 'T1 and T2 each read a at 5 and write 6, a row a call'
+    kind: sequence
+    look: sketch
+    where: take-turns
+  - id: one-lock
+    shows: 'One lock: T1 holds it, T2 queues, T2''s write of b refused, then the hand-over'
+    kind: 'hand-made drawing, a frame at a time'
+    look: sketch
+    where: take-turns
+  - id: stripes
+    shows: 'Keys a, i, e, b, c and d sorted into four stripes, and who may write which while T1 holds stripe 1'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: stripes
+  - id: fill
+    shows: 'Keys against buckets as options arrive: six fit in 8 buckets, the seventh tips it'
+    kind: 'clean chart'
+    look: clean
+    where: grow
+  - id: two-tables
+    shows: 'The old table of 8 holding every key, the new one of 16, where a read looks and where a write goes'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: grow
+  - id: moving
+    shows: 'The cursor over the old buckets after two moves: a in new bucket 1, i in new bucket 9, stripe 1 still'
+    kind: 'hand-made drawing, a frame at a time'
+    look: sketch
+    where: move
+  - id: add-race
+    shows: 'Two votes for a as get then put, and as one update_add each'
+    kind: 'side-by-side drawing, two stages'
+    look: sketch
+    where: one-call
+  - id: first-vote
+    shows: 'Two threads starting g: contains then put, and put_if_absent'
+    kind: 'side-by-side drawing, two stages'
+    look: sketch
+    where: if-absent
+  - id: lost-write
+    shows: 'T2''s put of i landing between the Mover''s take and its put, with no lock'
+    kind: sequence
+    look: sketch
+    where: real-writes
+  - id: short-lock
+    shows: 'The same move and put with stripe 1''s short lock: T2 waits, then writes 8'
+    kind: sequence
+    look: sketch
+    where: real-writes
+  - id: missed-read
+    shows: 'The scoreboard''s read of i missing both tables as the Mover empties, then fills'
+    kind: sequence
+    look: sketch
+    where: real-reads
+  - id: read-order
+    shows: 'The Mover filling before it empties, and the read looking in the old table first'
+    kind: sequence
+    look: sketch
+    where: real-reads
+  - id: vote-flow
+    shows: 'T1''s vote for b and the scoreboard''s read, through every class'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: twist-snapshot-walk
+    shows: 'A walk over every entry: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-move-between-keys
+    shows: 'Moving votes between two keys: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-expiry
+    shows: 'Entries that expire: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-bounded
+    shows: 'A limit on entries: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-replace-if
+    shows: 'Replace only if unchanged: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
