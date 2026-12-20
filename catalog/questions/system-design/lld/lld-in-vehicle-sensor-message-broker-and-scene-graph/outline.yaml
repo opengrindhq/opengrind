@@ -1,0 +1,806 @@
+# In-Vehicle Sensor Message Broker and Scene Graph: the story's spine, written before any other file, from the
+# question alone. Every other file of the question names these step ids. A picture is an id in figures.yaml;
+# map:<step> is the class map (the figure `classes`) as it stands at that step, and <figure>:<group> is a staged
+# figure shown up to that group. `stage` and `twist` name build.yaml's. A "code:" comment says which of the
+# reference's methods the step puts in, with {{code: Class.method}}; each appears once, in the step that finishes it.
+#
+# Every return value, queue and count here was printed by running the Python reference (solutions/python, python3 -B)
+# on the calls in example.values, in order, on one VehicleBus(3): the test car. Each values entry opens with "So far:",
+# the queues, levels and scene as they stand before that step's calls. A queue is written oldest first. Subscribers
+# are the strings "Dash", "Brake" and "Planner", subscribed in that order; "Ghost" is a name nobody subscribed. Topics
+# are "radar", "lidar", "camera" and "sonar". Scene objects are "truck", "bike" and "cone"; readers are "Planner" and
+# "Brake". jobs/verify/lld_build.py passes: Java and Python agree on every test.
+# Side runs change only the part named, each on a fresh bus unless it says otherwise:
+#  - one shared list of 3 for the whole bus, dropping its oldest (step fan-out, step bounded): after radar 2 and camera
+#    3, 4 and 5 it holds the three camera readings, and Brake finds no radar reading;
+#  - a queue that drops the newest when full (step bounded): Dash keeps camera 1, 2 and 3, and shows camera:1:2 first;
+#  - VehicleBus(0) and VehicleBus(-5) (step bounded): each queue holds one; two publishes leave pending 1, dropped 1;
+#  - the last number kept per subscriber, not per topic (step stale): sonar 5 nobody hears, Brake subscribes sonar,
+#    sonar 3 is then accepted (1); the reference answers 0, true, then -1;
+#  - deliver against "sort the subscribers once by level, then empty each" (step urgent-first): the same lines on a
+#    seven-reading case, since nothing is published during one deliver. Say "the same answer here", never "the same";
+#  - turns in level order, one reading from each (step urgent-first), on the queues before the second deliver 4:
+#    Brake radar:5:32, Planner radar:5:32, Dash camera:6:4, Brake lidar:2:31;
+#  - truck 39 at 120 after truck 38 at 120 (step scene-time): false, and truck stays 38;
+#  - Brake at 10, Planner at 5, Dash at 0, ten ticks of one radar and one camera reading, deliver(1) a tick (Go deeper
+#    starvation): Dash is served 0 times and drops 7; with deliver(2), Planner is served 10 times and Dash still 0;
+#  - one time for the whole scene (step scene-time): bike at 105 is refused because truck holds 120. Arrival order
+#    instead of time: truck ends at 45, the late reading;
+#  - two reads of the live scene (read_latest) with the two updates of step versions between them: bike 12, then truck
+#    36, a pair no version ever held (version 3 is truck 38 and bike 12, version 4 truck 38 and bike 10, version 5 truck
+#    36 and bike 10). Planner's held version gives bike 12 and truck 38, both from version 3;
+#  - newest-only that replaces a reading where it stands (step newest-only): [radar:7:28, lidar:4:26, camera:7:3] and
+#    radar 8 give radar first; the reference gives [lidar:4:26, camera:7:3, radar:8:27];
+#  - newest-only with a fourth topic: Planner on radar, lidar, camera and sonar, newest-only, one reading of each of
+#    the first three, then sonar: publish 1, pending 3, dropped 1, and the queue is lidar, camera, sonar;
+#  - two writers as halves (Go deeper scene-writers): both build from version 5, the radar one swaps in truck 34, then
+#    the lidar one swaps in bike 9; the scene is version 6 with truck 36 and bike 9, and truck 34 is lost;
+#  - a subscribe made while publish walks the subscribers (Go deeper threads): Python raises RuntimeError, dictionary
+#    changed size during iteration.
+# Nothing of those runs is kept in the repo. At the end of the main run, the publishes reached 41 queues in all; 34
+# readings were handed out (poll or deliver), 7 were dropped and none waits: the count Go deeper threads tests.
+# No number decides the design, so there is no numbers.yaml; every value is a worked example's (a figure's given).
+#
+# Where the question's own texts say more than the reference does. The story says what the code does; the story
+# stage fixes question.yaml's task and technique and build.yaml's texts where noted, never statement.md, solutions/ or
+# tests/:
+#  - There are no threads, no lock and no clock anywhere in the reference. statement.md says "components run on
+#    separate threads" and asks how the scene "is updated safely while readers query it". The tests call one method at
+#    a time. "Safely" here means no version is ever edited, which is what a lock-free reader would need; it is not
+#    tested against threads. Scope says so; Go deeper threads and scene-writers say where the locks go.
+#  - Java's SceneGraph.current is a plain field, not volatile, and pinned is a HashMap (a dict in Python). With real
+#    threads a reader could miss the newest version, and two readers opening at once change one map. So "readers need
+#    no lock" (build.yaml twist scene-writers listenFor, the old dossier) holds for reading a held version, not for
+#    open and close. Go deeper scene-writers says so.
+#  - "Bounded latency under bursts" (question.yaml task, statement.md) and "a slow subscriber must never delay a
+#    safety-critical one": nothing is timed. What is bounded is each queue's length (capacity) and the work of one
+#    deliver (budget, a count that stands in for a time slice). Under strict priority a low level's wait has no bound
+#    at all (side run: Dash 0 of 10). A slow subscriber can't push out another's readings; whether it is served before
+#    Brake depends only on the levels (step urgent-first shows Dash first while all are 0). Suggested task: "Design the
+#    classes in a car that route sensor readings by topic into each subscriber's own bounded queue, refuse late
+#    readings, hand them out most urgent first, and keep a scene of objects that each reader sees as one fixed version."
+#  - "Scene graph" (title, technique, the class SceneGraph) is a flat map from object id to one value and one time.
+#    There are no edges, no parents and no positions. Keep the title and the class name; the story says "the scene".
+#    Suggested technique: "A bounded queue per subscriber that drops its oldest, strict-priority delivery by level, and
+#    a scene copied into a new version on each update that readers hold unchanged".
+#  - build.yaml design.overview: "a chain of immutable snapshots". There is no chain: each Snapshot holds full copies
+#    of both maps and knows no other version; only the current one and those readers hold are reachable. "Immutable"
+#    holds by agreement: neither language stops code from editing a Snapshot's maps (Java could wrap them with
+#    Collections.unmodifiableMap; Python has no plain equivalent for dict). "Delivery is a separate pass over the
+#    subscribers in order of urgency": it is a fresh scan for the highest level for every reading handed out.
+#  - statement.md asks how "publishers ... are registered". Publishers are never registered: any caller may publish on
+#    any topic, and a topic exists once anyone publishes or subscribes. A reading carries no sensor name.
+#  - statement.md asks how "stale or out-of-order readings are handled": they are refused, never reordered or held.
+#    A topic's last number never resets, so a sensor that restarts its count at 1 is refused for ever (Go deeper
+#    old-readings). The bus and the scene use two rules: a number per topic, a time per object.
+#  - The scene is not fed by the bus. update_object is called by the caller; nothing in the reference turns readings
+#    into scene updates. Say in step scene-time that a fusion part, a subscriber like any other, would make these calls
+#    in a car, and that here the caller does.
+#  - build.yaml twist conflate listenFor, "the rest of the bus does not change": Broker gains set_latest_only and
+#    VehicleBus a pass-through. The stale check, the fan-out, deliver and the scene don't change. Step newest-only
+#    says exactly that.
+#  - build.yaml twist safety-lane: a camera burst can only push out readings in queues that hear camera. Brake doesn't,
+#    so the danger is a burst on a topic Brake also hears (radar). Subscriber already keeps its own capacity field;
+#    Broker hands every subscriber the one it was given. Go deeper safety-lane says so.
+#  - build.yaml twist message-age: readings carry no time, and publish, poll and deliver take none, so the API changes
+#    (Message gains a time; poll and deliver take now). Go deeper old-readings says so.
+#  - statement.md asks how to "test the concurrency behaviour". The tests are scripts of calls in one order. Go deeper
+#    threads gives the count above as the invariant to check after every call, and a stress run with real threads.
+# Claims true only one call at a time, until Go deeper threads: "a refused publish changes nothing", "each subscriber
+# gets the reading", "a reader sees one version". Say "one call at a time" where a step leans on one of them.
+#
+# Each class has one home from the step that brings it, and no rule moves between classes later:
+# VehicleBus passes every call on and holds no rule (step fan-out). Broker owns the subscribers by name in the order
+# they first subscribed, and each topic's last number; it refuses stale readings, fans a reading out and picks whose
+# reading goes next (steps fan-out, stale, urgent-first). Subscriber owns its topics, its queue, its dropped count, its
+# level and its newest-only switch, and decides how a reading enters its own queue (steps fan-out, bounded, newest-only).
+# Message is one reading, never changed, written topic:seq:value (step fan-out). SceneGraph owns the current version
+# and the version each reader holds, and refuses an update that isn't newer (steps scene-time, versions, one-view).
+# Snapshot is one version, never edited, that makes the next one from itself (step versions).
+#
+# Code: Message, Broker.subscribe, Broker.poll and Subscriber.take at fan-out (Broker.unsubscribe in words; the fan-out
+# loop is in words, since publish is finished at step stale). Subscriber.offer is shown whole at newest-only, where
+# it is finished; step bounded shows its last four lines as a java and a python block copied from the reference, and
+# says so. Broker.publish at stale. Broker.deliver at urgent-first (setPriority in words). SceneGraph.update at
+# scene-time (its last line, with_object, is explained at versions). Snapshot, SceneGraph.open and SceneGraph.read at
+# versions. SceneGraph.close and SceneGraph.readLatest at one-view (listing in words). VehicleBus is never shown
+# whole. Every class and method named here exists in both languages. Language differences worth a sentence: Java keeps
+# subscribers in a LinkedHashMap and Python in a dict, both in the order of adding, which is what breaks ties; Java's
+# subscribe returns topics.add(topic), Python checks membership first; Python's Message is a frozen dataclass.
+#
+# Words, one for each idea: reading (never "message" in prose; Message is the class), topic, subscriber, queue,
+# publish, poll, dropped (a reading lost from a queue), level (how urgent; "priority" only in code names), budget (how
+# many readings one deliver may hand out), stale (refused as late or repeated), scene, object, time (the ts of an
+# update), version, view (the version a reader holds; "snapshot" only as the class name and API names), reader.
+# Gloss before use: queue (a line where the first in is the first out), map (the language's dictionary), thread, lock,
+# version. "Sequence number" is glossed in the scope ("a number on each reading that goes up"); no step's term.
+# Terms the scope, the question and steps before their own must not say: publish-subscribe, bounded queue, high-water
+# mark, strict priority, last writer wins, copy-on-write, snapshot isolation, conflation.
+outline: 1
+question: lld-in-vehicle-sensor-message-broker-and-scene-graph
+
+hard: >-
+  Not the routing: a map from topics to subscribers is a few lines. What's hard is that no part may hurt another. A
+  subscriber that stops reading must lose only its own readings. When time is short the brake's readings go first.
+  And a reader of the scene must see one moment of it while updates keep arriving, without making any sensor wait.
+
+way_in:
+  main: grow-by-requirement
+  also: [follow-one-thing, compare-on-one-input]
+  why: >-
+    The story follows one test car closing on a truck, with a cyclist at the kerb. Each thing its parts ask for is the
+    next class or rule. The first radar reading needs a route to two subscribers. The dashboard that stops reading
+    needs a queue of its own with a limit. A radar reading sent twice needs a number to compare. A short time slice
+    that serves the dashboard before the brake needs levels. Two sensors seeing the truck at different moments need a
+    time per object. A planner reading twice while updates arrive needs versions nobody edits, and then one view per
+    reader. A burst of radar that pushes out the planner's lidar reading needs a newest-only rule. When two designs
+    compete (one list or a queue each, a live map or a held version), both run on the same calls, so the one that
+    fails is seen failing. Every queue can be checked with a pencil.
+
+example:
+  story: >-
+    A test car drives up behind a truck, with a cyclist, the bike, at the kerb. Its radar, lidar and camera publish
+    readings; a radar reading's value is metres to the truck. Three parts subscribe, in this order: Dash, the
+    dashboard screen, hears the camera and reads slowly; Brake, the emergency brake, hears radar and lidar; Planner,
+    which plans the path, hears all three. Every queue holds 3 readings. A shared scene keeps the truck and the bike,
+    each with a value and a time, and Planner and Brake read it.
+  small: >-
+    The problem to keep in mind. Dash stops reading while the camera keeps publishing. Brake must still get each
+    radar reading at once, and Dash must lose only its own oldest frames, counted. Steps 1 and 2 answer it: a queue
+    for each subscriber, and a limit on each queue.
+  values:
+    fan_out: >-
+      So far: an empty VehicleBus(3). subscribe Dash camera, Brake radar, Brake lidar, Planner radar, lidar, camera:
+      all true. Brake radar again: false. The empty name and radar: false. publish radar 1 40: 2. poll Brake:
+      radar:1:40; again: the empty string. pending Planner: 1; poll Planner: radar:1:40. publish camera 1 2: 2.
+      unsubscribe Planner camera: true; again: false. publish camera 2 2: 1. pending Planner: 1; poll Planner:
+      camera:1:2, still queued after the unsubscribe; then the empty string. subscribe Planner camera: true. poll
+      Ghost: the empty string; pending Ghost: 0
+    bounded: >-
+      So far: Dash holds camera:1:2, camera:2:2; Brake and Planner hold nothing. publish camera 3 3, camera 4 3, camera
+      5 2: 2 each. pending Dash: 3; dropped Dash: 2 (camera 1 and 2 pushed out). Planner polls camera:3:3, camera:4:3,
+      camera:5:2; dropped Planner: 0. publish radar 2 38: 2. pending Brake: 1, dropped Brake: 0. poll Brake:
+      radar:2:38; poll Planner: radar:2:38. poll Dash: camera:3:3. Side runs in the header: one shared list, drop the
+      newest, a capacity below 1
+    stale: >-
+      So far: Dash holds camera:4:3, camera:5:2, dropped 2; Brake and Planner hold nothing; the last numbers are radar
+      2, camera 5. publish radar 2 38 again: -1. radar 4 34: 2. radar 3 36: -1. radar 0 99: -1. sonar 1 5: 0, nobody
+      hears sonar. sonar 1 again: -1. The empty topic: -1. lidar 1 35: 2. Brake and Planner each hold radar:4:34,
+      lidar:1:35. Side run in the header: the last number per subscriber accepts a late sonar 3
+    urgent_first: >-
+      So far: Dash holds camera:4:3, camera:5:2; Brake and Planner each hold radar:4:34, lidar:1:35; every level is 0.
+      deliver 4: Dash camera:4:3, Dash camera:5:2, Brake radar:4:34, Brake lidar:1:35. Planner polls radar:4:34 and
+      lidar:1:35 itself. set_priority Brake 10: true; Planner 5: true; Ghost 1: false. publish radar 5 32, camera 6 4,
+      lidar 2 31: 2 each. deliver 4: Brake radar:5:32, Brake lidar:2:31, Planner radar:5:32, Planner camera:6:4.
+      deliver 0 and deliver -1: empty. deliver 5: Planner lidar:2:31, Dash camera:6:4, and stops. deliver 3: empty
+    scene_time: >-
+      So far: every queue is empty; the scene is version 0 with no objects. update_object truck 40 at 100: true; truck
+      38 at 120: true; truck 45 at 110: false, older; truck 38 at 120 again: false, not newer. bike 12 at 105: true,
+      though truck holds 120. The empty id: false; cone -1 at 1: false; cone 3 at -1: false. scene_version: 3.
+      read_latest truck 38, bike 12, cone -1. Side runs in the header: one time for the whole scene, arrival order
+    versions: >-
+      So far: version 3, truck 38 at 120 and bike 12 at 105; nobody holds a view. open_snapshot Planner: 3. read
+      Planner bike: 12. update bike 10 at 130: true; truck 36 at 140: true; scene_version: 5. read Planner truck: 38.
+      read_latest bike 10, truck 36. objects Planner: bike=12, truck=38. Side run in the header: the live scene read
+      twice gives bike 12 and truck 36, a pair no version held
+    one_view: >-
+      So far: version 5, truck 36 and bike 10; Planner holds version 3. open_snapshot Planner: -1. read_latest truck:
+      36. read Brake truck: -1, Brake holds no view; objects Brake: empty. close_snapshot Planner: true; again: false.
+      open_snapshot Planner: 5. read Planner truck 36, cone -1. objects Planner: bike=10, truck=36. open_snapshot with
+      the empty name: -1. open_snapshot Brake: 5; close_snapshot Brake: true
+    newest_only: >-
+      So far: every queue is empty; Brake is at 10, Planner 5, Dash 0; Planner holds version 5. Each tick is one
+      publish, then deliver 1. lidar 3 29, radar 6 30, radar 7 28, radar 8 27: Brake gets each one. Planner holds
+      radar:6:30, radar:7:28, radar:8:27, dropped 1: its lidar reading. set_latest_only Planner true: true; Ghost:
+      false; pending Planner: still 3. lidar 4 26: Planner holds radar 7, radar 8, lidar 4, dropped 2. radar 9 25:
+      lidar 4, radar 9, dropped 4. radar 10 24: lidar 4, radar 10, dropped 5. Planner polls lidar:4:26, radar:10:24,
+      then the empty string
+    final: >-
+      publish lidar 5 23: 2; deliver 1: Brake lidar:5:23. publish radar 11 22: 2. deliver 3: Brake radar:11:22,
+      Planner lidar:5:23, Planner radar:11:22. update_object truck 34 at 150: true, version 6. read Planner truck: 36,
+      from its version 5. read_latest truck: 34
+    calls:
+      VehicleBus: '(capacity) a bus whose every queue holds capacity readings; below 1 counts as 1'
+      subscribe: '(subscriber, topic) true when the topic is added; false for an empty name or a topic it has'
+      unsubscribe: '(subscriber, topic) true when removed; what is queued stays'
+      publish: '(topic, seq, value) how many queues it reached, 0 for none; -1 when stale, changing nothing'
+      poll: '(subscriber) the oldest reading as topic:seq:value, or the empty string'
+      pending: '(subscriber) readings waiting; 0 for an unknown name'
+      dropped: '(subscriber) readings lost so far; 0 for an unknown name'
+      set_priority: '(subscriber, level) any whole number, higher is more urgent; false for an unknown name'
+      deliver: '(budget) up to budget lines, name space reading, most urgent first, ties by who subscribed first'
+      update_object: '(object_id, value, ts) true when newer than the held time of that object'
+      scene_version: '() the count of applied updates'
+      open_snapshot: '(reader) holds the scene as it is and returns its version; -1 if the reader holds one'
+      read: '(reader, object_id) the value in the reader''s view, or -1'
+      read_latest: '(object_id) the value now, or -1'
+      close_snapshot: '(reader) lets go of the view; false if there was none'
+      objects: '(reader) id=value for every object in the view, sorted by id'
+      set_latest_only: '(subscriber, enabled) a new reading replaces the queued one of its topic; false if unknown'
+
+scope:
+  asks:
+    - you: What is a reading, and is a sensor a class?
+      them: >-
+        A topic, such as radar, a number on each reading that goes up (its sequence number), and one whole number
+        value. A sensor is whoever calls publish. Nobody registers to publish, and any topic can be published to.
+    - you: Do the parts really run on their own threads, and is there a clock?
+      them: >-
+        The tests call one method at a time, and nothing reads a clock. A time slice is a count, the budget of one
+        deliver. Be ready to say what breaks with real threads, but don't build for it.
+    - you: Where do readings wait, and how many?
+      them: >-
+        Each subscriber has its own queue. Every queue holds the same number, given when the bus is made; below 1
+        counts as 1. When one is full the oldest goes, and that subscriber's dropped count goes up.
+    - you: What about a reading that arrives late or twice?
+      them: >-
+        Its number must be higher than the last one published on its topic. Otherwise publish returns -1 and nothing
+        changes. Topics count separately, and a reading nobody hears still counts.
+    - you: When there's time for only a few readings, whose go first?
+      them: >-
+        Each subscriber has a level, 0 to begin with; higher is more urgent. The most urgent subscriber with a reading
+        waiting goes first. A tie goes to whoever subscribed first.
+    - you: What is the scene, and what does a reader see?
+      them: >-
+        Objects by id, each with a value of 0 or more and a time. An update counts only if it is newer than the time
+        held for that object. A reader holds the scene as it was when it opened, one view at a time, until it closes.
+    - you: How big, and what survives a restart?
+      them: >-
+        A few dozen subscribers, topics and objects. A scan over them is fine. Everything lives in memory, and a
+        restart loses it.
+  must:
+    - Subscribe and unsubscribe to topics, put each reading in the queue of every subscriber of its topic, and poll the oldest.
+    - Bound every queue, drop its oldest when full, and count each drop against that subscriber only.
+    - Refuse a reading whose number isn't above its topic's last one, before anything changes.
+    - Hand out up to a budget of readings, most urgent subscriber first, ties by who subscribed first.
+    - Keep a scene that takes only newer updates per object, and let each reader hold one version that never moves.
+    - Later, let a subscriber keep only the newest reading of each topic.
+  well:
+    - A refused call returns false, -1 or nothing, and changes nothing. Nothing throws.
+    - The same calls always give the same answers. No clock, no chance, no threads, so Java and Python agree.
+    - One subscriber's queue never touches another's, so a slow one only hurts itself.
+    - A few dozen subscribers and objects, so a scan per call is fine.
+  not_now:
+    - Real threads, locks and a clock. Go deeper says where the locks go, and how to test it.
+    - Sensors as classes, what the values mean, and the part that turns readings into scene updates. The caller updates the scene.
+    - Readings too old to use, and a sensor that restarts its count. Go deeper.
+    - A queue size for each subscriber, and room kept for urgent ones. Go deeper.
+    - Questions over a range of space, such as every object within 50 metres. Go deeper.
+    - Saving anything. A restart loses it all.
+
+steps:
+  # code: Message (the whole class), Broker.subscribe, Subscriber.take, Broker.poll. Broker.unsubscribe in words. The
+  # fan-out loop of publish in words: Broker.publish is shown at step stale, where it is finished. VehicleBus passes
+  # every call on: say it in a sentence, show none of it. Say that the Broker keeps subscribers in the order they first
+  # subscribed (a LinkedHashMap in Java, a dict in Python), which step urgent-first needs. Gloss queue and map. One
+  # Message object goes into every queue that hears it, never a copy: safe because it never changes. A
+  # Subscriber's queue has no limit yet: say so. VehicleBus, Broker, Subscriber and Message join the map.
+  - id: fan-out
+    stage: routing
+    title: Put each reading in every listener's own queue
+    reason:
+      kind: requirement
+      says: >-
+        The radar publishes its first reading: the truck is 40 metres ahead. Brake and Planner both hear radar, and
+        each must get it. Dash hears only the camera and must not.
+    idea: >-
+      A Broker keeps every subscriber by name, in the order they first subscribed. A Subscriber keeps its topics and
+      its own queue, a line where the first in is the first out. publish walks the subscribers and puts the reading in
+      the queue of each one that hears its topic, then says how many. A reading is a Message: a topic, a number and a
+      value, never changed. poll takes the oldest from one queue. That's publish-subscribe: the radar knows only its
+      topic, never who listens. VehicleBus, the class the tests call, passes each call on.
+    moves: [simplest-design, options-with-verdicts, tiny-example]
+    options:
+      - try: 'One list for the whole bus, each subscriber reading its topics from it'
+        verdict: breaks
+        why: 'a reading can leave only when every listener has read it; Dash never reads the camera, so every frame stays for ever'
+      - try: 'The radar keeps its own list of listeners and calls each'
+        verdict: 'works at a cost'
+        why: 'every sensor repeats the same loop, and a new listener means changing the sensor'
+      - try: 'A Broker that walks the subscribers, and a queue in each'
+        verdict: 'our pick'
+    worked: >-
+      Subscribe Dash to camera; Brake to radar and lidar; Planner to all three: all true. Brake to radar again: false.
+      publish radar 1 40 reaches 2. Brake polls radar:1:40, then nothing. Planner polls the same reading from its own queue. camera 1 reaches
+      2. Planner unsubscribes from camera; camera 2 reaches only Dash, and Planner still polls camera:1:2.
+    cost: >-
+      A reading is put in every queue that wants it, one by one, and the queues have no limit. Dash reads slowly.
+    leaves_open: The camera keeps publishing and Dash doesn't read. Its queue grows with every frame.
+    numbers: []
+    term: publish-subscribe
+    pictures: [map:fan-out, first-radar, one-list]
+    ask: One radar reading, two listeners. Where does it wait, and what does publish return?
+    wrong:
+      - says: 'A class for every sensor kind: Radar, Lidar, Camera'
+        works_at_a_cost: 'three classes with no rule of their own; a sensor is only whoever calls publish, and a topic is a name'
+    exit: Who keeps the subscribers, who keeps a subscriber's readings, and what does publish return?
+
+  # code: no {{code:}}; the last four lines of Subscriber.offer (the full check, popleft/pollFirst, dropped, append) as
+  # a java and a python block copied from the reference, saying the whole method comes at step newest-only. Say the
+  # capacity below 1 counts as 1 (Broker's constructor). Say plainly that pending and dropped answer 0 for an unknown
+  # name. The map's Subscriber note changes ({{given.subscriber_note}}): no class joins.
+  - id: bounded
+    stage: routing
+    title: Give each queue a limit and drop its oldest
+    reason:
+      kind: example
+      says: >-
+        Dash holds two camera frames and the camera publishes three more. With no limit its queue grows for as long as
+        the car drives, and nothing tells anyone Dash has fallen behind.
+    idea: >-
+      Each queue holds at most the capacity given when the bus is made, here 3. A bounded queue is one with such a
+      limit. When a reading arrives at a full queue, the oldest one in that queue goes, and that subscriber's dropped
+      count goes up by one. The oldest goes because the newest says most about the road now. The rule sits in
+      Subscriber, which owns the queue, so a full queue changes nothing for anyone else.
+    moves: [wrong-answer-failing, options-with-verdicts, tiny-example]
+    options:
+      - try: 'Make the camera wait until Dash has room'
+        verdict: breaks
+        why: 'Planner hears the camera too, so the slowest listener would set the pace for every other; we were told a slow one must delay nobody'
+      - try: 'Refuse the newest when the queue is full'
+        verdict: breaks
+        why: 'Dash keeps frames 1, 2 and 3 and shows camera:1:2, the oldest view of the road'
+      - try: 'Drop the oldest, and count it'
+        verdict: 'our pick'
+    worked: >-
+      camera 3, 4 and 5 each reach 2. Dash holds 3 and has dropped 2: frames 1 and 2. Planner polls all three and has
+      dropped none. radar 2 38 reaches 2; Brake holds 1 and has dropped none. Dash polls camera:3:3.
+    cost: >-
+      Dash loses frames, and dropped is the only sign. Every subscriber gets the same limit; Go deeper says what a
+      limit for each would change.
+    leaves_open: The radar sends reading 2 a second time, after a glitch. Both listeners would queue it again.
+    numbers: []
+    term: bounded-queue
+    pictures: [map:bounded, camera-burst]
+    ask: Dash's queue of 3 is full and a frame arrives. What leaves, who knows, and what happens to Planner?
+    wrong:
+      - says: 'One limit for the whole bus, shared by every queue'
+        breaks: 'Breaks: one list of 3 for everyone, then radar 2 and camera 3, 4 and 5: the camera frames push out radar 2 before Brake reads it'
+    exit: What happens when a reading meets a full queue, and why does no other subscriber feel it?
+
+  # code: Broker.publish (the whole method). Say the check comes before any queue is touched, and that a reading nobody
+  # hears still moves the number. The per-subscriber side run comes from the header. The map's Broker note changes
+  # ({{given.broker_note}}).
+  - id: stale
+    stage: routing
+    title: Refuse a reading that is late or repeated
+    reason:
+      kind: example
+      says: >-
+        The radar sends reading 2 again, then 4, then a late 3. Brake would act on the truck's distance twice, and then
+        on an older one after a newer.
+    idea: >-
+      The Broker remembers the highest number published on each topic, starting at 0. That's a high-water mark: the
+      highest seen so far. A reading at or below it is stale: publish returns -1 before it touches any queue, so
+      nothing changes. Otherwise the mark moves, even when nobody hears the topic. One map in the Broker makes the
+      check once for every listener, so two listeners can never disagree about what is stale.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Each subscriber remembers the last number it got'
+        verdict: breaks
+        why: 'sonar 5 is heard by nobody, Brake subscribes, and a late sonar 3 is accepted; the bus says -1'
+      - try: 'Hold readings back and put them in order'
+        verdict: 'works at a cost'
+        why: 'every reading waits for the missing one, and the newest one is what a car needs'
+      - try: 'One mark per topic in the Broker, checked first'
+        verdict: 'our pick'
+    worked: >-
+      radar 2 again: -1. radar 4: 2. radar 3: -1, below 4. radar 0: -1. sonar 1: 0, nobody hears it; sonar 1 again: -1.
+      The empty topic: -1. lidar 1 35: 2. Brake and Planner each hold radar 4 and lidar 1.
+    cost: >-
+      A late reading is thrown away, not used. And the mark never goes down, so a sensor that restarts at 1 is refused
+      for ever; Go deeper.
+    leaves_open: >-
+      A short time slice comes, room for four readings. Dash subscribed first, so with nothing else to go on its old
+      frames go before Brake's radar.
+    numbers: []
+    term: high-water-mark
+    pictures: [map:stale, radar-numbers]
+    ask: Radar reading 3 arrives after 4. What does publish return, and what has changed when it does?
+    wrong:
+      - says: 'Refuse only an exact repeat of the last number'
+        breaks: 'Breaks: a late 3 after 4 is accepted, and Brake sees the truck farther away than it was'
+    exit: Where is the last number of a topic kept, and why is it checked before any queue?
+
+  # code: Broker.deliver. Broker.setPriority in words: any whole number, false for an unknown name. Say poll and
+  # deliver take from the same queue, and that deliver stops early when nothing waits. Say the scan re-picks for each
+  # reading, and that sorting once gives the same answer here (header). Starvation is the cost; Go deeper starvation.
+  # The map's Subscriber and Broker notes change.
+  - id: urgent-first
+    stage: priority
+    title: Hand out the most urgent readings first
+    reason:
+      kind: example
+      says: >-
+        deliver 4 with every level at 0 gives Dash's two old frames first, then Brake's radar and lidar. Planner gets
+        nothing. The brake waited behind the dashboard.
+    idea: >-
+      Each subscriber gets a level, 0 to begin with; set_priority sets any whole number, and higher is more urgent.
+      deliver(budget) hands out one reading at a time: each time it scans for the highest level with a reading
+      waiting and takes that one's oldest. Only a strictly higher level replaces the one found, so a tie goes to who
+      subscribed first. That's strict priority: a level is served only when every higher one is empty. The budget
+      stands in for the time one slice has.
+    moves: [wrong-answer-failing, options-with-verdicts, tiny-example]
+    options:
+      - try: 'Take turns, one reading from each subscriber'
+        verdict: breaks
+        why: 'turns in level order give Brake radar 5, Planner radar 5, Dash camera 6, and only then Brake lidar 2; we were told the most urgent is emptied first'
+      - try: 'Keep the subscribers in a heap by level'
+        verdict: 'works at a cost'
+        why: 'it must change whenever a queue empties or a level moves; a scan over a few dozen is simpler'
+      - try: 'Scan for the highest level with a reading, for every reading'
+        verdict: 'our pick'
+    worked: >-
+      Brake set to 10 and Planner to 5: true; Ghost: false. radar 5, camera 6 and lidar 2 are published. deliver 4:
+      Brake radar 5, Brake lidar 2, Planner radar 5, Planner camera 6. deliver 0: nothing. deliver 5: Planner lidar 2,
+      Dash camera 6, and it stops there.
+    cost: >-
+      Dash waits while anyone above it has a reading. If Brake always has one, Dash is never served; Go deeper.
+    leaves_open: The truck is seen by radar and lidar at different moments. Planner needs one picture of what is out there.
+    numbers: []
+    term: strict-priority
+    pictures: [map:urgent-first, four-lines]
+    ask: Room for four readings, and three subscribers waiting. Whose go first, and how is a tie decided?
+    wrong:
+      - says: 'Break ties by name, so the answer is always the same'
+        breaks: 'Breaks: we were told a tie goes to who subscribed first; Brake would beat Dash only because B comes before D'
+    exit: How does deliver pick each reading, and what decides a tie?
+
+  # code: SceneGraph.update. Say its last line hands the change to the current version, and step versions says why it
+  # isn't a plain map. Say plainly that the scene is not fed by the bus: in a car a fusion part, a subscriber like any
+  # other, would call update_object; here the caller does. Say value 0 or more, since -1 means "not there". SceneGraph
+  # joins the map.
+  - id: scene-time
+    stage: scene
+    title: Keep each object's newest reading by its time
+    reason:
+      kind: example
+      says: >-
+        Lidar sees the truck at 38 metres at time 120. Then a camera reading of 45 metres, taken at time 110, arrives
+        late. Kept in arrival order, the scene would move the truck back to 45.
+    idea: >-
+      The scene keeps each object's value and the time of the reading behind it. An update counts only if the object
+      is new or its time is strictly higher than the one held. That's last writer wins: the latest time decides, not
+      the latest arrival. Each object keeps its own time, so a reading of the bike at 105 counts though the truck holds
+      120. The scene's version counts the updates applied. A time, not a topic's number, because several sensors
+      report one object.
+    moves: [wrong-answer-failing, options-with-verdicts, tiny-example]
+    options:
+      - try: 'Apply every update in the order it arrives'
+        verdict: breaks
+        why: 'the truck ends at 45, the late camera reading'
+      - try: 'One time for the whole scene'
+        verdict: breaks
+        why: 'bike at 105 is refused, because the truck holds 120'
+      - try: 'A time per object, strictly newer wins'
+        verdict: 'our pick'
+    worked: >-
+      truck 40 at 100: true. truck 38 at 120: true. truck 45 at 110: false. truck 38 at 120 again: false. bike 12 at
+      105: true. An empty id, a value of -1 or a time of -1: false. The version is 3. read_latest truck 38, cone -1.
+    cost: >-
+      Two readings of one object with the same time: the first stays, and the second is refused, whatever its value
+      (truck 39 at 120 after truck 38 at 120: false). A clock that is coarse makes such ties common.
+    leaves_open: >-
+      Planner reads the bike, then the truck, while two updates land between its reads. It could get a pair the scene
+      never held.
+    numbers: []
+    term: last-writer-wins
+    pictures: [map:scene-time, truck-times]
+    ask: A truck reading taken at 110 arrives after one taken at 120. What happens, and why doesn't it block the bike?
+    wrong:
+      - says: 'Use the radar topic''s number to order scene updates'
+        breaks: 'Breaks: lidar and camera count separately, so their numbers can''t be compared with radar''s'
+    exit: What must an update's time beat, and why is it kept per object?
+
+  # code: Snapshot (the whole class), SceneGraph.open, SceneGraph.read. Gloss version. Say "never changed once made"
+  # holds by agreement: neither language stops an edit (header). Say what the copy costs: both maps, every update,
+  # fine for a few dozen objects; Go deeper region-queries. The live-read side run comes from the header. Snapshot joins
+  # the map; SceneGraph's note changes.
+  - id: versions
+    stage: scene
+    title: Build a new version for every update
+    reason:
+      kind: example
+      says: >-
+        Planner reads the bike, 12. Then bike 10 at 130 and truck 36 at 140 land. Planner reads the truck: 36. Bike 12
+        with truck 36 was never the scene at any moment.
+    idea: >-
+      Never edit what someone may be reading. A Snapshot is one version: the values, the times and its number, never
+      changed once made. An update copies the current one, changes the copy and makes it current: that's
+      copy-on-write. open_snapshot hands the reader the current Snapshot, and read looks only there. Later updates make
+      new versions and leave the held one alone, so every read in a view comes from one moment.
+    moves: [compare-on-one-input, options-with-verdicts]
+    options:
+      - try: 'One map, and a lock that readers hold while they read'
+        verdict: breaks
+        why: 'Planner holds it across a whole planning cycle, and the lidar''s update waits for it; a reader would delay a sensor'
+      - try: 'Copy the scene for each reader when it opens'
+        verdict: 'works at a cost'
+        why: 'a copy per open, and every reader that opens at once pays it'
+      - try: 'Copy once per update, and let readers share the versions'
+        verdict: 'our pick'
+    worked: >-
+      Planner opens at version 3 and reads bike 12. bike 10 at 130 and truck 36 at 140 are applied: version 5. Planner
+      reads truck 38, from version 3. read_latest gives bike 10 and truck 36. objects Planner: bike=12, truck=38.
+    cost: >-
+      Each update copies both maps. A few dozen objects make that small; Go deeper says what a large scene needs.
+    leaves_open: Planner opens a view on every cycle and never closes one. Each one keeps an old copy alive.
+    numbers: []
+    term: copy-on-write
+    pictures: [map:versions, two-reads, three-scenes]
+    ask: Planner reads twice while updates land. How do both reads come from the same moment?
+    wrong:
+      - says: 'Copy only the object that changed into the old map'
+        breaks: 'Breaks: that is an edit of the map Planner is holding, so its second read moves'
+    exit: What does an update build, and why does a reader's view never move?
+
+  # code: SceneGraph.close, SceneGraph.readLatest. objects (SceneGraph.listing, Snapshot.listing) in words: sorted by
+  # id. Say a closed view is let go and the language frees it once nobody holds it. The map's SceneGraph note changes
+  # ({{given.scene_note}}).
+  - id: one-view
+    stage: scene
+    title: Let each reader hold one view until it lets go
+    reason:
+      kind: requirement
+      says: >-
+        Planner opens again without closing, and every open would keep another whole copy alive. Brake wants the truck
+        as it is now, and has no use for a view.
+    idea: >-
+      SceneGraph keeps, for each reader, the version it holds. A second open is refused with -1 until it closes, so a
+      reader holds at most one old version. close lets go, and the reader may open again at the newest. read_latest
+      reads the current version with no view. Inside one view every read sees the same moment: that's snapshot
+      isolation. objects lists a view's objects sorted by id.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'A second open moves the reader to the newest version'
+        verdict: 'works at a cost'
+        why: 'a reader in the middle of its reads would find the scene changed under it; we were told the first stays'
+      - try: 'Many views per reader, each with an id'
+        verdict: 'works at a cost'
+        why: 'nothing bounds how many a forgetful reader keeps'
+      - try: 'One view per reader; a second open is refused'
+        verdict: 'our pick'
+    worked: >-
+      Planner opens again: -1. read_latest truck: 36. Brake reads the truck with no view: -1, and lists nothing.
+      Planner closes: true; again: false. Planner opens: 5, and reads truck 36 and cone -1. objects: bike=10, truck=36.
+    cost: >-
+      A reader that never closes keeps its version for ever. That's one copy per reader, not one per open.
+    leaves_open: >-
+      Back on the bus. A burst of radar fills Planner's queue of 3 with radar readings, and pushes out the one lidar
+      reading it still needed.
+    numbers: []
+    term: snapshot-isolation
+    pictures: [map:one-view, planner-view]
+    ask: Planner opens twice, and Brake reads with no view. What does each call answer?
+    wrong:
+      - says: 'Close the old view automatically when a new update lands'
+        breaks: 'Breaks: Planner''s next read would answer -1 in the middle of its cycle'
+    exit: How many views can a reader hold, and what does a read without one answer?
+
+  # code: Subscriber.offer (the whole method; its last four lines are step bounded's). Broker.setLatestOnly in words.
+  # Say exactly what changed: a field and a branch in Subscriber, a setter in Broker, a pass-through in VehicleBus. What
+  # didn't: the stale check, the fan-out, deliver, the scene. The replace-in-place side run and the fourth-topic run come
+  # from the header. The map's Subscriber note changes.
+  - id: newest-only
+    stage: conflate
+    twist: conflate
+    title: Keep only the newest reading of each topic
+    reason:
+      kind: example
+      says: >-
+        Brake takes the one reading each tick allows, so Planner falls behind. A lidar reading and three radar ones
+        reach Planner's queue of 3, and the lidar one is pushed out. Planner now holds three radar readings and no lidar.
+    idea: >-
+      Planner only cares about each topic's newest reading. With the switch on, a reading arriving first removes any
+      reading of its topic already in that queue, each counted as dropped, and then joins the end, with the usual
+      drop of the oldest if the queue is still full. That's conflation: many readings of one thing folded into the
+      newest. It is a rule of how a reading enters one queue, so it lives in Subscriber.offer. Turning it on removes
+      nothing by itself.
+    moves: [wrong-answer-failing, options-with-verdicts, tiny-example]
+    options:
+      - try: 'Give Planner a bigger queue'
+        verdict: 'works at a cost'
+        why: 'a longer burst fills it again, and Planner still reads old radar first'
+      - try: 'Replace the queued reading where it stands'
+        verdict: breaks
+        why: 'radar 8 would sit ahead of lidar 4, older in the queue; we were told it joins the end'
+      - try: 'Remove the topic''s queued reading, count it, and add the new one at the end'
+        verdict: 'our pick'
+    worked: >-
+      Planner turned on: true; Ghost: false; Planner still holds 3. lidar 4: radar 6 is pushed out as the oldest,
+      dropped 2. radar 9: radar 7 and 8 are removed, dropped 4, leaving lidar 4 and radar 9. radar 10: lidar 4, radar
+      10, dropped 5. Planner polls lidar:4:26, then radar:10:24.
+    cost: >-
+      Every reading that arrives scans the whole queue. With 3 to scan that is nothing; Go deeper says what a long
+      queue needs.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: conflation
+    pictures: [map:newest-only, radar-burst]
+    ask: Planner holds lidar 4 and radar 9 and radar 10 arrives. What is in the queue after, and in what order?
+    wrong:
+      - says: 'Add a check in publish for subscribers that want the newest only'
+        breaks: 'Breaks: the Broker would reach into a queue it doesn''t own, and every new queue rule would edit routing'
+    exit: What does a newest-only queue do with a new reading, and which classes changed?
+
+final:
+  picture: map
+  flows:
+    - id: last-lidar
+      title: One lidar reading and one truck update, end to end
+      lines:
+        - The lidar calls publish lidar 5. VehicleBus passes it to the Broker.
+        - The Broker finds 5 above lidar's last number, 4, and moves the mark to 5.
+        - It makes one Message and offers it to Brake and Planner, the two that hear lidar. It returns 2.
+        - deliver 1 hands out Brake's lidar 5, its level 10 the highest with a reading.
+        - Radar 11 reaches both. deliver 3 gives Brake radar 11, then Planner lidar 5 and radar 11.
+        - The truck is seen at 34 metres at time 150. SceneGraph finds 150 above the held 140 and builds version 6.
+        - Planner still holds version 5 and reads the truck at 36. read_latest gives 34.
+
+recap:
+  picture: map
+  check_yourself: from-exits
+
+go_deeper:
+  - id: old-readings
+    twist: message-age
+    title: 'Readings too old to use, and restarted sensors'
+    covers: >-
+      A reading gains its time, and poll and deliver take now as an argument, never a clock: the API changes. The check
+      is made when a reading leaves its queue, since it can age while waiting; a skipped one counts as dropped. A
+      sensor that restarts at 1 is refused for ever: send a boot count with the number, and compare the pair.
+    pictures: [twist-old-readings]
+  - id: safety-lane
+    twist: safety-lane
+    title: 'Room that only urgent readings may use'
+    covers: >-
+      A level orders service and protects no room. A radar burst can push out Brake's own radar readings. Subscriber
+      already holds its capacity, so subscribe takes one per subscriber. Or a queue per topic inside a subscriber, so
+      a radar burst can't push out lidar. The stale check, the fan-out and deliver stay.
+    pictures: [twist-safety-lane]
+  - id: starvation
+    title: 'When the urgent one is never empty'
+    covers: >-
+      Ten ticks of radar and camera with deliver 1 a tick: Dash is served 0 times and drops 7; with deliver 2, Brake
+      and Planner take every slot and Dash still gets none. Fixes: raise a waiting subscriber's level as it waits (aging), or give each
+      level a share of the budget. Each changes deliver only.
+    pictures: [dash-waits]
+  - id: scene-writers
+    twist: scene-writers
+    title: 'Two sensors updating the scene at once'
+    covers: >-
+      Both copy version 5, one swaps in truck 34, the other bike 9: version 6 has truck 36, and 34 is lost. Copy and
+      swap must be one step: a lock for writers, or a swap that checks first and retries. Java's current must be
+      volatile, and open and close change one shared map. Java and Python blocks to read.
+    pictures: [twist-scene-writers]
+  - id: region-queries
+    twist: region-queries
+    title: 'Every object within 50 metres, and bigger scenes'
+    covers: >-
+      Objects gain a position. A version never changes, so a grid built for it never goes stale: build it with the
+      version, or on its first range question. A large scene can't copy every map per update: a tree of small maps
+      that share the unchanged parts copies only one path.
+    pictures: [twist-region-queries]
+  - id: threads
+    title: 'The bus with real threads, and how to test it'
+    covers: >-
+      The reference has no lock. A subscribe while publish walks the subscribers raises RuntimeError in Python. Fix: a
+      lock per queue, taken inside offer and take, and one around the subscriber map. Test: after every call, readings
+      reached equals handed out plus waiting plus dropped (41 = 34 + 0 + 7 here), then the same check under threads.
+    pictures: [threads-at-once]
+  - id: coding-round
+    formats: [machine-coding]
+    title: 'In a machine coding round'
+    covers: >-
+      A file for each class: VehicleBus, Broker, Subscriber, Message, SceneGraph, Snapshot. Build routing, the limit
+      and the stale check first, then deliver, then the scene, then newest-only, with the time plan. What reviewers
+      ask: who owns a queue, where the stale check sits, why a version is never edited.
+  - id: stage-by-stage
+    formats: [implementation]
+    title: 'In an implementation round'
+    covers: >-
+      Routing (steps 1 to 3), urgency (4), the scene (5 to 7), newest-only (8). The tests that catch people: a number
+      that moves with nobody listening, a capacity of 0, queued readings after unsubscribe, ties by who subscribed
+      first, equal times, a second open, and turning newest-only on.
+
+pictures:
+  - id: map
+    shows: 'The classes, a step at a time; the last is the whole design, with fields and methods'
+    kind: 'class diagram, the growing map'
+    look: sketch
+    where: ['every step', final, recap]
+    stages: [fan-out, bounded, stale, urgent-first, scene-time, versions, one-view, newest-only]
+    note: >-
+      New classes: VehicleBus, Broker, Subscriber and Message (fan-out), SceneGraph (scene-time), Snapshot (versions).
+      The other steps add only members, so they change a class's note through `given`. VehicleBus owns Broker and
+      SceneGraph, which never meet; draw no edge between them.
+  - id: test-car
+    shows: 'Radar, lidar and camera on the left, Brake, Planner and Dash on the right, the scene below: only the asks'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: first-radar
+    shows: 'radar 1 going into Brake''s and Planner''s queues, not Dash''s, then each poll'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: fan-out
+  - id: one-list
+    shows: 'One list for the whole bus, with Dash''s unread camera frames piling up'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: fan-out
+  - id: camera-burst
+    shows: 'camera 3, 4 and 5 arriving, a row a call: Dash''s queue and its dropped count, Planner''s beside it'
+    kind: 'hand-made table, a row a call'
+    look: sketch
+    where: bounded
+  - id: radar-numbers
+    shows: 'radar 2, 4, 3 and 0 and sonar 1 twice, a row a publish: the number, the topic''s mark, the answer'
+    kind: 'hand-made table, a row a call'
+    look: sketch
+    where: stale
+  - id: four-lines
+    shows: 'The three queues, and the lines deliver 4 gives with every level 0, then with Brake 10 and Planner 5'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: urgent-first
+  - id: truck-times
+    shows: 'Updates to truck and bike, a row a call: the time, the time held, the answer'
+    kind: 'hand-made table, a row a call'
+    look: sketch
+    where: scene-time
+  - id: two-reads
+    shows: 'Planner''s two reads with two updates between, on the live scene and on its held version, side by side'
+    kind: 'side-by-side drawing'
+    look: sketch
+    where: versions
+  - id: three-scenes
+    shows: 'Versions 3, 4 and 5 as boxes, the current mark moving along, and Planner holding 3'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: versions
+  - id: planner-view
+    shows: 'A reader''s view: none, held, a second open, close, held again'
+    kind: 'state drawing'
+    look: sketch
+    where: one-view
+  - id: radar-burst
+    shows: 'Planner''s queue tick by tick under lidar 4 and radar 9 and 10, without the rule and with it'
+    kind: 'hand-made table, two stages'
+    look: sketch
+    where: newest-only
+  - id: last-lidar
+    shows: 'lidar 5 and radar 11 through VehicleBus, Broker and both queues, then the truck update through SceneGraph'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: twist-old-readings
+    shows: 'A reading waiting in a queue while now moves on, checked as it leaves'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-safety-lane
+    shows: 'Brake''s queue with a radar burst arriving, then the same burst with a queue per topic'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: dash-waits
+    shows: 'Ten ticks, a column a tick: who deliver serves, and Dash''s queue and dropped count'
+    kind: 'hand-made strip'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-scene-writers
+    shows: 'Two writers copying version 5, swapping one after the other, and the update that is gone'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-region-queries
+    shows: 'The truck, the bike and a cone on a grid around the car, with a circle of 50 metres'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: threads-at-once
+    shows: 'publish walking the subscribers while another thread adds one, then the lock around the walk'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: 'go deeper'
