@@ -8,7 +8,8 @@
 # Every return value, bucket and count here was printed by running the Python reference (solutions/python,
 # python3 -B) on the calls in example.values, in order, on one FeatureFlags, unless the line says "fresh". Users are
 # the strings "Ann", "Bo", "Cy", "Di", "Fay", "Hal", "Ivy"; tenants "Acme" and "Zen"; a visitor is the empty user.
-# Buckets of pay: Ann 10, Bo 41, Cy 82, Di 97, Fay 23, Hal 32, Ivy 57; of chat: Cy 35, Hal 6, Ivy 31, Ann 84.
+# Buckets of pay: Ann 10, Bo 41, Cy 82, Di 97, Fay 23, Hal 32, Ivy 57; of chat: Ann 84, Bo 94, Cy 35, Di 50, Fay 97,
+# Hal 6, Ivy 31.
 # The share counts (287 of user-1 to user-1000 below 30 for pay; below 50, 483 for pay, 492 for chat, 211 for both;
 # buckets of user-1 to user-9 for pay, 63 to 71) were run over Bucketer.bucket. The wrong designs were run by changing one part
 # and nothing else, on a fresh FeatureFlags each:
@@ -199,11 +200,11 @@ scope:
     - The same calls always give the same answers. No clock, no chance, so Java and Python agree.
     - A few hundred flags, a handful of rules each, so every answer is one short walk.
   not_now:
-    - Reading flags from a file or a server, and new configuration arriving while requests run. Go deeper.
+    - Reading flags from a file or a server, and new rules arriving while requests run. Go deeper.
     - Real threads in the tested code. Go deeper says where the lock or the swap goes.
     - Values other than on and off. Go deeper.
     - A switch that turns a flag off everywhere at once. Go deeper.
-    - Rollouts by tenant. Go deeper.
+    - A share of users by tenant, whole companies at a time. Go deeper.
     - Logging who saw what, and editing or removing one rule.
 
 steps:
@@ -241,18 +242,20 @@ steps:
     ask: Two flags are defined, then pay a second time. What does each call return, and what does pay answer?
     wrong:
       - says: 'Store names in lower case, so Pay and pay are one flag'
-        breaks: 'no: we were told case matters, so they are two flags'
+        breaks: 'Breaks: we were told case matters, so they are two flags'
     exit: What does a flag hold, and what happens when its name is defined twice?
 
-  # code: FlagStore.isOn. Say plainly that is_on never throws and that user and tenant may be empty. The map's
-  # FlagStore note changes ({{given.store_note}}): only members are added.
+  # code: none from the reference. FlagStore.isOn calls flag.evaluate(context), and evaluate and Context come at
+  # one-user, so this step says in words, with no code block, that its own variant answers the flag's
+  # default, and that it is replaced at one-user. Say plainly that is_on never throws and that user and tenant may be
+  # empty. The map's FlagStore note changes ({{given.store_note}}): nothing else is added.
   - id: unknown
     stage: flags
     title: Answer off for a flag nobody defined
     reason:
       kind: example
       says: >-
-        The app asks is_on for search, for Ann at Zen. Nobody defined search: a typo in the app, or a flag taken out.
+        The app asks is_on for search, for Ann at Zen. Nobody defined search: a typo in the app, or a flag not defined yet.
         The library must still answer.
     idea: >-
       FlagStore.is_on looks the name up. If no flag has it, the answer is off; otherwise the Flag answers. That's a
@@ -280,12 +283,16 @@ steps:
     ask: The app asks about a flag nobody defined. What does it get, and why that answer?
     wrong:
       - says: 'Define the flag on first use, with off as its default'
-        breaks: 'no: if the app asks before the real define, that define is refused as known, and its default is lost'
+        breaks: 'Breaks: if the app asks before the real define, that define is refused as known, and its default is lost'
     exit: What does is_on answer for a flag nobody defined, and why is that the safe answer?
 
-  # code: Rule (the whole class), UserIs.test, Flag.evaluate, Flag.addRule, FeatureFlags.isOn (it builds the Context).
-  # Context in words: user and tenant, made once per call; its details and Context.of come at step details. Context,
-  # Rule and UserIs join the map. Say plainly that a flag with no rules walks an empty list to its default.
+  # code: Rule (the whole class), UserIs.test, Flag.evaluate, Flag.addRule, FlagStore.isOn, FeatureFlags.isOn (it
+  # builds the Context). Context in words: user and tenant, made once per call; its details come at step details.
+  # FeatureFlags.isOn calls Context.of, which also reads details: say the block is the final method, and that
+  # Context.of with an empty list of details makes a Context of the user and the tenant. Say in one sentence how a rule
+  # gets added (add_user_rule makes a UserIs and FlagStore puts a Rule at the end of the flag's list; its checks come
+  # at bad-rules). Context, Rule and UserIs join the map. Say plainly that a flag with no rules walks an empty list to
+  # its default.
   - id: one-user
     stage: rules
     title: Turn a flag on for one user
@@ -297,8 +304,8 @@ steps:
       A rule is a test on the request and the value it gives. The test needs to know who is asking, so FeatureFlags
       builds a Context for each call: the user and the tenant. That's the evaluation context, made once and never
       changed. UserIs tests whether the user is exactly Ann. A Rule holds that test and its value, on. A Flag keeps
-      its rules in a list, and evaluate walks it: the first rule that fits gives its value, and after the last rule
-      the default answers. With no rules the walk ends at once, at the default, so no special case is needed.
+      its rules in a list, and evaluate walks the list; after the last rule the default answers. With no rules the
+      walk ends at once, at the default, so no special case is needed.
     moves: [options-with-verdicts, tiny-example]
     options:
       - try: 'An if for Ann inside is_on'
@@ -316,15 +323,16 @@ steps:
     leaves_open: Acme wants the page for all its users. Naming each one is a rule per person.
     numbers: []
     term: evaluation-context
-    pictures: [map:one-user, ann-early]
+    pictures: [map:one-user, pay-one-rule]
     ask: Ann needs the page and nobody else does. What does pay hold now, and how does is_on find her answer?
     wrong:
       - says: 'Put the user on the Flag, since there is only one tester'
-        breaks: 'no: a second tester means changing the class, and a rule must also be able to turn a flag off'
+        breaks: 'Breaks: a second tester means changing the class, and a rule must also be able to turn a flag off'
     exit: What does a rule hold, and where does the default come from when no rule fits?
 
   # code: TenantIs.test, FeatureFlags.addTenantRule, and Condition: a java block of the interface, then a python
-  # block that is a comment (any object with test(context) will do; Python has no Condition class). Gloss interface.
+  # block that is a docstring (any object with test(context) will do; Python has no Condition class). Gloss
+  # interface. The Strategy pattern is named in the recap, not here: one term a step.
   # Condition (an interface) and TenantIs join the map.
   - id: two-kinds
     stage: rules
@@ -338,8 +346,7 @@ steps:
       TenantIs tests whether the tenant is exactly Acme. The walk shouldn't care which kind it holds, so every kind
       answers one method, test(context), yes or no. In Java that's an interface, Condition: a list of methods a class
       promises to have. UserIs and TenantIs keep it. Python needs no interface: any object with test will do. Rule
-      holds a condition and never asks its kind. That's the Strategy pattern: one interface, a class for each way of
-      doing the job, and the caller doesn't know which it has.
+      holds a condition and never asks its kind.
     moves: [options-with-verdicts, tiny-example]
     options:
       - try: 'A kind name on each rule, and a switch on it inside the walk'
@@ -353,12 +360,12 @@ steps:
     cost: A small class for each kind of rule. FeatureFlags builds it, so each kind is one more method there too.
     leaves_open: Two rules can fit one request, and they can disagree. Bo is at Acme and must stay off.
     numbers: []
-    term: strategy-pattern
-    pictures: [map:two-kinds, two-shapes]
+    term: null
+    pictures: [map:two-kinds, two-walks]
     ask: A rule on the tenant arrives. How does the walk test it without knowing it isn't a user rule?
     wrong:
       - says: 'Give Rule a user field and a tenant field, one of them empty'
-        breaks: 'no: every new kind adds a field to every rule, and the empty field still has to be tested'
+        breaks: 'Breaks: every new kind adds a field to every rule, and the empty field still has to be tested'
     exit: What does every condition promise, and why does the walk never ask which kind it holds?
 
   # code: Flag.clearRules, FlagStore.clearRules. The map's Flag note changes ({{given.flag_note}}). The Zen audit
@@ -384,7 +391,7 @@ steps:
         why: 'Zen asks that none of its users get the page during its audit, testers too; Zen off goes first, and the maps still give Ann on'
       - try: 'The last rule that fits decides'
         verdict: breaks
-        why: 'we were told the first decides; and every request must then walk every rule'
+        why: 'we were told the first decides, and the admin''s order would read backwards'
       - try: 'One list in the order added, the first that fits decides'
         verdict: 'our pick'
     worked: >-
@@ -401,7 +408,7 @@ steps:
     ask: Two rules fit Bo and disagree. Which one wins, and how does the admin make Bo's own rule count?
     wrong:
       - says: 'Most specific wins: a user rule always beats a tenant rule'
-        breaks: 'no: Zen''s audit needs a tenant rule to beat Ann''s user rule; the order added is the only rule we were given'
+        breaks: 'Breaks: Zen''s audit needs a tenant rule to beat Ann''s user rule; the order added is the only rule we were given'
     exit: In what order are rules tried, and what does the admin do to make an exception count?
 
   # code: UserIs.of, TenantIs.of, FlagStore.addRule. FeatureFlags.addUserRule in words. The changed-reference
@@ -443,7 +450,7 @@ steps:
     ask: A rule arrives for the empty user. What should happen to it, and when?
     wrong:
       - says: 'An empty user means everyone, so add the rule'
-        breaks: 'no: we were told empty means not known; the rule would fit only visitors, every one of them'
+        breaks: 'Breaks: we were told empty means not known; the rule would fit only visitors, every one of them'
     exit: Where is a rule's input checked, and what does a request that lacks it get?
 
   # code: Bucketer (the whole class). Gloss hash. Say Python reads UTF-16 units so Java and Python agree for every
@@ -470,7 +477,7 @@ steps:
         why: 'Ann gets on, then off, then on again'
       - try: 'Toss once per user and store the result'
         verdict: 'works at a cost'
-        why: 'a table that grows with every user, must be shared by every server, and must survive restarts'
+        why: 'one entry per user per flag, and nobody bounds the users; every server must share it, and it must survive restarts'
       - try: 'A hash of the text, worked out on each call'
         verdict: 'our pick'
     worked: >-
@@ -486,7 +493,7 @@ steps:
     ask: How can Ann land on the same side of a 30 percent split on every call, with nothing stored?
     wrong:
       - says: 'Seed the coin with the time'
-        breaks: 'no: the time changes between calls, so Ann still flips'
+        breaks: 'Breaks: the time changes between calls, so Ann still flips'
     exit: What text is hashed, and why does the same user always get the same bucket?
 
   # code: InRollout (the whole class). The map's Flag note may change. Raising the percent is clear_rules and every
@@ -519,7 +526,9 @@ steps:
       At 30: Fay on (23), Hal off (32), Ivy off (57), Di off (97), the visitor off. Ann on and Cy on from their own
       rules; Bo off from his. Cleared and added again with 60: Fay, Hal and Ivy on, Di and the visitor off. 101 and -1:
       false.
-    cost: To change the percent, the admin clears and adds every rule again, in order.
+    cost: >-
+      A visitor is never inside, even at 100, so a page meant for visitors needs a rule of another kind. And
+      raising the percent is a clear and every rule added again, as in step 5.
     leaves_open: The chat team starts its own rollout at 50. Does it pick the same users as pay?
     numbers: []
     term: percentage-rollout
@@ -527,7 +536,7 @@ steps:
     ask: Fay's bucket is 23, Hal's 32. Who is in at 30, who at 60, and what about a visitor?
     wrong:
       - says: 'Compute the share from the count of users seen so far'
-        breaks: 'no: the answer would then depend on who asked before, and we were told it depends on nothing else'
+        breaks: 'Breaks: the answer would then depend on who asked before, and we were told it depends on nothing else'
     exit: Who is inside a rollout, and why does raising the percent never push anyone out?
 
   # code: FeatureFlags.addPercentRule (it passes the flag's name into InRollout, since Context doesn't carry it). The
@@ -539,11 +548,11 @@ steps:
     reason:
       kind: example
       says: >-
-        Hash the user alone, and every flag sees the same buckets: Di 13 and Hal 7 for pay, for chat, for every flag.
-        The same few users would try every new feature first.
+        Hash the user alone, and every flag gives each user the same bucket. The same few users would try every new
+        feature first.
     idea: >-
-      The flag's name in the text gives each flag buckets of its own. At 50, pay lets in Ann, Bo, Fay and Hal; chat
-      lets in Cy, Hal and Ivy. A text added before hashing so that the same input lands differently is a salt; here
+      The flag's name in the text gives each flag buckets of its own, so two flags at one percent pick different
+      users. A text added before hashing so that the same input lands differently is a salt; here
       it is the flag's name. The tenant stays out of the text, so Fay keeps bucket 23 on a page that doesn't know her
       tenant. InRollout holds its flag's name, which FeatureFlags hands it when the rule is made, since a Context
       doesn't carry the flag.
@@ -551,7 +560,7 @@ steps:
     options:
       - try: 'Hash the user alone'
         verdict: breaks
-        why: 'every flag at 50 picks the same 484 of 1000 users'
+        why: 'Ann 85, Di 13 and Hal 7 for every flag, so every flag at 50 picks the same 484 of 1000 users'
       - try: 'Hash the flag, the user and the tenant'
         verdict: breaks
         why: 'Fay is 23 at Zen and 64 with no tenant: at 30 she flips between pages'
@@ -568,7 +577,7 @@ steps:
     ask: pay and chat both roll out to half the users. Should they pick the same half, and what in the hash decides?
     wrong:
       - says: 'Put the tenant in too, to spread users more'
-        breaks: 'no: we were told the bucket depends on the flag and the user only; Fay would flip'
+        breaks: 'Breaks: we were told the bucket depends on the flag and the user only; Fay would flip'
     exit: Why is the flag's name in the hashed text, and why isn't the tenant?
 
   # code: Context (the whole class), HasAttribute (the whole class), FeatureFlags.addAttrRule, FeatureFlags.isOnWith.
@@ -588,7 +597,8 @@ steps:
       with no key, and keeps the last of a repeated key. HasAttribute tests whether the detail with its key is exactly
       its value, and goes in the same list as every rule. is_on is is_on_with with no details. What changed: Context
       gained the details, HasAttribute is new, FeatureFlags gained two methods. What didn't: Flag's walk, Rule,
-      FlagStore and the other conditions. That's the open-closed principle: open to new kinds, closed to edits.
+      FlagStore and the other conditions. That's the open-closed principle: the walk is closed to edits, and new
+      kinds come as new classes.
     moves: [options-with-verdicts, tiny-example]
     options:
       - try: 'A plan field on Context, and a branch for it in the walk'
@@ -610,7 +620,7 @@ steps:
     ask: A rule on the customer's plan arrives. Which classes change, which don't, and where does the plan come from?
     wrong:
       - says: 'Add the details to is_on, and drop is_on_with'
-        breaks: 'no: we were told is_on stays, and is the same as is_on_with with no details'
+        breaks: 'Breaks: we were told is_on stays, and is the same as is_on_with with no details'
     exit: What did the new kind of rule add, and what stayed exactly as it was?
 
 final:
@@ -645,8 +655,8 @@ go_deeper:
     twist: live-reload
     title: 'New rules while requests are running'
     covers: >-
-      The reference has no lock and no thread: it changes the map and the lists in place. Two threads could see half a
-      clear, or both define one name. Fix: build a new set of flags to the side and swap one reference; each request
+      The reference has no lock and no thread: it changes the map and the lists in place. In Java, a walk can see the
+      list mid-change and throw, and two threads can both define one name. Fix: build a new set of flags to the side and swap one reference; each request
       reads it once. Or one lock around each change and each walk. Java and Python blocks, as code to read.
     pictures: [twist-live-reload]
   - id: tenant-rollout
@@ -669,7 +679,7 @@ go_deeper:
     title: 'Neighbouring ids and finer shares'
     covers: >-
       The sum adds the last code last, so user-1 to user-9 get buckets 63 to 71, next to each other. A stronger hash
-      mixes every character. Half a percent needs more buckets, 0 to 9999, and the percent in tenths.
+      mixes every character. Half a percent needs more buckets: h mod 1000, buckets 0 to 999, and the percent in tenths.
     pictures: [user-ids]
   - id: rule-errors
     title: 'A rule that fails while answering'
@@ -682,7 +692,7 @@ go_deeper:
     title: 'In a machine coding round'
     covers: >-
       A file for each class: FeatureFlags, FlagStore, Flag, Rule, Context, Bucketer, the four conditions, and Condition
-      in Java. Build the flag, the store and the walk first, then the rules, then the rollout. {{timeplan}}. What
+      in Java. Build the flag, the store and the walk first, then the rules, then the rollout, with the time plan. What
       reviewers ask: where the default is read, how a new kind is added, why the percent is compared with below.
   - id: stage-by-stage
     formats: [implementation]
@@ -701,10 +711,10 @@ pictures:
     stages: [defaults, unknown, one-user, two-kinds, first-match, bad-rules, bucket, percent, salt, details]
     note: >-
       New classes: FeatureFlags, FlagStore and Flag (defaults), Context, Rule and UserIs (one-user), Condition and
-      TenantIs (two-kinds), Bucketer (bucket), InRollout (percent), HasAttribute (details). The other steps add only
-      members, so they change a class's note through `given`.
+      TenantIs (two-kinds), Bucketer (bucket), InRollout (percent), HasAttribute (details). Condition is Java only;
+      its note says so. The other steps add only members, so they change a class's note through `given`.
   - id: one-page
-    shows: 'The app asking the library about pay for Ann, Bo, Cy, Di and a visitor, and getting on or off'
+    shows: 'The app asking the library about pay for Ann, Bo, Cy, Di and a visitor: only the asks'
     kind: 'question picture'
     look: sketch
     where: question
@@ -718,12 +728,12 @@ pictures:
     kind: 'side-by-side drawing'
     look: sketch
     where: unknown
-  - id: ann-early
+  - id: pay-one-rule
     shows: 'pay with one rule, walked for Ann and for Di, ending at the rule or at the default'
     kind: 'hand-made walk, two stages'
     look: sketch
     where: one-user
-  - id: two-shapes
+  - id: two-walks
     shows: 'A walk that switches on each rule''s kind, beside a walk that only calls test'
     kind: 'side-by-side drawing'
     look: sketch
