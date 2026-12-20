@@ -150,4 +150,47 @@ struct TraceRecorderTests {
         #expect(TraceRecorder.atLeast39("Python 3.9.6") && TraceRecorder.atLeast39("Python 3.14.7") && TraceRecorder.atLeast39("Python 3.10.0"))
         #expect(!TraceRecorder.atLeast39("Python 3.8.18") && !TraceRecorder.atLeast39("Python 2.7.18") && !TraceRecorder.atLeast39("Python"))
     }
+
+    // MARK: - A class question
+
+    /// Tally, written for these tests: the test makes it, adds 2 and 5, and asks the total.
+    static let tally = "class Tally:\n    def __init__(self):\n        self.seen = []\n        self.count = 0\n\n    def add(self, x):\n        self.seen.append(x)\n        self.count += 1\n\n    def total(self):\n        s = 0\n        for x in self.seen:\n            s += x\n        return s\n"
+
+    @Test func aClassRunIsRecordedCallByCall() async throws {
+        try await requireInstalled(.python)
+        let outcomes = await recorder.record([Tally.request(Self.tally, .python)], dossier: Tally.dossier)
+        guard case .recorded(let trace, let actual)? = outcomes.first else { Issue.record("\(outcomes)"); return }
+        #expect(actual == Tally.answer)
+        #expect(trace["result"] == Tally.answer)
+        #expect(trace["entry"] == .string("Tally"))
+        #expect(bottomCalls(trace).map { $0.enter["text"] } == Tally.texts)
+        #expect(bottomCalls(trace).map(\.exit).last == .int(7))
+    }
+
+    @Test func theObjectComesFirstAndKeepsItsId() async throws {
+        try await requireInstalled(.python)
+        let outcomes = await recorder.record([Tally.request(Self.tally, .python)], dossier: Tally.dossier)
+        guard case .recorded(let trace, _)? = outcomes.first else { Issue.record("\(outcomes)"); return }
+        let firsts = bottomCalls(trace).compactMap { $0.enter["args"]?.arrayValue?.first?.arrayValue }
+        #expect(firsts.count == Tally.texts.count)
+        #expect(Set(firsts.map { $0.first }) == [.string("self")], "\(firsts)")
+        #expect(Set(firsts.map { $0.last }).count == 1, "\(firsts)")
+    }
+
+    @Test func nothingAfterTheLastCallIsRecorded() async throws {
+        try await requireInstalled(.python)
+        let outcomes = await recorder.record([Tally.request(Self.tally, .python)], dossier: Tally.dossier)
+        guard case .recorded(let trace, _)? = outcomes.first else { Issue.record("\(outcomes)"); return }
+        let called = Set((trace["frames"]?.arrayValue ?? []).compactMap { $0["enter"]?["fn"]?.stringValue })
+        #expect(called == ["__init__", "add", "total"], "\(called)")   // the constructor by the language's own name
+        #expect(trace["frames"]?.arrayValue?.last?["exit"] == .int(7))
+    }
+
+    @Test func catalogMedianIsRecorded() async throws {
+        try await requireInstalled(.python)
+        let example = try Median.example("py")
+        let request = RunRecordRequest(code: example.code, language: .python, solution: "two-heaps", test: "example-1", args: example.args, stops: false)
+        let outcomes = await recorder.record([request], dossier: Median.dossier)
+        Median.check(outcomes.first, language: "python", calls: example.calls, expected: example.expected)
+    }
 }

@@ -184,11 +184,15 @@ public class TraceRecorderCppTests
     }
 
     [Fact]
-    public async Task AClassQuestionIsNotRecorded()
+    public async Task AClassThatRunsNoLineOfItsOwnIsRefused()
     {
+        await RequireCpp();
         var design = Fixtures.MakeDossier("counter", new Signature.Design(new DesignSignature("Counter", [], [])));
-        var outcomes = await recorder.Record([Request("class Counter {};\n")], design);
-        Assert.Equal("unsupported", TraceRecorderTests.Refused(outcomes).Code);
+        var request = new RunRecordRequest("class Counter {};\n", "yours", "example-1",
+            [new List<JSONValue> { "Counter" }, new List<JSONValue> { new List<JSONValue>() }], stops: false, language: CodeLanguage.Cpp);
+        var refused = TraceRecorderTests.Refused(await recorder.Record([request], design));
+        Assert.Equal("error", refused.Code);
+        Assert.Equal("Counter ran no line of its own", refused.Why);
     }
 
     /// The Mac's test of this feeds `CppRecorderSupport` the outputs of its developer-mode commands. Windows lets a user debug their
@@ -205,5 +209,77 @@ public class TraceRecorderCppTests
         var flags = TraceRecorder.CppFlags("/sdk");
         Assert.True(flags.Contains("-O0") && flags.Contains("-g") && !flags.Contains("-O2"));
         Assert.True(flags.Contains("-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE") && flags.Contains("-fsanitize=undefined"));
+    }
+
+    // MARK: - A class question
+
+    /// Tally, written for these tests: the test makes it, adds 2 and 5, and asks the total. Its destructor, run as the test ends, is no call of the test's.
+    private const string TallyCode = "class Tally {\n    vector<int> seen;\n    int count;\n\npublic:\n    Tally() {\n        count = 0;\n    }\n\n    ~Tally() {\n        seen.clear();\n    }\n\n    void add(int x) {\n        seen.push_back(x);\n        count += 1;\n    }\n\n    int total() {\n        int s = 0;\n        for (int x : seen) {\n            s += x;\n        }\n        return s;\n    }\n};\n";
+
+    [Fact]
+    public async Task AClassRunIsRecordedCallByCall()
+    {
+        await RequireCpp();
+        var (trace, actual) = TraceRecorderTests.Recorded(await recorder.Record([Tally.Request(TallyCode, CodeLanguage.Cpp)], Tally.Dossier));
+        Assert.Equal<JSONValue?>(Tally.Answer, actual);
+        Assert.Equal<JSONValue?>(Tally.Answer, trace["result"]);
+        Assert.Equal<JSONValue?>("Tally", trace["entry"]);
+        Assert.Equal(Tally.Texts, Fixtures.BottomCalls(trace).Select(b => b.Enter["text"]!).ToList());
+        Assert.Equal<JSONValue?>(7, Fixtures.BottomCalls(trace).Last().Exit);
+    }
+
+    [Fact]
+    public async Task TheObjectComesFirstAndKeepsItsId()
+    {
+        await RequireCpp();
+        var (trace, _) = TraceRecorderTests.Recorded(await recorder.Record([Tally.Request(TallyCode, CodeLanguage.Cpp)], Tally.Dossier));
+        var firsts = Fixtures.BottomCalls(trace).Select(b => b.Enter["args"]?.ArrayValue?.FirstOrDefault()?.ArrayValue).OfType<List<JSONValue>>().ToList();
+        Assert.Equal(Tally.Texts.Count, firsts.Count);
+        Assert.Equal(["this"], firsts.Select(a => a[0].StringValue).Distinct().ToList());
+        Assert.Single(firsts.Select(a => a[^1]).Distinct());
+    }
+
+    [Fact]
+    public async Task NothingAfterTheLastCallIsRecorded()
+    {
+        await RequireCpp();
+        var (trace, _) = TraceRecorderTests.Recorded(await recorder.Record([Tally.Request(TallyCode, CodeLanguage.Cpp)], Tally.Dossier));
+        var called = Frames(trace).Select(f => f["enter"]?["fn"]?.StringValue).OfType<string>().ToHashSet();
+        Assert.True(called.SetEquals(["Tally", "add", "total"]), string.Join(", ", called));   // the constructor by the language's own name
+        Assert.Equal<JSONValue?>(7, Frames(trace).Last()["exit"]);
+    }
+
+    [Fact]
+    public async Task AConstructorOnOneLineIsOneCall()
+    {
+        await RequireCpp();
+        var code = TallyCode.Replace("    Tally() {\n        count = 0;\n    }\n", "    Tally() { count = 0; }\n");
+        Assert.NotEqual(TallyCode, code);
+        var (trace, actual) = TraceRecorderTests.Recorded(await recorder.Record([Tally.Request(code, CodeLanguage.Cpp)], Tally.Dossier));
+        Assert.Equal<JSONValue?>(Tally.Answer, actual);
+        Assert.Equal(Tally.Texts, Fixtures.BottomCalls(trace).Select(b => b.Enter["text"]!).ToList());
+    }
+
+    [Fact]
+    public async Task AnEmptyConstructorHasNoFrameAndWhatItMadeIsNewAtTheFirstCall()
+    {
+        await RequireCpp();
+        var code = TallyCode.Replace("    Tally() {\n        count = 0;\n    }\n", "    Tally() {}\n");
+        Assert.NotEqual(TallyCode, code);
+        var (trace, actual) = TraceRecorderTests.Recorded(await recorder.Record([Tally.Request(code, CodeLanguage.Cpp)], Tally.Dossier));
+        Assert.Equal<JSONValue?>(Tally.Answer, actual);
+        Assert.Equal(Tally.Texts.Skip(1).ToList(), Fixtures.BottomCalls(trace).Select(b => b.Enter["text"]!).ToList());
+        var first = Frames(trace).First();
+        var self = first["enter"]!["args"]!.ArrayValue![0].ArrayValue![1]["$"]!.StringValue!;
+        Assert.NotNull(first["new"]?[self]);
+    }
+
+    [Fact]
+    public async Task CatalogMedianIsRecorded()
+    {
+        await RequireCpp();
+        var example = Median.Example("cpp");
+        var request = new RunRecordRequest(example.Code, "two-heaps", "example-1", example.Args, stops: false, language: CodeLanguage.Cpp);
+        Median.Check(await recorder.Record([request], Median.Dossier), "cpp", example.Calls, example.Expected);
     }
 }
