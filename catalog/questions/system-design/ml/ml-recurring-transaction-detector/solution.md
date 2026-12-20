@@ -4,7 +4,7 @@ Design a system that reads a person's bank transactions and finds the charges th
 
 {{figure: question}}
 
-We'll follow one person. Nadia has used the app since last year, and her bank sends about {{txns_per_user_month}}. We replay her statement from January to 21 June 2026, in dollars. Five merchants carry the story.
+We'll follow one person. Nadia's history goes back to January 2025, and her bank sends about {{txns_per_user_month}}. We replay its last half year, from January to 21 June 2026, in dollars. Five merchants carry the story.
 
 - Harbor Lettings takes her rent, 1,450.00, on the 1st or the next working day.
 - Quilla, a streaming service she joined on 14 January, appears under three bank names, and raised its price in May.
@@ -29,7 +29,7 @@ Ask before you design. These answers shape everything after.
 | What does a wrong call cost? | A warning about a charge that never comes costs trust in the whole list. The team counts it as {{false_cost}}, against {{miss_cost}} for a charge we missed. |
 | How fresh must it be? | A new charge should show on the list within minutes. The list opens within {{latency_budget}}. Warnings go out once a day. |
 
-So we build a service that finds each person's recurring charges through messy names and moving amounts. It warns before a charge is due and keeps a monthly total. It says why each charge is on the list, and lets the person correct it or change how sure it must be. It learns from people's answers and from histories judged by hand.
+So we build a service that finds each person's recurring charges through messy names and moving amounts, and says why each is listed. It learns from people's answers and from histories judged by hand.
 
 What does doing well mean? Finding many series isn't the goal: listing every run of alike charges finds them all. We want no surprise charges and a total people trust, as {{fig:goal}} shows.
 
@@ -43,7 +43,7 @@ We leave out moving money, cancelling subscriptions for people, and budgeting ad
 
 Four numbers shape this design.
 
-**{{history_txns}} in one history.** Comparing every pair of them is {{all_pairs}}. Inside merchant groups it is {{grouped_pairs}}. So names are cleaned before anything is compared.
+**{{history_txns}} in one history.** Comparing every pair of them is {{all_pairs}}. Inside merchant groups it is about {{grouped_pairs}}. So names are cleaned before anything is compared.
 
 **{{answers_per_day}} confirms and dismisses.** That's plenty to learn from. But only {{answer_pct}} of shown series get an answer, and only series we showed can get one.
 
@@ -77,8 +77,6 @@ The power bill isn't flagged either, since its amounts move every month.
 
 The rule explains itself: "three charges, a month apart, at one price". It stays to the end of this design, as the fallback when the model is down.
 
-Matching against a list of known subscription companies would also need no training. But it misses rent paid to a landlord and any company not on the list, and someone has to keep that list.
-
 The rule knows only the bank's exact text, and it treats every run of alike charges the same, a habit included. And Quilla, a subscription Nadia pays every month, is missing.
 
 ## Step 2: Turn messy bank names into merchants {#merchants}
@@ -87,7 +85,7 @@ Quilla's six charges sit under `QUILLA*MONTHLY`, `QUILLA TV 8443` and `PYMT*QUIL
 
 > Think first: Three bank names, one streaming service, and an electricity company with the same first word. Which charges belong together?
 
-The fix is to map every bank name to a merchant before anything is compared. That's **merchant normalization**: mapping every name a bank prints to the one merchant behind it. How should names be joined?
+The fix is **merchant normalization**: mapping every name a bank prints to the one merchant behind it, before anything is compared. How should names be joined?
 
 | Option | Verdict |
 |---|---|
@@ -106,9 +104,9 @@ The bar is high on purpose. A missed join only delays a series, until the table 
 
 `QUILLA POWER` carries a utility's category code, and stays a merchant of its own. Quilla now has six charges in one group.
 
-Each day, matches that many people's charges agree on are added to the table. Someone owns the table, since one wrong entry spreads to everyone who pays that name.
+Each day, matches that many people's charges agree on are added to the table. Someone owns the table, since one wrong entry spreads to everyone who pays that name. The owner checks a sample of new joins each week and counts the wrong ones.
 
-Grouping is also cheaper. A nightly pass that compares every pair of charges, for everyone, needs {{cores_all}}. Inside merchant groups it needs {{cores_grouped}}. That's a price, not the reason: a few thousand cores could be paid for.
+Grouping is also cheaper. A core is one processor, busy for the whole pass; a nightly pass that compares every pair of charges, for everyone, needs {{cores_all}}. Inside merchant groups it needs {{cores_grouped}}. That's a price, not the reason: a few thousand cores could be paid for.
 
 The reason is that a series belongs to one merchant, so two services at one price can't weave into one series.
 
@@ -171,11 +169,11 @@ People answer on the list itself, with confirm or dismiss. A team also judges wh
 
 On 22 June Nadia confirms the rent and Quilla, and dismisses the coffee. The power bill was never shown to her, so it has no answer.
 
-A series that nobody answered has no label at all. It isn't a no. Most people never answer, so calling silence a no would teach the model that most real bills aren't.
+A series that nobody answered has no label at all. It isn't a no.
 
 Dropping weekly series wouldn't fix the coffee either. A weekly lesson or delivery that people pay for would go with it.
 
-Answers have their own faults. They're few, and they come from people who answer. A dismissal can mean "not a bill" or "I cancelled it". And judges disagree on some series, so two judge each history, and a third settles a split.
+Answers have their own faults. They come only from people who answer. A dismissal can mean "not a bill" or "I cancelled it". And judges disagree on some series, so two judge each history, and a third settles a split.
 
 Now some candidates have a yes or a no. Everyone else's need one too.
 
@@ -185,9 +183,9 @@ The power bill has to pass with amounts that move every month, and the coffee ha
 
 > Think first: Rules can't tell the coffee from Quilla. What can, and what does it learn from?
 
-A model can weigh many facts at once. Each candidate becomes a row of signs: its period, how many charges, and how much the gaps and amounts vary. Others are whether it lands on the same day of the month, and the category code. One more sign is how often other people confirm this merchant.
+A model can weigh many facts at once. Each candidate becomes a row of signs, the facts a model reads, also called features: its period, how many charges, and how much the gaps and amounts vary. Others are whether it lands on the same day of the month, and the category code. One more sign is how often other people confirm this merchant.
 
-That last sign is counted from other people's answers only, and only from answers given before the row's date. Otherwise the model would read a row's own answer in its signs.
+That last sign is counted from other people's answers only, and only from answers given before the row's date. Otherwise the model would read a row's own answer in its signs. So Nadia's Quilla row of 22 June counts others' answers up to 21 June, never hers. A landlord with few other tenants on the app leaves this sign nearly empty, and the trees lean on the rest.
 
 The model is **boosted trees**: many small decision trees whose answers add up, each one fixing the mistakes of those before it. They weigh signs together, and a sign missing from a short history doesn't trouble them. They give the chance that the candidate is a real series.
 
@@ -199,13 +197,15 @@ The rent scores 0.99. The gym scores 0.98, since its past charges really were a 
 
 Speed doesn't pick the model. Scoring one person's candidates takes {{model_ms_per_user}}. The choice is about weighing signs together and explaining the answer.
 
-Logistic regression on the same signs is a fair second baseline. But it weighs each sign alone, and a sign can cut both ways: gaps that vary a little are fine for rent and a bad sign for a café. A sequence model over the raw statement needs far more answers than we have. It would have to beat the trees first.
+Logistic regression, one weight per sign added up, is a fair second baseline. But it weighs each sign alone, and a sign can cut both ways: gaps that vary a little are fine for rent and a bad sign for a café.
 
-Which rows does the model learn from? Answered rows, at their source, and the judged histories. Never every unanswered candidate as a no: only about {{positive_share}} of candidates are real series, but most real series nobody answered would become a no.
+A sequence model reads the raw charges in order. It would still learn from answers about shown series, and its reasons would be raw charges, not signs a person can read. It would have to beat the trees on the judged test first.
+
+Which rows does the model learn from? Answered rows, at their source, and the judged histories. An unanswered candidate is mostly unknown, not mostly no. About {{positive_share}} of candidates are real series, a majority, so counting silence as a no would mostly teach wrong answers.
 
 For now the list shows a candidate whose chance passes a half. Step 8 asks where that line really belongs.
 
-The cost: trees don't explain themselves like a rule did. And the training rows aren't a fair sample of candidates, since most are answers, and answers exist only for series that were shown.
+The cost: trees don't explain themselves like a rule did. And the training rows aren't a fair sample of candidates. The judged histories are a small share of them, and answers exist only for series that were shown.
 
 The rule could say why it flagged the coffee. The model says 0.97 for Quilla and nothing else, and Nadia doesn't recognise `PYMT*QUILLA`.
 
@@ -217,19 +217,19 @@ Nadia sees "Quilla, 13.99, monthly" and an April charge she doesn't recognise. A
 
 Show the facts first, then the signs. Every series keeps what the schedule search found, its dates, gaps and prices, and the app shows them in a line. A person can check those against their own statement.
 
-Below them go the two signs that pushed this series' chance up or down the most. That's **feature attribution**: how much each sign pushed one series' chance up or down. It's worked out for this series, not on average, and said with phrases from a fixed list.
+Below them go the two signs that pushed this series' chance the most. That's **feature attribution**: how much each sign pushed one series' chance up or down. It's worked out for this series, not on average, and said with phrases from a fixed list.
 
 {{figure: quilla-card}}
 
 Quilla's card says: "Monthly, around the 14th, six charges since January. 11.99, then 13.99 since May. Shown as `QUILLA*MONTHLY`, `QUILLA TV 8443` and `PYMT*QUILLA`." The signs: "same day each month" and "most people who pay Quilla call it a subscription". With the card, Nadia sees that the April name she didn't know was Quilla.
 
-The score alone wouldn't do. A person can't check 0.97, and it says nothing about `PYMT*QUILLA`. Signs that matter most across all series won't do either: that's an average over everyone, not the reason for Quilla.
+A person can't check a bare 0.97, and it says nothing about `PYMT*QUILLA`. Signs that matter most across all series won't do either: that's an average over everyone, not the reason for Quilla.
 
 Beside the card are three buttons: "Not recurring", "I cancelled it" and "Wrong amount". Each tap is saved as an answer with its reason, so a dismissal says which kind it was.
 
-A sign's push is a reading of the model, not a cause. So the phrases say "counted in favour", never "because". The phrase list needs an owner, and a sign with no phrase shows as "other".
+A sign's push is a reading of the model, not a cause. So the phrases say "counted in favour", never "because".
 
-On 30 April the gym's card is all true: monthly on the 3rd, 39.00, since January 2025. But Nadia cancelled on 20 April, and the list warns her that 39.00 is due on 3 May.
+Go back to 30 April, as the list stood then. The gym's card is all true: monthly on the 3rd, 39.00, since January 2025. But Nadia cancelled on 20 April, and the list warns her that 39.00 is due on 3 May.
 
 ## Step 7: Warn only when the next charge will come {#next-charge}
 
@@ -245,9 +245,11 @@ A warning's chance is the two chances multiplied: a real series, times its next 
 
 The second question's label is written when the charge arrives, or when the window closes empty, {{grace_days}} after the due date. For a monthly series, that's {{next_answer_wait}} after the charge before. That wait is **label delay**: the wait between a prediction and the day we know whether it came true.
 
-The 3 May window closes on 8 May with no charge. The gym's next-charge label is a no, and its warning chance falls from 0.95 to 0.2. The 31 May warning isn't sent, and the gym leaves the total.
+The 3 May window closes on 8 May with no charge. That empty window is a sign in the gym's next row, so the next scoring drops its next-charge chance from 0.97 to 0.2 at once. The warning chance, 0.98 times that, falls from 0.95 to 0.2. The 31 May warning isn't sent, and the gym leaves the total.
 
-The first question doesn't wait for this. A person's answer that a series is real is final the day it's given, so it trains the next week's model at once. Waiting for the next charge would hold it back {{next_answer_wait}} for nothing.
+The empty window also writes a label: a no. That label doesn't change the gym's score. It teaches next week's model.
+
+The first question doesn't wait for this. A person's answer that a series is real is final the day it's given, and trains next week's model.
 
 Why not drop a series after one missed charge? A rent paid late, or a charge retried after a failed card, comes after the window, and the series would be lost. The model weighs how late this merchant usually runs.
 
@@ -279,7 +281,9 @@ Nadia's warning chances are: rent 0.98, Quilla 0.96, power 0.71, the gym 0.2, th
 
 Warning above a half would treat a wrong warning and a missed charge as equal, and they aren't. A line in points of score means nothing to a person, while a share of warnings that come true does.
 
-The monthly total counts a series by the same line. So the list, the warnings and the total never disagree. A moved line also moves the total, and the screen says so.
+The list, the warnings and the total all use one chance, the warning chance from step 7, against the person's line. It replaces step 5's half. So the three never disagree, and a moved line also moves the total, as the screen says.
+
+A total of each chance times its amount has no cliff at the line, but it counts charges the list doesn't show.
 
 The costs are the team's estimates. So they're checked against how often people mute warnings, and what they complain about.
 
@@ -299,7 +303,9 @@ Check the chance against what happened, then correct it. The judged people are s
 
 On the correcting fifth, in a later month, we line up each warning's score with whether it came true. Then we fit a curve that maps one to the other. That's **calibration**: making a score match how often the thing really happens.
 
-The curve only ever goes up. So the order of series never changes, only what the number means. It's fitted for each kind of series, since weekly ones can be off by more than monthly ones, and fitted again each month.
+The curve is monotone: it only ever goes up. So the order of series never changes, only what the number means. It's fitted for each kind of series, since weekly ones can be off by more than monthly ones, and fitted again each month.
+
+The judges add each new month to the correcting fifth's histories, so each fit has fresh rows. A kind with few warnings near the top, such as yearly ones, shares the monthly curve.
 
 Quilla's 0.96 becomes 0.91: of 1,000 such warnings, 910 came true. The rent becomes 0.97, power 0.62, the gym 0.15, the coffee 0.06. Nadia's default list is the same, and the power bill is now further under the line.
 
@@ -317,7 +323,7 @@ Before the model replaces the rule for everyone, we must show it's more accurate
 
 > Think first: The model looks better on people's answers. Is it better?
 
-It agrees with more answers, but those answers were chosen by the rule. Agreeing with them only shows it learned the rule. And the rule can't be caught missing anything it never showed.
+It agrees with more answers, but those answers were chosen by the rule. Agreeing with them only shows it learned the rule.
 
 So test on the fifth of judged people kept for it. That's a **held-out set**: data kept away from training, used only to test. Their whole histories were judged, so every real series is known, shown or not.
 
@@ -333,17 +339,19 @@ Score each history as of a later month, and run the rule and the model on it. Co
 
 The gate is a win in every slice: weekly, monthly at one price, and bills whose amount varies. A gain on monthly plans could hide a loss on bills, so one average won't do. A candidate the judges left out is counted as unjudged, never as wrong.
 
-Is the test part big enough? It's {{holdout_people}}, about {{test_series}}. The smallest slice we gate on, bills whose amount varies, still measures recall within {{slice_margin}}, 95 times in 100. Yearly series are too few to gate on, so they're reported, not gated.
+Is the test part big enough? It's {{holdout_people}}, about {{test_series}}. The smallest slice we gate on, bills whose amount varies, still measures recall within {{slice_margin}}, 95 times in 100. That's its margin of error: how far the measured share may sit from the true one.
+
+The margin treats each series as separate, but one person's series move together, so the true margin is somewhat wider. The gate compares the model and the rule on the same series, so their gap is steadier than either alone. Yearly series are too few to gate on, so they're reported, not gated.
 
 The model beats the rule overall and in every slice. Its weakest slice is bills whose amount varies, like Nadia's power bill. It finds 60% of those the judges marked, where the rule found almost none.
 
-Judging is slow and costly. So the test fifth is refreshed a slice at a time, and its people are kept out of training for good.
+Judging is slow and costly. So the test fifth is refreshed a slice at a time, and its people are kept out of training for good. Nothing is tuned on it: a release only reads its gate.
 
-Why only 60% of bills? Nearly every training row is an answer, and almost no bill like this has ever been shown. So almost none has an answer.
+Why only 60% of bills? The three training fifths hold about {{judged_train_bills}} like it. But people send about {{answers_month}}, and almost none is about such a bill, since such bills are rarely shown. So bills that vary are a tiny share of what the trees learn from.
 
 ## Step 11: Learn about the series we never showed {#blind-spot}
 
-Nadia's power bill scores 0.62, under the line, so it's never shown and never answered. Bills like it scored low because nobody answered them, and nobody answered them because they scored low.
+Nadia's power bill scores 0.62, under the default line, so it isn't shown to her. Most people keep the default, so bills like it are rarely shown or answered. They score low because few answered them, and few answered them because they scored low.
 
 {{figure: loop@gap}}
 
@@ -354,7 +362,7 @@ None does. That's **selection bias**: learning only from the cases our own choic
 | Option | Verdict |
 |---|---|
 | Count every unshown candidate as a no | Breaks: the power bill is taught as a no, and scores lower next time |
-| Weigh the judged rows more | Works at a cost: fair rows, but few of them, and a few odd ones swing the model |
+| Weigh the judged rows more | Works at a cost: fair rows, but only about {{judged_train_bills}}, so weighted up, a few odd ones swing the model |
 | Judge many more histories by hand | Works at a cost: fair, but every thousand people is another share of {{annotation_hours}}, and slow |
 | Show a few under the line at random, and save the chance | Our pick |
 
@@ -362,7 +370,9 @@ So show a few anyway. Once a month, each candidate between {{cut_more}} and the 
 
 {{figure: loop}}
 
-The draw's chance is saved with the series. Why save it? Because it gives the answer its weight. At this chance, one answer counts for {{slice_weight}} in training and in the tests: itself, and the many like it that weren't drawn.
+The draw's chance is saved with the series, because it gives the answer its weight. At this chance, one drawn series stands for {{slice_weight}} in training and in the tests: itself, and the ones like it that weren't drawn.
+
+That holds for the draw, not for who answers. Only {{answer_pct}} of shown series get an answer, and people who answer may differ from those who don't. So each month the weighted answers are checked against the judged histories in the same band, and any gap is reported beside every test.
 
 The draw must be chance alone. Showing the likeliest ones below the line would teach us about those, and nothing about the rest. And nobody could say what share each answer stands for.
 
@@ -372,7 +382,7 @@ It's enough to matter. The draw brings {{slice_answers_month}}. Bills are a larg
 
 Far below {{cut_more}}, the chance of being shown is zero. So only the judged histories speak for that part, and the reports say so.
 
-Some people see a doubtful item now and then, with no warning attached. A person sees at most one drawn item at a time, and it never touches their total until they confirm it.
+A person sees at most one drawn item at a time.
 
 ## The final design {#final}
 
@@ -452,7 +462,7 @@ A pending charge waits until it posts, since its amount can still change. A refu
 
 The app reads the list from the series store, so it opens within {{latency_budget}}. Nothing is computed while Nadia waits.
 
-The transaction log is the source of truth. If the series store is lost, the nightly pass rebuilds it from the log. When the model is down, the rule from step 1 decides, and each card says "found by rule".
+The transaction log is the source of truth. If the series store is lost, the nightly pass rebuilds it from the log. When the model is down, the rule from step 1 decides, on merchants from the alias table alone, and each card says "found by rule".
 
 ### One bank name, many merchants {#shared-names}
 
@@ -460,7 +470,7 @@ A payment processor prints its own prefix for thousands of merchants. `PYMT*QUIL
 
 {{figure: processor}}
 
-So a known prefix is split by the text after the star, and then by price. A wrong alias spreads to everyone who pays that name, so each entry keeps its evidence, who added it and why. The table has an owner.
+So a known prefix is split by the text after the star, and then by price. A merchant that bills two plans on one day splits by price the same way, into two series. A wrong alias spreads to everyone who pays that name, so each entry keeps its evidence, who added it and why. The table has an owner.
 
 Each day we count unmatched names by bank. A jump at one bank points at a new prefix.
 
@@ -478,13 +488,13 @@ If a bank's feed goes quiet, its windows close with no charge. Those aren't miss
 
 ### Bringing in a new model {#release}
 
-A weekly retrain with the same signs takes the routine path. It passes the gate, then scores beside the live model for a week without showing anything. If the guardrails hold, it reaches everyone.
+A weekly retrain with the same signs takes the routine path. It passes the gate, then scores beside the live model for a week without showing anything. That week can't show whether its warnings come true, since they settle later. It reads how often the two disagree and whether scores drift, and if the guardrails hold, it reaches everyone.
 
 {{figure: ladder}}
 
 A new sign, a new kind of answer or a new screen is a bigger bet. It needs an experiment. People are split by a stable hash of their id, so a person always sees the same arm.
 
-The main measure is the share of shown series dismissed. The guardrails are muted warnings, complaints and empty lists. Warnings settle {{next_answer_wait}} after their charge, so they're read once the arms have stopped.
+The main measure is the share of shown series dismissed as "not recurring". Showing fewer, safer series lowers it too, so it's read beside recall on the judged test. The guardrails are muted warnings, complaints and empty lists. Warnings settle {{next_answer_wait}} after their charge, so they're read once the arms have stopped.
 
 ### A person with only a few weeks of history {#short-history}
 
@@ -496,6 +506,6 @@ The list grows as charges arrive, one merchant at a time.
 
 ### Judges who disagree, and private data {#judges}
 
-Two judges read each history, and a third settles a split. Their agreement is reported beside every test, since no model can beat it.
+How often two judges agree is reported beside every test, since no model can beat it.
 
 Judges see histories from people who agreed to it, with names of people and accounts masked. Transactions are kept only as long as the list needs them, {{history_months}}.
