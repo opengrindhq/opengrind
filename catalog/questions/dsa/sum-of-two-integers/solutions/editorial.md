@@ -4,13 +4,13 @@ Without `+`, the tools at hand are the bit operators. Each works on every column
 
 Adding in binary by hand shows the rule. Two zeros make 0, a one and a zero make 1, and two ones make 0 with a 1 carried one column left. You could copy that a column at a time: 32 passes for every sum, with the carry kept in a variable. There is a way to do every column at once.
 
-Two operators split the rule in two. XOR (`^`) gives 1 where exactly one of the two bits is 1. So `a ^ b` is every column added with nothing carried. AND (`&`) gives 1 only where both bits are 1: the columns that owe a carry. A left shift by one (`<< 1`) moves each owed 1 under the column it goes to. Together:
+Two operators split the rule in two. XOR (`^`) gives 1 where exactly one of the two bits is 1. So `a ^ b` is every column added with nothing carried. AND (`&`) gives 1 only where both bits are 1: the columns that make a carry. A left shift by one (`<< 1`) moves each carried 1 under the column it goes to. Together:
 
 `a + b` equals `(a ^ b) + ((a & b) << 1)`
 
-Call the two parts `total` and `carry`. Adding them is the same task as before, so do it the same way. Repeat with `a = total` and `b = carry` until `carry` is 0. Then nothing is owed, and `total` is the sum.
+Call the two parts `total` and `carry`. Adding them is the same task as before, so do it the same way. Repeat with `a = total` and `b = carry` until `carry` is 0. Then nothing is left to carry, and `total` is the sum.
 
-The picture below runs it on 7 and 1, the test `carry-chain`. Watch the green 1 in `carry`: each step it moves one column left, until it meets no 1 to add to.
+The picture below runs it on 7 and 1, the test `carry-chain`. Watch the green 1 in `carry`: each step it moves one column left, until `a` and `b` share no 1 and `carry` is 0.
 
 <figure data-figure="carry-loop"></figure>
 
@@ -32,7 +32,7 @@ Python's integers have no top bit. -1 acts as if it had ones without end on the 
 
 XOR alone drops every carry. On `equal-positive`, 6 and 6, it returns 0.
 
-One round is not enough either, because adding a carry can make a new carry. One round on `carry-chain` returns `total ^ carry`, 6 XOR 2, which is 4, not 8. In the picture, 4 is the second step's total, and its carry still owes 4.
+One round is not enough either, because adding a carry can make a new carry. One round on `carry-chain` returns `total ^ carry`, 6 XOR 2, which is 4, not 8. In the picture, 4 is the second step's total, and its carry is still 4.
 
 ### Cost
 
