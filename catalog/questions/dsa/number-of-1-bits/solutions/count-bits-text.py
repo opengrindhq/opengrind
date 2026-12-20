@@ -1,2 +1,3 @@
 def hamming_weight(n: int) -> int:
-    return bin(n).count("1")
+    binary = format(n, "b")
+    return binary.count("1")
