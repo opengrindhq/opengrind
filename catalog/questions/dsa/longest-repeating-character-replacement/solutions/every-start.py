@@ -8,7 +8,9 @@ def character_replacement(s, k):
             c = ord(s[end]) - 65
             count[c] += 1
             top = max(top, count[c])
-            if (end - start + 1) - top > k:
+            size = end - start + 1
+            changes = size - top  # letters to change so the piece is one letter
+            if changes > k:
                 break
-            best = max(best, end - start + 1)
+            best = max(best, size)
     return best

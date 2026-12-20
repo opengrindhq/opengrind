@@ -1,6 +1,8 @@
-You are given a string `s` made only of uppercase English letters, and a number `k`. In one change, you may replace any single character with a different uppercase letter. You may make at most `k` changes in total.
+You are given a string `s` of uppercase English letters and an integer `k`. In one change, you replace one letter of `s` with any other uppercase letter. You may make at most `k` changes.
 
-Return the length of the longest substring that can be turned into one repeated letter using those changes.
+Return the length of the longest substring, a run of neighbouring letters, that can be made all one letter with those changes.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
