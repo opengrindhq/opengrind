@@ -1,0 +1,321 @@
+# Sam's lesson for the In-Vehicle Sensor Message Broker and Scene Graph: one entry per outline step, in its order,
+# written ahead for speech. A board is a figure, figure@group, or map@step. Every value was printed by the Python
+# reference (python3 -B) on one VehicleBus(3); a side run was made on a copy changed in the one part it names, or on
+# the reference's own pieces in order, as the outline's example.values list.
+steps:
+- step: fan-out
+  frame: A test car drives up behind a truck. Its radar sends its first reading, the truck 40 metres ahead. Brake and
+    Planner both hear radar and each must get it. Dash hears only the camera and must not.
+  ask: One radar reading, two listeners. Where does it wait, and what does publish return?
+  answers:
+    right:
+    - In Brake's queue and in Planner's, each its own. A Broker keeps the subscribers by name and walks them, and
+      publish returns 2, the queues it reached.
+    - A reading is a Message that never changes, so the same one sits in both queues.
+    wrong:
+      - says: A class for every sensor kind, Radar, Lidar and Camera
+        breaks: 'Works at a cost: three classes with no rule of their own. A sensor is only whoever calls publish, and a
+          topic is a name.'
+      - says: One list for the whole bus, each subscriber reading its topics from it
+        breaks: 'Works at a cost: every subscriber needs its own read cursor into the list, and the list needs a rule for
+          when a reading may be deleted. Dash has read nothing, so the list keeps everything.'
+        shows: one-list
+      - says: The radar keeps its own list of listeners and calls each
+        breaks: 'Works at a cost: every sensor repeats the same loop, and a new listener means changing the sensor.'
+      - says: Give each queue a limit now
+        breaks: 'Right, but early: nothing has filled a queue yet. Step 2 brings the limit, when Dash stops reading.'
+  hint: If two parts hear radar and one reads slowly, should they share where readings wait?
+  beats:
+  - say: A test car drives up behind a truck, with a cyclist, the bike, at the kerb. Its radar, lidar and camera send
+      readings. A radar reading's value is metres to the truck.
+    board: test-car
+  - say: Three parts listen, in this order. Dash, the dashboard screen, hears the camera and reads slowly. Brake hears
+      radar and lidar, and Planner, which plans the path, hears all three.
+  - say: One problem to keep in mind. Dash stops reading while the camera keeps sending. Brake must still get each radar
+      reading, and Dash may lose only its own oldest frames. The tests call one class, VehicleBus, one call at a time.
+  - say: A Broker keeps every subscriber in a map, the language's lookup table, by name and in the order they first
+      subscribed. A Subscriber keeps its name, its topics and its own queue, a line where the first in is the first out.
+    board: map@fan-out
+    note: 'Broker: subscribers by name'
+  - say: A reading is a Message, a topic, a number and a value, never changed once made. So one Message can sit in every
+      queue that wants it.
+    note: 'Message: topic, seq, value'
+  - say: 'publish walks the subscribers and puts the reading in the queue of each one that hears its topic, then returns
+      how many. That''s publish-subscribe: the radar names a topic and never knows who listens.'
+    board: first-radar
+  - say: subscribe refuses an empty name and a topic already there, so Brake to radar again is false. Brake polls
+      radar:1:40, then the empty string. Planner polls the same reading from its own queue.
+  - say: camera 1 reaches 2. Planner unsubscribes from camera, so camera 2 reaches only Dash, but Planner still polls
+      camera:1:2. What was queued stays. VehicleBus passes every call on and holds no rule.
+  - say: So far Dash holds camera 1 and 2, and the queues have no limit. Dash reads slowly, and the camera keeps
+      sending.
+  term: publish-subscribe
+- step: bounded
+  frame: Dash holds two camera frames, and the camera sends three more. With no limit its queue grows for as long as the
+    car drives, and nothing tells anyone Dash has fallen behind.
+  ask: Dash's queue of 3 is full and a frame arrives. What leaves, who knows, and what happens to Planner?
+  answers:
+    right:
+    - The oldest reading in Dash's queue leaves, and Dash's dropped count goes up by one. Planner's queue is its own, so
+      nothing happens to it.
+    - The rule sits in Subscriber, which owns the queue. A capacity below 1 counts as 1.
+    wrong:
+      - says: Make the camera wait until Dash has room
+        breaks: Breaks for Planner, which hears the camera too. The slowest listener would set the pace for every other.
+      - says: Refuse the newest when the queue is full
+        breaks: Breaks for Dash. In a side run it keeps frames 1, 2 and 3 and shows camera:1:2, the oldest view of the
+          road.
+      - says: One list of 3 for the whole bus, dropping its oldest
+        breaks: Breaks for Brake. In a side run on a fresh bus, radar 2 then camera 3, 4 and 5, camera 5 pushes radar 2
+          out before Brake reads it.
+      - says: Refuse readings with a number already seen
+        breaks: 'Right, but early: nothing has sent a repeat yet. Step 3 brings that check, when the radar sends reading 2
+          twice.'
+  hint: When a reading meets a full queue, which reading tells the car least about the road now?
+  beats:
+  - say: 'Each queue holds at most the capacity given when the bus is made, here 3. A bounded queue is a queue with such
+      a limit. A capacity below 1 counts as 1.'
+    board: map@bounded
+    note: 'Subscriber: drops its oldest'
+  - say: When a reading arrives at a full queue, the oldest in that queue goes, and that subscriber's dropped count goes
+      up by one. The newest says most about the road now.
+  - say: camera 3 reaches 2. Then camera 4 pushes out frame 1, and camera 5 pushes out frame 2. Dash holds 3, 4 and 5,
+      and has dropped 2. Planner had room and dropped none.
+    board: camera-burst
+  - say: The rule sits in Subscriber, which owns the queue, so a full queue touches no other queue. dropped and pending
+      answer 0 for an unknown name.
+  - say: radar 2 38 reaches 2. Brake and Planner poll it, and Dash polls camera:3:3. On a bus made with 0 or -5, two
+      readings leave pending 1 and dropped 1.
+  - say: The cost is that Dash loses frames, and dropped is the only sign. Then, after a glitch, the radar sends
+      reading 2 a second time. Both listeners would queue it again.
+  term: bounded-queue
+- step: stale
+  frame: The radar sends reading 2 again, then 4, then a late 3. Brake would act on the truck's distance twice, and then
+    on an older one after a newer.
+  ask: Radar reading 3 arrives after 4. What does publish return, and what has changed when it does?
+  answers:
+    right:
+    - -1, and nothing has changed. The Broker keeps the highest number of each topic, and a reading at or below it is
+      refused before any queue is touched.
+    - The number moves even when nobody hears the topic.
+    wrong:
+      - says: Each subscriber remembers the last number it got
+        breaks: Breaks for a new listener. In a side run, sonar 5 reaches nobody, Brake subscribes to sonar, and a late
+          sonar 3 reaches 1. The bus answers -1.
+      - says: Refuse only an exact repeat of the last number
+        breaks: Breaks on radar 3 after 4. It is accepted, and Brake sees the truck farther away than it was.
+      - says: Hold readings back and put them in order
+        breaks: 'Works at a cost: every reading waits for the missing one, and the newest is what a car needs.'
+  hint: Where would one check for a topic see every reading of that topic, whoever listens?
+  beats:
+  - say: 'The Broker remembers the highest number published on each topic, starting at 0. That''s a high-water mark: the
+      highest seen so far, which never goes down.'
+    board: map@stale
+    note: 'lastSeq: topic to highest'
+  - say: A reading at or below it is stale. publish returns -1 before it touches any queue. Otherwise the mark moves.
+      An empty topic is stale too.
+  - say: radar 2 again, -1. radar 4 reaches 2 and the mark is 4. radar 3, -1, below 4. radar 0, -1.
+    board: radar-numbers
+  - say: sonar 1 reaches 0, since nobody hears sonar, but its mark moves to 1, so sonar 1 again is -1. lidar 1 reaches 2.
+      Brake and Planner each hold radar 4 and lidar 1.
+  - say: The check is made once, in the Broker, so two listeners can never disagree about what is stale. With one call
+      at a time, nothing comes between the check and the move of the mark.
+  - say: The cost is that a late reading is thrown away, and a sensor that restarts its count at 1 is refused for ever.
+      Now a short slice comes, room for four readings, and Dash subscribed first.
+  term: high-water-mark
+- step: urgent-first
+  frame: deliver 4 with every level at 0 gives Dash's two old frames first, then Brake's radar and lidar. Planner gets
+    nothing. The brake waited behind the dashboard.
+  ask: Room for four readings, and three subscribers waiting. Whose go first, and how is a tie decided?
+  answers:
+    right:
+    - The most urgent subscriber with a reading waiting, its oldest, one reading at a time. Each subscriber has a level,
+      higher more urgent, and a tie goes to whoever subscribed first.
+    wrong:
+      - says: Take turns, one reading from each subscriber
+        breaks: Breaks with Brake at 10. In a side run, turns in level order give Brake radar 5, Planner radar 5, Dash
+          camera 6, and only then Brake lidar 2.
+      - says: Break ties by name, so the answer is always the same
+        breaks: Breaks what we were told, that a tie goes to who subscribed first. Brake would beat Dash only because B
+          comes before D.
+      - says: Keep the subscribers in a heap by level
+        breaks: 'Works at a cost: it must change whenever a queue empties or a level moves. A scan over a few dozen is
+          simpler.'
+  hint: If Brake matters more than Dash, what must deliver look at before it takes a reading?
+  beats:
+  - say: set_priority gives a subscriber any whole number, its level, 0 to begin with and higher more urgent. It answers
+      false for an unknown name. deliver hands out up to a budget of readings, which stands in for one time slice.
+    board: map@urgent-first
+    note: 'Subscriber: priority'
+  - say: For each reading, deliver scans the subscribers in the order they subscribed and keeps the highest level with a
+      reading waiting. Only a strictly higher level replaces the one found, so a tie goes to whoever subscribed first.
+  - say: 'That''s strict priority: a level is served only when every higher one has nothing waiting. deliver stops early
+      when nothing waits, and a budget of 0 or less gives nothing.'
+  - say: deliver takes from the same queues as poll. Planner polls radar 4 and lidar 1 itself. Then Brake is set to 10
+      and Planner to 5. radar 5, camera 6 and lidar 2 reach 2 each.
+  - say: deliver 4 now gives Brake radar 5 and lidar 2, then Planner radar 5 and camera 6. deliver 5 gives Planner
+      lidar 2, then Dash camera 6, and stops there.
+    board: four-lines
+  - say: The cost is that Dash waits while anyone above it has a reading. If Brake always has one, Dash is never served.
+      And now the truck is seen by radar and lidar at different moments.
+  term: strict-priority
+- step: scene-time
+  frame: Lidar sees the truck at 38 metres at time 120. Then a camera reading of 45 metres, taken at time 110, arrives
+    late. Kept in arrival order, the scene would move the truck back to 45.
+  ask: A truck reading taken at 110 arrives after one taken at 120. What happens, and why doesn't it block the bike?
+  answers:
+    right:
+    - It is refused, false, because 110 isn't above the 120 held for the truck. Each object keeps its own time, so the
+      bike at 105 counts.
+    wrong:
+      - says: Apply every update in the order it arrives
+        breaks: Breaks on the late reading. In a side run the truck ends at 45.
+      - says: One time for the whole scene
+        breaks: Breaks for the bike. In a side run bike at 105 is refused, because the truck holds 120.
+      - says: Use the radar topic's number to order scene updates
+        breaks: Breaks across sensors. Lidar and camera count separately, so their numbers can't be compared with radar's.
+      - says: Give every reader its own copy of the scene now
+        breaks: 'Right, but early: nobody reads twice yet. Step 6 brings versions, when Planner reads while updates land.'
+  hint: What does a reading carry that says when it was true, whichever sensor sent it?
+  beats:
+  - say: SceneGraph keeps the scene, each object's value and the time of the reading behind it. An update counts only if
+      the object is new or its time is strictly higher than the one held.
+    board: map@scene-time
+    note: 'SceneGraph: newest time per object'
+  - say: 'That''s last writer wins: the latest time decides, not the latest arrival. At a tie, the one already held
+      stays.'
+  - say: A version is one state of the scene. The scene's version counts the updates applied, so it goes up by one with
+      each.
+  - say: truck 40 at 100, true. truck 38 at 120, true. truck 45 at 110, false, and truck 38 at 120 again, false. Then
+      bike 12 at 105 is true.
+    board: truck-times
+  - say: An empty id, a value of -1 or a time of -1 is refused, since -1 means not there. The version is 3. read_latest
+      gives truck 38 and cone -1.
+  - say: The scene isn't fed by the bus. In a car a fusion part, a subscriber like any other, would call update_object.
+      Here the caller does.
+  - say: The cost is that a tie keeps the first, whatever the value. truck 39 at 120 after truck 38 at 120 is false. And
+      Planner reads the bike, then the truck, while two updates land.
+  term: last-writer-wins
+- step: versions
+  frame: Planner reads the bike, 12. Then bike 10 at 130 and truck 36 at 140 land. Planner reads the truck, 36. Bike 12
+    with truck 36 was never the scene at any moment.
+  ask: Planner reads twice while updates land. How do both reads come from the same moment?
+  answers:
+    right:
+    - Never edit what someone may be reading. An update copies the current version, changes the copy and makes it
+      current. Planner holds the version it opened, and reads only there.
+    wrong:
+      - says: One map, and a lock that readers hold while they read
+        breaks: Breaks the rule that a reader delays no sensor. Planner holds it across a planning cycle, and the lidar's
+          update waits.
+      - says: Copy only the object that changed into the old map
+        breaks: Breaks Planner's view. That is an edit of the map Planner holds, and in a side run its second read gives
+          truck 36.
+      - says: Copy the scene for each reader when it opens
+        breaks: 'Works at a cost: a copy per open, and every reader that opens at once pays it.'
+      - says: Refuse a second open while a reader holds one
+        breaks: 'Right, but early: nobody has opened twice yet. Step 7 brings it.'
+  hint: If nobody ever edits the scene Planner is reading, where must an update put its change?
+  beats:
+  - say: Read live, the scene gives bike 12, then truck 36, a pair no version held. Version 3 had truck 38 and bike 12;
+      version 5 has truck 36 and bike 10.
+    board: two-reads
+  - say: A Snapshot is one version, the values, the times and its number, never changed once made. That holds by
+      agreement, since neither language stops an edit.
+    board: map@versions
+    note: 'Snapshot: one version'
+  - say: 'An update copies the current Snapshot''s two maps, changes the copy and makes it current. That''s
+      copy-on-write. Each version stands alone.'
+  - say: open keeps the current Snapshot in a map of held versions, by reader. read looks only there. A missing object,
+      or a reader with none, gives -1.
+  - say: Planner opens at version 3 and reads bike 12. The two updates make version 5. Planner reads truck 38, from
+      version 3. read_latest gives truck 36.
+    board: three-scenes
+  - say: The cost is that each update copies both maps, small for a few dozen objects. And this first open has a hole.
+      Planner opens again in the middle of its cycle, and its view is replaced.
+  term: copy-on-write
+- step: one-view
+  frame: Planner opens again in the middle of its cycle. With step 6's open, the second open replaces its view, and in a
+    side run its next read of the bike gives 10, not 12. Brake wants the truck now, and has no use for a view.
+  ask: Planner opens twice, and Brake reads with no view. What does each call answer?
+  answers:
+    right:
+    - The second open answers -1 and Planner keeps version 3. Brake's read answers -1, since it holds no view; it uses
+      read_latest for the truck now.
+    - close lets go, and the reader may open again at the newest version.
+    wrong:
+      - says: A second open moves the reader to the newest version
+        breaks: Breaks what we were told, that a second open leaves the first. Planner, mid-cycle, reads bike 10 after
+          bike 12.
+      - says: Many views per reader, each with an id
+        breaks: 'Works at a cost: every read must name its view, and nothing bounds how many old versions a forgetful reader
+          keeps alive.'
+      - says: Close the old view when a new update lands
+        breaks: Breaks Planner's cycle. Its next read would answer -1 halfway through.
+  hint: If a reader could hold only one view, what should a second open say?
+  beats:
+  - say: SceneGraph keeps, for each reader, the version it holds. A second open is refused with -1 until the reader
+      closes, and an empty name is refused too.
+    board: map@one-view
+    note: one view per reader
+  - say: close lets go, or answers false if there was no view. read_latest reads the current version with no view.
+  - say: 'Inside one view every read sees the same moment. That''s snapshot isolation, here only its read half: a
+      read-only view, with no transactions and no write conflicts.'
+  - say: Planner opens again, -1. Brake reads the truck, -1, and lists nothing. read_latest gives 36. Planner closes,
+      true; again, false. Planner opens at 5 and reads truck 36 and cone -1.
+    board: planner-view
+  - say: objects lists a view's objects sorted by id, bike=10 and truck=36 now. A reader that never closes keeps its
+      version alive, but that's at most one held version per reader, shared when readers hold the same one.
+  - say: The scene is done. Back on the bus, a burst of radar fills Planner's queue of 3 and pushes out its one lidar
+      reading.
+  term: snapshot-isolation
+- step: newest-only
+  frame: Each tick is one publish, then deliver 1, from lidar 3 to radar 10. Brake takes the one reading each tick
+    allows, so Planner falls behind. Planner's queue of 3 fills with radar 6, 7 and 8, and its lidar reading is pushed
+    out.
+  ask: Planner holds lidar 4 and radar 9 and radar 10 arrives. What is in the queue after, and in what order?
+  answers:
+    right:
+    - Lidar 4, then radar 10. With newest-only on, radar 10 removes radar 9, counted as dropped, and joins the end.
+    - The rule lives in Subscriber.offer. The stale check, the fan-out, deliver and the scene don't change.
+    wrong:
+      - says: Give Planner a bigger queue
+        breaks: 'Works at a cost: in a side run with a queue of 6, Planner still reads radar 6, 7 and 8 before lidar 4,
+          and lidar 3 is still pushed out.'
+      - says: Replace the queued reading where it stands
+        breaks: Breaks what we were told, that it joins the end. In a side run radar 9 takes radar 7's place ahead of
+          lidar 4, so Planner polls radar 10 before lidar 4.
+      - says: Add a check in publish for subscribers that want the newest only
+        breaks: Breaks the ownership. The Broker would reach into a queue it doesn't own, and every new queue rule would
+          edit routing.
+  hint: When a radar reading arrives, which reading in Planner's queue is now useless?
+  beats:
+  - say: lidar 3, radar 6, 7 and 8 each reach 2, and Brake gets each one. Planner holds radar 6, 7 and 8 and has
+      dropped 1, its lidar reading.
+  - say: set_latest_only turns the rule on for one subscriber and answers false for an unknown name. Turning it on
+      removes nothing by itself, so Planner still holds 3.
+    board: map@newest-only
+    note: 'latestOnly: newest per topic'
+  - say: 'With it on, a reading first removes any reading of its topic in that queue, each counted as dropped, then
+      joins the end, with the usual drop of the oldest. That''s conflation: many readings of one thing folded into the
+      newest.'
+  - say: lidar 4 pushes out radar 6 as the oldest, dropped 2. radar 9 removes radar 7 and 8, dropped 4. radar 10 removes
+      radar 9, dropped 5. Planner polls lidar 4, then radar 10.
+    board: radar-burst
+  - say: The limit still holds. On a fresh bus with Planner on four topics, a sonar reading after radar, lidar and camera
+      pushes out radar.
+  - say: 'What changed: a field and a branch in Subscriber, a setter in Broker, a pass-through in VehicleBus. What
+      didn''t: the stale check, the fan-out, deliver and the scene. Every stage is done.'
+  term: conflation
+recap:
+- say: VehicleBus passes calls on. The Broker walks the subscribers, refuses stale readings with one number per topic,
+    and picks the most urgent reading next.
+  board: map@stale
+- say: Each Subscriber owns its queue of 3, drops its own oldest, and with newest-only keeps one reading per topic.
+  board: map@newest-only
+- say: The scene keeps each object's newest time. Every update builds a new version, and each reader holds one until
+    it closes.
+  board: map@one-view
+- say: lidar 5 reaches Brake and Planner, and deliver 1 serves Brake first. The truck is seen at 34 at time 150, version
+    6, while Planner still reads 36 from version 5.
+  board: last-lidar
