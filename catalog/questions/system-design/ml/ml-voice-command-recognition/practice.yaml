@@ -1,0 +1,185 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design how a smart speaker understands short commands such as timers and lights, in noisy rooms
+  and many accents. The action starts within {{response_budget_ms}} of the end of speech, lights and timers
+  work with no network, and only {{opt_in_pct}} of homes share their sound.
+plan:
+- part: 'Scope: the commands, the deadline, what the speaker spares, what sound we keep'
+  minutes: 6
+- part: Waking, home commands, and the cloud in time
+  minutes: 11
+- part: From guesses to an intent, and what counts as right
+  minutes: 8
+- part: Labels, the misses, and the wake cut
+  minutes: 10
+- part: Every voice, bringing a model to speakers, and change
+  minutes: 10
+checkpoints:
+- id: all-day
+  case: Your speaker has to hear Kofi at any moment. What is running at three in the morning, and how much
+    of a core does it take?
+  passes: A tiny wake model, at {{wake_core_pct}} of a core, under the {{background_core_pct}} allowed.
+    Nothing bigger runs until it wakes.
+  steps:
+  - listen
+  hints:
+  - What would the full recognizer cost, running all day?
+  - The speaker only needs to know one thing until someone calls it.
+  - Run a tiny model that listens for one phrase, and wake the rest on it.
+- id: no-network
+  case: The internet is down. Kofi says "turn on the kitchen lights". Do they come on?
+  passes: Yes. The speaker's recognizer and the phrase list turn it into lights on, in the kitchen, with
+    no network.
+  steps:
+  - on-speaker
+  hints:
+  - Which part of your design needs the network?
+  - There's already a list of phrases the speaker knows.
+  - Recognize home commands on the speaker, and match them to the list.
+- id: den-lamp-time
+  case: The den lamp goes to the cloud. When does the first of Kofi's sound leave the speaker?
+  passes: While he's still talking, once the speaker's guess fits nothing on the list. Waiting would take
+    {{late_path_ms}} against {{response_budget_ms}}.
+  steps:
+  - cloud-in-time
+  hints:
+  - Add up what happens after he stops, if nothing was sent before.
+  - The upload and the recognition are the long parts.
+  - Stream from the wake onward, as soon as the speaker is unsure.
+- id: ten-lamp
+  case: The cloud's best guess is "switch the ten lamp off", at 0.48. Its second is the den lamp, at 0.41.
+    What does your design do?
+  passes: The den lamp goes off. A tagger reads several guesses beside the home's profile, which has a den
+    lamp and no ten lamp.
+  steps:
+  - guesses
+  hints:
+  - What did the recognizer know besides its best guess?
+  - What does your system know about Kofi's home?
+  - Read the top few guesses together with the home's rooms and devices.
+- id: new-lamp
+  case: Kofi buys a reading lamp tonight. What do you retrain?
+  passes: Nothing. The lamp goes into the home's profile, and the tagger reads it there.
+  steps:
+  - guesses
+  hints:
+  - Where do the home's names live?
+  - Biasing the recognizer toward the home's names helps, but what decides which device he meant?
+  - Keep names in the profile, read beside the guesses.
+- id: silent-timer
+  case: The speaker set the timer for fifty minutes, not fifteen. Kofi didn't repeat or cancel. What does
+    your label say?
+  passes: Wrong. A person marked fifteen on its sound, and the command is right only if its intent and every
+    slot match.
+  steps:
+  - done-right
+  hints:
+  - Did he hear the speaker say fifty?
+  - A repeat or a cancel is only what he did next.
+  - Label by a person's marks on the intent and every slot.
+- id: stopped-jazz
+  case: Kofi stopped the jazz a moment after it began, because a call came in. Is that command a failure?
+  passes: No. A person marks it right. A cancel is an alarm as a rate, never the label.
+  steps:
+  - done-right
+  hints:
+  - Why do people stop music?
+  - What would someone listening to the sound say?
+  - Keep cancels as a signal, and label by a person's marks.
+- id: what-to-label
+  case: People can make {{transcribe_capacity}}. Do any clear, ordinary commands get a label?
+  passes: Yes. A random share is drawn from everything, so every command has a chance of at least one in
+    {{random_one_in}}, saved with it.
+  steps:
+  - pick-labels
+  hints:
+  - If you only label hard cases, what can't you measure?
+  - Some labels should be pure chance.
+  - Draw a random share and the rest toward the doubtful, and save each chance.
+- id: count-for
+  case: Kofi's timer was drawn with a chance of one in {{doubtful_one_in}}. How much does it count in training?
+  passes: For {{doubtful_one_in}}, one over its chance, with very large weights capped.
+  steps:
+  - pick-labels
+  hints:
+  - How many commands like it weren't drawn?
+  - The saved chance gives the row its weight.
+  - Count it at one over its chance.
+- id: first-try
+  case: Kofi's first "Hey Wren" scored 0.74 against a cut of 0.80. Where is it in your data?
+  passes: In a snippet kept now and then just under the cut, with its chance and its own consent. A person
+    marks it, and it becomes a miss to test and learn from.
+  steps:
+  - missed
+  hints:
+  - What did the speaker send when it didn't wake?
+  - Every row you have is something the wake model accepted.
+  - Keep a few snippets just under the cut, and pay for recordings in hard rooms.
+- id: lower-cut
+  case: A teammate lowers the cut to 0.74 to catch Kofi's first try. What happens in his home?
+  passes: The TV line at 0.77 wakes the speaker every evening. The cut is set by the false-wake cap, and
+    the model gets better instead.
+  steps:
+  - wake-cut
+  hints:
+  - What else scores between 0.74 and 0.80?
+  - What does a false wake send away?
+  - Find each model's cut from the cap, and compare models by misses at it.
+- id: average-up
+  case: A new recognizer is better on average. Is it better for Kofi's accent, from across a loud room?
+  passes: Not known until the test is split by accent and kind of room. His group dips under its floor by
+    less than its margin, so it's a warning. More of his group is labelled, the drop holds, and the model waits.
+  steps:
+  - every-voice
+  hints:
+  - Who makes up most of the average?
+  - How many test commands are in his group?
+  - Give every accent and room its own floor.
+- id: older-speaker
+  case: A new speaker model is a little bigger. On one older speaker, after hours of music, it runs out of
+    memory. The lab's runs were short. When do you find out?
+  passes: Within a day, in a few homes of that speaker model, before most homes have it. Its rollout halts
+    there.
+  steps:
+  - ship
+  hints:
+  - What does a lab run of a few minutes miss that an evening in a home doesn't?
+  - How long does it take to undo an update on speakers?
+  - Go to a few homes of each speaker model first, watching restarts and memory.
+- id: firmware
+  case: A firmware update makes one speaker model wake more for the TV. What tells you the same day?
+  passes: Wakes with no command after them jump on that model only, against the same hour of past weeks.
+    That model's update halts, and the cloud sends a higher cut to the speakers already updated.
+  steps:
+  - homes-change
+  hints:
+  - Will those wakes ever be labelled?
+  - Compare that model with the others.
+  - Watch what needs no label, by speaker model and hour.
+self_check:
+  mid:
+  - I asked about the deadline, the no-network commands and what the speaker can spare.
+  - I put a tiny wake model before anything bigger.
+  - I defined right as the whole command, not the words.
+  - I checked results by accent.
+  senior:
+  - I worked out the time after speech, and streamed early.
+  - I read several guesses with the home's profile.
+  - I drew labels with a random share, and saved each chance.
+  - I set the wake cut from the false-wake cap.
+  - I gave every accent and room a floor.
+  staff:
+  - I said early that a missed wake leaves no sound.
+  - I brought misses back with snippets and recordings.
+  - I matched each release's gate to its change.
+  - I watched signals that need no labels, by speaker model.
+variants:
+- id: no-sharing
+  title: Nobody shares sound
+  change: A new law means no home may share its sound. Where do labels and tests come from now?
+- id: new-language
+  title: A second language
+  change: The speaker launches in a country with a new language and few sharing homes. What do you build
+    first?
+- id: car
+  title: In a car
+  change: The same commands, but in a car on a motorway with a weak connection. What moves onto the device?

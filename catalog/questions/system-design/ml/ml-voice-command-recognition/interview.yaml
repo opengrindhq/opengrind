@@ -1,0 +1,279 @@
+# The interviewer's notes for Voice Command Recognition, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design how a smart speaker understands short commands. Take Kofi, cooking with the fan on
+  and the TV next door, across the kitchen from his speaker. He asks for the kitchen lights, a timer and
+  the den lamp. How would you build the part that understands him?
+clarifications:
+- ask: Which commands must it understand?
+  answer: Timers and alarms, lights by room, volume, music play and stop, the weather and a few simple questions.
+    Dictation, calls and shopping are out.
+  shows: question
+- ask: How fast must it feel?
+  answer: The action starts within {{response_budget_ms}} of the end of speech.
+- ask: Must it work with no internet?
+  answer: Lights and timers must. The rest may need the cloud.
+- ask: How many speakers and commands?
+  answer: About {{devices}} are in use, each hearing about {{commands_per_device}}. A command is a few seconds
+    of speech.
+- ask: How much can the speaker spare?
+  answer: Anything that runs all the time may use {{background_core_pct}} of one core. Speech models get
+    {{device_mem_mb}} of memory.
+- ask: Which sound may we keep?
+  answer: Only from speakers whose owners opted in, about {{opt_in_pct}}. Everyone else gives us logs of
+    what happened, never sound.
+- ask: Is there a system today?
+  answer: A matcher for a fixed list of phrases. Assume it stays.
+- ask: Do we have human labels?
+  answer: People can make {{transcribe_capacity}}, writing down the words and marking what was meant. Each
+    comes back in about {{transcript_days}}.
+- ask: What are the homes like?
+  answer: Many accents. A TV, a busy kitchen and speaking from across the room are normal.
+- ask: Can we run experiments in real homes?
+  answer: Yes, on a share of households, for as long as you need.
+- ask: Is there a limit on false wakes?
+  answer: Privacy allows at most {{false_wake_per_device_day}} a speaker a day.
+- ask: Do we know each home's rooms and devices?
+  answer: Yes. Another team's profile service has them, by the names the owner gave.
+path:
+- phase: Scope, the deadline, and what the speaker can spare
+  minutes: 6
+  steps: []
+- phase: Waking, home commands, and the cloud in time
+  minutes: 11
+  steps:
+  - listen
+  - on-speaker
+  - cloud-in-time
+- phase: From guesses to an intent, and what counts as right
+  minutes: 8
+  steps:
+  - guesses
+  - done-right
+- phase: Labels, the misses, and the wake cut
+  minutes: 10
+  steps:
+  - pick-labels
+  - missed
+  - wake-cut
+- phase: Every voice, bringing a model to speakers, and change
+  minutes: 10
+  steps:
+  - every-voice
+  - ship
+  - homes-change
+probes:
+- step: listen
+  first: The speaker has to hear Kofi at any moment of the day. What runs all the time?
+  push:
+  - Why not run the recognizer you already have, all day?
+  - Where does the sound before a wake go?
+  good: 'A tiny model that listens for one phrase, scoring the last second of sound many times a second,
+    and waking the rest when it passes a cut. The recognizer all day would take {{asr_always_core_pct}}
+    of a core against {{background_core_pct}}; the wake model takes {{wake_core_pct}}. Sound before a wake
+    stays on the speaker and is not kept, except short snippets just under the cut from sharing homes.'
+- step: on-speaker
+  first: The speaker is awake and Kofi says "turn on the kitchen lights". Where is that understood?
+  push:
+  - The internet is down. What still works?
+  - Why not one model on the speaker that knows every command?
+  good: On the speaker, with a small recognizer for the phrase list's words and the home's names. The list
+    gives what to do and the details, such as the room. Lights and timers work with no network. The list
+    needs no training and stays as the fallback. Only {{device_mem_headroom}} of memory is left, so a model
+    that knows everything won't fit.
+- step: cloud-in-time
+  first: The den lamp needs the cloud. Walk me through the time after Kofi stops talking.
+  push:
+  - What if the speaker waits for him to stop before sending?
+  - Why not send every command to the cloud as soon as the speaker wakes?
+  good: Waiting means the upload and the whole recognition start after he stops, {{late_path_ms}} against
+    {{response_budget_ms}}. So it streams as soon as its own guess looks unsure, and the cloud recognizes
+    as the sound arrives. After he stops, deciding he has stopped, the trip, the last words, the intent
+    and the action take {{pipeline_ms}}, leaving {{latency_headroom}}. Streamed sound answers the command
+    and is kept only if the home shares. Streaming everything would send every home's sound for commands
+    the speaker can do alone.
+- step: guesses
+  first: The cloud's best guess is "switch the ten lamp off". Kofi has no ten lamp. What now?
+  push:
+  - A family adds a lamp called "reading lamp" tonight. What do you retrain?
+  - Why not one model from the sound straight to what to do?
+  good: 'Keeps the recognizer''s top few guesses with scores, not one. A tagger reads them beside the home''s
+    profile, which has a den lamp: ten 0.48, den 0.41, tent 0.11, and the den wins. Rules turn spoken values
+    into fixed ones. A new lamp changes the profile, not a model. Biasing the recognizer toward the home''s
+    names helps too, but the tagger with the profile decides, so a wrong answer can be traced to a stage.
+    The record keeps the guesses and the profile as read.'
+- step: done-right
+  first: Kofi didn't repeat or cancel the timer. Was it right?
+  push:
+  - He stopped the jazz a moment after it began. Was that a failure?
+  - The recognizer got five words of six right. Good enough?
+  good: 'Can''t tell from that. A command is right when its intent and every detail match what a person
+    marks on its sound; the timer heard fifty for fifteen, so it''s wrong. The jazz was right; a call came
+    in. Repeats and cancels are an alarm, never the label. Word error rate is kept for the recognizer only.
+    Labels take about {{transcript_days}}, and a guide plus a sample labelled twice show disagreement.'
+- step: pick-labels
+  first: Sharing homes send far more than people can label. Which commands do they hear?
+  push:
+  - Why not only the commands the model was least sure of?
+  - One labelled command was drawn with a chance of one in ten. How much does it count in training?
+  good: 'A fixed random share, {{random_labeled_per_day}}, from every shared command, so every command has
+    a chance of at least one in {{random_one_in}}. A tenth kept for snippets of missed wakes, so the draws
+    don''t share labels. The rest drawn toward the doubtful: low scores, repeats, loud rooms, accent groups
+    few homes have (guessed from the sound), about one in {{doubtful_one_in}}. Each chance is saved, and a
+    labelled command counts as one over its chance, with weights capped.'
+- step: missed
+  first: Kofi said the speaker's name and nothing happened. Where is that in your data?
+  push:
+  - The wake model's tests all look fine. Why might that be?
+  - What about a miss that scored far below the cut?
+  good: Nowhere; a miss sends and keeps nothing, so every test is made of wakes. Keeps a short snippet just
+    under the cut now and then, with its chance and its own consent, about {{under_cut_per_day}} to draw
+    from, and labels about one in {{snippet_one_in}} from a tenth of the labels. Notes that these show misses
+    near today's cut, not where a new model will miss. Pays people of each accent group to record the phrase in hard rooms, for misses
+    far below the cut. Says homes that don't share never appear.
+- step: wake-cut
+  first: Lowering the cut would have woken the speaker for Kofi's first try. Should we?
+  push:
+  - The next wake model scores everything a little higher. Do you keep the cut where it was?
+  - Can loud homes get a lower cut?
+  good: 'A line on his TV scores 0.77, so a cut at 0.74 wakes for the TV every evening. False wakes may send
+    a home''s sound away, so privacy caps them at {{false_wake_per_device_day}} a speaker a day. Each new model
+    gets its own cut at the cap, found offline on about {{cap_speaker_days}} of paid home sound plus bought
+    TV sound, enough to count {{cap_false_wakes}}. Models are compared by misses at their own cut. The cap
+    is an average, so speakers far over it are watched. A lower cut for loud homes spends their share; a
+    second check after each wake lets the first cut sit lower, for memory.'
+- step: every-voice
+  first: A new recognizer gets more commands right overall. Do you ship it?
+  push:
+  - How many test commands sit in Kofi's group, and is that enough?
+  - Where does your test set come from?
+  good: 'Not before checking each accent group in each kind of room, {{slices}}, each with a floor. An
+    average rises while a thin group falls. The test set is held-out days of the random share, so its mix
+    is real, about {{slice_examples}} a group. A group blocks only when its whole range is under its floor,
+    since a few dip by chance; a smaller dip draws more labels. Kofi''s holds about {{kofi_slice_examples}},
+    known within about {{kofi_margin}}, and drops 81 to 76 against a floor of 78: a warning. Scored on the
+    same commands, the gap is tighter than either rate. More labels confirm it; the model waits.'
+- step: ship
+  first: A new speaker recognizer passes every offline test. How does it reach homes?
+  push:
+  - It's a little bigger than the old one. What could happen?
+  - How do you split an experiment?
+  good: 'A cloud model scores beside today''s first, answers only written down. A speaker model runs first
+    in a lab on every speaker model; a lab runs minutes, not an evening. Then it goes to
+    a few homes of each speaker model, then more, while false wakes, restarts and memory stay normal; an
+    update takes days, so this halts harm early. A new design also gets {{treat_pct}} of households a side
+    for {{experiment_days}}, split by household, with a labelled random sample of each side. Kofi''s group has
+    many households in each arm but few labels, so its result can stop a launch but not prove one.'
+- step: homes-change
+  first: Overnight, false wakes rise on one model of speaker. What tells you today?
+  push:
+  - Why not raise the cut everywhere?
+  - Is it a new TV show or the update?
+  good: Wakes with no command after them, repeats and cancels (about {{implicit_per_day}}), low scores
+    and the share sent to the cloud, by speaker model and hour against past weeks. One model jumping while
+    the others hold steady points to its update. Halts that firmware. Speakers already updated get a higher
+    cut on that model alone, a setting sent from the cloud within the hour, while that model's cut is found
+    again against the cap. A person decides why.
+- step: slow-cloud
+  first: It's the evening peak and the cloud is slow. What does Kofi notice?
+  good: About {{concurrent_streams}} open at the peak, needing about {{cloud_cores}}, planned with spare.
+    When it's slow, lights and timers still work on the speaker, the speaker accepts a little less certainty
+    for home commands, asks to try again when unsure, and the list always works. Time to answer is watched
+    by kind of connection.
+- step: keeping-sound
+  first: How long do you keep shared sound, and who may hear it?
+  good: '{{shared_audio_bytes}} arrives; kept for {{audio_retention_days}}, about {{retained_audio_bytes}}
+    at once. Only people labelling a drawn command listen, every listen logged, deletion on schedule, snippets
+    under their own consent. Other homes'' sound answers the command and is never stored.'
+- step: own-transcripts
+  first: Why not let the big cloud recognizer write the words for the commands people can't label?
+  good: Its own slips would be taught back as truth. Uses machine words only where people checked a sample,
+    compared with the random share every time.
+- step: new-speaker
+  first: A new speaker with a new microphone launches next month. What changes?
+  good: Repeats and low scores on it rise first. It gets shared sound of its own, a group of its own in
+    the tests, its own wake cut against the same cap, and its rollout waits for that group to clear its
+    floor.
+wrong_roads:
+- says: Runs the full recognizer all day on the speaker
+  exposes: It keeps {{asr_always_core_pct}} of a core busy against {{background_core_pct}}.
+  shows: core-share@recognizer
+- says: Sends the sound only once the person stops
+  exposes: The upload and the whole recognition then come after he stops, {{late_path_ms}} against the deadline.
+  shows: budget@wait
+- says: Uses repeats and cancels as the label
+  exposes: The timer counts as right and the jazz as wrong, both backwards.
+  shows: four-commands@signal
+- says: Labels only what the logs hold
+  exposes: A missed wake left no sound, so the wake model's misses never appear.
+  shows: under-cut@logged
+- says: Lowers the wake cut to catch more commands
+  exposes: The TV line at 0.77 wakes the speaker every evening, past the privacy cap.
+  shows: cut@lower
+- says: Ships when the average goes up
+  exposes: Kofi's group from across a loud room got worse inside a rising average.
+  shows: slices@average
+levels:
+  mid: Puts a tiny wake model first and home commands on the speaker. Defines right as the whole command
+    matching a person's marks, not words heard. Checks results by accent.
+  senior: Works out the deadline and streams early. Reads several guesses with the home. Draws labels with
+    a random share and saved chances. Sets the wake cut from the false-wake cap, and gives every accent
+    and room a floor.
+  staff: Sees early that a missed wake leaves no sound, and gets misses back with snippets and recordings.
+    Matches each release's gate to its change, and watches signals that need no labels by speaker model.
+rubric:
+- dimension: framing
+  strong: Turns "understand commands" into the right action with every detail, within a deadline, with
+    no network for lights. Asks what the speaker can spare and which sound may be kept.
+  weak: Frames it as speech to text, and treats hearing the words as the goal.
+  level:
+    mid: Names the deadline and the no-network commands.
+    senior: Defines success as the whole command right, and caps false wakes.
+    staff: Says early that a miss leaves no sound to learn from.
+- dimension: dataAndFeatures
+  strong: Labels from people's marks on shared sound, drawn with a random share and saved chances, plus
+    snippets under the cut and paid recordings.
+  weak: Trains on repeats and cancels, or on whatever the logs hold.
+  level:
+    mid: Knows labels need a person, and that few can be made.
+    senior: Draws labels by chance, saves the chance, and weights by it.
+    staff: Finds the misses the logs can't hold, and says who never appears.
+- dimension: modelChoice
+  strong: A tiny wake model, a small recognizer with the phrase list on the speaker, a cloud recognizer
+    giving several guesses, and a tagger that reads them with the home's profile.
+  weak: One big model in the cloud for everything, with no word on where it runs.
+  level:
+    mid: Splits a wake model from the recognizer, by the core it uses.
+    senior: Reads several guesses with the home, and keeps the list as the fallback.
+    staff: Says why each part runs where it does, with the sums.
+- dimension: evaluation
+  strong: Judges whole commands against people's marks, on held-out random days, by accent and room against
+    floors. Sets the wake cut from the cap, and compares wake models by misses at it.
+  weak: Reports one word error rate on the logs.
+  level:
+    mid: Measures whole commands, not words.
+    senior: Splits by accent and room, each with a floor.
+    staff: Says how small a group can be before a drop can't show, and what to do then.
+- dimension: servingAndMonitoring
+  strong: Streams early to meet the deadline, works with no network for home commands, brings models to
+    speakers a few homes at a time, and watches unlabelled signals by speaker model.
+  weak: Waits for labels to notice a problem, or pushes a model to every speaker at once.
+  level:
+    mid: Keeps home commands working when the cloud is down.
+    senior: Budgets the time after speech, and releases in stages with guardrails.
+    staff: Matches the gate to the change, and halts one speaker model's update from an alarm.
+- dimension: communication
+  strong: Follows Kofi's evening through the design, says what each choice costs, and takes a push as news.
+  weak: Lists models and parts, with no command and no numbers.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads to the hard parts, and says what stays unknown.
+notes: 'His first try scored 0.74 against a cut of 0.80, and the TV line scores 0.77. Don''t give the
+  TV score until the candidate suggests lowering the cut.
+
+
+  If they never ask how a miss shows up in the data, ask the missed probe with time to spare. It''s the
+  one that tells levels apart.
+
+
+  The timer was heard as fifty for fifteen. Don''t say so until they''ve said what counts as right.'
