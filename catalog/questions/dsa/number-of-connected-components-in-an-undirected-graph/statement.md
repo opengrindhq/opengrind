@@ -4,6 +4,8 @@ Two nodes belong to the same group when you can walk from one to the other along
 
 Return how many groups the graph has.
 
+<figure data-figure="question"></figure>
+
 ## Constraints
 
 - `1 <= n <= 2000`

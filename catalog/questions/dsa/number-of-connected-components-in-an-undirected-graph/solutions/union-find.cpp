@@ -16,7 +16,8 @@ public:
         };
         int groups = n;
         for (auto& e : edges) {
-            int ra = find(e[0]), rb = find(e[1]);
+            int a = e[0], b = e[1];
+            int ra = find(a), rb = find(b);
             if (ra != rb) {
                 parent[ra] = rb;
                 groups--;
