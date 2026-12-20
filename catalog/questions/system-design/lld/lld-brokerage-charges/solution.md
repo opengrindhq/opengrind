@@ -2,13 +2,13 @@
 
 Design the classes that work out what a trader pays for a trade. A broker takes a few small charges on every trade.
 
-Brokerage is the broker's own fee. The exchange fee is what the exchange, the market the trade is made on, takes. Stamp duty is a tax the government charges on buying shares. Service tax is a tax on the broker's and the exchange's fees.
+Brokerage is the broker's own fee. The exchange fee is what the exchange, the market the trade is made on, takes. Stamp duty is a government charge on buying shares. Service tax is a tax on the broker's and the exchange's fees.
 
 Which charges apply depends on the segment: a kind of trade with its own list of charges. Shares bought and sold the same day are one segment. Options, contracts to buy or sell later at a set price, are another.
 
 Each charge has a rule, such as a share of the trade's value with a cap, or a flat fee. The broker changes its rates often, and customers on a plan pay less on some charges.
 
-We'll follow one trader, Mira, through one day at one broker. Its rate card, the list of every segment's charges, has two segments. Equity-intraday is shares bought and sold the same day, and options is options. Mira sells intraday shares worth 10,000,000 cents.
+We'll follow one trader, Mira, through one day at one broker. The broker's rate card, the list of every segment's charges, has two segments. Equity-intraday is shares bought and sold the same day, and options is options. Mira sells intraday shares worth 10,000,000 cents.
 
 {{figure: receipt}}
 
@@ -18,11 +18,13 @@ Here's one problem to keep in mind. Later in the day Mira moves to the pro plan,
 
 {{figure: mira-pro}}
 
-The card's brokerage is 3000, capped at 2000, and her plan's is 1000. Service tax is 18 percent of brokerage and the exchange fee. Is it worked out on 2000 or on 1000, and what is her total? Step 11 answers it.
+At 300 per million, the card's brokerage on her sell is 3000 (10,000,000 times 300, over a million), capped at 2000. Her plan's is 1000.
+
+Service tax is 18 percent of brokerage and the exchange fee. Is service tax worked out on 2000 or on 1000, and what is her total? Step 11 answers it.
 
 ## What we're building {#scope}
 
-Ask before you draw a class.
+Ask before you draw a class. A test program checks your design by calling one class, ChargeCalculator, and comparing its answers.
 
 | You ask | They say |
 |---|---|
@@ -35,11 +37,22 @@ Ask before you draw a class.
 | Will different customers pay different amounts? | Later, yes. Customers will pick plans. Design so they fit without changing the rate card. |
 | Can two calls come at once? | The tests make one call at a time. Be ready to say what goes wrong when rates change while quotes run. |
 
-So we build a calculator that keeps each segment's charges as rules, changed while it runs. It prices a trade as one whole-cent line per charge, adding up to the total. Later come sides, taxes on charges, and plans. A new segment or kind of charge must fit without editing the pricing code.
+So we build a calculator that keeps each segment's charges as rules, changed while it runs. It prices a trade as one whole-cent line per charge, adding up to the total. A new segment or kind of charge must fit without editing the pricing code.
 
-Two promises sit above the rest. A refused call returns false or an empty list, never throws, and changes nothing. And the same calls give the same lines in Java and in Python.
+Two promises sit above the rest: a refused call never throws, and the same calls give the same lines in Java and in Python.
 
 We leave out orders, accounts and currencies: a trade is a segment, a side and a value. Fees per lot, rates with start dates, a database and many threads are out too. Go deeper says what each would change.
+
+These are the broker's rates on Mira's day, and the step that brings each in.
+
+| Segment | Charge | Rule | Step |
+|---|---|---|---|
+| equity-intraday | brokerage | 300 per million, at most 2000 cents | 1, cap in 3 |
+| equity-intraday | exchange | 35 per million | 4 |
+| equity-intraday | stamp | 30 per million, buys only | 7 |
+| equity-intraday | service-tax | 18 percent (180,000 per million) of brokerage and exchange | 8 |
+| options | brokerage | flat 2000 cents, cut to 1500 | 2, cut in 4 |
+| options | exchange | 530 per million | 2 |
 
 ## Step 1: Count money in whole cents {#cents}
 
@@ -49,23 +62,25 @@ Mira buys intraday shares worth 5,000 cents, which is 50.00. Brokerage is 0.03 p
 
 {{figure: rounding}}
 
-{{fig:rounding}} tries the ways people reach for first, on two of her buys. A double, the floating-point number of both languages, can't hold 0.0003 exactly. So the product falls just short of 1.5, and Java and Python both print 1.4999999999999998.
+{{fig:rounding}} tries the ways people reach for first, on two of her buys. A double, the floating-point number of both languages, can't hold 0.0003 exactly, so the product falls just short of 1.5.
 
 Working it out exactly and calling the language's round fails another way. On a 15,000-cent buy, brokerage is exactly 4.5. Python's round sends a half to the even number and gives 4. Java's Math.round gives 5, so the two languages would charge different cents.
 
-So keep every amount as a whole number of cents, and every rate as a whole number of parts per million. Then the only step that isn't exact is one division by a million. We do it in one place.
+So keep every amount as a whole number of cents, and every rate as a whole number of parts per million. Then the only step that isn't exact is one division by a million, done in one place.
 
-The share of a base at a rate is the base times the rate, plus half a million, divided by a million and rounded down. Adding the half first makes exactly half a cent go up, and anything less go down. That is **round half up**: to the nearest cent, with a half going up, as the requirements say.
+The share of the trade's value at a rate is the value times the rate, plus half a million, divided by a million and rounded down. Adding the half first makes exactly half a cent go up, and anything less go down. That is **round half up**: to the nearest cent, with a half going up, as the requirements say.
 
 {{code: PercentFee.share}}
 
-It lives in PercentFee, the class for a charge that is a share of the trade's value. For now that class holds only this. Python's // rounds down as Java's / does, since no value here is below 0.
+It lives in PercentFee, the class for a charge that is a share of the trade's value. For now that class holds only this. Java's / cuts off the fraction and Python's // rounds down. They agree because no value here is below 0.
 
-On Mira's 5,000 cents at 300: 1,500,000 plus 500,000 is 2,000,000, so 2. On 15,000 cents it is exactly 4.5, so 5.
+On Mira's 5,000 cents at 300: 1,500,000 plus 500,000 is 2,000,000, so 2. On 15,000 cents it is 4,500,000 plus 500,000, which is 5,000,000, so 5.
 
-A trade can be worth 100,000,000,000 cents, more than an int's 2,147,483,647, so every amount is a long, a 64-bit whole number. The largest value times a million is 100,000,000,000,000,000, well under a long's 9,223,372,036,854,775,807. Python's whole numbers have no limit.
+A trade can be worth 100,000,000,000 cents, more than an int's 2,147,483,647, so every amount is a long, a 64-bit whole number. In PercentFee, the largest value times a million is 100,000,000,000,000,000, well under a long's 9,223,372,036,854,775,807. A tax's base is a sum of a few lines, so it stays far below a long's limit. Python's whole numbers have no limit.
 
-BigDecimal, Java's exact decimal type, would also be right. But every amount is already whole cents, and the one division is by a million. A long does the same with plain arithmetic, in both languages.
+BigDecimal, Java's exact decimal type, would also be right, but a long does the same with plain arithmetic, in both languages.
+
+The class map at the bottom of each step grows by what that step adds.
 
 {{figure: map@cents}}
 
@@ -143,9 +158,9 @@ It is a rule itself, so anything that takes a rule takes a capped one. Intraday 
 
 {{figure: wrapped}}
 
-In {{fig:wrapped}}, Mira's 15,000-cent buy gets 5 from the inner rule, under the cap, so 5. Her sell gets 3000, so 2000. A cap of 0 would answer 0 on any trade.
+In {{fig:wrapped}}, Mira's 15,000-cent buy gets 5 from the inner rule, under the cap, so 5. Her sell gets 3000, so 2000.
 
-Capping the whole trade's total breaks. The cap belongs to brokerage alone, and a cap on the total would also cut the exchange fee.
+Capping the whole trade's total breaks: it would also cut the exchange fee.
 
 {{figure: map@cap}}
 
@@ -163,15 +178,15 @@ A RateCard keeps, for each segment, its charges in the order they were first set
 
 | Option | Verdict |
 |---|---|
-| Java's HashMap | Breaks: its order has nothing to do with the order set. The four intraday names of step 8 come out brokerage, stamp, exchange, service-tax |
+| Java's HashMap | Breaks: with a few more names it comes out in an order that has nothing to do with the order set. For example, try brokerage, exchange, stamp and service-tax: Java gives brokerage, stamp, exchange, service-tax |
 | Remove the old charge and add the new one | Breaks: the replaced charge moves to the end, so the lines change order after a rate change |
 | An ordered map, with the rule swapped in place | Our pick |
 
-In Java the ordered map is a LinkedHashMap. Python's dict already keeps the order of insertion, so we name the two together. put adds a new name at the end. For a name the segment already has, it swaps the rule on the same Charge, so the charge keeps its place.
+In Java the ordered map is a LinkedHashMap. Python's dict already keeps the order of insertion. put adds a new name at the end. For a name the segment already has, it swaps the rule on the same Charge, so the charge keeps its place.
 
 {{code: RateCard.put}}
 
-The segments sit in a plain map, since nobody reads them in order. A segment exists once it has a charge, so a new instrument is new data, never new code. The rates live in memory; Go deeper says where they would be stored.
+The segments sit in a plain map, since nobody reads them in order. A segment exists once it has a charge, so a new instrument is new data, never new code.
 
 {{figure: card}}
 
@@ -187,7 +202,9 @@ The card holds every rule in order. Nothing yet works a trade's charges out toge
 
 ## Step 5: Round each line, then add the lines {#breakdown}
 
-Mira buys 15,000 cents of intraday shares. Brokerage is exactly 4.5 cents and the exchange fee 0.525. Rounded on their own they are 5 and 1, which add to 6. Their exact sum, 5.025, rounds to 5.
+Mira buys 15,000 cents of intraday shares. Brokerage, at 300 per million, is exactly 4.5 cents, and the exchange fee 0.525. Rounded on their own they are 5 and 1, which add to 6. Their exact sum, 5.025, rounds to 5.
+
+Intraday, the exchange fee is 35 per million, so 15,000 cents gives 15,000 times 35, over a million, which is 0.525.
 
 > Think first: Brokerage is 4.5 cents and the exchange fee 0.525. What does Mira see, and why must the total be 6?
 
@@ -203,13 +220,13 @@ get answers a charge's line, or 0 for a charge with no line; a tax uses it in st
 
 The card prices a trade with a method, price. It makes a new Breakdown, walks the segment's charges in order, and adds each charge's amount to it. Step 11 shows price whole, when its last line arrives.
 
-Keeping the exact total, 5.025, and showing it as 5.03 breaks. An amount is a whole number of cents, so 5.03 cents can't be charged, and 5 and 1 still don't add up to it.
+Showing the exact total as 5.03 breaks: 5.03 cents can't be charged, and 5 and 1 still don't add up to it.
 
-Mira's 15,000-cent buy reads brokerage 5, exchange 1, total 6. Her 10,000,000-cent sell reads brokerage 2000, exchange 350, total 2350.
+Mira's 15,000-cent buy reads brokerage 5, exchange 1, total 6. Before service tax exists, her 10,000,000-cent sell reads brokerage 2000, exchange 350, total 2350.
 
 {{figure: map@breakdown}}
 
-The cost: a total can differ from the exact sum by up to half a cent a line. That is what the requirements ask, and the difference stays in the lines, where the customer can see it.
+The cost: a total can differ from the exact sum by up to half a cent a line. The requirements ask for that, and the difference shows in the lines.
 
 The card can price a trade. The tests don't call the card, and nothing checks what they send it.
 
@@ -225,13 +242,20 @@ The tests call one class, ChargeCalculator, so it is the one front door. It chec
 
 Names must not be empty, and no charge may be called total. Rates are 0 to a million, cents 0 to a billion, and a cap is -1 for none. Three small checks, named, isRate and isCents, say so. setFlat has the same shape, and builds a FlatFee.
 
-A quote needs buy or sell and a value from 1 to 100,000,000,000. Then it asks the card, which answers nothing for a segment it doesn't have, so the quote is an empty list. One small class in front that checks calls and passes them on is a **facade**.
+quote hands its request to price, which needs buy or sell and a value from 1 to 100,000,000,000. Then price asks the card, which answers nothing for a segment it doesn't have, so the quote is an empty list. One small class in front that checks calls and passes them on is a **facade**.
 
 {{figure: refused}}
 
-{{fig:refused}} follows the requests. A rate of 1,000,001 is false, and so are a cap of -2 and a cap of 1,000,000,001. A charge called total is false, as are an empty segment and flat cents of -1. A quote with side hold, or a value of 0 or 100,000,000,001, is empty.
+{{fig:refused}} follows the requests.
 
-equity-delivery, which has no charges, gives an empty list, and so does Equity-Intraday, since names keep their case. The largest trade, 100,000,000,000 cents intraday, gives brokerage 2000, exchange 3500000, total 3502000.
+| Request | Answer |
+|---|---|
+| A rate of 1,000,001, a cap of -2 or a cap of 1,000,000,001 | false |
+| A charge called total, an empty segment, or flat cents of -1 | false |
+| A quote with side hold, or a value of 0 or 100,000,000,001 | an empty list |
+| A quote for a segment with no charges yet, such as equity-delivery | an empty list |
+| A quote for Equity-Intraday, since names keep their case | an empty list |
+| 100,000,000,000 cents intraday, with only brokerage and exchange set so far | brokerage 2000, exchange 3500000, total 3502000 |
 
 Letting the rule classes check their numbers and throw breaks: we were told a refused call never throws. Checking in every class works at a cost: the same rules in several places drift apart.
 
@@ -266,9 +290,9 @@ The card's walk skips a charge that doesn't apply, so it has no line, not a line
 
 In {{fig:sides}}, Mira's buy reads brokerage 2000, exchange 350, stamp 300, total 2650. Her sell reads brokerage 2000, exchange 350, total 2350. Her 15,000-cent buy has stamp 0: a line, since stamp applies, rounded down to 0.
 
-A side of short is false. So is a side for clearing, a charge the segment doesn't have.
+A side of short is false. So is a side set on a charge called clearing, which the segment doesn't have.
 
-Storing buys and sells as two segments works at a cost. Every charge that applies to both is then set twice, and a rate change can reach one copy and miss the other.
+Storing buys and sells as two segments works at a cost: every charge on both is set twice, and a rate change can miss one copy.
 
 {{figure: map@one-side}}
 
@@ -278,7 +302,7 @@ Every charge so far is worked out from the trade's value. Service tax is worked 
 
 ## Step 8: Tax the charges already on this trade {#taxes}
 
-The broker adds service tax, 18 percent of brokerage and the exchange fee. On Mira's sell, brokerage is 2000 after its cap. Work the tax out from the value and the rates, and it is 18 percent of 3350, 603. That taxes 1000 cents of brokerage she never paid.
+The broker adds service tax, 18 percent of brokerage and the exchange fee. On Mira's sell, brokerage is 2000 after its cap. Work it out from the value and the rates, and brokerage is 3000 and the exchange fee 350, so the tax is 18 percent of 3350, 603. That taxes 1000 cents of brokerage she never paid.
 
 > Think first: Brokerage on Mira's sell is 3000 by the rate and 2000 after the cap. What is service tax on, and where does it find it?
 
@@ -292,11 +316,15 @@ A named charge with no line on this trade, such as stamp on a sell, counts as 0,
 
 {{figure: tax-reads}}
 
-{{fig:tax-reads}} walks Mira's sell. Brokerage adds 2000 and exchange 350, and stamp is skipped. Service tax reads the two lines, 2350, and 18 percent of that is 423, for a total of 2773.
+{{fig:tax-reads}} walks Mira's sell. Brokerage adds 2000 and exchange 350, and stamp is skipped. Service tax reads the two lines, 2350, and 18 percent of that is 423.
 
-Her 10,000,000-cent buy has stamp 300, which service tax isn't on, so its tax is 423 too and its total 3073. Her 15,000-cent buy has a tax of 18 percent of 6, 1.08, so 1, and a total of 7.
+| Trade | brokerage | exchange | stamp | service tax | total |
+|---|---|---|---|---|---|
+| sell 10,000,000 | 2000 | 350 | no line | 423 | 2773 |
+| buy 10,000,000 | 2000 | 350 | 300 | 423 | 3073 |
+| buy 15,000 | 5 | 1 | 0 | 1 | 7 |
 
-Had the broker also taxed stamp, the buy's tax would be 477, and the sell's would stay 423, its stamp counted as 0. A cess, an extra small tax, of 1 percent on service tax would be 4.23 on the sell, so 4.
+Service tax isn't on stamp, so the large buy's tax is 423 too. On the small buy it is 18 percent of 6, 1.08, so 1. Had the broker also taxed stamp, the large buy's tax would be 477. A cess, an extra small tax, of 1 percent on service tax would be 4.23 on the sell, so 4.
 
 Adding the tax to the total at the end breaks: the tax has a line of its own, and another tax may be on it.
 
@@ -308,7 +336,7 @@ Nothing stops a tax from naming a charge that comes after it, or one that names 
 
 ## Step 9: Let a tax name only charges before it {#tax-order}
 
-Someone makes the exchange fee a tax on service tax, while service tax is a tax on the exchange fee. Each needs the other first. The walk reaches the exchange fee before service tax has a line.
+Someone sets a rule that makes the exchange fee read service tax, while service tax already reads the exchange fee. Each needs the other first. The walk reaches the exchange fee before service tax has a line.
 
 > Think first: Why can the walk work every charge out in a single pass, and where is that made sure?
 
@@ -331,9 +359,15 @@ Then the order the charges were set is always an order in which each comes after
 
 {{figure: looking-back}}
 
-{{fig:looking-back}} shows the intraday order and what the front answers. The exchange fee as a tax on service tax is false. So is service tax on itself, on brokerage twice, or on clearing, which the segment lacks, and a new cess on nothing.
+{{fig:looking-back}} shows the intraday order and what the front answers. Each of these is false:
 
-A cess on service tax, set after it, is allowed. Mira's sell is unchanged, total 2773.
+- the exchange fee as a tax on service tax
+- service tax on itself
+- service tax on brokerage twice
+- service tax on clearing, which the segment lacks
+- a new cess on nothing
+
+A cess on service tax, set after it, is allowed. It is an aside: the day's card has no cess, so Mira's sell stays at total 2773. With a 1 percent cess her sell would read cess 4, total 2777.
 
 Checking the order when a trade is priced works at a cost. The bad tax is stored, and every later quote of that segment fails instead of the one bad call failing now.
 
@@ -345,7 +379,7 @@ Every customer pays what the card says. Customers are about to pick plans.
 
 ## Step 10: Let a plan fix or cap a charge {#plan}
 
-Mira moves to the pro plan. It caps her intraday brokerage at 1000 cents and waives her options brokerage. The card must stay as it is for everyone else.
+Mira moves to the pro plan. It caps her intraday brokerage at 1000 cents and waives (sets to 0) her options brokerage. The card must stay as it is for everyone else.
 
 > Think first: The pro plan caps intraday brokerage at 1000. What does the plan keep, and what does it hand the card?
 
@@ -355,9 +389,9 @@ Mira moves to the pro plan. It caps her intraday brokerage at 1000 cents and wai
 | A subclass of RateCard for each plan | Breaks: a new plan would be a new class and a release, and plans are set while the program runs |
 | A list of changes that turns the card's rule into the plan's | Our pick |
 
-The copy fails on a rate cut. Cut intraday brokerage to 50 per million, and the card says 500 on Mira's sell while pro's copy still says 1000.
+With a copy, cut intraday brokerage to 50 per million, and the card says 500 on Mira's sell while pro's copy still says 1000.
 
-A Plan keeps, per segment and charge, at most one change: a flat amount or a cap. A later change of either kind replaces the earlier one, so flat and cap each clear the other.
+A Plan keeps, per segment and charge, at most one change: a flat amount or a cap. A later change of either kind replaces the earlier one.
 
 {{code: Plan.flat}}
 
@@ -375,9 +409,9 @@ planCap has the same shape. A quote with no plan, or a plan nobody set, uses an 
 
 {{figure: pro}}
 
-{{fig:pro}} lists pro's changes, and both calls return true. Mira's options buy under pro reads brokerage 0, exchange 265, total 265, where without a plan it is 1765. A plan named basic that nobody set gives the same as quote, and an empty plan name is false.
+{{fig:pro}} lists pro's changes, and both calls return true. Mira's options buy under pro reads brokerage 0, exchange 265, total 265, where without a plan, after the cut to 1500, it is 1765 (1500 plus 265). A plan named basic that nobody set gives the same as quote, and an empty plan name is false.
 
-Two more cases, each run apart from the day. A cap of 500 set after the flat 0 replaces it: brokerage 500, total 765. A change for futures, which has no charges yet, is kept, and its quote stays empty until futures has one.
+Two more cases, each tried on its own. A cap of 500 set after the flat 0 replaces it: brokerage 500, total 765, which is 500 plus 265. A change for a segment such as futures, which has no charges yet, is kept. Its quote stays empty until futures has one.
 
 {{figure: map@plan}}
 
@@ -395,23 +429,29 @@ The card walks the charges in order. For each one it first asks whether it appli
 
 {{code: RateCard.price}}
 
-So the plan's 1000 is in the breakdown before service tax reads it. A plan can change a tax too, and the tax then ignores what it would have read.
+So the plan's 1000 is in the breakdown before service tax reads it.
+
+A plan can change a tax too. A flat means the tax ignores what it would have read. A cap leaves it reading the lines, then trims the result.
 
 {{figure: two-orders}}
 
-{{fig:two-orders}} sets this beside the other order. Price from the card, then change the plan's lines in the finished breakdown, and service tax stays 423. Mira would pay a tax on 1000 cents of brokerage she was never charged, and her total would be 1773.
+{{fig:two-orders}} sets this beside the plan applied to the finished breakdown. There service tax stays 423, a tax on 1000 cents of brokerage she was never charged.
 
-In the walk, her brokerage is 1000: its 3000 capped at 2000 by the card and at 1000 by the plan. Exchange is 350, and stamp is skipped. Service tax is 18 percent of 1350, 243. Her total is 1593, where without the plan it is 2773.
+In the walk, her brokerage is 1000: its 3000 capped at 2000 by the card and at 1000 by the plan. Exchange is 350, and stamp is skipped. Service tax is 18 percent of 1350, 243.
 
-Letting the plan add stamp to a sell breaks: we were told the card alone decides which side a charge applies to. Had pro set stamp to a flat 1, her buy would have stamp 1, and her sell still no stamp line. Had pro set service tax to a flat 0, her sell would read 1000, 350, 0, total 1350.
+| Her sell | brokerage | exchange | service tax | total |
+|---|---|---|---|---|
+| no plan | 2000 | 350 | 423 | 2773 |
+| pro, plan after the walk | 1000 | 350 | 423 | 1773 |
+| pro, plan in the walk | 1000 | 350 | 243 | 1593 |
 
-The front gains its last two pieces. price checks the side and the value, then asks the card. quotePlan finds the plan by name, or the empty one.
+Letting the plan add stamp to a sell breaks: we were told the card alone decides which side a charge applies to. Had pro set stamp to a flat 1, her buy would have stamp 1, and her sell still no stamp line.
+
+The front gains quotePlan, which finds the plan by name or the empty one. quote and quotePlan both go through price, which checks the side and the value, then asks the card.
 
 {{code: ChargeCalculator.price}}
 
 {{code: ChargeCalculator.quotePlan}}
-
-quote is price with the empty plan.
 
 {{figure: twist-plans}}
 
@@ -431,23 +471,15 @@ Read it from the top. ChargeCalculator checks every request and keeps the plans.
 
 Each Charge holds a name, a side and a FeeRule. The four rules answer one method, amount, and only PercentFee.share rounds. A Plan swaps or wraps a rule just before it is worked out.
 
-Here's Mira's sell on the pro plan, through every class.
-
 {{figure: mira-sell}}
+
+{{fig:mira-sell}} follows her sell on pro from the front down to each rule. Look at where the plan changes brokerage to 1000.
 
 Each class has one reason to change. A new segment is data. A new kind of charge is one rule class. A new kind of plan change is a branch in adjust and one more call on the front.
 
 ## In the interview {#interview}
 
-Write the methods that carry a rule, and name the rest. One way to use 45 minutes:
-
-| Minutes | What to cover |
-|---|---|
-| 5 | Scope: cents, rates per million, what's refused |
-| 12 | Steps 1 to 3: whole cents, one method per rule, a cap around a rule |
-| 10 | Steps 4 to 6: the rate card, the breakdown, the front |
-| 10 | Steps 7 to 9: one side, taxes, what a tax may read |
-| 8 | Steps 10 and 11: plans, and when the plan is applied |
+Write the methods that carry a rule, and name the rest. One way to use 45 minutes: 5 on scope, 12 on steps 1 to 3, 10 on steps 4 to 6, 10 on steps 7 to 9, and 8 on steps 10 and 11.
 
 Say early why rates are parts per million and where the one rounding is. Write PercentFee.share, CappedFee.amount, TaxFee.amount, RateCard.price and Plan.adjust in full, since those are where people slip.
 
@@ -503,17 +535,19 @@ The front checks that a date is valid and that a new rate doesn't start before t
 
 ### Changing rates while quotes run {#live-updates}
 
-The tests make one call at a time. Say the team cuts brokerage and then raises service tax, while a quote is walking the card.
+Say the team cuts brokerage and then raises service tax, while a quote is walking the card.
 
 {{figure: race}}
 
-{{fig:race}} shows what goes wrong. The quote reads the old brokerage, then the new tax, and prices a breakdown that was never true. And a charge added mid-walk makes either language's loop throw: Java's map refuses a change while it is walked, and so does Python's dict.
+{{fig:race}} shows what goes wrong. The quote reads the old brokerage, then the new tax, and prices a breakdown that was never true. A charge added mid-walk usually throws, as Java's map and Python's dict are not safe to change while walked. With two threads they can also break silently.
 
-The fix is to build each change on a copy of the card and swap in one reference. A quote takes the reference once, so it reads one card from start to end and never waits.
+The fix is to build each change on a copy of the card and swap in one reference, the one field that points at the live card. A quote reads that field once, so it reads one card from start to end and never waits.
 
 {{figure: swap}}
 
-{{fig:swap}} shows it. Changes are rare and quotes many, so copying a card on each change costs little. Two changes at once still need one lock between them, held only while a copy is built. The reference has none: one call at a time.
+{{fig:swap}} shows it. A card is a few dozen small objects, so a copy takes microseconds. The copy needs fresh Charge objects too, since put and restrict change a Charge in place. Plans need the same copy and swap: Plan.flat drops the cap before it sets the flat, so a quote in between sees neither.
+
+Two changes at once still need a lock, a guard only one thread can hold, while a copy is built. Our code has neither the copy nor the lock, since the tests make one call at a time.
 
 ### Where the rates are stored {#stored-rates}
 
@@ -523,11 +557,11 @@ Everything lives in memory, so a restart loses every rate and plan. A database v
 
 A row holds the charge's kind, rate, cap, side, the names a tax is on, and its place. At start the card is loaded through the same calls, in place order, so the checks run again. Each change is written to the table, then applied.
 
-Plans have a table of their own. A restart keeps everything in the tables, and nothing else.
+Plans have a table of their own, and a restart keeps what the tables hold.
 
 ### In a machine coding round {#coding-round}
 
-You have two hours, and code that has to run. Write a file for each class: the four rules, Charge, RateCard, Breakdown, Plan and ChargeCalculator. Python keeps the rules together in `fees.py`.
+A machine coding round asks for code that runs, in two hours: 95 minutes for the three parts, and the rest to test and tidy. Write a file for each class: the four rules, Charge, RateCard, Breakdown, Plan and ChargeCalculator. Python keeps the rules together in `fees.py`.
 
 {{timeplan}}
 
@@ -537,6 +571,6 @@ Get the rates and the breakdown right first, then sides and taxes, and plans las
 
 The work comes in three parts, each adding to the last.
 
-Rates and the breakdown is steps 1 to 6. Its tests that catch people are half a cent, two lines that make 6, a charge called total, and a replaced charge keeping its place.
+Rates and the breakdown is steps 1 to 6. Its traps are half a cent, two lines that make 6, a charge called total, and a replaced charge keeping its place.
 
 One side and taxes is steps 7 to 9: total 0 when nothing applies, a tax on a capped charge, and a tax on a later charge. Plans is steps 10 and 11: a plan made before the charge exists, and a plan that can't change a side.
