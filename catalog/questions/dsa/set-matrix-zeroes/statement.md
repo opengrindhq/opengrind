@@ -1,8 +1,10 @@
-You get a grid of integers called `matrix`, with `m` rows and `n` columns. Find every cell that holds a zero. For each zero, every cell in its row and every cell in its column must become zero.
+You get a grid of integers, `matrix`, with `m` rows and `n` columns. Every zero in it clears its row and its column: each cell in that row and each cell in that column becomes zero.
 
-Only the zeros in the grid as it was given count. A cell that becomes zero does not clear anything more. If there is no zero, the grid stays as it is.
+Only the zeros in the grid as given count. A cell that becomes zero clears nothing more. A grid with no zero stays as it is.
 
-Change the grid where it sits. Nothing is returned.
+<figure data-figure="question"></figure>
+
+Change the grid where it sits, and return nothing.
 
 ## Constraints
 
