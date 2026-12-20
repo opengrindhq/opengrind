@@ -71,7 +71,7 @@ Many times a second, the wake model reads the last second of sound and gives a s
 
 {{figure: core-share}}
 
-The wake model takes {{wake_core_pct}} of a core. Sound before a wake stays inside the speaker, and none of it is kept.
+The wake model takes {{wake_core_pct}} of a core. Sound before a wake stays inside the speaker. None of it is kept, except the short snippets of step 7, from homes that share.
 
 Kofi's second "Hey Wren" scores 0.91 against a cut of 0.80, and the speaker lights up. The fan, the TV and the talk at dinner score low, and wake nothing.
 
@@ -85,7 +85,7 @@ Kofi says "turn on the kitchen lights". Lights and timers must work with no netw
 
 > Think first: The speaker is awake and Kofi wants the kitchen lights on. Where should his words be understood?
 
-On the speaker. Once it wakes, a small recognizer runs there, beside the matcher for the fixed list of phrases that already exists. It doesn't need every word people say. It only has to tell apart the words the list uses, and this home's own names for its rooms.
+On the speaker. Once it wakes, a small recognizer runs there, beside the matcher for the fixed list of phrases that already exists. It doesn't need every word people say. It only has to tell apart the words the list uses, and the room names in this home's profile (more in step 4).
 
 The list turns matched words into a command. It gives the command its intent, what to do, and its **slots**: the details a command needs, such as the room or the time. The phrase "turn on the ROOM lights" has one slot, the room.
 
@@ -95,7 +95,7 @@ The list turns matched words into a command. It gives the command its intent, wh
 
 When the speaker's recognizer is sure of the words and they match, the command is done right there. The list needs no training. It stays to the end of this design, as the fallback when a model is missing or broken.
 
-Why not one bigger model on the speaker that knows every command? Nothing is labelled yet to train it on. And memory is tight: the wake model, the recognizer and the list leave {{device_mem_headroom}} free, so a recognizer that knows everything won't fit.
+Why not one bigger model on the speaker that knows every command? Memory is tight: the wake model, the recognizer and the list leave {{device_mem_headroom}} free, so a recognizer that knows everything won't fit.
 
 The other cost is that the list knows only its own wording. Kofi's next command shows it.
 
@@ -113,11 +113,13 @@ The den lamp has to go to the cloud, where a much bigger recognizer runs. Suppos
 
 The upload and the recognition are the two long parts. Both can happen while Kofi is still talking, so don't wait.
 
-The speaker keeps the sound from the wake onward. As soon as its own guess looks unsure, or fits nothing on the list, it streams that sound to the cloud. The cloud recognizer reads it as it arrives.
+The speaker keeps the sound from the wake onward. As soon as its own guess looks unsure, or fits nothing on the list, it streams that sound to the cloud. The cloud recognizer reads it as it arrives. That sound answers the command, and it's kept only if the home shares.
 
 Kofi starts "switch the". After a word or two, the speaker's best guess fits nothing on the list. So the sound so far goes up, and the rest follows as he speaks.
 
-Then the speaker has to decide that he's done. That's **endpointing**: deciding that the person has stopped speaking. Ours waits for a short quiet.
+Then the speaker has to decide that he's done. That's **endpointing**: deciding that the person has stopped speaking. Ours waits for a short quiet, and longer when the words so far are unfinished, such as "set a timer for".
+
+Too short a wait cuts him off mid-pause. Too long a wait spends the time left over.
 
 When he stops, only the end is left: hearing the end, the trip, the last of the recognition, working out the intent, and starting the action. Those add up to {{pipeline_ms}}.
 
@@ -129,7 +131,7 @@ Why not stream every command from its first word? It fits the time. But it sends
 
 The cost is a thin margin. Only {{latency_headroom}} is left for a slow network or a busy evening. A home with a slow connection misses the deadline, so the speaker says it's working on it. The cloud also needs cores for every open stream at the evening peak, which Go deeper sizes.
 
-Now the cloud has nearly every word. Its best guess is "switch the ten lamp off". Kofi has no ten lamp.
+Now the cloud has heard all of it. Its best guess is "switch the ten lamp off". Kofi has no ten lamp.
 
 ## Step 4: Read several guesses against the home {#guesses}
 
@@ -149,7 +151,7 @@ Then something has to read them. A tagger is a small model that marks the intent
 | One model from sound straight to the intent | Works at a cost: fewer parts, but a new lamp needs retraining, and a wrong answer can't be traced to a stage |
 | Several guesses, read by a tagger with the home's profile | Our pick |
 
-The ten lamp scores 0.48 and the den lamp 0.41, with the tent lamp far behind.
+The recognizer's scores are shares of one, split across its guesses. The ten lamp scores 0.48 and the den lamp 0.41, with the tent lamp far behind.
 
 The profile lists a den lamp, and nothing called ten or tent. So the tagger picks lamp off, with the den lamp as its device, and the lamp goes off.
 
@@ -157,9 +159,11 @@ The profile lists a den lamp, and nothing called ten or tent. So the tagger pick
 
 Plain rules then turn spoken values into fixed ones, so "ten past nine" becomes a time on the clock.
 
-Teaching the recognizer each home's names would do the same job with millions of models, one per home. The profile does it when it's read beside the guesses. A new lamp is a change to the profile, not a new model.
+Another way is to hand the recognizer each home's list of names, so it leans toward them as it decodes. That's called contextual biasing, and it helps: the den lamp more often makes the list of guesses at all. We can do both.
 
-Every command now leaves a record, under one request id. It keeps the wake score, which way the command went, the guesses, the profile as the tagger read it, and what we did.
+But the tagger with the profile still decides. A wrong answer can then be traced to the recognizer or to the tagger. And a new lamp is a change to the profile, not to a model.
+
+Every command now leaves a record, under one request id, a number given to the command when the speaker wakes. It keeps the wake score, which way the command went, the guesses, the profile as the tagger read it, and what we did.
 
 The costs: more guesses make a longer input, so the tagger reads only a few, within its {{nlu_ms}}. A profile that's out of date makes it sure of a room that no longer exists. And the tagger is a model, so it has to learn from something.
 
@@ -167,9 +171,9 @@ To train it, we need commands marked right or wrong. Nobody has said yet what ri
 
 ## Step 5: Decide what counts as done right {#done-right}
 
-Take two of Kofi's commands that evening. The speaker heard "fifty minutes" where he said fifteen. It said so, but over the fan he didn't hear it. Later he stopped the jazz a moment after it began, because a call came in.
+Take four of Kofi's commands that evening: the timer, the den lamp, the jazz and the weather. The speaker heard "fifty minutes" where he said fifteen. It said so, but over the fan he didn't hear it. Later he stopped the jazz a moment after it began, because a call came in.
 
-The free signal is what he did next: a repeat or a cancel. It calls the timer a success, and the jazz a failure. Both are wrong, as {{fig:four-commands}} shows.
+The free signal, free because nobody has to label it, is what he did next: a repeat or a cancel. It calls the timer a success, and the jazz a failure. Both are wrong, as {{fig:four-commands}} shows.
 
 {{figure: four-commands@signal}}
 
@@ -187,7 +191,7 @@ What about counting the words? Word error rate is the share of words the recogni
 
 So a command is right only when its intent and every slot match what a person marks on its sound. People listen to shared sound, write down the words, and mark the intent and slots. That's the label, and each comes back in about {{transcript_days}}.
 
-The label is compared with the record of what we did. So it says whether we did what Kofi wanted, not only whether we heard him. The share of commands that pass is **frame accuracy**: the share of commands whose intent and every slot are right.
+The label is compared with the record of what we did. So it says whether we did what Kofi wanted, not only whether we heard him. The share of commands that pass is **frame accuracy**: the share of commands whose intent and every slot are right. A command's intent and slots together are called its frame.
 
 {{figure: four-commands}}
 
@@ -217,7 +221,7 @@ Every repeated command? Step 5 showed that a repeat is often no failure, and a s
 
 Draw the commands to label by chance, and save each one's chance. A fixed share, {{random_labeled_per_day}}, is drawn at random from every shared command. So ordinary evenings in ordinary homes are in it, and every command has a chance of at least one in {{random_one_in}}.
 
-The rest go to what looks doubtful: a low score, a repeat, a thin accent group, a loud room. Choosing which examples people label, toward what the model is unsure of, is called **active learning**.
+A tenth is kept for the misses that step 7 brings in. The rest go to what looks doubtful: a low score, a repeat, a loud room, or an accent group, guessed from the sound, that few homes have. Choosing which examples people label, toward what the model is unsure of, is called **active learning**.
 
 {{figure: draw@chances}}
 
@@ -229,11 +233,11 @@ Why save the chance? In training, each labelled command counts for all the comma
 
 Without the weights, training would see mostly doubtful commands, and learn a world where everything is hard. With them, the counts come back to what homes really say.
 
-The random share is a fifth of the labels. That's enough to follow the common cases every day, and to build a fair test set over weeks. Four fifths are left for the doubtful.
+The random share is a fifth of the labels. That's enough to follow the common cases every day, and to refill the test set with fresh days. Seven tenths are left for the doubtful.
 
-It has a price. The random share is labels not spent on hard cases. And a command with a tiny chance counts for a great deal, so one odd row can swing training. So weights are capped, and a capped weight leans training a little.
+The random share is labels not spent on hard cases. And a command with a tiny chance counts for a great deal, so one odd row can swing training. So weights are capped, and a capped weight leans training a little. Even capped, the weights mean the labels count for fewer commands than their number.
 
-Everything in the pool came from a home that shares, after the wake model woke. Kofi's first "Hey Wren" isn't in it.
+Everything in the pool, the commands that may be drawn for a label, came from a home that shares, after the wake model woke. Kofi's first "Hey Wren" isn't in it.
 
 ## Step 7: Find the commands that left no sound {#missed}
 
@@ -251,9 +255,11 @@ So keep a little of what just missed. Now and then, a sharing speaker keeps a sh
 
 {{figure: under-cut}}
 
-The snippets join the pool to be labelled, each with its chance. A person marks Kofi's first try "the wake word was said". Now it's a miss the wake model can be tested on, and learn from.
+The snippets join the pool with the tenth of the labels kept for them, so each has a chance of about one in {{snippet_one_in}}. Say Kofi's first try is drawn. A person marks it "the wake word was said". Now it's a miss the wake model can be tested on, and learn from.
 
-Misses far below the cut never come near a snippet. So we pay people of each accent group to record the wake word and the commands, with consent. They record in quiet rooms, in loud kitchens and from across the room. Those recordings test the wake model where the logs can't.
+Snippets sit just under today's cut, so they show where today's model misses, not where a new one will.
+
+And misses far below the cut never come near a snippet. So we pay people of each accent group to record the wake word and the commands, with consent. They record in quiet rooms, in loud kitchens and from across the room. Those recordings test the wake model where the logs can't.
 
 None of this is free. Snippets are sound from moments the speaker didn't wake for, so they stay short and are deleted on schedule. Recorded voices are cleaner than real homes, so they test and top up, and never make up the main mix.
 
@@ -277,9 +283,12 @@ A **false accept** is waking when nobody said the wake word. It may send a home'
 |---|---|
 | One cut, set once | Breaks: a new model scores differently, so the same cut breaks the cap without anyone deciding to |
 | A cut for each model that meets the cap | Our pick |
-| A lower cut for loud, far-away homes | Breaks: those homes then wake more for the TV, so the cap fails where the sound is loudest |
+| A lower cut for loud, far-away homes | Works at a cost: those homes wake more for the TV, and spend their share of the cap on it |
+| A second, bigger check after each wake | Works at a cost: the first cut can sit lower at the same cap, but the check takes memory and time (Go deeper) |
 
-For each new wake model, the training team finds its cut offline. They run the model over hours of ordinary sound from sharing homes, and over TV sound we buy. The cut goes where false wakes just meet the cap.
+For each new wake model, the training team finds its cut offline. They run the model over whole days of ordinary home sound, recorded with consent in homes we pay, and over TV sound we buy. The cut goes where false wakes just meet the cap.
+
+At the cap, false wakes are rare, so it takes a lot of sound to count them. To know the rate within a tenth, nineteen times in twenty, we need about {{cap_false_wakes}}. That's {{cap_speaker_days}} of sound.
 
 Then they count how many of the kept snippets and recordings each model misses at its own cut. A better model misses less at the same cap. Moving the cut only trades one kind of mistake for the other.
 
@@ -287,9 +296,11 @@ Then they count how many of the kept snippets and recordings each model misses a
 
 At the cap, today's model misses Kofi's first try.
 
-The next model is trained with the kept snippets. It scores his first try 0.86, and the TV line 0.62. The cut stays where the cap puts it: the model moved, not the cut.
+The next model is trained with the kept snippets. Its own cut, found against the same cap, is 0.82. It scores his first try 0.86 and the TV line 0.62, so it wakes for him and not for the TV. The cut moved a little, and the scores moved much more.
 
-The cap is small for one speaker, but across every speaker it still allows {{false_wakes_per_day}}. That's far too many for anyone to check. The sound that sets the cut ages as new shows air, and it comes only from homes that share. And a wake alone never unlocks anything that can do harm.
+The cap is small for one speaker, but across every speaker it still allows {{false_wakes_per_day}}. That's far too many for anyone to check. The sound that sets the cut ages as new shows air, and it comes only from the homes we pay. And a wake alone never unlocks anything that can do harm.
+
+The cap is also an average. A home with the TV on every evening could wake for it daily, and the average would still hold. So we also watch the tail: the share of speakers that wake with no command after it far more often than the cap.
 
 The new wake model misses less overall. Does it miss less for everyone?
 
@@ -307,19 +318,23 @@ So split the test set. A **slice** is one group of the test set, such as one acc
 
 {{figure: slices}}
 
-Each slice gets a floor. A model ships only if it beats today's overall, and no slice falls under its floor. Kofi's slice falls below its floor, so the new model waits. We look at whether training saw enough far-away speech from his group, and whether its weights were capped too hard.
+Each slice gets a floor. A model ships only if it beats today's overall, and no slice falls under its floor.
 
-The test set is whole days of the random share, kept out of training, so its mix is the real one. An average slice holds about {{slice_examples}}, which pins its rate to within about {{slice_margin}}.
+The test set is whole days of the random share, kept out of training, so its mix is the real one. An average slice holds about {{slice_examples}}. That pins its rate to within about {{slice_margin}}, nineteen times in twenty, so a drop of one point can't show.
 
-So a drop of one point can't show. Kofi's slice is thinner, about {{kofi_slice_examples}}. There only a drop of about {{kofi_margin}} shows, so before a release rests on a thin slice, we draw more from it, with chances saved.
+With so many slices, a few can dip under their floors by chance alone. So a slice blocks a release only when its whole range, its rate give or take its margin, sits under the floor. A slice that dips by less than its range is a warning: we draw more labels from it, with chances saved, and decide when they're back.
+
+Kofi's slice is thinner, about {{kofi_slice_examples}}, known only to within about {{kofi_margin}}. It drops from 81 to 76, under its floor of 78, but by less than that range. Both models are scored on the same commands, so the gap between them is known more tightly than either rate. It still isn't sure.
+
+So the new model waits while more of his slice is labelled. The new labels confirm the drop. We look at whether training saw enough far-away speech from his group, and whether its weights were capped too hard.
 
 Every slice needs labels. Every floor needs an owner: too high blocks every release, and too low lets harm through. And the accent group is guessed from the sound, so the guess is sometimes wrong too.
 
-The new model passes every floor. But offline, nobody repeats, no TV plays, and no speaker runs short of memory.
+Retrained, the new model passes every floor. But offline, nobody repeats, no TV plays, and no speaker runs short of memory.
 
 ## Step 10: Bring a new model to speakers in stages {#ship}
 
-A new speaker recognizer passes every floor, and it's a little bigger. On one older model of speaker, with music playing, memory runs out and the speaker restarts. An update takes days to reach every speaker, so it can't be pulled back in a minute.
+A new speaker recognizer passes every floor, and it's a little bigger. On one older model of speaker, after hours of music, memory runs out and the speaker restarts. An update takes days to reach every speaker, so it can't be pulled back in a minute.
 
 And offline nobody repeats a command, so its gain in real homes is still unknown.
 
@@ -329,9 +344,9 @@ Let the gate match the change. Every model climbs a ladder, with guardrails at e
 
 {{figure: ladder@refresh}}
 
-A cloud model first scores live commands beside today's, and its answers are only written down. A speaker model goes to a few homes of each speaker model, then more. It climbs while false wakes, restarts and memory stay normal.
+A cloud model first scores live commands beside today's, and its answers are only written down. A speaker model first runs in a lab, on every model of speaker with music playing, while we measure its memory and time. Then it goes to a few homes of each speaker model, then more. It climbs while false wakes, restarts and memory stay normal.
 
-The bigger recognizer reaches a few homes of each speaker model. Restarts on the older one jump within a day, so its rollout halts there, and goes on elsewhere.
+The bigger recognizer passes the lab, whose runs last minutes, not a whole evening. It reaches a few homes of each speaker model. Restarts on the older one jump within a day, so its rollout halts there, and goes on elsewhere.
 
 A routine refresh, with the same design and size, needs only the ladder. A new design, such as a new recognizer or wake model, also gets an experiment: {{treat_pct}} of households on each side, for {{experiment_days}}.
 
@@ -341,7 +356,7 @@ The split is by household, so a family always hears one version. Split by comman
 
 Success online rests on repeats and cancels, which are noisy. So a random sample of each side is labelled too, and the gain must show there.
 
-The cost is time. A new design waits weeks to reach everyone, and two versions are supported meanwhile. Kofi's accent group has few households in each arm, so its result there can stop a launch, but never prove one.
+The cost is time. A new design waits weeks to reach everyone, and two versions are supported meanwhile. Each arm has many of Kofi's group's households, but few of their commands get labels. So its result there can stop a launch, but never prove one.
 
 Everyone has the new model. Then homes change: a new show, a new speaker, a firmware update.
 
@@ -367,9 +382,11 @@ A monitor counts each one, every day, by speaker model, hour and slice. It compa
 
 By the evening after the update, wakes with no command on Kofi's model of speaker are several times the others'. The other models hold steady, so it's the update, and not a new show.
 
-An alarm on one speaker model halts its firmware rollout. Its wake cut is found again against the same cap, on sound from the updated speakers.
+An alarm on one speaker model halts its firmware rollout. Speakers already updated keep waking for the TV, so the cloud raises the cut on that speaker model alone. The cut is a setting, sent within the hour, with no new firmware. Kofi's speaker then misses a few more of his tries, and stops waking for the TV.
 
-A count says something changed, not why. A new show looks alike, except that it shows on every speaker model at once. So a person decides. And speaker models update monthly, so a fix inside a model is weeks away.
+Meanwhile its wake cut is found again against the same cap, on sound from the updated speakers.
+
+A count says something changed, not why. A new show also raises false wakes, but on every speaker model at once, not one. So a person decides. And speaker models update monthly, so a fix inside a model is weeks away.
 
 ## The final design {#final}
 
@@ -407,7 +424,7 @@ Spend your time on where each part runs, and on what the data never shows: the s
 
 Say early that a missed wake leaves no sound, even if you only fix it later.
 
-Expect a push on a slow cloud, on what sound you keep, on training with your own transcripts, or on a new speaker. Go deeper answers each.
+Expect a push on a slow cloud, on what sound you keep, on training with your own transcripts, on a new speaker, or on waking in two stages. Go deeper answers each.
 
 What each level should show:
 
@@ -490,3 +507,11 @@ So the tagger also reads the last command as context, and the record saves that 
 An advert may say the wake word, and someone may play a sound made to wake speakers. Known adverts become examples of what is not the wake word, so the next wake model learns to ignore them.
 
 Many speakers sending the same sound at the same moment is a sign of a broadcast, so the cloud limits a burst like that. And a wake alone never unlocks anything that can do harm: opening a door or paying needs more than "Hey Wren".
+
+### Wake in two stages {#two-stage}
+
+The wake model decides from one second of sound, on a sliver of a core. Many speakers wake in two stages instead. The tiny model's cut sits lower, so it lets more through, Kofi's first try among them. A bigger check then reads the same sound, and turns most of the TV lines away.
+
+Together the two meet the same cap, and miss fewer tries like Kofi's. The bigger check runs only after a first-stage wake, so it barely touches the all-day share of a core. It costs memory, out of the {{device_mem_headroom}} left, and a little time before the speaker lights up.
+
+A check in the cloud needs no memory on the speaker, but it sends sound away before we're sure anyone called. And a loud home that was given a lower cut spends less of the cap once a second check stands behind it.
