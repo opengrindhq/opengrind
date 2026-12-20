@@ -1,0 +1,835 @@
+# Concurrent Bloom Filter: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A picture is an id in figures.yaml;
+# map:<step> is the class map (the figure `classes`) as it stands at that step, and
+# <figure>:<group> is a staged figure shown up to that group.
+# `stage` and `twist` name build.yaml's. A "code:" comment says which of the reference's
+# methods the step puts in, with {{code: Class.method}}; each appears once, in the step that finishes it.
+#
+# Every position, word value, return value, count and estimate here was printed by running the Python
+# reference (solutions/python) on the calls in example.values, in order, on the filter each line names.
+# The running filter is BloomFilter(16, 2): 16 positions, two words, two positions a name. Steps 1 and 7
+# also run the same names on filters of their own (16 positions with 1 to 6 hashes), and say so. The big
+# filter of steps 7 and 8 is BloomFilter(1000000, 7) given the names user0 to user99999; its false alarms were
+# counted on guest0 to guest99999, never added. (The same count on visitor0 to visitor99999 gave 1141, so the
+# text says "close to the estimate", never "exactly".) The 888890 characters of those names were counted with
+# len, not by the reference.
+#
+# The wrong designs were run by changing one part of the reference and nothing else:
+#  - writing back the word as read (BitStore.set_bits storing seen | mask instead of current | mask), step 5;
+#  - switching the rule with bits set, or with an add pending (setting Filter.strategy directly), step 9.
+# Nothing of those runs is kept in the repo.
+#
+# Threads are data here. A thread is a name on a call, and the tests call one method at a time. The race of
+# the question is made from public calls: begin_add, begin_add, finish_add, finish_add, which the tests run.
+# What the tested code leaves out, said plainly in step 10: it has no lock and no atomic operation.
+# BitStore.set_bits stands for one compare-and-set on a word, as its comment says: a word that changed since
+# begin_add counts one retry, and the bits are or-ed into the word as it is now. On real threads the read and
+# the write inside one finish can be split as well; that case can't be made from public calls, so step 10's
+# values come from running set_bits' read and its write as two pieces, in the two orders the step describes,
+# on word 1 as it stands after Ann and Bo (32). They are the same values as step 5's write-back run.
+#
+# Each class has one home from the step that brings it, and no rule moves between classes later:
+# only BitStore reads or writes a word (step 1 on; words are named at step 3); the rule that turns a name into
+# positions touches no bit (step 2 on); only Filter knows both the rule and the store; Pending is plain data;
+# Sizing keeps no state and reads only its arguments; BloomFilter holds no rule and only turns Filter's
+# counts and "nothing" into each method's answer (from step 4, where it joins the map).
+# Steps 1 to 3 read add and might_contain on Filter as what the tests' class passes along. BloomFilter joins
+# the map at step 4, where finish_add needs a count and add a yes or no. No class changes home.
+#
+# Terms: the question's heading and statement say "Bloom filter" and "false alarm", so neither is a term.
+# The pages say "false alarm" before step 1 and "false positive" only from step 1, where it is taught.
+# "A miss" (an added name reported absent) stays plain words throughout.
+outline: 1
+question: lld-concurrent-bloom-filter
+
+hard: >-
+  Not the bits: setting a bit and reading it back is easy. The filter makes one promise, that a name
+  that was added is always found, and two things break it without a sound. Bits are stored eight to a
+  word, so two threads adding different names can both write the same word, and the second write can wipe
+  out the first one's bit. And the rule that picks the bits can't change once anything is stored. Checks may
+  be wrong one way only, and the filter must say how often.
+
+way_in:
+  main: grow-by-requirement
+  also: [two-people-one-thing, compare-on-one-input]
+  why: >-
+    The story follows one sign-up page that asks "is this name taken?" before it bothers the database.
+    Each thing it needs is the next class or rule. Ann and Bo's names need a row of bits. Dan's false alarm
+    needs a second position. Real memory packs bits eight to a word, and that is where two threads meet:
+    Cy and Lee sign up at the same moment, and their names share word 1. The tests run one call at a time,
+    so an add is split into a plan and its finish, and the planted problem, the second finish wiping Cy's
+    bit, is answered in step 5 with one choice: or into the word as it is now. Then the sizes, compared on
+    one input: the same four names with one to six hashes. Then a second rule, and why it can't be
+    switched once names are stored. The last step takes the model to real threads, when every method it can
+    break is known. A reader checks every step with a pencil and sixteen boxes.
+
+example:
+  story: >-
+    A sign-up page asks whether a user name is taken. Asking the database each time is slow, so a Bloom
+    filter sits in front: if it says the name was never added, the page skips the database. The filter
+    has 16 positions, numbered 0 to 15, and each name sets two of them. Ann and Bo already have accounts,
+    ann and bo. Dan asks for dan, and the filter says surely free. Then Cy and Lee sign up at the same
+    moment, on two threads, T1 and T2, adding cy and lee. Their names need the same group of eight
+    positions. Later the team asks how often a "maybe" sends the page to the database for nothing, and
+    another team brings its own rule for picking positions.
+  small: >-
+    The problem to keep in mind. Positions are stored eight to a word: 0 to 7 in word 0, 8 to 15 in word
+    1. After Ann and Bo, word 1 holds only Bo's bit, position 13. T1 starts adding cy, which needs
+    position 9; T2 starts adding lee, which needs 12 and 13. Both read word 1 before either writes. T1
+    finishes, then T2. If each writes back the word it read with its own bits, is cy still found? Step 5
+    answers it: no, position 9 is clear, and the page tells the next person that cy is free. Or-ing into
+    the word as it is now keeps it.
+  values:
+    filter: 'BloomFilter(16, 2): positions 0 to 15, two hashes; words: position p is bit p mod 8 of word p div 8'
+    positions: >-
+      Polynomial, 16 positions, 2 hashes: ann 1, 3; bo 13, 3; cy 6, 9; lee 12, 13; dan 1, 7; ivy 12, 9;
+      yan 6, 9 (the same as cy); ben 11, 11 (one position twice); eve 4, 9
+    one_hash: >-
+      Its own filter, BloomFilter(16, 1): ann 1, bo 13, cy 6, dan 1. add ann: true; add bo: true;
+      might_contain cy: false; might_contain dan: true, a false alarm; bits_set 2; add ann again: false.
+      Other names it also finds, never added: ned, val, amy. BloomFilter(0, 0) becomes 1 position and 1 hash:
+      add a: true, bits_set 1, might_contain zzz: true
+    two_hashes: >-
+      add ann: true, bits_set 2. add bo: true, bits_set 3 (position 3 is shared, 13 is new). might_contain dan:
+      false (7 is clear); might_contain cy: false. Words 10 and 32. add bo again: false. add "": false;
+      might_contain "": false. On its own filter, add ben: true, bits_set 1
+    words: >-
+      After ann and bo: word 0 is 10 (bits 1 and 3), word 1 is 32 (bit 5, position 13). cy needs word 0
+      mask 64 and word 1 mask 2; lee needs word 1 mask 48
+    plans: >-
+      begin_add t1 cy: true; its plan: masks word 0 64, word 1 2; seen word 0 10, word 1 32. might_contain cy:
+      false; bits_set 3; false_alarm_ppm 35156, as before the begin. begin_add t1 lee: false, t1 has one
+      pending. begin_add t2 lee: true; masks word 1 48; seen word 1 32. finish_add ghost: -1
+    finishes: >-
+      finish_add t1: 2; words 74, 34; retries 0. finish_add t2: 1 (13 was set); words 74, 50; retries 1.
+      finish_add t2 again: -1. bits_set 6. might_contain ann, bo, cy, lee: all true. ivy and yan: true, false
+      alarms. In the other order, t2 then t1: 1, then 2; words 74, 50; retries 1. On the same start, both
+      threads adding cy: 2, then 0, no retry. begin_add t1 cy, then a plain add lee: true, then finish_add t1:
+      2, retries 1
+    write_back: >-
+      Changed reference, seen | mask: finish t1 then t2 leaves words 74, 48; bits_set 5; might_contain cy:
+      false, ann, bo, lee true. In the other order, words 74, 34, and lee is the one lost
+    estimate: >-
+      Four names on BloomFilter(16, 2): 6 of 16 set; 1000000 times 6 div 16 is 375000, times 6 div 16 is
+      140625. Empty filter: 0. After only ann and bo: 35156. BloomFilter(7, 2) with a and b: 3 set, 183673.
+      After a plain add dan on the four: 7 set, 191406
+    hash_counts: >-
+      The same four names on 16 positions with 1 to 6 hashes: bits_set 4, 6, 8, 10, 12, 13; false_alarm_ppm
+      250000, 140625, 125000, 152587, 237304, 287698. suggest_hashes(16, 4): 3
+    big_filter: >-
+      suggest_hashes(1000000, 100000): 7. BloomFilter(1000000, 7) given user0 to user99999: 125000 words,
+      bits_set 508897, false_alarm_ppm 8838, every name found. 827 of guest0 to guest99999 found.
+      suggest_hashes(0, 4) and (16, 0): 0; (1000000, 1): 32; (16, 100): 1
+    rules: >-
+      Fresh filter: set_hashing murmur: false; SUM: false; sum: true; polynomial: true; polynomial again on a
+      fresh filter: true. Sum on 16 positions, 2 hashes: ann 13, 5; bo 1, 2; cy 12, 2; lee 6, 12. On
+      BloomFilter(16, 1): with sum, add amy, then may and yam are found; with polynomial they are not (amy 13,
+      may 5, yam 5). Sum on BloomFilter(1000000, 7) with user0 to user99999: no position above 19344,
+      bits_set 9544, false_alarm_ppm 0
+    switch: >-
+      Four names added: set_hashing sum: false, polynomial: false. Changed reference, rule forced to sum:
+      might_contain ann, bo, cy: false; lee: true. Fresh filter: begin_add t1 cy: true; set_hashing sum: false,
+      bits_set 0; finish_add t1: 2; set_hashing sum: false; might_contain cy: true. Changed reference, switch
+      allowed while cy is pending: finish 2, might_contain cy: false. Fresh: add "": false, then set_hashing
+      sum: true
+    real_threads: >-
+      Two pieces of set_bits on word 1 at 32, no compare: T1 reads 32, T2 reads 32, T1 writes 34, T2 writes 48;
+      cy lost. Compare-and-set: T1 32 to 34 succeeds; T2 32 to 48 fails, the word is 34; T2 reads 34, 34 to 50
+      succeeds; one retry, the one the tests count
+    final: >-
+      Four names: might_contain dan: false. add dan: plan word 0 mask 130, seen 74; word 0 becomes 202;
+      1 new bit; true; bits_set 7; might_contain dan: true; retries 0
+    merge: 'Ann and Bo alone: words 10, 32. Cy and Lee alone: words 64, 50. Or of each word: 74, 50, as in step 5'
+    calls:
+      BloomFilter: >-
+        (bits, hashes), whole numbers. Bits below 1 count as 1 and above 1000000 as 1000000; hashes below 1
+        count as 1 and above 32 as 32. Never refuses, never throws
+      add: >-
+        (item) gives true if at least one of its positions went from clear to set. False if all were set
+        already, or for the empty string, which sets nothing
+      might_contain: >-
+        (item) gives true if every one of its positions is set, false if any is clear. False for the empty
+        string. Sees only finished adds
+      bits_set: '() gives how many positions are set, each once. Pending adds do not count'
+      begin_add: >-
+        (thread, item) gives true, and remembers the item's bits and the words' values now, setting nothing.
+        Refused, false and nothing changes: the thread already has an add pending, or the item is empty
+      finish_add: >-
+        (thread) gives how many positions it newly set, which may be 0, or into the words as they are now.
+        Refused, -1 and nothing changes: the thread has nothing pending
+      retries: '() gives how many words a finishing add found changed since its begin_add and still needing a bit, so far'
+      false_alarm_ppm: >-
+        () gives 1000000 times (set over bits) to the power hashes, rounded down at each step: 0 when empty,
+        1000000 when full. Pending adds do not count
+      suggest_hashes: >-
+        (bits, items) gives (bits times 693 plus items times 500) div (items times 1000), at least 1 and at
+        most 32. Refused, 0: bits or items below 1. Reads only its arguments
+      set_hashing: >-
+        (name) gives true and switches to polynomial or sum, also when it is the rule in use. Refused, false and
+        nothing changes: any other name or case, a bit set, or an add pending
+
+scope:
+  asks:
+    - you: What does a check answer, and can it be wrong?
+      them: >-
+        No means the name was surely never added. Yes means it probably was. It can be wrong only one way: a name
+        never added may get a yes when other names set all its positions. A name that was added always gets a yes.
+    - you: How big is the filter, and what if the sizes make no sense?
+      them: >-
+        1 to 1000000 positions and 1 to 32 hashes, fixed when it is made. A size outside is moved to the nearest
+        end, and nothing throws.
+    - you: Which positions does a name use?
+      them: >-
+        A fixed rule, so every answer is the same everywhere: two running sums over the character codes give a
+        start and a step. Names are ASCII and case matters. The empty string is not a name.
+    - you: Do we keep the names, and does the filter grow or survive a restart?
+      them: Only the bits are kept. The size is fixed, and the filter lives in memory.
+    - you: How do threads show up in a call?
+      them: >-
+        A thread is a name on the call. An add may be split into begin_add and finish_add, so a test can put
+        another thread's call between them. The tests call one method at a time. Be ready to say what real
+        threads need.
+    - you: Can anyone see an add that has begun but not finished?
+      them: No. Checks and counts see only finished adds, and a plain add in between works as usual.
+    - you: How do I tell that two adds met in the same word?
+      them: >-
+        retries counts each word that a finishing add still needed a bit in, and that changed since its begin.
+    - you: Can the way positions are chosen change?
+      them: >-
+        There are two rules, polynomial, the default, and sum. A switch works only while no bit is set and no add
+        is pending.
+  must:
+    - Add names and check them. An added name is always found; a name never added may be found.
+    - Keep only bits, eight to a word, and count each set position once.
+    - Let two adds that overlap never lose each other's bits, and count each word that changed under an add.
+    - Say the expected share of false alarms from how full the filter is, and suggest a hash count for a size.
+    - Swap the rule that picks positions without changing any caller, and only while that loses nothing.
+  well:
+    - A refused call returns false, 0 or -1, never throws, and changes nothing. Bad sizes are moved into range.
+    - Whole numbers only, rounded down at each step, so Java and Python give the same answer to the digit.
+    - The same calls always give the same answers. No clock, no chance, no language's own hash.
+    - Up to 1000000 positions, which is 125000 words, so a walk over every word is fine.
+  not_now:
+    - The database of names behind the filter. It is only why the page asks.
+    - Removing a name, joining two filters, or growing a full one. Go deeper says what changes.
+    - Saving the filter. After a restart it is built again from the database. Go deeper says how.
+    - Real threads, locks or atomic operations in the tested code. Step 10 shows them as code to read.
+
+steps:
+  # code: none. Filter's fields (bits and hashes, moved into range, and the store) in a sentence; BitStore's
+  # methods are shown at words, once words are named. A table of the calls, a row a call, on BloomFilter(16, 1).
+  # Say the position here is the first running sum of the requirement, mod 16; step 2 gives the rule its class.
+  - id: bit-row
+    stage: bits
+    title: Keep a row of bits, not the names
+    reason:
+      kind: requirement
+      says: >-
+        Dan asks for the name dan. The page wants to skip the database when the answer is surely "free",
+        and the filter must never say free for a name that is taken.
+    idea: >-
+      Don't keep the names. Keep a row of bits, all clear at the start, and turn each name into one position
+      with a fixed rule over its letters. Adding a name sets the bit at its position. Checking reads it: a
+      clear bit means the name was surely never added, and the page skips the database. A set bit means
+      maybe, and the page asks. A bit never goes back to clear, so a name that was added always gets a
+      maybe. Two names can share a position, so a name never added can get a maybe too: a false positive.
+      A Filter keeps the sizes and the bits, and the bits live in a BitStore. Sizes outside the range are
+      moved to the nearest end, so a filter of 0 positions has 1.
+    moves: [simplest-design, options-with-verdicts, tiny-example]
+    options:
+      - try: 'A set of the names themselves'
+        verdict: 'works at a cost'
+        why: 'never wrong, but it grows with every name; a hundred thousand names is 888890 characters before any overhead, where a million bits is 125000 bytes'
+      - try: 'A row of bits, one position a name'
+        verdict: 'our pick'
+    worked: >-
+      Ann's name ann is at position 1, bo at 13. add ann: true. add bo: true. 2 bits are set. cy is at 6, which is
+      clear: surely free. dan is at 1, which Ann set: maybe, and the database says free. That is a false alarm. add
+      ann again: false, nothing new.
+    cost: Every maybe costs a database lookup, and with one position a name, one shared position is enough.
+    leaves_open: Dan's name collided with Ann's at one position. Nothing makes a false alarm need more than one collision.
+    numbers: []
+    term: false-positive
+    pictures: [map:bit-row, sign-up-row]
+    ask: The page must never call a taken name free. What can the filter keep that answers that, without keeping the names?
+    wrong:
+      - says: 'Clear a bit when its answer turns out wrong'
+        breaks: 'no: position 1 is also Ann''s; clearing it makes ann look free, and a second person gets the name'
+      - says: 'Say free when the bit is set and the database is slow'
+        breaks: 'no: a set bit may be a name that was added; only a clear bit is sure'
+    exit: Why can a check give a maybe for a name never added, but never a no for a name that was?
+
+  # code: Polynomial (the whole class), Filter.mightContain. Say Filter keeps the rule in a field named
+  # strategy, for a reason step 8 gives. Filter.add's first form, plan and set at once, in words only: it is
+  # shown at or-now. The positions are worked from the two sums by the reference, never by hand.
+  - id: positions
+    stage: bits
+    title: Give each name two positions from one rule
+    reason:
+      kind: example
+      says: >-
+        Dan got a maybe because his one position, 1, was Ann's. With one position a name, a single collision
+        makes a false alarm.
+    idea: >-
+      Give each name several positions, as many as the filter's hash count, and say maybe only if every one is
+      set. A false alarm now needs every position to collide. One pass over the name gives two running sums, a
+      start and a step, and position i is the start plus i steps, modulo the size. That's double hashing: two
+      sums standing in for many hash functions. The rule lives in one class, Polynomial, and both add and the
+      check ask it, so the two can't drift apart. Two positions of one name may be the same: add says true if
+      any position went from clear to set, and bits_set counts each set position once. The empty string is not
+      a name: add says false and sets nothing, and the check says false.
+    moves: [wrong-answer-failing, options-with-verdicts, tiny-example]
+    options:
+      - try: 'A separate hash function for each position'
+        verdict: 'works at a cost'
+        why: 'as many passes over the name as positions, and more rules to keep the same in two languages'
+      - try: 'The language''s own hash of the string'
+        verdict: breaks
+        why: 'Python changes a string''s hash from one run to the next, and Java''s is another number; no test could name the positions'
+      - try: 'Two running sums give a start and a step'
+        verdict: 'our pick'
+    worked: >-
+      On the running filter, 16 positions and two a name: ann is at 1 and 3, bo at 13 and 3. add ann: true, 2 bits
+      set. add bo: true, 3 set, since 3 was already set and 13 is new. dan is at 1 and 7: 7 is clear, so dan is
+      surely free now. ben is at 11 twice: one bit. add "": false.
+    cost: Each name sets up to two bits, so the row fills faster. Step 7 weighs that.
+    leaves_open: One thread adds at a time so far. Two sign-ups at once will write into the same memory.
+    numbers: []
+    term: double-hashing
+    pictures: [map:positions, two-positions]
+    ask: Dan's single position collided with Ann's. What should change so a false alarm needs more than one collision?
+    wrong:
+      - says: 'Work out the positions inside add, and again inside the check'
+        breaks: 'no: the rule is then in two places, and a change to one makes the check look where add never wrote'
+      - says: 'Count bo''s add as false, since position 3 was set'
+        breaks: 'no: 13 went from clear to set, so the add did set something new'
+    exit: Where does the rule for positions live, and what must be true of every position for a maybe?
+
+  # code: BitStore.get, BitStore.has, BitStore.countSet. BitStore's words in a sentence; setBits and retries
+  # are shown at or-now. The map's BitStore note changes ({{given.store_note}}): only members are added.
+  # Say plainly: the format fixes 8 bits to a word so a test can read a word as 0 to 255. Java keeps each word
+  # in an int, so a real one would pack 64 positions into a long, or Python's into a bytearray; the rule is the same.
+  - id: words
+    stage: threads
+    title: Pack eight positions into a word
+    reason:
+      kind: requirement
+      says: >-
+        Memory isn't a row of loose bits. It is read and written a word at a time, and here a word holds eight
+        positions. Setting one bit means changing a whole word.
+    idea: >-
+      Position p is bit p mod 8 of word p div 8. A mask is a word with only the wanted bits set: position 9 is
+      bit 1 of word 1, mask 2. Checking a position reads its word and tests its bit. Setting bits reads the
+      word, ors the mask in, and writes the word back. Counting set positions adds up the set bits of every
+      word, so a position set twice counts once. Only BitStore touches a word.
+    moves: [tiny-example]
+    worked: >-
+      After Ann and Bo, word 0 is 10, bits 1 and 3, and word 1 is 32, bit 5, which is position 13. Cy's name needs
+      word 0 with mask 64, position 6, and word 1 with mask 2, position 9. Lee's needs word 1 with mask 48,
+      positions 12 and 13. Both names need word 1, though they share no position.
+    cost: None in room, since a word holds eight positions. But names that share no position can still share a word.
+    leaves_open: Cy and Lee sign up at the same moment, and both adds must write word 1.
+    numbers: []
+    term: bitmask
+    pictures: [map:words, words]
+    ask: Position 9 is wanted. Which word holds it, and what is the mask?
+    wrong:
+      - says: 'Two names that share no position never meet'
+        breaks: 'no: cy needs position 9 and lee needs 12 and 13, all in word 1'
+    exit: Which word and which bit hold position 13, and why can two names with no position in common write the same word?
+
+  # code: Pending (the whole class; in Python a dataclass in models.py), Filter.plan, Filter.begin,
+  # BloomFilter.add, BloomFilter.beginAdd. BloomFilter joins the map here: say it passes every call on and holds
+  # no rule; mightContain, bitsSet and retries pass straight through, in a sentence. Filter.finish is shown at or-now.
+  # Say plainly that nothing in the reference starts a thread: the plan is how a test writes two threads down.
+  - id: plan
+    stage: threads
+    title: Split an add into a plan and its finish
+    reason:
+      kind: example
+      says: >-
+        To see what happens when Cy's and Lee's adds overlap, a test must put T2's read between T1's read and
+        T1's write. The tests call one method at a time, so add can't be paused halfway.
+    idea: >-
+      A thread is a name on the call. begin_add works out the item's masks by word, reads each of those words
+      now, and keeps both as a plan, a Pending, under the thread's name. It sets nothing, so a pending add is
+      invisible: checks and counts see only finished adds. finish_add applies the plan. A thread has one add
+      pending at a time; many threads may each have one. So a test is a script of who does what, in order: an
+      interleaving, one order in which two threads' steps happen. The tests call a thin class, BloomFilter,
+      which passes each call to Filter. Filter's add and finish give how many bits they newly set; BloomFilter's
+      add turns that into true or false, and finish_add gives the count.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      From Ann and Bo, words 10 and 32. begin_add t1 cy: true. Its plan: word 0 mask 64, word 1 mask 2; it read
+      10 and 32. might_contain cy: false, and bits_set is still 3. begin_add t1 lee: false, t1 has one pending.
+      begin_add t2 lee: true, word 1 mask 48, read as 32. finish_add for a thread called ghost: -1.
+    cost: The filter keeps a map of plans by thread name. On real threads each plan would be a local variable; step 10 says so.
+    leaves_open: Both plans read word 1 as 32. What should each finish write?
+    numbers: []
+    term: interleaving
+    pictures: [map:plan, plans]
+    ask: The tests make one call at a time. How can a test put T2's read between T1's read and T1's write?
+    wrong:
+      - says: 'Set each bit in begin_add, as soon as its position is known'
+        breaks: 'no: a check would see half of cy before its add finished, and a pending add could no longer be invisible'
+      - says: 'Let a thread begin a second add before finishing the first'
+        breaks: 'no: we were told a thread has one add pending; begin_add t1 lee says false'
+    exit: What does begin_add read and keep, what does it set, and what can a check see of it?
+
+  # code: BitStore.setBits, BitStore.retries, Filter.applyPlan, Filter.finish, Filter.add, BloomFilter.finishAdd.
+  # Pays off example.small. The map's BitStore note changes ({{given.store_note}}): only members are added.
+  # Say plainly: the tested finish reads and writes each word inside one call, so nothing comes between its read
+  # and its write; the retry stands for a failed compare-and-set, which step 10 shows. Don't name compare-and-set
+  # as a term here. The write-back values come from the changed reference (see the header) and the text says so.
+  - id: or-now
+    stage: threads
+    title: Or the bits into the word as it is now
+    reason:
+      kind: example
+      says: >-
+        T1 finishes cy, then T2 finishes lee. If each writes back the word it read with its own bits, T2 writes
+        32 or 48, which is 48. Position 9 is clear, might_contain cy says false, and the page tells the next person
+        that cy is free.
+    idea: >-
+      That's a lost update: two threads read the same value, and the second write replaces the first. The fix is
+      one choice: a finish ors its mask into the word as it is now, never into the value it read. Setting a bit
+      only ever turns clear into set, so or-ing into the current word can't undo another thread's bit. The read
+      from begin_add still has a use. A word that already holds every bit the item needs is left alone. Any
+      other word that changed since the begin counts one retry, and gets its bits all the same. A plain add reads
+      and writes in one step, so it never counts one.
+    moves: [wrong-answer-failing, options-with-verdicts, tiny-example]
+    options:
+      - try: 'Write back the word as it was read, with the new bits'
+        verdict: breaks
+        why: 'T2 writes 48 over 34, and cy''s position 9 is lost'
+      - try: 'Refuse a finish whose word changed, and make the thread start again'
+        verdict: 'works at a cost'
+        why: 'nothing is lost, but every clash costs a whole new add, and a busy word can refuse the same thread again and again'
+      - try: 'Or the mask into the word as it is now'
+        verdict: 'our pick'
+    worked: >-
+      finish_add t1: 2, and the words are 74 and 34. finish_add t2: 1, since 13 was already set; word 1 changed
+      from 32, so retries is 1, and the words are 74 and 50. bits_set 6, and ann, bo, cy and lee are all found.
+      The other order, T2 then T1, ends at 74 and 50 with one retry too. Two threads both adding cy: 2, then 0,
+      and no retry.
+    cost: Nothing is lost. The retry count says how often two adds met in one word, nothing more.
+    leaves_open: No added name goes missing. But ivy and yan, never added, now get a maybe, and nobody knows how often that happens.
+    numbers: []
+    term: lost-update
+    pictures: [map:or-now, two-writes, two-ors]
+    ask: Both adds read word 1 as 32. What must T2's finish write so that Cy's bit survives?
+    wrong:
+      - says: 'It can''t happen, since each finish writes its word in one step'
+        breaks: 'no: the read happened at begin_add, before T1''s write; writing what was read replaces it'
+      - says: 'Count a retry for every word that changed, even one that already has the bits'
+        breaks: 'no: we were told a word that holds every bit is left alone; the second cy counts no retry'
+    exit: What does a finish write into a word that changed since its begin, and when does it count a retry?
+
+  # code: Sizing.falseAlarmPpm, Filter.falseAlarmPpm. Sizing joins the map: no state, only sums.
+  # Say why a long in Java: 1000000 times 1000000 overflows an int. Say plainly the estimate assumes the rule
+  # spreads positions like chance, and step 8 shows a rule that doesn't.
+  - id: false-alarms
+    stage: sizing
+    title: Say how often a check will be wrong
+    reason:
+      kind: requirement
+      says: >-
+        The sign-up team asks how often a maybe sends the page to the database for nothing. With Cy and Lee
+        added, ivy and yan already get one.
+    idea: >-
+      A name never added gets a maybe only if every one of its positions is set. If positions fall like chance,
+      each is set with the chance set over bits, so all of them with that share multiplied hashes times. The
+      answer is in parts per million, in whole numbers: start at 1000000, then multiply by the set count and
+      divide by the size, hashes times, rounding down each time. So Java and Python give the same digits, and a
+      test compares exactly. Only finished adds count. The sums need no state, so they live in a class of their
+      own, Sizing.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Count the false alarms as checks happen'
+        verdict: breaks
+        why: 'the filter can''t tell a false alarm from a true maybe; only the database knows'
+      - try: 'The share as a floating point number'
+        verdict: 'works at a cost'
+        why: 'right to read, but two languages can disagree in the last digit, and a test compares exactly'
+      - try: 'Whole numbers, rounded down at each step'
+        verdict: 'our pick'
+    worked: >-
+      After four names, 6 of 16 positions are set. 1000000 times 6 divided by 16 is 375000; times 6 divided by 16
+      is 140625, about one name in seven. An empty filter gives 0. After Ann and Bo alone, 3 set: 35156. A filter
+      of 7 positions and 2 hashes with 3 set: 183673, rounded down twice.
+    cost: It is an estimate. It trusts the rule to spread positions like chance, and it can't see a rule that doesn't.
+    leaves_open: One in seven is a lot. Would a third position a name help, or hurt?
+    numbers: []
+    term: null
+    pictures: [map:false-alarms, fill]
+    ask: Six of sixteen positions are set and each name uses two. How likely is a maybe for a name never added?
+    wrong:
+      - says: 'Count pending adds too, since they will finish'
+        breaks: 'no: we were told only finished adds count; a pending plan may never finish'
+    exit: Why is the share of set positions multiplied hashes times, and why round down at every step?
+
+  # code: Sizing.suggestHashes, BloomFilter.suggestHashes (it reads only its arguments, so the front calls Sizing
+  # directly). The map's Sizing note changes ({{given.sizing_note}}). The chart is the estimate only; don't chart
+  # the big filter over 1 to 14 hashes: its fill depends on how alike user0 to user99999 are, and its estimate is
+  # lowest at 10, not 7. Say "about half" for 508897 of 1000000, and "close to the estimate" for the 827 guests.
+  - id: hash-count
+    stage: sizing
+    title: Pick the hash count from the size
+    reason:
+      kind: example
+      says: >-
+        More positions a name make a false alarm need more collisions, but each name also sets more bits. With the
+        same four names on 16 positions, the estimate goes down, then up.
+    idea: >-
+      Run the same four names on 16 positions with one to six hashes. The estimate is lowest at three. Past that,
+      the row fills faster than the extra positions help. The best count is about 0.693 times the positions per
+      name, so suggest_hashes works it out in whole numbers, rounded to the nearest, at least 1 and at most 32. It
+      reads only its arguments, never the filter, so it can size a filter before it is made. Bits or items below 1
+      give 0.
+    moves: [compare-on-one-input, tiny-example]
+    worked: >-
+      The four names with 1 to 6 hashes set 4, 6, 8, 10, 12 and 13 bits, and estimate 250000, 140625, 125000,
+      152587, 237304 and 287698 parts per million. suggest_hashes(16, 4): 3. For the real page, a million positions
+      for a hundred thousand names: 7. Given user0 to user99999, it sets 508897 bits, about half, and estimates 8838
+      parts per million, under one in a hundred. Of guest0 to guest99999, never added, 827 get a maybe.
+    cost: The count is fixed when the filter is made. More names than planned fill it past its best, and nothing can fix that later.
+    leaves_open: Another team wants to pick positions with its own rule.
+    numbers: []
+    term: null
+    pictures: [map:hash-count, hash-curve]
+    ask: Sixteen positions will hold four names. Is one hash, three or six best, and why not as many as possible?
+    wrong:
+      - says: 'Always use as many hashes as allowed'
+        breaks: 'no: with 6 the four names set 13 of 16 bits, and the estimate is 287698, worse than 1 hash'
+      - says: 'Suggest from the filter''s own size and count'
+        breaks: 'no: we were told it uses only its arguments; a filter not yet made has no count'
+    exit: Why does the estimate fall and then rise as the hash count grows, and what does suggest_hashes read?
+
+  # code: SumHash (the whole class). HashStrategy is Java only, so {{code: HashStrategy}} can't be used: show it as
+  # a java block, and after it a python block that is a comment: any object with positions(item, bits, hashes)
+  # will do. Say where the names live: Python's STRATEGIES map in hashing.py, Java's two-way choice in
+  # Filter.setHashing, so a third rule is one class and one entry, in a different file in each language.
+  # Filter.setHashing is shown at switch-guard.
+  - id: strategy
+    stage: strategies
+    twist: strategies
+    title: Make the rule for positions a part you can swap
+    reason:
+      kind: requirement
+      says: >-
+        Another team wants to pick positions its own way: a start from the total of the character codes, and a
+        step from each code times its place. Nothing that stores or checks bits should change.
+    idea: >-
+      Filter already asks one class for positions. Make that a promise: an interface, a list of methods a class
+      promises to have, here one, positions of an item for a size and a count. Polynomial keeps its code. SumHash
+      is the second rule, a new class beside it. set_hashing picks one by name, polynomial or sum, in lower case
+      only, and Filter keeps it in its strategy field. BitStore, Pending, Sizing and every caller stay as they
+      are. Two rules behind one interface, picked at run time: that's the Strategy pattern.
+    moves: [options-with-verdicts, compare-on-one-input]
+    options:
+      - try: 'A branch on the rule''s name inside the positions code'
+        verdict: 'works at a cost'
+        why: 'every new rule edits code both add and the check go through'
+      - try: 'A rule interface, and a class for each rule'
+        verdict: 'our pick'
+    worked: >-
+      On a fresh filter: set_hashing murmur: false. SUM: false. sum: true. polynomial: true. On 16 positions with
+      one hash, sum puts amy, may and yam all at 7, so after adding amy the other two get a maybe. Polynomial puts
+      amy at 13 and the other two at 5.
+    cost: >-
+      The new rule can be worse, and the estimate can't tell. On a million positions sum never goes above 19344
+      for user0 to user99999. It sets 9544 bits, and the estimate says 0, though names are crowded into the first
+      two hundredths of the row.
+    leaves_open: Nothing stops a switch on a filter that already holds names.
+    numbers: []
+    term: strategy-pattern
+    pictures: [map:strategy, rules, twist-strategies]
+    ask: Another team brings its own rule for positions. Which classes change, and which don't?
+    wrong:
+      - says: 'Accept any case, so SUM works too'
+        breaks: 'no: we were told only the lower case names are rules; SUM is false'
+      - says: 'Let each caller pass its rule on every add and check'
+        breaks: 'no: an add and a later check could use different rules, and the name goes missing'
+    exit: What does the rule interface promise, and what changed in the filter when sum arrived?
+
+  # code: Filter.setHashing (the whole method). Filter is finished here: its fields in a sentence. The map's
+  # Filter note changes ({{given.filter_note}}). The forced-switch values come from the changed reference.
+  - id: switch-guard
+    stage: strategies
+    title: Switch rules only while nothing is stored
+    reason:
+      kind: example
+      says: >-
+        Ann, Bo, Cy and Lee are added with polynomial. Switch to sum anyway: a check for ann now reads positions 13
+        and 5, and 5 is clear. ann, bo and cy are reported free.
+    idea: >-
+      The names aren't kept, so their bits can't be moved to where a new rule would put them. A switch is safe only
+      when nothing would be lost: no bit set and no add pending. A pending add matters too: its plan holds positions
+      from the old rule, so after a switch its finish would set bits no check looks at. So set_hashing says true only
+      then, also for the rule already in use, and otherwise false, changing nothing. An empty name refused earlier set
+      nothing, so it doesn't block a switch.
+    moves: [wrong-answer-failing, options-with-verdicts, tiny-example]
+    options:
+      - try: 'Switch at any time'
+        verdict: breaks
+        why: 'ann, bo and cy go missing: the one promise broken'
+      - try: 'Add every stored name again under the new rule'
+        verdict: breaks
+        why: 'the names were never kept, only their bits'
+      - try: 'Keep both rules, and check a name under each'
+        verdict: 'works at a cost'
+        why: 'nothing goes missing, but a name now has two chances of a false alarm, for ever'
+      - try: 'Switch only with no bit set and no add pending'
+        verdict: 'our pick'
+    worked: >-
+      With the four names: set_hashing sum: false. On a fresh filter, begin_add t1 cy: true. set_hashing sum: false,
+      though bits_set is 0. finish_add t1: 2. set_hashing sum: false, now bits are set, and cy is found. Had the switch
+      gone through while cy was pending, the finish would set 6 and 9, and the check would look at 12 and 2.
+    cost: A filter that holds names keeps its rule. A new rule means a new, empty filter.
+    leaves_open: Every rule holds when calls come one at a time. On real threads, a finish's read and write can be split too.
+    numbers: []
+    term: null
+    pictures: [map:switch-guard, switch]
+    ask: Four names are stored with polynomial. What happens to a check for ann if the rule becomes sum?
+    wrong:
+      - says: 'Only set bits block a switch, so a pending add can''t'
+        breaks: 'no: nothing is set while cy is pending, yet its plan holds polynomial''s positions; after a switch cy goes missing'
+    exit: When may the rule change, and why does a pending add block it though it has set nothing?
+
+  # The real-threads step is a core step, though it has no stage: the prompt asks how concurrent adds avoid losing
+  # bits, and the twist `locks` is answered here, which is why it isn't a deep dive. Do not demote it. Its group in
+  # figures.yaml has no stage. Say an implementation round may skip it.
+  # code: none from the reference, which has no lock and no atomic. Two fenced blocks, java then python:
+  #   Java: BitStore over an AtomicIntegerArray; setBits loops: read the word, return 0 if it holds the mask, else
+  #   compareAndSet(word, expected, expected | mask), counting a retry on each failure into an AtomicInteger. Its first
+  #   expected value is the plan's seen, which is what the reference counts. has and countSet read with get.
+  #   Python: no compare-and-set on a list slot, so set_bits takes a threading.Lock around its read, or and store;
+  #   has and count_set take no lock (reading one list slot is one step).
+  # Say plainly: the reference counts one retry for each changed word; a real loop may go round again if the word
+  # keeps changing. The plan map is how the tests write threads down; real threads keep each plan in a local.
+  # The map's BitStore note changes ({{given.store_note}}).
+  - id: real-threads
+    twist: locks
+    title: Set each word with compare-and-set
+    reason:
+      kind: example
+      says: >-
+        On real threads, nothing takes turns. T1's and T2's finishes run at once: both read word 1 as 32, T1 writes
+        34, T2 writes 48. It is the lost update again, inside one finish. And a reviewer says one lock around the whole
+        filter is too slow.
+    idea: >-
+      The read, the or and the write of a word must be one step no other thread can split. Compare-and-set does it
+      without a lock: write the new value only if the word still holds the value read, and say whether it did. If it
+      didn't, read again and try again. In Java that's an atomic array of words; that retry is the one the tests count.
+      Python has no compare-and-set on a list slot, so its writes take one lock. Checks take nothing. A bit never goes
+      back to clear, so a check that sees a bit set is right, and an add that finished before it began is all there.
+      A check during an add may see half of it and say no, which is allowed: that add hadn't finished.
+      The reference has neither lock nor atomic. The tests call one method at a time, so the tested code leaves them
+      out, and set_bits stands for one compare-and-set.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'One lock around the whole filter'
+        verdict: 'works at a cost'
+        why: 'right, but every check waits for every add, though a check never needs to'
+      - try: 'Plain reads and writes, since a check only reads'
+        verdict: breaks
+        why: 'two finishes still read 32 and write 34 and 48; and in Java a plain read may never see another thread''s write'
+      - try: 'Compare-and-set on each word, and no lock on checks'
+        verdict: 'our pick'
+    worked: >-
+      Both read word 1 as 32. T1's compare-and-set from 32 to 34 succeeds. T2's from 32 to 48 fails, since the word is
+      34. T2 reads 34, and its compare-and-set from 34 to 50 succeeds: one retry, and cy and lee are both found.
+    cost: >-
+      A retry is one more read and one more try, and busy words can make a thread go round several times. bits_set and
+      the estimate read word by word, so they may count part of an add that is running. The switch must still agree with
+      every add: on real threads its check and its change need a lock that adds also take, or the rule is chosen when
+      the filter is made.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: compare-and-set
+    pictures: [map:real-threads, race-in-finish, retry]
+    ask: T1's and T2's finishes read word 1 at the same instant. What makes the second write keep the first one's bit?
+    wrong:
+      - says: 'Python runs one thread at a time, so words[i] |= mask is safe'
+        breaks: 'no: it is a read, an or and a store, and a thread switch can fall between them'
+      - says: 'Lock checks too, so they never see half an add'
+        works_at_a_cost: 'a check owes nothing to an add that hasn''t finished; the lock only makes checks wait'
+    exit: Why can a check run with no lock, and what does a failed compare-and-set do next?
+
+final:
+  picture: map
+  flows:
+    - id: dan-signs-up
+      title: Dan's name, through every class
+      lines:
+        - The page asks might_contain dan. BloomFilter passes it to Filter.
+        - Filter asks its rule, Polynomial, for dan's positions on 16 with 2 hashes, 1 and 7.
+        - BitStore tests each bit. Position 7, bit 7 of word 0, is clear, so the answer is false, and the page skips the database.
+        - Dan's account is made, and the page calls add dan. BloomFilter passes it on.
+        - Filter plans it. Polynomial gives 1 and 7 again, both in word 0, so the mask is 130. BitStore reads word 0 as 74.
+        - Filter applies the plan at once. BitStore reads word 0 as it is now, 74, which lacks bit 7.
+        - The word is the one read, so no retry. In real code this is one compare-and-set from 74 to 202, step 10.
+        - BitStore writes 202 and says 1 bit is new. Filter returns 1, and BloomFilter turns it into true.
+        - might_contain dan is now true. 7 bits are set, and the estimate is 191406 parts per million.
+
+recap:
+  picture: map
+  check_yourself: from-exits      # one question per step, from each step's exit; the recap itself is one line a step
+
+go_deeper:
+  - id: removal
+    twist: removal
+    title: 'Removing a name'
+    covers: >-
+      A clear bit can't be set back: Ann's position 1 may be Dan's too. Each position becomes a small count, up on an add,
+      down on a removal, and a check asks whether every count is above 0. It costs several bits a position, a count can
+      overflow, and removing a name never added breaks other names. On threads the counts need atomic adds. Same: the
+      rule, Sizing, the front.
+    pictures: [twist-removal]
+  - id: merge
+    twist: merge
+    title: 'Joining two filters'
+    covers: >-
+      Both must have the same size, hash count and rule. Then each word is the or of the two: Ann and Bo's 10 and 32 with
+      Cy and Lee's 64 and 50 give 74 and 50, step 5's words. A merge only sets bits, so no added name is lost, and the
+      false alarms are those of the bigger fill.
+    pictures: [twist-merge]
+  - id: growing
+    twist: growing
+    title: 'A filter that fills up'
+    covers: >-
+      The bits can't move to a bigger row: the names weren't kept. Start a second, larger filter beside the first, add
+      to the newest, and check every one; a name is free only if all say no. The false alarms of the filters add up, so
+      each new one is sized for fewer.
+    pictures: [twist-growing]
+  - id: restart
+    title: 'After a restart'
+    covers: >-
+      The filter lives in memory, so a restart loses every bit. It is built again by adding every name in the database.
+      Until that ends, a no means nothing: a half-built filter misses names, so the page asks the database for every name.
+      Saving the words to a file makes the start quick, but names added since the save must be added again.
+    pictures: [restart]
+  - id: coding-round
+    formats: [machine-coding]
+    title: 'In a machine coding round'
+    covers: >-
+      A file for each class: BloomFilter, Filter, BitStore, Pending, the rule interface, Polynomial, SumHash and Sizing,
+      in Java and Python. Build add and the check on words first, then the plan and the finish, then Sizing, the second
+      rule last. {{timeplan}}. What the reviewer asks: which value a finish ors into, who keeps the rule, when a switch
+      is refused.
+  - id: stage-by-stage
+    formats: [implementation]
+    title: 'In an implementation round'
+    covers: >-
+      Add and check (steps 1 and 2), adds from many threads (3 to 5), size and false alarms (6 and 7), a second rule (8
+      and 9); step 10 has no stage and may be skipped. The tests that catch people: a position used twice, an empty
+      name, sizes out of range, a retry for a word that already has its bits, rounding down at each step, SUM, and a
+      pending add that blocks a switch.
+
+pictures:
+  - id: map
+    shows: 'The classes, a step at a time; the last is the whole design, with fields and methods'
+    kind: 'class diagram, the growing map'
+    look: sketch
+    where: ['every step', final, recap]
+    stages: [bit-row, positions, words, plan, or-now, false-alarms, hash-count, strategy, switch-guard, real-threads]
+  - id: sign-up
+    shows: 'The sign-up page asking the filter first, and the database only on a maybe'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: two-threads
+    shows: 'T1 and T2 adding cy and lee, both reading word 1 before either writes'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: question
+  - id: sign-up-row
+    shows: 'Sixteen boxes, ann and bo set, then the checks for cy and dan'
+    kind: 'hand-made row, a frame at a time'
+    look: sketch
+    where: bit-row
+  - id: two-positions
+    shows: 'ann, bo, dan and ben, each with two arrows into the row'
+    kind: 'hand-made drawing, a frame at a time'
+    look: sketch
+    where: positions
+  - id: words
+    shows: 'The sixteen positions as two words, their values, and the masks cy and lee need'
+    kind: 'hand-made grid'
+    look: sketch
+    where: words
+  - id: plans
+    shows: 'The calls of T1 and T2 in order, and the two plans they keep'
+    kind: 'hand-made table, a row a call'
+    look: sketch
+    where: plan
+  - id: two-writes
+    shows: 'Each finish writing back the word it read: word 1 at each call'
+    kind: sequence
+    look: sketch
+    where: or-now
+  - id: two-ors
+    shows: 'Each finish or-ing into the word as it is now: word 1 at each call'
+    kind: sequence
+    look: sketch
+    where: or-now
+  - id: fill
+    shows: 'The row after four names, six of sixteen set, and the two multiplications'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: false-alarms
+  - id: hash-curve
+    shows: 'The estimate for four names on sixteen positions, by hash count'
+    kind: chart
+    look: clean
+    where: hash-count
+  - id: rules
+    shows: 'The two rules side by side on amy, may and yam'
+    kind: 'side-by-side drawing'
+    look: sketch
+    where: strategy
+  - id: twist-strategies
+    shows: 'A second rule: the classes that change, the new one, and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: strategy
+  - id: switch
+    shows: 'Where a check for ann looks under each rule, on the row of four names'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: switch-guard
+  - id: race-in-finish
+    shows: 'Two finishes on real threads, each reading and writing word 1'
+    kind: sequence
+    look: sketch
+    where: real-threads
+  - id: retry
+    shows: 'The same two finishes with compare-and-set: one fails, reads again, and succeeds'
+    kind: sequence
+    look: sketch
+    where: real-threads
+  - id: dan-signs-up
+    shows: 'Dan''s check and add, through every class'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: twist-removal
+    shows: 'Removing a name: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-merge
+    shows: 'Two filters joined word by word'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-growing
+    shows: 'A full filter and a larger one beside it, both checked'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: restart
+    shows: 'A filter being built again after a restart, and what the page does meanwhile'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: 'go deeper'
