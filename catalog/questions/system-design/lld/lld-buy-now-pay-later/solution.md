@@ -6,6 +6,8 @@ What a user still owes counts against the limit until it's paid. A deadline miss
 
 We'll follow one month in one small shop. On its shelf are two lamps at 4000 cents and five kettles at 2500. Maya registers with a limit of 10000 cents, and Leo with 8000.
 
+What a user can still spend is their credit: the limit minus what they still owe. Maya, with a limit of 10000 and a 4000 lamp bought, has 6000 of credit.
+
 {{figure: shop}}
 
 {{fig:shop}} shows the month. On day 1 Maya buys a lamp. On day 5 she asks for three kettles, more than her credit, and then takes two. Leo buys a kettle on each of days 6, 7 and 8.
@@ -28,16 +30,16 @@ Ask before you draw a class.
 | When is a purchase refused? | If the user or the item is unknown, the quantity isn't above 0, the stock is short, or the total is more than the credit left. Spending exactly the credit left is fine. A refusal changes nothing. |
 | How are orders named, and how long does a user have to pay? | O-1, O-2 and so on across all users, and a refused purchase uses no number. 30 days, so an order bought on day 1 is due on day 31. |
 | How is a payment spread over several orders, and what if it's more than owed? | Oldest order first, each filled before the next. Anything over what's owed isn't taken. The call returns what was applied. |
-| When is a deadline missed, and can one order default twice? | Only when check_defaults is called with a day after the due day. One order is one default at most, and paying late clears the debt but not the default. |
+| When is a deadline missed, and can one order default twice? | Only when a check, check_defaults, is given a day after the due day. One order is one default at most, and paying late clears the debt but not the default. |
 | When is a user blocked, and will that rule change? | At 3 defaults. The number can be changed at any time, and other rules for blocking may come. A blocked user can still pay. Expect a late fee later too. |
 | How many users and orders? | A few thousand at most. A loop over a user's orders, or over every order, is fine. |
 | Can two purchases arrive at the same moment? | Yes, and they must never take a user over the limit. The tests call one method at a time, so say how your design keeps the rule. |
 
-So we build a shop that sells on credit within a limit, takes payments oldest order first, and notices missed deadlines when asked. A user with 3 defaults is blocked. The rule for blocking and a late fee must be able to change without touching how a purchase works.
+So we build a shop that sells on credit within a limit, takes payments oldest order first, and notices missed deadlines when asked. The tests call a class named PayLater; more on it in Step 2. A user with 3 defaults is blocked. The rule for blocking and a late fee must be able to change without touching how a purchase works.
 
 Two promises sit above the rest. A refused call changes nothing and never throws. And credit is always the limit minus what's still owed, to the cent.
 
-We leave out real payment methods, receipts, delivery and interest. There's no clock: a deadline is noticed only when check_defaults is called with a day. Returns and restocking are out too, and Go deeper says what returns would change.
+We leave out real payment methods, receipts, delivery and interest. There's no clock: a deadline is noticed only when the check is given a day. Returns and restocking are out too, and Go deeper says what returns would change.
 
 ## Step 1: Sell one lamp on credit {#first-sale}
 
@@ -57,7 +59,7 @@ An Account holds a user's name and limit. For now it also keeps a running total 
 
 An Order is one purchase: an id, the user, the total and the day it's due. A payment is only a number handed in, and a due date is a number on the order. A class for Payment or DueDate would hold one number and do nothing with it.
 
-Money is whole cents, never a fraction of a dollar. Dollars in a double break: a price of 0.10 bought three times adds up to 0.30000000000000004, so a total can miss the limit by a hair. Whole cents never round, since nothing here divides.
+Money is whole cents, never a fraction of a dollar. Dollars in a double, a decimal-number type, break. A price of 0.10 bought three times adds up to 0.30000000000000004. So a total can miss the limit by a hair. Whole cents never round, since nothing here divides.
 
 The cents go in a 64-bit whole number, a long in Java. An int stops at 2147483647 cents, and one test buys three items at 3000000000 cents each, 9000000000 in all. Python's whole numbers have no such limit.
 
@@ -84,7 +86,7 @@ Maya's buy must check the lamps on the shelf and her credit, then change both. A
 | Option | Verdict |
 |---|---|
 | Let the account buy: account.buy(item, qty) | Works at a cost: the account now changes a shelf that every user shares, and the checks are split between two objects |
-| Do it all in the class the tests call | Works at a cost: the first stage passes; then every later rule is another branch in one class, and nothing can be tested alone |
+| Do it all in the class the tests call | Works at a cost: the tests pass at first; then every later rule is another branch in one class, and nothing can be tested alone |
 | A Shop that owns items, accounts and orders, behind a thin class in front | Our pick |
 
 A User class that buys for itself breaks the same way as the first option. The kettles are shared, so a user can't take them without reaching into something that belongs to everyone.
@@ -141,7 +143,15 @@ Three kettles: the user, the item, the quantity and the stock all pass, and 7500
 
 Then she asks for two kettles: 5000 is within 6000. Kettles go to 3, the order is O-2, due on day 5 plus 30, day 35, and her credit is 6000 minus 5000, which is 1000.
 
-Leo then buys a kettle on each of days 6, 7 and 8: O-3, O-4 and O-5. He owes 7500, so his credit is 500, and the kettles are gone.
+Leo then buys a kettle on each of days 6, 7 and 8: O-3, O-4 and O-5. He owes 7500, so his credit is 500, and the kettles are gone. Here are the month's orders.
+
+| Order | User | Item | Total | Bought | Due |
+|---|---|---|---|---|---|
+| O-1 | Maya | lamp | 4000 | day 1 | day 31 |
+| O-2 | Maya | 2 kettles | 5000 | day 5 | day 35 |
+| O-3 | Leo | kettle | 2500 | day 6 | day 36 |
+| O-4 | Leo | kettle | 2500 | day 7 | day 37 |
+| O-5 | Leo | kettle | 2500 | day 8 | day 38 |
 
 Shop.buy is shown whole in step 8, where its last check arrives.
 
@@ -161,11 +171,11 @@ Each order keeps what it still owes, its balance, and what has been paid on it, 
 
 {{code: Order.pay}}
 
-Shop.pay walks the account's orders in the order they were made, hands each what's left, and stops when nothing is. The account's list is already in that order, so oldest first needs no sorting. It returns what was applied, and money beyond what's owed is never taken.
+Shop.pay walks the account's orders in the order they were made, hands each what's left, and stops when nothing is. The account's list is already in that order, so oldest first needs no sorting. Oldest means made first. Days only go up in our month, so that is also earliest due. It returns what was applied, and money beyond what's owed is never taken.
 
 {{code: Shop.pay}}
 
-This is Shop.pay as it ends up. For now it has one more line before the return, which takes what was applied off the running total, owed. Step 5 removes that line, so the finished code above no longer has it.
+This is Shop.pay as it ends up. Until step 5 removes it, one more line takes what was applied off the running total, owed.
 
 {{figure: spread}}
 
@@ -183,7 +193,9 @@ Two numbers now say what Maya owes. Nothing makes them agree.
 
 ## Step 5: Keep what's owed in one place {#one-number}
 
-dues must be the sum of what the orders still owe, and order_status must say unpaid, partial or paid. After day 10 the running total and the orders both say 3000. One slip breaks them apart: had she paid 12000, a total that subtracts what was handed in, not the 9000 taken, gives 13000 of credit on a limit of 10000.
+After day 10 the running total and the orders both say Maya owes 3000, and one slip breaks them apart. Say Maya had paid 12000, and the total subtracted all 12000 although only 9000 was taken. Her credit would read 13000 on a limit of 10000.
+
+Two calls read the debt. dues is what a user still owes. order_status says whether an order is unpaid, partial (some of it paid) or paid.
 
 > Think first: After Maya's 6000, what does she owe, and where should that number come from?
 
@@ -219,7 +231,7 @@ That's a **single source of truth**: each fact kept in one place, and everything
 
 {{figure: map@one-number}}
 
-The cost: every buy and every credit question loops over the user's orders. With a few thousand orders at most, that's nothing.
+The cost: every buy and every credit question loops over the user's orders. With a few thousand orders at most, that's a few thousand additions, well under a millisecond.
 
 O-2 is due on day 35, and nothing ever looks at a due day.
 
@@ -237,11 +249,11 @@ Each late order it finds adds one default to its user's account, a count that Ac
 
 {{fig:calendar}} sets the orders beside the first two checks. Day 35: O-2 is due that day, so nothing is found. Day 36: O-2 is late, the call returns 1, and Maya has 1 default.
 
-Leo's O-3 is due on day 36, so it isn't late yet. O-1 owes nothing, so it's never late.
+Leo's O-3, O-4 and O-5 are due on days 36, 37 and 38, so none is late yet. O-1 owes nothing, so it's never late.
 
 Calling an order late on its due day breaks: O-2 would be late on day 35, the last day Maya has to pay.
 
-A timer on each order that fires on its due day breaks too. A timer needs a clock and a thread, a line of work the computer runs beside others. The answer would then depend on when the test ran.
+A timer on each order that fires on its due day breaks too. A timer needs a clock, and the answer would then depend on when the test ran.
 
 Shop.checkDefaults is shown in step 10, where its last line arrives. For now each check counts every late order it finds.
 
@@ -253,7 +265,7 @@ The check runs again on day 40. O-2 is still unpaid, and still late.
 
 ## Step 7: Count each late order once {#count-once}
 
-The check runs again on day 40. It finds O-2 again, so Maya has 2 defaults for one missed deadline, and a second check that day makes it 3. And if defaults were worked out from dates instead, paying O-2 on day 41 would wipe hers out.
+The check runs again on day 40. It finds O-2 again, so Maya has 2 defaults for one missed deadline, and a second check that day makes it 3. And if the shop worked defaults out from what is still owed, Maya's payment on day 41 would wipe her default out.
 
 > Think first: The check runs on day 36 and again on day 40. How does the second run know O-2 was already counted?
 
@@ -261,9 +273,9 @@ The check runs again on day 40. It finds O-2 again, so Maya has 2 defaults for o
 
 In {{fig:recount}}, the check that counts every time finds 4 orders on day 40: O-2 again, and Leo's three. A second check that day finds the same 4.
 
-The order should remember that it was counted. Give it a flag, defaulted, set the moment the check marks it. The check skips marked orders, so running it again finds nothing new.
+The order should remember that it was counted. Give it a mark, a flag named defaulted in the code, set the moment the check finds it late. The check skips marked orders, so running it again finds nothing new.
 
-That makes the check **idempotent**: running it twice does what running it once does. Paying later clears the debt but never the flag or the count.
+That makes the check **idempotent**: running it twice does what running it once does. Paying later clears the debt but never the mark or the count.
 
 Keeping a set of counted order ids in the shop works at a cost. It counts once, but the order's own state is now in two places, and its status must ask the shop.
 
@@ -281,13 +293,13 @@ The order of the tests matters. Ask about the balance first, and a marked order 
 
 The cost: a default can never be taken back, not even one made by a mistake. Nothing we were asked for needs that.
 
-Leo has 3 defaults and 500 cents of credit, and nothing stops his next buy.
+Leo has 3 defaults, and nothing about them stops his next buy; only his credit does, and that will come back.
 
 ## Step 8: Ask a rule who is blocked {#block-rule}
 
-After day 40 Leo has 3 defaults. He must not buy, even with credit left. The number 3 can be changed while the shop runs, and other rules for blocking will come, without changing how a purchase works.
+After day 40 Leo has 3 defaults. On day 41 he will pay all he owes, and his credit will be back at 8000. He still must not buy. The number 3 can be changed while the shop runs, and other rules for blocking will come, without changing how a purchase works.
 
-> Think first: Leo has paid everything he owes and has 3 defaults. May he buy the lamp, and which class decides?
+> Think first: On day 41 Leo has paid everything and has 3 defaults. May he buy the lamp, and which class decides?
 
 | Option | Verdict |
 |---|---|
@@ -305,7 +317,7 @@ The first rule, MaxDefaults, blocks at a count.
 
 {{code: MaxDefaults}}
 
-The shop holds one rule, in a field, blockPolicy, and starts with MaxDefaults(3). buy asks it among its checks. This is the sixth check, and it sits in the first if, after the quantity and before the stock and the credit. Here is Shop.buy whole.
+The shop holds one rule, in a field, blockPolicy, and starts with MaxDefaults(3). buy asks it as one more check. It sits in the first if, after the quantity and before the stock and the credit, so now there are six checks. Here is Shop.buy whole.
 
 {{code: Shop.buy}}
 
@@ -337,7 +349,7 @@ Each part was checked on its own, and the month has never been run end to end. A
 
 > Think first: Walk through days 36 and 40: what does each check return, and why isn't O-3 found on day 36?
 
-Run every call of the month through the classes. After each one, say what it returned and what each user has left. {{fig:month}} does it a call a row.
+Run every call of the month through the classes. No fee yet; step 10 adds one. After each one, say what it returned and what each user has left. {{fig:month}} does it a call a row.
 
 {{figure: month}}
 
@@ -375,7 +387,7 @@ dues, credit, payments and status all read the balance, so none of them changes.
 
 {{figure: fee}}
 
-In {{fig:fee}}, after day 36 O-2 owes 3000 plus 500, 3500, and Maya's credit is 6500. After day 40 Leo's three orders owe 3000 each, 9000 in all.
+In {{fig:fee}}, after day 36 O-2 owes 3000 plus 500, which is 3500, so Maya's credit is 10000 minus 3500, which is 6500. After day 40 each of Leo's orders owes 2500 plus 500, which is 3000, so 9000 in all.
 
 Leo's credit is then 8000 minus 9000, which is -1000. On day 41 Maya pays 3500 and Leo 9000, and both are back at their limits.
 
@@ -397,9 +409,9 @@ This is the problem from the start. Day 5, and Maya has 6000 of credit. Her phon
 
 > Think first: Both screens have looked and seen 6000 of credit. What happens next, and what stops it?
 
-Each buy runs on its own thread. Split each into its look, the checks, and its write, the changes. {{fig:race}} lets both looks run first.
+Each buy runs on its own thread, a line of work the computer runs beside others. Split each buy into its look, where it reads the credit, and its write, where it changes the shop. {{fig:two-looks}} lets both looks run first.
 
-{{figure: race}}
+{{figure: two-looks}}
 
 Both look at her credit, see 6000, and pass. Then both write: the phone's order is O-2 and the laptop's is O-3. Maya owes 4000 plus 4000 plus 5000, which is 13000, on a limit of 10000. Her credit is -3000.
 
@@ -423,13 +435,13 @@ def buy(self, user, item_name, qty, at):
 
 In Java, synchronized on a method takes the object's lock for the whole call. In Python, with self.lock takes it for the lines under it.
 
-{{figure: race-locked}}
+{{figure: two-looks-locked}}
 
-In {{fig:race-locked}} the phone's buy takes the lock, passes, and writes O-2. The laptop's buy waits. Then it sees 2000 of credit, and 5000 is refused. Maya owes 8000, the lamps are gone, and all 5 kettles are still on the shelf.
+In {{fig:two-looks-locked}} the phone's buy takes the lock, passes, and writes O-2. The laptop's buy waits. Then it sees 2000 of credit, and 5000 is refused. Maya owes 8000, the lamps are gone, and all 5 kettles are still on the shelf.
 
 Locking only buy breaks. check_defaults can add a fee between buy's look and its write. Say the fee is 500, and on day 36 Maya asks for 7000 of goods, for example. Her buy sees 7000 of credit, the check adds 500 to O-2, and she owes 10500 on a limit of 10000.
 
-check_defaults also walks the shop's orders while a buy adds one. Python can stop that with a RuntimeError, and Java may throw a ConcurrentModificationException.
+check_defaults also walks the shop's orders while a buy may add one. Walking a map while another thread adds to it can crash the walk: Python may raise a RuntimeError, and Java a ConcurrentModificationException.
 
 pay only lowers dues, so it can't break the limit. It takes the lock anyway: two payments at once could both read O-2's 3000 and both take it. So every public method of Shop takes the lock the same way, views too.
 
@@ -439,11 +451,11 @@ Each public method takes the lock and none calls another, so no thread waits for
 
 The reference code has no lock, on purpose. The tests make one call at a time, so a lock could never be seen to work or fail there.
 
-A lock for each user lets users who share nothing run together, at a cost Go deeper weighs.
+A lock for each user lets users who share little run together, at a cost Go deeper weighs.
 
 {{figure: map@two-buys}}
 
-The cost: every call in the shop takes turns, even two users who share nothing. Each is a few steps in memory, so that's fine for one shop.
+The cost: every call in the shop takes turns, even the calls of two different users. Each call is a loop over at most a few thousand orders, a fraction of a millisecond. check_defaults holds the lock for its whole walk, so a buy may wait that long.
 
 ## The final design {#final}
 
@@ -536,19 +548,19 @@ Account, its sums and both rules stay. Settle one rule before any code: money al
 
 {{figure: twist-installments}}
 
-Order gains three parts, each with an amount, a due day a month apart and its own mark. Order.pay fills the earliest part first, and the check looks at each part. Account, Shop.pay and both rules stay.
+Order gains three parts, each with an amount, a due day a month apart and its own mark. Order.pay fills the earliest part first, and the check looks at each part. Account, Shop.pay and both rules stay. Shop.buy stays if Order makes its own parts. Order.status then reads all three.
 
-5000 in three equal parts is 1666 and two thirds, which cents can't hold. Say where the extra cents go: 1667, 1667 and 1666 puts them in the first two parts. Whether one missed part is one default, or makes the whole order a default, is a rule to settle first.
+An order of 5000 paid in three equal parts is 1666 and two thirds each, which cents can't hold. Say where the extra cents go: 1667, 1667 and 1666 puts them in the first two parts. Whether one missed part is one default, or makes the whole order a default, is a rule to settle first.
 
 ### A lock for each user {#lock-each-user}
 
-One lock makes users who share nothing wait for each other. A lock for each account lets them run together. But the shelf is shared.
+One lock makes users who share nothing wait for each other. A lock for each account lets them run together. But two things are shared. The shelf is one.
 
 {{figure: user-locks}}
 
 Say it's day 5 and Leo, with 8000 of credit, asks for the last lamp in the same second as Maya. In {{fig:user-locks}} each holds only their own account's lock. Both see one lamp, both take it, and the shelf shows -1.
 
-So an item needs its own lock too, taken after the account's, always in that order. Two buys that took them in different orders could each wait for the other for ever.
+The order numbers are the other. Both buys can count 1 order and both name theirs O-2, and the second hides the first in the shop's map. So the number, and the map itself, need a small lock of their own. Each item needs its own lock, taken after the account's, always in that order. Two buys that took them in different orders could each wait for the other for ever.
 
 check_defaults walks every order, so it still needs every account's lock. One lock on the shop is the simpler place to start.
 
