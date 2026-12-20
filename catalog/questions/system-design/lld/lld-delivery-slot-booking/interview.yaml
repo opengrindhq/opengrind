@@ -82,9 +82,10 @@ probes:
   push:
   - When does your design write that Ann is booked?
   - An empty name, and a slot nobody added. What do they get?
-  good: false. A map from each booked order to its slot, kept above the slots, says Ann holds sat-9 in one lookup. It is
-    written only after the slot says yes, so a refused book changes nothing. An empty order or a never-added slot gets
-    false; slot_of for a name never booked is the empty string. The tested class only passes calls on.
+  good: false. A map, a lookup from each booked order to its slot, kept above the slots, says Ann holds sat-9 in one
+    lookup. It is written only after the slot says yes, so a refused book changes nothing. An empty order or a
+    never-added slot gets false; slot_of for a name never booked is the empty string. booked_orders returns a copy, so
+    no caller can change the real list. The tested class only passes calls on.
 - step: cancel
   stage: book-and-cancel
   first: Bo cancels his place in sat-9. What changes, and what does a second cancel answer?
@@ -123,8 +124,9 @@ probes:
   - Which three calls would you put in your tests?
   good: Di, inside Cy's cancel, so Bo hears false. The call that frees a place hands it to the first waiting order
     before it returns, so a slot with a free place has nobody waiting. Told and left to book, Di loses it to Bo. A move
-    out promotes too, so Fay takes sat-11. Good tests are Bo's book after the cancel, a move out that promotes, and a
-    waiting order's cancel.
+    out promotes too, so Fay takes sat-11. A move that frees first hands the place to the first waiter, and the undo
+    then finds the slot full. Good tests are Bo's book after the cancel, a move out that promotes, and a waiting
+    order's cancel.
 - step: resize
   stage: resize
   twist: resize
@@ -134,9 +136,10 @@ probes:
   - Ann then cancels. Who moves up?
   - Another van comes, and it can carry 3. What happens?
   good: Nobody is removed, and the free places read 0, never minus 1. When Ann cancels, 1 place minus 1 order leaves 0
-    free, so nobody moves up; the handover asks for free places, not whether one was freed. At 3, Bo then Eve are
-    promoted, and sat-14 lists Di, Bo, Eve. The slot's capacity and floor, one schedule call, and the front change;
-    booking, moving, cancel and the waitlist don't.
+    free, so nobody moves up; the handover, giving a freed place to the first waiting order, asks for free places,
+    not whether one was freed. At 3, promote loops while a place is free and someone waits, so Bo then Eve are
+    promoted, and sat-14 lists Di, Bo, Eve. The schedule sets the capacity, the slot floors its free places, and the
+    front passes the call on; booking, moving and the waitlist don't change.
 - step: last-place
   twist: last-place
   first: sat-9 holds Ann and has one place left. Bo and Cy press book at exactly the same moment, from two phones. What
@@ -146,14 +149,15 @@ probes:
   - Which methods must take it?
   - Does your tested code need it?
   good: Both can see 1 free place before either is added, so sat-9 lists Ann, Bo, Cy in 2 places. One lock on the
-    schedule, taken in every public method, reads too. A lock on each slot isn't enough, since one customer booking two
-    slots from two tabs takes two locks and both read her as free. The tests make one call at a time, so the reference
-    leaves the lock out. At about 17 calls a second, waits are tiny.
+    schedule, taken in every public method, reads too. A lock on each slot isn't enough. Ann booking two slots from
+    two tabs takes two locks, and both read her as free. The tests make one call at a time, so the reference leaves
+    the lock out. To test it, script the halves, both checks and then both adds, as in the race.
 - step: finer-locks
   first: One lock for the whole schedule sounds coarse. What would you do instead, and what does it cost?
-  good: A lock for each slot's lists and one for the maps, held across every book, move and cancel, promotion included.
-    A move takes two slot locks, in a fixed order such as by name, or two opposite moves wait for ever. Every change
-    still takes turns on the maps lock, so at about 17 calls a second one lock is simpler.
+  good: Holding a maps lock for the whole call makes slot locks redundant, since it is one lock again. Real parallelism
+    needs a lock for each order and each slot, taken in one fixed order, the order first, then slots by name. Without
+    that order, two opposite moves wait for ever. Promotion finds its order while holding the slot, against that
+    order. At about 17 calls a second, one lock is simpler.
 - step: express
   twist: express-slots
   first: Express slots cost more and take only orders marked urgent. How do you add them?
@@ -170,8 +174,8 @@ probes:
   twist: per-customer-limit
   first: A customer may have at most two orders in one slot. What changes?
   good: An order name alone can't say whose it is, so book takes a customer and the schedule keeps each order's owner.
-    The slot counts orders by owner beside the room check, take is passed the owner, and release lowers the count. The
-    handover skips a refused order. Cancel, the waitlist and the maps' keys stay.
+    The slot counts orders by owner beside the room check, and take is passed the owner. cancel passes the owner to
+    release, which lowers the count. The handover skips a refused order. The waitlist and the maps' keys stay.
 - step: database
   first: The store restarts every night. What would a database keep, and how is the last place taken there?
   good: Each slot's capacity, each booked order and its slot, each waiting order and its place. One conditional update
@@ -180,8 +184,9 @@ probes:
 wrong_roads:
 - says: Each method checks the free places itself, then adds the order
   exposes: The room rule is written in every way into a slot, and one copy is missed.
-  case: book, move and the handover to a waiting order all add orders to slots.
-  ask: Where in your code is the room checked for each of them?
+  case: The handover's copy is forgotten. sat-14, lowered to 1, holds Ann and Di, and Bo waits. Ann cancels, and the
+    handover adds Bo.
+  ask: How many orders does sat-14 list, and where in your code is the room checked for each way in?
 - says: Cancel, then book the new slot, to move
   exposes: A refused move loses the order's place.
   case: Ann is in sat-9, which has a free place, and moves to sat-11, which Cy fills.
@@ -269,8 +274,8 @@ notes: "Never hand over a fix. When a candidate is stuck, give the next call of 
   Two things look alike and are not. A refused join and a waiting order both have no slot, but only the waiting order
   is on a waitlist. And cancel and a move out both free a place, so both hand it on.
 
-  Settled comparisons: cancel then book breaks a refused move. Freeing first works with nobody waiting, but breaks once
-  a waitlist hands the freed place on. Telling the waiting order and letting it book breaks. A promotion for every
+  Settled comparisons: cancel then book breaks a refused move. Freeing first breaks list order even with nobody waiting,
+  and loses the place once a waitlist hands it on. Telling the waiting order and letting it book breaks. A promotion for every
   freed place breaks under a lowered capacity. A lock on each slot breaks, and so does a counter raised in one step,
   since the one-place check reads the schedule's maps. A lock for each slot and the maps works at a cost. One lock on
   the schedule is the answer at about 17 calls a second. Judge by what they reached alone; a step reached after a
