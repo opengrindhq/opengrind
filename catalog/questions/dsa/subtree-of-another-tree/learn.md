@@ -14,7 +14,7 @@ Every copy has a top, and that top is some node of `root`, so trying every node 
 4. One tree has a node in a place and the other has nothing. Is that a match?
 5. How could a list of pairs still to check walk every place, empty ones included? Show `pairs`, then step through it.
 6. Why does start 6 fail even though its top matched? Why is start 4 dropped after one pair?
-7. Why can the walk stop at the first pair that differs, and why can it never miss a copy?
+7. Why can the walk stop at the first pair that differs, and why can it never miss a copy? What goes wrong if a pair of an empty place and a node is skipped? Show `missing-child`, then step through it.
 8. How many pairs can one start check, and how many starts are there? What does that cost, and how much do the two lists hold?
 
 ## Traps

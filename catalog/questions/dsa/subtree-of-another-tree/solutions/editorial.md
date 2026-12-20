@@ -14,10 +14,12 @@ The picture below runs this on the second example. Watch start 6. Its value matc
 
 **Why it is correct.** A copy must have a top, and every node of `root` is tried as one, so no copy is missed. From a start, every place of `sub_root`, empty or not, is paired with the same place under the start. So a start passes only when the shape and the values both agree.
 
-**Two near misses** break the shortcuts. Checking only the top values says true on `values-only-trap`: the 2 in `root` has children 1 and 4, but `sub_root`'s 2 has 1 and 5. Letting a missing child count as a match says true on `missing-child-trap`. There the 4 in `root` has its child 1 on the left, and `sub_root`'s 4 has it on the right.
+**Two near misses** break the shortcuts. Checking only the top values says true on `values-only-trap`: the 2 in `root` has children 1 and 4, but `sub_root`'s 2 has 1 and 5. Letting a missing child count as a match says true on `missing-child-trap`. There the 4 in `root` has its child 1 on the left, and `sub_root`'s 4 has it on the right. The picture below runs that shortcut there: watch each empty place against a node get skipped.
+
+<figure data-figure="missing-child"></figure>
 
 **Time** is O(n · m), where n and m are the node counts of `root` and `sub_root`. There are n starts. Each one checks at most about 2m + 1 pairs before it stops: one per node of `sub_root`, plus the empty places just below them. Most starts stop at the first pair. The worst case is many starts that match deep down, as in a tree of equal values. At the limits that is a few million pair checks, which is fast.
 
-**Space** is O(h + k), where h and k are the heights of `root` and `sub_root`. Each list holds at most one waiting entry per level, plus the two just added. For trees that are one long chain, that is O(n + m).
+**Space** is O(h + k), where h and k are the heights of `root` and `sub_root`, counted in levels. The right entry is taken first, so a left one waits while the right side is walked. So each list holds the two entries just added, plus at most one waiting left entry per level between the top and them. `waiting` adds pairs below a node of `sub_root`, so it holds k + 1 at most. `nodes` adds only children that exist, so it holds h at most. For trees that are one long chain, that is O(n + m).
 
-A faster method writes both trees out in preorder, top first, then the left side, then the right, with a marker for every empty place. A copy then shows up as a run inside the longer list, which a linear-time text search finds. At these limits the simple walk is enough.
+A faster method writes both trees out in preorder, top first, then the left side, then the right, with a marker for every empty place and a separator between entries. A copy then shows up as a run inside the longer list, which a linear-time text search finds. At these limits the simple walk is enough.

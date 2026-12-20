@@ -1,6 +1,6 @@
 You get two binary trees, `root` and `sub_root`. Each node holds an integer. Decide whether `root` holds a part that is an exact copy of `sub_root`.
 
-A part of `root` is one of its nodes together with every node below it. The whole of `root` is a part too. An exact copy has the same shape and the same value in every place. Where one tree has a node, the other has a node in the same place, and a missing child matches only a missing child.
+A part of `root` is one of its nodes together with everything under it. The whole of `root` is a part too. An exact copy has the same shape and the same value in every place. Where one tree has a node, the other has a node in the same place, and a missing child matches only a missing child.
 
 Return `true` if such a part exists, and `false` otherwise.
 
