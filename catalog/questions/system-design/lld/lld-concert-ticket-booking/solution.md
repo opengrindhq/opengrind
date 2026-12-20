@@ -2,7 +2,7 @@
 
 Design a concert ticket platform. Organisers list shows with sections of numbered seats. Fans hold seats, then buy them, in a sale that can open and close. No seat may go to two fans, even in a rush. A fan who walks away from checkout must give the seats back.
 
-We'll follow one evening at one box office. Rock has section A, four seats at 5000 cents, and section B, two at 3000. Jazz has its own section A, three seats at 4000. A hold lasts 10 minutes, counted from when sales start.
+To hold seats is to reserve them for a short time, before paying. We'll follow one evening at one box office. Rock has section A, four seats at 5000 cents, and section B, two at 3000. Jazz has its own section A, three seats at 4000. A hold lasts 10 minutes from the minute it is made. Minutes count from 0, when the evening starts.
 
 {{figure: evening}}
 
@@ -31,9 +31,9 @@ Ask before you draw a class.
 | What are shows, sections and seats? | A venue is only a name. A show appears with its first section. A section has 1 or more seats, named like A-1, and a price of 0 or more whole cents. One show may not have two sections called A. |
 | Which seats does a fan get? | The lowest-numbered free ones, all or nothing: if the section can't give the whole count, nothing changes. A fan has one hold at a time. |
 | How long does a hold last? | A fixed number of minutes, given once. Time is whole minutes, in order. A hold made at minute t is over at t plus the length: at that very minute its seats are free. |
-| What do buying and giving back do? | Buying makes the held seats sold for good; giving back frees them at once. We don't take payment: buying only marks seats sold. |
-| What rules can a sale have? | None set, anyone may hold. A general sale is open from opens up to but not including closes; a presale is the same, for listed fans only. A second sale replaces the first. The window is checked at holding, not buying. |
-| What if a section is full? | Fans line up for it and get returned seats in the order they asked, the front first, only if they fit. While anyone waits, nobody else may hold there. |
+| What do buying and giving back do? | Buying makes the held seats sold for good; giving back frees them at once. Either way the fan may hold again. We don't take payment. |
+| What rules can a sale have? | None set, anyone may hold. A general sale is open from opens up to but not including closes; a presale is the same, for listed fans only. A second sale replaces the first. The sale is checked at holding, not at buying or serving. |
+| What if a section is full? | Fans line up for it and get returned seats in the order they asked, the front first, only if they fit. While anyone waits, nobody else may hold there. A fan in a line can't hold anywhere or join a second line. Nobody joins for more seats than the section has, or while seats are free and nobody waits. |
 | How big? | A few dozen shows, a few thousand seats in all, in one process. |
 | Can two calls come at once? | The tests call one method at a time. But be ready to say what breaks when two fans reach the last seat together. |
 
@@ -49,8 +49,8 @@ These are the calls the tests make. Names are written the Java way here; Python 
 | held | fan, at | the names of the fan's held seats; an empty list |
 | freeSeats | show, section, at | how many seats are neither held nor sold; 0 |
 | revenue | show | the cents taken for sold seats; 0 |
-| setSale | show, kind, opens, closes | true; false |
-| addPresaleFan | show, fan | true; false |
+| setSale | show, kind (general or presale), opens, closes | true; false for another kind, an unknown show, or closes not after opens |
+| addPresaleFan | show, fan | true; false unless the sale is a presale, or for an empty name or a fan already listed |
 | joinWaitlist | fan, show, section, count, at | the place in line, from 1; 0 |
 | waitlistPosition | fan, at | the place in line; 0 |
 | leaveWaitlist | fan, at | true; false |
@@ -65,18 +65,18 @@ Ann wants two seats in Rock's section A, which has four. A moment later Bo wants
 
 > Think first: Ann wants two seats in a section of four. What does a seat need to know so we can tell whether it's free?
 
-{{fig:nouns}} says what each of the prompt's nouns becomes. Start with the one every rule asks about, the seat.
+{{fig:nouns}} says what each of the prompt's nouns becomes. Look at seat: every rule asks about it, so we start there.
 
 {{figure: nouns}}
 
-A venue is only a name, and a ticket is a seat whose state is sold, so neither gets a class. Show comes next, and the sale's rule in step 6.
+A venue is only a name, and a ticket is a seat whose state is sold, so neither gets a class.
 
 A Seat has a name, like A-1, and one state: free, held or sold.
 
 | Option | Verdict |
 |---|---|
 | A taken flag on each seat | Breaks: a held seat may come back and a sold one never does, and one flag can't tell them apart |
-| Three lists on the section: free, held and sold | Works at a cost: every move takes a seat out of one list and puts it in another. Miss one step and a seat is in two |
+| Three lists on the section: free, held and sold | Works at a cost: every move takes a seat from one list to another, and one missed step leaves it in two |
 | One state field on each seat | Our pick |
 
 The state field is the only record of whether the seat can be taken. That's a **single source of truth**: one place that records a fact, so no copy can disagree.
@@ -94,8 +94,6 @@ A Section owns its name, a price in cents, and its seats in number order. It ans
 {{code: Section.takeLowest}}
 
 {{code: Section.free}}
-
-In Python an object's fields and methods share one set of names, so the three-list design's list named free would hide the method free.
 
 In Rock's A, take 2 and A-1 and A-2 are held, with 2 free. Take 2 more, A-3 and A-4, and none are free. Free those two, and 2 are free again.
 
@@ -121,11 +119,11 @@ A Show keeps its name and its sections in a map: a lookup from a key to a value,
 | Let ConcertBooking keep the shows | Works at a cost: the front would hold rules, and every later rule would land there too |
 | Each show keeps its sections, and the box office keeps the shows | Our pick |
 
-addSection refuses an empty name, fewer than 1 seat, a price below 0, or a section name the show already has. Otherwise it finds the show, or makes it, and adds the section.
+addSection refuses an empty show name or section name, fewer than 1 seat, a price below 0, or a section name the show already has. Otherwise it finds the show, or makes it, and adds the section.
 
 {{code: BoxOffice.addSection}}
 
-find gives a show's section, or nothing: null in Java and None in Python.
+find gives a show's section, or nothing.
 
 {{code: BoxOffice.find}}
 
@@ -151,7 +149,7 @@ At minute 0 Ann holds A-1 and A-2. At 1 she asks for a seat in B too. At 2 Bo as
 
 > Think first: Bo asks for three seats when two are free. What should he get, and what must be true of the section afterwards?
 
-A Hold is seats kept for one fan: the fan, the section, the seats, and expiresAt, at plus holdMinutes. So Ann's hold at 0 ends at 10. Step 5 says who reads expiresAt.
+hold is the call, Hold is the record it makes, and held is the state its seats take. A Hold is seats kept for one fan: the fan, the section, the seats, and expiresAt, at plus holdMinutes. So Ann's hold at 0 ends at 10. Step 5 says who reads expiresAt.
 
 {{code: Hold}}
 
@@ -160,7 +158,7 @@ The box office keeps holds in a second map, from a fan's name to their hold, so 
 | Option | Verdict |
 |---|---|
 | Hold what is free, even if it is fewer | Breaks: we were told all or nothing, and Bo would get two of the three he asked for |
-| Mark seats one by one, and undo them if the section runs short | Works at a cost: a refused hold changes seats and back, and the undo is one more thing to get right |
+| Mark seats one by one, and undo them if the section runs short | Works at a cost: a refused hold changes seats and back, and the undo can go wrong |
 | Count the free seats first, then take them | Our pick |
 
 hold checks everything before it changes anything: a name, a count of at least 1, a show and a section that exist, no hold already, and enough free seats. Only then does the section mark seats held. Here is its first form; step 8 shows its last.
@@ -190,9 +188,9 @@ def hold(self, fan, show, section, count, at):
 
 {{figure: all-or-nothing}}
 
-{{fig:all-or-nothing}} runs the first two minutes, a call a row. Look at the last column: a refused call leaves the free count as it was.
+{{fig:all-or-nothing}} runs the first two minutes, a call a row. Look at the last column: a refused call leaves the free count as it was. A name that is empty, a count of 0 or a missing section also gets an empty list.
 
-Holds in a list would work at a cost: every call would walk them all. The check and the take sit in one call, and for now calls come one at a time; step 10 shows two at once.
+Holds in a list would work at a cost: finding one fan's hold walks the list, where a map by fan answers "does she hold?" in one lookup. tick still walks them all, step 5. For now calls come one at a time; step 10 shows two at once.
 
 {{figure: map@hold}}
 
@@ -231,8 +229,6 @@ The total is a long in Java, a 64-bit whole number: an int stops at about 2,100,
 
 {{fig:buy-release}} follows Rock's A through both calls. Look at what Rock has taken: it follows the sold seats. Ann's release afterwards gets 0, since her sold seats stay sold.
 
-Keeping the hold after buying, marked paid, breaks: Ann would still hold, and a fan who has bought may hold again.
-
 {{figure: map@buy}}
 
 The cost: revenue walks every seat of the show, which is fine for a call asked rarely.
@@ -241,7 +237,7 @@ A fan who pays, or gives up, is handled. A fan who just walks away keeps the sea
 
 ## Step 5: End every hold that is over, first {#expiry}
 
-At minute 6 Cy holds A-3 and A-4, then closes the app. His hold ends at 16. Dan asks for one seat at 15 and is refused, rightly. At 16 he asks again, and nothing has given Cy's seats back.
+At minute 6 Cy holds A-3 and A-4, then closes the app. A-1 and A-2 are sold, so nothing is free. His hold ends at 16. Dan asks for one seat at 15 and is refused, rightly. At 16 he asks again, and nothing has given Cy's seats back.
 
 > Think first: Cy walks away and never calls again. Who gives his seats back, and at exactly which minute?
 
@@ -268,7 +264,7 @@ def tick(self, at):
 
 The loop walks a copy, since it removes from the map as it goes.
 
-That's **lazy expiry**: ending a hold in the next call that looks, not on a clock.
+That's **lazy expiry**: ending holds in the next call that carries a time, not on a clock.
 
 | Option | Verdict |
 |---|---|
@@ -286,7 +282,7 @@ Without tick, freeSeats at 16 would say 0 while Cy's seats are free. revenue car
 
 {{figure: clock}}
 
-{{fig:clock}} walks Cy's hold minute by minute. Look at minute 16: Cy's seats are free before Dan's call does its work. Counting a hold as over only after its end minute breaks: Dan's hold at 16 would be refused.
+{{fig:clock}} walks Cy's hold minute by minute. Look at minute 16: Cy's seats are free before Dan's call does its work.
 
 So far, Hal's question at minute 80 would get 1, since tick frees A-4 when Eve's hold ends. Step 9 changes that.
 
@@ -316,19 +312,17 @@ A show nobody has set a sale for still needs an answer. So a new Show starts wit
 
 | Option | Verdict |
 |---|---|
-| Opens and closes as fields on Show, checked inside hold | Works at a cost: right for one kind, but the presale would add a list to Show and another branch to hold |
+| Opens and closes as fields on Show, checked inside hold | Works at a cost: a presale would then add a list to Show and another branch to hold |
 | No sale until one is set, and a check for none in hold | Works at a cost: every caller that asks the sale must remember the check |
 | A rule on each show, which hold asks, open to all until set | Our pick |
-
-setSale makes the rule from a kind and two minutes; step 7 shows it, with its second kind.
 
 {{figure: window}}
 
 {{fig:window}} puts Jazz's calls against its window. Look at minute 40: it is the close, so it is out.
 
-setSale for an unknown show, the kind vip, or 40 to 20 returns false; general from 20 to 40 returns true. Kim gets nothing at 19, and A-1 at 20. Mo at 40 gets nothing, though A-3 is free.
+setSale for an unknown show, the kind vip, or 40 to 20 returns false; general from 20 to 40 returns true. Kim gets nothing at 19, and A-1 at 20. She buys it at 22. Mo at 40 gets nothing, though A-3 is free.
 
-The window is checked at holding, never at buy. Lee held A-2 at 39 and buys it at 41, after the close. Checking at buy would take it from her. Jazz has taken 8000, and Rock still sells to anyone.
+The window is checked at holding, never at buy. Lee held A-2 at 39 and buys it at 41, after the close. Checking at buy would take it from her. Two seats at 4000 is 8000, Jazz's takings. Rock still sells to anyone.
 
 {{figure: map@sale-window}}
 
@@ -385,13 +379,12 @@ Two rules behind one interface, picked for each show: that's the **strategy patt
 | list Ivy; again; an empty name | true; false; false |
 | Jo holds at 43 | an empty list |
 | Ivy holds 2 at 44 | A-1, A-2 |
-| list Ivy for Jazz | false: a general sale has no list |
 
-Ivy buys at 50: Folk has taken 5000. For example, on a platform of its own, a second presale set on Folk drops Ivy, and her hold at 44 gets an empty list.
+Ivy buys at 50: Folk has taken 5000. Say the organiser sets the presale a second time, before Ivy holds. The new rule has an empty list, so Ivy's hold at 44 gets an empty list.
 
 {{figure: map@presale}}
 
-The cost: every rule must answer addFan, even one with no list. A new kind is one class and one line in setSale. A show has one sale at a time, so the general sale is set when the presale ends.
+The cost: every rule must answer addFan, even one with no list. A new kind is one class and one line in setSale. A show has one sale at a time, so a call to setSale must put the general sale in place when the presale ends.
 
 Sales open and close. But when a section is full, a refused fan can only try again and again.
 
@@ -413,7 +406,7 @@ The box office keeps a third map, waiting, from a fan to the section whose line 
 
 {{code: BoxOffice.joinWaitlist}}
 
-The count must fit the section at all: five seats in a section of four is refused. And joinWaitlist refuses with 0 when the seats are free now and nobody waits: then the fan should hold.
+A join for five seats in a section of four gets 0, and so does one while seats are free and nobody waits: then the fan should hold.
 
 hold gains its last check. While a section's line isn't empty, hold there is refused, even for free seats.
 
@@ -475,15 +468,21 @@ waitlistPosition counts a fan's place in their section's line.
 
 {{fig:serving}} follows A-4 and the front of the line. Look at minute 80: in one call A-4 comes back and goes to Fay.
 
-So Hal's question at minute 80 hears 0. Fay holds A-4 until 90, and Gus is now first. Fay doesn't buy. At 90 A-4 is free, but Gus wants 2: he stays first, and freeSeats says 1. Hal's hold at 91 is refused, his join gets place 2, and when Gus leaves at 92 Hal is served A-4. He buys at 95, and Rock has taken 20000.
+Fay doesn't buy. Here is the rest of Rock's A:
 
-Skipping ahead would change that. For example, had Hal joined at 85, he would get A-4 at 90, ahead of Gus, who has waited since 72.
+| Minute | Call | What happens | Line afterwards |
+|---|---|---|---|
+| 80 | Hal asks freeSeats | Eve's hold ends, Fay is served A-4 until 90, and Hal hears 0 | Gus |
+| 90 | any call | Fay's hold ends. A-4 is free, but Gus wants 2, so he stays first; freeSeats says 1 | Gus |
+| 91 | Hal holds | Refused, since Gus waits. Hal's join gets place 2 | Gus, Hal |
+| 92 | Gus leaves | The call serves the line, and Hal gets A-4 | nobody |
+| 95 | Hal buys | Rock has taken 20000: Ann 2 seats, Dan 1, Hal 1, four seats at 5000 | nobody |
 
 From 90 to 92 A-4 was free, and nobody could take it. That's **head-of-line blocking**: a front waiter who can't be served holds up everyone behind. The rule chose it on purpose: nobody skips ahead.
 
 {{figure: map@serve}}
 
-The cost is that blocking, and every give-back now looks at a line too.
+The cost is that blocking, and every give-back now looks at a line too. A waiter who wants more seats than can ever come back blocks the line for good. Leaving is the only way out here; a waiting time limit would end it.
 
 One call at a time, no seat goes to two fans. But the prompt's rush is two fans at the last seat at the same moment.
 
@@ -493,11 +492,11 @@ Go back to minute 70. Eve and Fay press hold for A's last seat at the same momen
 
 > Think first: Eve and Fay press hold for the last seat at the same moment. What can our code do, and what stops it?
 
-This step has no stage, since no test can make two calls overlap; an implementation round may skip it. Its values come from running the reference's own pieces in the order shown.
+This step has no test, since no test can make two calls overlap, so a practice round that runs the tests can skip it. The reference solution, our model code, has no lock. These values come from running its pieces in the order shown.
 
 {{figure: race}}
 
-{{fig:race}} shows the two calls with nothing between them. Look at the replies: both count 1 free, and both get A-4. Both buy it. Rock says 20000, four seats sold, yet Ann, Dan, Eve and Fay have five tickets.
+{{fig:race}} shows the two calls with nothing between them. Look at the replies: both count 1 free, and both get A-4. Both buy it. Rock says 20000: Ann 2, Dan 1 and A-4 once, four seats at 5000. But Eve and Fay each hold a ticket for A-4, so four sold seats make five tickets.
 
 That's a **race condition**: a result that depends on which of two calls gets where first. The check and the take must be one step that no other call can split.
 
@@ -505,7 +504,7 @@ A lock does that: a call takes it on the way in and lets go on the way out, and 
 
 | Option | Verdict |
 |---|---|
-| A map of holds that is safe for threads | Breaks: the map was never the trouble. Both calls read A-4 as free before either writes |
+| A map of holds that is safe for threads (one that several threads may change without corrupting it) | Breaks: the map was never the trouble. Both calls read A-4 as free before either writes |
 | Compare and set on each seat: change its state only if it still reads free | Works at a cost: a fan who wins one seat and loses the next must undo the first, and the holds and lines still need a guard |
 | One lock on the box office, taken in every public method | Our pick |
 
@@ -530,15 +529,13 @@ def hold(self, fan, show, section, count, at):
         return self.hold_unlocked(fan, show, section, count, at)  # step 8's hold, renamed
 ```
 
-Every public method takes the same lock, the reading ones too, since each first ends holds and serves lines. No public method calls another, which matters in Python: its Lock lets nobody back in, not even the thread that holds it. Python's global lock doesn't help, since a thread can be switched between reading A-4's state and writing it. Only the box office changes a seat, so nothing else needs a lock.
+Every public method takes the same lock. Those with a time first end holds and serve lines, and revenue reads seats another call may be changing. No public method calls another, which matters in Python: its Lock lets nobody back in, not even the thread that holds it. Python's global interpreter lock lets only one thread run Python code at a time. But it can switch threads between two lines, so the check and the take can still be split. Only the box office changes a seat, so nothing else needs a lock.
 
 {{figure: race-locked}}
 
 {{fig:race-locked}} runs the same two calls with the lock. Look at Fay's call: it waits, then finds 0 free and gets an empty list. At 71 she joins the line, as in the evening.
 
 Locking only the take breaks: both have counted 1 free by then, so Fay gets a hold of no seats. That empty hold bars her from holding or joining the line until minute 80.
-
-The reference has no lock. Its tests make one call at a time, so a lock could change no answer they check.
 
 {{figure: map@rush}}
 
@@ -554,8 +551,6 @@ Read it from the top. ConcertBooking passes every call on. BoxOffice keeps the s
 
 {{fig:dan-hold}} is Dan's hold at minute 16. Follow it from the lock, through the sale's answer, down to the seat and back.
 
-A new kind of sale is a new class and one line in setSale. Seat, Section and Hold never learn about sales.
-
 ## In the interview {#interview}
 
 One way to use 45 minutes:
@@ -563,14 +558,14 @@ One way to use 45 minutes:
 | Minutes | What to cover |
 |---|---|
 | 5 | Scope: all or nothing, one hold a fan, when a hold ends, what's refused |
-| 15 | Steps 1 to 5: seats, holds, buy and release, the ending of holds |
-| 9 | Steps 6 and 7: a window, then a presale |
-| 10 | Steps 8 and 9: the line, and serving it |
-| 6 | Step 10, or a change from Go deeper |
+| 20 | Steps 1 to 5: seats, holds, buy and release, the ending of holds |
+| 8 | Steps 6 and 7: a window, then a presale |
+| 8 | Steps 8 and 9: the line, and serving it |
+| 4 | Step 10, or a change from Go deeper |
 
-Say early that a seat's state is the only record, and that every call with a time first ends the holds that are over. Write takeLowest, hold, tick and serve in full, and name the rest.
+Write takeLowest, hold, tick and serve in full, and name the rest.
 
-If time runs short, speak the sales, but trace Hal's question at minute 80. Then expect two calls at once, or a push from Go deeper.
+If time runs short, speak the sales, but trace Hal's question at minute 80.
 
 What each level should show:
 
@@ -581,9 +576,9 @@ What each level should show:
 Each fan of the evening broke the design once.
 
 1. Ann's two seats: each seat keeps one state.
-2. Rock's second A: each show keeps its sections, and the box office keeps the shows.
+2. Rock's second A: shows keep sections, and the box office keeps shows.
 3. Bo's three seats: hold checks the whole request, then takes.
-4. Ann pays and Bo gives up: buy marks sold, release frees, and revenue is counted from the seats.
+4. Ann pays and Bo gives up: buy marks sold, release frees, revenue comes from the seats.
 5. Cy walks away: every call with a time first ends the holds that are over.
 6. Kim at 19 and Mo at 40: the show's sale rule says who may hold.
 7. Ivy and Jo: a presale is a second rule.
@@ -605,7 +600,7 @@ For each change, name the classes that change and the ones that don't, before an
 
 {{figure: twist-seats-together}}
 
-How a section picks seats becomes its own rule, and one picker looks for a run of free seats. The free count no longer decides: hold, joinWaitlist and serve must each ask the picker, since two free seats apart can't serve two together. Seat, Hold, the sales and the line stay.
+Look at the boxes marked changed: every call that places seats. How a section picks seats becomes its own rule, and one picker looks for a run of free seats. The free count no longer decides: hold, joinWaitlist and serve must each ask the picker, since two free seats apart can't serve two together. Seat, Hold, the sales and the line stay.
 
 ### A fan-club sale, four seats a fan {#fan-club}
 
@@ -613,7 +608,7 @@ How a section picks seats becomes its own rule, and one picker looks for a run o
 
 {{figure: twist-fan-club}}
 
-A new sale class, and one line in setSale. But allows is asked about a fan and a minute, never a count, so SaleRule changes, and every rule with it. A limit across holds also needs what each fan bought, which nothing records today. Seat, Section, Hold and the line stay.
+Look at the boxes marked changed: the rule's question is one. A new sale class, and one line in setSale. But allows is asked about a fan and a minute, never a count, so the rule's question (SaleRule in Java) changes, and every rule with it. A limit across holds also needs what each fan bought, which nothing records today. Seat, Section, Hold and the line stay.
 
 ### Giving back a seat already bought {#refunds}
 
@@ -621,7 +616,7 @@ A new sale class, and one line in setSale. But allows is asked about a fan and a
 
 {{figure: twist-refunds}}
 
-Sold can now go back to free, so the box office records each sale's fan and seats, which today it forgets at buy. A refund frees the seats and serves the line, as release does. Revenue needs no change: it counts sold seats when asked. Section, the sales and the line stay.
+Look at the boxes marked changed: only the box office. Sold can now go back to free, so the box office records each sale's fan and seats, which today it forgets at buy. A refund frees the seats and serves the line, as release does. Revenue needs no change: it counts sold seats when asked. Seat, Section, the sales and the line stay.
 
 ### Many servers and one database {#many-servers}
 
@@ -629,7 +624,7 @@ Sold can now go back to free, so the box office records each sale's fan and seat
 
 {{figure: many-servers}}
 
-Two servers have two locks, and each guards only its own copy. The seats move to a table, whose rows become the one record. A hold is one update that marks seats held only where they are still free or their hold has ended, and it holds only if it changed every seat asked for. Today a restart loses every hold, sale and line; the table keeps them.
+Look at the answers: the table, not a lock, decides. Two servers have two locks, and each guards only its own copy. The seats move to a database table, with a row for each seat as the one record. A hold is one update, a write to the rows that match a condition. It marks seats held only where they are still free or their hold has ended. It runs in one transaction, rolled back if fewer rows changed than seats were asked for. Today a restart loses every show, sale, hold and line. A database keeps whichever of these we also put in tables.
 
 ### In a machine coding round {#coding-round}
 
@@ -639,8 +634,6 @@ You have two hours, and code that has to run. Java has a file for each class: Se
 
 Get hold, buy and the ending of holds right first, then the sales, and the line last. Leave time for a demo of Rock's first minutes.
 
-Expect "who changes a seat?" (step 1), "who notices an ended hold?" (step 5) and "where does a new sale go?" (step 7).
-
 ### In an implementation round {#stage-by-stage}
 
-Hold and buy is steps 1 to 5, sale windows steps 6 and 7, and the line steps 8 and 9. Step 10 has no stage and may be skipped. The tests that catch people: all or nothing, one hold a fan, buying at the end minute, the lowest free seats after a release, a closed window, buying after the close, a new presale's empty list, a line that stops holds, and a front waiter who doesn't fit.
+Hold and buy is steps 1 to 5, sale windows steps 6 and 7, and the line steps 8 and 9. Step 10 has no stage and may be skipped. The tests that catch people: all or nothing, one hold a fan, buying at the end minute, a closed window, buying after the close, a new presale's empty list, and a front waiter who doesn't fit.
