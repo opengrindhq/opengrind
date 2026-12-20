@@ -1,0 +1,264 @@
+# The interviewer's notes for Recurring Transaction Detector, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the part of a money app that finds a person's recurring charges. Take Nadia, who has
+  linked her bank, and gets rent, a streaming plan, a gym, a Friday coffee and an electricity bill. The app
+  wants a list of what repeats, a warning before each charge, and a monthly total. How would you build it?
+clarifications:
+- ask: What does the app do with what we find?
+  answer: It shows a list of recurring charges, warns {{warn_days_ahead}} before each one is due, and totals
+    the fixed costs for the month.
+  shows: question
+- ask: How many people, and how much history?
+  answer: About {{users}} have linked a bank account, each with {{history_months}} of history and about {{txns_per_user_month}}.
+- ask: Which charges count as recurring?
+  answer: Charges a person has committed to on a schedule, such as rent, subscriptions, memberships and loans.
+    A bill whose amount varies counts if its dates are regular. A habit, like a weekly coffee, doesn't.
+- ask: What do we get for each transaction?
+  answer: The raw name the bank prints, a category code, the amount and the date. There's no list of merchants,
+    only a small alias table of known names, which you may grow.
+- ask: What can we learn from?
+  answer: People can confirm or dismiss a charge on their list. A team can also judge whole histories by hand,
+    for {{annotated_users}} picked at random.
+- ask: What does sensitivity mean here?
+  answer: A setting each person can move, trading fewer wrong warnings against fewer missed charges.
+- ask: What does a wrong call cost?
+  answer: A warning about a charge that never comes costs trust in the whole list. The team counts it as {{false_cost}},
+    against {{miss_cost}} for a charge we missed.
+- ask: How fresh must it be?
+  answer: A new charge should show on the list within minutes. The list opens within {{latency_budget}}.
+    Warnings go out once a day.
+- ask: Do we have past answers to learn from?
+  answer: Not yet. Nobody has said which charges are recurring.
+- ask: Do we cancel subscriptions or move money?
+  answer: No. Just find the charges, warn, and total them.
+path:
+- phase: Scope, what counts, and what a wrong warning costs
+  minutes: 6
+  steps: []
+- phase: A first rule, merchants, and the schedule
+  minutes: 10
+  steps:
+  - three-alike
+  - merchants
+  - schedule
+- phase: What a yes is, the model, and its reasons
+  minutes: 10
+  steps:
+  - label
+  - model
+  - reasons
+- phase: Warnings, the person's setting, and a chance that means something
+  minutes: 9
+  steps:
+  - next-charge
+  - setting
+  - chance
+- phase: A fair test, and the series nobody sees
+  minutes: 9
+  steps:
+  - offline-test
+  - blind-spot
+probes:
+- step: three-alike
+  first: It's day one, and nobody has said which charges are recurring. What goes on Nadia's list tonight?
+  push:
+  - Which part of that stays once you have a model?
+  good: A readable rule run nightly. Groups by the bank's name, flags three or more charges with gaps near a
+    week, a month or a year and amounts within a tenth. Writes lists to a store the app reads, and a daily
+    job sends warnings. Keeps the rule as the fallback when the model is down.
+- step: merchants
+  first: Quilla's charges show up as QUILLA*MONTHLY, QUILLA TV 8443 and PYMT*QUILLA. Her electricity is QUILLA
+    POWER. What do you do?
+  push:
+  - Why not compare every pair of charges and skip the names?
+  - A new bank name appears tomorrow. What happens to it?
+  good: 'Maps every name to a merchant before comparing: the alias table first, then a learned match from the
+    text and category code, joining only above a high bar. QUILLA POWER has a utility''s code, so it stays
+    apart. A missed join delays a series; a wrong one invents it. All pairs costs {{cores_all}} a night against
+    {{cores_grouped}}, a price, but the real reason is that a series belongs to one merchant.'
+- step: schedule
+  first: Quilla came two days late in March, and went from 11.99 to 13.99 in May. Is it one series?
+  push:
+  - A one-off extra charge appears at a new price. What stops it from moving your expected amount?
+  good: Yes. Finds a period with a window around each date, up to {{grace_days}} late. Keeps a band around the
+    recent price, holds a charge outside it as a possible step, and moves the band when the next one matches.
+    A hold ends after a period. Never uses the average price.
+- step: label
+  first: Corner Cup is every Friday at nearly one price, steadier than the rent. Is it recurring?
+  push:
+  - Most people never answer. What does silence mean in your data?
+  good: 'Not as a commitment. Defines the yes as a person''s or judge''s word, not regularity. Sources: confirm
+    and dismiss on the list, about {{answers_per_day}}, and hand-judged histories, {{annotated_users}} taking
+    {{annotation_hours}}. Keeps the source on each row. An unanswered series has no answer, not a no.'
+- step: model
+  first: The electricity bill must count with amounts that change every month, and the coffee must not count
+    with amounts that barely change. How?
+  push:
+  - How do you count how often other people confirm a merchant without leaking the row's own answer?
+  - Why not a sequence model over the raw statement?
+  good: Boosted trees on a row of signs, including period, spread of gaps and amounts, same day of month,
+    category, and how often others confirm the merchant, counted from other people's answers before the row's
+    date. Trains on answered and judged rows, never unanswered as no, since about {{positive_share}} of candidates
+    are real. Speed isn't the issue at {{model_ms_per_user}} a person.
+- step: reasons
+  first: Nadia sees a charge called PYMT*QUILLA on her list and doesn't recognise it. What does the app show
+    her?
+  push:
+  - Your top sign says "same day each month". Is that why the model listed it?
+  good: The facts first, dates, prices and the bank names grouped together, which she can check. Then the two
+    signs that moved this series' chance most, in fixed phrases, said as "counted in favour", not as a cause.
+    Buttons for not recurring, cancelled and wrong amount, saved with the reason.
+- step: next-charge
+  first: Nadia cancelled her gym on 20 April. Its history is perfectly regular. What does your system do in
+    May and June?
+  push:
+  - When can you first learn that the May charge didn't come?
+  good: A real series isn't the same as a coming charge. A second model predicts whether the next charge lands
+    in its window, from signs like a closed empty window. Warning chance is the product. The answer is written
+    when the charge arrives or the window closes, {{grace_days}} late, so {{next_answer_wait}} after the last
+    charge. The 30 April warning still goes out unless she taps cancelled; the 31 May one doesn't.
+- step: setting
+  first: A wrong warning costs {{false_cost}} and a missed one {{miss_cost}}. Where do you warn, and what does
+    the person's setting change?
+  push:
+  - The person picks "fewer". What happens to the monthly total?
+  good: Warns above {{warn_cut}}, where three wrong to one missed breaks even. Positions are lines on the same
+    chance, {{cut_more}} and {{cut_fewer}}, and the screen says how many such warnings come true. The list
+    and the total use the same line, and the screen says when the total moves.
+- step: chance
+  first: Your model says 0.96 for Quilla's warning. Is that true?
+  push:
+  - Why not check it on people's answers?
+  good: Checks on judged people the model never trained on, in a later month, split by person, {{holdout_people}}
+    in a fifth. Of a thousand scored about 0.96, 910 came. Fits a curve that only goes up, per kind of series,
+    refitted monthly. Order stays, meaning changes. Knows it fixes the average for a kind, not one person.
+- step: offline-test
+  first: The model agrees with people's answers far more than the rule did. Ship it?
+  push:
+  - Why not split the judged histories by month?
+  - Is your test part big enough for bills?
+  good: Answers were chosen by the rule, so agreeing shows little. Tests on the judged fifth kept out, where
+    every real series is known, split by person. Precision and recall at the default line, gated on every slice,
+    weekly, monthly at one price and varying bills; yearly reported only. Recall on the smallest slice within
+    {{slice_margin}}. Counts unjudged candidates apart.
+- step: blind-spot
+  first: Nadia's power bill scores just under your line. It's never shown. How would the next model ever learn
+    it's a bill?
+  push:
+  - Why at random? Why not the best ones under the line?
+  good: 'It can''t from answers alone: shown series get answers, unshown don''t. Shows candidates between {{cut_more}}
+    and the line with chance {{random_pct}}, monthly, with no warning and outside the total, saving the chance.
+    Each answer counts for {{slice_weight}}. About {{slice_answers_month}}. Says that far below the line only
+    judges speak.'
+- step: one-charge
+  first: A charge posts at noon. When does it reach Nadia's list, and what does it cost?
+  good: Searches only that merchant's group again, about {{incr_ms}}, {{incr_cores_peak}} at peak. Pending
+    charges wait to post; refunds and duplicates are dropped by id. The list is read from the store within
+    {{latency_budget}}. The log rebuilds the store. If the model is down, the rule decides and the card says so.
+- step: shared-names
+  first: One processor's prefix sits in front of thousands of merchants. What happens to your groups?
+  good: Splits a known prefix by the text after the star, then by price. Keeps evidence and an owner on every
+    alias, since a wrong one spreads to everyone. Counts unmatched names by bank each day.
+- step: drift
+  first: A big streaming service raises its price for everyone on one day. What happens over the next month?
+  good: The first charge at the new price is held, the next-charge chance dips for a month, the second charge
+    moves the band. The line stays, since costs didn't change. A renamed merchant shows as a jump in unmatched
+    names on day one. A quiet bank feed marks windows unknown, not missed, and pauses warnings.
+- step: release
+  first: A new model passes your offline gate. What happens before everyone gets it?
+  good: A weekly retrain scores beside the live one for a week, then ships if guardrails hold. A new sign, answer
+    or screen gets an experiment split by a stable hash of the person. Main measure is the share of shown series
+    dismissed; guardrails are muted warnings, complaints and empty lists. Warnings are read {{next_answer_wait}}
+    after the arms stop.
+- step: short-history
+  first: Someone linked their bank last week. What does their list show?
+  good: One or two charges can't show a period, so the merchant sign carries the score and the card says maybe.
+    Yearly charges lean on the merchant and the judges. The list grows as charges arrive.
+- step: judges
+  first: Two judges disagree about a series. What do you do, and what does it mean for your tests?
+  good: A third settles a split. Reports judge agreement beside every test, as a ceiling. Judges see histories
+    only from people who agreed, with names masked, and transactions are kept only as long as needed.
+wrong_roads:
+- says: Groups charges by the exact bank name
+  exposes: Quilla falls into three groups, and none of them looks monthly.
+  shows: statement
+- says: Joins bank names that start alike
+  exposes: The electricity company joins the streaming service, and the group has two charges a month.
+  shows: names
+- says: Calls anything that repeats on time a yes
+  exposes: The coffee becomes a bill, and the varying power bill doesn't.
+  shows: four-series
+- says: Trains with every unanswered candidate as a no
+  exposes: Most real series nobody answered become a no.
+- says: Warns about every real series
+  exposes: The cancelled gym keeps getting warned about.
+  shows: gym-line@series-only
+- says: Checks the model's chance on people's answers
+  exposes: Those exist only for what was shown, mostly high scores.
+- says: Counts every unshown candidate as a no
+  exposes: The power bill is taught as a no, and scores lower next time.
+  shows: loop@gap
+levels:
+  mid: Starts with a rule, joins bank names into merchants, and finds a schedule through a late charge and a
+    price rise. Knows a habit isn't a bill, and asks people.
+  senior: Defines the yes as a commitment with its sources, trains trees with a leak-free merchant sign, explains
+    each entry with facts and signs, separates "is a series" from "the next charge comes", and sets the line
+    from costs.
+  staff: Sees early that people answer only about what was shown, tests on judged people split by person slice
+    by slice, corrects the chance on people who trained nothing, and draws a few below the line at random with
+    the chance saved.
+rubric:
+- dimension: framing
+  strong: Asks what the app does with the list and what a wrong warning costs. Defines a yes as a commitment,
+    not regularity, and predicts a chance, with the line apart.
+  weak: Calls any repeating charge recurring, and counts how many series are found.
+  level:
+    mid: Separates habits from bills.
+    senior: Puts costs on a wrong warning and a miss, and sets the line from them.
+    staff: Says early that answers come only for shown series.
+- dimension: dataAndFeatures
+  strong: Joins names into merchants above a high bar, finds periods with windows and a moving band, and counts
+    the merchant sign from others' earlier answers.
+  weak: Groups by raw name, or uses one exact amount.
+  level:
+    mid: Cleans names and allows late charges.
+    senior: Holds a price step until it repeats, and keeps the merchant sign free of leaks.
+    staff: Owns the alias table, and watches unmatched names for drift.
+- dimension: modelChoice
+  strong: Starts with a rule, then boosted trees on a row of signs, and a second model for the next charge.
+  weak: Starts with a sequence model, or one model for everything.
+  level:
+    mid: Picks a model that weighs signs together.
+    senior: Splits is-a-series from will-it-come, and multiplies the chances.
+    staff: Knows which answers each model can learn from, and when.
+- dimension: evaluation
+  strong: Tests on hand-judged histories split by person, slice by slice, and corrects the chance on a part
+    that trained nothing.
+  weak: Reports agreement with people's answers, or one accuracy.
+  level:
+    mid: Uses precision and recall on judged data.
+    senior: Splits by person, and gates on every slice.
+    staff: Sizes each slice, and draws below the line at random with the chance saved.
+- dimension: servingAndMonitoring
+  strong: Refreshes one merchant's group per charge, reads lists from a store in time, falls back to the rule,
+    and releases beside the live model.
+  weak: Recomputes everything on read, or switches models in one go.
+  level:
+    mid: Has a fallback when the model is down.
+    senior: Updates per charge, and watches unmatched names and dismissals.
+    staff: Knows warnings settle a month late, and reads experiments after that.
+- dimension: communication
+  strong: Follows Nadia's merchants through the design, and says what each choice costs.
+  weak: Lists parts and models with no example.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads the talk to what a yes is and what nobody ever sees.
+notes: 'The coffee is the case that separates levels early. If the candidate calls it recurring, let them, then
+  ask about the electricity bill.
+
+
+  Don''t say the gym was cancelled until the candidate has a model of real series. Then ask about May.
+
+
+  If they never ask whose answers they have, ask the last core probe with time to spare.'
