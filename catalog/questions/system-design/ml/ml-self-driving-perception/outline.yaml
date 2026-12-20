@@ -1,0 +1,622 @@
+# Self-driving perception: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in numbers.yaml; a picture
+# is an id in figures.yaml (map:<step> is the growing map's stage for that step; <figure>:<group> is
+# a staged figure shown up to that group). The crossing's own values (Rosa steps out at 60 metres, the
+# fused model first marks her at 56, today's detectors at 34 and 30, her scores 0.08 and 0.3, the days
+# 0, 2, 9 and 40) are figures.yaml givens, typed here as the worked example's own values. Sensor geometry
+# is called "alignment" everywhere, so that "calibration" means only what step 6 teaches.
+#
+# Timeline of the example, kept the same in every file:
+#   Rosa crosses this road most evenings at dusk, from the bus stop. One fleet car drives it every
+#   evening at the road's top speed, 2 metres a frame. That car is one of the cars held out for testing,
+#   so none of her crossings ever trains a model.
+#   Day 0: she steps out at 60 m. Today's lidar detector reports her at 34 m, the camera's at 30 m. The
+#          car brakes hard and stops. The hard brake keeps the window; it is sent that night.
+#   Day 2: she waits on the centre line as the car passes. Nothing reports her, nothing brakes, nothing
+#          keeps the frames.
+#   Day 3: day 0's labels are verified.
+#   Day 9: oncoming headlights glare the camera as she steps out. Lidar still reports her at 34 m; hard
+#          brake; kept; verified on day 12.
+#   Day 12: day 9 is verified. Replayed, the first fused model (trained on rows from before day 0, from
+#          the training cars) finds her only at 30 m. Glare crossings from the training cars go into
+#          training; the retrained model finds day 9 from 48 m.
+#   The test month is days 0 to 29 on the held-out cars, verified by day 32. On day 33 the retrained
+#          model passes the offline gate; the first one would have failed it on day 9.
+#   The conditions counted are 12: day, dusk or night; dry or wet; city or suburb. Rosa's is dusk, dry,
+#          suburb.
+#   Days 33 to 58: the silent run on every car. Day 40: she waits on the centre line again; the silent
+#          model marks her at 56 m, so this time the window is kept.
+#   After the counts are verified, the staged release. The final flow is an evening after it.
+outline: 1
+question: ml-self-driving-perception
+
+hard: >-
+  Not the network. The one failure that matters, a person the car doesn't see in time, is rare, faint and
+  silent: the system that misses her never records that it did. The frames we learn from are the ones today's
+  car chose to keep, the labels must be better than any detector the car runs, and showing a miss rate this
+  small takes more pedestrians than any test set holds.
+
+way_in:
+  main: follow-one-thing
+  also: [grow-by-pressure]
+  why: >-
+    Everything in this round is about one kind of moment: a person stepping into the road ahead. So the story
+    follows one of them, Rosa crossing a dark road from a bus stop, through every part. Today's car sees her
+    late, which sets the distance the goal is counted in. Her frames come back only because the car braked hard,
+    which shows what the uploads hide. Her label has to be traced back from the frames where she is clear. The
+    fused model finds her early, but its score is read wrongly; a glared camera hides her from it; and proving
+    the miss rate means counting thousands of crossings like hers. The nearest finished ML story, street view
+    blurring, grows by pressure from a blur that needs no model, for a batch with a day's deadline, and proves
+    its rate with a random draw of images. This one follows a single moving case under a deadline counted in
+    metres, and its proof comes from the whole fleet driving with the new model switched on but not steering.
+
+example:
+  story: >-
+    Rosa gets off the bus at dusk and crosses a road with no crossing, in a dark coat. One car of the fleet
+    drives this road every evening at {{speed}}, two metres a frame, its owner in the driver's seat. On day 0
+    she steps out 60 metres ahead. Today's detectors report her only at 34 metres; the car brakes as hard as it
+    can and stops. On day 2 she waits on the centre line and nothing reports her at all. On day 9 oncoming
+    headlights glare the camera as she steps out. We follow her crossings from the sensors, through the labels
+    and the new model, to the evening the new model steers.
+  small: >-
+    The car must report a person by {{needed_range_m}} ahead. Today's lidar detector reports Rosa at 34 metres,
+    and stopping from there takes braking at {{rosa_decel}}. The fused model marks her from 56 metres, with a
+    score of 0.08; among dusk boxes that far away scored like hers, 3 in 10 were people. The planner slows for a
+    person at a chance of {{slow_chance}}. Her crossing is 1 of {{encounters_per_day}} the fleet meets a day,
+    and showing the target takes {{needed_encounters}} without a miss, in each of {{slice_count}}.
+  values:
+    pedestrian: 'Rosa, in a dark coat, from a bus stop, at dusk, most evenings'
+    road: 'no crossing; the car drives it at the fastest speed where people may cross'
+    steps_out_m: 60
+    fused_first_m: 56
+    lidar_detector_m: 34
+    camera_detector_m: 30
+    raw_score_at_56: 0.08
+    real_chance_at_56: 0.3
+    raw_passes_line_m: 38
+    day_0: 'today''s car reports her at 34 m, brakes hard, keeps the window'
+    day_2: 'she waits on the centre line; nothing reports her, nothing keeps the frames'
+    day_9: 'headlights glare the camera; the first fused model replayed finds her only at 30 m, the retrained one at 48 m; lidar at 34 m'
+    day_40: 'silent run: she waits on the centre line again; the silent model marks her at 56 m, so the window is kept'
+    test_car: 'the car is held out for testing, so her crossings judge models and never train one'
+
+scope:
+  asks:
+    - you: What must the system output, and how often?
+      them: 'Every frame, {{frame_rate}}: each vehicle, person and sign around the car with its place, size, speed and class, and the lane lines. Within {{latency_budget}} of the sensors capturing it, on the car''s own computer.'
+    - you: What failure can't we accept?
+      them: 'A person in the car''s way whom the picture doesn''t show in time, and doesn''t warn about either. Miss at most {{target_miss_pct}} of those moments. When it can''t see, it must say so. Braking for things that aren''t there matters less, but it matters.'
+    - you: How fast do the cars go where people may cross?
+      them: 'Up to {{speed}}. The planner slows for a person in its path at a chance of {{slow_chance}} or more, and brakes once she has held for {{confirm_frames}}.'
+    - you: Which sensors, and what exists today?
+      them: Several cameras, radar and lidar, all in step. Today a detector per sensor reports what it is sure of, and rules merge the boxes.
+    - you: How big is the fleet, and what can a car send back?
+      them: 'The fleet is {{fleet_vehicles}}, each driving about {{drive_hours}} a day with its owner at the wheel, ready to take over. Each can send about {{upload_gb}} a day.'
+    - you: Who labels the frames?
+      them: 'A team that can check about {{human_frames}}. Anything beyond that you design.'
+    - you: Can we try a model on real cars?
+      them: 'Yes. A model may run on every car without steering, and may be given the wheel in stages. Nobody is put behind an untried model by chance.'
+  must:
+    - Turn every frame into a list of vehicles, people, lanes and signs, in time.
+    - Report every person in the car's way in time, and say so when a sensor can't see.
+    - Learn from what the fleet drives, with labels better than the car's own guesses.
+    - Show the miss rate before a new model steers, and update cars in stages with a way back.
+  well:
+    - 'A person in the car''s way reported by {{needed_range_m}} ahead in all but {{target_miss_pct}} of such moments.'
+    - 'Every frame within {{latency_budget}}, with time to spare.'
+    - Phantom brakes, braking for nobody, no more often than today.
+  not_now:
+    - The planner, and how the car steers and brakes.
+    - The maps, the car's computer, and the channel that sends updates to cars.
+    - Predicting where a person will walk next.
+
+numbers_that_matter:
+  - n: latency_budget
+    decides: 'One pass of one model and a tracker, every frame, with a few milliseconds spare for a check.'
+  - n: upload_share
+    decides: 'A car keeps a tiny share of what it sees, so what it keeps decides what we can learn.'
+  - n: human_frames
+    decides: 'People check a sliver. Drafts come from a model, and people spend their day on the moments that matter.'
+  - n: encounters_per_day
+    decides: 'How fast evidence about a rare miss piles up, and so how a model is proven.'
+
+steps:
+  - id: today
+    title: Follow Rosa through today's car
+    reason:
+      kind: requirement
+      says: 'The car needs a list of what is around it every frame, within {{latency_budget}}. A system already does this: a detector per sensor, and rules that merge their boxes. Start by watching it meet Rosa.'
+    idea: >-
+      Follow one frame through today's car. The sensors capture a frame set, a sync step lines the readings up in
+      time and space, and each sensor's detector reports the objects it is sure of: the camera's gives class,
+      lanes and signs, the lidar's gives shape and distance, the radar's gives speed. Rules merge boxes that
+      overlap, a tracker joins each object to the frames before, and the planner gets the list. It needs no new
+      training, and every box can be traced to one detector. It stays to the end as the yardstick, and its lidar
+      and radar part stays on the car, which step 7 uses.
+    moves: [simplest-design, tiny-example]
+    worked: >-
+      Day 0. Rosa steps out 60 metres ahead. Lidar puts a few points on her, too few for its detector. Radar sees
+      something small moving across the lane, and can't say what. The camera sees a dark smudge. Each detector
+      waits to be sure. Lidar's is sure at 34 metres, the camera's at 30. The car brakes as hard as it can, and
+      stops. All three sensors had something on her from the first frame.
+    cost: Each detector throws away what it isn't sure of, and faint signs on three sensors are never added up.
+    leaves_open: The car stopped. Was 34 metres a miss? We haven't said how early is early enough.
+    numbers: [latency_budget]
+    term: null
+    pictures: [crossing, map:today]
+    ask: A frame arrives with Rosa stepping out ahead. What does today's car do with it, and when does she appear in the list?
+    wrong:
+      - says: Train one big model on everything first
+        breaks: 'nothing is labelled yet, and something must drive the car while a model is built'
+      - says: 'Report anything any sensor sees, sure or not'
+        breaks: 'every radar echo and stray lidar point becomes an object, and the car brakes for nobody all day'
+    exit: Which sensors had something on Rosa at 60 metres, and why did nothing report her until 34?
+
+  - id: range
+    title: Work out how far ahead the car must see
+    reason:
+      kind: number
+      n: rosa_decel
+      says: 'Reported at 34 metres, Rosa leaves the car a short road to stop in: it had to brake at {{rosa_decel}}. On a wet evening it might not stop at all.'
+    idea: >-
+      Turn "never miss a pedestrian" into a distance. At {{speed}}, the car drives on while the frame is
+      processed, drives on while the tracker holds the person for {{confirm_frames}}, then brakes. Those add up
+      to {{needed_range_m}}: the car's stopping distance with perception in it. A person is in the car's way when
+      she is in or beside its lane within that distance; one crossing is one encounter. An encounter is missed if
+      she reaches that distance and the list hasn't shown her, or warned that it can't see. The target counts
+      encounters, not frames: at most {{target_miss_pct}} missed. Phantom brakes are the guardrail, so a model
+      can't hit the target by braking for everything.
+    moves: [deciding-number, tiny-example]
+    worked: >-
+      Today's {{perception_ms}} from capture to list costs {{travelled_m}} of road. Holding Rosa for those frames costs
+      {{confirm_m}}. Braking at an ordinary hard stop costs {{braking_m}}. She was first reported at 34 metres,
+      inside the sum, so day 0 was a miss, though nobody was hurt.
+    cost: 'The range stretches with speed, so the faster roads decide what every sensor and model must reach. Holding a person for more frames cuts phantom brakes and eats range.'
+    leaves_open: 'Day 0 was one miss we know about, because the car braked hard. How many crossings like hers never leave the car at all?'
+    numbers: [speed, needed_range_m, perception_ms, travelled_m, confirm_m, braking_m, target_miss_pct, rosa_decel]
+    term: stopping-distance
+    pictures: [stopping, map:range]
+    ask: How early must the car report Rosa for her crossing to count as seen in time?
+    wrong:
+      - says: 'Score every frame, and count the share with her in the list'
+        breaks: 'day 0 has her in most of its frames, yet she was reported too late; frames hide the one moment that counts'
+      - says: 'Use average accuracy over every object'
+        breaks: 'cars and signs swamp the count, and a late pedestrian barely moves it'
+    exit: Which three distances add up to the range, and why was day 0 a miss?
+
+  - id: uploads
+    title: Choose which frames leave the car
+    reason:
+      kind: number
+      n: upload_share
+      says: 'The car drives {{car_frames_per_day}} and can send {{car_upload_frames}}: {{upload_share}} of what it records. Day 0 came back because the car braked hard. Day 2 left nothing.'
+    idea: >-
+      Keep windows of frames when something worth learning from happens, and a few at random. A window is kept
+      when the car brakes hard, the owner takes over, any detector reports a person within range, or two sensors
+      disagree. Each kept window reaches back some seconds, so day 0's starts before Rosa steps out. Beside these,
+      the car keeps frames at random with a small fixed chance, and saves that chance with them. The windows are
+      biased: they hold only what today's car noticed. The random frames are not, so counting each one once over
+      its chance shows what the fleet really drives.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Day 0: a hard brake, so the window is kept, from before she steps out to after she reaches the kerb, and
+      sent that night. Day 2: Rosa waits on the centre line as the car passes. No detector reports her, the car
+      doesn't brake, the owner does nothing. No rule fires, and the frames are written over. Of the random frames
+      people can check in a day, across the whole fleet, about {{audit_critical_frames}} hold a person in range,
+      so they will almost never catch a day 2.
+    cost: 'Random frames take room the windows could use. And a miss nobody noticed, like day 2, still leaves no trace; only a path that sees what today''s car doesn''t can keep it, which comes in step 9.'
+    leaves_open: 'Day 0''s window is in the lab. In most of its frames no detector said anything about Rosa. What do we tell a model she was?'
+    numbers: [car_frames_per_day, car_upload_frames, upload_share, audit_critical_frames, raw_bytes_per_day, upload_bytes_per_day]
+    term: selection-bias
+    pictures: [kept, map:uploads]
+    ask: The car can send one frame in a few hundred. Which ones, and what will the set we get be blind to?
+    wrong:
+      - says: Send everything
+        breaks: 'the fleet records {{raw_bytes_per_day}} a day and can send {{upload_bytes_per_day}}'
+      - says: Send only the frames where something went wrong
+        breaks: 'the set then holds only what today''s car already found hard; a miss it never noticed, like day 2, never arrives'
+    exit: Why did day 0 come back and day 2 not, and what do the random frames fix?
+
+  - id: labels
+    title: Label where Rosa really was
+    reason:
+      kind: example
+      says: 'Day 0''s window has Rosa from 60 metres, but today''s detectors named her only from 34. Using their boxes as labels would teach the next model that the first frames hold nobody.'
+    idea: >-
+      Draft labels with a large model offline, and have people check the frames that matter. Offline there is no
+      deadline, and the frames after are already recorded. A large model reads every sensor at full detail, finds
+      Rosa where she is clear, and follows her track back to the faint frames. People check its drafts, every
+      encounter first, then a random share of the rest. Its sight of the future goes into the label only, never
+      into what the car's model reads, because the car never has it.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Use today''s detectors'' boxes as labels'
+        verdict: breaks
+        why: 'they copy today''s misses: Rosa''s first frames would be taught as empty road'
+      - try: People draw every box
+        verdict: breaks
+        why: 'they check {{human_frames}}, about {{reviewed_share}} of what arrives, and the model needs millions of ordinary frames too'
+      - try: The offline model labels everything alone
+        verdict: works at a cost
+        why: 'it scales, but its own mistakes become the new model''s, and nobody sees them'
+      - try: 'Offline drafts, people on every encounter, and a random check'
+        verdict: our pick
+    worked: >-
+      The offline model finds Rosa at 30 metres, where every sensor is clear, and follows her back frame by frame to
+      60, where she stepped off the kerb. A reviewer checks the encounter's frames and fixes one box. The fleet
+      makes {{critical_frames_per_day}} with a person in range, so encounters take most of the reviewers' day, and
+      the rest goes to the random check. Day 0 is verified on day {{label_delay_days}}.
+    cost: 'Labels wait {{label_delay_days}}, so {{waiting_frames}} are always unlabelled. Reviewers disagree on far, half-hidden people, which Go deeper takes up.'
+    leaves_open: 'We have a true track for Rosa back to 60 metres. Today''s detectors still can''t use it: each one sees too little of her alone.'
+    numbers: [human_frames, reviewed_share, critical_frames_per_day, label_delay_days, waiting_frames]
+    term: auto-labelling
+    pictures: [track-back, map:labels]
+    ask: 'Rosa''s first frames have no box from any detector. Where does their label come from?'
+    wrong:
+      - says: 'Today''s detectors, since their boxes are free'
+        breaks: 'they said nothing about her until 34 metres, so the new model learns to be just as late'
+      - says: Leave out the frames nobody detected her in
+        breaks: 'those are the frames the new model must learn; we keep only the ones today''s car already handles'
+    exit: How does the offline model know Rosa was at 60 metres, and why can't the car's model do the same?
+
+  - id: fusion
+    title: Add up faint signs from every sensor
+    reason:
+      kind: example
+      says: 'At 56 metres each sensor has a little of Rosa: a few lidar points, a small moving radar echo, a dark smudge in the camera. Each detector waits to be sure alone, so the three faint signs are never put together.'
+    idea: >-
+      Join the sensors before anything decides. Each sensor's readings are turned into features on one shared
+      top-down grid around the car. Attention, a layer that lets each cell weigh what every sensor put there, joins
+      them, and a short memory of the last few frames adds motion. One shared network then has a head per output:
+      boxes with class and speed, lane lines, and signs. It is trained on the labelled windows, with whole sensors
+      blanked at random so a covered camera is nothing new. It fits in {{model_ms}}, inside the budget.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: Better detectors per sensor, same merge
+        verdict: breaks
+        why: 'each still decides alone, so signs too faint for any one of them are still dropped'
+      - try: One camera model for everything
+        verdict: breaks
+        why: 'a camera judges distance poorly far away, and at dusk it found Rosa only at 30 metres'
+      - try: 'Every sensor on one grid, joined before deciding'
+        verdict: our pick
+    worked: >-
+      Replay day 0 on the fused model. Rosa's car is held out for testing, so the model never trained on her. Her
+      cell on the grid gathers lidar points, the radar echo and the smudge, and from 56 metres it holds a person
+      box. Every single detector stayed silent until 34.
+    cost: >-
+      It is harder to explain than one detector's box. A sensor knocked out of line puts its features in the
+      wrong cell, so each frame carries its alignment. The grid must reach past {{needed_range_m}} with margin,
+      and every metre more costs time.
+    leaves_open: 'The box at 56 metres has a score of 0.08. The planner slows at {{slow_chance}}. What does 0.08 mean?'
+    numbers: [model_ms, needed_range_m, slow_chance]
+    term: birds-eye-view
+    pictures: [grid, map:fusion]
+    ask: Each sensor has a little of Rosa at 56 metres. How do we turn three faint signs into one sure answer?
+    wrong:
+      - says: 'Lower each detector''s threshold'
+        breaks: 'each one alone still can''t tell Rosa from a post or an echo, so the car brakes for nobody'
+      - says: 'Use the model''s own score as a chance, and be done'
+        breaks: 'nothing yet says a score of 0.08 means 8 in 100; the next step checks it'
+    exit: Why does joining the sensors before deciding find Rosa at 56 metres when no detector could?
+
+  - id: chance
+    title: Make the score mean what the planner reads
+    reason:
+      kind: example
+      says: 'The planner reads a score as the chance a person is there, and slows at {{slow_chance}}. Rosa''s score is 0.08 at 56 metres and passes that line only at 38, inside the range. Read as it stands, day 0 is still a miss.'
+    idea: >-
+      Check what scores mean on labelled frames the model never trained on, and correct them. Take every
+      verified box like Rosa's, at dusk and that far away, from frames kept apart from training, and count how
+      many were people. If boxes scored 0.08
+      were people 3 times in 10, the corrected chance is 0.3. A score means different things by light and
+      distance, so the correction is fitted for each, then checked on a later month. The planner now reads a real
+      chance. The order of boxes doesn't change, only what the number means.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Corrected, Rosa's box at 56 metres reads 0.3, above the planner's line, so the car eases off from 56 metres.
+      In daylight the same fix pulls scores down: shadows on the road scored 0.3 at close range are people far less
+      often, so the car stops slowing for them.
+    cost: 'Each light and distance needs its own verified boxes, so a rare one gets a rough correction. When the world shifts, the meaning drifts before the order does, so the check is redone with every model.'
+    leaves_open: 'The fused model now reports Rosa in time, but it is one network. What if it is confidently wrong?'
+    numbers: [slow_chance]
+    term: calibration
+    pictures: [corrected, map:chance]
+    ask: The planner treats 0.08 as 8 in 100. How do we find out what it really is?
+    wrong:
+      - says: 'Lower the planner''s line for everyone'
+        works_at_a_cost: 'Rosa is caught, and daytime shadows make the car brake for nobody all day'
+      - says: Fit one correction over all frames
+        breaks: 'daylight frames swamp it, and dusk far away, where Rosa is, stays wrong'
+    exit: What does 0.08 mean for Rosa's box, and how did we find out?
+
+  - id: second-path
+    title: Never let a miss go unreported
+    reason:
+      kind: example
+      says: 'Day 9: oncoming headlights glare the camera as Rosa steps out. Replayed on the fused model, she appears only at 30 metres. The camera was on and bright, and the model trusted it. Nothing warned the planner. Lidar alone still had her at 34.'
+    idea: >-
+      Run a second, simpler path beside the model, and a monitor that compares them. The second path is today's
+      lidar and radar detector, on its own chip, sharing only the frame set, so its mistakes are different. The
+      monitor looks at the car's way ahead. A person either path reports there is passed on. One only the second
+      path sees makes the planner slow down. Each sensor also reports its own health: a glared or blocked sensor
+      marks its view as blind, and the planner slows until what it can still see covers its stopping distance. When the
+      model misses its time, the second path's list goes out alone, with the same warning.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: Pass the model's list straight to the planner
+        verdict: breaks
+        why: 'on day 9 the planner hears nothing until 30 metres, and nothing tells it to doubt that'
+      - try: 'Trust the model''s own doubt'
+        verdict: breaks
+        why: 'it wasn''t in doubt; it was sure of an empty road'
+      - try: 'A second path, sensor health and a monitor'
+        verdict: our pick
+    worked: >-
+      Day 9 replayed with the second path: the camera reports glare as Rosa steps out, so the car eases off before
+      any detector sees her. At 34 metres the lidar detector reports her and the monitor passes her on, though
+      the model still shows nothing. The car, already slower, stops gently.
+    cost: 'Radar echoes off metal make the second path call people who aren''t there, so the car slows for nobody sometimes. It sees far less well than the model, so it is a check, not a spare. The monitor must fit in the {{budget_headroom}} left.'
+    leaves_open: 'The parts are in place. Before any of it steers, how do we judge a new model on the crossings we have?'
+    numbers: [budget_headroom]
+    term: redundancy
+    pictures: [two-lists, map:second-path]
+    ask: The model is sure the road is empty, and it is wrong. What notices?
+    wrong:
+      - says: Train with more glare and trust the model
+        works_at_a_cost: 'it helps with glare, and the next thing it never saw finds it just as sure'
+      - says: Drop a person only the second path sees, since it is the weaker path
+        breaks: 'that is day 9: the only report the car had of Rosa'
+    exit: 'On day 9, what made the car slow down before anyone saw Rosa, and what reported her at 34 metres?'
+
+  - id: offline-test
+    title: Judge a model on crossings it never saw
+    reason:
+      kind: example
+      says: 'Split frames at random into training and test, and frame 20 of day 0 lands in training while frame 21 is tested. They are near copies, a tenth of a second apart, so the test praises the model for remembering.'
+    idea: >-
+      Test on cars and weeks the model never trained on. Some cars, Rosa's among them, are held out for good, and
+      the test is a later month of their verified encounters. Each model is replayed on the logged frames, as the
+      car read them, and judged by encounter: was each person reported by {{needed_range_m}}, in each light,
+      weather and kind of road? The gate: no encounter is reported later than today's car reported it, misses go
+      down in every condition, and people reported where there was nobody don't go up.
+    moves: [wrong-answer-failing, deciding-number]
+    why_enough: >-
+      A test month holds {{test_encounters}}, about {{test_per_condition}} for each condition. That is enough to see a
+      model miss what the old one caught, on the same crossings. It is far from enough to show the target: that
+      takes {{needed_encounters}} in a row with no miss, in each condition.
+    worked: >-
+      Day 0 and day 9 are both in the test month. The first fused model reports day 0 from 56 metres, in time, and
+      day 9 at 30, later than today's car: it fails. Retrained with glare crossings from the training cars, it reports
+      day 9 from 48 metres, and on day 33 it passes.
+    cost: 'Held-out cars teach nothing. A replay shows what the model would have seen along the path the old car drove, not what happens once it drives differently.'
+    leaves_open: 'The gate can say the new model is better than the old. It can''t say it misses fewer than {{target_miss_pct}}.'
+    numbers: [needed_range_m, test_encounters, test_per_condition, needed_encounters, target_miss_pct]
+    term: data-leakage
+    pictures: [split, map:offline-test]
+    ask: The model looks nearly perfect on a test set. What could make that number lie?
+    wrong:
+      - says: Split frames at random
+        breaks: 'each crossing lands on both sides, so the test remembers instead of judging'
+      - says: Show the target on the test set
+        breaks: 'it holds about {{test_per_condition}} per condition, and the target needs {{needed_encounters}} without a miss'
+    exit: Why are Rosa's crossings never training rows, and what can a test month show and not show?
+
+  - id: shadow
+    title: Prove the miss rate before it steers
+    reason:
+      kind: number
+      n: ramp_days_to_prove
+      says: 'Give the new model the wheel on {{ramp_vehicles}} and count. They meet {{ramp_encounters_per_day}}, so the target alone takes {{ramp_days_to_prove}}, and the model drives people all that time.'
+    idea: >-
+      Run the new model on every car, switched on but not steering. Each car runs it beside the live system and
+      logs what it reports. Any window where either one sees a person in range is kept, and the offline model and
+      reviewers label it, never the model under test. Hard brakes and takeovers are kept too, for people every
+      path missed. Encounters are counted by condition, and a model passes a condition after
+      {{needed_encounters}} with no miss. Conditions the fleet rarely meets are searched for in the logs, and staged on a closed track.
+    moves: [deciding-number, tiny-example]
+    why_enough: >-
+      With no misses in n tries, the true rate is below about three in n, 95 times in 100. So the target needs
+      {{needed_encounters}} with no miss. The whole fleet meets {{encounters_per_day}}, which fills every condition
+      in about {{validation_days}} if each comes at the average pace. Rare ones take longer.
+    worked: >-
+      Day 40: Rosa waits on the centre line again, as on day 2. Today's car says nothing. The silent model marks
+      her from 56 metres, so this time the window is kept, labelled, and counted: one encounter in the dusk,
+      dry, suburban condition, reported in time.
+    cost: 'Weeks of waiting before any car gains. The silent copy needs spare time on the car''s chip, which Go deeper works out. Rosa''s evening crossings look alike, so many of them count for less than many people would.'
+    leaves_open: 'The rate holds without steering. What can only show once the model steers?'
+    numbers: [ramp_vehicles, ramp_encounters_per_day, ramp_days_to_prove, needed_encounters, encounters_per_day, validation_days, target_miss_pct]
+    term: shadow-mode
+    pictures: [proof, map:shadow]
+    ask: How many crossings must a model get right before we believe it misses fewer than {{target_miss_pct}}, and where do they come from?
+    wrong:
+      - says: Give it to a few cars and see if anything goes wrong
+        breaks: 'they need {{ramp_days_to_prove}} for the count over all conditions alone, and the model steers people meanwhile'
+      - says: Count only the encounters the new model flags
+        breaks: 'a person it missed makes no window, so its misses vanish from the count'
+    exit: Why does the whole fleet prove the rate in weeks when a small first group would take months?
+
+  - id: rollout
+    title: Give it the wheel in stages
+    reason:
+      kind: requirement
+      says: 'The silent run measured what the model sees. It can''t show what the car does once the model drives: it eases off earlier, other cars react, and the chip runs a different load.'
+    idea: >-
+      Hand the wheel over in stages, each held while the guardrails hold: a small share of cars, then more, then
+      all. Each stage watches what needs no label: phantom brakes an hour, the slowest frames against the budget,
+      and how often the model and the second path disagree. A jump in that last rate is the first sign the world
+      or a sensor has moved, days before labels say so. The old model stays loaded, so going back is a switch.
+      Refreshes follow the same road.
+    moves: [tiny-example]
+    worked: >-
+      At the second stage, disagreement doubles on cars with one batch of lidar. Those cars switch back that
+      day, and the batch is checked before they move on. The rest go ahead.
+    cost: 'Each stage takes days. A new sensor or a new output is a new design: new labels, the track and a fresh silent run, not a refresh.'
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: staged-rollout
+    pictures: [ladder, map:rollout]
+    ask: 'The model passed the silent run. What could still go wrong, and how would we know before the labels?'
+    wrong:
+      - says: 'Switch every car at once, since the rate is proven'
+        breaks: 'what the model does while driving was never tested, and a problem reaches every car together'
+      - says: 'Watch the miss rate'
+        breaks: 'misses are counted days after the labels, and a jump in disagreement shows the same day'
+    exit: What does each stage watch, and why can that be seen before any label?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-car
+      title: Rosa crosses, an evening after the release
+      lines:
+        - 'The sensors capture a frame set as she steps out. Sync lines them up, with this car''s alignment.'
+        - The fused model puts every sensor on the grid, and marks a person at 56 metres.
+        - 'Corrected for dusk and distance, her chance reads 0.3, above the planner''s line.'
+        - The second path has nothing yet. The monitor passes her on, since one path reports her.
+        - 'The tracker holds her, and the list reaches the planner within {{latency_budget}}. The car eases off.'
+        - At 34 metres the second path agrees. The car stops gently, far before her.
+    - id: flow-learn
+      title: From the fleet's crossings to a model on the road
+      lines:
+        - 'Cars keep windows when any path sees a person in range, brakes hard or is taken over, plus random frames with their chance.'
+        - 'Each window is sent that night. The offline model drafts every track, back to the faint frames.'
+        - 'Reviewers check every encounter first, and the labels are ready in {{label_delay_days}}.'
+        - The trainer learns from the training cars only. Rosa's car is held out.
+        - 'A new model passes the test month, then the silent run on every car, condition by condition.'
+        - It gets the wheel in stages, with the old one a switch away.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: car-inputs
+    title: Train on what the car read
+    covers: 'rows are built from the readings, alignment and preparation the car used, never rebuilt with today''s; a daily replay of a sample checks they match; a sensor knocked out of line, and how its alignment is caught'
+  - id: late-frame
+    title: When the model runs late
+    covers: 'how {{latency_budget}} splits into stages, {{perception_ms}} in all; a frame with no model list by its deadline gets the second path''s list and the last tracks, with a warning; a car where it repeats goes back to the old model; the chip is busy {{model_ms}} of every frame, so the silent copy has {{accel_idle_ms}} and may skip frames, which are logged'
+    pictures: [fallback]
+  - id: far-labels
+    title: People who disagree far away
+    covers: 'two reviewers on each encounter, and their agreement by distance; a far, half-hidden person labelled from the whole track; no claim of seeing farther than the labels can be trusted'
+  - id: ghosts
+    title: A bag that looks like a person
+    covers: 'a plastic bag at dusk, called a person by the second path for several frames; the car slows, which costs a phantom brake, counted against the guardrail; if it recurs, tune the second path''s view of such objects, never the rule that either path''s person is passed on'
+    pictures: [ghost]
+  - id: rare-conditions
+    title: Conditions the fleet barely meets
+    covers: 'snow, or a city with few cars; counting encounters per condition; searching the logs for rare scenes; the closed track; crossings by one person on one route count for less; until the count is there, limit where and how fast the car drives instead of claiming a rate'
+  - id: refresh
+    title: How often to retrain
+    covers: 'a routine refresh on new labelled weeks, same sensors and outputs: the test month, the silent run, stages; sooner when disagreement or new scenes jump; a new output or sensor is a new design, with every gate; the random frames, counted once over their chance, keep the windows from narrowing what it learns'
+
+pictures:
+  - id: question
+    shows: 'A car at dusk, three kinds of sensor, Rosa stepping out ahead, and the list the planner reads'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: goal
+    shows: 'The safety goal, the rate the fleet measures, what the model predicts, and what we measure before a release'
+    kind: 'metric tree, four stages'
+    look: sketch
+    where: scope
+    stages: [aim, fleet, target, offline]
+  - id: day-of-driving
+    shows: 'Frames the fleet drives in a day, what it can send, what people can check, and the frames with a person in range'
+    kind: 'bar chart, log scale'
+    look: clean
+    where: numbers
+  - id: map
+    shows: 'The system, a stage per step: the car''s frame path above, the fleet''s learning path below'
+    kind: 'growing system map'
+    look: sketch
+    where: every step
+    stages: [today, range, uploads, labels, fusion, chance, second-path, offline-test, shadow, rollout]
+  - id: crossing
+    shows: 'Day 0 on a line of distances: what each sensor had on Rosa, and where each detector first reported her'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: today
+    stages: [signs, reports]
+  - id: stopping
+    shows: 'The road ahead split into processing, holding and braking, with day 0''s first report inside it'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: range
+    stages: [sum, rosa]
+  - id: kept
+    shows: 'One car''s evening: the windows kept by a rule, the random frames, and day 2 written over'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: uploads
+    stages: [rules, random]
+  - id: track-back
+    shows: 'Rosa''s frames labelled by today''s detectors, then by the offline model tracing her back'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: labels
+    stages: [detectors, traced]
+  - id: grid
+    shows: 'Lidar points, a radar echo and a camera smudge landing in one cell of a top-down grid'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: fusion
+    stages: [apart, grid, box]
+  - id: corrected
+    shows: 'Dusk boxes far away, by score: the score, and the share that were people'
+    kind: 'bar chart, two stages'
+    look: clean
+    where: chance
+    stages: [score, real]
+  - id: two-lists
+    shows: 'Day 9, frame by frame: the model''s list, the second path''s, sensor health, and what the monitor sends'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: second-path
+    stages: [model, monitor]
+  - id: split
+    shows: 'One crossing''s frames split at random, then whole cars held out'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: offline-test
+    stages: [random, by-car]
+  - id: proof
+    shows: 'Days to show the target: a small first group steering, and every car running silently'
+    kind: 'bar chart to scale'
+    look: clean
+    where: shadow
+  - id: ladder
+    shows: 'From the silent run to every car, what each stage watches, and the switch back'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: rollout
+    stages: [stages, back]
+  - id: flow-car
+    shows: 'Rosa crosses, an evening after the release'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: flow-learn
+    shows: 'From the fleet''s crossings to a model on the road'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What is stored where: the car''s log, the frame store, labels, and the models'
+    kind: 'tables'
+    look: clean
+    where: final
+  - id: fallback
+    shows: 'A frame where the model misses its time, and the second path''s list going out'
+    kind: 'sequence'
+    look: sketch
+    where: late-frame
+  - id: ghost
+    shows: 'A bag at dusk on both paths, and what the monitor sends'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: ghosts
