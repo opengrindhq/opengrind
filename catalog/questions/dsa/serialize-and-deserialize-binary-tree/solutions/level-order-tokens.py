@@ -1,18 +1,17 @@
 class Codec:
     def serialize(self, root):
-        tokens = []
-        queue = [root]
         i = 0
+        queue, out = [root], []  # the queue holds nodes and gaps; out gets one token for each
         while i < len(queue):
             node = queue[i]
             i += 1
             if node is None:
-                tokens.append("#")
+                out.append("#")
             else:
-                tokens.append(str(node.val))
                 queue.append(node.left)
                 queue.append(node.right)
-        return ",".join(tokens)
+                out.append(str(node.val))
+        return ",".join(out)
 
     def deserialize(self, data):
         tokens = data.split(",")
