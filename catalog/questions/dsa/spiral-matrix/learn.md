@@ -1,27 +1,29 @@
 ## Pattern
 
-Walk the grid in a fixed order, and keep just enough about what has been visited to know when to stop or turn.
+Simulate a walk over a grid, and keep just enough about what has been taken to know where to turn and when to stop.
 
 ## Key insight
 
-A spiral is a series of nested outer layers. Each layer is four sides, and once a side is walked, the grid left to walk is smaller by one row or one column.
+Between sides of a lap, the cells not yet taken form a rectangle. Four limits, top, bottom, left and right, describe it, and each side of a lap moves one of them in by one.
 
 ## Questions that lead there
 
-1. If you walk the top row and then the right column, what is the next cell you need?
-2. After the top row, which cells are no longer unvisited?
-3. What is different about a grid with only one row, when it comes to walking the bottom?
-4. Can you describe the unvisited part of the grid with just a few numbers?
-5. After each side, what changes about those numbers?
+1. Show `question`. Where does the walk turn on the first lap? Where on the second?
+2. What is the simplest rule that tells the walk when to turn? Show `turn-rule`, then step through it.
+3. Why is the edge of the grid not enough? Show `edge-only` and stop at the step where it takes 2 again.
+4. What does the walk need the `seen` grid for? Could a few numbers say the same?
+5. After the top row is taken, what shape is left? Which number changed?
+6. Show `limits`, then step through it. After each side, which limit moves, and why does the next side start inside it?
+7. When the second lap has a single row left, what stops the bottom side from walking it again? Show `no-recheck`.
+8. How many times is each cell taken, and what is kept besides the answer?
 
 ## Traps
 
-- **Walking into a cell already taken.** Ask: "What should happen when the next cell has been visited?" Let them run `turn-trap`.
-- **Walking the bottom row when only one row is left.** Ask: "How many rows are left after the top row?" Let them run `single-row-trap`.
-- **Forgetting the single column.** Ask what the left sweep does when there is one column. Let them run `one-column`.
+- **Turning only at the edge.** Ask: "What should the walk do when the next cell is taken?" Let them run `turn-trap`.
+- **Walking the bottom side with no row left.** Ask: "After the top side of a one-row grid, what is left?" Let them run `single-row-trap`.
+- **Walking the left side with no column left.** Ask what the left side does on a grid of one column. Let them run `one-column`.
 
 ## Prerequisites
 
-- Two-dimensional arrays and their indices.
-- Loops with a changing start and end.
-- Reasoning about what is left after each step.
+- Two-dimensional arrays: row and column indices.
+- Loops that count down as well as up, with a changing start and end.

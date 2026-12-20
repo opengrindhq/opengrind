@@ -1,29 +1,48 @@
 ## Walk with a visited grid
 
-Start at the top-left cell, facing right. Take the cell, mark it visited, then look at the next cell in the current direction. If that cell is outside the grid or already visited, turn clockwise first. Repeat until every cell has been taken.
+The spiral turns at a different place on every lap. The first lap turns at the corners of the grid. The next lap turns one cell sooner, where the first lap has already been.
 
-The turn rule is all the spiral needs. The walk never has to know which lap it is on. Time is O(mn) and the visited grid takes O(mn) space.
+So follow the statement's own rule. Keep a second grid, `seen`, with a mark for every cell taken. Stand on the top-left cell, facing right. At each step, take the cell you stand on, mark it in `seen`, and look one cell ahead. If that cell is off the grid or already marked, turn clockwise first. Then move. Stop after `rows × cols` steps, one for each cell.
+
+The picture below runs this on a grid of 3 rows and 4 columns from the tests. Watch the left side: going up, the walk stops below the first cell, because that cell is marked, not because the grid ends there.
+
+<figure data-figure="turn-rule"></figure>
+
+### The trap
+
+Turning only at the edge looks like enough, since the first lap does exactly that. The second lap breaks it. The picture below drops the `seen` check on the same grid, the test `turn-trap`. Going up the left side, it walks back into the top row and takes 2 and 4 again, and it never reaches 3 and 5.
+
+<figure data-figure="edge-only"></figure>
+
+### Cost
+
+Each cell is taken once and each step does constant work, so the time is O(mn). The `seen` grid holds a mark for every cell, so the extra space is O(mn).
 
 ## Walk one layer at a time
 
-Keep four limits: the top row, bottom row, left column and right column that are still unvisited. Each lap walks four sides of the outer layer:
+The `seen` grid can go. Between sides, the cells not yet taken always form a rectangle, because each side of a lap strips one whole row or column off it. Four numbers describe that rectangle: its `top` and `bottom` rows and its `left` and `right` columns. We call them the limits.
 
-1. the top row, left to right, then move the top limit down;
-2. the right column, top to bottom, then move the right limit left;
-3. the bottom row, right to left, then move the bottom limit up;
-4. the left column, bottom to top, then move the left limit right.
+Each lap walks the four sides of the rectangle, and moves one limit in after each side:
 
-Sides 3 and 4 only run if a row or column is still left. That check is what stops a single row or column from being walked twice.
+1. the top row, left to right, then `top` moves down one row;
+2. the right column, top to bottom, then `right` moves left one column;
+3. the bottom row, right to left, then `bottom` moves up one row;
+4. the left column, bottom to top, then `left` moves right one column.
 
-Walk through `[[1, 2], [3, 4], [5, 6]]`, which has 3 rows and 2 columns:
+A side starts where the last one ended, inside the new limits, so no corner is taken twice. Laps go on while `top ≤ bottom` and `left ≤ right`, that is, while the rectangle still holds a cell. This is often called layer-by-layer traversal.
 
-| Side | Walked | Limits after |
-|---|---|---|
-| Top row | 1, 2 | top 1, bottom 2, left 0, right 1 |
-| Right column | 4, 6 | top 1, bottom 2, left 0, right 0 |
-| Bottom row | 5 | top 1, bottom 1, left 0, right 0 |
-| Left column | 3 | top 1, bottom 1, left 1, right 0 |
+The picture below runs it on the same grid. A tint marks the cells the limits still fence in. Watch the card: each side ends with one limit moving. The second lap has a single row left, and the walk takes it once.
 
-The limits now cross, so the walk stops. The answer is 1, 2, 4, 6, 5, 3.
+<figure data-figure="limits"></figure>
 
-Each cell is visited once, so the time is O(mn). Apart from the output, the space is O(1).
+### Why the two checks
+
+After the top side, the rectangle may have no row left. The right side is safe then: it runs over rows from `top` to `bottom`, so it finds none. The bottom side is not. It runs over columns, which are still there, along row `bottom`, which the top side has just taken. The left side has the same problem when no column is left.
+
+So the bottom side runs only if `top ≤ bottom`, and the left side only if `left ≤ right`. The picture below drops both checks and runs on the test `single-row-trap`, a grid of one row. The top side takes all three cells, then the bottom side walks the same row back and takes 1 and 6 again.
+
+<figure data-figure="no-recheck"></figure>
+
+### Cost
+
+Each cell is taken once, so the time is O(mn). Apart from the output, the walk keeps only the four limits, so the extra space is O(1).
