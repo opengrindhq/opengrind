@@ -19,6 +19,8 @@ clarifications:
 - ask: How would a test know a waiting thread was served?
   answer: Through woken, which lists each wake-up once, oldest first, such as "cal got milk" or "paul stored", and then
     forgets them.
+- ask: How does a test learn a wait timed out?
+  answer: advance(now) returns the names, oldest first. Nothing goes in woken.
 - ask: Can a thread that is waiting make another call?
   answer: No. It gets BAD. Once it's woken, it may call again.
 - ask: What may change later?
@@ -61,7 +63,7 @@ probes:
   stage: fifo
   first: Pia puts tea, then jam, into a queue of two. What does each call return, and what does Cora get first?
   push:
-  - Cora puts Tea, with a capital T. What happens?
+  - Pia puts Tea, with a capital T. What happens?
   - The capacity is 0. How many items fit?
   good: OK and OK, and Cora gets tea, then jam. Items go in a double ended queue, added at the back and taken from the
     front. Tea with a capital is BAD and changes nothing. A capacity below 1 counts as 1, so one item fits.
@@ -117,7 +119,9 @@ probes:
   first: Paul is due at 28 and Pia at 27. The caller calls advance at 28. What comes back?
   push:
   - Paul is due at 38 and Cora takes before anyone calls advance. What happens?
-  good: paul, then pia, the order they started to wait, and both lose their items; nothing goes in woken. A thread past
+  - Cal waits on an empty queue, due at 15. What do advance at 14 and advance at 15 return?
+  good: paul, then pia, the order they started to wait, and both lose their items; nothing goes in woken. A deadline at
+    or before now counts, so advance at 14 returns nobody and advance at 15 returns cal. A thread past
     its deadline still waits until advance is called, so Cora's take serves Paul, paul stored, and advance at 40 returns
     nobody.
 - step: interrupt
@@ -128,7 +132,8 @@ probes:
   - Pia had a deadline of 15. What does advance at 20 return?
   - And interrupting Cora, who isn't waiting?
   good: Pia leaves the line with her soap and deadline, true; Paul and Dan keep their order, and nothing goes in the log.
-    advance at 20 returns nobody. Interrupting her again, or Cora, is false. If Pia waits again she goes to the back.
+    advance at 20 returns nobody. Interrupting her again, or Cora, is false. If Pia waits again she joins the back of the line; once the takes store Paul and Dan,
+    she waits alone.
 - step: close
   stage: close
   twist: close
@@ -137,16 +142,21 @@ probes:
   push:
   - What do Cora's next three takes return?
   - Cal and Cora are waiting on an empty queue when it closes. What happens to them?
-  good: A closed flag every way in checks right after the BAD checks. close wakes every waiter, oldest first, paul
-    refused. Takes drain tea and jam, then return CLOSED. Waiting consumers are told closed, and nobody waits after.
+  - After close, Pia puts Soap with a capital S. What comes back?
+  good: A closed flag. put checks it right after the BAD checks, and take only when the queue is empty. close wakes every
+    waiter, oldest first, paul refused. Takes drain tea and jam, then return CLOSED. Waiting consumers are told closed,
+    and nobody waits after. Pia's Soap is BAD, since the BAD checks come first.
 - step: real-threads
   first: Now on real threads. Cal's take sees an empty queue, and before he starts waiting, Pia's put adds tea. What
     happens?
   push:
   - Where would the lock go, and why does a woken thread check again?
+  - How would you test the real-thread version?
   good: Cal sleeps beside the tea until another put, which then goes to him ahead of the tea. Looking and waiting must be
     one step. One lock around every method, readers too, and a condition per side whose wait lets go of the lock. A
-    woken thread loops, since another may have taken the item first.
+    woken thread loops, since another may have taken the item first. To test it, run many threads putting and taking,
+    then check every item came out once, each producer's in the order it put them, and nobody is left waiting. Then
+    force the gap between the look and the join with latches, so the race happens on every run.
 - step: urgent-first
   twist: priority
   first: Some orders are urgent and should come out first. What changes?
@@ -162,7 +172,8 @@ probes:
   twist: resize
   first: The capacity can be raised while producers are waiting. What happens to them?
   good: Raising it serves the oldest producers, one per new place, each stored. Lowering never drops queued items, so
-    the size may be above the capacity until takes bring it down.
+    the size may be above the capacity until takes bring it down. A take then stores a waiting producer only when the
+    size is below the capacity again.
 - step: many-at-once
   twist: batch-take
   first: A consumer wants to take up to ten items in one call. How do you add it?
@@ -172,7 +183,8 @@ probes:
   first: On real threads, a signal wakes Cal, but Cora arrives and takes the item first. How would you keep first come,
     first served?
   good: Give each waiter its own record, and hand the item into the oldest waiter's record under the lock, as the
-    model's handover does. Timeouts and interrupts remove the record under the lock.
+    model's handover does. Timeouts and interrupts remove the record under the lock, but first check whether it already
+    holds an item; if so, the waiter takes it, or the item is lost.
 wrong_roads:
 - says: Loop inside put until a place frees up
   exposes: The runner makes one call at a time, so the take that would free the place never runs.
@@ -184,7 +196,7 @@ wrong_roads:
   ask: Who has rice in the queue now?
 - says: Queue the item, then wake the waiting consumer
   exposes: Another take can land first, and the woken consumer finds an empty queue.
-  case: Only Cal waits; Paul puts milk, then Cora takes before Cal.
+  case: Only Cal waits and Cora is free; Paul puts milk, then Cora takes before Cal.
   ask: What does Cal's take return?
 - says: Keep the items and the waiters in two separate classes
   exposes: A take must change both, and nothing makes it; a producer can wait beside a free place.
@@ -237,7 +249,7 @@ rubric:
   weak: Long put and take with flags for each case, or rules repeated in two places.
   level:
     mid: Readable methods with sensible names.
-    senior: Puts the BAD and CLOSED checks in one order everywhere.
+    senior: Puts the BAD checks first in every call, before CLOSED.
     staff: Keeps the front with no rule of its own.
 - dimension: testing
   strong: Traces a morning call by call with the return, the size, the line and woken, and calls the check after each.

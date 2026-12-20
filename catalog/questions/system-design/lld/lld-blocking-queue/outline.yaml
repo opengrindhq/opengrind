@@ -63,7 +63,7 @@ example:
     first_puts: 'pia put tea -> OK, pia put jam -> OK; queue tea, jam'
     full: 'paul put rice -> WAITING; pia put soap -> WAITING; waiting_threads -> paul, pia; size 2'
     waiting_calls_again: 'paul put milk -> BAD, nothing changes'
-    bad_requests: 'cora put Tea -> BAD; empty name put tea -> BAD'
+    bad_requests: 'pia put Tea -> BAD; empty name put tea -> BAD'
     first_take: 'cora take -> tea; woken -> paul stored; queue jam, rice; pia still waits'
     second_take: 'cora take -> jam; woken -> pia stored; woken again -> empty list; queue rice, soap'
     runs_dry: 'cora takes rice, then soap; size 0; cal take -> WAITING; cora take -> WAITING'
@@ -73,7 +73,7 @@ example:
     timeout_zero: 'queue tea, jam; paul put_timed rice at 20, timeout 0 -> TIMEOUT, nobody waits'
     two_due: 'paul put_timed rice at 20, timeout 8 -> WAITING, due 28; pia put_timed soap at 22, timeout 5 -> WAITING, due 27; advance(26) -> none; advance(28) -> paul, pia; size 2; woken -> empty'
     not_yet: 'paul put_timed rice at 30, timeout 8 (due 38); cora take -> tea, woken paul stored; advance(40) -> none'
-    interrupt: 'queue tea, jam; waiting paul (rice), pia (soap, put_timed at 10, timeout 5), dan (milk); interrupt(pia) -> true; again -> false; advance(20) -> none; cora take -> tea, paul stored; take -> jam, dan stored; pia put soap -> WAITING, last in line; interrupt(cora) -> false'
+    interrupt: 'queue tea, jam; waiting paul (rice), pia (soap, put_timed at 10, timeout 5), dan (milk); interrupt(pia) -> true; again -> false; advance(20) -> none; cora take -> tea, paul stored; take -> jam, dan stored; pia put soap -> WAITING; waiting_threads -> pia; size 2; interrupt(cora) -> false'
     close: 'queue tea, jam; paul waits with rice; close -> woken paul refused; pia put soap -> CLOSED; pia put Soap -> BAD; cora take -> tea, then jam, then CLOSED; cal take -> CLOSED; close again changes nothing'
     close_consumers: 'empty queue; cal take -> WAITING; cora take_timed at 5, timeout 10 -> WAITING; close -> woken cal closed, cora closed; advance(100) -> none'
     # gap and two_producers_gap come from splitting one call into its look and its change, not from a test.
@@ -90,14 +90,14 @@ scope:
       them: Treat it as 1.
     - you: When a place or an item appears, who goes first?
       them: The thread that has waited longest on the other side. A producer has its item stored; a consumer is handed the item.
-    - you: How do we find out who was woken?
-      them: 'Ask woken. It lists each wake-up once, oldest first, as "cal got milk" or "paul stored", and then forgets them.'
+    - you: How do we find out who was woken, and who waits?
+      them: 'Ask woken. It lists each wake-up once, oldest first, as "cal got milk" or "paul stored", and then forgets them. waiting_threads names the waiting threads, oldest first, and size counts queued items only.'
     - you: Can a thread that is waiting call again?
       them: No. It gets BAD and nothing changes. Once it's woken it may call again.
     - you: Does a wait only ever end by being served?
       them: Not for long. Expect other ways for a wait to end, added one at a time.
     - you: Should the class start real threads?
-      them: No. The tests call it one call at a time. Be ready to say what real threads would need.
+      them: No. The test runner, the program that makes the tests' calls, makes one call at a time. Be ready to say what real threads would need.
   must:
     - Put and take items in the order they went in, each exactly once, never more than the capacity.
     - A call that can't go on returns WAITING, and the thread waits in a line; a producer waits holding its item.
@@ -125,18 +125,19 @@ steps:
       kind: requirement
       says: 'Pia puts tea, then jam. Cora must get tea first, then jam, each once, and the queue may never hold more than two.'
     idea: >-
-      A producer is a thread that puts items in, a consumer one that takes them out. One class, Channel,
-      holds the items in a double ended queue, a list you can add to at the back and take from the front
-      cheaply. Its put and take are what the tests' class passes along. It also holds the capacity, and a capacity below 1 counts as 1.
+      Pia and Paul are producers. Cora and Cal are consumers. The tests call a class named BoundedQueue. It
+      hands every call to a class named Channel, where all the work happens; step 7 shows why there are two.
+      Channel holds the items in a double ended queue, a list you can add to at the back and take from the
+      front cheaply. It also holds the capacity, and a capacity below 1 counts as 1.
       put checks the thread's name and the item, then adds to the back if there is room and returns OK.
       take returns the front item. A bad name or item is BAD and changes nothing. This is a bounded
       buffer, a store with a fixed number of places shared by threads that fill it and threads that
       empty it.
     moves: [simplest-design, tiny-example]
     worked: >-
-      pia put tea: OK, queue tea. pia put jam: OK, queue tea, jam. cora put Tea: BAD, nothing changes.
+      pia put tea: OK, queue tea. pia put jam: OK, queue tea, jam. pia put Tea: BAD, nothing changes.
       Then Paul puts rice, and there is no third place.
-    cost: Nothing yet. A double ended queue adds and takes in constant time.
+    cost: Nothing yet. A double ended queue adds and takes in constant time, about the same work however many items are queued.
     leaves_open: 'Paul''s put has no room, and it can''t block: the tests make one call at a time.'
     numbers: []
     term: bounded-buffer
@@ -208,17 +209,17 @@ steps:
       cora take: tea. The queue is jam, rice, and only Pia waits. cora take again: jam. Pia's soap goes
       in: queue rice, soap, and nobody waits.
     cost: >-
-      Both references remove the oldest from the front of a plain list (pop(0), remove(0)), so it costs the line's
-      length, and finding a thread in a line is a scan. Cost grows with the number of waiting threads, small for one
-      program's threads. Only the item store is constant time.
+      Both references remove the oldest from the front of a plain list (pop(0), remove(0)). Removing the front of a
+      plain list shifts every waiter behind it, so the work grows with the length of the line. Finding a thread is a
+      scan, looking at each waiter in turn. Both stay small for one program's threads.
     leaves_open: Cora's take returned tea. Nothing has told Paul that his rice went in.
     numbers: []
     term: fairness
     pictures: [map:free-place, take-step, wake-all]
     ask: 'Cora takes tea while Paul and then Pia wait. What should that one take change?'
     wrong:
-      - says: 'Move rice in, then return rice to Cora'
-        breaks: 'no: Cora gets the front item, tea; rice goes to the back, behind jam'
+      - says: 'Give Cora the rice instead of the front item'
+        breaks: 'no: it breaks the order; items come out as they went in, so she gets tea and rice waits behind jam'
     exit: In one take on a full queue with two producers waiting, what moves, and in what order?
 
   # code: WakeLog (the whole class)
@@ -399,9 +400,9 @@ steps:
     reason:
       kind: requirement
       says: >-
-        A third producer thread, Dan, waits with milk behind Paul and Pia. Pia's part of the program is being stopped.
-        She waits in the middle of the line with soap, stuck behind Paul. Only a place or the clock could move her, and
-        neither fits her part being stopped.
+        A third producer thread, Dan, waits with milk behind Paul and Pia. Another part of the program decides Pia must
+        stop waiting, say because its user closed the page. She waits in the middle of the line with soap, behind Paul,
+        and only a place or the clock could move her.
     idea: >-
       interrupt(thread) looks for the thread in the producers' line, then in the consumers', and removes
       it. It returns true if it found one. A producer's item goes with it, and so does its deadline. The
@@ -412,7 +413,7 @@ steps:
     worked: >-
       Queue tea, jam; waiting paul, pia, dan. interrupt(pia): true. interrupt(pia) again: false.
       advance(20): nobody. cora take: tea, paul stored. cora take: jam, dan stored. pia put soap:
-      WAITING, last in line. interrupt(cora): false, she wasn't waiting.
+      WAITING; the queue is full and she waits alone, waiting_threads: pia. interrupt(cora): false, she wasn't waiting.
     cost: Finding the thread is a scan of both lines.
     leaves_open: Each thread can stop waiting. The website itself is about to stop for the night.
     numbers: []
@@ -427,7 +428,8 @@ steps:
     exit: What happens to an interrupted producer's item and deadline, and where does it go if it waits again?
 
   # code: Channel.put, Channel.take, Channel.close, WaitList.drain. Channel is finished here, so put and take
-  # are shown whole: every rule in its order, BAD first, then CLOSED, then the handover or the room, then wait.
+  # are shown whole, every rule in its order. put: BAD, CLOSED, the handover or the room, the wait. take: BAD, the
+  # front item, CLOSED, the wait.
   - id: close
     stage: close
     twist: close
@@ -438,9 +440,9 @@ steps:
         At night the website stops. The queue holds tea and jam, Paul waits with rice, and nobody will
         ever put again. The consumers' side is the second scene: Cal and Cora waiting on an empty queue.
     idea: >-
-      Channel gets a closed flag, and close sets it. Every way in checks it right after the BAD checks,
-      so a bad request is still BAD. put returns CLOSED. take still returns what is queued, oldest first,
-      and returns CLOSED only when the queue is empty. close also wakes every waiting thread, oldest first:
+      Channel gets a closed flag, and close sets it. put checks it right after the BAD checks, so a bad
+      request is still BAD, and returns CLOSED. take checks it only when the queue is empty, so it still
+      gives out what was accepted, oldest first. close also wakes every waiting thread, oldest first:
       a consumer's line says "cal closed", a producer's says "paul refused" and its item is dropped. Closing
       twice does nothing. consistent gains one check: a closed queue has nobody waiting. Letting work
       already accepted finish while refusing new work is a graceful shutdown.
@@ -481,11 +483,14 @@ steps:
       sleep just after the event that should have woken it. The same gap lets Pia and Paul both see one free
       place and both add. In our model it can't happen, because one call looks and joins the line. The
       reference has no lock: calls arrive one at a time, so a lock taken and freed inside one call would never
-      be contended and would test nothing. Real
-      threads need the same: one lock around every method, readers too, so a look and the change after it
-      are one step. A thread that must wait can't sleep holding the lock, so it waits on a condition variable,
-      which lets go of the lock and sleeps in one step. One condition for each side: a put signals "not
-      empty", a take signals "not full". A woken thread takes the lock back and checks again, in a loop.
+      be contended and would test nothing. A lock is something only one thread can hold at a time; a thread
+      that wants it while another holds it waits. Real threads need one lock around every method, readers
+      too, so a look and the change after it are one step. A thread that must wait can't sleep holding the
+      lock, so it waits on a condition variable: a place where threads sleep until something becomes true.
+      wait lets go of the lock and sleeps as one step; signal wakes one sleeper, which takes the lock back
+      before it goes on. One condition for each side: takers sleep on "not empty", putters on "not full". A
+      put signals "not empty", a take signals "not full". A woken thread takes the lock back and checks
+      again, in a loop.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
       - try: 'A lock around each check, and sleep after letting go'
@@ -501,10 +506,10 @@ steps:
       lets go. Pia's put takes the lock, adds tea and signals. Cal wakes, takes the lock back, checks again,
       finds tea and takes it.
     cost: >-
-      Calls to one queue take turns, each a few steps in memory. And the order can slip. A signal wakes the
-      thread that has waited longest on that condition, but a thread that just arrived can take the lock and
-      the item before the woken one gets the lock back. That is barging. Keeping the order takes more: Go
-      deeper says how.
+      Calls to one queue take turns. And first come, first served can break. In practice a signal wakes the
+      thread that has waited longest on that condition, though the language does not promise it, but a thread
+      that just arrived can take the lock and the item before the woken one gets the lock back. That is
+      barging: a newcomer taking the item first. Go deeper says how to stop it.
     leaves_open: Nothing. This is the final design.
     numbers: []
     term: lost-wakeup
@@ -512,7 +517,7 @@ steps:
     ask: 'Cal has seen an empty queue and not yet joined the line when Pia''s put runs. What happens to Cal, and to the tea?'
     wrong:
       - says: 'Check once with if, then wait'
-        breaks: 'no: Cal wakes, but Cora took the tea between the signal and Cal getting the lock back; Cal takes from an empty queue'
+        breaks: 'no: say Pia''s put signals, then Cora''s take gets the lock first and takes the tea; Cal wakes, takes the lock, and an if does not look again, so he takes from an empty queue. A while looks again and waits'
       - says: 'Python runs one thread at a time, so it can''t happen'
         breaks: 'no: it can switch threads between any two steps, and between the look and the wait is enough'
     exit: Why must looking at the queue and starting to wait be one step, and why does a woken thread look again?
@@ -557,9 +562,10 @@ go_deeper:
     twist: resize
     title: 'Raise the capacity while producers wait'
     covers: >-
-      Change: Channel (a capacity that can change, and a setter that serves the oldest producers, one for each new
-      place, each with "stored"), BoundedQueue (one more call), and consistent: after lowering, the size may be above
-      the capacity, so that check becomes "no producer waits while there's room". Lowering never drops queued items.
+      Change: Channel (a capacity that can change; a setter serves the oldest producers, one per new place),
+      BoundedQueue (one call), consistent. Lowering never drops queued items, so the size may be above the
+      capacity; the check becomes "no producer waits while there's room". A take then stores a producer only
+      when the size is below the capacity: "if there is room", not "a place was freed".
     pictures: [twist-resize]
   - id: many-at-once
     twist: batch-take
@@ -572,10 +578,10 @@ go_deeper:
   - id: fair-order
     title: 'Keep the order on real threads'
     covers: >-
-      A signal wakes the longest waiter on that condition, but a newcomer can take the lock and the item
-      first: barging. To keep the order, each waiter gets its own record, filled under the lock: the
-      handover of step 5. A timeout or an interrupt removes the waiter under the lock. The reference's
-      lines are this logic made visible.
+      A newcomer can take the lock and the item before the woken waiter: barging. To keep the order, each
+      waiter gets its own record, filled under the lock: the handover of step 5. A timeout or an interrupt
+      removes the record under the lock, but first checks whether it already holds an item; if so the
+      waiter takes it, or the item is lost. The reference's lines are this logic made visible.
     pictures: [fair]
   - id: coding-round
     formats: [machine-coding]
