@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <vector>
 using namespace std;
 
@@ -8,11 +7,20 @@ public:
         // ends[k] is the smallest value that can end a rising run of length k + 1.
         vector<int> ends;
         for (int x : nums) {
-            auto it = lower_bound(ends.begin(), ends.end(), x);
-            if (it == ends.end()) {
+            // Binary search for the first end that is not smaller than x.
+            int lo = 0, hi = (int)ends.size();
+            while (lo < hi) {
+                int mid = (lo + hi) / 2;
+                if (ends[mid] < x) {
+                    lo = mid + 1;
+                } else {
+                    hi = mid;
+                }
+            }
+            if (lo == (int)ends.size()) {
                 ends.push_back(x);
             } else {
-                *it = x;
+                ends[lo] = x;
             }
         }
         return (int)ends.size();
