@@ -9,10 +9,10 @@ class Solution {
         slow.next = null;
         ListNode prev = null;
         while (second != null) {
-            ListNode next = second.next;
+            ListNode nxt = second.next;
             second.next = prev;
             prev = second;
-            second = next;
+            second = nxt;
         }
         ListNode first = head;
         second = prev;

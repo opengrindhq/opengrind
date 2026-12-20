@@ -8,10 +8,10 @@ function reorderList(head) {
   slow.next = null;
   let prev = null;
   while (second) {
-    const next = second.next;
+    const nxt = second.next;
     second.next = prev;
     prev = second;
-    second = next;
+    second = nxt;
   }
   let first = head;
   second = prev;

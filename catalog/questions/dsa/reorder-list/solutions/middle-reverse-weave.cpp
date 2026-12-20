@@ -11,10 +11,10 @@ public:
         slow->next = nullptr;
         ListNode* prev = nullptr;
         while (second) {
-            ListNode* next = second->next;
+            ListNode* nxt = second->next;
             second->next = prev;
             prev = second;
-            second = next;
+            second = nxt;
         }
         ListNode* first = head;
         second = prev;
