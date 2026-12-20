@@ -2,9 +2,9 @@
 
 Design course registration for a university. Courses have a fixed number of seats, and students enrol in them. A course may need another completed first, and two that meet at once can't both be taken.
 
-A full course keeps a waitlist, and a freed seat goes to the next student who still qualifies.
+A full course keeps a waitlist, a line of students waiting for a seat, and a freed seat goes to the next student in line who still qualifies.
 
-We'll follow one term at one university, with four courses and six students: Ann, Bo, Cy, Di, Eve and Fay. A day is a number from 1 (Monday) to 5. A time is a minute of the day, so 540 is 9:00 and 600 is 10:00.
+We'll follow one term at one university, with four courses and six students: Ann, Bo, Cy, Di, Eve and Fay. A day is a number from 1 (Monday) to 5. A time is a minute of the day: 540 minutes is 9 hours, so 9:00, and 600 is 10:00.
 
 {{figure: term}}
 
@@ -34,7 +34,7 @@ Ask before you draw a class.
 | When do two courses clash? | A course meets once a week at most: a day from 1 to 5, and a start and end minute. Two clash on the same day when they share a minute; back to back is fine. No meeting time, no clash. |
 | What if a course is full? | A student can join its waitlist, first come, first served. Waiting blocks nothing. A freed seat goes to the first waiting student who still passes the rules; one who doesn't keeps their place. |
 | How do credits work? | Every course is 3 credits unless set, from 1 to 12. A student's load is the credits of the courses they hold. A cap is checked after clashes and before seats. Lowering it removes nobody. |
-| How big is it, and can calls come at once? | Hundreds of courses and a few thousand students, each taking a handful, in memory in one process. A thousand may press enrol in the first minute, about 17 calls a second. A waitlist has no limit on its length. The tests make one call at a time. |
+| How big is it, and can calls come at once? | Hundreds of courses and a few thousand students, each taking a handful, in memory in one process. A thousand may press enrol in the first minute, about 17 calls a second, since 1000 / 60 is about 17. A waitlist has no limit on its length. The tests make one call at a time. |
 | One term, or many? | One term, so each code is one course. |
 
 These are the calls the tests make. Names are written the Java way here; Python spells them in snake_case, such as seats_left.
@@ -45,7 +45,7 @@ These are the calls the tests make. Names are written the Java way here; Python 
 | enrol, joinWaitlist | student, code | enrolled or waitlisted; a word that says why not |
 | seatsLeft | code | the free seats; -1 |
 | roster, waitlist | code | the students, in the order they came; an empty list |
-| enrolledIn | student | the student's codes, sorted; an empty list |
+| enrolledIn | student | the student's codes, in alphabetical order; an empty list |
 | setSlot | code, day, start, end | true; false |
 | addPrerequisite | code, required | true; false |
 | complete, drop | student, code | true; false |
@@ -54,7 +54,7 @@ These are the calls the tests make. Names are written the Java way here; Python 
 
 The refusal words are invalid-student, unknown-course, already-enrolled, missing-prerequisite, clash, credit-cap and full. joinWaitlist adds already-waiting and not-full.
 
-No course may hold more students than its seats, and no student two courses that clash, even when many enrol at once. The tested code makes one call at a time; step 10 adds the lock a rush needs. A credit cap, and later rules, must arrive without changing enrol, the waitlist or promotion.
+No course may hold more students than its seats, even when many enrol at once. enrol never takes a seat that clashes with the times at that moment. A later setSlot or addPrerequisite changes nothing already held, as lowering the cap removes nobody. The tested code makes one call at a time; step 10 adds the lock a rush needs. A credit cap, and later rules, must arrive without changing enrol, the waitlist or promotion.
 
 Grades, fees and rooms are out. Everything is in memory, and a restart loses it.
 
@@ -68,7 +68,7 @@ CS101 has 2 seats. Ann asks for one, then Bo, then Cy. Cy must be turned away, a
 
 {{figure: nouns}}
 
-A Course keeps its code, its seats, and its roster. The roster is a list, students kept in the order they came. Whether a course is full is worked out, not stored: the roster's length is at least the seats. Seats left is the seats minus that length.
+A Course keeps its code, its seats, and its roster, the students holding a seat. The roster is a list, kept in the order they came. Whether a course is full is worked out, not stored: the roster's length is at least the seats. Seats left is the seats minus that length.
 
 {{code: Course.isFull}}
 
@@ -94,7 +94,7 @@ A term does nothing yet, since there is one. Something must keep the courses by 
 | seatsLeft CS101; roster CS101 | 0; Ann, Bo |
 | seatsLeft ZZ, never added; roster ZZ | -1; an empty list |
 
-This is the class map. It grows with each step, and the newest box is the one to look at.
+This is the class diagram. It grows with each step; look at the newest box.
 
 {{figure: map@seats}}
 
@@ -121,8 +121,6 @@ Now an enrolment needs no class of its own. It is the student in the course's ro
 {{figure: two-lists}}
 
 {{fig:two-lists}} shows Cy on both sides. Look at her own list: it holds PH101 first, the order she came, and enrolledIn sorts the codes only when asked.
-
-The roster is never sorted: we were told it keeps the order students enrolled.
 
 Cy's two enrols both say enrolled. enrolledIn gives MA101, PH101 for Cy, CS101 for Ann, and an empty list for Zed, never seen.
 
@@ -190,7 +188,7 @@ Every refusal returns before the roster or any student's courses change, so a re
 
 {{figure: enrol-flow}}
 
-{{fig:enrol-flow}} follows Ann's first enrol, the morning she took her seat. Look at messages 6 and 7: the only writes, both inside seat.
+{{fig:enrol-flow}} follows Ann's first enrol, the morning she took her seat. Look at messages 6 and 7: the only writes to the roster and Ann's list, both inside seat.
 
 So Ann hears already-enrolled. An empty name gets invalid-student, Bo asking for MA9 gets unknown-course, and Cy asking again gets full.
 
@@ -212,7 +210,7 @@ CS102 needs CS101 first. Ann is in CS101 this term but hasn't completed it. Di c
 
 > Think first: Ann is enrolled in CS101 and asks for CS102, which needs it. What does she hear, and why?
 
-A prerequisite is a course that must be completed first. A Course keeps the codes it needs, in a list. A Student keeps the codes they have completed, in a set, a collection with no repeats.
+A prerequisite is a course that must be completed first. A Course keeps the codes it needs, in a list. A Student keeps the codes they have completed, in a set, a collection with no repeats. Di's set holds CS101.
 
 addPrerequisite refuses an unknown code on either side, a course needing itself, or a pair already listed.
 
@@ -259,11 +257,11 @@ On Monday CS101 meets from minute 540 to 600, MA101 from 480 to 570, and PH101 f
 
 > Think first: CS101 ends at minute 600 and PH101 starts at 600 on the same day. Do they clash, and how does the code decide?
 
-A Slot holds a day from 1 to 5, and a start and end minute. It is a small value, replaced whole: frozen in Python, final in Java. setSlot gives a course one, replacing any earlier one. It refuses an unknown course, a day outside 1 to 5, a start not before the end, or an end past 1440.
+A Slot holds a day from 1 to 5, and a start and end minute. It is a small value, replaced whole: frozen in Python, final in Java. setSlot gives a course one, replacing any earlier one. It refuses an unknown course, a day outside 1 to 5, a start below 0, a start not before the end, or an end past 1440, which is 24 x 60, the end of the day.
 
 {{code: Registry.setSlot}}
 
-The end minute isn't taken, so 540 to 600 is free from 600 on. That's a **half-open range**: a range that holds its start minute but not its end minute.
+The end minute isn't taken, so 540 to 600 is free from 600 on. That's a **half-open interval**: a range that holds its start minute but not its end minute. CS101 occupies minutes 540 to 599; at 600 PH101 may start.
 
 Two meeting times clash when they are on the same day and each starts before the other ends. That needs no special case for back to back: PH101 doesn't start before CS101 ends.
 
@@ -286,7 +284,7 @@ Two meeting times clash when they are on the same day and each starts before the
 | Compare the start times | Breaks: MA101 starts at 480 and CS101 at 540, yet they share 540 to 570 |
 | Same day, and each starts before the other ends | Our pick |
 
-Setting the four times of the term gets true each time. A day of 6, a start not before its end, or an end past 1440 gets false.
+The term's four times each get true; a day of 6 gets false.
 
 {{figure: map@times}}
 
@@ -304,7 +302,7 @@ NoClash is a second rule. It returns clash when the course's meeting time clashe
 
 {{code: NoClash.check}}
 
-Two rules now answer the same question. In Java both implement one interface, Rule: a list of methods a class promises to have, here only check.
+Two rules now answer the same question. An interface is a list of methods a class promises to have. In Java both implement one, Rule, whose only method is check.
 
 ```java
 interface Rule {
@@ -321,7 +319,7 @@ A RuleChain holds the rules in order and returns the first refusal, or nothing. 
 
 {{code: RuleChain.firstRefusal}}
 
-The registry builds the list once. So far it is Prerequisites then NoClash; step 9 puts the cap third. That list is the order students hear. A row of small handlers, each of which may answer or pass the request on, is a **chain of responsibility**.
+The registry builds the list once. So far it is Prerequisites then NoClash; step 9 puts the cap third. That list is the order students hear. A list of small checks run in order, where the first to refuse answers, is a simple **chain of responsibility**.
 
 enrol now reads: already-enrolled, the chain, then full, then seat.
 
@@ -360,7 +358,7 @@ Eve and Fay want CS101, which is full. They must be able to wait for a seat, in 
 
 > Think first: Eve waits for CS101 and then asks for MA101, which meets at the same time. What does she hear, and why?
 
-A course keeps a waitlist, the students waiting for a seat, in a list called waiting. It is served **FIFO**: first in, first out.
+A course keeps a waitlist (a list called waiting in the code), the students waiting for a seat. It is served **FIFO**: first in, first out.
 
 joinWaitlist answers one word, and the first that applies wins: invalid-student, unknown-course, already-enrolled, already-waiting, then the same chain enrol asks. Then not-full if a seat is free, and waitlisted when the student goes on the end.
 
@@ -407,7 +405,7 @@ The walk reads a copy of the waitlist, because seating a student changes the rea
 
 {{code: Registry.seat}}
 
-A drop usually frees one seat, so the walk usually seats one student. But it seats more if earlier skipped students left seats free. It always stops when the course is full.
+The walk stops when the course is full. It seats more than one only if skipped students left seats free.
 
 {{figure: promotion}}
 
@@ -428,22 +426,22 @@ We ran the wrong walks below by changing only fillSeats in the reference.
 | Option | Verdict |
 |---|---|
 | Seat the front without asking the rules | Breaks: Eve gets CS101 while she holds MA101, two courses that clash |
-| Take a skipped student off the waitlist | Breaks: once Bo drops and Eve's clash is gone, CS101 has a free seat and nobody waiting |
+| Take a skipped student off the waitlist | Breaks: Eve loses her place at the front. When her clash goes and a later drop frees a seat, the walk finds nobody waiting |
 | Stop at the first student who fails | Breaks: Fay, who qualifies, waits behind Eve, and the seat stays free |
-| Walk the waitlist itself, not a copy | Breaks: in Java, seating Fay takes her out mid-walk, and the next turn of the loop throws a ConcurrentModificationException. Python doesn't throw, but its loop skips the student after any it removes. Here nobody follows Fay, so the answer matches by luck |
+| Walk the waitlist itself, not a copy | Breaks: in Java, seating Fay takes her out mid-walk, and the next turn of the loop throws a ConcurrentModificationException. Python doesn't throw, but its loop skips the student after any it removes. With Eve, Fay, Gus, removing Fay while the loop is at her index makes it jump over Gus. Here nobody follows Fay, so the answer matches by luck |
 | Walk a copy from the front, skip whoever the chain refuses | Our pick |
 
 {{figure: map@promote}}
 
-The cost: a seat nobody in the waitlist can take stays free, and whoever calls enrol next takes it. Nothing walks again when a waiting student's clash goes. And the waitlist has no limit, so one drop may ask the chain about every student waiting.
+The cost: a seat nobody in the waitlist can take stays free, and whoever calls enrol next takes it. And the waitlist has no limit, so one drop may ask the chain about every student waiting.
 
 The brief adds a credit cap. Where does it go?
 
 ## Step 9: Add the credit cap as one more rule {#credits}
 
-A student may now hold at most a cap of credits. The registrar sets a cap of 9 and makes CS102 worth 4. Di holds CS102 and asks for PH101, then MA101.
+A student may now hold at most a cap of credits. The registrar sets a cap of 9 and makes CS102 worth 4. Di holds CS102 and asks for PH101, then MA101. The term carries on from step 8: CS101 is full again with Fay and Eve, and Cy and Ann hold PH101.
 
-> Think first: Di holds 6 credits under a cap of 9 and asks for a 3-credit course. Does she get it, and which class decides?
+> Think first: Di holds CS102 and PH101 at 3 credits each under a cap of 9, and asks for MA101, 3 credits. Does she get it, and which class decides?
 
 A course is worth 3 credits until setCredits sets 1 to 12.
 
@@ -477,7 +475,7 @@ enrol, joinWaitlist and the walk all ask the chain, so the cap reaches all three
 
 {{fig:answers}} is now whole. Look at credit-cap: after clash, before full.
 
-Di holds only CS102, 3 credits. setCredits for MA101 to 0 or 13 gets false. Here is Di's afternoon, a call a row.
+Di starts with CS102 at 3 credits, so her load is 3. setCredits for MA101 to 0 or 13 gets false. Here is Di's afternoon, a call a row.
 
 | Call | Load before | Sum | Returns | Load after |
 |---|---|---|---|---|
@@ -492,7 +490,7 @@ Di holds only CS102, 3 credits. setCredits for MA101 to 0 or 13 gets false. Here
 
 {{figure: cap}}
 
-{{fig:cap}} draws Di's load after each call. Look at the red bar: 10 is the load MA101 would have made, so it never happens.
+{{fig:cap}} draws Di's load after each call. Look at the red bar, the tall one at 10: the load MA101 would have made, so it never happens.
 
 Under a cap of 6, Di kept her 9: rules run only when a student takes one more course.
 
@@ -504,7 +502,7 @@ Under a cap of 6, Di kept her 9: rules run only when a student takes one more co
 
 {{figure: twist-credit-cap}}
 
-{{fig:twist-credit-cap}} shows what the cap touched. Look at the changed row: Course, Student, Registry and Registrar, not one class. enrol, the waitlist, promotion and the other rules don't change.
+{{fig:twist-credit-cap}} shows what the cap touched. Look at the changed row: Course, Student, Registry and Registrar, not one class.
 
 {{figure: map@credits}}
 
@@ -518,13 +516,13 @@ Go back to the first morning. Ann holds one of CS101's two seats. Bo and Cy pres
 
 > Think first: Bo and Cy press enrol on CS101's last seat at the same moment. What can our code do, and what stops it?
 
-No test can make two calls overlap, so this step has none, and a round that runs the tests can skip it. The reference solution, our model code, has no lock. These values come from running its pieces (the chain, isFull and seat) in the order shown.
+No test can make two calls overlap, so this step has none, and a round that runs the tests can skip it. A lock lets one call at a time run the code it guards, and the others wait. The reference solution, our model code, has no lock. These values come from running its pieces (the chain, isFull and seat) in the order shown.
 
 {{figure: race}}
 
 {{fig:race}} shows the two calls with nothing between them. Look at the replies: both hear that the rules pass and CS101 isn't full. Both are seated, and the roster says Ann, Bo, Cy, with -1 seats left.
 
-That's a **race condition**: a result that depends on which of two calls gets where first. The check and the change must be one step that no other call can split. A lock does that: it lets one call at a time run the code it guards, and the others wait.
+That's a **race condition**: a result that depends on which of two calls gets where first. The check and the change must be one step that no other call can split. A lock does that.
 
 A lock for each course isn't enough, since NoClash and the cap read the student's own list. We ran the next case on a registrar of its own, with the term's meeting times and Ann holding nothing.
 
@@ -539,7 +537,7 @@ A lock for each course isn't enough, since NoClash and the cap read the student'
 | A lock for each course and each student, in a fixed order | Works at a cost: a drop holds a course, then must seat a waiting student; Go deeper |
 | One lock on the registry, taken in every public method | Our pick |
 
-Put one lock on Registry, and take it around step 6's enrol.
+Put one lock on Registry, and take it around step 6's enrol. In Java it is a ReentrantLock, a lock the thread holding it may take again.
 
 ```java
 private final ReentrantLock lock = new ReentrantLock();
@@ -560,9 +558,9 @@ def enrol(self, name, code):
         return self.enrol_unlocked(name, code)  # step 6's enrol, renamed
 ```
 
-Every public method of the registry takes the same lock, the reads too: roster walks a list a drop may be changing. None calls another, which matters in Python, whose Lock lets nobody back in. Only the registry changes a course or a student, so nothing else needs a lock.
+Every public method of the registry takes the same lock, the reads too: roster walks a list a drop may be changing. None calls another, which matters in Python: a thread that already holds a threading.Lock and asks again waits forever. Only the registry changes a course or a student, so nothing else needs a lock.
 
-Locking only the line that seats breaks: both calls have heard CS101 isn't full by then. Python's global interpreter lock can still switch threads between the check and the seat.
+Locking only the line that seats breaks: both calls have heard CS101 isn't full by then. Python's global interpreter lock, which runs one thread's Python at a time, can still switch threads between the check and the seat.
 
 {{figure: race-locked}}
 
@@ -570,7 +568,7 @@ Locking only the line that seats breaks: both calls have heard CS101 isn't full 
 
 {{figure: map@rush}}
 
-The cost: calls take turns across every course. A thousand students in a minute is about 17 calls a second. Each holds the lock for a handful of courses and at most one waitlist, in memory, so the calls wait very little. A waitlist has no limit, so a drop's walk is the longest call.
+The cost: calls take turns across every course. At about 17 calls a second, each holds the lock for a handful of courses and at most one waitlist, in memory, so the calls wait very little. A waitlist has no limit, so a drop's walk is the longest call.
 
 ## The final design {#final}
 
@@ -607,7 +605,7 @@ Each request of the term broke the design once.
 
 1. Cy turned away: a course keeps a roster.
 2. Cy's two courses: each student keeps a list.
-3. Ann asking twice: one word, and seat is the only write.
+3. Ann asking twice: one word, and seat is the only write to a roster or a student's list in enrol.
 4. CS102: Prerequisites is a rule.
 5. Monday: Slot says when two times clash.
 6. Cy at full CS101: the rules in a list, the seat last.
@@ -664,7 +662,7 @@ Look at the changed row: enrol isn't in it. Student gains a year, Course the lea
 
 {{figure: twist-notify}}
 
-Look at the new box: a listener, an interface with one method, told when the walk seats a student. The registry calls each listener after the seat, outside the lock, and never knows what a message is.
+Look at the new box: a listener, an interface with one method, told when the walk seats a student. The registry collects the promoted students and calls each listener once it has let go of its lock. It never knows what a message is.
 
 ### In a machine coding round {#coding-round}
 
