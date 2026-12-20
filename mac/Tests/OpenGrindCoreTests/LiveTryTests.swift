@@ -167,6 +167,48 @@ enum LiveTry {
         #expect(line == "Their code's run, for run yours on ex1: 4 steps, a call of go each (nums). It stops with IndexError: list index out of range, and ex1 expects 10.")
     }
 
+    @Test func aClassRunSaysACallTheTestMakesEach() {
+        let held = BoardHeld.Held(solution: "yours", test: "ex1", walk: .init(steps: "call"), steps: 4, shows: ["calls"])
+        let line = YoursWords.held(held, trace: LiveTry.trace("yours", "ex1", result: [nil, 3]), expected: [nil, 2])
+        #expect(line?.contains("4 steps, a call the test makes each (calls)") == true, "\(line ?? "")")
+    }
+
+    /// A class question: Tally's test, its calls and their inputs.
+    static var classDossier: ProblemDossier {
+        var d = LiveTry.dossier
+        d.signature = .design(DesignSignature(className: "Tally", constructor: [], methods: []))
+        d.tests = [TestCase(id: "ex1", args: [["Tally", "add", "total"], [[], [2], []]], expected: [nil, nil, 2], visible: true)]
+        return d
+    }
+
+    @Test func aClassQuestionIsTriedOnItsTests() async throws {
+        let recorder = FakeRunRecorder { r in .recorded(trace: LiveTry.trace(r.solution, r.test, result: [nil, nil, 2]), actual: [nil, nil, 2]) }
+        let page = FakeBoardPage { op in
+            switch op["op"]?.stringValue {
+            case "args": #"{"v":1,"id":"t","ok":true,"args":{"cue":"try ex1","ok":true,"solution":"set","test":"ex1","held":false}}"#
+            case "trace": #"{"v":1,"id":"t","ok":true,"held":{"solution":"set","test":"ex1","walk":{"steps":"call"},"steps":3,"shows":["calls"]}}"#
+            default: LiveTry.ok
+            }
+        }
+        let tried = await InterviewEngine.tryRun("try ex1", page: page.call, recorder: recorder, dossier: Self.classDossier, yours: nil)
+        #expect(tried == .ready)
+        let stored = Self.classDossier.tests[0]
+        #expect(recorder.requests.first?.map(\.args) == [stored.args])
+        let run = try #require(page.ops.last?["run"])
+        #expect(run["args"] == ["calls": stored.args[0], "inputs": stored.args[1]] && run["expected"] == stored.expected)
+    }
+
+    @Test func aClassQuestionIsNotTriedOnGivenValues() async {
+        let recorder = FakeRunRecorder { _ in .refused(code: "error", why: "") }
+        let page = FakeBoardPage { op in
+            op["op"]?.stringValue == "args"
+                ? #"{"v":1,"id":"t","ok":true,"args":{"cue":"try calls = 1","ok":true,"solution":"set","test":"given","held":false,"args":{"calls":1}}}"# : LiveTry.ok
+        }
+        let tried = await InterviewEngine.tryRun("try calls = 1", page: page.call, recorder: recorder, dossier: Self.classDossier, yours: nil)
+        #expect(tried == .failed("a class question is tried on its tests"))
+        #expect(recorder.requests.isEmpty)
+    }
+
     @Test func aPassingRunOrAnotherLanguageSendsForgetAlone() async throws {
         let recorder = FakeRunRecorder { _ in .refused(code: "error", why: "") }
         let page = FakeBoardPage { _ in LiveTry.ok }
@@ -424,8 +466,12 @@ enum LiveTry {
         config.purpose = .interview
         #expect(!CueRights.records(config), "a lesson's only")
         config.purpose = .learn
+        var tally = Fixtures.dossier
+        tally.signature = .design(DesignSignature(className: "Tally", constructor: [], methods: []))
+        config.dossier = tally
+        #expect(CueRights.records(config), "a class question's run is its test")
         config.dossier = Fixtures.designDossier
-        #expect(!CueRights.records(config), "a function question's only")
+        #expect(!CueRights.records(config), "a system design question has no run")
     }
 
     @Test func theSheetListsRunAndStepWithNoStoredRunsWhenItRecords() throws {

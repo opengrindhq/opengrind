@@ -213,4 +213,51 @@ public class TraceRecorderTests
         Assert.True(TraceRecorder.AtLeast39("Python 3.9.6") && TraceRecorder.AtLeast39("Python 3.14.7") && TraceRecorder.AtLeast39("Python 3.10.0"));
         Assert.True(!TraceRecorder.AtLeast39("Python 3.8.18") && !TraceRecorder.AtLeast39("Python 2.7.18") && !TraceRecorder.AtLeast39("Python"));
     }
+
+    // MARK: - A class question
+
+    /// Tally, written for these tests: the test makes it, adds 2 and 5, and asks the total.
+    private const string TallyCode = "class Tally:\n    def __init__(self):\n        self.seen = []\n        self.count = 0\n\n    def add(self, x):\n        self.seen.append(x)\n        self.count += 1\n\n    def total(self):\n        s = 0\n        for x in self.seen:\n            s += x\n        return s\n";
+
+    [Fact]
+    public async Task AClassRunIsRecordedCallByCall()
+    {
+        await Fixtures.RequireInstalled(CodeLanguage.Python);
+        var (trace, actual) = TraceRecorderTests.Recorded(await recorder.Record([Tally.Request(TallyCode, CodeLanguage.Python)], Tally.Dossier));
+        Assert.Equal<JSONValue?>(Tally.Answer, actual);
+        Assert.Equal<JSONValue?>(Tally.Answer, trace["result"]);
+        Assert.Equal<JSONValue?>("Tally", trace["entry"]);
+        Assert.Equal(Tally.Texts, Fixtures.BottomCalls(trace).Select(b => b.Enter["text"]!).ToList());
+        Assert.Equal<JSONValue?>(7, Fixtures.BottomCalls(trace).Last().Exit);
+    }
+
+    [Fact]
+    public async Task TheObjectComesFirstAndKeepsItsId()
+    {
+        await Fixtures.RequireInstalled(CodeLanguage.Python);
+        var (trace, _) = TraceRecorderTests.Recorded(await recorder.Record([Tally.Request(TallyCode, CodeLanguage.Python)], Tally.Dossier));
+        var firsts = Fixtures.BottomCalls(trace).Select(b => b.Enter["args"]?.ArrayValue?.FirstOrDefault()?.ArrayValue).OfType<List<JSONValue>>().ToList();
+        Assert.Equal(Tally.Texts.Count, firsts.Count);
+        Assert.Equal(["self"], firsts.Select(a => a[0].StringValue).Distinct().ToList());
+        Assert.Single(firsts.Select(a => a[^1]).Distinct());
+    }
+
+    [Fact]
+    public async Task NothingAfterTheLastCallIsRecorded()
+    {
+        await Fixtures.RequireInstalled(CodeLanguage.Python);
+        var (trace, _) = TraceRecorderTests.Recorded(await recorder.Record([Tally.Request(TallyCode, CodeLanguage.Python)], Tally.Dossier));
+        var called = Frames(trace).Select(f => f["enter"]?["fn"]?.StringValue).OfType<string>().ToHashSet();
+        Assert.True(called.SetEquals(["__init__", "add", "total"]), string.Join(", ", called));   // the constructor by the language's own name
+        Assert.Equal<JSONValue?>(7, Frames(trace).Last()["exit"]);
+    }
+
+    [Fact]
+    public async Task CatalogMedianIsRecorded()
+    {
+        await Fixtures.RequireInstalled(CodeLanguage.Python);
+        var example = Median.Example("py");
+        var request = new RunRecordRequest(example.Code, "two-heaps", "example-1", example.Args, stops: false, language: CodeLanguage.Python);
+        Median.Check(await recorder.Record([request], Median.Dossier), "python", example.Calls, example.Expected);
+    }
 }

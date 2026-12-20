@@ -149,10 +149,14 @@ struct TraceRecorderCppTests {
         #expect(why.contains("does not compile"), "\(why)")
     }
 
-    @Test func aClassQuestionIsNotRecorded() async throws {
+    @Test func aClassThatRunsNoLineOfItsOwnIsRefused() async throws {
+        try await requireInstalled(.cpp)
         let design = makeDossier("counter", .design(DesignSignature(className: "Counter", constructor: [], methods: [])))
-        let outcomes = await recorder.record([request("class Counter {};\n")], dossier: design)
-        guard case .refused("unsupported", _)? = outcomes.first else { Issue.record("\(outcomes)"); return }
+        let request = RunRecordRequest(code: "class Counter {};\n", language: .cpp, solution: "yours", test: "example-1",
+                                       args: [["Counter"], [[]]], stops: false)
+        let outcomes = await recorder.record([request], dossier: design)
+        guard case .refused("error", let why)? = outcomes.first else { Issue.record("\(outcomes)"); return }
+        #expect(why == "Counter ran no line of its own")
     }
 
     @Test func lldbIsNotStartedWhereDebuggingCouldAskForAPassword() {
@@ -175,5 +179,70 @@ struct TraceRecorderCppTests {
         let flags = TraceRecorder.cppFlags(sysroot: "/sdk")
         #expect(flags.contains("-O0") && flags.contains("-g") && !flags.contains("-O2"))
         #expect(flags.contains("-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE") && flags.contains("-fsanitize=undefined"))
+    }
+
+    // MARK: - A class question
+
+    /// Tally, written for these tests: the test makes it, adds 2 and 5, and asks the total. Its destructor, run as the test ends, is no call of the test's.
+    static let tally = "class Tally {\n    vector<int> seen;\n    int count;\n\npublic:\n    Tally() {\n        count = 0;\n    }\n\n    ~Tally() {\n        seen.clear();\n    }\n\n    void add(int x) {\n        seen.push_back(x);\n        count += 1;\n    }\n\n    int total() {\n        int s = 0;\n        for (int x : seen) {\n            s += x;\n        }\n        return s;\n    }\n};\n"
+
+    @Test func aClassRunIsRecordedCallByCall() async throws {
+        try await requireInstalled(.cpp)
+        let outcomes = await recorder.record([Tally.request(Self.tally, .cpp)], dossier: Tally.dossier)
+        guard case .recorded(let trace, let actual)? = outcomes.first else { Issue.record("\(outcomes)"); return }
+        #expect(actual == Tally.answer)
+        #expect(trace["result"] == Tally.answer)
+        #expect(trace["entry"] == .string("Tally"))
+        #expect(bottomCalls(trace).map { $0.enter["text"] } == Tally.texts)
+        #expect(bottomCalls(trace).map(\.exit).last == .int(7))
+    }
+
+    @Test func theObjectComesFirstAndKeepsItsId() async throws {
+        try await requireInstalled(.cpp)
+        let outcomes = await recorder.record([Tally.request(Self.tally, .cpp)], dossier: Tally.dossier)
+        guard case .recorded(let trace, _)? = outcomes.first else { Issue.record("\(outcomes)"); return }
+        let firsts = bottomCalls(trace).compactMap { $0.enter["args"]?.arrayValue?.first?.arrayValue }
+        #expect(firsts.count == Tally.texts.count)
+        #expect(Set(firsts.map { $0.first }) == [.string("this")], "\(firsts)")
+        #expect(Set(firsts.map { $0.last }).count == 1, "\(firsts)")
+    }
+
+    @Test func nothingAfterTheLastCallIsRecorded() async throws {
+        try await requireInstalled(.cpp)
+        let outcomes = await recorder.record([Tally.request(Self.tally, .cpp)], dossier: Tally.dossier)
+        guard case .recorded(let trace, _)? = outcomes.first else { Issue.record("\(outcomes)"); return }
+        let called = Set((trace["frames"]?.arrayValue ?? []).compactMap { $0["enter"]?["fn"]?.stringValue })
+        #expect(called == ["Tally", "add", "total"], "\(called)")   // the constructor by the language's own name
+        #expect(trace["frames"]?.arrayValue?.last?["exit"] == .int(7))
+    }
+
+    @Test func aConstructorOnOneLineIsOneCall() async throws {
+        try await requireInstalled(.cpp)
+        let code = Self.tally.replacingOccurrences(of: "    Tally() {\n        count = 0;\n    }\n", with: "    Tally() { count = 0; }\n")
+        #expect(code != Self.tally)
+        let outcomes = await recorder.record([Tally.request(code, .cpp)], dossier: Tally.dossier)
+        guard case .recorded(let trace, let actual)? = outcomes.first else { Issue.record("\(outcomes)"); return }
+        #expect(actual == Tally.answer)
+        #expect(bottomCalls(trace).map { $0.enter["text"] } == Tally.texts)
+    }
+
+    @Test func anEmptyConstructorHasNoFrameAndWhatItMadeIsNewAtTheFirstCall() async throws {
+        try await requireInstalled(.cpp)
+        let code = Self.tally.replacingOccurrences(of: "    Tally() {\n        count = 0;\n    }\n", with: "    Tally() {}\n")
+        #expect(code != Self.tally)
+        let outcomes = await recorder.record([Tally.request(code, .cpp)], dossier: Tally.dossier)
+        guard case .recorded(let trace, let actual)? = outcomes.first else { Issue.record("\(outcomes)"); return }
+        #expect(actual == Tally.answer)
+        #expect(bottomCalls(trace).map { $0.enter["text"] } == Array(Tally.texts.dropFirst()))
+        let this = try #require(trace["frames"]?.arrayValue?.first?["enter"]?["args"]?.arrayValue?.first?.arrayValue?.last?["$"]?.stringValue)
+        #expect(trace["frames"]?.arrayValue?.first?["new"]?[this] != nil)
+    }
+
+    @Test func catalogMedianIsRecorded() async throws {
+        try await requireInstalled(.cpp)
+        let example = try Median.example("cpp")
+        let request = RunRecordRequest(code: example.code, language: .cpp, solution: "two-heaps", test: "example-1", args: example.args, stops: false)
+        let outcomes = await recorder.record([request], dossier: Median.dossier)
+        Median.check(outcomes.first, language: "cpp", calls: example.calls, expected: example.expected)
     }
 }

@@ -51,6 +51,7 @@ Each picture is a figure of the format, drawn by the board's own engine at build
 - **Marks** make each step readable. A `pointer` at `"nums.{{run.i}}"` with the variable's name; a `highlight` at `["$wrote"]` for what this step changed, and at `["$read"]` (tone `muted`) for what it looked at; a `bracket` from `"s.{{run.left}}"` to `"s.{{run.right}}"` for a window; a `cross` on what was ruled out; an `arrow` from a cell to the cell it was computed from; `keep: true` to leave a trace of earlier steps. A `callout` with run values says what the step decided ("need {{run.need}}"), with `when` so it only shows when it holds.
 - **What to draw for each kind:** a list or a string as a row with pointers; a hash map as a row of `key → value` entries (`label: "{{.$key}} → {{.}}"`); a 2D table or grid as a `grid` (`style: matrix`); a tree as a `tree` from the parameter; a linked list as a row of style `linked`; a stack as a row of style `stack`; recursion as the calls so far (`{{run.$calls}}`, the `calls` alias), one step per call; a graph as a `network` with the visited nodes highlighted.
 - **A wrong idea** may get its own run picture, on the test it fails: the reader watches it go wrong.
+- **A class question** (a series of calls, like a trie or a running median) runs one whole test: the constructor and every call it makes. `steps: call` with no `fn` gives one step per call the test makes. The object is `{{run.self.<field>}}`, as the Python solution names it. `{{run.$calls}}` lists the calls so far, each with `.$call` (its text) and `.$out` (what it returned), and the call just made is `{{run.$call}}` and `{{run.$out}}`. At a call step a helper's variables are gone, since its call has ended: to show them, step the helper with `fn`. Write the four languages with the same field names, so the pictures read every one.
 - **Size.** An example of 4 to 8 items and a run of 3 to 12 steps. A run longer than that, or a picture that won't fit 680 wide, needs a smaller example.
 
 `formats/examples/figures/` has run pictures to copy: `run-view-two-sum.json`, `edit-distance.json`, `daily-temperatures.json`, `islands.json`, `level-order.json`.
@@ -156,7 +157,7 @@ Look up `docs/catalog-format.md` or `docs/figures.md` one section at a time, onl
 
 **Report** in under 200 words: each picture and what it teaches, the steps per run, what the statement lost or gained, anything the engine couldn't draw, anything you were unsure of.
 
-**Stop and say what's missing** when the engine can't draw what the question needs; never fake it. A question whose solution is a class (a series of method calls, like a running median) can't be recorded yet. Don't name a mark, picture or group with a word `formats/pronunciation.json` lists: the pre-push check refuses it.
+**Stop and say what's missing** when the engine can't draw what the question needs; never fake it. One the engine can't draw yet: a heap drawn as a tree from its array. Don't name a mark, picture or group with a word `formats/pronunciation.json` lists: the pre-push check refuses it.
 
 ## Checks
 

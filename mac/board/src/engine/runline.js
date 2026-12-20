@@ -4,7 +4,7 @@
 
 import { sheet as SHEET } from "./formats.js";
 import { filled } from "./report.js";
-import { applyFrame, entryOf, placeParts } from "./run.js";
+import { applyFrame, classRun, entryOf, placeParts, rawPath } from "./run.js";
 import { numberText } from "./values.js";
 
 const WORDS = SHEET.report.run;
@@ -117,7 +117,7 @@ function callsOf(frames) {
  * What a step's frames did, in order (sheet.json report.run.build.did): calls of the function the run follows, the sets
  * and dels, and its returns, each write said once with the value it ends with.
  */
-function didOf(play, k, followed, exits) {
+function didOf(play, k, followed, exits, object = false) {
   const step = play.steps[k];
   const frames = play.run.trace.frames ?? [];
   // Each frame's writes are said as they stood once that frame ran: the values then, a place by the variables then.
@@ -127,7 +127,9 @@ function didOf(play, k, followed, exits) {
   for (let i = Math.max(0, step.from); i <= step.to; i += 1) {
     const frame = frames[i];
     applyFrame(state, frame);
-    if (frame.enter && frame.enter.fn === followed) items.push({ text: filled(WORDS.call, { call: frame.enter.text }) });
+    // A class run stepped by the calls the test makes follows those calls; its constructor says only call (report.run.build.did).
+    const bottom = object && state.stack.length === 1;
+    if (frame.enter && (object ? bottom : frame.enter.fn === followed)) items.push({ text: filled(WORDS.call, { call: frame.enter.text }) });
     for (const [place, value] of Object.entries(frame.set ?? {})) {
       const [obj, key] = placeParts(place);
       if (obj === null) items.push({ set: place, text: filled(WORDS.value, { name: key, value: said(heap, value) }) });
@@ -150,7 +152,11 @@ function didOf(play, k, followed, exits) {
         if (at !== null) items.push({ del: place, text: filled(WORDS.removed, { place: at }) });
       }
     }
-    if (Object.hasOwn(frame, "exit") && exits.get(i) === followed) items.push({ text: filled(WORDS.returns, { fn: followed, value: said(heap, frame.exit) }) });
+    if (object) {
+      const top = state.stack.at(-1);
+      const text = top ? state.calls[top.call].text : "";
+      if (Object.hasOwn(frame, "exit") && bottom && !text.startsWith(`${play.run.trace.entry ?? ""}(`)) items.push({ text: filled(WORDS.returns, { fn: top.fn, value: said(heap, frame.exit) }) });
+    } else if (Object.hasOwn(frame, "exit") && exits.get(i) === followed) items.push({ text: filled(WORDS.returns, { fn: followed, value: said(heap, frame.exit) }) });
   }
   // A place set again later in the step, with no del of it between, is said once, with the value it ends with.
   return items
@@ -165,12 +171,20 @@ function didOf(play, k, followed, exits) {
     .map((item) => item.text);
 }
 
-/** The variables now names, in order (report.run.build.now). */
-function nowNames(about) {
+/**
+ * The variables now names, in order (report.run.build.now). In a class run, a field figure's R.f is named at a step only when
+ * its value there is a list, a set or a map (state).
+ */
+function nowNames(about, state = null) {
   const out = [];
   const add = (name) => {
     if (name && !out.includes(name)) out.push(name);
   };
+  for (const f of about) {
+    if (f.role !== "field" || !state) continue;
+    const v = rawPath(state, f.name.split("."));
+    if (v && typeof v === "object" && ["list", "set", "map"].includes(state.heap[v.$]?.kind)) add(f.name);
+  }
   for (const f of about) if (f.role === "collection") add(f.name);
   for (const f of about) if (f.role === "param" && f.written) add(f.name);
   for (const f of about) if (f.role === "card") (f.items ?? []).forEach(add);
@@ -185,13 +199,9 @@ function nowNames(about) {
 export function nowValues(play, k, about) {
   const state = play.steps[k].state;
   const out = new Map();
-  for (const name of nowNames(about)) {
-    for (let s = state.stack.length - 1; s >= 0; s -= 1) {
-      if (!Object.hasOwn(state.stack[s].names, name)) continue;
-      const value = state.stack[s].names[name];
-      if (typeof value === "number" && Number.isFinite(value)) out.set(name, value);
-      break;
-    }
+  for (const name of nowNames(about, state)) {
+    const value = rawPath(state, name.split("."));
+    if (typeof value === "number" && Number.isFinite(value)) out.set(name, value);
   }
   return out;
 }
@@ -210,25 +220,25 @@ export function runLine(play, k, about, { wrong = false } = {}) {
   const frames = run.trace.frames ?? [];
   const followed = run.walk?.fn ?? entryOf(run.trace);
   const exits = callsOf(frames);
-  const by = run.walk?.steps === "call" ? filled(SHEET.session.byCall, { fn: run.walk.fn ?? followed }) : SHEET.session.byLoop;
+  const object = classRun(run.trace) && !run.walk?.fn;
+  const by = run.walk?.steps !== "call" ? SHEET.session.byLoop : object ? SHEET.session.byOperation : filled(SHEET.session.byCall, { fn: run.walk.fn ?? followed });
   const given = run.test === "given";
   const head = filled(WORDS.head, { solution: run.solution, test: given ? WORDS.given : run.test, step: k, last, by });
   const now = [];
-  for (const name of nowNames(about)) {
-    for (let s = state.stack.length - 1; s >= 0; s -= 1) {
-      if (Object.hasOwn(state.stack[s].names, name)) {
-        now.push(filled(WORDS.value, { name, value: said(state.heap, state.stack[s].names[name]) }));
-        break;
-      }
-    }
+  for (const name of nowNames(about, object ? state : null)) {
+    const value = rawPath(state, name.split("."));
+    if (value !== undefined) now.push(filled(WORDS.value, { name, value: said(state.heap, value) }));
   }
-  const did = k > 0 ? didOf(play, k, followed, exits) : null;
-  const next = k < last ? didOf(play, k + 1, followed, exits) : null;
+  const did = k > 0 ? didOf(play, k, followed, exits, object) : null;
+  const next = k < last ? didOf(play, k + 1, followed, exits, object) : null;
   let end = "";
   // A trace that ends in an error stopped there: its last step says the error where it would say what it returns (steps.stops).
   const error = frames.at(-1)?.error;
   if (k === last && typeof error === "string") end = filled(WORDS.stops, { error: cut(error) });
-  else if (k === last) {
+  else if (object) {
+    // A class run's end is every call's answer (report.run.endCalls); a run cut short has none.
+    if (k === last && Object.hasOwn(run.trace, "result")) end = filled(WORDS.endCalls, { value: said(null, run.trace.result) });
+  } else if (k === last) {
     const call = state.calls[0];
     const value = call && Object.hasOwn(call, "out") ? said(state.heap, call.out) : Object.hasOwn(run.trace, "result") ? said(null, run.trace.result) : null;
     if (value !== null) end = filled(WORDS.end, { value });

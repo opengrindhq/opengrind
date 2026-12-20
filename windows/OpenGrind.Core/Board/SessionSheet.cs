@@ -1404,7 +1404,8 @@ file sealed class SheetSession
             var call = r["by"]?.StringValue == "call";
             var text = Say(SheetWords.Truthy(r["wrong"]) ? "runWrong" : "run", SheetWords.Slots(
                 "solution", SheetWords.SlotText(r["solution"]), "test", SheetWords.SlotText(r["test"]), "steps", SheetWords.SlotText(r["steps"]),
-                "by", call ? Say("byCall", SheetWords.Slots("fn", SheetWords.SlotText(r["fn"]))) : Say("byLoop"),
+                // A class's run is stepped by the calls the test makes, with no fn (formats/board.schema.json facts.runs).
+                "by", !call ? Say("byLoop") : r["fn"] is { } fn ? Say("byCall", SheetWords.Slots("fn", SheetWords.SlotText(fn))) : Say("byOperation"),
                 "shows", string.Join(format.Joiner("list"), (r["shows"]?.ArrayValue ?? []).Select(SheetWords.SlotText))));
             if (output.Count > 0 && CueScalars.Count(string.Join(items, [.. output, text])) > budget)
             {

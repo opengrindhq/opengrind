@@ -254,6 +254,96 @@ def walk_closed_form(n):
     return r.trace(n * (n + 1) // 2), n * (n + 1) // 2
 
 
+def walk_tally_class(values):
+    """A class: a list of what was added and a count of the adds; the test makes it, adds each value, then asks the total.
+    class Tally: __init__ sets seen = [] and count = 0; add(x) appends x and counts; total() adds up seen in a loop."""
+    r = Rec("keep-a-list", "example-1", "Tally")
+    me = r.new("object", type="Tally", fields={})
+    r.line(3, enter={"fn": "__init__", "text": "Tally()", "args": [["self", me]]})
+    seen = r.new("list", items=[])
+    r.line(3, set={f"{me['$']}.seen": seen})
+    r.line(4, set={f"{me['$']}.count": 0})
+    r.ret(4, None)
+    held, answers = [], [None]
+    for x in values:
+        r.line(7, enter={"fn": "add", "text": call_text("add", x), "args": [["self", me], ["x", x]]}, read=["x"])
+        held.append(x)
+        r.line(7, set={f"{seen['$']}[{len(held) - 1}]": x})
+        r.line(8, set={f"{me['$']}.count": len(held)})
+        r.ret(8, None)
+        answers.append(None)
+    r.line(11, enter={"fn": "total", "text": "total()", "args": [["self", me]]}, set={"s": 0})
+    s = 0
+    for i, x in enumerate(held):
+        r.line(12, loop=i, set={"x": x}, read=[f"{me['$']}.seen"])
+        s += x
+        r.line(13, set={"s": s}, read=["x"])
+    r.line(12, read=[f"{me['$']}.seen"])
+    r.ret(14, s)
+    answers.append(s)
+    calls = ["Tally"] + ["add"] * len(values) + ["total"]
+    return r.trace(answers), {"calls": calls, "inputs": [[]] + [[x] for x in values] + [[]]}, answers
+
+
+def walk_lex(words, asked):
+    """A class whose field is a node of its own class: each node keeps a map from a letter to the next node, and whether a word
+    ends there. class Lex: __init__ sets root = Node(); insert(word) walks and makes nodes; has(word) walks and answers
+    whether a word ends there. class Node: __init__ sets next = {} and end = False."""
+    r = Rec("node-per-letter", "example-1", "Lex")
+    me = r.new("object", type="Lex", fields={})
+    r.line(3, enter={"fn": "__init__", "text": "Lex()", "args": [["self", me]]})
+    heap = {}
+
+    def node():
+        n = r.new("object", type="Node", fields={})
+        r.line(16, enter={"fn": "__init__", "text": "Node()", "args": [["self", n]]})
+        nxt = r.new("map", entries=[])
+        r.line(16, set={f"{n['$']}.next": nxt})
+        r.line(17, set={f"{n['$']}.end": False})
+        r.ret(17, None)
+        heap[n["$"]] = {"next": nxt, "kids": {}, "end": False}
+        return n
+    root = node()
+    r.line(3, set={f"{me['$']}.root": root})
+    r.ret(3, None)
+    answers = [None]
+    for w in words:
+        r.line(6, enter={"fn": "insert", "text": call_text("insert", w), "args": [["self", me], ["word", w]]}, set={"node": root}, read=[f"{me['$']}.root"])
+        cur = root
+        for i, ch in enumerate(w):
+            r.line(7, loop=i, set={"ch": ch}, read=["word"])
+            kids = heap[cur["$"]]["kids"]
+            r.line(8, read=["ch"])
+            if ch not in kids:
+                made = node()
+                kids[ch] = made
+                r.line(9, set={f"{heap[cur['$']]['next']['$']}[{json.dumps(ch)}]": made})
+            cur = kids[ch]
+            r.line(10, set={"node": cur}, read=[f"{heap[[k for k in heap if heap[k]['kids'] is kids][0]]['next']['$']}[{json.dumps(ch)}]"])
+        r.line(7, read=["word"])
+        heap[cur["$"]]["end"] = True
+        r.line(11, set={f"{cur['$']}.end": True})
+        r.ret(11, None)
+        answers.append(None)
+    for w in asked:
+        r.line(13, enter={"fn": "has", "text": call_text("has", w), "args": [["self", me], ["word", w]]}, set={"node": root}, read=[f"{me['$']}.root"])
+        cur, found = root, True
+        for i, ch in enumerate(w):
+            r.line(14, loop=i, set={"ch": ch}, read=["word"])
+            kids = heap[cur["$"]]["kids"]
+            if ch not in kids:
+                r.ret(15, False)
+                found = False
+                break
+            cur = kids[ch]
+            r.line(14, set={"node": cur})
+        if found:
+            r.ret(16, heap[cur["$"]]["end"])
+        answers.append(found and heap[cur["$"]]["end"])
+    calls = ["Lex"] + ["insert"] * len(words) + ["has"] * len(asked)
+    return r.trace(answers), {"calls": calls, "inputs": [[]] + [[w] for w in words] + [[w] for w in asked]}, answers
+
+
 def stored_run(trace, args, expected, walk=None):
     """A stored run (formats/board.schema.json run) of a trace, its walk chosen by the rule."""
     return {"solution": trace["solution"], "test": trace["test"], "args": args, "expected": expected,
@@ -301,6 +391,12 @@ def synthetic():
     out.append(("a first loop of one pass, so the loop written next is the walk",
                 question({"nums": "list<int>"}, {"example-1": {"args": {"nums": nums}, "expected": hits}}, ["count-then-pairs"]),
                 stored_run(trace, {"nums": nums}, hits)))
+    trace, args, answers = walk_tally_class([2, 5])
+    out.append(("a class: the constructor and the calls the test makes, a step each; a list field, a counted field and the calls",
+                question({}, {"example-1": {"args": args, "expected": answers}}, ["keep-a-list"]), stored_run(trace, args, answers)))
+    trace, args, answers = walk_lex(["to", "tea"], ["to", "te"])
+    out.append(("a class whose field is a node of its own class: a tree of letters, the ends marked",
+                question({}, {"example-1": {"args": args, "expected": answers}}, ["node-per-letter"]), stored_run(trace, args, answers)))
     # A wrong idea: the sum walked on a test it fails, so the run line says what the test expects.
     nums = [5, 1, 4]
     trace, s = walk_sum(nums, "sum-by-index", "wrong-trap")
@@ -523,6 +619,16 @@ def board_file(c, ids):
     tags = ["see k", "run calls-itself", "step", "clear calls-itself", "put k = 2", "run calls-itself", "step end"]
     cases.append(c.board_case(ids, "a parameter the run view shows only as an item of its variables card is shown: the run takes off its see and "
                                    "put figures, and nothing of it is left beside the run", s, tags, can=can))
+    q, tally = by["keep-a-list"]
+    s = session(c, q, [tally])
+    tags = ["run keep-a-list", "step", "step", "step", "step back", "step end"]
+    cases.append(c.board_case(ids, "a class run stepped a call the test makes each: the list field, the card of the count and the calls row with "
+                                   "the call just made; the run line says each call and, at the end, every call's answer", s, tags, can=can))
+    q, lex = by["node-per-letter"]
+    s = session(c, q, [lex])
+    tags = ["run node-per-letter", "step", "step", "pointer root:@node \"here\"", "step end"]
+    cases.append(c.board_case(ids, "a class whose field is a node of its own class: the tree of letters grows a call at a time, the ends marked, "
+                                   "and a cue mark follows the node the call holds", s, tags, can=can))
     q, wrong = next((q, r) for what, q, r in every_run(c) if r["test"] == "wrong-trap")
     s = session(c, q, [wrong])
     tags = ["run sum-by-index", "step", "step end"]

@@ -223,5 +223,30 @@ class NoSpecialCase(unittest.TestCase):
         self.assertNotRegex(json.dumps(ff.TRACE), r"\bself\b|python|tuple|dict\b")
 
 
+
+class ClassRuns(unittest.TestCase):
+    """steps.choose: a class run (two calls the test makes or more) is stepped a call the test makes at a time."""
+
+    @staticmethod
+    def trace(name):
+        return json.loads((EXAMPLES / "traces" / f"{name}.json").read_text())
+
+    def test_a_class_run_is_stepped_by_the_calls_the_test_makes(self):
+        for name in ("trie", "lru-cache"):
+            t = self.trace(name)
+            self.assertTrue(ff.class_run(t), name)
+            self.assertEqual(ff.choose_steps(t), {"steps": "call"}, name)
+
+    def test_a_function_that_calls_itself_is_chosen_as_before(self):
+        t = self.trace("diameter")
+        self.assertEqual(ff.bottom_calls(t), 1)
+        self.assertFalse(ff.class_run(t))
+        self.assertEqual(ff.choose_steps(t), {"steps": "call", "fn": "depth"})
+
+    def test_a_class_answer_has_no_type_of_its_own(self):
+        self.assertIs(ff.bound_shape("out", {}, {"returns": None}), ff.ANY)
+        self.assertIsNot(ff.bound_shape("out", {}, {"returns": "list<int>"}), ff.ANY)
+
+
 if __name__ == "__main__":
     unittest.main()

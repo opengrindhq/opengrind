@@ -272,11 +272,14 @@ struct TraceRecorderJavaTests {
         #expect(frames(trace).first?["enter"]?["fn"] == .string("maxDepth"))
     }
 
-    @Test func aClassQuestionIsUnsupported() async throws {
+    @Test func aClassThatRunsNoLineOfItsOwnIsRefused() async throws {
+        try await requireInstalled(.java)
         let design = makeDossier("counter", .design(DesignSignature(className: "Counter", constructor: [], methods: [])))
-        let outcomes = await recorder.record([request(Self.correct)], dossier: design)
-        guard case .refused(let code, _)? = outcomes.first else { Issue.record("\(outcomes)"); return }
-        #expect(code == "unsupported")
+        let request = RunRecordRequest(code: "class Counter {}\n", language: .java, solution: "yours", test: "example-1",
+                                       args: [["Counter"], [[]]], stops: false)
+        let outcomes = await recorder.record([request], dossier: design)
+        guard case .refused("error", let why)? = outcomes.first else { Issue.record("\(outcomes)"); return }
+        #expect(why == "Counter ran no line of its own")
     }
 
     @Test func aWarmRecordReachesTheBoardInTime() async throws {
@@ -295,5 +298,48 @@ struct TraceRecorderJavaTests {
     @Test func aFreePortIsALoopbackPort() {
         let port = JavaRecorderCache.freeLoopbackPort()
         #expect(port != nil && port! > 0)
+    }
+
+    // MARK: - A class question
+
+    /// Tally, written for these tests: the test makes it, adds 2 and 5, and asks the total.
+    static let tally = "import java.util.*;\n\nclass Tally {\n    private List<Integer> seen;\n    private int count;\n\n    public Tally() {\n        seen = new ArrayList<>();\n        count = 0;\n    }\n\n    public void add(int x) {\n        seen.add(x);\n        count += 1;\n    }\n\n    public int total() {\n        int s = 0;\n        for (int x : seen) {\n            s += x;\n        }\n        return s;\n    }\n}\n"
+
+    @Test func aClassRunIsRecordedCallByCall() async throws {
+        try await requireInstalled(.java)
+        let outcomes = await recorder.record([Tally.request(Self.tally, .java)], dossier: Tally.dossier)
+        guard case .recorded(let trace, let actual)? = outcomes.first else { Issue.record("\(outcomes)"); return }
+        #expect(actual == Tally.answer)
+        #expect(trace["result"] == Tally.answer)
+        #expect(trace["entry"] == .string("Tally"))
+        #expect(bottomCalls(trace).map { $0.enter["text"] } == Tally.texts)
+        #expect(bottomCalls(trace).map(\.exit).last == .int(7))
+    }
+
+    @Test func theObjectComesFirstAndKeepsItsId() async throws {
+        try await requireInstalled(.java)
+        let outcomes = await recorder.record([Tally.request(Self.tally, .java)], dossier: Tally.dossier)
+        guard case .recorded(let trace, _)? = outcomes.first else { Issue.record("\(outcomes)"); return }
+        let firsts = bottomCalls(trace).compactMap { $0.enter["args"]?.arrayValue?.first?.arrayValue }
+        #expect(firsts.count == Tally.texts.count)
+        #expect(Set(firsts.map { $0.first }) == [.string("this")], "\(firsts)")
+        #expect(Set(firsts.map { $0.last }).count == 1, "\(firsts)")
+    }
+
+    @Test func nothingAfterTheLastCallIsRecorded() async throws {
+        try await requireInstalled(.java)
+        let outcomes = await recorder.record([Tally.request(Self.tally, .java)], dossier: Tally.dossier)
+        guard case .recorded(let trace, _)? = outcomes.first else { Issue.record("\(outcomes)"); return }
+        let called = Set((trace["frames"]?.arrayValue ?? []).compactMap { $0["enter"]?["fn"]?.stringValue })
+        #expect(called == ["Tally", "add", "total"], "\(called)")   // the constructor by the language's own name
+        #expect(trace["frames"]?.arrayValue?.last?["exit"] == .int(7))
+    }
+
+    @Test func catalogMedianIsRecorded() async throws {
+        try await requireInstalled(.java)
+        let example = try Median.example("java")
+        let request = RunRecordRequest(code: example.code, language: .java, solution: "two-heaps", test: "example-1", args: example.args, stops: false)
+        let outcomes = await recorder.record([request], dossier: Median.dossier)
+        Median.check(outcomes.first, language: "java", calls: example.calls, expected: example.expected)
     }
 }

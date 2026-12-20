@@ -70,7 +70,7 @@ The `title` is required, at most 60 characters. It names the figure's subject, o
 
 A `caption` is optional, at most 120 characters, and only for the reading page, which shows the title when there is none. The same rule holds: it says what is shown, never what follows. The chapter's prose says what to notice.
 
-A figure of a run may also carry `say`: a sentence written under it at each step, saying what the step did and why. `docs/writing-coding.md` says how to write it.
+A figure of a run may also carry `say`: a sentence written under it at each step, saying what the step did and why. `docs/writing-coding.md` says how to write it. In a class question the run's steps are the calls the test makes, and the object is `run.self` (`docs/writing-coding.md`, "A class question").
 
 ## Reveal groups and their roles
 

@@ -1,7 +1,8 @@
 // A figure of a run laid out over every step and drawn at one (formats/figure.json reveal.whole and
 // moves.still). Each step is resolved from the state the trace replays to; the layout then sizes every part for every
 // step at once, a box as wide as the widest value any step gives it and a slot for every place a list ever has, so a
-// step lays nothing out again. Drawing a step only swaps the words, the tints of fill and which parts are there.
+// step lays nothing out again. Drawing a step only swaps the words, the tints of fill, the second ring of a tree's node that
+// is an end at some steps only, and which parts are there.
 //
 // The layout's states are given in one order: first the step with the most parts, which holds the structure of a tree
 // that grows (the calls so far), then every step from the start. A tree's nodes are known by the object they were made
@@ -151,6 +152,8 @@ export function prepareStepped({ figure, session, play, layout, check, room, mea
       const out = { ...item, part: p ? p.key : item.part.startsWith("mark:") ? item.part : `~${item.part}` };
       const words = laid.texts?.[i];
       if (words) out.text = words[k + 1];
+      const shape = laid.shapes?.[i];
+      if (shape) out.shape = shape[k + 1];
       // A cell's own box takes the tint its step gives it. A place fill dim shows muted until a frame writes it is drawn
       // with muted words and no tint, so the tint of what a step wrote, kept, stands apart from it.
       if (p && p.kind === "cell") {

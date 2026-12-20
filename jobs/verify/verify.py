@@ -282,7 +282,7 @@ def verify(qid):
         check(not right(ce, r), f"{w['id']} fails {ce} (gives {str(shown)[:40]}, expected {str(expected[ce])[:40]})")
 
     print(" Stored runs")
-    if sig["kind"] == "function" and not FILL:
+    if sig["kind"] in ("function", "class") and not FILL:
         # The runs a lesson walks: recorded as the build records them, and held to what the formats say.
         sheet = importlib.util.module_from_spec(sspec := importlib.util.spec_from_file_location("sheet", HERE.parents[1] / "mac/tools/board-bench/sheet.py"))
         sspec.loader.exec_module(sheet)

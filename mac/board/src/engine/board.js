@@ -445,8 +445,8 @@ export function createBoard({ layout, placeMarks, check, host: realHost, measure
     let shown = shownItems(entry);
     // A figure in stages shows the words of the group it stands at (figure.json reveal.given).
     if (entry.resolved.stages?.list.length > 1) laid = wordsAt(laid, entry.resolved.stages.stateOf[groupAt(entry)]);
-    // A figure of a run is drawn at its step from the layout of every step: only words, fill tints and which parts are
-    // there change (stepping.js).
+    // A figure of a run is drawn at its step from the layout of every step: only words, fill tints, an end node's ring and
+    // which parts are there change (stepping.js).
     if (entry.stepped) ({ laid, shown } = entry.stepped.drawnAt(entry.k, shown));
     // The figure drawn for what is shown: a box of compartments closes up round its shown lines (figure.json reveal.whole).
     entry.drawn = drawnFor(laid, shown, entry.resolved);

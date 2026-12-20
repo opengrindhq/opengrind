@@ -114,6 +114,7 @@ export function lay(resolvedList, ctx) {
   const lineH = measure.text("", words).h;
   const g = style.gap.label;
   const texts = {};
+  const shapes = {};
 
   // Each node's content and size, from the widest of its states.
   const parts = first.parts.filter((p) => p.kind === "node");
@@ -166,6 +167,8 @@ export function lay(resolvedList, ctx) {
   for (const n of nodes.values()) {
     const ringed = n.oneLine && rings;
     n.shape = n.node.end ? "double" : ringed ? "ellipse" : "round";
+    // A node that is an end at some steps only (a word's last letter, once the word is stored) takes each step's shape.
+    n.shapes = n.states.map((s) => (s.end ? "double" : ringed ? "ellipse" : "round"));
     [n.w, n.h] = ringed ? [ringSize, ringSize] : [Math.max(style.min.node[0], n.cw + 2 * style.pad.node[0]), Math.max(style.min.node[1], n.ch + 2 * style.pad.node[1])];
     [n.su, n.sv] = across ? [n.h, n.w] : [n.w, n.h];
   }
@@ -322,6 +325,7 @@ export function lay(resolvedList, ctx) {
       }
       const tone = n.node.tone;
       const b = f.box(key, { x: box[0], y: box[1], w: box[2], h: box[3], shape: n.shape, stroke: tone ?? "ink", ...(tone ? { fill: tone } : {}) });
+      if (resolvedList.length > 1 && new Set(n.shapes).size > 1) shapes[b] = n.shapes;
       const block = n.blocks[0];
       const cw = Math.max(...n.blocks.map((k) => k.w));
       let x = box[0] + (box[2] - cw) / 2;
@@ -346,5 +350,5 @@ export function lay(resolvedList, ctx) {
   roots.forEach((r) => draw(r, null));
 
   drawTitle(f, first);
-  return f.finish({ plan: ctx.plan, ...(resolvedList.length > 1 && Object.keys(texts).length ? { texts } : {}) });
+  return f.finish({ plan: ctx.plan, ...(resolvedList.length > 1 && Object.keys(texts).length ? { texts } : {}), ...(Object.keys(shapes).length ? { shapes } : {}) });
 }

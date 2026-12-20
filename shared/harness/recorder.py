@@ -15,6 +15,10 @@ A record:
      "args": [<one value for each parameter, as the tests store them>], "solution": "monotonic-stack", "test": "example-1",
      "limits": {"frames": 2000, "seconds": 2, "items": 256, "depth": 200}, "cut": false, "stops": false}
 
+For a class (a signature of kind design) args are [calls, inputs], or {"calls", "inputs"}: the run is the whole test, the
+constructor and every call it makes, through the harness's own class path. The trace's entry is the class's name and its
+result the harness's list of answers, one for each call.
+
 solution defaults to yours (the learner's own code) and test to given. With "stops": true a run that raises is kept: its trace
 ends in a frame holding the error (Class: message, one line, no path, at most 200 characters) and has no result. Without it a
 run that raises is refused as error.
@@ -352,6 +356,7 @@ class Recorder:
         self.stops = False    # keep a run that raised, as a trace ending in an error frame
         self.raised = None    # (the frame the error stands on, the error) of the last error to begin leaving the code
         self.last_error = None
+        self.was_cut = False
 
     # -- the code
     def _analyse(self, node, klass):
@@ -498,6 +503,7 @@ class Recorder:
     def add_frame(self, frame):
         if len(self.frames) >= self.limits["frames"]:
             if self.cut_ok:
+                self.was_cut = True   # a class's harness turns every error of a call into a failure, this one included
                 raise Cut()
             raise Refusal("too-long", f"more than {self.limits['frames']} lines")
         self.frames.append(frame)
@@ -896,15 +902,23 @@ def base_type(text):
 
 
 def reading(spec):
-    """The function's signature, or a refusal when the question hands over objects with state of their own or is a class."""
+    """("function", its signature) or ("design", the class's), or a refusal when the question hands over objects with state of
+    their own."""
     sig = spec["signature"]
-    if sig["kind"] != "function":
-        raise Refusal("unsupported", "a class question")
-    f = sig["function"]
-    hit = sorted(({base_type(p["type"]) for p in f["params"]} | {base_type(f["returns"])}) & UNWALKED)
+    if sig["kind"] == "function":
+        f = sig["function"]
+        types = [p["type"] for p in f["params"]] + [f["returns"]]
+        kind, details = "function", f
+    elif sig["kind"] == "design":
+        d = sig["design"]
+        types = [p["type"] for p in d["constructor"]] + [t for m in d["methods"] for t in [m["returns"], *(p["type"] for p in m["params"])]]
+        kind, details = "design", d
+    else:
+        raise Refusal("unsupported", f"a signature of kind {sig['kind']}")
+    hit = sorted({base_type(t) for t in types} & UNWALKED)
     if hit:
         raise Refusal("unsupported", f"{hit[0]} is an object with state of its own")
-    return f
+    return kind, details
 
 
 def record(spec):
@@ -913,10 +927,12 @@ def record(spec):
         raise Fault("PYTHONHASHSEED must be 0, or the order of a set of texts differs from one run to the next")
     started = time.monotonic()
     try:
-        f = reading(spec)
+        kind, f = reading(spec)
+        design = kind == "design"
+        name = f["className"] if design else f["name"]
         args = spec["args"]
         if isinstance(args, dict):
-            args = [args[p["name"]] for p in f["params"]]
+            args = [args["calls"], args["inputs"]] if design else [args[p["name"]] for p in f["params"]]
         if len(json.dumps(args)) > 64 * 1024:
             raise Refusal("too-big", "the input is longer than 64 KB")
         try:
@@ -946,9 +962,11 @@ def record(spec):
             exec(code, ns)
         except BaseException as e:  # noqa: BLE001
             raise Refusal("error", f"the code does not load: {harness.describe(e)}"[:300])
-        target = ns.get(f["name"])
-        if not callable(target):
-            raise Refusal("error", f"no function named {f['name']}")
+        target = ns.get(name)
+        if design and not isinstance(target, type):
+            raise Refusal("error", f"no class named {name}")
+        if not design and not callable(target):
+            raise Refusal("error", f"no function named {name}")
         random.seed(0)
         sink = harness.Capture(1024)
         out, err, sys.stdout, sys.stderr = sys.stdout, sys.stderr, sink, sink
@@ -976,13 +994,26 @@ def record(spec):
         actual, stopped = None, None
         try:
             try:
-                actual, _ = harness.call_function(traced, f, args, {})
+                if design:
+                    # The whole test is traced, every call it makes; the harness's own frames are not the solution's, so they
+                    # stay out. Its class path turns the recorder's own signals into failures: they are told apart below.
+                    rec.started = time.monotonic()
+                    sys.settrace(rec.global_trace)
+                    try:
+                        actual, _ = harness.call_design(target, f, args, {m["name"]: m["name"] for m in f["methods"]})
+                    finally:
+                        sys.settrace(None)
+                else:
+                    actual, _ = harness.call_function(traced, f, args, {})
             except harness.CaseFailure as e:
                 if rec.refusal:
                     raise rec.refusal
-                stopped = rec.stopped_at()
-                if stopped is None:
-                    raise Refusal("error", str(e.message)[:300])
+                if rec.was_cut:
+                    cut = True
+                else:
+                    stopped = rec.stopped_at()
+                    if stopped is None:
+                        raise Refusal("error", str(e.message)[:300])
             except Cut:
                 cut = True
         finally:
@@ -996,10 +1027,12 @@ def record(spec):
             if frame is not stopped:
                 frame.pop("error", None)   # an error that a call further out caught, and the run went on
         if not rec.frames or "enter" not in rec.frames[0]:
+            if design:
+                raise Refusal("error", f"{name} ran no line of its own")
             if getattr(target, "__code__", None) is not None and target.__code__.co_flags & 0x2A0:
-                raise Refusal("unsupported", f"{f['name']} is a generator")
+                raise Refusal("unsupported", f"{name} is a generator")
             raise Refusal("error", "the function ran no line of its own")
-        if not cut and stopped is None:
+        if not cut and stopped is None and not design:
             # The harness judges its encoded answer: in-place mutations, empty linked lists and large integers can differ
             # from the Python return value that the return trace event saw.
             last = rec.frames[-1]
@@ -1014,7 +1047,7 @@ def record(spec):
                 last["exit"] = rec.value(actual, {})
         trace = {"format": 1, "solution": spec.get("solution", "yours"), "test": spec.get("test", "given"), "language": "python",
                  "runtime": f"python {sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
-                 "entry": f["name"], "frames": [ordered(x) for x in rec.frames]}
+                 "entry": name, "frames": [ordered(x) for x in rec.frames]}
         roles = rec.roles()
         if roles:
             trace["roles"] = roles

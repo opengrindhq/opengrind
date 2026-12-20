@@ -160,4 +160,47 @@ struct TraceRecorderJavaScriptTests {
         #expect(made?["type"] == .string("TreeNode"))
         #expect(all.last?["exit"] == .int(2))
     }
+
+    // MARK: - A class question
+
+    /// Tally, written for these tests: the test makes it, adds 2 and 5, and asks the total.
+    static let tally = "class Tally {\n    constructor() {\n        this.seen = [];\n        this.count = 0;\n    }\n\n    add(x) {\n        this.seen.push(x);\n        this.count += 1;\n    }\n\n    total() {\n        let s = 0;\n        for (const x of this.seen) {\n            s += x;\n        }\n        return s;\n    }\n}\n"
+
+    @Test func aClassRunIsRecordedCallByCall() async throws {
+        try await requireInstalled(.javascript)
+        let outcomes = await recorder.record([Tally.request(Self.tally, .javascript)], dossier: Tally.dossier)
+        guard case .recorded(let trace, let actual)? = outcomes.first else { Issue.record("\(outcomes)"); return }
+        #expect(actual == Tally.answer)
+        #expect(trace["result"] == Tally.answer)
+        #expect(trace["entry"] == .string("Tally"))
+        #expect(bottomCalls(trace).map { $0.enter["text"] } == Tally.texts)
+        #expect(bottomCalls(trace).map(\.exit).last == .int(7))
+    }
+
+    @Test func theObjectComesFirstAndKeepsItsId() async throws {
+        try await requireInstalled(.javascript)
+        let outcomes = await recorder.record([Tally.request(Self.tally, .javascript)], dossier: Tally.dossier)
+        guard case .recorded(let trace, _)? = outcomes.first else { Issue.record("\(outcomes)"); return }
+        let firsts = bottomCalls(trace).compactMap { $0.enter["args"]?.arrayValue?.first?.arrayValue }
+        #expect(firsts.count == Tally.texts.count)
+        #expect(Set(firsts.map { $0.first }) == [.string("this")], "\(firsts)")
+        #expect(Set(firsts.map { $0.last }).count == 1, "\(firsts)")
+    }
+
+    @Test func nothingAfterTheLastCallIsRecorded() async throws {
+        try await requireInstalled(.javascript)
+        let outcomes = await recorder.record([Tally.request(Self.tally, .javascript)], dossier: Tally.dossier)
+        guard case .recorded(let trace, _)? = outcomes.first else { Issue.record("\(outcomes)"); return }
+        let called = Set((trace["frames"]?.arrayValue ?? []).compactMap { $0["enter"]?["fn"]?.stringValue })
+        #expect(called == ["constructor", "add", "total"], "\(called)")   // the constructor by the language's own name
+        #expect(trace["frames"]?.arrayValue?.last?["exit"] == .int(7))
+    }
+
+    @Test func catalogMedianIsRecorded() async throws {
+        try await requireInstalled(.javascript)
+        let example = try Median.example("js")
+        let request = RunRecordRequest(code: example.code, language: .javascript, solution: "two-heaps", test: "example-1", args: example.args, stops: false)
+        let outcomes = await recorder.record([request], dossier: Median.dossier)
+        Median.check(outcomes.first, language: "javascript", calls: example.calls, expected: example.expected)
+    }
 }

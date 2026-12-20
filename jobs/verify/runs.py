@@ -1,4 +1,4 @@
-"""Stored runs of a DSA function question: which solutions are walked on which tests, how each is stepped, what the
+"""Stored runs of a DSA function or class question: which solutions are walked on which tests, how each is stepped, what the
 run view will show, and the checks every stored run must pass.
 
     python jobs/verify/runs.py check [question-id ...] [--every=N] [--twice]     the checks, and the numbers, over a set of questions
@@ -228,7 +228,10 @@ def runs_of(folder, facts):
 
 def _runs_of(folder, facts):
     out = {"runs": [], "facts": [], "refused": [], "dropped": [], "faults": [], "recorded": 0}
-    if facts.get("kind") != "function":
+    if facts.get("kind") not in ("function", "class"):
+        return out
+    # A DSA question holds its signature in question.yaml; a design question whose class is in its build (an LLD question) has no run.
+    if "signature" not in (yaml.safe_load((folder / "question.yaml").read_text()) or {}):
         return out
     q = Question(folder)
     todo = []
@@ -295,7 +298,7 @@ def _runs_of(folder, facts):
     for run, wrong, steps, shows in kept:
         walk = run["walk"]
         entry = {"solution": run["solution"], "test": run["test"], "steps": steps, "by": walk["steps"], "shows": shows}
-        if walk["steps"] == "call":
+        if walk["steps"] == "call" and "fn" in walk:   # a class's calls the test makes have no fn
             entry["fn"] = walk["fn"]
         if wrong:
             entry["wrong"] = True
@@ -324,7 +327,9 @@ def trace_problem(trace):
 def replay_problem(trace):
     """The value the last frame returns, followed through the heap the frames built, is the answer the run was judged on: the
     proof that the frames, taken together, say what the code did. Left alone where the two are written differently: a set,
-    an object, an answer given by the argument changed in place."""
+    an object, an answer given by the argument changed in place. A class's run is checked call by call (class_problem)."""
+    if ff.class_run(trace):
+        return class_problem(trace)
     state = {"stack": [], "heap": {}, "calls": [], "leaving": 0, "written": set(), "wrote": set(), "read": set()}
     for frame in trace["frames"]:
         ff.apply_frame(state, frame)
@@ -343,6 +348,48 @@ def replay_problem(trace):
     got = ff.plain(state, out)
     if json.dumps(got, sort_keys=True) != json.dumps(trace["result"], sort_keys=True) and runner.canonical(got) != runner.canonical(trace["result"]):
         return f"the frames end with {json.dumps(got)[:60]} and the run answered {json.dumps(trace['result'])[:60]}"
+    return None
+
+
+def unwritten(state, value):
+    """Whether a value reaches a set or an object, which the harness writes differently from the frames."""
+    seen, queue = set(), [value]
+    while queue:
+        v = queue.pop()
+        if isinstance(v, dict) and v.get("$") in state["heap"] and v["$"] not in seen:
+            seen.add(v["$"])
+            obj = state["heap"][v["$"]]
+            if obj["kind"] in ("set", "object"):
+                return True
+            queue += obj.get("items", []) + [x for _, x in obj.get("entries", [])]
+    return False
+
+
+def class_problem(trace):
+    """replay_problem for a class's run: what each call the test makes returns, read when it returns, is that call's entry of
+    the run's answers. They are paired from the end, as a call that runs no line of its own (a class with no constructor of
+    its own) leaves no frame. An answer the harness writes as null (a method that returns nothing, an output piped into a
+    later call) is not compared, nor one that reaches a set or an object."""
+    state = {"stack": [], "heap": {}, "calls": [], "leaving": 0, "written": set(), "wrote": set(), "read": set()}
+    returned = []   # (the call's text, what it returned as the answer reads, or None when it is not compared)
+    for frame in trace["frames"]:
+        ff.apply_frame(state, frame)
+        if "enter" in frame and len(state["stack"]) == 1:
+            returned.append([frame["enter"]["text"], None])
+        if "exit" in frame and len(state["stack"]) == 1:
+            out = frame["exit"]
+            returned[-1][1] = None if unwritten(state, out) else [ff.plain(state, out)]
+    if "result" not in trace:
+        return None
+    result = trace["result"]
+    if not isinstance(result, list) or len(returned) > len(result):
+        return f"the frames make {len(returned)} calls and the run answered {json.dumps(result)[:60]}"
+    for (text, got), want in zip(returned, result[len(result) - len(returned):]):
+        if got is None or want is None:
+            continue
+        got = got[0]
+        if json.dumps(got, sort_keys=True) != json.dumps(want, sort_keys=True) and runner.canonical(got) != runner.canonical(want):
+            return f"the frames end {text[:40]} with {json.dumps(got)[:40]} and the run answered {json.dumps(want)[:40]}"
     return None
 
 
@@ -394,7 +441,7 @@ def main():
     for qid in ids:
         folder = cat / qid
         facts = sheet.facts(folder, library)
-        if facts.get("kind") != "function":
+        if facts.get("kind") not in ("function", "class"):
             continue
         checks, got = check_question(folder, facts, twice=bool(flags.get("twice")))
         totals["questions"] += 1
@@ -412,7 +459,7 @@ def main():
                 print(f"FAIL {qid}: {msg}")
     t = totals
     pct = lambda xs, p: sorted(xs)[int(len(xs) * p)] if xs else 0   # noqa: E731
-    print(f"{t['questions']} function questions, {t['with']} with a run ({100 * t['with'] / max(1, t['questions']):.0f}%), {t['runs']} runs kept, "
+    print(f"{t['questions']} function and class questions, {t['with']} with a run ({100 * t['with'] / max(1, t['questions']):.0f}%), {t['runs']} runs kept, "
           f"{t['recorded']} recorded, {t['dropped']} dropped, refused {t['refused']}")
     print(f"steps per run: median {pct(t['steps'], .5)}, 90th {pct(t['steps'], .9)}; bytes per question: median {pct(t['bytes'], .5)}, 90th {pct(t['bytes'], .9)}, "
           f"largest {max(t['bytes'], default=0)}; {time.monotonic() - started:.0f} s")

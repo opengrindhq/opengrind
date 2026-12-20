@@ -13,7 +13,7 @@ import { check } from "../../src/engine/layout/check.js";
 import { layout } from "../../src/engine/layout/index.js";
 import { placeMarks } from "../../src/engine/layout/marks.js";
 import { createProtocol } from "../../src/engine/protocol.js";
-import { chooseSteps, playRun, replay } from "../../src/engine/run.js";
+import { bottomCalls, chooseSteps, classRun, playRun, replay } from "../../src/engine/run.js";
 import { runLine } from "../../src/engine/runline.js";
 import { runView } from "../../src/engine/runview.js";
 import { fakeHost } from "./board-fakes.mjs";
@@ -400,6 +400,48 @@ describe("the run line's words for yours, errors and given values (sheet.json re
 describe("steps.choose (run.js chooseSteps)", () => {
   test("each example's stored walk is the one the page chooses", () => {
     for (const e of EXAMPLES) assert.deepEqual(chooseSteps(e.trace, { teach: 20, most: 200 }), e.run.walk.steps === "loop" && e.run.walk.loop === undefined ? { steps: "loop" } : e.run.walk, e.name);
+  });
+});
+
+describe("a class run (figure.json steps.choose and steps.view object, sheet.json report.run)", () => {
+  const trace = (name) => JSON.parse(readFileSync(path.join(ROOT, "formats/examples/traces", `${name}.json`), "utf8"));
+  const py = python();
+
+  test("a trace whose test makes two calls or more is a class run, stepped a call the test makes at a time", () => {
+    for (const name of ["trie", "lru-cache"]) {
+      assert.ok(classRun(trace(name)), name);
+      assert.deepEqual(chooseSteps(trace(name), { teach: 20, most: 200 }), { steps: "call" }, name);
+    }
+    assert.equal(bottomCalls(trace("diameter")), 1);
+    assert.deepEqual(chooseSteps(trace("diameter"), { teach: 20, most: 200 }), { steps: "call", fn: "depth" });
+  });
+
+  test("counts the calls the test makes, and words the run line, as the reference does", { skip: py ? false : "no Python with the reference" }, () => {
+    const script = `
+import json, sys
+from pathlib import Path
+sys.path.insert(0, "jobs/verify")
+import figure_format as F, run_reading as R
+out = {"bottom": {}, "lines": {}}
+for p in sorted(Path("formats/examples/traces").glob("*.json")):
+    out["bottom"][p.stem] = F.bottom_calls(json.loads(p.read_text()))
+for name in ("trie", "lru-cache"):
+    t = json.loads(Path(f"formats/examples/traces/{name}.json").read_text())
+    run = {"solution": t["solution"], "test": t["test"], "args": {}, "expected": t.get("result"), "walk": {"steps": "call"}, "trace": t}
+    made = R.view(run, {"params": []})
+    out["lines"][name] = [R.run_line(run, k, {"params": []}, made=made) for k in range(made["walked"].last + 1)]
+print(json.dumps(out))
+`;
+    const want = JSON.parse(execFileSync(py, ["-c", script], { cwd: ROOT, encoding: "utf8" }));
+    for (const [name, n] of Object.entries(want.bottom)) assert.equal(bottomCalls(trace(name)), n, name);
+    for (const [name, lines] of Object.entries(want.lines)) {
+      const t = trace(name);
+      const run = { solution: t.solution, test: t.test, args: {}, expected: t.result, walk: { steps: "call" }, trace: t };
+      const play = playRun(run);
+      const about = runView(run, play, { params: [] }).figures;
+      lines.forEach((line, k) => assert.equal(runLine(play, k, about).text, line, `${name} step ${k}`));
+      assert.match(lines[0], /a call the test makes each/);
+    }
   });
 });
 

@@ -362,6 +362,9 @@ public struct LessonOutline: Sendable, Hashable {
               let frames = run["trace"]?["frames"]?.arrayValue
         else { return nil }
         let loop = walk["loop"]?.intValue, fn = walk["fn"]?.stringValue
+        // A class's run steps a call the test makes each, named by no function: each is a call at the bottom of the stack,
+        // and its text and what it returns are part of its step.
+        let byTest = by == "call" && fn == nil, said = byTest ? 0 : 1
         var calls: [String] = [], holders: [String: String] = [:]
         var start: [(place: String, text: String)] = [], steps: [[(place: String, text: String)]] = []
         var openerSets: [String]?, inner = false
@@ -379,7 +382,7 @@ public struct LessonOutline: Sendable, Hashable {
             if let entered { calls.append(entered) }
             let followed = fn.map { calls.last == $0 } ?? (calls.count == 1)
             let passes = followed && frame["loop"] != nil
-            let opens = by == "call" ? entered != nil && entered == fn
+            let opens = by == "call" ? entered != nil && (byTest ? calls.count == 1 : entered == fn)
                 : passes && (loop == nil || (frame["of"]?.intValue ?? 0) == loop)
             if opens {
                 steps.append([])
@@ -392,17 +395,24 @@ public struct LessonOutline: Sendable, Hashable {
                     holders[object] = name
                 }
             }
-            if calls.count > 1, let text = frame["enter"]?["text"]?.stringValue { write("call \(k)", "calls \(text)") }
+            if calls.count > said, let text = frame["enter"]?["text"]?.stringValue { write("call \(k)", "calls \(text)") }
             for (place, value) in (frame["set"]?.objectValue ?? [:]).sorted(by: { $0.key < $1.key }) {
                 if isName(place), let object = value["$"]?.stringValue, object.hasPrefix("o") {
                     holders[object] = place
+                    continue
+                }
+                // A class's fields hold its lists and maps: `self.seen[0]`.
+                if byTest, let object = value["$"]?.stringValue, object.hasPrefix("o"), let shown = placeText(place, holders: holders) {
+                    holders[object] = shown
                     continue
                 }
                 guard let shown = placeText(place, holders: holders), let text = valueText(value) else { continue }
                 write(shown, "\(shown) \(text)")
             }
             if let value = frame["exit"], !calls.isEmpty {
-                if calls.count > 1, let text = valueText(value) { write("return \(k)", "\(calls[calls.count - 1]) returns \(text)") }
+                if calls.count > said, !(byTest && value == .null), let text = valueText(value) {
+                    write("return \(k)", "\(calls[calls.count - 1]) returns \(text)")
+                }
                 calls.removeLast()
             }
         }
@@ -414,7 +424,8 @@ public struct LessonOutline: Sendable, Hashable {
             list.prefix(mostStepWrites).map(\.text).joined(separator: ", ")
                 + (list.count > mostStepWrites ? ", and \(list.count - mostStepWrites) more" : "")
         }
-        var out = by == "call" ? "One step is one call of \(fn ?? "the function")."
+        var out = byTest ? "One step is one call the test makes."
+            : by == "call" ? "One step is one call of \(fn ?? "the function")."
             : "One step is one pass of the loop" + ((openerSets ?? []).isEmpty ? "" : " that sets " + (openerSets ?? []).joined(separator: " and "))
                 + (inner ? ", with every pass of the loop inside it." : ".")
         if !start.isEmpty { out += " Before step 1: " + items(start) + "." }
@@ -425,7 +436,7 @@ public struct LessonOutline: Sendable, Hashable {
         if let error = frames.last?["error"]?.stringValue {
             out += " It stops with \(error)."
         } else if let result = run["trace"]?["result"] {
-            out += " It returns \(valueText(result) ?? result.compactText)."
+            out += (byTest ? " The calls return " : " It returns ") + "\(valueText(result) ?? result.compactText)."
         }
         return out
     }

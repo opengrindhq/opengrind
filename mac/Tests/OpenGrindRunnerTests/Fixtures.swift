@@ -282,3 +282,90 @@ enum TwoSumCode {
         }
     }
 }
+
+// MARK: - A class question, for the recorders
+
+func design(_ className: String, _ constructor: [(String, String)], _ methods: [(String, [(String, String)], String)]) -> Signature {
+    func params(_ list: [(String, String)]) -> [Param] { list.map { Param(name: $0.0, type: try! ValueType.parse($0.1)) } }
+    return .design(DesignSignature(
+        className: className, constructor: params(constructor),
+        methods: methods.map { DesignSignature.Method(name: $0.0, params: params($0.1), returns: try! ValueType.parse($0.2)) }))
+}
+
+/// A class the recorder tests write in each language: `add` keeps a number, `total` adds them up in a loop.
+enum Tally {
+    static let dossier = makeDossier("tally", design("Tally", [], [("add", [("x", "int")], "void"), ("total", [], "int")]))
+    static let args: [JSONValue] = [["Tally", "add", "add", "total"], [[], [2], [5], []]]
+    static let answer: JSONValue = [nil, nil, nil, 7]
+    static let texts: [JSONValue] = ["Tally()", "add(2)", "add(5)", "total()"]
+
+    static func request(_ code: String, _ language: CodeLanguage) -> RunRecordRequest {
+        RunRecordRequest(code: code, language: language, solution: "yours", test: "example-1", args: args, stops: false)
+    }
+}
+
+/// The frames that enter a call the test makes, with the value each of those calls returned (nil for none): nothing is under
+/// them on the stack. As jobs/verify/test_recorder.py's `bottom` reads a trace.
+func bottomCalls(_ trace: JSONValue) -> [(enter: JSONValue, exit: JSONValue?)] {
+    var out: [(enter: JSONValue, exit: JSONValue?)] = []
+    var depth = 0, leaving = 0
+    for f in trace["frames"]?.arrayValue ?? [] {
+        depth -= leaving
+        leaving = 0
+        if let enter = f["enter"] {
+            if depth == 0 { out.append((enter, nil)) }
+            depth += 1
+        }
+        if let exit = f["exit"], depth > 0 {
+            if depth == 1, !out.isEmpty { out[out.count - 1].exit = exit }
+            leaving = 1
+        }
+    }
+    return out
+}
+
+/// The median question's catalog folder, read by path: its solutions and tests are the ones the catalog keeps.
+enum Median {
+    static let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().appendingPathComponent("catalog/questions/dsa/find-median-from-data-stream", isDirectory: true)
+    static let dossier = makeDossier(
+        "find-median-from-data-stream",
+        design("MedianFinder", [], [("add_num", [("num", "int")], "void"), ("find_median", [], "double")]),
+        compare: .float(tolerance: 0.00001))
+
+    /// The solution in a language, and example-1: its calls and inputs, and the answers it expects.
+    static func example(_ ext: String) throws -> (code: String, args: [JSONValue], calls: [String], expected: [JSONValue]) {
+        let code = try String(contentsOf: folder.appendingPathComponent("solutions/two-heaps.\(ext)"), encoding: .utf8)
+        let tests = try JSONValue.parse(Data(contentsOf: folder.appendingPathComponent("tests/examples.json")))
+        let test = try #require(tests.arrayValue?.first { $0["id"] == .string("example-1") })
+        let calls = try #require(test["args"]?["calls"]), inputs = try #require(test["args"]?["inputs"])
+        return (code, [calls, inputs], (calls.arrayValue ?? []).compactMap(\.stringValue), test["expected"]?.arrayValue ?? [])
+    }
+
+    /// The recorded run against example-1: the harness's answers are the test's, and each find_median call returned its own.
+    static func check(_ outcome: RunRecordOutcome?, language: String, calls: [String], expected: [JSONValue]) {
+        guard case .recorded(let trace, let actual)? = outcome else { Issue.record("\(String(describing: outcome))"); return }
+        #expect(same(actual, .array(expected)), "\(String(describing: actual))")
+        #expect(trace["entry"] == .string("MedianFinder"))
+        let bottom = bottomCalls(trace)
+        // Paired from the end: a constructor that runs no line of its own has no frame.
+        let asked = zip(calls, expected).filter { $0.0 == "find_median" }.map(\.1)
+        let answered = bottom.filter { ["find_median", "findMedian"].contains($0.enter["fn"]?.stringValue ?? "") }.compactMap(\.exit)
+        #expect(answered.count == asked.count && zip(answered, asked).allSatisfy { same($0, $1) }, "\(answered) \(asked)")
+        #expect(bottom.count >= calls.count - 1 && bottom.count <= calls.count, "\(bottom.count) calls of \(calls.count)")
+        if let keep = ProcessInfo.processInfo.environment["OPENGRIND_KEEP_TRACES"], !keep.isEmpty {
+            let data = try? JSONEncoder().encode(trace)
+            try? data?.write(to: URL(fileURLWithPath: keep).appendingPathComponent("median-\(language).json"))
+        }
+    }
+
+    /// Equal as the question compares: numbers within its tolerance, the rest exactly.
+    static func same(_ a: JSONValue?, _ b: JSONValue?) -> Bool {
+        switch (a, b) {
+        case (.array(let x)?, .array(let y)?): return x.count == y.count && zip(x, y).allSatisfy { same($0, $1) }
+        default:
+            if let x = a?.doubleValue, let y = b?.doubleValue { return abs(x - y) <= 0.00001 }
+            return a == b
+        }
+    }
+}

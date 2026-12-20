@@ -151,10 +151,15 @@ extension InterviewEngine {
         return await recorder.accepts(actual, expected: failed.expected, args: failed.args, dossier: dossier)
     }
 
-    /// A test's arguments by parameter name, as the trace call carries them (`formats/board.schema.json` run args).
+    /// A test's arguments by parameter name, as the trace call carries them (`formats/board.schema.json` run args): a class
+    /// question's are its calls and their inputs.
     static func named(_ args: [JSONValue], dossier: ProblemDossier) -> [String: JSONValue] {
-        guard case .function(let signature) = dossier.signature else { return [:] }
-        return Dictionary(zip(signature.params.map(\.name), args), uniquingKeysWith: { first, _ in first })
+        switch dossier.signature {
+        case .function(let signature):
+            return Dictionary(zip(signature.params.map(\.name), args), uniquingKeysWith: { first, _ in first })
+        case .design:
+            return args.count == 2 ? ["calls": args[0], "inputs": args[1]] : [:]
+        }
     }
 
     /// The learner's run landed: its line goes beside the last test run, to the voice while that code run is the last and to the
@@ -267,9 +272,10 @@ enum YoursWords {
     /// the trace has a result. Nil when it has neither.
     static func held(_ held: BoardHeld.Held, trace: JSONValue, expected: JSONValue) -> String? {
         let session = sheet["session"]
-        let by = held.walk.steps == "call"
-            ? (session?["byCall"]?.stringValue ?? "").replacingOccurrences(of: "{fn}", with: held.walk.fn ?? "")
-            : session?["byLoop"]?.stringValue ?? ""
+        // A class's run steps a call the test makes each: no function is named.
+        let by = held.walk.steps != "call" ? session?["byLoop"]?.stringValue ?? ""
+            : held.walk.fn.map { (session?["byCall"]?.stringValue ?? "").replacingOccurrences(of: "{fn}", with: $0) }
+                ?? session?["byOperation"]?.stringValue ?? ""
         var slots = ["test": held.test, "steps": String(held.steps), "by": by,
                      "shows": held.shows.joined(separator: session?["join"]?["list"]?.stringValue ?? ", "),
                      "expected": cut(words(expected))]

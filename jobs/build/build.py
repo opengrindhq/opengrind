@@ -116,9 +116,9 @@ def board_of(q_dir, numbers=None):
     board = {"format": 1, "facts": facts}
     if figures:
         board["figures"] = figures
-    # The runs of a DSA function question's solutions on its own tests, recorded here. A recorded run that breaks a
+    # The runs of a DSA function or class question's solutions on its own tests, recorded here. A recorded run that breaks a
     # rule of the formats is left out and said; the verify jobs fail on it, and one such run never stops a publish.
-    got = stored_runs.runs_of(q_dir, facts) if facts["kind"] == "function" else None
+    got = stored_runs.runs_of(q_dir, facts) if facts["kind"] in ("function", "class") else None
     if got:
         for fault in got["faults"]:
             print(f"{q_dir.name}: a run is left out: {fault}", file=sys.stderr)

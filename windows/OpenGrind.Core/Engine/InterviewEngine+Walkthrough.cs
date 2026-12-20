@@ -386,6 +386,10 @@ public sealed record LessonOutline
         var by = walk["steps"]!.StringValue!;
         var loop = walk["loop"]?.IntValue;
         var fn = walk["fn"]?.StringValue;
+        // A class's run steps a call the test makes each, named by no function: each is a call at the bottom of the stack,
+        // and its text and what it returns are part of its step.
+        var byTest = by == "call" && fn is null;
+        var said = byTest ? 0 : 1;
         var calls = new List<string>();
         var holders = new Dictionary<string, string>();
         var start = new List<(string Place, string Text)>();
@@ -404,7 +408,7 @@ public sealed record LessonOutline
             if (entered is not null) calls.Add(entered);
             var followed = fn is not null ? calls.Count > 0 && calls[^1] == fn : calls.Count == 1;
             var passes = followed && frame["loop"] is not null;
-            var opens = by == "call" ? entered is not null && entered == fn
+            var opens = by == "call" ? entered is not null && (byTest ? calls.Count == 1 : entered == fn)
                 : passes && (loop is null || (frame["of"]?.IntValue ?? 0) == loop);
             if (opens)
             {
@@ -419,7 +423,7 @@ public sealed record LessonOutline
             {
                 if (arg.ArrayValue is { Count: 2 } pair && pair[0].StringValue is { } name && pair[1]["$"]?.StringValue is { } obj) holders[obj] = name;
             }
-            if (calls.Count > 1 && frame["enter"]?["text"]?.StringValue is { } callText) Write($"call {k}", $"calls {callText}");
+            if (calls.Count > said && frame["enter"]?["text"]?.StringValue is { } callText) Write($"call {k}", $"calls {callText}");
             foreach (var (place, value) in (frame["set"]?.ObjectValue ?? new Dictionary<string, JSONValue>()).OrderBy(e => e.Key, StringComparer.Ordinal))
             {
                 if (IsName(place) && value["$"]?.StringValue is { } obj && obj.StartsWith('o'))
@@ -427,12 +431,18 @@ public sealed record LessonOutline
                     holders[obj] = place;
                     continue;
                 }
+                // A class's fields hold its lists and maps: `self.seen[0]`.
+                if (byTest && value["$"]?.StringValue is { } held && held.StartsWith('o') && PlaceText(place, holders) is { } heldAt)
+                {
+                    holders[held] = heldAt;
+                    continue;
+                }
                 if (PlaceText(place, holders) is not { } shown || ValueText(value) is not { } text) continue;
                 Write(shown, $"{shown} {text}");
             }
             if (frame["exit"] is { } exit && calls.Count > 0)
             {
-                if (calls.Count > 1 && ValueText(exit) is { } text) Write($"return {k}", $"{calls[^1]} returns {text}");
+                if (calls.Count > said && !(byTest && exit is JSONValue.Null) && ValueText(exit) is { } text) Write($"return {k}", $"{calls[^1]} returns {text}");
                 calls.RemoveAt(calls.Count - 1);
             }
         }
@@ -443,7 +453,8 @@ public sealed record LessonOutline
             string.Join(", ", list.Take(MostStepWrites).Select(item => item.Text))
                 + (list.Count > MostStepWrites ? $", and {list.Count - MostStepWrites} more" : "");
         var sets = openerSets ?? [];
-        var output = by == "call" ? $"One step is one call of {fn ?? "the function"}."
+        var output = byTest ? "One step is one call the test makes."
+            : by == "call" ? $"One step is one call of {fn ?? "the function"}."
             : "One step is one pass of the loop" + (sets.Count == 0 ? "" : " that sets " + string.Join(" and ", sets))
                 + (inner ? ", with every pass of the loop inside it." : ".");
         if (start.Count > 0) output += " Before step 1: " + Items(start) + ".";
@@ -451,7 +462,7 @@ public sealed record LessonOutline
             output += $" Step {i + 1}: " + (list.Count == 0 ? "writes nothing" : Items(list)) + ".";
         if (steps.Count > MostRunSteps) output += $" Steps {MostRunSteps + 1} to {steps.Count} go on the same way.";
         if (frames.Count > 0 && frames[^1]["error"]?.StringValue is { } error) output += $" It stops with {error}.";
-        else if (run["trace"]?["result"] is { } result) output += $" It returns {ValueText(result) ?? result.CompactText}.";
+        else if (run["trace"]?["result"] is { } result) output += (byTest ? " The calls return " : " It returns ") + $"{ValueText(result) ?? result.CompactText}.";
         return output;
     }
 

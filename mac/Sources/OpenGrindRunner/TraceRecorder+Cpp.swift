@@ -27,7 +27,6 @@ extension TraceRecorder {
     func recordCpp(_ requests: [RunRecordRequest], signature: Signature) async -> [RunRecordOutcome] {
         guard !requests.isEmpty else { return [] }
         func all(_ outcome: RunRecordOutcome) -> [RunRecordOutcome] { Array(repeating: outcome, count: requests.count) }
-        guard case .function = signature else { return all(.refused(code: "unsupported", why: "a class question")) }
         guard let toolchain = await runner.toolchains().first(where: { $0.language == .cpp }) else {
             return all(.refused(code: "error", why: "no C++ compiler on this Mac"))
         }

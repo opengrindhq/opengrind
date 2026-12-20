@@ -923,6 +923,37 @@ public class WalkthroughTests
             {"line": 7, "exit": 4}]}}
         """)]);
 
+    /// Tally's test as the Python recorder writes it (jobs/verify/test_recorder.py's Tally): a step is a call the test makes.
+    private static readonly BoardData TallyRunBoard = new(JSONValue.Parse("""
+        {"example": {"id": "ex1"}, "runs": [{"solution": "keep", "test": "ex1", "steps": 4}]}
+        """), runs: [JSONValue.Parse("""
+        {"solution": "keep", "test": "ex1", "walk": {"steps": "call"},
+         "trace": {"format": 1, "solution": "keep", "test": "ex1", "entry": "Tally", "result": [null, null, null, 7], "frames": [
+            {"line": 3, "enter": {"fn": "__init__", "text": "Tally()", "args": [["self", {"$": "o1"}]]},
+             "new": {"o1": {"kind": "object", "type": "Tally", "fields": {}}, "o2": {"kind": "list", "items": []}}, "set": {"o1.seen": {"$": "o2"}}},
+            {"line": 4, "set": {"o1.count": 0}, "exit": null},
+            {"line": 7, "enter": {"fn": "add", "text": "add(2)", "args": [["self", {"$": "o1"}], ["x", 2]]}, "set": {"o2[0]": 2}, "read": ["x"]},
+            {"line": 8, "set": {"o1.count": 1}, "exit": null},
+            {"line": 7, "enter": {"fn": "add", "text": "add(5)", "args": [["self", {"$": "o1"}], ["x", 5]]}, "set": {"o2[1]": 5}, "read": ["x"]},
+            {"line": 8, "set": {"o1.count": 2}, "exit": null},
+            {"line": 11, "enter": {"fn": "total", "text": "total()", "args": [["self", {"$": "o1"}]]}, "set": {"s": 0}},
+            {"line": 12, "loop": 0, "set": {"x": 2}, "read": ["o1.seen"]},
+            {"line": 13, "set": {"s": 2}, "read": ["x"]},
+            {"line": 12, "loop": 1, "set": {"x": 5}, "read": ["o1.seen"]},
+            {"line": 13, "set": {"s": 7}, "read": ["x"]},
+            {"line": 12, "read": ["o1.seen"]},
+            {"line": 14, "read": ["s"], "exit": 7}]}}
+        """)]);
+
+    [Fact]
+    public void AClassRunIsGivenACallTheTestMakesAStep()
+    {
+        var text = LessonOutline.RunSteps("keep", "ex1", TallyRunBoard);
+        Assert.Equal("One step is one call the test makes. Step 1: calls Tally(), self.count 0. Step 2: calls add(2), self.seen[0] 2, "
+            + "self.count 1. Step 3: calls add(5), self.seen[1] 5, self.count 2. Step 4: calls total(), x 5, s 7, total returns 7. "
+            + "The calls return [null,null,null,7].", text);
+    }
+
     [Fact]
     public void ARunIsGivenStepByStepWithWhatOneStepCovers()
     {

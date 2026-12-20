@@ -30,13 +30,12 @@ public enum CueRights {
     /// question kinds that have a walkthrough's prompt (`PromptName.walks`). Its sheet says a group goes up as the teacher explains.
     public static func walks(_ config: InterviewConfig) -> Bool { PromptName.walks(config) }
 
-    /// The record flag (`formats/sheet.json` session.build.record): a lesson on a question of kind function with
+    /// The record flag (`formats/sheet.json` session.build.record): a lesson on a question of kind function or class with
     /// board data, when the host found a Python 3 and gave the engine a recorder (`InterviewConfig.recordsRuns`). Only then does
     /// the session have try, list run and step with no stored runs, and record the learner's runs.
     public static func records(_ config: InterviewConfig) -> Bool {
-        guard config.recordsRuns == true, config.isLearning, config.usesCues, config.dossier.sql == nil, !config.dossier.isDesign,
-              !config.dossier.isBuildRound, case .function = config.dossier.signature else { return false }
-        return true
+        config.recordsRuns == true && config.isLearning && config.usesCues && config.dossier.sql == nil && !config.dossier.isDesign
+            && !config.dossier.isBuildRound
     }
 
     /// The verbs the policy holds, out of `verbs`: every one under an off policy, else none. A held cue is dropped with no-right,

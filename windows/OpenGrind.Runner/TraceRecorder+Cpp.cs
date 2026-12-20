@@ -22,7 +22,6 @@ public sealed partial class TraceRecorder
     {
         if (requests.Count == 0) return [];
         List<RunRecordOutcome> All(RunRecordOutcome outcome) => requests.Select(_ => outcome).ToList();
-        if (signature is not Signature.Function) return All(new RunRecordOutcome.Refused("unsupported", "a class question"));
         if ((await Runner.Toolchains()).FirstOrDefault(t => t.Language == CodeLanguage.Cpp) is not { } toolchain)
             return All(new RunRecordOutcome.Refused("error", "no C++ compiler on this PC"));
         if (await CppRecorderSupport.Shared.DebuggingMayAsk())

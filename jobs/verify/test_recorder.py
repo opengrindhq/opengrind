@@ -25,6 +25,48 @@ def record(source, args, name="f", params=(("a", "list<int>"),), returns="list<i
     return runs.record_batch([spec])[0]
 
 
+TALLY = """class Tally:
+    def __init__(self):
+        self.seen = []
+        self.count = 0
+
+    def add(self, x):
+        self.seen.append(x)
+        self.count += 1
+
+    def total(self):
+        s = 0
+        for x in self.seen:
+            s += x
+        return s
+"""
+TALLY_DESIGN = {"className": "Tally", "constructor": [],
+                "methods": [{"name": "add", "params": [{"name": "x", "type": "int"}], "returns": "void"},
+                            {"name": "total", "params": [], "returns": "int"}]}
+TALLY_CALLS = (["Tally", "add", "add", "total"], [[], [2], [5], []])
+
+
+def record_class(source, calls, inputs, design, **more):
+    """The recorder's answer on one class test, run as the build runs it."""
+    spec = {"source": source, "signature": {"kind": "design", "design": design}, "args": [calls, inputs], "solution": "t-run", "test": "t", **more}
+    return runs.record_batch([spec])[0]
+
+
+def bottom(trace):
+    """The frames that enter a call the test makes: nothing is under them."""
+    depth, leaving, out = 0, 0, []
+    for f in trace["frames"]:
+        depth -= leaving
+        leaving = 0
+        if "enter" in f:
+            if depth == 0:
+                out.append(f)
+            depth += 1
+        if "exit" in f and depth:
+            leaving = 1
+    return out
+
+
 def traced(source, args, **kw):
     answer = record(source, args, **kw)
     assert "trace" in answer, answer
@@ -36,6 +78,91 @@ def traced(source, args, **kw):
 def sets(trace):
     """Every place written, line by line."""
     return [f.get("set", {}) for f in trace["frames"]]
+
+
+class Classes(unittest.TestCase):
+    """A class's test is one run: the constructor, then every call the test makes, through the harness's own class path."""
+
+    def tally(self, **more):
+        answer = record_class(TALLY, *TALLY_CALLS, TALLY_DESIGN, **more)
+        self.assertIn("trace", answer, answer)
+        self.assertIsNone(runs.trace_problem(answer["trace"]))
+        return answer
+
+    def test_the_run_is_the_whole_test_call_by_call(self):
+        answer = self.tally()
+        t = answer["trace"]
+        self.assertEqual(t["entry"], "Tally")
+        self.assertEqual([f["enter"]["text"] for f in bottom(t)], ["Tally()", "add(2)", "add(5)", "total()"])
+        self.assertEqual(t["result"], answer["actual"])
+        self.assertEqual(answer["actual"], [None, None, None, 7])
+        self.assertTrue(ff.class_run(t))
+
+    def test_the_object_comes_first_and_keeps_its_id(self):
+        t = self.tally()["trace"]
+        firsts = [f["enter"]["args"][0] for f in bottom(t)]
+        self.assertEqual({name for name, _ in firsts}, {"self"})
+        self.assertEqual(len({json.dumps(v) for _, v in firsts}), 1)
+
+    def test_each_call_returns_what_it_returned(self):
+        t = self.tally()["trace"]
+        exits, depth, leaving = [], 0, 0
+        for f in t["frames"]:
+            depth -= leaving
+            leaving = 0
+            depth += "enter" in f
+            if "exit" in f:
+                if depth == 1:
+                    exits.append(f["exit"])
+                leaving = 1
+        self.assertEqual(exits, [None, None, None, 7])
+        self.assertEqual([f["loop"] for f in t["frames"] if "loop" in f], [0, 1])
+
+    def test_a_class_with_no_constructor_of_its_own_has_no_frame_for_it(self):
+        source = "class Box:\n    held = 0\n\n    def put(self, x):\n        self.held = x\n\n    def get(self):\n        return self.held\n"
+        design = {"className": "Box", "constructor": [], "methods": [{"name": "put", "params": [{"name": "x", "type": "int"}], "returns": "void"},
+                                                                    {"name": "get", "params": [], "returns": "int"}]}
+        answer = record_class(source, ["Box", "put", "get"], [[], [4], []], design)
+        t = answer["trace"]
+        self.assertEqual([f["enter"]["text"] for f in bottom(t)], ["put(4)", "get()"])
+        self.assertEqual(t["result"], [None, None, 4])
+        self.assertIsNone(runs.trace_problem(t))   # the calls are paired with the answers from the end
+
+    def test_a_method_that_raises_is_kept_with_stops(self):
+        source = TALLY.replace("    def total(self):\n", "    def total(self):\n        raise ValueError('no total')\n")
+        answer = record_class(source, *TALLY_CALLS, TALLY_DESIGN, stops=True)
+        t = answer["trace"]
+        self.assertTrue(t["frames"][-1]["error"].startswith("ValueError: no total"))
+        self.assertNotIn("result", t)
+        self.assertIsNone(answer["actual"])
+        self.assertIsNone(runs.trace_problem(t))
+        self.assertEqual(record_class(source, *TALLY_CALLS, TALLY_DESIGN)["refused"]["code"], "error")
+
+    def test_a_long_test_is_cut_when_asked_and_refused_otherwise(self):
+        calls = ["Tally"] + ["add"] * 40 + ["total"]
+        inputs = [[]] + [[i] for i in range(40)] + [[]]
+        answer = record_class(TALLY, calls, inputs, TALLY_DESIGN, limits={"frames": 30}, cut=True)
+        self.assertTrue(answer["trace"]["cut"])
+        self.assertEqual(len(answer["trace"]["frames"]), 30)
+        self.assertNotIn("result", answer["trace"])
+        self.assertIsNone(runs.trace_problem(answer["trace"]))
+        self.assertEqual(record_class(TALLY, calls, inputs, TALLY_DESIGN, limits={"frames": 30})["refused"]["code"], "too-long")
+
+    def test_an_object_with_state_of_its_own_in_a_method_is_refused(self):
+        design = {**TALLY_DESIGN, "methods": TALLY_DESIGN["methods"] + [{"name": "climb", "params": [{"name": "m", "type": "mountain"}], "returns": "int"}]}
+        got = record_class(TALLY, *TALLY_CALLS, design)["refused"]
+        self.assertEqual(got["code"], "unsupported")
+        self.assertEqual(got["why"], "mountain is an object with state of its own")
+
+    def test_the_test_given_by_name_is_the_same_run(self):
+        spec = {"source": TALLY, "signature": {"kind": "design", "design": TALLY_DESIGN}, "solution": "t-run", "test": "t"}
+        by_list, by_name = runs.record_batch([{**spec, "args": list(TALLY_CALLS)}, {**spec, "args": {"calls": TALLY_CALLS[0], "inputs": TALLY_CALLS[1]}}])
+        self.assertEqual(by_list, {**by_name, "seconds": by_list["seconds"]})
+
+    def test_a_class_that_runs_no_line_of_its_own_is_refused(self):
+        design = {"className": "C", "constructor": [], "methods": []}
+        got = runs.record_batch([{"source": "class C: pass\n", "signature": {"kind": "design", "design": design}, "args": [["C"], [[]]]}])[0]
+        self.assertEqual(got["refused"], {"code": "error", "why": "C ran no line of its own"})
 
 
 class Loops(unittest.TestCase):
@@ -199,8 +326,6 @@ class Refusals(unittest.TestCase):
         self.assertEqual(self.refused("def f(a):\n    yield 1\n"), "unsupported")
         self.assertEqual(self.refused("def f(a):\n    return a\n", [[1]], params=(("a", "mountain"),), returns="int"), "unsupported")
         self.assertEqual(self.refused("def f(a):\n    return [float('nan')]\n"), "unsupported")
-        class_sig = {"kind": "design", "design": {"className": "C", "constructor": [], "methods": []}}
-        self.assertEqual(runs.record_batch([{"source": "class C: pass\n", "signature": class_sig, "args": [[], []]}])[0]["refused"]["code"], "unsupported")
 
     def test_too_long(self):
         self.assertEqual(self.refused("def f(a):\n    i = 0\n    while i < 3000:\n        i += 1\n    return a\n"), "too-long")

@@ -96,17 +96,18 @@ export function lay(resolvedList, ctx) {
   // What a join's arrow may not cross: every box and every word of the scene.
   const obstacles = top > 0 ? [[0, 0, Math.max(S.wrap.card, contentW), top - S.gap.title]] : [];
   const axes = [];
+  const shapes = {};
   figures.forEach((child, i) => {
     const r = rects.get(child.id);
     r[1] += top;
     const [dx, dy] = [r[0] - laids[i].inner[0], r[1] - laids[i].inner[1]];
-    copyIn(f, info, laids[i], dx, dy, boxes, obstacles);
+    copyIn(f, info, laids[i], dx, dy, boxes, obstacles, shapes);
     for (const a of laids[i].axes ?? []) axes.push(withValues(a, { ...a, scale: [a.scale[0] + dx, a.scale[1]], reach: [a.reach[0] + dx, a.reach[1] + dx], span: [a.span[0] + dy, a.span[1] + dy] }));
   });
 
   const joined = drawJoins(f, info, figures, boxes, obstacles, ctx);
   if (joined?.refuse) return joined;
-  return f.finish({ plan: ctx.plan, texts: info.texts, axes });
+  return f.finish({ plan: ctx.plan, texts: info.texts, axes, ...(Object.keys(shapes).length ? { shapes } : {}) });
 }
 
 /**
@@ -132,8 +133,8 @@ function layChild(resolvedList, i, ctx) {
   return out;
 }
 
-/** Copies a laid figure into the scene's frame, moved by dx, dy, keeping every part's box. */
-function copyIn(f, info, laid, dx, dy, boxes, obstacles) {
+/** Copies a laid figure into the scene's frame, moved by dx, dy, keeping every part's box and each box's shape at each state. */
+function copyIn(f, info, laid, dx, dy, boxes, obstacles, shapes) {
   const index = new Map();
   laid.items.forEach((item, k) => {
     const { t, part, role } = item;
@@ -151,6 +152,7 @@ function copyIn(f, info, laid, dx, dy, boxes, obstacles) {
       obstacles.push([x + dx, y + dy, w, h]);
     }
     if (laid.texts?.[k] && info.texts) info.texts[at] = laid.texts[k];
+    if (laid.shapes?.[k]) shapes[at] = laid.shapes[k];
   });
   const move = ([x, y, w, h]) => [x + dx, y + dy, w, h];
   for (const [key, entry] of Object.entries(laid.parts)) {

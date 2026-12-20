@@ -479,9 +479,9 @@ def facts_of(q, library=None):
 
 def facts(folder, library=None, runs=False):
     """sheet.facts(question folder): the facts of the question in that folder. With runs, a DSA question of kind function
-    also lists the runs its page holds (facts.runs): recording them takes a moment for each question, so it is asked for."""
+    or class also lists the runs its page holds (facts.runs): recording them takes a moment for each question, so it is asked for."""
     f = facts_of(Question(folder), library)
-    if runs and f["kind"] == "function":
+    if runs and f["kind"] in ("function", "class"):
         listed = stored_runs.runs_of(folder, f)["facts"]
         if listed:
             f["runs"] = listed
@@ -1092,7 +1092,7 @@ class Session:
     @staticmethod
     def _run_words(r):
         """One run of the facts, in sheet.json's words: what it is walked on, how many steps, what a step is, the figures."""
-        by = say("byCall", fn=r["fn"]) if r["by"] == "call" else say("byLoop")
+        by = say("byLoop") if r["by"] != "call" else say("byCall", fn=r["fn"]) if "fn" in r else say("byOperation")
         return say("runWrong" if r.get("wrong") else "run", solution=r["solution"], test=r["test"], steps=r["steps"], by=by,
                    shows=WORDS["join"]["list"].join(r["shows"]))
 
@@ -1735,7 +1735,7 @@ def conformance_files(root=REPO):
         ]
         charts["facts"]["has"] = {**charts["facts"]["has"], "figures": True}
         lines.append(charts)
-        # And one with runs of every kind (sheet.json build.runs): by loop and by call, a wrong idea, and more than runsBudget holds,
+        # And one with runs of every kind (sheet.json build.runs): by loop, by call and by the calls the test makes, a wrong idea, and more than runsBudget holds,
         # so the ranking and the cut show.
         walked = json.loads(as_json(lines[0]))
         walked["facts"]["has"] = {**walked["facts"]["has"], "tests": True}
@@ -1744,6 +1744,8 @@ def conformance_files(root=REPO):
             {"solution": "one-pass", "test": "example-1", "steps": 5, "by": "loop", "shows": ["list", "table", "variables"]},
             {"solution": "one-pass", "test": "example-2", "steps": 3, "by": "loop", "shows": ["list", "table", "variables"]},
             {"solution": "recursive", "test": "example-1", "steps": 7, "by": "call", "fn": "visit", "shows": ["root", "variables", "calls"]},
+            # A class's run: a step for each call the test makes, so it has no fn (session.byOperation).
+            {"solution": "letter-path", "test": "example-1", "steps": 6, "by": "call", "shows": ["root", "calls"]},
             {"solution": "brute-force", "test": "example-1", "steps": 12, "by": "loop", "shows": ["list", "variables"]},
             {"solution": "greedy-slip", "test": "slip-trap", "steps": 4, "by": "loop", "shows": ["list"], "wrong": True},
         ] + [{"solution": "one-pass", "test": f"example-{n}", "steps": n, "by": "loop", "shows": ["list", "table", "variables"]} for n in range(3, 15)]

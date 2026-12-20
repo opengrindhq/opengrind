@@ -32,7 +32,6 @@ public sealed partial class TraceRecorder
     {
         if (requests.Count == 0) return [];
         List<RunRecordOutcome> All(RunRecordOutcome outcome) => requests.Select(_ => outcome).ToList();
-        if (dossier.Signature is not Signature.Function { Value: var function }) return All(new RunRecordOutcome.Refused("unsupported", "a class question"));
         if (await Java() is not { } toolchain) return All(new RunRecordOutcome.Refused("error", "no Java on this PC"));
         if (await JavaLauncher() is not { } launcher) return All(new RunRecordOutcome.Refused("error", SandboxUnchecked));
         if (await JavaRecorderCache.Shared.ArtifactsFor(toolchain, JavaCacheRoot, launcher) is not { } cache)
@@ -43,7 +42,13 @@ public sealed partial class TraceRecorder
         catch (Exception error) { return All(new RunRecordOutcome.Refused("error", error.Message)); }
         try
         {
-            var entry = Naming.Member(function.Name, CodeLanguage.Java);
+            // A function's run is the call the test makes; a class's, every call the test makes of the class.
+            var entry = dossier.Signature switch
+            {
+                Signature.Function { Value: var function } => Naming.Member(function.Name, CodeLanguage.Java),
+                Signature.Design { Value: var design } => design.ClassName,
+                _ => throw new InvalidOperationException("a signature of no known kind"),
+            };
             var records = new List<JavaRecordSpec>();
             try
             {
