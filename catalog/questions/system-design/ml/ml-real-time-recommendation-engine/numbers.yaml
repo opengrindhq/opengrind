@@ -1,0 +1,299 @@
+# Real-time recommendation's numbers. Each one shows in the story only where a decision turns on it; the outline
+# names which step shows which. The rest are read in the closed "All the numbers" section, so every sum
+# says how it is worked out. Units are written as words, so prose reads them aloud well.
+given:
+  # what we were told
+  - id: dau
+    label: People active on a usual day
+    value: 300000000
+    unit: people
+  - id: lists_per_user
+    label: Lists each of them asks for
+    value: 12
+    unit: lists a day
+  - id: events_per_user
+    label: 'Taps each of them makes: clicks, searches, cart adds, purchases'
+    value: 120
+    unit: taps a day
+  - id: peak_factor
+    label: The busiest hour, against the day's average
+    value: 3
+  - id: catalog
+    label: Items that can be suggested
+    value: 200000000
+    unit: items
+  - id: shown_per_request
+    label: Items on one list
+    value: 20
+    unit: items
+  - id: latency_budget
+    label: Time allowed for one list, inside our servers
+    value: 150
+    unit: ms
+  - id: tap_target
+    label: Wait from a tap to a list that can read it, slowest hundredth aside
+    value: 5
+    unit: seconds
+  # our own choices for serving
+  - id: ranked_per_request
+    label: Items the ranker scores for one list
+    value: 500
+    unit: items
+  - id: feature_ms
+    label: Time for the reads of one list, done together
+    value: 25
+    unit: ms
+  - id: rank_ms
+    label: Time for the ranker
+    value: 40
+    unit: ms
+  - id: cores_per_machine
+    label: Cores in one serving machine
+    value: 32
+    unit: cores
+  # the tap's path
+  - id: ingest_s
+    label: From the phone onto the log
+    value: 1
+    unit: seconds
+  - id: stream_s
+    label: The stream job adds it to the person's state
+    value: 2
+    unit: seconds
+  - id: store_s
+    label: The store makes the new state readable
+    value: 1
+    unit: seconds
+  - id: refresh_minutes
+    label: Gap between rebuilds of every list, and between refreshes in the test's slow arm
+    value: 2
+    unit: minutes
+  - id: sensitive_pct
+    label: Lists asked within that gap of the same person's last tap
+    value: 35
+    unit: '%'
+  # labels and rows
+  - id: engaged_seconds
+    label: Time on an item's page that makes a lasting visit
+    value: 30
+    unit: seconds
+  - id: engaged_settle_minutes
+    label: Time after a list when its rows are final
+    value: 30
+    unit: minutes
+  - id: engaged_pct
+    label: Shown items that end in a lasting visit or a cart add
+    value: 2
+    unit: '%'
+  - id: purchase_pct
+    label: Shown items bought within a day
+    value: 0.15
+    unit: '%'
+  - id: logged_pct
+    label: Lists saved with every input the service read
+    value: 2
+    unit: '%'
+  # the hourly update
+  - id: gate_minutes
+    label: Newest final rows held back for the gate
+    value: 15
+    unit: minutes
+  - id: train_minutes
+    label: Time for one hourly run to train and pass the gate
+    value: 30
+    unit: minutes
+  - id: explore_pct
+    label: 'Lists with one item drawn by chance and two of the top ten places swapped'
+    value: 1
+    unit: '%'
+  # the live test
+  - id: arm_pct
+    label: People in each arm of the live test
+    value: 5
+    unit: '%'
+  - id: experiment_days
+    label: Length of the live test
+    value: 14
+    unit: days
+  - id: purchase_cv
+    label: Spread of one person's purchases over two weeks, against the average
+    value: 3
+  - id: list_purchase_pct
+    label: Purchases that start from a suggested item
+    value: 30
+    unit: '%'
+  # the sale
+  - id: sale_factor
+    label: Taps during the sale, against the day's average
+    value: 6
+    unit: times
+  - id: stream_capacity_factor
+    label: Taps the stream can keep up with, against the day's average
+    value: 4
+    unit: times
+  - id: sale_minutes
+    label: Length of the sale's rush
+    value: 30
+    unit: minutes
+
+sums:
+  # traffic
+  - id: lists_per_day
+    label: Lists asked for
+    formula: dau * lists_per_user
+    unit: lists a day
+    aside: true
+    how: people a day, times the lists each asks for
+  - id: peak_rec_qps
+    label: Lists at the busiest hour
+    formula: lists_per_day / DAY * peak_factor
+    unit: lists a second
+    how: lists a day, spread over its seconds, times the busiest hour's share
+  - id: peak_event_qps
+    label: Taps at the busiest hour
+    formula: dau * events_per_user / DAY * peak_factor
+    unit: taps a second
+    how: people a day, times their taps, spread over the day's seconds, times the busiest hour's share
+  # when a list is made
+  - id: rebuild_ratio
+    label: Lists built by rebuilding every list, for each one asked for
+    formula: DAY / (refresh_minutes * 60) / lists_per_user
+    unit: times
+    how: rebuilds in a day, for each person, divided by the lists that person asks for
+  # the tap's path
+  - id: tap_seconds
+    label: From a tap to a list that can read it
+    formula: ingest_s + stream_s + store_s
+    unit: seconds
+    how: onto the log, into the person's state, then readable in the store
+  - id: tap_spare
+    label: Time to spare inside the target
+    formula: tap_target - tap_seconds
+    unit: seconds
+    how: the target, less the tap's path
+  - id: spare_ms
+    label: Time left for the finders, the rule and the network
+    formula: latency_budget - feature_ms - rank_ms
+    unit: ms
+    how: the time for one list, less the reads and the ranker
+  # why the ranker sees a few hundred
+  - id: per_score_us
+    label: Time for one score
+    formula: rank_ms * 1000 / ranked_per_request
+    unit: microseconds
+    how: the ranker's time, shared over the items it scores
+  - id: catalog_cores
+    label: Cores to score the whole catalogue for every list at the busiest hour
+    formula: peak_rec_qps * catalog * per_score_us / 1000000
+    unit: cores
+    how: lists a second, times every item, times the time for one score
+  - id: ranker_cores
+    label: Cores the ranker keeps busy at the busiest hour
+    formula: peak_rec_qps * ranked_per_request * per_score_us / 1000000
+    unit: cores
+    how: lists a second, times the items scored for each, times the time for one score
+  - id: item_reads_qps
+    label: Item reads the ranker needs at the busiest hour
+    formula: peak_rec_qps * ranked_per_request
+    unit: item reads a second
+    how: lists a second, times the items scored for each
+  - id: ranker_machines
+    label: Machines for the ranker, each kept half busy
+    formula: ceil(ranker_cores * 2 / cores_per_machine)
+    unit: machines
+    how: busy cores, doubled so a spike or a lost zone has room, shared over the cores of one machine
+  # labels and rows
+  - id: engaged_per_purchase
+    label: Lasting visits for each purchase
+    formula: round(engaged_pct / purchase_pct)
+    unit: times
+    how: the share of shown items with a lasting visit, divided by the share bought
+  - id: training_rows_per_day
+    label: Rows saved with their inputs
+    formula: lists_per_day * logged_pct / 100 * shown_per_request
+    unit: rows a day
+    how: lists a day, times the share saved whole, times the items on each
+  - id: join_lists_held
+    label: Saved lists the stream job holds until their rows are final, at the busiest hour
+    formula: peak_rec_qps * logged_pct / 100 * engaged_settle_minutes * 60
+    unit: lists
+    how: lists a second, times the share saved, times the half hour each waits
+  # the hourly update
+  - id: model_age_minutes
+    label: Age of the newest row a model has learned from, when it goes live
+    formula: engaged_settle_minutes + gate_minutes + train_minutes
+    unit: minutes
+    how: the wait for rows to be final, the quarter hour held back for the gate, then training and the gate
+  - id: gate_rows
+    label: Rows in the gate's quarter hour, on an average day
+    formula: training_rows_per_day * gate_minutes / (24 * 60)
+    unit: rows
+    how: rows a day, times the quarter hour's share of the day
+  - id: gate_yes_rows
+    label: Lasting visits among them
+    formula: gate_rows * engaged_pct / 100
+    unit: lasting visits
+    how: the gate's rows, times the share that are a lasting visit
+  - id: explored_lists_per_day
+    label: Lists where chance sets part of the page
+    formula: lists_per_day * explore_pct / 100
+    unit: lists a day
+    how: lists a day, times the share where chance sets part of the page
+  - id: lists_per_place_pair
+    label: Swapped lists for each pair of places in the top ten
+    formula: explored_lists_per_day / (10 * 9 / 2)
+    unit: lists a day
+    how: swapped lists a day, shared over the pairs that ten places make
+  # the live test
+  - id: arm_people
+    label: People in each arm
+    formula: dau * arm_pct / 100
+    unit: people
+    how: people a day, times the share in each arm
+  - id: detectable_lift
+    label: Smallest change in purchases per person the test can see
+    formula: (1.96 + 0.84) * purchase_cv * sqrt(2 / arm_people) * 100
+    unit: '%'
+    how: the spread of one person's purchases over the people in each arm, a change seen 80 times in 100, by chance 5 in 100
+  - id: sensitive_lift_needed
+    label: Lift the lists that can differ must give their purchases
+    formula: detectable_lift / (list_purchase_pct / 100 * sensitive_pct / 100)
+    unit: '%'
+    how: the smallest change the test can see, over the share of purchases from lists that can differ, if purchases spread evenly
+  # the sale
+  - id: avg_event_qps
+    label: Taps on an average second
+    formula: dau * events_per_user / DAY
+    unit: taps a second
+    aside: true
+    how: people a day, times their taps, spread over the day's seconds
+  - id: stream_capacity_qps
+    label: Taps the stream can keep up with
+    formula: avg_event_qps * stream_capacity_factor
+    unit: taps a second
+    how: taps on an average second, times what the stream was built for
+  - id: sale_event_qps
+    label: Taps during the sale
+    formula: avg_event_qps * sale_factor
+    unit: taps a second
+    how: taps on an average second, times the sale's rush
+  - id: lag_two_minutes
+    label: How far behind the stream is, two minutes into the sale
+    formula: 2 * 60 * (1 - stream_capacity_factor / sale_factor)
+    unit: seconds
+    how: two minutes of the sale, times the share of its taps the stream can't keep up with
+  - id: sale_end_lag
+    label: How far behind the stream is when the rush ends
+    formula: sale_minutes * (1 - stream_capacity_factor / sale_factor)
+    unit: minutes
+    how: the rush's seconds, times the share of its taps the stream can't keep up with
+  - id: peak_lag
+    label: Furthest behind, when the stream reaches the rush's last tap
+    formula: sale_minutes * (sale_factor / stream_capacity_factor - 1)
+    unit: minutes
+    how: the queued taps of the rush, read at the stream's own speed
+  - id: drain_minutes
+    label: Time after the rush until the stream has caught up
+    formula: (sale_factor - stream_capacity_factor) * sale_minutes / (stream_capacity_factor - peak_factor)
+    unit: minutes
+    how: the taps queued in the rush, worked off with the room the stream has at a busy hour's rate

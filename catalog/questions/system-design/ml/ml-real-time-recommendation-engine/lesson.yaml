@@ -1,0 +1,422 @@
+# Sam's lesson for Real-Time Recommendation Engine: one entry per outline step, in its order, written ahead for
+# speech. Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: nightly
+  frame: We're building the suggestions on a big shop's home screen. Arjun usually buys phone accessories and
+    books. At nine tonight he searches for trail running shoes, for the first time, and opens one called the
+    Kestrel. Twenty seconds later he goes back to his home screen.
+  ask: Arjun wants his home screen, and nobody has trained a model. What can answer him today?
+  answers:
+    right:
+    - The nightly job that runs today. It writes a list for each person, and the home screen looks it up by
+      the person's id.
+    - Last night's list, from a key-value store. It needs no training and always answers.
+    wrong:
+    - says: Train a model first
+      breaks: A model learns from lists and what people did with them, and lists aren't logged yet. There's
+        nothing to learn from on day one.
+    - says: Show the same best-sellers to everyone
+      breaks: It answers, but it throws away everything we know about Arjun, even what he browsed last week.
+        The nightly list already does better.
+    - says: Build the list from his last taps when he asks
+      breaks: That's where we're going, but today nothing can read his last taps in time. We'll build that
+        path over the next two steps.
+  hint: What already runs at this shop every night?
+  beats:
+  - say: Here's the question. Lots of shoppers tap, and each time they come back, a list has to be ready.
+      Arjun is one of them.
+    board: question
+  - say: 'What counts as doing well? Purchases, and visits where people stay on what they opened. A click left
+      after a few seconds counts for nothing.'
+    board: goal@online
+  - say: A list must come back within {{latency_budget}}. And what someone does should show on their next page.
+  - say: Today a nightly job reads yesterday's taps. It writes each person a list, best-sellers in the categories
+      they browse, plus items people often open next to the ones they opened.
+    board: map@nightly
+  - say: The list goes into a key-value store, a table that returns one row by its key, here the person's id.
+      The list service looks it up in a millisecond or two.
+  - say: So at 21:00:20 Arjun sees a phone case, earphones and a novel. Nothing knows about his search.
+    board: two-screens
+  - say: This list stays to the end. It's what we fall back to, and the one every model must beat. Its cost
+      is age, up to a day.
+- step: on-request
+  frame: The nightly list is a day old. Arjun asked twenty seconds after his search, and he's not unusual.
+    {{sensitive_pct}} of lists are asked within {{refresh_minutes}} of the same person's last tap.
+  ask: Arjun asks for a list twenty seconds after his search. When must that list be made?
+  answers:
+    right:
+    - When he asks. The list service builds it there and then, from whatever it can read about him at that
+      moment.
+    - On request, not ahead of time. Any list made before the tap can't show it.
+    wrong:
+    - says: Run the nightly job every couple of minutes
+      breaks: The run under way at 21:00:20 began before his search, so he still sees the phone case. And it
+        builds {{rebuild_ratio}} as many lists as anyone asks for.
+      shows: when-built@every-few
+    - says: Rebuild everyone's list every minute
+      breaks: A search twenty seconds old can still miss the run under way, and it builds twice as many lists
+        again, mostly for people who are asleep.
+    - says: Rebuild only the lists of people who just tapped
+      breaks: Closer, but it's building on request done a little early, and it still lags by a run.
+  hint: Which list made before 21:00:00 could possibly know about the search?
+  beats:
+  - say: Put a rebuild every {{refresh_minutes}} on Arjun's evening. The run under way at 21:00:20 started before
+      his search, so the shoes only arrive at 21:03.
+    board: when-built@every-few
+  - say: At 21:04:10, ten seconds after he buys the Kestrel, the newest list was made before the purchase. It
+      offers him the shoe he just bought.
+  - say: 'It''s wasteful too. There are seven hundred and twenty two-minute runs in a day, and each person asks
+      for {{lists_per_user}}. That''s {{rebuild_ratio}} as many lists as anyone wants.'
+  - say: So build each list when it's asked for, from what is known at that moment.
+    board: when-built
+  - say: Freshness is how long a tap takes to reach the lists that can use it. Our target is {{tap_target}}.
+    note: 'freshness: tap to usable list'
+  - say: We measure the age of each tap when a list can first read it, and the share of lists that missed a tap
+      older than the target. The app sends the time of its own last tap with each request, so we can tell.
+  - say: 'The cost: every list is built inside {{latency_budget}}, {{peak_rec_qps}} at the busiest hour. And
+      built from what? Right now the search exists only in the log.'
+    board: map@on-request
+  term: freshness
+- step: tap-path
+  frame: At 21:00:20 the list service needs to know about a search made at 21:00:00. The nightly tables don't
+    have it, and a list has {{feature_ms}} for all its reads.
+  ask: The search was made at 21:00:00. How does it reach a list asked for at 21:00:20?
+  answers:
+    right:
+    - Put every tap on a log split by person. A stream job keeps each person's last taps and counts, and writes
+      them to a store the list service reads in one row.
+    - A log and a stream job that keeps a small state per person, in a fast store keyed by person id.
+    wrong:
+    - says: Query the raw log when a list is asked for
+      breaks: It holds a day of everyone's taps. Scanning it doesn't fit in {{feature_ms}}.
+    - says: Read it from the database the shop writes orders to
+      breaks: Searches and clicks aren't there, and that database can't take over a million writes a second
+        besides.
+    - says: Have the app's server write each tap into the person's row
+      breaks: Fine for his own taps, but counts across people still need a job, and a retried tap gets written
+        twice.
+    - says: Let the phone send its last taps with each request
+      breaks: No delay at all, but it misses his laptop and anything across people. We'll keep it as a
+        fallback for a bad night.
+  hint: What could hold every tap in order, for several readers, as it happens?
+  beats:
+  - say: Put every tap on a log, an ordered record many readers can follow, such as Kafka. It's split into parts
+      by person id, so each person's taps stay in order.
+  - say: A stream job reads the log as it grows. That's stream processing. For each person it keeps the last
+      twenty taps and counts by category over the last half hour.
+    note: 'stream processing: results kept up to date as events arrive'
+    board: map@tap-path
+  - say: It writes that to a live store keyed by person id, beside counts by item for the last ten minutes. The
+      list service reads one row.
+  - say: The hops. Onto the log in {{ingest_s}}, into his state in {{stream_s}}, readable in {{store_s}}. That's
+      {{tap_seconds}}, with {{tap_spare}} to spare. These are usual times; the spare covers a slow tap.
+    board: one-tap
+  - say: So the search is readable at 21:00:04, sixteen seconds before he asks.
+  - say: One small function turns a list of taps into the model's inputs. The stream job uses it, and later so
+      does training.
+  - say: The cost is a second system that never stops. At the busiest hour it takes {{peak_event_qps}}, and the
+      state must stay small.
+  term: stream-processing
+- step: few-hundred
+  frame: Now the list service knows Arjun searched for trail shoes. But the catalogue holds {{catalog}}, and
+    the ranker has {{rank_ms}}.
+  ask: The catalogue holds {{catalog}}. How many can one list afford to score, and which ones?
+  answers:
+    right:
+    - A few hundred, picked cheaply by finders that use his last taps, then scored.
+    - Pick a short list first, from a few simple finders, and score only that.
+    wrong:
+    - says: Buy more machines and score everything
+      breaks: It would take {{catalog_cores}} at the busiest hour. No fleet is that large.
+    - says: Use only his nightly list as the short list
+      breaks: It doesn't hold any trail shoes, so no ranker could put them first.
+    - says: Train a model that finds items near his taps
+      breaks: It can be a later finder. But we have no labelled data yet, and four simple finders need no training.
+  hint: If each score takes a fraction of a millisecond, how many fit in the ranker's time?
+  beats:
+  - say: '{{rank_ms}} for {{ranked_per_request}} items is {{per_score_us}} a score. Scoring all {{catalog}} that
+      way for every list would need {{catalog_cores}}.'
+  - say: So pick a short list cheaply first. That's candidate retrieval.
+    note: 'candidate retrieval: a cheap short list first'
+  - say: Four finders each bring a hundred or two. One brings items opened next to his last open. One brings
+      best-sellers for his search words. One brings what's hot in his categories in the last ten minutes, and the
+      last brings his nightly list.
+    board: funnel
+  - say: Each finder takes his last taps as its question. The tables are a day old, but the question is seconds
+      old.
+    board: map@few-hundred
+  - say: For now the ranker orders the short list by how often each item was opened lately. A model comes later.
+  - say: 'The cost: an item no finder brings can''t be shown. So we measure the finders alone: how often the item
+      someone stayed on was on the short list.'
+  term: candidate-retrieval
+- step: lasting-visit
+  frame: From his new list, Arjun opens the Marlin, a shoe with a bright photo. He leaves after four seconds.
+  ask: How do we know a suggestion on Arjun's list worked, and when do we know it?
+  answers:
+    right:
+    - Log each list with a request id. A shown item is a yes if he stayed {{engaged_seconds}} on it or added
+      it to the cart, and it's final {{engaged_settle_minutes}} after the list.
+    - A lasting visit or a cart add, not a click. Join taps to lists by request id.
+    wrong:
+    - says: Count clicks, there are plenty
+      breaks: The Marlin wins, and people leave it in seconds.
+    - says: Wait for purchases only
+      breaks: They're {{engaged_per_purchase}} rarer and may come a day later, so the model can't keep up with today.
+    - says: Count his open from the search results too
+      breaks: That open came from no list, so no list can take credit for it. It joins nothing and makes no row.
+  hint: What does Arjun do after he opens the Marlin, and after he opens the Kestrel?
+  beats:
+  - say: First, log every list. The list service puts each list it shows on the log with a request id, and every
+      tap from that list carries the id.
+    board: map@lasting-visit
+  - say: A label is the answer we give a shown item, yes or no, for a model to learn from. Ours is yes if he stayed
+      {{engaged_seconds}} or added it to the cart.
+    note: 'label: lasting visit or cart add'
+  - say: Each shown item makes one training row, an example to learn from. It holds the item, the inputs the model
+      reads, and its label.
+  - say: Three items from his list. The Marlin, left after four seconds, a no. The Kestrel, two minutes and the
+      cart, a yes. The phone case, never opened, a no.
+    board: three-shown
+  - say: All three are final at 21:30:20. A visit that starts late has had time to last.
+  - say: Purchases are the goal, but they're {{engaged_per_purchase}} rarer. So the ranker learns the lasting visit,
+      and the live test judges purchases.
+  - say: A no isn't always a no. An item low on the page may never have been seen. We come back to that.
+  term: label
+- step: as-served
+  frame: The Kestrel's training row has a yes. At night we could rebuild its inputs from the day's log. By then Arjun's taps
+    say he opened it twice and bought it. At 21:00:20 he had opened it once.
+  ask: The Kestrel's label is final. Where do we get the values to train on?
+  answers:
+    right:
+    - Save the inputs the list service read when it built the list, under the request id, and join the label to
+      them.
+    - From the list itself. Whatever the service read at 21:00:20 is what we train on.
+    wrong:
+    - says: Rebuild them from the log at night, with the same code
+      breaks: The log holds the whole day, so the row sees the purchase at 21:04:00. And it never shows a state
+        that was late.
+      shows: kestrel-row@rebuilt
+    - says: Look them up in his state when the label arrives
+      breaks: By 21:30 his state holds half an hour more of taps, the purchase included.
+  hint: What did his state say at 21:00:20, and what does it say at midnight?
+  beats:
+  - say: The rebuilt row says he bought the Kestrel. A model trained on that learns that people stay on what they
+      already bought.
+    board: kestrel-row@rebuilt
+  - say: Training on values that differ from what the live service read is called training-serving skew. Nothing
+      fails; the model is just worse live.
+    note: 'training-serving skew: train on what was read'
+  - say: So the list service writes every value it read, beside the request id. The label joins later.
+    board: kestrel-row
+  - say: To keep it affordable, every list's items are kept, and the full inputs for {{logged_pct}} of lists,
+      drawn by a hash of the request id.
+    board: map@as-served
+  - say: Every shown item of a saved list is a row, so the mix of yes and no is real. That's {{training_rows_per_day}}.
+  - say: The stream job now joins taps to saved lists only, so at the busiest hour it holds {{join_lists_held}}.
+      Other lists' taps can be joined at night from the log.
+  - say: 'The cost: more to write, and a new input has no past until it''s been saved a while.'
+  term: training-serving-skew
+- step: last-taps
+  frame: At 21:04:10, ten seconds after he bought the Kestrel, Arjun goes home again. A ranker that only reads
+    long-term interests sees a trail runner, and puts the Kestrel first.
+  ask: Arjun has just bought the Kestrel. What tells the ranker to stop showing it, and what to show instead?
+  answers:
+    right:
+    - Give the ranker his last taps in order, each with its kind and age, so "searched, opened, bought" differs
+      from "searched, opened". Drop recent purchases with a rule.
+    - A neural ranker with a small part that reads the last twenty taps, trained on the saved rows.
+    wrong:
+    - says: Add each recent tap to his long-term interests
+      breaks: Then a purchase looks like more interest in shoes, and he gets more shoes.
+    - says: Write rules, such as "after a purchase, show its add-ons"
+      breaks: Rules can't weigh a search, three opens and a cart add together, and they never learn.
+    - says: Boosted trees over counts of recent taps
+      breaks: Fast and a fair first model, but counts lose the order. Bought after opening looks like opened after
+        buying.
+    - says: A large model over his whole history
+      breaks: It reads months of taps for each of {{ranked_per_request}} items, far beyond {{rank_ms}}.
+  hint: What's different between his taps at 21:00:20 and at 21:04:10?
+  beats:
+  - say: Inputs that describe what someone did in the last minutes, in order, are session features. Each of the
+      last twenty taps comes with its kind, its item and its age.
+    note: 'session features: the last taps, in order'
+  - say: A small part of the network turns those twenty taps into a summary of what he's doing now. The ranker
+      also reads his long-term interests and each item's facts and counts.
+  - say: It predicts the chance of a lasting visit, and the page shows the highest. A rule drops what he bought
+      in the last month, and keeps a few kinds on a page.
+  - say: At 21:00:20, shoes lead and the Osprey sits far down. At 21:04:10, socks and a bottle belt lead, and the
+      Kestrel is gone.
+    board: two-moments
+  - say: Item reads for {{ranked_per_request}} items a list come to {{item_reads_qps}}, too many for a store in
+      {{feature_ms}}. So each ranker machine keeps every item's facts and counts in memory, counts copied in every
+      ten seconds.
+  - say: A trainer learns it each night from the saved rows.
+    board: map@last-taps
+  - say: '{{ranked_per_request}} items a list keeps {{ranker_cores}} busy at the busiest hour. Each machine kept
+      half busy, that''s {{ranker_machines}}. A price, not a wall.'
+  - say: But it only knows items as of last night. The Osprey went on sale at 18:00.
+  term: session-features
+- step: every-hour
+  frame: By 21:00 hundreds of people have stayed on the Osprey's page, most from search, which makes no rows. The
+    finders bring it, but last night's ranker has never had a row for it. So at 21:00:20 it sits far below the
+    twenty shown.
+  ask: The ranker learned last night, and a new shoe appeared at 18:00. How soon can the ranker know it, and
+    what stops a bad update?
+  answers:
+    right:
+    - Train the live model further every hour on the newest final rows, and gate each one on a held-back quarter
+      hour before it serves.
+    - Hourly updates from where the model is, with a gate on the newest rows, and the old model kept to switch
+      back to.
+    wrong:
+    - says: Update the model on every tap as it happens
+      breaks: A tap's label isn't final for {{engaged_settle_minutes}}, and nothing checks a model that changes
+        every second.
+    - says: Retrain nightly, the counts already show the Osprey is popular
+      breaks: The counts bring it to the short list, but the ranker only learns how people use it tonight.
+    - says: Retrain from scratch every hour
+      breaks: It works, but it repeats the whole history's training each hour. Going on from the live model is
+        far cheaper, and the nightly retrain still starts fresh.
+  hint: When is a row shown at 20:30 final, and what has to happen before a new model serves?
+  beats:
+  - say: First, a new item needs to be shown to get rows. In {{explore_pct}} of lists, the twentieth place goes to an
+      item drawn at random from the rest of the short list, and the chance is saved.
+  - say: Training the live model further on new rows is incremental training.
+    note: 'incremental training: go on from the live model'
+  - say: Rows wait {{engaged_settle_minutes}}. At 21:00 every row shown before 20:30 is final. The run trains on
+      the hour up to 20:15 and holds 20:15 to 20:30 back.
+    board: hour-cycle@final
+  - say: The gate scores the held-back rows with both models. For each saved list, do items people stayed on
+      sit higher than the rest?
+    board: map@every-hour
+  - say: Training and the gate take half an hour, so it's live at 21:30. Its newest row is {{model_age_minutes}}
+      old.
+    board: hour-cycle
+  - say: Its Osprey rows come from saved lists that showed it, from the draw and from people who had just opened it.
+      Far fewer than its visits, but they went well, so it now places the Osprey beside the Kestrel.
+  - say: A quarter hour holds {{gate_rows}}, {{gate_yes_rows}} among them. Both models score the same rows, so
+      a small drop shows. Small slices are judged on the nightly retrain's whole day, and new items are watched
+      live, model against model.
+  - say: A failed model stays out, and the old one stays loaded. Taps faster than any person are dropped before
+      they become rows.
+  - say: The gate only re-scores lists already shown. And now the model learns within the hour from lists it
+      built itself.
+  term: incremental-training
+- step: slot
+  frame: The 21:30 model has learned that people stay on the Osprey. From 21:30 it sits first for most people who search for trail shoes, and the Kestrel sixth.
+    By 23:00 the Osprey has far more lasting visits, and each hourly model moves the Kestrel lower.
+  ask: The Kestrel got fewer lasting visits than the Osprey this evening. Is it the worse shoe?
+  answers:
+    right:
+    - We can't tell; the first place gets looked at more. Swap two places at random in a few lists to measure
+      what the place alone adds, and learn the place apart.
+    - Not from these numbers. Randomly swap places in a small share of lists, save the chance, and give the
+      ranker the place as an input.
+    wrong:
+    - says: Yes, the numbers say so
+      breaks: The Osprey was first and the Kestrel sixth. The place alone makes much of the gap.
+      shows: two-slots@usual
+    - says: Shuffle the whole page for everyone now and then
+      breaks: Every shuffled list is worse for the person, and a few swaps teach as much.
+    - says: Run a live test of the two shoes
+      breaks: That's a test per pair of items. We need something that works for every item, every hour.
+  hint: What would you need to see to tell the shoe from its place?
+  beats:
+  - say: An item getting more taps because of where it sits is position bias. The hourly loop locks it in within
+      hours.
+    note: 'position bias: the place earns the taps'
+    board: two-slots@usual
+  - say: The lists with a random draw, {{explore_pct}} of them, also swap two places in the top ten at random, and
+      the chance is saved with the list.
+    board: map@slot
+  - say: One pair of shoes gets too few swaps in an evening, so we pool every item. That's {{lists_per_place_pair}}
+      for each pair of places. Place one beats place six by about the Osprey's lead.
+    board: two-slots
+  - say: The ranker learns with the place as an input, and serves with the place set to first for every item. The
+      swapped lists check the place input's size.
+  - say: 'The cost: {{explored_lists_per_day}} a little worse on purpose. And swaps fix the order, not the short
+      list.'
+  term: position-bias
+- step: live-test
+  frame: The gate compares models on lists already shown. It can't say whether Arjun buys more when his page
+    changes in seconds, or whether the stream is worth its cost.
+  ask: How would you show that a page changing in seconds sells more than one changing every few minutes?
+  answers:
+    right:
+    - Split people by a fixed hash into two arms, seconds and every {{refresh_minutes}}, and compare purchases
+      per person over two weeks, with guardrails.
+    - A live test by person, sized for the fact that only lists asked soon after a tap can differ.
+    wrong:
+    - says: Replay last month's logs with fresh inputs and score them
+      breaks: Those lists came from nightly data, so the logs hold no visit to a list that reacted in seconds.
+    - says: Turn the stream on for everyone and compare with last month
+      breaks: A sale or a holiday in between moves purchases more than the change.
+    - says: Split by list, at random
+      breaks: One person sees both, and a fast list's effect leaks into the slow one's next visit.
+    - says: Count purchases from the list in each arm
+      breaks: A list can take credit for a purchase that would have come from search. Count purchases per person.
+  hint: Who should stay in one arm the whole time, a list or a person?
+  beats:
+  - say: Testing on people split at random, each part getting one version, is an A/B test.
+    note: 'A/B test: people split at random'
+  - say: A fixed hash of each person's id puts {{arm_pct}} in each arm. In one, taps arrive in seconds. In the
+      other, his state is written every {{refresh_minutes}}.
+    board: two-arms@arms
+  - say: Only lists asked soon after a tap can differ, {{sensitive_pct}} of them.
+    board: two-arms
+  - say: Each arm holds {{arm_people}}. Purchases per person vary a lot, so over {{experiment_days}} the test sees
+      a change of {{detectable_lift}} and no smaller.
+  - say: Lists lead to {{list_purchase_pct}} of purchases, and only some lists can differ. So those lists must sell
+      {{sensitive_lift_needed}} more to show up.
+    board: map@live-test
+  - say: Purchases and lasting visits per person decide it. The list's time, fallbacks and hides are guardrails
+      that stop it.
+  term: ab-test
+- step: sale-night
+  frame: Next Friday at 20:00 a sale opens. For {{sale_minutes}} it brings {{sale_factor}} the day's average of
+    taps, and the stream was built for {{stream_capacity_factor}}.
+  ask: The sale brings more taps than the stream can take. What does Arjun's next list show, and how do we know?
+  answers:
+    right:
+    - Watch how far the stream is behind. Past the target, use the last taps the phone sends with its request,
+      or the nightly list, and count every list that fell back.
+    - Measure the lag, fall back by plan, and never refuse a list.
+    wrong:
+    - says: Drop taps to keep up
+      breaks: The dropped ones may be purchases, and the training rows lose them for good.
+    - says: Refuse lists until the stream catches up
+      breaks: An empty page on the busiest night, when a slightly stale list would do.
+    - says: Wait for the stream to catch up
+      breaks: Lists keep reading a state minutes old, and nobody can tell from the page.
+    - says: Build the stream for the worst sale all year
+      breaks: It sits idle most days, and a surprise still comes.
+  hint: What one number says how old the state is right now?
+  beats:
+  - say: How far a reader of the log is behind its newest entry is consumer lag. We read it as the age of the
+      oldest tap not yet processed. It's our live measure of freshness.
+    note: 'consumer lag: how far behind the stream is'
+  - say: Taps queue on the log. By the rush's end the state is {{sale_end_lag}} behind, and it keeps falling
+      behind until the stream reaches the rush's last tap, {{peak_lag}} behind. Then it shrinks.
+    board: sale-lag@lag
+  - say: The ranker only ever learned from states a few seconds late, so past {{tap_target}}, the list service uses the last few taps the phone sends,
+      through the same function. If none, the nightly list.
+    board: map@sale-night
+  - say: On that Friday, Arjun searches for socks at 20:02:00. Two minutes in, the stream is {{lag_two_minutes}} behind, so his
+      search is queued. His phone's taps still give him socks.
+    board: sale-lag
+  - say: The stream needs {{drain_minutes}} after the rush to catch up, if taps then come at the busiest hour's rate. A sale on the calendar gets more workers
+      before it opens.
+  - say: Rows saved during a fallback are marked, and the gate checks them apart.
+  term: consumer-lag
+recap:
+- say: Here's the whole system. We started with last night's list, and let one search break each design in turn.
+  board: map
+- say: A tap goes onto a log, a stream job keeps each person's state, and it's readable in seconds.
+  board: flow-tap
+- say: A list is built when asked, from finders led by the last taps, and a ranker that reads them in order.
+  board: flow-list
+- say: Each list is saved with what it read, labelled by visits that last, and learned from every hour behind a
+    gate.
+  board: flow-learn
+- say: If you remember one thing, make it this. Two clocks run the design, seconds for a tap and milliseconds for
+    a list, and the fast loop learns its own mistakes just as fast.
