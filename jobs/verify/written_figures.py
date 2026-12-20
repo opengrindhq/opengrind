@@ -7,6 +7,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+import threading
 
 import figure_format as ff
 import sd_figures as figs
@@ -18,6 +19,7 @@ ESTIMATE = re.compile(r"\{\{([a-z][a-z0-9_]*)\}\}")
 
 SKETCH = pathlib.Path(__file__).with_name("sketch.mjs")
 _drawer = None
+_drawer_lock = threading.Lock()  # checks run questions in threads; the one drawer answers one request at a time
 _sketches = {}
 
 
@@ -35,19 +37,22 @@ def sketch(fig, at=None, values=None, figures=(), wide=False, label=None, facts=
     key = json.dumps(request, sort_keys=True)
     if key in _sketches:
         return _sketches[key]
-    if _drawer is None:
-        node = shutil.which("node")
-        if not node:
-            raise RuntimeError("drawing a system diagram for the reading page needs Node 22 or later on PATH")
-        _drawer = subprocess.Popen([node, str(SKETCH)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
-        atexit.register(_drawer.kill)
-    _drawer.stdin.write(json.dumps(request) + "\n")
-    _drawer.stdin.flush()
-    line = _drawer.stdout.readline()
-    if not line:
-        raise RuntimeError(f"{SKETCH.name} stopped without drawing {fig['id']}")
-    _sketches[key] = json.loads(line)
-    return _sketches[key]
+    with _drawer_lock:
+        if key in _sketches:
+            return _sketches[key]
+        if _drawer is None:
+            node = shutil.which("node")
+            if not node:
+                raise RuntimeError("drawing a system diagram for the reading page needs Node 22 or later on PATH")
+            _drawer = subprocess.Popen([node, str(SKETCH)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+            atexit.register(_drawer.kill)
+        _drawer.stdin.write(json.dumps(request) + "\n")
+        _drawer.stdin.flush()
+        line = _drawer.stdout.readline()
+        if not line:
+            raise RuntimeError(f"{SKETCH.name} stopped without drawing {fig['id']}")
+        _sketches[key] = json.loads(line)
+        return _sketches[key]
 
 
 def sketch_run(board, fig=None, run=None, label=None):
@@ -67,19 +72,20 @@ def sketch_run(board, fig=None, run=None, label=None):
     key = json.dumps(request, sort_keys=True)
     if key in _sketches:
         return _sketches[key]
-    if _drawer is None:
-        node = shutil.which("node")
-        if not node:
-            raise RuntimeError("drawing a run for the reading page needs Node 22 or later on PATH")
-        _drawer = subprocess.Popen([node, str(SKETCH)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
-        atexit.register(_drawer.kill)
-    _drawer.stdin.write(json.dumps(request) + "\n")
-    _drawer.stdin.flush()
-    line = _drawer.stdout.readline()
-    if not line:
-        raise RuntimeError(f"{SKETCH.name} stopped without drawing a run")
-    _sketches[key] = json.loads(line)
-    return _sketches[key]
+    with _drawer_lock:
+        if _drawer is None:
+            node = shutil.which("node")
+            if not node:
+                raise RuntimeError("drawing a run for the reading page needs Node 22 or later on PATH")
+            _drawer = subprocess.Popen([node, str(SKETCH)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+            atexit.register(_drawer.kill)
+        _drawer.stdin.write(json.dumps(request) + "\n")
+        _drawer.stdin.flush()
+        line = _drawer.stdout.readline()
+        if not line:
+            raise RuntimeError(f"{SKETCH.name} stopped without drawing a run")
+        _sketches[key] = json.loads(line)
+        return _sketches[key]
 
 
 def figure_attrs(drawing):
