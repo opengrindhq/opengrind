@@ -1,0 +1,263 @@
+# The interviewer's notes for Brokerage Charges, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the classes that work out what a trader pays for a trade. A broker has segments, kinds of trade
+  such as shares bought and sold the same day, or options. Each segment has its own charges, such as brokerage and an
+  exchange fee, each with its own rule. Say a trader, Mira, sells 10,000,000 cents of intraday shares. Where would you
+  start?
+clarifications:
+- ask: Are amounts in cents or in some decimal currency?
+  answer: Whole cents, always. Rates come as parts per million, so 300 is 0.03 percent.
+- ask: What rules can a charge have?
+  answer: A share of the trade's value, with or without a cap, or a flat fee. Later some charges apply to one side only,
+    and some are taxes on other charges.
+- ask: What exactly does a quote return?
+  answer: One line per charge, the name, a space and the cents, in the order the charges were first set, then a line
+    total. The lines must add up exactly to the total.
+  shows: receipt
+- ask: What happens to a call that makes no sense?
+  answer: A set call returns false and changes nothing. A quote that can't be priced returns an empty list. Nothing
+    throws.
+- ask: Does a quote ever depend on the date or a clock?
+  answer: No. Every quote uses the rates as they are now, and there is one currency.
+- ask: Is there a screen or a database?
+  answer: No. The tests call one class directly, one call at a time, and everything lives in memory.
+- ask: What may change later?
+  answer: Customers will pick plans that change some charges. New segments and new kinds of charge will come too.
+entities:
+- class: ChargeCalculator
+  responsibility: The class the tests call. It checks every request, builds the rule it describes, keeps the plans and
+    passes the rest on.
+- class: RateCard
+  responsibility: Each segment's charges in the order first set. Swaps a rule in place, checks what a tax may read, and
+    walks a trade's charges into a breakdown.
+- class: Charge
+  responsibility: One named charge of a segment, with its rule and the side it applies to.
+- class: Breakdown
+  responsibility: One trade's whole-cent lines in order, and their sum as the total.
+- class: FeeRule
+  responsibility: The one question every rule answers, how many cents on this trade.
+- class: FlatFee
+  responsibility: The same cents on every trade.
+- class: PercentFee
+  responsibility: A share of the trade's value, and the one place an amount is rounded.
+- class: CappedFee
+  responsibility: Another rule's amount, never more than a cap.
+- class: TaxFee
+  responsibility: A share of other charges already on the same trade.
+- class: Plan
+  responsibility: A customer's changes, a flat amount or a cap per charge, applied by swapping or wrapping the card's rule.
+  optional: true
+path:
+- phase: 'Scope: cents, rates per million, what''s refused'
+  minutes: 5
+  steps: []
+- phase: 'Money and rules: whole cents, one method, a cap'
+  minutes: 12
+  steps: [cents, rules, cap]
+- phase: 'The card, the breakdown and the front'
+  minutes: 10
+  steps: [rate-card, breakdown, front]
+- phase: 'One side, taxes, and what a tax may read'
+  minutes: 10
+  steps: [one-side, taxes, tax-order]
+- phase: 'Plans, and when they apply'
+  minutes: 8
+  steps: [plan, plan-order]
+probes:
+- step: cents
+  stage: rates
+  first: Brokerage is 0.03 percent, and Mira buys shares worth 5,000 cents. What does she pay, and how does your code get
+    it?
+  push:
+  - What does a double give for that?
+  - And a buy of 15,000 cents, where it's exactly 4.5?
+  good: 2. Whole cents and a rate of 300 per million; base times rate plus 500,000, divided by a million, rounded down,
+    in one place. A double gives 1.4999999999999998, which rounds to 1, and Python's round would send 4.5 to 4. Amounts
+    are longs, since a trade can be 100,000,000,000 cents.
+- step: rules
+  stage: rates
+  first: Options pay a flat 2000 cents of brokerage, and shares pay a share of the value. How does the code that adds
+    charges up handle both?
+  push:
+  - Next month there's a third kind of charge. What do you edit?
+  good: It never asks which kind. Every kind is a small class with one method, amount, behind an interface in Java. A new
+    kind is one new class. amount takes the value and the charges worked out so far.
+- step: cap
+  stage: rates
+  first: Intraday brokerage is 300 per million, but never more than 2000 cents. Where does the cap go?
+  push:
+  - Later a flat fee needs a cap too. What changes?
+  good: A rule that holds another rule and a cap, and answers the smaller. It is a rule itself, so it caps any kind. On a
+    10,000,000-cent sell, 3000 becomes 2000.
+- step: rate-card
+  stage: rates
+  first: The broker cuts options brokerage from 2000 to 1500 during the day. Where do rates live, and what happens to the
+    line's place?
+  push:
+  - Which map keeps the order in Java, and which in Python?
+  good: A rate card of segments, each an ordered map of named charges. Setting a charge again swaps its rule on the same
+    charge, so it keeps its place, and nothing needs a release. LinkedHashMap in Java; a plain dict in Python. A new
+    segment is data.
+- step: breakdown
+  stage: rates
+  first: Brokerage on a 15,000-cent buy is exactly 4.5 cents and the exchange fee 0.525. What does Mira see?
+  push:
+  - Their exact sum is 5.025. Why not a total of 5?
+  good: Brokerage 5, exchange 1, total 6. Each line is rounded on its own, and the total is the sum of the lines, so they
+    always add up. A total of 5 under lines of 5 and 1 doesn't.
+- step: front
+  stage: rates
+  first: Someone sets a rate of 1,000,001 per million, and someone names a charge total. What happens?
+  push:
+  - What about a quote for a segment nobody set?
+  good: The one class the tests call checks every request and returns false, changing nothing. Rates 0 to a million,
+    cents 0 to a billion, a cap of -1 for none, no charge called total. An unknown segment gives an empty list.
+- step: one-side
+  stage: conditions
+  first: Stamp duty, 30 per million, is charged on buys only. What does Mira's sell show for stamp?
+  push:
+  - The broker sets stamp's rate again. Is it still buys only?
+  good: No stamp line at all. The charge keeps a side, and the walk skips a charge that doesn't apply. Setting the rule
+    again swaps only the rule, so the side stays.
+- step: taxes
+  stage: conditions
+  first: Service tax is 18 percent of brokerage and the exchange fee. On Mira's 10,000,000-cent sell, what is it?
+  push:
+  - Brokerage there is 3000 by the rate. Which number is taxed?
+  good: 423, 18 percent of 2000 and 350. A tax reads the lines already worked out for this trade, so it sees the capped
+    2000. A charge with no line counts as 0, and a tax is a line another tax can be on.
+- step: tax-order
+  stage: conditions
+  first: Someone makes the exchange fee a tax on service tax, while service tax is on the exchange fee. What should happen?
+  push:
+  - When do you catch it, at set time or at quote time?
+  good: Refused when set. A tax may only name charges that come before its place, never itself, a name twice or nothing.
+    Then the order set always has each charge after what it reads, and one pass works.
+- step: plan
+  stage: plans
+  twist: plans
+  first: Customers now pick plans. The pro plan caps intraday brokerage at 1000 and waives options brokerage. How do plans
+    fit in?
+  push:
+  - The broker then cuts the card's brokerage rate. Does pro follow it?
+  good: A plan keeps one change per charge, a flat or a cap, and turns the card's rule into its own by swapping or
+    wrapping it. It never copies a rate, so it follows the card. No plan means an empty plan that changes nothing.
+- step: plan-order
+  stage: plans
+  twist: plans
+  first: Mira is on pro and sells 10,000,000 cents of shares. What is her service tax, and her total?
+  push:
+  - Can the plan put stamp on her sell?
+  good: 243, total 1593. The plan changes each rule just before it is worked out, so the tax reads her 1000. Applied after,
+    the tax stays 423 and the total 1773. The card alone decides the side.
+- step: per-lot
+  twist: per-lot
+  first: Options will now pay a fee per lot traded, not a share of the value. What changes?
+  good: amount only gets the value, so a rule now takes a small trade object with value, side and lots, and every rule's
+    signature changes once. Then one new rule class. The card's order, the breakdown and plans stay.
+- step: effective-dates
+  twist: effective-dates
+  first: Rates change on the first of next month, and a trade made before then must still use today's rates. What changes?
+  good: Each charge keeps its rules with the date each starts, and the walk picks the one in force on the trade's date.
+    The date comes in with the trade, never from a clock. The rules, breakdown and plans stay.
+- step: live-updates
+  twist: live-updates
+  first: The operations team changes rates while thousands of quotes are running. What can go wrong?
+  good: A quote can read a new brokerage with an old tax and give a breakdown that was never true, or its loop can throw
+    when a charge is added. Build each change on a copy and swap one reference, so a quote reads one card.
+- step: stored-rates
+  stage: rates
+  first: Where would the rates live in production, and what does a restart keep?
+  good: A table with a row per segment and charge, its kind, rate, cap, side, the names a tax is on and its place, loaded
+    in place order through the same calls. Plans in their own table. A restart keeps only what's in the tables.
+wrong_roads:
+- says: Use doubles for money and round at the end
+  exposes: A double can't hold most rates exactly, so a half cent lands just under and rounds down.
+  case: 5,000 cents at 0.03 percent, exactly 1.5 cents.
+  ask: What does your code charge for that, run in Java and in Python?
+- says: Round the total once, and the lines separately
+  exposes: The lines stop adding up to the total.
+  case: Brokerage 4.5 and an exchange fee of 0.525.
+  ask: What do the lines say, and what does the total say?
+- says: A switch on the kind of charge where amounts are added
+  exposes: Every new kind is an edit to the loop every quote goes through.
+  case: The broker adds a tax on other charges.
+  ask: Which lines change for that?
+- says: Work a tax out from the value and the rates of the charges it names
+  exposes: A cap or a plan on a charge never reaches the tax.
+  case: Brokerage of 3000 by the rate, capped at 2000, and service tax of 18 percent on it.
+  ask: What does your tax come to on that sell?
+- says: Apply the customer's plan to the finished breakdown
+  exposes: Taxes were already worked out on the card's amounts.
+  case: A plan that caps brokerage at 1000 on a sell where the card says 2000.
+  ask: What is service tax before and after the plan?
+- says: Keep a copy of the rate card per plan
+  exposes: A later rate change reaches the card but not the copies.
+  case: The broker cuts brokerage to 50 per million after the plan is made.
+  ask: What does a pro customer pay now?
+levels:
+  mid: Keeps money in whole cents with one rounding, gives each kind of charge a class, and breaks a trade into lines
+    that add up. Gets the cap and the side right with a hint.
+  senior: Also wraps any rule in a cap, keeps charges in order with rules swapped in place, lets a tax read the lines
+    before it, and refuses a tax on a later charge. Applies the plan in the walk, before the taxes.
+  staff: Gets there early and spends the time on costs. Says why the plan never copies a rate, why the order check is at
+    set time, which classes each twist opens, and what a copied card costs when rates change under load.
+rubric:
+- dimension: modelling
+  strong: A rate card of ordered charges, each a name, a side and a rule; small rule classes behind one method; a
+    breakdown; plans apart; a thin tested class in front.
+  weak: One class with a switch on charge kinds, or a class per segment.
+  level:
+    mid: Reaches a rule per kind and a card of charges.
+    senior: Keeps the side on the charge and the plan out of the card.
+    staff: Says which class owns each decision and why none moves later.
+- dimension: extensibility
+  strong: A new segment is data, a new kind of charge one class, a cap a wrapper, a plan a swap or a wrap of the card's
+    rule.
+  weak: A flag on an existing rule for each new need, or a copy of the card per plan.
+  level:
+    mid: Adds a new kind of charge once shown the method.
+    senior: Wraps any rule in a cap unasked.
+    staff: Names, for a fee per lot, that the method's arguments change too.
+- dimension: correctness
+  strong: Whole cents, one rounding with halves up, lines that add up, a tax on what was charged, the plan before the
+    taxes, and the side from the card.
+  weak: Doubles, a rounded total, a tax on the rate's amount, or the plan applied after pricing.
+  level:
+    mid: Gets the rounding and the lines right.
+    senior: Gets the tax on the capped amount and the plan's order right.
+    staff: Finds the tax on a later charge and refuses it at set time unasked.
+- dimension: codeQuality
+  strong: Short rule classes, one place that rounds, one place that checks requests, and nothing that throws.
+  weak: Rounding in several places, or checks spread across the classes.
+  level:
+    mid: Readable classes with sensible names.
+    senior: Every check comes before any change.
+    staff: Says what each class trusts its caller for.
+- dimension: testing
+  strong: Traces Mira's sell with and without the plan, line by line, and picks cases that break things.
+  weak: Tests one plain trade.
+  level:
+    mid: Works one trade's lines when asked.
+    senior: Picks the half cent, the 4.5 and 0.525 buy and the capped tax unasked.
+    staff: Says how to test rates changing while quotes run.
+- dimension: communication
+  strong: Follows one trader's day, says what breaks before each change, and keeps to the time.
+  weak: Draws the final classes first and can't say why each is there.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, give the next trade of Mira's day and ask what each line says.
+  Don't say where a tax reads from; ask what service tax is on a capped sell.
+
+  Asked about plans before the card works, say customers will pick plans later and stop.
+
+  Two things look alike and are not. A charge that doesn't apply to a side has no line, while a charge that applies and
+  rounds to 0 has a line of 0, such as stamp on a 15,000-cent buy. And a plan's cap and the card's cap are both caps,
+  but the plan wraps whatever rule the card has at the time.
+
+  Settled comparisons: a switch on the kind gives right amounts, but every new kind edits the loop. A cap field on the
+  percent rule works today, but a flat fee can't use it. Sorting charges at every quote also works, but costs a sort
+  per quote and changes the lines' order. Both a tax worked from rates and a plan applied after pricing give wrong
+  amounts, not just slower ones. Judge by what they reached alone; a step reached after a nudge counts a level lower."
