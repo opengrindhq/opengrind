@@ -1,0 +1,60 @@
+name: Merge writer PRs
+
+# A question-writing contributor's pull request lands by itself once CI is green: no model is involved.
+# It must come from the contributor's login, from a story-* branch, and touch only folders under catalog/questions/.
+# The repeat check lives in the questions job, so a duplicate keeps this from merging. A run whose only failure is the
+# whole-catalog checks job (which has a flaky test) is re-run once, then merged if it passes. This workflow never
+# checks out or runs the pull request's code.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+
+jobs:
+  merge:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      WRITERS: Abhishek-Prusty
+    steps:
+      - run: |
+          set -euo pipefail
+          for n in $(echo '${{ toJSON(github.event.workflow_run.pull_requests.*.number) }}' | jq -r '.[]'); do
+            pr=$(gh api "repos/$REPO/pulls/$n")
+            [ "$(jq -r .state <<<"$pr")" = open ] || continue
+            [ "$(jq -r .head.sha <<<"$pr")" = "$HEAD_SHA" ] || { echo "#$n: head moved"; continue; }
+            [ "$(jq -r .base.ref <<<"$pr")" = main ] || continue
+            [ "$(jq -r .head.repo.full_name <<<"$pr")" = "$REPO" ] || continue
+            jq -r .head.ref <<<"$pr" | grep -q '^story-' || { echo "#$n: not a story branch"; continue; }
+            login=$(jq -r .user.login <<<"$pr")
+            echo ",$WRITERS," | grep -qi ",$login," || { echo "#$n: $login is not a writer"; continue; }
+            [ "$(jq -r .draft <<<"$pr")" = false ] || { echo "#$n: draft"; continue; }
+            if gh api --paginate "repos/$REPO/pulls/$n/files" --jq '.[].filename' | grep -qv '^catalog/questions/'; then
+              echo "#$n: touches more than question folders"; continue
+            fi
+            failed=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?per_page=100" --jq '[.jobs[]|select(.conclusion=="failure" and .name!="ci")|.name]|sort|join(",")')
+            conclusion=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq .conclusion)
+            if [ "$conclusion" != success ]; then
+              if [ "$failed" = checks ] && [ "$RUN_ATTEMPT" = 1 ]; then
+                echo "#$n: only checks failed, re-running once"
+                gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs"
+              else
+                echo "#$n: held, failed: $failed"
+              fi
+              continue
+            fi
+            title=$(jq -r .title <<<"$pr")
+            gh api -X PUT "repos/$REPO/pulls/$n/merge" -f merge_method=squash -f sha="$HEAD_SHA" -f commit_title="$title (#$n)"
+            echo "#$n: merged"
+          done

@@ -84,6 +84,7 @@ The Windows app (`windows/`, C#) is the Mac app's twin. Follow `docs/two-apps.md
 - Maintainers push and merge without waiting for a review.
 - A pull request from anyone else lands when a maintainer has read it, seen the checks pass and merged it.
 - The jobs machine's GitHub App may merge its own content pull request without a maintainer, only when all of these hold: it changes nothing but questions' own folders under `catalog/`, `jobs/local/local.sh check <ids>` passes for every question in it, the review gates pass, and it was made in a writer run a maintainer started.
+- A question-writing contributor's pull request (his login, a `story-*` branch, only folders under `catalog/questions/`) merges itself when CI is green (`.github/workflows/merge-writer-prs.yml`). A failed repeat check holds it. A run whose only failure is the `checks` job is re-run once.
 - Nobody force-pushes or deletes `main`.
 
 ## Costs and secrets
