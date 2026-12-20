@@ -116,7 +116,7 @@ scope:
     - you: What is a course and a student, and what does a bad request do?
       them: >-
         A course has a code that isn't empty and isn't taken, and 1 seat or more. A student is any name that isn't
-        empty. A bad request returns false, -1, an empty list or a word, and changes nothing. Nothing throws.
+        empty. A bad request returns false, -1, an empty list or a word, and changes nothing any call can read. Nothing throws.
     - you: How does enrol say what happened, and which answer wins when two apply?
       them: >-
         One word. The first that applies wins: invalid-student, unknown-course, already-enrolled, then the rules
@@ -142,7 +142,8 @@ scope:
     - you: How big is it, and can calls come at once?
       them: >-
         Hundreds of courses and a few thousand students, each taking a handful of courses, all in memory in one
-        process. When registration opens, a thousand students may press enrol in the same minute. The tests make
+        process. When registration opens, a thousand students may press enrol in the same minute, about 17 calls a
+        second. A waitlist has no limit on its length. The tests make
         one call at a time, but be ready to say what stops two students taking the last seat.
     - you: One term, or many?
       them: One term, so each code is one course. Terms may come later, with a rule on a student's year.
@@ -151,7 +152,7 @@ scope:
     - Refuse a student who hasn't completed a prerequisite, or whose courses clash with the new one, with a word that says why.
     - Keep a waitlist for a full course, and give a freed seat to the first student in it who still passes the rules.
     - Add a credit cap, and later rules, as new classes, without changing enrol, the waitlist or promotion.
-    - Never seat more students than a course has seats, or one student in two courses that clash, even when many enrol at once.
+    - Never seat more students than a course has seats, or one student in two courses that clash, even when many enrol at once. The tested code makes one call at a time; step 10 adds the lock a rush needs.
   well:
     - A refused call returns its word, false, -1 or an empty list, never throws, and changes nothing any call can read.
     - The same calls always give the same answers. Rosters are in enrolment order, a student's courses in alphabetical order, the waitlist first come, first served.
@@ -270,9 +271,9 @@ steps:
     idea: >-
       A Registry keeps every course in a map by code, a lookup from each code to its course, and every student in a
       map by name. It is the one place an enrolment happens. enrol answers one word, and the first that applies wins:
-      invalid-student, unknown-course, already-enrolled, full, enrolled. Every refusal returns before anything is
-      written. The only change is the last step, seat, which adds the student to the roster and the course to the
-      student's list together. So a refused enrol changes nothing any call can read. The tests call one class,
+      invalid-student, unknown-course, already-enrolled, full, enrolled. Every refusal returns before the roster or any
+      student's courses change, so a refused enrol changes nothing any call can read. The only change is the last step,
+      seat, which adds the student to the roster and the course to the student's list together. The tests call one class,
       Registrar, which passes every call to the registry and holds no rule. That's a facade: one small front that
       stays put while the classes behind it change.
     moves: [numbered-flow, wrong-answer-failing, tiny-example]
@@ -390,7 +391,7 @@ steps:
       order and returns the first refusal, or nothing. It knows none of them. The registry builds the list once,
       Prerequisites then NoClash, and that list is the order students hear. enrol now reads: already-enrolled, the
       chain, then full, then seat. A row of small handlers, each of which may answer or pass the request on: a chain of
-      responsibility.
+      responsibility. The list is Prerequisites then NoClash so far; step 9 puts the cap third.
     moves: [options-with-verdicts, wrong-answer-failing, tiny-example]
     options:
       - try: 'One more if in enrol'
@@ -469,8 +470,9 @@ steps:
       chain lets in takes a free seat and leaves the waitlist, until the course is full. One the chain refuses is
       skipped and keeps their place. A drop of a student who only waits takes out the place and frees no seat. seat
       also takes the student off the course's waitlist, so a student who enrols in a course they wait for leaves it.
-      The walk reads a copy of the waitlist, because seating a student changes the real one. One drop frees one seat,
-      so a walk seats one student at most, but it reads past every student the chain refuses.
+      The walk reads a copy of the waitlist, because seating a student changes the real one. A drop usually frees one
+      seat, so the walk usually seats one student, but it seats more if earlier skipped students left seats free. It
+      always stops when the course is full.
     moves: [options-with-verdicts, wrong-answer-failing, tiny-example]
     options:
       - try: 'Seat the front of the waitlist without asking the rules'
@@ -497,7 +499,7 @@ steps:
     ask: Ann drops CS101. Eve is first but now clashes, and Fay is second. Who gets the seat, and where is Eve after?
     wrong:
       - says: 'Walk the waitlist itself, not a copy'
-        breaks: 'no: in Java, seating Fay takes her out mid-walk, and the next turn of the loop throws; Python gives the same answer here only because the walk stops once the seat fills'
+        breaks: 'no: in Java, seating Fay takes her out mid-walk, and the next turn of the loop throws a ConcurrentModificationException. Python doesn''t throw, but its loop skips the student after any it removes. Here nobody follows Fay, so the answer matches by luck'
       - says: 'Stop at the first student who fails'
         breaks: 'no: Fay, who qualifies, would wait behind Eve, and the seat would stay free'
     exit: Who gets a freed seat, what happens to a student who is skipped, and why walk a copy?
@@ -567,7 +569,8 @@ steps:
       depends on which call gets where first. The check and the change must be one step no other call can split. A
       lock for each course isn't enough: NoClash and the cap read the student's own list. Ann pressing enrol on CS101
       and MA101 from two tabs takes two different locks, each reads her empty list, and she holds two courses that
-      clash. One lock on the registry does it, taken in every public method, the reads too: roster walks a list a
+      clash. A lock lets one call at a time run the code it guards; the others wait. One lock on the registry does it,
+      taken in every public method, the reads too: roster walks a list a
       drop may be changing. Nothing else needs one, since only the registry changes a course or a student. The
       reference has no lock: the tests make one call at a time.
     moves: [wrong-answer-failing, options-with-verdicts]
@@ -587,8 +590,9 @@ steps:
       The same calls with the lock. Bo's goes in, finds a seat, and is enrolled. Cy's waited; it finds CS101 full.
       Roster Ann, Bo. Ann's two tabs: CS101 enrolled, then MA101 clash. Her courses: CS101.
     cost: >-
-      Calls take turns across every course. Each holds the lock for one student's handful of courses and at most one
-      waitlist, in memory, so a thousand students in a minute wait very little. Anything slow, such as telling a
+      Calls take turns across every course. A thousand students in a minute is about 17 calls a second. Each holds the
+      lock while it reads a handful of courses and at most one waitlist, in memory, so the calls wait very little. A
+      waitlist has no limit on its length, so a drop's walk is the longest call. Anything slow, such as telling a
       student, stays outside the lock.
     leaves_open: Nothing. This is the final design.
     numbers: []
@@ -610,7 +614,7 @@ final:
     - id: di-enrols
       title: Di enrols in PH101 under the cap
       lines:
-        - Di asks for PH101 with a cap of 9 set. Registrar passes the call to the registry, which takes its lock.
+        - Di asks for PH101 with a cap of 9 set. Registrar passes the call to the registry, which takes its lock (in the locked version of step 10).
         - Di's name isn't empty, and PH101 is a known course. The registry finds Di's record; she holds only CS102.
         - She isn't enrolled in PH101, so the registry asks the chain.
         - Prerequisites finds PH101 needs nothing, and says nothing.
@@ -628,10 +632,9 @@ go_deeper:
   - id: finer-locks
     title: 'Locks for each course, or a version to retry'
     covers: >-
-      When one lock is too coarse. A lock for each course and each student, always the student's first; a drop then
-      lets go of the course before it seats a waiting student, takes both again in order, and checks the seat is still
-      free. Or optimistic locking: read a version, check, and write only if neither the course's nor the student's
-      changed, else retry. A rush on one seat retries a lot.
+      A lock for each course and student, the student's first; a drop lets go before seating a waiting student, takes
+      both again in order, and checks the seat. Or optimistic locking, checking for changes at the end: each keeps a
+      version, a count raised at every change; write only if neither changed, else retry. A rush on one seat retries a lot.
     pictures: [finer-locks]
   - id: free-seat
     title: 'A seat the waitlist could not take'
