@@ -479,9 +479,9 @@ def facts_of(q, library=None):
 
 def facts(folder, library=None, runs=False):
     """sheet.facts(question folder): the facts of the question in that folder. With runs, a DSA question of kind function
-    also lists the runs its page holds (facts.runs): recording them takes a moment for each question, so it is asked for."""
+    or class also lists the runs its page holds (facts.runs): recording them takes a moment for each question, so it is asked for."""
     f = facts_of(Question(folder), library)
-    if runs and f["kind"] == "function":
+    if runs and f["kind"] in ("function", "class"):
         listed = stored_runs.runs_of(folder, f)["facts"]
         if listed:
             f["runs"] = listed
@@ -1092,7 +1092,7 @@ class Session:
     @staticmethod
     def _run_words(r):
         """One run of the facts, in sheet.json's words: what it is walked on, how many steps, what a step is, the figures."""
-        by = say("byCall", fn=r["fn"]) if r["by"] == "call" else say("byLoop")
+        by = say("byLoop") if r["by"] != "call" else say("byCall", fn=r["fn"]) if "fn" in r else say("byOperation")
         return say("runWrong" if r.get("wrong") else "run", solution=r["solution"], test=r["test"], steps=r["steps"], by=by,
                    shows=WORDS["join"]["list"].join(r["shows"]))
 
