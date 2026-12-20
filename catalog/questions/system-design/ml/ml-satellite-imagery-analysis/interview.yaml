@@ -1,0 +1,232 @@
+# The interviewer's notes for Satellite Imagery Analysis, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a system that finds land change in satellite images for a planning agency. Take Kelby,
+  a town by a river. Its last clear image was in May, and on 12 September a sharper image of it arrives.
+  How would you find what changed there, and across the whole country?
+clarifications:
+- ask: What does the agency do with a result?
+  answer: It sends a team to new buildings, flooded land and cleared forest. Planners read a map layer of change.
+  shows: question
+- ask: How fast must a change be reported?
+  answer: Within {{alert_sla_hours}} of the image arriving.
+- ask: Which images, and how often?
+  answer: Several satellites, from about 1 m to 10 m a pixel. Each place is seen about every {{revisit_days}},
+    and about {{usable_pct}} of passes are clear enough to use.
+- ask: How much land, and how much of it changes?
+  answer: '{{monitored_km2}}, cut into {{tiles}}. About {{events_per_day}} are new changes.'
+- ask: What is too small to matter?
+  answer: Anything under {{min_change_m2}}.
+- ask: How do we know what is true on the ground?
+  answer: Analysts review {{labels_per_day}} between them, and a verdict is final in {{analyst_delay_days}}. Field
+    checks are few, {{field_checks_per_month}}, and take {{field_delay_days}}.
+- ask: Is there a system today?
+  answer: A rule on differences of a plant index and a water index. Analysts review what it flags.
+- ask: What does the agency want from us?
+  answer: Find {{find_target_pct}} of new changes, with at least {{confirmed_floor_pct}} of the alerts sent to analysts
+    confirmed.
+- ask: Why was Kelby not seen all summer?
+  answer: Monsoon cloud. In the rains a river valley can go months without a clear look.
+- ask: Can we run experiments?
+  answer: Yes, on regions. The analysts are one shared team.
+- ask: Do we buy or correct the images?
+  answer: No. The operators deliver corrected images.
+path:
+- phase: Scope, what counts, and who says what is true
+  minutes: 6
+  steps: []
+- phase: A first design, two comparable images, and a definition of change
+  minutes: 9
+  steps:
+  - index-rule
+  - same-grid
+  - what-counts
+- phase: Which pairs people see, and a model that reads both dates
+  minutes: 10
+  steps:
+  - random-share
+  - two-dates
+- phase: What a score means, and the analysts' day
+  minutes: 9
+  steps:
+  - real-chance
+  - alert-budget
+- phase: A fair test, a careful release, and images that change
+  minutes: 11
+  steps:
+  - offline-gate
+  - shadow-run
+  - drift
+probes:
+- step: index-rule
+  first: You have no model and no labels. What flags change in Kelby today?
+  push:
+  - The warehouse stands on a field that was bare in May. Does your rule see it?
+  good: The agency's rule, a plant index and a water index on both dates, with a threshold and the smallest size.
+    Knows a roof on bare soil barely moves a plant index, and that light and season set it off. Keeps it as the
+    fallback and the bar to beat.
+- step: same-grid
+  first: The river bank lights up as a thin strip of new water. Why?
+  push:
+  - A cloud covers part of the tile. What does your map say there?
+  - Why not compare at the sharper image's pixel?
+  good: The two images aren't on one grid. Moves the new one onto the old grid by fixed points and the ground's height,
+    then to the coarser pixel. Masks cloud, shadow and haze as not seen, never filled from the old image. Saves each
+    pair with its masks and how far off it is.
+- step: what-counts
+  first: Kelby's maize field went from green to bare. Is that a change?
+  push:
+  - Why not train on field checks? They're the real ground.
+  good: No. A change is what the agency acts on, a new building, flooded land or cleared forest above the smallest
+    size. Harvests are written down as no change. A verdict is an analyst's outline and class, final after a second
+    check. Field checks, {{field_checks_per_month}} and {{field_delay_days}} late, audit the analysts.
+- step: random-share
+  first: Every verdict you have is on a pair the rule flagged. What does a model trained on them miss?
+  push:
+  - How much does one drawn pair count for?
+  good: Whatever the rule misses, like roofs on bare soil. Spends a share of the analysts' day on pairs drawn by chance,
+    {{random_labels_per_day}}, and saves each chance, so a pair counts for {{random_weight}}. Says they find few
+    changes, and that this is the price.
+- step: two-dates
+  first: What model would you train, and what does it read?
+  push:
+  - Why not classify the new image alone?
+  - Would you run it only where the rule flags, to save money?
+  good: One encoder with shared weights over both dates, features compared at each place, a decoder for each pixel's
+    class of change. Reads the saved, aligned, masked pair and its dates. Runs on every pair, {{model_gpu_hours_per_day}},
+    since the rule never flags the warehouse.
+- step: real-chance
+  first: Your model scores the warehouse {{raw_warehouse}}. What does the map show?
+  push:
+  - Where do you get enough confirmed changes to fit that?
+  good: 'Not the score: it runs high, and differs by kind of pair. Fits a curve from score to share confirmed on drawn
+    verdicts, for each class and kind of pair, here to {{warehouse_chance}}. Leans half the draws to high scores,
+    chances saved, to fill the curves, about {{curve_changes_month}} each a month.'
+- step: alert-budget
+  first: In a flood week there are three times the alerts your analysts can review. What happens?
+  push:
+  - The warehouse gets no place today. What does a planner see?
+  good: A policy apart from the model ranks by chance, capped area and class weight, floods first. Everything goes on
+    the map unconfirmed with its chance. Reports the gap of {{flood_backlog}}, and says normal days have little
+    room either.
+- step: offline-gate
+  first: A new model gets nearly every pixel right. Is it better?
+  push:
+  - Why not split pairs at random into train and test?
+  - How many changes does your test hold?
+  good: Pixels mean nothing when so few change. Counts changes found on drawn pairs at their weights, tests on a later
+    month in whole districts held out, both models on the same pairs. Gives the test's size, {{test_changes}}, and its
+    margin, and says the band both models score low can't be judged.
+- step: shadow-run
+  first: The new model passes your test. Do you switch it on tomorrow?
+  push:
+  - It finds far more small buildings in towns. Is that good?
+  good: Runs it beside the live one, sending nothing, and counts alerts by district and class against the places.
+    Then an experiment on blocks of districts, each arm with its own places. Guardrails on the queue and on flood
+    review times. Keeps the old model loaded.
+- step: drift
+  first: One satellite's processing changes overnight. How do you know before any verdict?
+  push:
+  - How fast would you notice?
+  - What happens to that satellite's alerts meanwhile?
+  good: Watches alert shares, scores, alignment and masks by satellite and processing version, against past weeks and
+    the same weeks last year. A batch holds about {{sensor_alerts_per_batch}}, so a doubling shows in one batch.
+    Holds its alerts as unconfirmed, and refits its curve on drawn verdicts.
+- step: archive-rerun
+  first: The agency wants a new model run over five years of images. What does it cost?
+  good: Works it out, {{rerun_gpu_days}}, about {{rerun_days}} on the GPUs we can borrow. Pays only for a new class or
+    a clear gain. A cheap first pass cuts it, but what it drops is gone, so its misses are measured first.
+- step: floods-under-cloud
+  first: Floods come with cloud. What does your system see?
+  good: Nothing in ordinary images. Adds radar, which sees open water through cloud, as its own flood path with its
+    own curve. Water outside its usual extent for the month is a flood.
+- step: analysts-disagree
+  first: Two analysts draw different outlines for the same site. What do you do?
+  good: Measures agreement by class from the second checks, and a third settles. Uses field checks to see how often
+    analysts and the ground differ. Fixes the guidance before the model.
+- step: hazy-regions
+  first: A region has been hazy for weeks. What does the map say?
+  good: Unseen, not unchanged. Reports coverage by region, and a change found when it clears gets a long window of
+    dates. Radar fills in.
+wrong_roads:
+- says: Reports any pixel that differs between the two images
+  exposes: Light, season and a grid a few metres off make every pixel differ.
+  shows: kelby-pair@rule
+- says: Trains only on the verdicts the rule's flags produced
+  exposes: Roofs on bare soil never reach an analyst, so the model misses them too.
+  shows: who-looks
+- says: Runs the model only where the rule flags
+  exposes: The warehouse was never flagged.
+- says: Shows the raw score on the map as a chance
+  exposes: Scores run high, and differ by kind of pair.
+  shows: score-to-chance
+- says: Splits pairs at random for the test
+  exposes: One flood and one building site land on both sides.
+  shows: test-split@by-pair
+- says: Judges the model by pixels right
+  exposes: A model that never alerts gets nearly every pixel right.
+- says: Waits for verdicts to show a satellite has changed
+  exposes: Verdicts take days, and analysts spend them on false alerts.
+  shows: one-sensor
+levels:
+  mid: Starts from the rule, aligns the two images and masks cloud. Defines change by what the agency acts on, and
+    trains a model that reads both dates.
+  senior: Draws a share of pairs by chance and saves the chance. Turns scores into real chances by kind of pair,
+    ranks alerts by a policy, and tests on drawn pairs in held-out districts.
+  staff: Sees early that the rule decides what any model can learn. Sizes the test and the curves from the draws,
+    runs a new model beside the live one with its own places, and watches each satellite's processing.
+rubric:
+- dimension: framing
+  strong: Asks what the agency acts on, how fast, and who says what is true. Separates finding a change from choosing
+    what people review.
+  weak: Treats any difference between two images as change.
+  level:
+    mid: Defines change by the agency's classes and the smallest size.
+    senior: Keeps the alert policy apart from the model.
+    staff: Says early that the rule picks every label.
+- dimension: dataAndFeatures
+  strong: Aligns the images on one grid, masks cloud as not seen, saves each pair, and draws a share of pairs by chance
+    with the chance saved.
+  weak: Fills cloud from old images, or trains on the rule's flags only.
+  level:
+    mid: Aligns and masks before comparing.
+    senior: Draws pairs by chance and weights them.
+    staff: Leans the draws by score, chances saved, to fill each curve.
+- dimension: modelChoice
+  strong: One model over both dates with shared weights, a map of change by class, and a curve from score to chance
+    for each kind of pair.
+  weak: Classifies the new image alone, or reads the raw score as a chance.
+  level:
+    mid: Reads both dates in one model.
+    senior: Turns the score into a real chance.
+    staff: Knows why sharp and coarse pairs need their own curves.
+- dimension: evaluation
+  strong: Counts changes found on drawn pairs at their weights, in held-out districts and a later month, both models
+    on the same pairs, with the test's size.
+  weak: Quotes pixel accuracy on a random split.
+  level:
+    mid: Knows pixel accuracy means nothing here.
+    senior: Splits by district and time.
+    staff: Sizes the test, and says what it can't judge.
+- dimension: servingAndMonitoring
+  strong: Batches inside the deadline, a policy for the day's places, a run beside the live model, and a monitor by
+    satellite and processing version.
+  weak: Switches models at once, and waits for verdicts to see trouble.
+  level:
+    mid: Has a fallback when the model is down.
+    senior: Runs a new model beside the live one first.
+    staff: Watches each satellite's version, and holds its alerts until its curve is refitted.
+- dimension: communication
+  strong: Follows Kelby's pair through the design, and says what each choice costs.
+  weak: Lists models and stores with no pair and no price.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads the talk to who picks the labels.
+notes: 'The warehouse is the case the rule misses. Don''t say so; let the candidate run the rule on Kelby and find it.
+
+
+  If they never ask how analysts pick pairs, ask the random-share probe with time to spare. It tells levels apart.
+
+
+  The flood week is real: {{flood_alerts_needed}} against {{alert_reviews_per_day}}. Both a fixed cutoff and ranking
+  by chance alone fail; neither is a fine answer.'
