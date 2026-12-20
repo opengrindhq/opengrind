@@ -1,0 +1,253 @@
+# The interviewer's notes for Spam Detection, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the spam filter of an email service. Every arriving message goes to the inbox or the
+  spam folder before it's delivered. Take Priya's mailbox. Today a gift-card campaign reaches her, and on
+  Thursday a recruiter she applied to writes to her for the first time. How would you decide where each one
+  goes?
+clarifications:
+- ask: What should go down if this works?
+  answer: Spam seen in the inbox, as long as real mail isn't lost. One lost real message is far worse than
+    one spam message in the inbox.
+  shows: question
+- ask: Where does the filter run, and what does it return?
+  answer: When a message arrives, before delivery. It returns the inbox or the spam folder. The sending server
+    waits about {{delivery_budget}}.
+- ask: How much mail, and how much is spam?
+  answer: About {{mailboxes}}, each getting about {{inbound_per_mailbox}}. The busiest hour is {{peak_factor}}
+    the average. About {{spam_pct}} is spam.
+- ask: How much real mail may we lose?
+  answer: About {{lost_limit_pct}} of real mail may end up in the spam folder. Above that, the product team
+    steps in.
+- ask: What do readers tell us?
+  answer: They click "spam" in the inbox and "not spam" in the spam folder. About {{report_pct}} of delivered
+    messages get a click either way. Reports on a campaign keep coming for about {{label_wait_days}}.
+- ask: Can people judge mail by hand?
+  answer: Reviewers judge about {{audit_per_day}}, from mailboxes whose owners agreed to it.
+- ask: What exists today?
+  answer: A list of domains known to send spam, checks that a server may send for its domain, and a few hand-written
+    rules.
+- ask: Can we test on real mailboxes?
+  answer: Yes, on a share of mailboxes.
+- ask: What does the recruiter's message look like?
+  answer: 'It''s his first mail to her: "Interview on Friday: pick a slot by tomorrow", with a booking link.
+    The startup''s domain is three weeks old.'
+path:
+- phase: Scope, the two mistakes, and what readers tell us
+  minutes: 6
+  steps: []
+- phase: A first filter, labels from clicks, and the facts to train on
+  minutes: 11
+  steps:
+  - blocklist
+  - reports
+  - votes
+  - served-values
+- phase: Reading the words, and where the line goes
+  minutes: 9
+  steps:
+  - read-words
+  - cut
+- phase: Counting lost mail, and the mail the filter moved
+  minutes: 10
+  steps:
+  - audit
+  - random-slice
+- phase: A new attack, and a safe release
+  minutes: 9
+  steps:
+  - first-hour
+  - release
+probes:
+- step: blocklist
+  first: It's day one, and nothing has been trained. What sorts Tuesday's mail?
+  push:
+  - The campaign comes back tomorrow from a domain registered today. What happens?
+  - Why not move all mail from domains under a month old?
+  good: A list of known spam domains, the server checks and a few rules, run at the gateway. Knows a new
+    domain walks past the list, and that a rule on new domains would also move the recruiter's invite. Keeps
+    the list as the fallback and the bar to beat.
+- step: reports
+  first: Readers clicked "spam" on 8,000 of the campaign's copies. How do you turn clicks into training data?
+  push:
+  - It's Tuesday evening and most copies have no report yet. What are they?
+  - Most delivered mail gets no click at all. What do you do with it?
+  good: A report is a yes, a reply or a rescue is a no. Every message waits a fixed time, about {{label_wait_days}},
+    before its label, or the newest copies are taught as real. Keeps a small random share of unclicked delivered
+    mail as weak no rows. Starts with boosted trees on sender and copy signals.
+- step: votes
+  first: The next wave sits in spam folders. 300 accounts made last week click "not spam" on it, and nobody
+    else clicks. What's its label?
+  push:
+  - How do you decide how much a reader's click is worth?
+  - Should you just ignore "not spam" clicks?
+  good: Not real. Counts votes per campaign, grouped by a fingerprint of the text, once per reader, weighted
+    by how often the reader agreed with settled verdicts. New accounts start near zero. Too little weight
+    leaves the campaign unlabelled. Keeps "not spam" clicks, since a rescue is the only sign of a mistake.
+- step: served-values
+  first: Your model catches nearly every copy offline, and lets the first hour of each new campaign through
+    live. Why?
+  push:
+  - The first copy came at 09:01. Its label arrives on Friday. Which counts are in its row?
+  good: 'Training looked the sender''s counts up on Friday: two million sent and 8,000 reports, its own label.
+    At 09:01 it had 3,000 and none. Saves the values the filter used under the message id, marks missing ones,
+    and joins the label to them. Checks a daily sample, worked out again, for a count whose meaning changed.'
+- step: read-words
+  first: The campaign comes back from 400 new domains, every copy worded differently. What can still catch
+    it?
+  push:
+  - Why not read every message with the text model?
+  - What does a message the trees settle wrongly cost you?
+  good: A text model that reads meaning, so reworded offers land together and away from an invite. Runs it
+    only on what the cheap trees can't settle, {{heavy_share_pct}} of mail. Sizes it at {{all_heavy_cores}}
+    for everything against {{staged_cores}} for both, and calls that a price, not a wall. The trees settle
+    only when very sure.
+- step: cut
+  first: The recruiter's invite scores 0.7. Inbox or spam folder?
+  push:
+  - What does 0.7 mean?
+  - A teammate picks the cut where accuracy is highest. Are you happy?
+  - Who owns the cut?
+  good: 'First makes the score a chance, fitted on a later week of labels. Then sets the cut by the limit:
+    the lowest that keeps lost real mail under {{allowed_lost_per_day}}, one in a hundred thousand, so the
+    invite is delivered. Says accuracy weighs both mistakes alike. The cut is a policy apart from the model,
+    owned by the trust team.'
+- step: audit
+  first: Your limit is {{allowed_lost_per_day}}. How do you know how much real mail you lost this week?
+  push:
+  - Why not count "not spam" clicks?
+  - Reviewers judge {{audit_per_day}}. How many lost messages would a random sample find?
+  good: Clicks are a floor, since most people never open the folder. A random sample finds {{random_audit_lost}}
+    in a week. Draws reviewers' sample mostly from the band just above the cut, blind to the filter's choice,
+    each label weighed by its share, about {{weekly_audit_lost}} a week. Says what that can and can't tell
+    apart, and that slices need their own share.
+- step: random-slice
+  first: The recruiter writes again a week later, and the filter moves it. She never looks. Which row of
+    next week's training data says it was real?
+  push:
+  - Finance asks why you deliver spam on purpose. What do you say?
+  - Why at random? Why not the band messages that look safest?
+  good: None. Delivers {{explore_pct}} of band messages the filter would move, by a random draw, and saves
+    the chance. Each counts for {{explore_weight}} in training and tests. About {{explored_real_per_day}}
+    of them are real. Never for harmful links, attachments or blocked domains, and a daily cap with an owner.
+- step: first-hour
+  first: Fake invoices start coming from {{takeover_accounts}}, old ones taken over overnight. Labels are three
+    days away. When do you find out?
+  push:
+  - Your chart of "spam" clicks per delivered message barely moved. Is that good news?
+  - What covers the days until a model knows the attack?
+  good: 'Within the hour, from what needs no label, watched one kind of sender at a time against the same
+    hour of past weeks. Old accounts writing to more than {{burst_strangers}} jump from about {{usual_burst_accounts}}
+    to {{burst_accounts_now}}. Knows the total moves little: {{invoices_first_hour}} in {{delivered_per_hour}}.
+    A person adds a rule with an owner and an end date until the daily retrain knows it.'
+- step: release
+  first: A new model, with a new signal, beats the old one on last week's mail. Do you switch today?
+  push:
+  - After the switch, a big shop's receipts land in spam folders. How could you have seen it first?
+  - In a test with {{control_pct}} held back, how do you compare lost real mail?
+  good: 'Gates: a later week by slice, a run beside the live filter that moves nothing, then a growing share
+    of mailboxes split by a hash of the mailbox id. Guardrails it can count in hours: rescues per moved message,
+    reports per delivered message, share moved by sender. A new signal runs an experiment for {{experiment_days}}.
+    Lost mail is judged on the review sample, since the held-back group finds about {{control_audit_lost}}.'
+- step: late-signals
+  first: The count of copies this hour doesn't come back in time. What do you do?
+  push:
+  - The text model is down. What now?
+  good: Cuts it off, marks it missing and goes on. Zero would say the sender is quiet, a sign of safety.
+    Without the text model the trees decide alone with a stricter cut, and without them the blocklist and
+    rules. The record says which path decided.
+- step: trust-farming
+  first: A spammer's accounts click honestly for a month, then vote for their own campaign. What stops them?
+  good: Caps on any one reader's weight, weights worked out again on fresh verdicts, a flag on sudden swings
+    of votes for one sender, and one shared weight for accounts made together.
+- step: must-arrive
+  first: A bank changes its statement's layout, and many readers report it as spam that week. What happens?
+  good: Reviewers call it real, and their label wins over the crowd's. Contacts and people the reader wrote
+    to are never moved by score. Password resets and receipts get their own slice in the review sample.
+- step: probing
+  first: Spammers send test copies to their own mailboxes before a campaign. What do they learn?
+  good: Little, because counts and votes are kept by campaign, so a copy that reaches a test box can still
+    be moved once the campaign's counts and votes arrive. An account that only receives tests is itself a sign.
+wrong_roads:
+- says: Labels a copy as real because nobody has reported it yet
+  exposes: Reports keep coming for days, so the newest copies of every campaign are taught as real.
+  shows: three-days@clicks
+- says: Counts every click the same
+  exposes: The spammer's own new accounts decide the label of a wave nobody else sees.
+  shows: campaign-votes@counted
+- says: Trains on sender counts looked up when the label arrives
+  exposes: The counts include the copy's own reports, so the model never meets a campaign's first hour.
+  shows: two-lookups@friday
+- says: Sets the cut where accuracy is highest
+  exposes: Three real messages are lost to stop seven spam, far over the limit.
+  shows: ten-messages@half
+- says: Measures lost mail with a random sample of all mail
+  exposes: A week finds less than one lost message.
+  shows: where-to-look@spread
+- says: Trains on moved mail as spam, or leaves it out
+  exposes: The model never hears that mail like the recruiter's is real, and moves more of it.
+  shows: folder-loop@closed
+levels:
+  mid: Turns clicks into labels after a wait, and knows that being right most often isn't the goal. Sets
+    the cut so real mail isn't lost, and starts from a blocklist.
+  senior: Weighs clicks by who made them, trains on what the filter saw, reads the words of only the doubtful
+    mail, and sets the cut by a limit on lost mail. Releases a new filter in gates, compared by kind of sender.
+  staff: Sees early that moved mail draws no click. Counts lost mail with reviewers in the band and learns
+    from a random few delivered on purpose, saving the chance. Watches one kind of sender at a time for attacks.
+rubric:
+- dimension: framing
+  strong: Separates spam in inboxes from real mail lost, puts a limit on the second, and keeps the cut apart
+    from the model.
+  weak: Aims for accuracy, or calls it yes or no with a cut from memory.
+  level:
+    mid: Names both mistakes, and says which is worse.
+    senior: Sets the cut by a limit on lost real mail, owned apart from the model.
+    staff: Says early that a moved message never draws a click.
+- dimension: dataAndFeatures
+  strong: Labels from clicks after a fixed wait, weighed by who clicked, per campaign. Trains on the values
+    the filter saved when it decided.
+  weak: Takes every click as true and silence as real, or looks counts up later.
+  level:
+    mid: Waits for clicks, and lists sender and text signals.
+    senior: Weighs voters by past agreement, and saves what the filter saw.
+    staff: Plans how a new signal gets its history, and how a count's meaning is checked.
+- dimension: modelChoice
+  strong: Boosted trees on sender signals first, a text model on what they can't settle, with the core sum.
+  weak: Runs the largest model on everything with no sum, or never reads the words.
+  level:
+    mid: Picks a quick model on sender signals.
+    senior: Adds a text model only where it is needed, and sizes it.
+    staff: Knows what a wrong settle by the cheap pass costs, and how it is caught.
+- dimension: evaluation
+  strong: Counts lost mail with reviewers drawn from the band above the cut, and uses random deliveries with
+    saved chances to see past its own folder.
+  weak: Counts "not spam" clicks as lost mail, or tests on a random mix of delivered mail.
+  level:
+    mid: Knows clicks miss most lost mail.
+    senior: Draws the review sample where the losses are, and weighs it.
+    staff: Says what the sample can and can't tell apart, and what an experiment can measure.
+- dimension: servingAndMonitoring
+  strong: A folder in time with missing signals marked, a monitor by kind of sender, rules with owners, and
+    a release in gates with the old filter loaded.
+  weak: Watches only label rates, or switches models in one go.
+  level:
+    mid: Has an answer for a slow signal or a model that is down.
+    senior: Runs a new filter beside the live one, then on a growing share.
+    staff: Sizes the alarm against a usual hour, and picks guardrails it can count.
+- dimension: communication
+  strong: Follows the campaign and the recruiter's invite through the design, and says what each choice costs.
+  weak: Lists parts and models, with no message and no numbers.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads the talk to the risky parts, and says what stays unknown.
+notes: 'The invite scores 0.7: of messages scored like it, seven in ten were spam. Don''t say whether it is
+  real until the candidate has set a cut. It is real, and the cut set by the limit delivers it.
+
+
+  The 300 accounts are new, made last week, and nobody else clicks on the moved wave. If the candidate weighs
+  voters, the wave gets no label.
+
+
+  If they never mention mail the filter moved, ask the random-slice probe with time to spare. It''s the one
+  that tells levels apart. Moving all mail from new domains and delivering by chance both fail if offered
+  as the only fix: the first loses the invite, the second alone doesn''t count lost mail.'
