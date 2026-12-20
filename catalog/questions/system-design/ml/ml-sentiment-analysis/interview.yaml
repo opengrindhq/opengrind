@@ -1,0 +1,250 @@
+# The interviewer's notes for Sentiment Analysis, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a system that reads customer reviews and labels each as positive, negative or neutral.
+  Each product's team reads a summary every morning. Take the Mivo team, whose earbuds, Mivo 2, went on
+  sale on Monday. On Thursday they want to know whether people like it less than on Tuesday. How would you
+  build what they read?
+clarifications:
+- ask: Who reads the summary, and what do they decide?
+  answer: Each product's team, every morning. They judge a release, and may hold a rollout or fix a fault.
+  shows: question
+- ask: What do the labels mean?
+  answer: Positive, negative and neutral, for how the writer feels about the product. What neutral and
+    mixed reviews count as is for you to decide.
+- ask: How many reviews, in which languages?
+  answer: About {{reviews_per_day}}, in {{languages}}, very unevenly. The smallest, Polish, has {{small_lang_pct}}
+    of them.
+- ask: Do reviews have stars?
+  answer: '{{stars_pct}} do, the ones written on the product page. Reviews from the app have none. The
+    teams say people complain in five-star reviews.'
+- ask: Can people rate reviews for us?
+  answer: Yes. {{starter_rated}} once, to start, then {{rated_per_week}}. Ratings come back {{rater_days}}
+    after a draw. A faster, paid lane takes {{rush_days}}.
+- ask: How fresh must it be?
+  answer: The page each morning covers the day before. Reviews may be scored as they arrive.
+- ask: How many reviews does a release get?
+  answer: A popular one like Mivo 2, about {{release_reviews_per_day}} in its first days.
+- ask: Do we judge parts of the product, like battery or sound?
+  answer: No, one label for the whole review.
+- ask: Is anything rated already?
+  answer: No. Nobody has ever rated a review.
+path:
+- phase: Scope, what a label means, the rating budget
+  minutes: 6
+  steps: []
+- phase: A first page, a written guide, and which reviews to rate
+  minutes: 10
+  steps:
+  - stars
+  - guide
+  - draw
+- phase: From text to a model that reads every language
+  minutes: 9
+  steps:
+  - pieces
+  - one-model
+  - each-language
+- phase: Counting a day, and how far to trust it
+  minutes: 10
+  steps:
+  - add-chances
+  - honest-chances
+  - noise
+- phase: Watching after launch, and changing the model
+  minutes: 10
+  steps:
+  - watch
+  - switch
+probes:
+- step: stars
+  first: Nothing is rated yet. What does the team see for Wednesday?
+  push:
+  - Lucía gave five stars and wrote that the left earbud keeps cutting out. What does your page count her as?
+  good: Uses the stars as a rule that needs no training, run nightly per product. Sees that stars follow
+    each buyer's habit, not the text, and that app reviews have none. Keeps the rule as the fallback.
+- step: guide
+  first: Three people read Lucía's review and give three different labels. Who is right?
+  push:
+  - How would you know your raters are doing the same job?
+  good: 'Writes a guide first, with examples: a fault is negative whatever else it praises, a delivery
+    complaint is neutral, sarcasm counts by meaning. Three raters a review, majority wins, splits go to
+    a senior. Counts agreement by language, and fixes the guide where it''s low.'
+- step: draw
+  first: You can pay for {{starter_rated}} rated reviews. Which ones?
+  push:
+  - How many Polish reviews does a random draw give you?
+  - Can the model pick which ones to rate?
+  good: 'A random draw within each language, the same quota each, from every review, stars or not. Saves
+    each review''s weight and counts by it over all languages. Random from all gives Polish {{random_small_lang}},
+    with {{random_small_neg}} negatives. Splits by time: starter set trains, a weekly draw tests first and trains only once newer draws replace it.'
+- step: pieces
+  first: Kenji's review is Japanese, with no spaces between words. How does it reach the model?
+  push:
+  - Arjun's review mixes Hindi and English, and the app tagged it English. What happens to it?
+  - Should the model see the product and the stars?
+  good: Subword pieces from one vocabulary over every language, so nothing is unknown. Works out the language
+    from the text. Keeps emoji, cuts at {{max_pieces}}. The model reads only the text; product and stars
+    stay beside the score, or it learns each product's usual share. The cutting code ships with the model.
+- step: one-model
+  first: Twelve languages, {{quota_per_lang}} rated each. One model per language, or one for all?
+  push:
+  - Why not the largest model you can find?
+  - Why not ask a large general model about each review?
+  good: One small multilingual encoder, fine-tuned on all rated reviews, labels from the guide. Polish
+    borrows from the others, mixed reviews need no router, and there's one model to test and change. Sizes
+    it, {{small_cores_peak}} at peak against {{large_cores_peak}}, and knows the real cost of a large model
+    is in rescoring history.
+- step: each-language
+  first: Your model gets 86 reviews in 100 right. Is it ready to replace the stars?
+  push:
+  - Polish scores 74 on this week's test. Is Polish getting worse?
+  good: Says calling everything positive gets {{all_positive_acc}}, so uses macro-F1, label by label. Scores
+    each language on its own test draws, pooled over {{window_weeks}}, since one week moves by {{acc_moe_week_lang}}.
+    Compares models on the same reviews. Knows {{neg_per_lang_pooled}} negatives is coarse.
+- step: add-chances
+  first: Four of Wednesday's reviews, none with negative as its top label, and one is a complaint. How
+    many negatives does your page count?
+  push:
+  - Why not just lower the bar for negative?
+  good: 'Adds each review''s chances, an expected count: 0.4, 0.2, 0.1 and 0.3 make one, as the guide says.
+    Top labels lose mild complaints every day, and the loss doesn''t cancel. Knows this needs chances that
+    mean what they say.'
+- step: honest-chances
+  first: Of reviews your model gave 0.9 positive, 87 in 100 were positive in English and 72 in Polish.
+    What do you do?
+  push:
+  - What do you fit it on, and what do you check it on?
+  good: 'Calibration, by temperature scaling per language group, weighted. Fits on last month''s test draws,
+    checks on this month''s, and knows fitting isn''t training. Knows {{calib_n}} reviews put 72 well outside {{calib_moe}} of 90. Adds two
+    checks to the gate: chances near 0.9 come true 9 in 10, and summed chances match the raters.'
+- step: noise
+  first: Mivo 2 went from 15% negative on Tuesday to 17% on Wednesday. Do you tell the team it's worse?
+  push:
+  - How would you show a small product's share?
+  good: Not yet. A day of {{release_reviews_per_day}} at about {{negative_pct}} moves by {{day_moe}} by
+    chance, and two days can differ by {{two_day_moe}}. Puts a band on every share, calls a trend only when
+    a change clears it. Says the band doesn't cover the model's own lean, and reads a rise against the last release at the same
+    days since launch, since buyers with a problem write first.
+- step: watch
+  first: Buyers start saying the left bud keeps "ghosting". When do you find out your model misreads it?
+  push:
+  - The weekly test draw comes back in five days. Is that soon enough?
+  good: The same night, from what needs no label. The unsure share by product jumps from {{unsure_pct}}
+    to {{unsure_mivo_pct}}, against {{unsure_moe}} of noise and other products that day, since Mivo 2 has
+    no past weeks. Needs two nights or a far jump before an alarm, since thousands of pairs are checked. Rushes a random draw of {{rush_rated}} to
+    a faster lane, marks the share when raters and chances differ by more than {{rush_moe}}. Trains on
+    them, never tests on them.
+- step: switch
+  first: A new model reads "ghosting". On its first day every product's negative share is two points up.
+    What went wrong?
+  push:
+  - How long does it take before the page can use the new model?
+  good: 'Nothing broke; the model changed. Shadows it for {{shadow_days}}, passes the gate on the raters'' labels by
+    language, explains the share gap product by product, then rescores the last {{backfill_days}} before switching, so every day comes from one model.
+    {{backfill_hours_small}} for the small model, {{backfill_days_large}} for a large one. Keeps the model
+    version on every score.'
+- step: mix-moves
+  first: A release has twice the usual negatives. Do your chances still add up right?
+  good: No, they lean back toward the mix the scales were fitted on. The rush draw measures the gap; the
+    page marks a share far from the usual mix as a floor.
+- step: who-writes
+  first: Every release looks worst in its first three days. Why?
+  good: Buyers with a problem write first; the reminder brings calmer ones. Compares releases at the same
+    days since delivery, and shows the count beside the share.
+- step: guide-change
+  first: The team decides that delivery complaints should count as negative now. What changes?
+  good: A new guide version. Re-rates a slice under both versions, retrains, rescores history and notes
+    the change on the page. Keeps the version on every rating.
+- step: arrive
+  first: The model is down for an hour. What does the page show for that hour?
+  good: The stars rule scores those reviews, marked, and they're rescored when the model is back. The day
+    is marked until then. App reviews without stars wait.
+- step: new-language
+  first: The shop opens in a thirteenth language. What do you do?
+  good: The shared encoder already reads it a little. It borrows the nearest group's scale, gets a full
+    quota from the first week, and its shares are marked provisional for {{window_weeks}}.
+wrong_roads:
+- says: Uses the stars as the label
+  exposes: Lucía's five-star complaint trains as positive, and app reviews are never learned.
+  shows: by-stars
+- says: Draws rated reviews at random from all reviews
+  exposes: Polish gets {{random_small_lang}}, too few to judge.
+  shows: two-draws@random
+- says: Reports one accuracy for every language
+  exposes: Polish at 74 hides in an 86, and one week of one language moves by {{acc_moe_week_lang}}.
+  shows: by-language
+- says: Counts each day's top labels
+  exposes: Mild complaints are never top negative, so negatives go missing every day.
+  shows: four-reviews@chances
+- says: Calls a two-point move a trend
+  exposes: Chance alone moves two days apart by up to {{two_day_moe}}.
+  shows: daily-band
+- says: Swaps models and shows new numbers from today
+  exposes: Every product jumps on the switch day.
+  shows: switch-day@jump
+levels:
+  mid: Writes a guide for what each label means and rates a draw of reviews. Picks a reasonable multilingual
+    model, and scores each language apart.
+  senior: Draws a quota per language and counts by weight. Uses macro-F1 on pooled weeks, adds chances
+    to count a day, and makes those chances honest. Puts a band on every share.
+  staff: Says early that the team reads a sum, so errors that lean one way add up. Watches without labels,
+    rushes a draw on an alarm, and keeps the series comparable across a model change by rescoring history.
+    Ties the model's size to what that costs.
+rubric:
+- dimension: framing
+  strong: Asks who reads the page and what they decide. Sees the output as a daily share with how far to
+    trust it, not a label per review.
+  weak: Treats it as classifying reviews, and never mentions the share.
+  level:
+    mid: Asks what the labels mean.
+    senior: Frames the goal as a share the team can trust.
+    staff: Says early that errors in a sum don't cancel.
+- dimension: dataAndFeatures
+  strong: Writes a guide, measures agreement, draws a quota per language with weights, and keeps each weekly
+    draw out of training while it tests.
+  weak: Uses the stars as labels, or draws at random from all reviews.
+  level:
+    mid: Rates reviews under a written guide.
+    senior: Draws per language, saves weights, and keeps the test apart.
+    staff: Plans a rush lane for alarms, and keeps rush and unsure draws out of the test.
+- dimension: modelChoice
+  strong: Starts from the stars as a baseline, then one small multilingual encoder on subword pieces, fine-tuned
+    on every language.
+  weak: Names a large model without a reason, or one model per language with no thought for small ones.
+  level:
+    mid: Picks a pretrained multilingual model.
+    senior: Explains why one model helps small languages and mixed reviews.
+    staff: Ties the model's size to rescoring time and how often it can change.
+- dimension: evaluation
+  strong: Macro-F1 by language on pooled weeks, sized by sample, with chances checked against raters and
+    a gate a new model must pass.
+  weak: Quotes one accuracy for all languages from one week.
+  level:
+    mid: Scores each language apart.
+    senior: Sizes the test, and pools weeks for small languages.
+    staff: Checks chances and summed shares, not just labels.
+- dimension: servingAndMonitoring
+  strong: Scores as reviews arrive with the stars as fallback, puts a band on every share, watches the unsure
+    share, and shadows and rescores before a switch.
+  weak: Watches nothing until the weekly test, and switches models in one go.
+  level:
+    mid: Has a fallback when the model is down.
+    senior: Watches signals that need no label.
+    staff: Keeps days comparable across a model change.
+- dimension: communication
+  strong: Follows Mivo 2's Wednesday through the design, and says what each choice costs.
+  weak: Lists parts and models, with no review and no number.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads the talk to the share and its trust, and says what stays unknown.
+notes: 'Lucía''s review is the guide''s test case: five stars, a fault reported. If the candidate never
+  defines what negative means, ask the guide probe early.
+
+
+  The four chances of negative are 0.4, 0.2, 0.1 and 0.3, and only Lucía''s is negative by the guide. Don''t
+  give the sum; let them add it.
+
+
+  If they reach for the largest model, ask the switch probe''s push about rescoring time before you
+  move on. It''s the one that ties model size to the page.'
