@@ -47,7 +47,7 @@ Five numbers shape this design.
 
 **{{audit_positives_per_day}} found by a fair random sample.** A random sample is the only honest way to measure, and it finds this few abusive reviews a day. So every test pools weeks.
 
-**{{all_pair_cores}} to compare every pair.** Groups show only in what reviews share. Comparing each new review with every review of the last two weeks takes that many cores, nearly all of them on strangers.
+**{{all_pair_cores}} to compare every pair.** Groups show only in what reviews share. Comparing each new review with every review of the last two weeks takes that many cores, the processors that do the work, nearly all of them on strangers.
 
 **{{wrong_cap_per_day}} honest reviews may be hurt.** That's the cap, as a count. Nobody reports these mistakes, so somebody has to count them on purpose.
 
@@ -97,13 +97,13 @@ Today's rule sends five-star reviews from accounts under a month old. Four lamp 
 
 {{figure: four-cases@sent}}
 
-Dev's second account, made on the phone he runs his shop from: abusive. The two new group accounts, each with five-star reviews of the same twenty products the others reviewed: abusive. Leo, a first purchase tied to nobody: honest. And Ana's review is back up, since reports no longer hide.
+Dev's second account, made on the phone he runs his shop from: abusive. The two new group accounts: abusive, since the investigator sees each gave five stars to the same twenty products as other members. Leo, a first purchase tied to nobody: honest. And Ana's review is back up, since reports no longer hide.
 
 {{figure: four-cases}}
 
 Each verdict is saved under the review id, the one name a review keeps for life. A verdict can change. An appeal overturns it, or a group found next month turns an honest verdict abusive.
 
-So each change is saved as a new version of the label, and the old one stays. Training uses the newest. Tests wait {{settle_days}}, until verdicts rarely change.
+So each change is saved as a new version of the label, and the old one stays. Training uses the newest. The tests that come later wait {{settle_days}}, until verdicts rarely change.
 
 The cost is scarcity. Investigators close {{investigator_cases}}, which is {{review_share}} of reviews, and each case takes time. So labels are few, and some come days late.
 
@@ -111,7 +111,7 @@ And every label came from a case a rule picked. The six members with old account
 
 ## Step 3: Send some reviews to investigators at random {#audit}
 
-Look at the table of labels. Every abusive row is a new account, because the rules only ever send new accounts. Anything trained on it learns that a new account means abuse: it flags Leo, and passes the six with old accounts.
+Put the verdicts so far in a table of labels, one row a review. Every abusive row is a new account, because the rules only ever send new accounts. Anything trained on it learns that a new account means abuse: it flags Leo, and passes the six with old accounts.
 
 {{figure: by-account-age@cases}}
 
@@ -129,13 +129,15 @@ So let chance pick a few cases. Every posted review has a {{audit_pct}} chance o
 
 {{figure: by-account-age}}
 
-Why save the chance? Because it gives the row its weight: how many reviews one row stands for. Each drawn review stands for {{audit_weight}} like it, and counts that much in training and in every test.
+Why save the chance? One drawn review speaks for all the reviews like it that weren't drawn, so it counts that many times. That's its row weight: one over its chance, here {{audit_weight}}. It counts that much in training and in every test.
 
-Each lamp review has that same small chance, so the draw will most likely miss this page. It reaches pages like it. Over a month, its abusive rows include members of groups writing from old accounts, which the rule cases never held.
+Each lamp review has that same small chance, so the draw will most likely miss this page. It reaches pages like it. Over a month, the rows drawn from those pages include members of groups writing from old accounts, which the rule cases never held.
 
-The draw finds {{audit_positives_per_day}}. That's too few to train on alone, so the rule cases stay in training, since they hold most of the abusive rows. But only the random rows measure. Pooled over weeks, they are enough to grade a model, which step 8 does.
+The draw finds {{audit_positives_per_day}}. That's too few to train on alone, so the rule cases stay in training, since they hold most of the abusive rows. Each carries a mark saying a rule sent it. A new review is always scored with the mark off, so the model leans less on what the rules picked. The random rows train at their row weight.
 
-It costs {{audit_per_day}} of the investigators' cases, and nearly all of them find an honest review. A rare habit gets few random rows. But the table is honest now, and a model can learn from it.
+Old accounts are never sent by a rule, so their abuse is learned from the random rows alone, and slowly. Only the random rows measure. Pooled over weeks, they are enough to grade a model, which step 8 does.
+
+It costs {{audit_per_day}} of the investigators' cases, and nearly all of them find an honest review. A rare habit gets few random rows. Still, the table now holds some abuse no rule looked for, and a model can learn from it.
 
 ## Step 4: Score each review as it is posted {#one-review}
 
@@ -158,7 +160,7 @@ Run it on the lamp page. Dev's second account, a day old: held. The two new grou
 
 {{figure: alone}}
 
-The six members with old accounts, long reviews and verified purchases: published. The page shows {{rating_one_review}}, and Leo waits days for an investigator.
+The six members with old accounts, long reviews and verified purchases: published. The page shows {{rating_one_review}}. Leo's signals are the ones most new-account fakes share, so he's held, and waits days for an investigator to clear him.
 
 The cost: the model reads one review at a time, and knows nothing about who else wrote what. A trees model is also harder to read than a rule, so each decision keeps its main reasons. Leo and a member writing from a six-year-old account differ in nothing one review shows. What tells them apart?
 
@@ -170,25 +172,27 @@ The six members look like honest old customers, and Leo looks like a fake. What 
 
 > Think first: What do the six members share that Leo doesn't, and how do we find it without comparing every pair of reviews?
 
-The obvious way is to compare each new review with every review of the last two weeks. That takes {{all_pair_cores}}, busy all day, and nearly all of it on pairs that share nothing. That's not a price; it breaks.
+The obvious way is to compare each new review with every review of the last two weeks. That takes {{all_pair_cores}}, busy all day. That's not a price; it breaks.
 
-The lamp page alone makes {{page_pairs}}, each pair counted once. Across the marketplace, almost every pair is two strangers who could never be a group.
+The lamp page alone makes {{page_pairs}}: each review with every other, each pair counted once. Across the marketplace, almost every pair is two strangers who could never be a group.
 
-So compare only pairs that share a key: here, a thing two reviews have in common. Two reviews become **candidate pairs**, the only pairs worth comparing, if they share a product within {{window_days}}, a device, a card, an address or near-identical text.
+So start from what two reviews have in common. Call it a key: on the lamp page, the lamp itself, or a phone two accounts both used. A card, an address and near-identical text are keys too. Two reviews that share a key within {{window_days}} are **candidate pairs**, the only pairs worth comparing.
+
+Comparing a pair decides whether its two accounts link. One shared product isn't enough, or one popular product would join most of the marketplace. A pair links when its accounts share a device, a card, an address or near-identical text, or several products from different sellers. A group is a set of linked accounts, not everyone who shares a key.
 
 | Option | Verdict |
 |---|---|
 | Compare each new review with every review of the last two weeks | Breaks: {{all_pair_cores}}, nearly all comparing strangers |
 | Any shared key makes a group | Breaks: Leo shares the lamp with all eight, and flatmates share an address |
-| Pairs from shared keys, then a model scores each group | Our pick |
+| Pairs from shared keys, linked only by enough in common, then a model scores each group | Our pick |
 
-A group job runs every {{job_hours}}. It takes the reviews since its last run, finds their candidate pairs, and joins linked pairs into groups. Then a small trees model scores each group on what its accounts share, how close in time they post, their stars, and how new they are.
+A group job runs every {{job_hours}}. It takes the reviews since its last run, finds their candidate pairs, compares each, and joins linked accounts into groups. Then a small trees model scores each group on what its accounts share, how close in time they post, their stars, and how new they are. It learns from groups investigators judged: those a random row falls into, and those sent as cases.
 
-Comparing only these pairs takes {{candidate_cores}}. A product with thousands of reviews an hour would still make too many pairs, so pairs per key are capped, as Go deeper explains.
+Comparing only these pairs takes about {{candidate_cores}}, averaged over the day. Each run must finish in its hours, so it needs more at its peak, and looking pairs up by key costs more than comparing them. A product with thousands of reviews an hour would still make too many pairs, so pairs per key are capped, as Go deeper explains.
 
 Group scores go to a cache, a small fast store read while a review waits. Each new review reads its account's group score as one more signal. A group also goes to investigators as one case, not dozens.
 
-Now the lamp. Leo's link to the eight is the lamp, one product. The eight share twenty more, so the job linked them before the lamp was listed, as {{fig:eight-and-leo}} shows. Their lamp reviews get the group's score the moment they are posted.
+Now the lamp. Leo shares only the lamp with the eight, one product, so his pairs with them never link. The eight share twenty more from fifteen sellers, so the job linked them before the lamp was listed, as {{fig:eight-and-leo}} shows. Their lamp reviews get the group's score the moment they are posted.
 
 {{figure: eight-and-leo}}
 
@@ -208,7 +212,7 @@ At most {{wrong_cap_pct}} of honest reviews may be held or hidden by mistake. On
 
 First, the score must mean a chance. The trees learned partly from investigators' cases, where {{confirm_pct}} are abusive, against {{abuse_pct}} of all reviews. So the score runs high.
 
-We fit it again on the random rows, each at its weight, so that of reviews scored three in ten, about three in ten are abusive. That's **calibration**: making a score match how often the thing really happens. The order of the reviews doesn't change, only what each score means.
+We fit it again on the random rows, each at its row weight, so that of reviews scored three in ten, about three in ten are abusive. That's **calibration**: making a score match how often the thing really happens. The order of the reviews doesn't change, only what each score means. The rows used for this fit are kept out of the trees' training, or the fit looks better than it is.
 
 Then give the middle a middle action. The chance falls into bands, as {{fig:bands}} shows.
 
@@ -225,7 +229,7 @@ Then give the middle a middle action. The chance falls into bands, as {{fig:band
 | Only count less, never hide | Breaks: a group of eight still moves a page with four honest reviews |
 | Bands by a real chance, cut by the cap and the queue | Our pick |
 
-A few rules sit over the bands. A review written on the seller's own device is held, whatever its score.
+A few rules sit over the bands. A review written on a device the seller's own account has used is held, whatever its score.
 
 The cuts sit where the honest reviews we hurt stay under the cap, and where the holds fit the queue. People who own the policy set them. The model stays as it is: a new cap or a smaller queue changes the policy only.
 
@@ -237,13 +241,13 @@ Leo, Ana and the two Friday buyers: published. The page shows {{rating_honest}},
 
 A review scored in the middle counts for half. If it's honest, it loses half its say; if it's fake, half its push.
 
-The cost: held reviews wait for a person. At the cap, many fakes only count for less. And each cost behind a cut is a judgment, so somebody owns it.
+The cost: held reviews wait for a person. The cap keeps the hold cut high, so many fakes are not held, only counted for half. And where each cut sits weighs one harm against another, so somebody owns it. Few random rows score near certain, so how often a hide is right is read in the next step.
 
 The cap allows {{wrong_cap_per_day}}. How many honest reviews did we hold or hide today? A hidden review gets a verdict only if its writer appeals.
 
 ## Step 7: Count the honest reviews we hurt {#harm}
 
-Nobody reports an honest review we hurt. The random draw of step 3 is spread over all reviews, and at the cap it finds about {{audit_wrong_at_cap}}.
+Nobody reports an honest review we hurt. The random draw of step 3 is spread over all reviews, and at the cap it finds about {{audit_wrong_at_cap}}. That's too few to read by kind of review, week by week.
 
 {{figure: wrong-holds@spread}}
 
@@ -251,25 +255,29 @@ Nobody reports an honest review we hurt. The random draw of step 3 is spread ove
 
 Appeals don't answer it. Most writers never notice, so the appeals we uphold are a floor, not a count.
 
-Look where the harm is. Honest reviews can only be hurt among the reviews we held or hid, about {{acted_per_day}}. So investigators judge a second random sample, {{harm_slice_per_day}} drawn from those alone. They don't see what the system did, and the chance is saved.
+Look where the harm is. The cap counts honest reviews we held or hid, and only about {{acted_per_day}} are held or hidden. So investigators judge a second random sample, {{harm_slice_per_day}} drawn from those alone. They don't see what the system did, and the chance is saved.
 
-That's **stratified sampling**: drawing a separate random sample from each part of the whole, each with its own chance. Each honest review found stands for its share of the held and hidden. The count is read for each kind of review, and its upper end, not its middle, is held against the cap.
+That's **stratified sampling**: drawing a separate random sample from each part of the whole, each with its own chance. Each honest review found stands for its share of the held and hidden. The count is read for each kind of review, as a number with its margin of error. The high side of that margin is what we compare with the cap.
 
 {{figure: wrong-holds}}
 
 At the cap, this sample finds about {{slice_wrong_found}}, as {{fig:wrong-holds}} shows. So a week tells the cap from twice the cap, with room to read by kind of review. A smaller slice, such as one language, needs its own share of the draw.
 
+A hold that a person later clears still counts: the review was out of the rating while it waited.
+
 The same rows label reviews no buyer can see. A person can judge a hidden review, so we don't have to show it to learn about it.
 
 Had the report rule stayed, Ana's review would be hidden. Only her appeal, or a draw from the held and hidden, would ever say it was honest. Appeals come faster, but only from writers who notice and bother.
 
-The cost: the sample takes the last {{harm_slice_per_day}} of the investigators' cases, which leaves {{queue_cases}} for the queue. Honest reviews published at half weight need their own small draw too.
+The cost: the sample takes the last {{harm_slice_per_day}} of the investigators' cases, which leaves {{queue_cases}} for the queue. That's {{reviews_per_case}} held or hidden reviews for each case. It fits because a hide needs no case, a group of many reviews is one case, and a held review nobody reaches counts for half after a time limit.
+
+Reviews counted for half are outside the cap, but an honest one there loses some say too. A small draw from that band, taken from the queue's cases, watches them.
 
 We can measure both sides now. A new model comes along. How do we judge it before it acts?
 
 ## Step 8: Test a new model on later weeks {#offline}
 
-A new model reads the group's score more closely. On a random split of old reviews, it catches nearly every lamp group review. But the eight wrote twenty more reviews each, and most of those were in its training rows.
+A new model reads more about each group: how many members reviewed this product, and how fast. On a random split of old reviews, it catches nearly every lamp group review. But the eight wrote twenty more reviews each, and most of those were in its training rows.
 
 {{figure: splits@random}}
 
@@ -281,9 +289,11 @@ So test on what the model can't have seen. Train on reviews up to one day, test 
 
 {{figure: splits}}
 
-Grade on the random rows, at their weight. The question is how much abusive rating weight the model catches, at the same honest harm, by kind of abuse and kind of review. The investigators' cases are left out of the grade: the live model chose them, so they favour it.
+Grade on the random rows, at their row weight. First set the new model's cuts so it holds and hides as many reviews as the live one. Then ask: of the rating weight abusive reviews carry, how much does each model take out? Read it by kind of abuse and kind of review. The investigators' cases are left out of the grade: the live model chose them, so they favour it.
 
-A new model must beat the live one at the same harm. Four weeks of random rows hold {{gate_positives}}, enough to see a gain of a few points overall. One kind of abuse with a hundred rows can't rank two close models, and the result says so.
+Four weeks of random rows hold {{gate_positives}}, enough to see a gain of a few points overall. One kind of abuse with a hundred rows can't rank two close models, and the result says so.
+
+Honest harm is read on the same random rows. The sample of step 7 can't grade a new model, since the live model drew it. Four weeks hold only about {{gate_wrong}} honest reviews hurt at the cap, so harm is known to within about {{gate_harm_margin_pct}}. The gate asks only that the new model's harm isn't clearly higher; the live test reads it closely.
 
 With the lamp group on the test side only, the new model catches the six from their group's score, not from remembering their accounts. A model that only learned those accounts would catch none of a group it never met.
 
@@ -291,7 +301,7 @@ The cost: the test is at least {{settle_days}} old by the time its verdicts sett
 
 ## Step 9: Test on whole groups of products {#experiment}
 
-Say we keep a share of reviews on the old model, picked one by one. Some of the lamp group's reviews meet the new model, and some the old. The group sees which of its reviews stay up, and moves its work to that side. Dev's next listing goes there too.
+Start with the plain way to test live: keep a share of reviews on the old model, picked one by one. Some of the lamp group's reviews meet the new model, and some the old. The group sees which of its reviews stay up, and moves its work to that side. Dev's next listing goes there too.
 
 {{figure: arms@by-review}}
 
@@ -299,19 +309,21 @@ Say we keep a share of reviews on the old model, picked one by one. Some of the 
 
 Let the new model score before it acts. It scores every review beside the live one, and its answers are only written down. We compare the two by category and kind of seller, to catch a jump in holds before anyone meets it.
 
-Then split products, not reviews. Products linked by a seller or a group are kept together in one set. Each set lands on one side by a fixed hash of its id, a number worked out from the id that always comes out the same. So a group meets one model, and stays with it.
+Then split products, not reviews. Products linked by a seller or a group are kept together in one set. A set that grows very large is split by seller. Each set lands on one side by a fixed hash of its id, a number worked out from the id that always comes out the same. So a group meets one model, and stays with it.
 
 That's **cluster randomization**: splitting a live test by whole groups that affect each other, not by single items.
 
 {{figure: arms}}
 
-The test runs {{experiment_days}}, with {{control_pct}} of products on the old model. The main measure is the share of rating weight from abusive reviews, read on random rows once verdicts settle. Guardrails can stop it early: honest harm from each side's own draw of the held and hidden, upheld appeals, and how long held reviews wait.
+The test runs {{experiment_days}}, with {{control_pct}} of products on the old model. The main measure is the share of rating weight from abusive reviews, read on random rows once verdicts settle. Guardrails can stop it early: honest harm from each side's own draw of the held and hidden, upheld appeals, and how long held reviews wait. The old side's draw is small, so its harm is read weekly, not daily.
 
 Sellers who move to the other side still show. Abuse there rises above its level before the test.
 
-How sure is it? The old side's random rows hold about {{experiment_audit_abusive}}. So only a drop in missed abuse of about {{detectable_gain_pct}} or more shows. A large gain, such as a new group signal, shows; a small one doesn't, and rests on the offline test.
+How sure is it? The main measure moves only through abuse the model misses. The old side's random rows hold about {{experiment_audit_abusive}}, and with holds at the cap about {{missed_pct}} of abuse is missed. That leaves about {{experiment_audit_missed}} missed rows to compare.
 
-Linked sets are fewer than reviews, so the test is less sure than its review count suggests. And a routine retrain, with the same signals and cuts, needs no live test at all. It needs the offline test, the run beside the live model, and the guardrails.
+Linked sets make that count noisier than single reviews would. So only a drop in missed abuse of about {{detectable_gain_pct}} or more shows. A large gain, such as a new group signal, shows; a small one doesn't, and rests on the offline test.
+
+A routine retrain, with the same signals and cuts, needs no live test at all. It needs the offline test, the run beside the live model, and the guardrails.
 
 The cost: two models run at once, and the old side keeps the old model's misses for weeks. Now the new model is live, and the lamp group's reviews are held within hours. But the group reads the page too.
 
@@ -331,7 +343,7 @@ Groups found fall by half, while new listings fill with five stars as fast as be
 
 {{figure: spread-out}}
 
-An alarm goes off, and an investigator traces a few pairs. The fix is in the job: it keeps a longer history, so slow pairs link again. A longer history makes more pairs, so the cap per key matters more.
+When a count moves far outside its past weeks, an alarm goes to the team that runs the group job, and an investigator traces a few pairs. The fix is in the job: it keeps a longer history, so slow pairs link again. A longer history makes more pairs, so the cap per key matters more.
 
 An alarm says what changed, not who. A sale season moves the same signals, so a person decides.
 
@@ -406,7 +418,7 @@ These go past most interviews. Read them once the core makes sense.
 
 On Tuesday, as Dev's second account posted, the lamp had six reviews in the last hour, against nearly none on a usual day. That's a strong signal, and the scorer read it.
 
-A month later the fakes are hidden. A lookup of "lamp reviews in Tuesday's hour" now counts one. Train on that, and the model learns that an abusive review came in a quiet hour.
+A month later the fakes are hidden. A lookup run now, of "lamp reviews in Tuesday's hour", sees only the reviews still up, and counts one. Train on that, and the model learns that an abusive review came in a quiet hour.
 
 {{figure: two-counts}}
 
@@ -422,7 +434,7 @@ The wait for a first decision is shared out. Reading the signals, scoring, and s
 
 Suppose the group score doesn't come back in time. Writing zero would say "in no group", and that's a good sign. So we mark it missing, and the model has met missing values in training.
 
-Nothing is hidden for a timeout alone. A review that needed its group score is published at half weight, and decided again once the score arrives. An old group score is used with its age beside it.
+Nothing is hidden for a timeout alone. A review that needed its group score is counted for half, and decided again once the score arrives. An old group score is used with its age beside it.
 
 If the model itself is down, the rules decide alone. Reviews are published, the seller's own device is still held, and the record says the model didn't score them.
 
@@ -440,7 +452,7 @@ If it still scores in the middle, they count for half before anything is hidden.
 
 The queue is ordered by rating weight at stake, not by score alone. A held review on a product with few reviews comes first, since it moves that rating most. A group is one case, so one look settles all of its reviews.
 
-When the queue is full, a held review doesn't wait forever. After a time limit it comes back at half weight, and the record says no person saw it. It stays in the queue's lower order.
+When the queue is full, a held review doesn't wait forever. After a time limit it is counted for half, and the record says no person saw it. It stays in the queue's lower order.
 
 A review service may send the same review twice, after a lost reply. The review id is the key, so a second send takes no second place in the queue.
 
