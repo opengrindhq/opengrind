@@ -14,7 +14,7 @@ const dir = process.env.OPENGRIND_BOARD_DIR ? path.resolve(process.env.OPENGRIND
 // board.js's size cap. The bundle is committed, so its size is a review signal: a jump past the cap
 // means an unintended dependency got bundled. Raise the cap only for code that belongs in the board,
 // to just above the new size.
-const CAP = 2_140_000;
+const CAP = 2_150_000;
 const read = (name) => readFile(path.join(dir, name), "utf8");
 
 describe("committed bundle", () => {

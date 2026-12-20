@@ -163,9 +163,9 @@ class Page(unittest.TestCase):
         got = runs.runs_of(self.dir, self.facts())
         self.assertNotIn("slow", {e["solution"] for e in got["facts"]})
 
-    def test_a_question_that_is_not_a_function_has_no_run(self):
+    def test_a_question_that_is_neither_a_function_nor_a_class_has_no_run(self):
         facts = self.facts()
-        facts["kind"] = "class"
+        facts["kind"] = "query"
         self.assertEqual(runs._runs_of(self.dir, facts)["runs"], [])
 
     def test_the_facts_hold_the_runs_and_the_page_asks_for_them(self):
@@ -183,6 +183,51 @@ class Replay(unittest.TestCase):
         t = trace_of("daily-temperatures")
         t["result"] = [9]
         self.assertIn("the run answered", runs.replay_problem(t))
+
+    def test_a_class_run_is_checked_call_by_call(self):
+        """Each call the test makes returns its own entry of the answers: one that disagrees in the middle is named."""
+        t = {"format": 1, "solution": "s", "test": "t", "language": "python", "runtime": "python 3", "entry": "Box", "frames": [
+            {"line": 2, "enter": {"fn": "__init__", "text": "Box()", "args": [["self", {"$": "o1"}]]}, "new": {"o1": {"kind": "object", "type": "Box", "fields": {}}}, "set": {"o1.n": 0}},
+            {"line": 2, "exit": None},
+            {"line": 5, "enter": {"fn": "put", "text": "put(3)", "args": [["self", {"$": "o1"}], ["x", 3]]}, "set": {"o1.n": 3}},
+            {"line": 6, "exit": 3},
+            {"line": 8, "enter": {"fn": "get", "text": "get()", "args": [["self", {"$": "o1"}]]}, "exit": 3}],
+            "result": [None, 3, 3]}
+        self.assertIsNone(runs.replay_problem(t))
+        t["result"] = [None, 4, 3]
+        self.assertEqual(runs.replay_problem(t), "the frames end put(3) with 3 and the run answered 4")
+        t["result"] = [3, 3]
+        self.assertIn("the frames make 3 calls", runs.replay_problem(t))
+        t["result"] = [None, None, 3]   # a method that returns nothing answers null, whatever the code gave back
+        self.assertIsNone(runs.replay_problem(t))
+
+
+class Classes(unittest.TestCase):
+    """A class question's runs: one test each, the constructor and every call, stepped a call the test makes at a time."""
+
+    FOLDER = HERE.parents[1] / "catalog/questions/dsa/implement-trie-prefix-tree"
+
+    def tearDown(self):
+        runs._cache.clear()
+
+    def test_a_design_question_whose_class_is_in_its_build_has_no_run(self):
+        folder = HERE.parents[1] / "catalog/questions/system-design/lld/lld-digital-wallet"
+        facts = sheet.facts(folder)
+        self.assertEqual(facts["kind"], "class")
+        self.assertEqual(runs.runs_of(folder, facts)["runs"], [])
+        self.assertNotIn("runs", sheet.facts(folder, runs=True))
+
+    def test_a_class_question_has_runs_stepped_by_the_calls_the_test_makes(self):
+        got = runs.runs_of(self.FOLDER, sheet.facts(self.FOLDER))
+        self.assertGreater(got["recorded"], 0)
+        self.assertEqual(got["faults"], [])
+        self.assertTrue(got["runs"])
+        self.assertEqual({json.dumps(r["walk"]) for r in got["runs"]}, {'{"steps": "call"}'})
+        for entry in got["facts"]:
+            self.assertEqual(entry["by"], "call")
+            self.assertNotIn("fn", entry)
+        checks, _ = runs.check_question(self.FOLDER, sheet.facts(self.FOLDER))
+        self.assertEqual([m for ok, m in checks if not ok], [])
 
 
 if __name__ == "__main__":

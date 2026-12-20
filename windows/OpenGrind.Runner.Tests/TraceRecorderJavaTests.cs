@@ -315,11 +315,15 @@ public class TraceRecorderJavaTests
     }
 
     [Fact]
-    public async Task AClassQuestionIsUnsupported()
+    public async Task AClassThatRunsNoLineOfItsOwnIsRefused()
     {
+        await RequireJava();
         var design = Fixtures.MakeDossier("counter", new Signature.Design(new DesignSignature("Counter", [], [])));
-        var outcomes = await recorder.Record([Request(Correct)], design);
-        Assert.Equal("unsupported", TraceRecorderTests.Refused(outcomes).Code);
+        var request = new RunRecordRequest("class Counter {}\n", "yours", "example-1",
+            [new List<JSONValue> { "Counter" }, new List<JSONValue> { new List<JSONValue>() }], stops: false, language: CodeLanguage.Java);
+        var refused = TraceRecorderTests.Refused(await recorder.Record([request], design));
+        Assert.Equal("error", refused.Code);
+        Assert.Equal("Counter ran no line of its own", refused.Why);
     }
 
     [Fact]
@@ -343,5 +347,52 @@ public class TraceRecorderJavaTests
     {
         var port = JavaRecorderCache.FreeLoopbackPort();
         Assert.True(port is > 0);
+    }
+
+    // MARK: - A class question
+
+    /// Tally, written for these tests: the test makes it, adds 2 and 5, and asks the total.
+    private const string TallyCode = "import java.util.*;\n\nclass Tally {\n    private List<Integer> seen;\n    private int count;\n\n    public Tally() {\n        seen = new ArrayList<>();\n        count = 0;\n    }\n\n    public void add(int x) {\n        seen.add(x);\n        count += 1;\n    }\n\n    public int total() {\n        int s = 0;\n        for (int x : seen) {\n            s += x;\n        }\n        return s;\n    }\n}\n";
+
+    [Fact]
+    public async Task AClassRunIsRecordedCallByCall()
+    {
+        await RequireJava();
+        var (trace, actual) = TraceRecorderTests.Recorded(await recorder.Record([Tally.Request(TallyCode, CodeLanguage.Java)], Tally.Dossier));
+        Assert.Equal<JSONValue?>(Tally.Answer, actual);
+        Assert.Equal<JSONValue?>(Tally.Answer, trace["result"]);
+        Assert.Equal<JSONValue?>("Tally", trace["entry"]);
+        Assert.Equal(Tally.Texts, Fixtures.BottomCalls(trace).Select(b => b.Enter["text"]!).ToList());
+        Assert.Equal<JSONValue?>(7, Fixtures.BottomCalls(trace).Last().Exit);
+    }
+
+    [Fact]
+    public async Task TheObjectComesFirstAndKeepsItsId()
+    {
+        await RequireJava();
+        var (trace, _) = TraceRecorderTests.Recorded(await recorder.Record([Tally.Request(TallyCode, CodeLanguage.Java)], Tally.Dossier));
+        var firsts = Fixtures.BottomCalls(trace).Select(b => b.Enter["args"]?.ArrayValue?.FirstOrDefault()?.ArrayValue).OfType<List<JSONValue>>().ToList();
+        Assert.Equal(Tally.Texts.Count, firsts.Count);
+        Assert.Equal(["this"], firsts.Select(a => a[0].StringValue).Distinct().ToList());
+        Assert.Single(firsts.Select(a => a[^1]).Distinct());
+    }
+
+    [Fact]
+    public async Task NothingAfterTheLastCallIsRecorded()
+    {
+        await RequireJava();
+        var (trace, _) = TraceRecorderTests.Recorded(await recorder.Record([Tally.Request(TallyCode, CodeLanguage.Java)], Tally.Dossier));
+        var called = Frames(trace).Select(f => f["enter"]?["fn"]?.StringValue).OfType<string>().ToHashSet();
+        Assert.True(called.SetEquals(["Tally", "add", "total"]), string.Join(", ", called));   // the constructor by the language's own name
+        Assert.Equal<JSONValue?>(7, Frames(trace).Last()["exit"]);
+    }
+
+    [Fact]
+    public async Task CatalogMedianIsRecorded()
+    {
+        await RequireJava();
+        var example = Median.Example("java");
+        var request = new RunRecordRequest(example.Code, "two-heaps", "example-1", example.Args, stops: false, language: CodeLanguage.Java);
+        Median.Check(await recorder.Record([request], Median.Dossier), "java", example.Calls, example.Expected);
     }
 }

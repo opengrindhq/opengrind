@@ -191,4 +191,51 @@ public class TraceRecorderJavaScriptTests
         Assert.Equal<JSONValue?>("TreeNode", made?["type"]);
         Assert.Equal<JSONValue?>(2, all.Last()["exit"]);
     }
+
+    // MARK: - A class question
+
+    /// Tally, written for these tests: the test makes it, adds 2 and 5, and asks the total.
+    private const string TallyCode = "class Tally {\n    constructor() {\n        this.seen = [];\n        this.count = 0;\n    }\n\n    add(x) {\n        this.seen.push(x);\n        this.count += 1;\n    }\n\n    total() {\n        let s = 0;\n        for (const x of this.seen) {\n            s += x;\n        }\n        return s;\n    }\n}\n";
+
+    [Fact]
+    public async Task AClassRunIsRecordedCallByCall()
+    {
+        await RequireJavaScript();
+        var (trace, actual) = TraceRecorderTests.Recorded(await recorder.Record([Tally.Request(TallyCode, CodeLanguage.JavaScript)], Tally.Dossier));
+        Assert.Equal<JSONValue?>(Tally.Answer, actual);
+        Assert.Equal<JSONValue?>(Tally.Answer, trace["result"]);
+        Assert.Equal<JSONValue?>("Tally", trace["entry"]);
+        Assert.Equal(Tally.Texts, Fixtures.BottomCalls(trace).Select(b => b.Enter["text"]!).ToList());
+        Assert.Equal<JSONValue?>(7, Fixtures.BottomCalls(trace).Last().Exit);
+    }
+
+    [Fact]
+    public async Task TheObjectComesFirstAndKeepsItsId()
+    {
+        await RequireJavaScript();
+        var (trace, _) = TraceRecorderTests.Recorded(await recorder.Record([Tally.Request(TallyCode, CodeLanguage.JavaScript)], Tally.Dossier));
+        var firsts = Fixtures.BottomCalls(trace).Select(b => b.Enter["args"]?.ArrayValue?.FirstOrDefault()?.ArrayValue).OfType<List<JSONValue>>().ToList();
+        Assert.Equal(Tally.Texts.Count, firsts.Count);
+        Assert.Equal(["this"], firsts.Select(a => a[0].StringValue).Distinct().ToList());
+        Assert.Single(firsts.Select(a => a[^1]).Distinct());
+    }
+
+    [Fact]
+    public async Task NothingAfterTheLastCallIsRecorded()
+    {
+        await RequireJavaScript();
+        var (trace, _) = TraceRecorderTests.Recorded(await recorder.Record([Tally.Request(TallyCode, CodeLanguage.JavaScript)], Tally.Dossier));
+        var called = Frames(trace).Select(f => f["enter"]?["fn"]?.StringValue).OfType<string>().ToHashSet();
+        Assert.True(called.SetEquals(["constructor", "add", "total"]), string.Join(", ", called));   // the constructor by the language's own name
+        Assert.Equal<JSONValue?>(7, Frames(trace).Last()["exit"]);
+    }
+
+    [Fact]
+    public async Task CatalogMedianIsRecorded()
+    {
+        await RequireJavaScript();
+        var example = Median.Example("js");
+        var request = new RunRecordRequest(example.Code, "two-heaps", "example-1", example.Args, stops: false, language: CodeLanguage.JavaScript);
+        Median.Check(await recorder.Record([request], Median.Dossier), "javascript", example.Calls, example.Expected);
+    }
 }

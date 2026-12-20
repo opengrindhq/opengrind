@@ -23,7 +23,8 @@ destructors run; the epilogue is the return, and a step out of it gives the retu
 read where the caller asked for it, kept as the call began). A throw marks the line it left; a signal or a bad access stops the
 run on the learner's line. Values are read through lldb's own formatters for libc++ (vector, deque, string, map, set, the
 unordered ones, stack, queue, priority_queue, pair, tuple), and plain values in bulk from memory. Each stop costs lldb about
-3.5 ms, so a long run is refused as too slow before it is too long.
+3.5 ms, so a long run is refused as too slow before it is too long. A class question's run is its whole test: each call the
+test makes of the class (its constructor and methods, not its destructor) is a call at the bottom of the stack.
 
 C++ differs from Python in a few places, and the trace follows C++:
 - A variable is shown once its declaration has run, and stays until its call ends, like a Python local: leaving a block is no
@@ -148,6 +149,9 @@ def compile_error(text):
 
 WRAPS = {"ImplicitCastExpr", "ParenExpr", "MaterializeTemporaryExpr", "CXXBindTemporaryExpr", "ExprWithCleanups",
          "ConstantExpr", "FullExpr", "CXXFunctionalCastExpr"}
+# Itanium names a class's constructor and destructor more than once: C1, D1 and D0 call C2 or D2, which hold the body, and
+# share its lines, so a one-line body would be entered twice.
+THUNK = re.compile(r"(C1|D1|D0)E")
 FUNCTIONS = {"FunctionDecl", "CXXMethodDecl", "CXXConstructorDecl", "CXXDestructorDecl", "CXXConversionDecl"}
 LOOPS = {"ForStmt", "WhileStmt", "DoStmt", "CXXForRangeStmt"}
 ASSIGNS = {"operator=", "operator+=", "operator-=", "operator*=", "operator/=", "operator%=", "operator|=", "operator&=",
@@ -286,6 +290,7 @@ class Unit:
         self.open = (body.get("_b") or (None, self.first, 0))[1:]   # where the body's { is: (line, column)
         self.begin = line_of(node)
         self.inline = kind == "lambda" and self.first == self.last
+        self.empty = not kids(body)   # `{}`: its one place to stop is the closing brace, where it already returns
         nodes = []
         stack = [body]
         while stack:
@@ -514,11 +519,14 @@ def load_lldb():
 class Function:
     """A function of the learner's file as the binary has it."""
 
-    def __init__(self, sb, unit, entry_name):
+    def __init__(self, sb, unit, entry_name, design=False):
         self.sb, self.unit = sb, unit
         self.key = sb.GetStartAddress().GetFileAddress()
         self.name = unit.name
-        self.is_entry = unit.kind == "function" and unit.name == entry_name
+        # A class's run begins at any call of the class the test makes: its constructor or a method, not its destructor, and
+        # not one with an empty body, which runs no line of its own (what a constructor made shows in the next call).
+        self.is_entry = unit.kind == "function" and (
+            unit.klass == entry_name and not unit.name.startswith("~") and not unit.empty if design else unit.name == entry_name)
         self.is_lambda = unit.kind == "lambda"
         self.loops = unit.loops
         self.stores = unit.stores
@@ -534,8 +542,9 @@ class Function:
 class Session:
     """One build: its target, its learner functions and their breakpoints, launched once for each record of the folder."""
 
-    def __init__(self, debugger, folder, entry_name):
+    def __init__(self, debugger, folder, entry_name, design=False):
         self.dir = Path(folder)
+        self.design = design
         self.source = (self.dir / SOURCE).read_text(encoding="utf-8", errors="replace").split("\n")
         self.units = analyse(self.dir / "ast.json")
         self.target = debugger.CreateTarget(str(self.dir / "solution"))
@@ -594,7 +603,9 @@ class Session:
             unit = self.unit_for(sb, [line for _, line, _ in entries])
             if unit is None or unit.inline:
                 continue
-            fn = Function(sb, unit, self.entry_name)
+            if THUNK.search(sb.GetMangledName() or "") and (unit.name == unit.klass or unit.name.startswith("~")):
+                continue   # a complete or deleting constructor or destructor: it calls the base one, which holds the body
+            fn = Function(sb, unit, self.entry_name, self.design)
             self.functions[key] = fn
             start = sb.GetStartAddress().GetFileAddress()
             body = start + sb.GetPrologueByteSize()
@@ -1171,6 +1182,13 @@ class Run:
         self.raised = None
         self.done = False
         self.cut = False
+        # A class's run is the whole test: it is done after the last of the test's calls that run a line of their own, each
+        # at the bottom of the stack. A call the code doesn't write, or writes empty, is not waited for.
+        self.calls_left = None
+        if session.design:
+            entries = {fn.name for fn in session.functions.values() if fn.is_entry}
+            self.calls_left = sum(1 for i, op in enumerate(rec["args"][0])
+                                  if (session.entry_name if i == 0 or op == session.entry_name else camel(op)) in entries)
         self.process = None
         self.started = time.monotonic()
         self.readable_cache = {}
@@ -1237,11 +1255,13 @@ class Run:
 
     def unwound(self, frames):
         """Calls that left without a return (an exception went through them) are taken off."""
+        popped = False
         while self.stack and self.stack[-1].cfa not in frames:
-            gone = self.stack.pop()
+            gone, popped = self.stack.pop(), True
             if self.pending is not None and self.pending.call is gone:
                 self.pending = None
-        if not self.stack:
+        # A class's calls come one after another at the bottom: only an error that took the last call off ends its run.
+        if not self.stack and (popped or self.calls_left is None):
             self.done = bool(self.frames)
 
     # -- values
@@ -1508,8 +1528,18 @@ class Run:
             caller = self.stack[-1]
             self.pending = Pending({"line": caller.last_line}, caller, real=False)
         else:
-            self.done = True
-            self.s.target.DisableAllBreakpoints()
+            self.call_over()
+
+    def call_over(self):
+        """A bottom call is over. A function's run ends with it; a class's goes on to the test's next call, and ends after its
+        last."""
+        self.pending = None
+        if self.calls_left is not None:
+            self.calls_left -= 1
+            if self.calls_left > 0:
+                return
+        self.done = True
+        self.s.target.DisableAllBreakpoints()
 
     def on_error(self, th, crashed):
         """An exception is thrown (or the code crashed) on the line of the innermost call: that line becomes a frame, in the
@@ -1578,10 +1608,12 @@ def record(debugger, sessions, built, rec):
     """One record in, one answer out."""
     started = time.monotonic()
     try:
-        f = py.reading(rec)
+        kind, f = py.reading(rec)
+        design = kind == "design"
         args = rec["args"]
         if isinstance(args, dict):
-            args = [args[p["name"]] for p in f["params"]]
+            args = [args["calls"], args["inputs"]] if design else [args[p["name"]] for p in f["params"]]
+        rec = {**rec, "args": args}
         if len(json.dumps(args)) > 64 * 1024:
             raise Refusal("too-big", "the input is longer than 64 KB")
         folder = str(Path(rec["dir"]))
@@ -1590,13 +1622,13 @@ def record(debugger, sessions, built, rec):
             if why.startswith("fault"):
                 raise Fault(why)
             raise Refusal("error", why)
-        entry = camel(f["name"])
+        entry = f["className"] if design else camel(f["name"])
         if folder not in sessions:
-            sessions[folder] = Session(debugger, folder, entry)
+            sessions[folder] = Session(debugger, folder, entry, design)
             say("session ready")
         s = sessions[folder]
         if not any(fn.is_entry for fn in s.functions.values()):
-            raise Refusal("error", f"no method named {entry} in class Solution")
+            raise Refusal("error", f"{entry} ran no line of its own" if design else f"no method named {entry} in class Solution")
         run = Run(s, rec)
         trace_frames, actual, stopped = drive(run, s, rec)
         trace = {"format": 1, "solution": rec.get("solution", "yours"), "test": rec.get("test", "given"), "language": "cpp",
@@ -1714,7 +1746,7 @@ def drive(run, s, rec):
         case = harness_case(results)
         if case and not case.get("ok"):
             raise Refusal("error", str(case.get("error", "the code failed"))[:300])
-        raise Refusal("error", "the function ran no line of its own")
+        raise Refusal("error", f"{s.entry_name} ran no line of its own" if s.design else "the function ran no line of its own")
     stopped, actual = None, None
     if crashed:
         stopped = run.stopped_at(crashed)

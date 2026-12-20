@@ -190,10 +190,12 @@ public sealed partial class InterviewEngine
         return await recorder.Accepts(actual, failed.Expected, failed.Args, dossier);
     }
 
-    /// A test's arguments by parameter name, as the trace call carries them (`formats/board.schema.json` run args).
+    /// A test's arguments by parameter name, as the trace call carries them (`formats/board.schema.json` run args): a class
+    /// question's are its calls and their inputs.
     internal static Dictionary<string, JSONValue> Named(List<JSONValue> args, ProblemDossier dossier)
     {
-        if (dossier.Signature is not Signature.Function function) return [];
+        if (dossier.Signature is not Signature.Function function)
+            return args.Count == 2 ? new Dictionary<string, JSONValue> { ["calls"] = args[0], ["inputs"] = args[1] } : [];
         var named = new Dictionary<string, JSONValue>();
         foreach (var (param, arg) in function.Value.Params.Zip(args)) named.TryAdd(param.Name, arg);
         return named;
@@ -332,9 +334,10 @@ internal static class YoursWords
     internal static string? Held(BoardHeld.HeldType held, JSONValue trace, JSONValue expected)
     {
         var session = sheet["session"];
-        var by = held.Walk.Steps == "call"
-            ? (session?["byCall"]?.StringValue ?? "").Replace("{fn}", held.Walk.Fn ?? "", StringComparison.Ordinal)
-            : session?["byLoop"]?.StringValue ?? "";
+        // A class's run steps a call the test makes each: no function is named.
+        var by = held.Walk.Steps != "call" ? session?["byLoop"]?.StringValue ?? ""
+            : held.Walk.Fn is { } fn ? (session?["byCall"]?.StringValue ?? "").Replace("{fn}", fn, StringComparison.Ordinal)
+            : session?["byOperation"]?.StringValue ?? "";
         var slots = new Dictionary<string, string>
         {
             ["test"] = held.Test,

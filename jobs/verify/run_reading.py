@@ -39,6 +39,9 @@ class Walked:
             ff.apply_frame(state, frame)
             self.after.append(copy.deepcopy(state))
         calls = ff.entered(self.trace)
+        # A class run stepped by the calls the test makes (steps.view object): the object those calls are made on, by name.
+        self.object_run = ff.class_run(self.trace) and not self.walk.get("fn")
+        self.R = self.find_object() if self.object_run else None
         self.T = next(iter(calls), None)
         self.F = self.walk.get("fn") or self.T
         self.last = len(self.steps) - 1
@@ -81,6 +84,31 @@ class Walked:
                 so = found.get(name)
                 found[name] = {"lists": [l for l in so["lists"] if l in walked] if so else walked, "of": frame.get("of", 0), "passes": (so["passes"] if so else 0) + 1}
         return {name: e for name, e in found.items() if e["lists"] and e["passes"] >= 2}
+
+    def find_object(self):
+        """steps.view object R: the name of the first argument of the first call the test makes whose first argument holds an
+        object; None when no call has one."""
+        for i, frame in enumerate(self.trace["frames"]):
+            args = frame.get("enter", {}).get("args", [])
+            if "enter" in frame and len(self.after[i]["stack"]) == 1 and args and kind_of(self.after[i], args[0][1]) == "object":
+                return args[0][0]
+        return None
+
+    def bottom(self, i):
+        """Whether frame i runs in a call the test makes."""
+        return len(self.after[i]["stack"]) == 1
+
+    def object_in(self, state):
+        """The id of the object R holds in the call the test makes that is on the stack, or None."""
+        if not state["stack"] or self.R is None:
+            return None
+        value = state["stack"][0]["names"].get(self.R)
+        return value["$"] if kind_of(state, value) == "object" else None
+
+    def field_in(self, state, field):
+        """What a field of R holds in a state, or MISSING."""
+        o = self.object_in(state)
+        return MISSING if o is None else state["heap"][o]["fields"].get(field, MISSING)
 
     def at_end(self, k, name):
         """What {{run.name}} reads at the end of step k, as a trace value, or MISSING."""
@@ -204,10 +232,11 @@ def collection_candidates(w, params):
     return sorted(names, key=lambda n: (-count[n], first_write(w, n, fns), n))
 
 
-def collection_body(w, name, fid):
+def collection_body(w, name, fid, oids=None):
     """How a collection is drawn: the first rule of steps.view collections that fits. Returns (form, body, kind) where kind is
-    map, set, linked, tree, card, stack, grid, dim or list."""
-    oids = held_objects(w, name)
+    map, set, linked, tree, card, stack, grid, dim or list. name is a variable, or a path from it (steps.view object) whose
+    objects are oids."""
+    oids = held_objects(w, name) if oids is None else oids
     first = w.after[-1]["heap"]
     kinds = {first[o]["kind"] for o in oids}
     each = "{{run." + name + "}}"
@@ -317,6 +346,12 @@ def plan(run, facts, room="lesson"):
         taken.add(fid)
         return fid
 
+    if w.object_run:
+        out = object_figures(w, fid_of, room_)
+        kept = out[:most]
+        fix_ids(kept)
+        add_object_marks(w, kept)
+        return w, kept
     out = []
     for p in params:
         draw, row = drawn(p)
@@ -348,6 +383,239 @@ def plan(run, facts, room="lesson"):
     fix_ids(kept)
     add_marks(w, kept, names)
     return w, kept
+
+
+def object_fields(w):
+    """Every field the object R holds at the end of some step, in the order first seen."""
+    out = []
+    for k, st in enumerate(w.steps):
+        o = w.at_end(k, w.R)
+        if kind_of(st, o) == "object":
+            out += [f for f in st["heap"][o["$"]]["fields"] if f not in out]
+    return out
+
+
+def field_first(w, field):
+    """The first frame after which R's field holds a value."""
+    return next((i for i, st in enumerate(w.after) if w.field_in(st, field) is not MISSING), len(w.after))
+
+
+def field_touches(w, i, field, how=("set", "del")):
+    """Whether frame i sets or removes a place of an object reached from R's field, before or after it ran."""
+    before = w.after[i - 1] if i else {"stack": [], "heap": {}}
+    inside = set()
+    for st in (before, w.after[i]):
+        v = w.field_in(st, field)
+        if v is not MISSING:
+            inside |= reach_values(st, [v])
+    frame = w.trace["frames"][i]
+    places = (list(frame.get("set", {})) if "set" in how else []) + (frame.get("del", []) if "del" in how else [])
+    return any(ff.place_parts(p)[0] in inside for p in places)
+
+
+def path_objects(w, path):
+    """The ids of the objects a path from R (R.f, R.f.g) holds at some frame, in the order first held."""
+    out = []
+    for st in w.after:
+        o = w.object_in(st)
+        if o is None:
+            continue
+        value = {"$": o}
+        for step in path:
+            obj = st["heap"].get(value["$"]) if is_pointer(value) else None
+            if obj is None or obj["kind"] != "object" or step not in obj["fields"]:
+                value = None
+                break
+            value = obj["fields"][step]
+        if kind_of(st, value) and value["$"] not in out:
+            out.append(value["$"])
+    return out
+
+
+def type_objects(st, root, cls):
+    """The objects of class cls reached from a value, in the order of their ids."""
+    ids = [o for o in reach_values(st, [root]) if st["heap"][o]["kind"] == "object" and st["heap"][o].get("type") == cls]
+    return sorted(ids, key=lambda o: int(o[1:]))
+
+
+def node_shape(w, name):
+    """steps.view object (b): (link, mark) when R's field holds an object of class C one of whose fields holds, at some step, a
+    map or a list whose values are objects of class C; mark is C's first field, in the order first written, that holds true
+    or false at every step it has a value, or None. None when the field is no such node."""
+    held = [(st, w.at_end(k, name)) for k, st in enumerate(w.steps)]
+    held = [(st, v) for st, v in held if is_pointer(v) and v["$"] in st["heap"]]
+    if not held or {st["heap"][v["$"]]["kind"] for st, v in held} != {"object"}:
+        return None
+    types = {st["heap"][v["$"]].get("type") for st, v in held}
+    if len(types) != 1:
+        return None
+    cls = types.pop()
+    link = None
+    for st, v in held:
+        for f, inner in st["heap"][v["$"]]["fields"].items():
+            obj = st["heap"].get(inner["$"]) if is_pointer(inner) else None
+            if obj is None or obj["kind"] not in ("map", "list"):
+                continue
+            values = obj["items"] if obj["kind"] == "list" else [x for _, x in obj["entries"]]
+            if any(kind_of(st, x) == "object" and st["heap"][x["$"]].get("type") == cls for x in values):
+                link = f
+                break
+        if link is not None:
+            break
+    if link is None:
+        return None
+    order, plain = [], {}
+    for st, v in held:
+        for o in type_objects(st, v, cls):
+            for f, x in st["heap"][o]["fields"].items():
+                if f not in order:
+                    order.append(f)
+                plain[f] = plain.get(f, True) and isinstance(x, bool)
+    mark = next((f for f in order if plain[f]), None)
+    return link, mark
+
+
+def nests_maps(w, name):
+    """steps.view object (a): a map one of whose values is a map at some step."""
+    for k, st in enumerate(w.steps):
+        v = w.at_end(k, name)
+        if kind_of(st, v) == "map" and any(kind_of(st, x) == "map" for _, x in st["heap"][v["$"]]["entries"]):
+            return True
+    return False
+
+
+def wrapped_list(w, name):
+    """steps.view object (c): the one field of an object that holds a list at every step it has a value, or None."""
+    fields, held = [], False
+    for k, st in enumerate(w.steps):
+        v = w.at_end(k, name)
+        if not is_pointer(v) or v["$"] not in st["heap"]:
+            continue
+        obj = st["heap"][v["$"]]
+        if obj["kind"] != "object":
+            return None
+        fields += [f for f in obj["fields"] if f not in fields]
+        if len(fields) > 1:
+            return None
+        if fields and fields[0] in obj["fields"]:
+            if kind_of(st, obj["fields"][fields[0]]) != "list":
+                return None
+            held = True
+    return fields[0] if held else None
+
+
+def field_body(w, name, fid):
+    """How a field of R is drawn (steps.view object): (b), (a), (c), else as collections draws a variable. Returns (form, body,
+    kind, what it is read through)."""
+    each = "{{run." + name + "}}"
+    node = node_shape(w, name)
+    if node is not None:
+        link, mark = node
+        spec = {"root": each, "links": [{"at": link}], "label": "{{.$key}}", **({"mark": mark} if mark else {})}
+        return "tree", {"style": "general", "from": spec}, "tree", name
+    if nests_maps(w, name):
+        return "tree", {"style": "general", "from": fr.with_value(fr.ALIASES["nested"], each)}, "tree", name
+    inner = wrapped_list(w, name)
+    if inner is not None:
+        name = f"{name}.{inner}"
+    form, body, kind = collection_body(w, name, fid, path_objects(w, name.split(".")[1:]))
+    return form, body, kind, name
+
+
+def object_figures(w, fid_of, room_):
+    """steps.view object: the field figures, ranked, then the variables card, then the calls row."""
+    out = []
+    fields = object_fields(w) if w.R is not None else []
+    collections = [f for f in fields if any(kind_of(st, w.at_end(k, f"{w.R}.{f}")) for k, st in enumerate(w.steps))]
+    count = {f: sum(1 for i in range(len(w.after)) if field_touches(w, i, f)) for f in collections}
+    for f in sorted(collections, key=lambda f: (-count[f], field_first(w, f), f)):
+        fid = fid_of(f)
+        form, body, kind, reads = field_body(w, f"{w.R}.{f}", fid)
+        out.append({"figure": {"id": fid, "form": form, "title": f, form: body}, "name": f"{w.R}.{f}", "field": f, "sort": "field",
+                    "kind": kind, "reads": reads})
+    items = object_card_items(w, [f for f in fields if f not in collections])
+    if items:
+        out.append({"figure": {"id": "variables", "form": "card", "title": "variables", "card": {"items": items}}, "name": None,
+                    "sort": "variables", "kind": "card"})
+    each = {"each": "{{run.$calls}}", "label": "{{.$call}}", "value": "{{.$out}}"}
+    out.append({"figure": {"id": "calls", "form": "row", "title": "calls", "row": {"strips": [{"id": "calls", "from": each}]}},
+                "name": None, "sort": "calls", "kind": "calls",
+                "marks": [{"id": "step-call", "kind": "highlight", "at": ["$call"], "tone": "accent"}]})
+    return out
+
+
+def object_card_items(w, fields):
+    """steps.view object's card: each field of R that never holds a list, a set, a map or an object (at any frame), is written
+    in two steps or more and holds a value at the end of some step, in the order first written; at most six."""
+    steps_of = {}
+    for i, frame in enumerate(w.trace["frames"]):
+        k = w.step_of(i)
+        if k == 0:
+            continue
+        objects = {w.object_in(st) for st in ((w.after[i - 1] if i else None), w.after[i]) if st} - {None}
+        for place in frame.get("set", {}):
+            o, key = ff.place_parts(place)
+            if o in objects and key in fields:
+                steps_of.setdefault(key, set()).add(k)
+    never = [f for f in fields if not any(kind_of(st, w.field_in(st, f)) for st in w.after)]
+    chosen = [f for f in never if len(steps_of.get(f, ())) >= 2 and w.holds(f"{w.R}.{f}")]
+    chosen.sort(key=lambda f: field_first(w, f))
+    return [{"key": f, "value": "{{run." + w.R + "." + f + "}}"} for f in chosen[:6]]
+
+
+def bottom_variables(w):
+    """The variables of the calls the test makes, R left out, in the order a frame first writes them."""
+    out = []
+    for i in range(len(w.after)):
+        if w.bottom(i):
+            out += [n for n in w.writes(i) if n not in out and n != w.R]
+    return out
+
+
+def field_parts(w, name):
+    """The objects a field figure makes parts from at some step: what the field's value reaches, its own list, set or map
+    left out."""
+    out = set()
+    for k, st in enumerate(w.steps):
+        v = w.at_end(k, name)
+        if not kind_of(st, v):
+            continue
+        ids = reach_values(st, [v])
+        if kind_of(st, v) in ("list", "set", "map"):
+            ids.discard(v["$"])
+        out |= ids
+    return out
+
+
+def add_object_marks(w, kept):
+    """steps.view object marks: on each field figure, pointers by object for the variables of the calls the test makes, at
+    most three, then the write highlight; the calls row carries step-call."""
+    keeps = RULES["marks"]["highlight"]["keeps"]
+    every = bottom_variables(w)
+    first_any = lambda n: next((i for i in range(len(w.after)) if n in w.writes(i)), len(w.after))
+    for o in kept:
+        if o["sort"] != "field":
+            continue
+        fig = o["figure"]
+        parts = field_parts(w, o["reads"])
+        pointers = []
+        for v in every:
+            if not w.holds(v):
+                continue
+            if any(kind_of(st, val) and val["$"] in parts for k, st in enumerate(w.steps) for val in [w.at_end(k, v)]):
+                pointers.append(v)
+        pointers.sort(key=lambda v: (-written_count(w, v), first_any(v)))
+        marks = [{"id": step_id(v), "kind": "pointer", "at": ["{{run." + v + "}}"], "text": v} for v in pointers[:3]]
+        highlights = []
+        if any(field_touches(w, i, o["field"], ("set",)) for k in range(1, len(w.steps)) for i in w.ranges[k]):
+            highlights.append({"id": "step-wrote", "kind": "highlight", "at": ["$wrote"], "tone": "accent",
+                               **({"keep": True} if o["kind"] == "dim" else {})})
+        marks += highlights[:keeps]
+        if marks:
+            fig["marks"] = marks
+    for o in kept:
+        if o.get("marks"):
+            o["figure"]["marks"] = o["marks"]
 
 
 def fix_ids(kept):
@@ -495,7 +763,7 @@ def scene_of(run, kept):
     if len(figs) == 1:
         return {"format": 1, "id": sid, "made": "code", "data": data, **{k: v for k, v in figs[0].items() if k != "id"}}
     ids = lambda sorts: [o["figure"]["id"] for o in kept if o["sort"] in sorts]
-    rows = [row for row in (ids(("param",)), ids(("collection", "calls"))) if row]
+    rows = [row for row in (ids(("param", "field")), ids(("collection", "calls"))) if row]
     card = ids(("variables",))
     return {"format": 1, "id": sid, "made": "code", "data": data, "figures": figs, "rows": rows, **({"aside": card[0]} if card else {})}
 
@@ -524,6 +792,8 @@ def view(run, facts, room="lesson"):
         if problem["refuse"]["code"] not in ("too-many", "too-big") or all(o["sort"] == "param" for o in kept):
             return problem
         dropped.append(kept.pop()["figure"]["id"])
+        if not kept:
+            return problem
 
 
 def shown_params(kept, facts):
@@ -618,7 +888,14 @@ def frame_items(w, i):
     or other. A place no variable reaches is left out."""
     frame, state = w.trace["frames"][i], w.after[i]
     out = []
-    if "enter" in frame and frame["enter"]["fn"] == w.F:
+    # A class run stepped by the calls the test makes follows those calls; its constructor says only call (report.run.build.did).
+    if w.object_run:
+        follows = w.bottom(i)
+        text = state["calls"][state["stack"][-1]["call"]]["text"] if state["stack"] else ""
+        says_return = follows and not text.startswith(w.trace.get("entry", "") + "(")
+    else:
+        follows = says_return = None
+    if "enter" in frame and (follows if w.object_run else frame["enter"]["fn"] == w.F):
         out.append((None, say("call", call=frame["enter"]["text"]), "other"))
     for place, value in frame.get("set", {}).items():
         oid, key = ff.place_parts(place)
@@ -645,8 +922,8 @@ def frame_items(w, i):
             out.append((place, say("drops", place=name, value=cut(words(state, key))), "del"))
         else:
             out.append((place, say("removed", place=name + step_words(state, oid, key)), "del"))
-    if "exit" in frame and w.where[i][0] == w.F:
-        out.append((None, say("returns", fn=w.F, value=cut(words(state, frame["exit"]))), "other"))
+    if "exit" in frame and (says_return if w.object_run else w.where[i][0] == w.F):
+        out.append((None, say("returns", fn=w.where[i][0], value=cut(words(state, frame["exit"]))), "other"))
     return out
 
 
@@ -674,7 +951,15 @@ def did_items(w, k):
 
 def now_items(w, k, kept):
     """report.run.build.now: each collection's variable, each parameter the run writes into, each card item, then each
-    pointer's variable; each name once, with what it reads at the step."""
+    pointer's variable; each name once, with what it reads at the step. In a class run, each field figure's R.f whose value at
+    the step is a list, a set or a map, each card item as R.f, then each pointer's variable."""
+    if w.object_run:
+        names = [o["name"] for o in kept if o["sort"] == "field" and kind_of(w.steps[k], w.at_end(k, o["name"])) in ("list", "set", "map")]
+        for o in kept:
+            if o["sort"] == "variables":
+                names += [f"{w.R}.{item['key']}" for item in o["figure"]["card"]["items"]]
+        names += [m["text"] for o in kept for m in o["figure"].get("marks", []) if m["kind"] == "pointer"]
+        return named_values(w, k, names)
     names = [o["name"] for o in kept if o["sort"] == "collection"]
     for o in kept:
         if o["sort"] == "param" and any(w.touches(i, o["name"], (w.F, w.T), ("set",)) for j in range(1, len(w.steps)) for i in w.ranges[j]):
@@ -686,6 +971,11 @@ def now_items(w, k, kept):
         for m in o["figure"].get("marks", []):
             if m["kind"] == "pointer":
                 names.append(m["text"])
+    return named_values(w, k, names)
+
+
+def named_values(w, k, names):
+    """now's items: each name once, with what it reads at step k; a name with no value there left out."""
     out, seen = [], set()
     for n in names:
         if n in seen:
@@ -721,7 +1011,12 @@ def run_line(run, k, facts, room="lesson", made=None):
     w = made["walked"]
     # The figures the view kept, a lone one included: shows names that one by the scene's id, which no planned figure has.
     kept = made["kept"]
-    by = SHEET["session"]["byLoop"] if w.walk["steps"] == "loop" else fr.SLOT.sub(lambda m: w.F if m.group(1) == "fn" else m.group(0), SHEET["session"]["byCall"])
+    if w.walk["steps"] == "loop":
+        by = SHEET["session"]["byLoop"]
+    elif w.object_run and w.walk["steps"] == "call":
+        by = SHEET["session"]["byOperation"]
+    else:
+        by = fr.SLOT.sub(lambda m: w.F if m.group(1) == "fn" else m.group(0), SHEET["session"]["byCall"])
     given = run["test"] == "given"
     head = say("head", solution=run["solution"], test=WORDS["given"] if given else run["test"], step=k, last=w.last, by=by)
     now = now_items(w, k, kept)
@@ -731,6 +1026,10 @@ def run_line(run, k, facts, room="lesson", made=None):
     error = error_of(w.trace)
     if k == w.last and error:
         tail += say("stops", error=cut(error))
+    elif w.object_run and k == w.last and "result" in w.trace:
+        tail += say("endCalls", value=cut(words(w.steps[k], w.trace["result"])))
+    elif w.object_run:
+        pass
     elif k == w.last and w.steps[k]["calls"] and "out" in w.steps[k]["calls"][0]:
         tail += say("end", value=cut(words(w.steps[k], w.steps[k]["calls"][0]["out"])))
     if wrong_of(run, facts):

@@ -903,7 +903,7 @@ def bound_shape(ref, data, context):
             return ANY
         rest = rest[1:]
     elif scope == "out":
-        if "returns" in context:   # a function's answer has the type its signature names
+        if context.get("returns"):   # a function's answer has the type its signature names; a class's has none
             shape = shape_of(context["returns"])
         elif context.get("tables"):   # a question whose test data is tables answers with a table
             expected = context.get("tests", {}).get(data.get("test"), {}).get("expected")
@@ -2736,6 +2736,25 @@ def entered(trace):
     return out
 
 
+def bottom_calls(trace):
+    """How many calls the test makes: the frames that enter with nothing under them (formats/figure.json steps.choose)."""
+    depth, leaving, n = 0, 0, 0
+    for frame in trace["frames"]:
+        depth -= leaving
+        leaving = 0
+        if "enter" in frame:
+            n += depth == 0
+            depth += 1
+        if "exit" in frame and depth:
+            leaving = 1
+    return n
+
+
+def class_run(trace):
+    """A class's run: its test makes two calls or more, the constructor and the methods it calls. A function's trace holds one."""
+    return bottom_calls(trace) >= 2
+
+
 def choose_steps(trace, least=2):
     """figure.json steps.choose: how a run of this solution is stepped, as a run's walk ({steps, loop} or {steps, fn}), or None
     when the solution is not stepped. trace is the solution's trace on its first public example. F is the function the test
@@ -2744,15 +2763,18 @@ def choose_steps(trace, least=2):
     calls = entered(trace)
     if not calls:
         return None
-    f = next(iter(calls))
-    where = runs_in(trace)
-    loops = sorted({frame.get("of", 0) for frame, (fn, _) in zip(trace["frames"], where) if "loop" in frame and fn == f})
-    candidates = [{"steps": "loop", "loop": k} for k in loops] + ([{"steps": "loop"}] if loops else [])
-    if calls[f] > 1:
-        candidates.append({"steps": "call", "fn": f})
-    others = sorted(((n, -i, g) for i, (g, n) in enumerate(calls.items()) if g != f), reverse=True)
-    if others and others[0][0] >= 2:
-        candidates.append({"steps": "call", "fn": others[0][2]})
+    if class_run(trace):
+        candidates = [{"steps": "call"}]   # a step for each call the test makes
+    else:
+        f = next(iter(calls))
+        where = runs_in(trace)
+        loops = sorted({frame.get("of", 0) for frame, (fn, _) in zip(trace["frames"], where) if "loop" in frame and fn == f})
+        candidates = [{"steps": "loop", "loop": k} for k in loops] + ([{"steps": "loop"}] if loops else [])
+        if calls[f] > 1:
+            candidates.append({"steps": "call", "fn": f})
+        others = sorted(((n, -i, g) for i, (g, n) in enumerate(calls.items()) if g != f), reverse=True)
+        if others and others[0][0] >= 2:
+            candidates.append({"steps": "call", "fn": others[0][2]})
     teach, most = LIMITS["teach"]["lesson"], LIMITS["steps"]["lesson"]
     counted = [(walk, len(replay(trace, walk)) - 1) for walk in candidates]
     for walk, n in counted:

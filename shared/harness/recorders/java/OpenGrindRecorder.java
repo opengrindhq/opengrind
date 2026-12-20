@@ -28,8 +28,8 @@ import javax.tools.ToolProvider;
  * <pre>java OpenGrindRecorder SPEC OUT</pre>
  *
  * <p>SPEC is the app's JSON (TraceRecorder+Java.swift): the JDK, the port the sandbox lets the two processes talk on, and the
- * records, each a folder the app has filled as the runner fills a test run's (the learner's Solution.java with its imports, the
- * harness's spec of one test). OUT is a list of answers, one for each record, as recorder.py writes them: {"trace": ..., "actual":
+ * records, each a folder the app has filled as the runner fills a test run's (the learner's Solution.java with its imports, or a
+ * class question's file named after its class, and the harness's spec of one test). OUT is a list of answers, one for each record, as recorder.py writes them: {"trace": ..., "actual":
  * ...} or {"refused": {"code", "why"}}.
  *
  * <p>How: this program compiles the learner's file in its own process with javac's API (javax.tools), which also gives the
@@ -38,7 +38,8 @@ import javax.tools.ToolProvider;
  * test does. A breakpoint stands on every line of the learner's file that starts a statement, and method entry and exit
  * events, filtered to the learner's classes, give the calls; nothing else stops, so the harness runs at full speed. At each
  * line the top call's variables and every object they reach are read through JDI and compared with what was written before,
- * as recorder.py does with Python's frames.
+ * as recorder.py does with Python's frames. A class question's run is its whole test: from the first call into the class to
+ * the end of the test's last call, each call the harness makes a call at the bottom of the stack.
  */
 public final class OpenGrindRecorder {
     static final Map<String, Long> LIMITS = Map.of("frames", 2000L, "items", 256L, "depth", 200L, "objects", 256L, "work", 3_000_000L);
@@ -176,6 +177,9 @@ public final class OpenGrindRecorder {
         final Path dir;
         final String entry;
         final boolean stops;
+        /** A class question: the run is the whole test, the constructor and every call it makes, `calls` of them. */
+        final boolean design;
+        final int calls;
         final double seconds;
         RecorderCode code;
         VirtualMachine vm;
@@ -189,6 +193,11 @@ public final class OpenGrindRecorder {
             this.dir = Paths.get((String) record.get("dir"));
             this.entry = (String) record.get("entry");
             this.stops = Boolean.TRUE.equals(record.get("stops"));
+            @SuppressWarnings("unchecked")
+            Map<String, Object> sig = (Map<String, Object>) record.get("signature");
+            this.design = sig != null && "design".equals(sig.get("kind"));
+            Object args = record.get("args");
+            this.calls = design && args instanceof List<?> a && !a.isEmpty() && a.get(0) instanceof List<?> ops ? ops.size() : 0;
             @SuppressWarnings("unchecked")
             Map<String, Object> limits = (Map<String, Object>) record.getOrDefault("limits", Map.of());
             this.seconds = limits.get("seconds") instanceof Number n ? n.doubleValue() : 8.0;
@@ -219,15 +228,27 @@ public final class OpenGrindRecorder {
             }
         }
 
-        /** The signature, or a refusal when the question is a class or hands over objects with state of their own. */
+        /** The signature, or a refusal when the question hands over objects with state of their own: a function's parameters
+         * and answer, or a class's constructor and methods. */
         @SuppressWarnings("unchecked")
         void reading() {
             Map<String, Object> sig = (Map<String, Object>) record.get("signature");
-            if (!"function".equals(sig.get("kind"))) throw new Refusal("unsupported", "a class question");
-            Map<String, Object> f = (Map<String, Object>) sig.get("function");
             List<String> types = new ArrayList<>();
-            for (Object p : (List<Object>) f.get("params")) types.add((String) ((Map<String, Object>) p).get("type"));
-            types.add((String) f.get("returns"));
+            if ("function".equals(sig.get("kind"))) {
+                Map<String, Object> f = (Map<String, Object>) sig.get("function");
+                for (Object p : (List<Object>) f.get("params")) types.add((String) ((Map<String, Object>) p).get("type"));
+                types.add((String) f.get("returns"));
+            } else if ("design".equals(sig.get("kind"))) {
+                Map<String, Object> d = (Map<String, Object>) sig.get("design");
+                for (Object p : (List<Object>) d.getOrDefault("constructor", List.of())) types.add((String) ((Map<String, Object>) p).get("type"));
+                for (Object m : (List<Object>) d.getOrDefault("methods", List.of())) {
+                    Map<String, Object> method = (Map<String, Object>) m;
+                    for (Object p : (List<Object>) method.getOrDefault("params", List.of())) types.add((String) ((Map<String, Object>) p).get("type"));
+                    if (method.get("returns") instanceof String r) types.add(r);
+                }
+            } else {
+                throw new Refusal("unsupported", "a " + sig.get("kind") + " question");
+            }
             TreeSet<String> hit = new TreeSet<>();
             for (String t : types) {
                 for (String word : t.split("[^A-Za-z0-9_]+")) if (UNWALKED.contains(word)) hit.add(word);
@@ -266,7 +287,7 @@ public final class OpenGrindRecorder {
                 Trees trees = Trees.instance(task);
                 Iterable<? extends CompilationUnitTree> units = task.parse();
                 for (CompilationUnitTree unit : units) {
-                    if (unit.getSourceFile().getName().endsWith(File.separator + "Solution.java")) {
+                    if (unit.getSourceFile().getName().endsWith(File.separator + source())) {
                         code = new RecorderCode(unit, trees.getSourcePositions());
                     }
                 }
@@ -285,8 +306,11 @@ public final class OpenGrindRecorder {
                 }
                 if (!ok) throw new Refusal("error", "the code does not compile");
             }
-            if (code == null) throw new Refusal("error", "no Solution.java to record");
+            if (code == null) throw new Refusal("error", "no " + source() + " to record");
         }
+
+        /** The learner's file: Solution.java, or a class question's file named after its class (BuildProject.entryFile). */
+        String source() { return design ? entry + ".java" : "Solution.java"; }
     }
 
     // ================================================================== the recording
@@ -394,7 +418,7 @@ public final class OpenGrindRecorder {
 
         Map<String, Object> run() throws Exception {
             ClassPrepareRequest prepare = vm.eventRequestManager().createClassPrepareRequest();
-            prepare.addSourceNameFilter("Solution.java");
+            prepare.addSourceNameFilter(run.source());
             prepare.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
             prepare.enable();
             Thread watchdog = new Thread(this::watch, "recorder-watchdog");
@@ -548,7 +572,10 @@ public final class OpenGrindRecorder {
             Method m = e.method();
             RecorderCode.MethodCode info = infos.get(m);
             if (!active) {
-                if (doneEntry || info == null || !m.name().equals(entry()) || !m.declaringType().name().equals("Solution")) return;
+                // A class's run begins at the first call into the class, its constructor, written or not.
+                boolean starts = run.design ? !m.isStaticInitializer() && m.declaringType().name().equals(entry())
+                    : info != null && m.name().equals(entry()) && m.declaringType().name().equals("Solution");
+                if (doneEntry || !starts) return;
                 active = true;
                 started = System.nanoTime();
                 thread = e.thread();
@@ -647,13 +674,18 @@ public final class OpenGrindRecorder {
         void exit(MethodExitEvent e) throws Exception {
             if (!active) return;
             Call call = stack.peek();
+            if (call == null && run.design && e.thread() == thread && !e.method().isStaticInitializer()
+                    && e.method().declaringType().name().equals(entry())) {
+                endCall();   // a call of the class's that ran no code of its own (a constructor not written)
+                return;
+            }
             if (call == null || !e.method().equals(call.method) || e.thread() != thread) return;
             int depth = e.thread().frameCount();
             if (depth != call.depth) return;   // a call an error already took off
             if (!call.started) {
                 // A call that ran no line of the code's own (a constructor of field defaults): what it made shows in the caller.
                 stack.pop();
-                if (stack.isEmpty()) endEntry(e);
+                if (stack.isEmpty()) endCall();
                 else pendCaller();
                 return;
             }
@@ -670,7 +702,7 @@ public final class OpenGrindRecorder {
             finish(roots, out, true, false, e.thread().frame(0));
             stack.pop();
             if (stack.isEmpty()) {
-                endEntry(e);
+                endCall();
                 return;
             }
             pendCaller();
@@ -684,11 +716,16 @@ public final class OpenGrindRecorder {
             pending = caller.lastLine == null ? null : new Pending(f, caller, List.of(), List.of(), false);
         }
 
-        void endEntry(MethodExitEvent e) {
+        /** A bottom call is over. A function's run ends with it; a class's goes on to the test's next call, and ends after its
+         * last. */
+        void endCall() {
+            pending = null;
+            if (run.design && ++callsDone < run.calls) return;
             active = false;
             doneEntry = true;
-            pending = null;
         }
+
+        int callsDone;
 
         void exception(ExceptionEvent e) throws Exception {
             if (!active || e.thread() != thread || stack.isEmpty()) return;
@@ -1659,7 +1696,9 @@ public final class OpenGrindRecorder {
                 actual = result.get("actual");
             }
             for (Map<String, Object> f : frames) if (f != stopped) f.remove("error");
-            if (frames.isEmpty() || !frames.get(0).containsKey("enter")) throw new Refusal("error", "the function ran no line of its own");
+            if (frames.isEmpty() || !frames.get(0).containsKey("enter")) {
+                throw new Refusal("error", run.design ? run.entry + " ran no line of its own" : "the function ran no line of its own");
+            }
             Map<String, Object> trace = new LinkedHashMap<>();
             trace.put("format", 1L);
             trace.put("solution", run.record.getOrDefault("solution", "yours"));

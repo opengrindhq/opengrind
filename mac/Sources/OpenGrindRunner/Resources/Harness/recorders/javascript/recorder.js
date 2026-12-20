@@ -575,13 +575,23 @@ function baseType(text) {
     return t;
 }
 
+/** The signature's function or class (a design: the whole test is one run, every call it makes), or a refusal. */
 function reading(spec) {
     const sig = spec.signature;
-    if (sig.kind !== 'function') throw new Refusal('unsupported', 'a class question');
-    const f = sig.function;
-    const hit = [...new Set([...f.params.map((p) => baseType(p.type)), baseType(f.returns)])].filter((t) => UNWALKED.has(t)).sort();
+    let types;
+    if (sig.kind === 'function') {
+        types = [...sig.function.params.map((p) => p.type), sig.function.returns];
+    } else if (sig.kind === 'design') {
+        const d = sig.design;
+        // An own key only: a parsed object's `constructor` is otherwise Object's.
+        const made = Object.hasOwn(d, 'constructor') ? d.constructor : [];
+        types = [...made.map((p) => p.type), ...d.methods.flatMap((m) => [m.returns, ...m.params.map((p) => p.type)])];
+    } else {
+        throw new Refusal('unsupported', `a signature of kind ${sig.kind}`);
+    }
+    const hit = [...new Set(types.map(baseType))].filter((t) => UNWALKED.has(t)).sort();
     if (hit.length) throw new Refusal('unsupported', `${hit[0]} is an object with state of its own`);
-    return f;
+    return sig.kind === 'function' ? sig.function : sig.design;
 }
 
 function results() {
@@ -687,7 +697,8 @@ class Stack {
         return best;
     }
 
-    /** The recorded functions on the stack, outermost first; null outside the harness's call of the test. */
+    /** The recorded functions on the stack, outermost first; null outside the harness's call of the test (a function's one call, or
+     * a class's whole test, every call it makes). */
     now() {
         const saved = Error.prepareStackTrace;
         const limit = Error.stackTraceLimit;
@@ -705,7 +716,7 @@ class Stack {
             if (file === 'solution.js') {
                 const fn = this.functionAt(this.facts.lineStarts[site.getLineNumber() - 1] + site.getColumnNumber() - 1);
                 if (fn !== null && fn.recorded) ids.push(fn.id);
-            } else if (file === HARNESS && site.getFunctionName() === 'callFunction') {
+            } else if (file === HARNESS && (site.getFunctionName() === 'callFunction' || site.getFunctionName() === 'callDesign')) {
                 judged = true;
             }
         }
@@ -836,7 +847,9 @@ function finish(rec, spec, harnessSpec) {
         rec.finish();
         stopped = true;
     }
-    if (!rec.frames.length || !('enter' in rec.frames[0])) return refuse('error', 'the function ran no line of its own');
+    if (!rec.frames.length || !('enter' in rec.frames[0])) {
+        return refuse('error', spec.signature.kind === 'design' ? `${harnessSpec.entry} ran no line of its own` : 'the function ran no line of its own');
+    }
     const ordered = (frame) => Object.fromEntries(KEY_ORDER.filter((k) => k in frame).map((k) => [k, frame[k]]));
     const trace = {
         format: 1, solution: spec.solution || 'yours', test: spec.test || 'given', language: 'javascript',

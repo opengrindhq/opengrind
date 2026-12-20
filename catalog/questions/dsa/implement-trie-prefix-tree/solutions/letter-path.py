@@ -8,7 +8,7 @@ class Trie:
             node = node.setdefault(ch, {})
         node["$"] = True  # marks the end of a stored word
 
-    def _walk(self, text):
+    def walk(self, text):
         node = self.root
         for ch in text:
             node = node.get(ch)
@@ -17,8 +17,9 @@ class Trie:
         return node
 
     def search(self, word):
-        node = self._walk(word)
+        node = self.walk(word)
         return node is not None and "$" in node
 
     def starts_with(self, prefix):
-        return self._walk(prefix) is not None
+        node = self.walk(prefix)
+        return node is not None

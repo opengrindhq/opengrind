@@ -76,6 +76,100 @@ internal static class Fixtures
         Test("middle", [new List<JSONValue> { 3, 2, 4 }, 6], new List<JSONValue> { 1, 2 }),
         Test("duplicates", [new List<JSONValue> { 3, 3 }, 6], new List<JSONValue> { 0, 1 }),
     ];
+
+    // MARK: - A class question, for the recorders
+
+    public static Signature Design(string className, List<(string Name, string Type)> constructor,
+                                   List<(string Name, List<(string Name, string Type)> Params, string Returns)> methods)
+    {
+        static List<Param> Params(List<(string Name, string Type)> list) => list.Select(p => new Param(p.Name, ValueType.Parse(p.Type))).ToList();
+        return new Signature.Design(new DesignSignature(className, Params(constructor),
+            methods.Select(m => new DesignSignature.Method(m.Name, Params(m.Params), ValueType.Parse(m.Returns))).ToList()));
+    }
+
+    /// The frames that enter a call the test makes, with the value each of those calls returned (null for none): nothing is under
+    /// them on the stack. As jobs/verify/test_recorder.py's `bottom` reads a trace.
+    public static List<(JSONValue Enter, JSONValue? Exit)> BottomCalls(JSONValue trace)
+    {
+        var output = new List<(JSONValue Enter, JSONValue? Exit)>();
+        int depth = 0, leaving = 0;
+        foreach (var f in trace["frames"]?.ArrayValue ?? [])
+        {
+            depth -= leaving;
+            leaving = 0;
+            if (f["enter"] is { } enter)
+            {
+                if (depth == 0) output.Add((enter, null));
+                depth += 1;
+            }
+            if (f["exit"] is { } exit && depth > 0)
+            {
+                if (depth == 1 && output.Count > 0) output[^1] = (output[^1].Enter, exit);
+                leaving = 1;
+            }
+        }
+        return output;
+    }
+}
+
+/// A class the recorder tests write in each language: `add` keeps a number, `total` adds them up in a loop.
+internal static class Tally
+{
+    public static readonly ProblemDossier Dossier = Fixtures.MakeDossier(
+        "tally", Fixtures.Design("Tally", [], [("add", [("x", "int")], "void"), ("total", [], "int")]));
+    public static List<JSONValue> Args => [new List<JSONValue> { "Tally", "add", "add", "total" },
+        new List<JSONValue> { new List<JSONValue>(), new List<JSONValue> { 2 }, new List<JSONValue> { 5 }, new List<JSONValue>() }];
+    public static JSONValue Answer => new List<JSONValue> { new JSONValue.Null(), new JSONValue.Null(), new JSONValue.Null(), 7 };
+    public static List<JSONValue> Texts => ["Tally()", "add(2)", "add(5)", "total()"];
+
+    public static RunRecordRequest Request(string code, CodeLanguage language) => new(code, "yours", "example-1", Args, stops: false, language: language);
+}
+
+/// The median question's catalog folder, read by path: its solutions and tests are the ones the catalog keeps.
+internal static class Median
+{
+    private static string Folder => Path.Combine(Fixtures.RepoRoot, "catalog", "questions", "dsa", "find-median-from-data-stream");
+
+    public static readonly ProblemDossier Dossier = Fixtures.MakeDossier(
+        "find-median-from-data-stream",
+        Fixtures.Design("MedianFinder", [], [("add_num", [("num", "int")], "void"), ("find_median", [], "double")]),
+        new CompareMode.Float(0.00001));
+
+    /// The solution in a language, and example-1: its calls and inputs, and the answers it expects.
+    public static (string Code, List<JSONValue> Args, List<string> Calls, List<JSONValue> Expected) Example(string ext)
+    {
+        var code = File.ReadAllText(Path.Combine(Folder, "solutions", $"two-heaps.{ext}"));
+        var tests = JSONValue.Parse(File.ReadAllText(Path.Combine(Folder, "tests", "examples.json")));
+        var test = tests.ArrayValue!.First(t => t["id"]?.StringValue == "example-1");
+        var calls = test["args"]!["calls"]!;
+        var inputs = test["args"]!["inputs"]!;
+        return (code, [calls, inputs], calls.ArrayValue!.Select(c => c.StringValue!).ToList(), test["expected"]!.ArrayValue!);
+    }
+
+    /// The recorded run against example-1: the harness's answers are the test's, and each find_median call returned its own.
+    public static void Check(List<RunRecordOutcome> outcomes, string language, List<string> calls, List<JSONValue> expected)
+    {
+        var (trace, actual) = TraceRecorderTests.Recorded(outcomes);
+        Assert.True(Same(actual, new JSONValue.Array(expected)), actual?.CompactText);
+        Assert.Equal<JSONValue?>("MedianFinder", trace["entry"]);
+        var bottom = Fixtures.BottomCalls(trace);
+        // Paired from the end: a constructor that runs no line of its own has no frame.
+        var asked = calls.Zip(expected).Where(p => p.First == "find_median").Select(p => p.Second).ToList();
+        var answered = bottom.Where(b => b.Enter["fn"]?.StringValue is "find_median" or "findMedian").Select(b => b.Exit).OfType<JSONValue>().ToList();
+        Assert.True(answered.Count == asked.Count && answered.Zip(asked).All(p => Same(p.First, p.Second)),
+            $"{string.Join(", ", answered.Select(a => a.CompactText))} | {string.Join(", ", asked.Select(a => a.CompactText))}");
+        Assert.True(bottom.Count >= calls.Count - 1 && bottom.Count <= calls.Count, $"{bottom.Count} calls of {calls.Count}");
+        if (Environment.GetEnvironmentVariable("OPENGRIND_KEEP_TRACES") is { Length: > 0 } keep)
+            File.WriteAllText(Path.Combine(keep, $"median-{language}.json"), trace.CompactText);
+    }
+
+    /// Equal as the question compares: numbers within its tolerance, the rest exactly.
+    public static bool Same(JSONValue? a, JSONValue? b)
+    {
+        if (a is JSONValue.Array x && b is JSONValue.Array y) return x.Value.Count == y.Value.Count && x.Value.Zip(y.Value).All(p => Same(p.First, p.Second));
+        if (a?.DoubleValue is { } m && b?.DoubleValue is { } n) return Math.Abs(m - n) <= 0.00001;
+        return Equals(a, b);
+    }
 }
 
 internal static class FixturesExtensions

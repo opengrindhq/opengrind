@@ -202,9 +202,10 @@ export function frame(resolved, ctx = {}) {
     /**
      * The Laid. plan is revealPlan(resolved): [{group, part?, keys}]. texts, only with more than one
      * state, maps an item's index to its text in each state. axes are a chart's x axes in the
-     * layout's own coordinates (laid.schema.json axes); they move with the drawing.
+     * layout's own coordinates (laid.schema.json axes); they move with the drawing. shapes, only with more than one state,
+     * maps a box's index to its shape in each state.
      */
-    finish({ plan, texts, axes } = {}) {
+    finish({ plan, texts, shapes, axes } = {}) {
       if (!Array.isArray(plan)) throw new Error("frame: finish needs the reveal plan");
       const room = style.markRoom;
       const all = api.bounds() ?? [0, 0, 0, 0];
@@ -261,6 +262,12 @@ export function frame(resolved, ctx = {}) {
           if (laidItems[Number(index)]?.t !== "text") throw new Error(`frame: texts names item ${index}, which is not a text`);
         }
         laid.texts = texts;
+      }
+      if (shapes) {
+        for (const index of Object.keys(shapes)) {
+          if (laidItems[Number(index)]?.t !== "box") throw new Error(`frame: shapes names item ${index}, which is not a box`);
+        }
+        laid.shapes = shapes;
       }
       if (axes?.length) {
         laid.axes = axes.map((a) =>

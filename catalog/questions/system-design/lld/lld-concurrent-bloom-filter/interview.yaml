@@ -1,0 +1,298 @@
+# The interviewer's notes for Concurrent Bloom Filter, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says. Every value was printed by the reference,
+# or by the reference with one part changed, as the outline says.
+opening: Let's design a Bloom filter that a sign-up page asks before it bothers the database. If the filter says a name
+  was never added, the page skips the database. Many threads add names and check them at once, and a name that was added
+  must never be reported missing. Say the filter has 16 positions and each name uses two. Which classes would you start
+  with?
+clarifications:
+- ask: What exactly does a check promise?
+  answer: False means the name was surely never added. True means it probably was. A name never added may get true when
+    other names set all its positions; that false alarm is allowed. A name added always gets true.
+- ask: What sizes can the filter have, and what if they are silly?
+  answer: 1 to 1000000 positions and 1 to 32 positions a name, fixed when it is made. A value outside is moved to the
+    nearest end, never refused. The real page will hold about a hundred thousand names.
+- ask: How is a name turned into positions?
+  answer: 'A fixed rule over the character codes of plain English letters and digits, case counts. Two running sums: h1 times 31 plus the code, mod
+    1000000007, and h2 times 131 plus the code, mod 998244353. The step is h2 plus 1, and position i is h1 plus i steps,
+    mod the size. Two positions of one name may be the same.'
+- ask: What do add and the other calls return when they refuse?
+  answer: add is true only if some position went from clear to set. The empty string is not a name, so add and the check
+    say false. A refused call changes nothing and never throws, and every answer is a whole number or true or false.
+- ask: How are the bits laid out in memory?
+  answer: Eight to a word. Position p is bit p mod 8 of word p div 8, and a word can be read as a number from 0 to 255.
+- ask: How do threads appear in the tests?
+  answer: A thread is a name on the call. An add may be split into a begin, which reads the words the name needs and sets
+    nothing, and a finish. A thread has one add begun at a time; many threads may each have one. The tests call one method
+    at a time. A finish for a thread with nothing begun returns -1.
+  shows: two-threads
+- ask: Can a check see an add that has begun but not finished?
+  answer: No. Checks, the count of set bits and the estimate see only finished adds. A plain add in between works as usual.
+- ask: What should the filter count about adds that overlap?
+  answer: retries counts, for each finish, each word that still needed a bit and had changed since its begin. A word that
+    already holds every bit counts nothing, and a plain add never counts one.
+- ask: How is the false-alarm rate worked out?
+  answer: In parts per million, whole numbers. Start at 1000000 and, once for each position a name, multiply by the set
+    count and divide by the size, dropping the remainder. The hash count to suggest is bits times 693 plus items times
+    500, divided by items times 1000, from 1 to 32, or 0 if either is below 1.
+- ask: Can the way of choosing positions change?
+  answer: Another team has a rule named sum, beside the default, polynomial. Its start is the total of the codes and its
+    step 1 plus each code times its place, from 1. A switch is by lower case name only, and works only while no bit is set
+    and no add is begun.
+entities:
+- class: BloomFilter
+  responsibility: The class the tests call. It passes every call on, and only turns Filter's counts into each method's answer.
+- class: Filter
+  responsibility: Keeps the sizes, the rule in use and the plans by thread. Plans an add, applies it, answers checks, and
+    guards a switch of rule.
+- class: BitStore
+  responsibility: The bits, eight to a word. The only class that reads or writes a word; ors bits into a word as it is now
+    and counts retries.
+- class: Pending
+  responsibility: One begun add, the masks it needs by word and what each word held at the begin.
+- class: HashStrategy
+  responsibility: The promise every rule keeps, positions of a name for a size and a count.
+  optional: true
+- class: Polynomial
+  responsibility: The default rule, two running sums giving a start and a step.
+- class: SumHash
+  responsibility: The second rule, the total of the codes and a step weighted by place.
+- class: Sizing
+  responsibility: The estimate of false alarms and the suggested hash count, from numbers alone, with no state.
+path:
+- phase: 'Scope: what a check promises, the sizes, the refusals'
+  minutes: 5
+  steps: []
+- phase: A row of bits and positions from one rule
+  minutes: 8
+  steps: [bit-row, positions]
+- phase: Words, and an add split in two
+  minutes: 7
+  steps: [words, plan]
+- phase: Two finishes on one word
+  minutes: 7
+  steps: [or-now]
+- phase: How often a check is wrong, and the hash count
+  minutes: 8
+  steps: [false-alarms, hash-count]
+- phase: A second rule, and when a switch is safe
+  minutes: 6
+  steps: [strategy, switch-guard]
+- phase: Real threads, or another change
+  minutes: 4
+  steps: [real-threads]
+probes:
+- step: bit-row
+  stage: bits
+  first: With one position a name, Ann's ann is at 1 and Bo's bo at 13. Dan's dan is at 1. What does a check for dan say,
+    and what does the page do?
+  push:
+  - Why not keep the names themselves?
+  - The database says dan is free. Can you clear position 1?
+  good: Maybe, so the page asks the database, which says free. That is a false alarm, allowed. A set of a hundred thousand
+    names is 888890 characters against 125000 bytes for a million bits. Clearing 1 would make ann look free.
+- step: positions
+  stage: bits
+  first: Now each name uses two positions. ann is at 1 and 3, bo at 13 and 3, dan at 1 and 7, on 16 positions. After
+    adding ann and bo, what do add bo and a check for dan return?
+  push:
+  - Where does the rule for positions live?
+  - ben is at 11 twice. What does its add do?
+  good: add bo is true, since 13 is new, and 3 bits are set. dan is false, since 7 is clear. One class holds the rule and
+    both add and the check ask it. ben's add sets one bit and returns true, and the count of set bits counts it once.
+- step: words
+  stage: threads
+  first: After ann and bo, what are the two words, and what does cy, at 6 and 9, need in them?
+  push:
+  - lee is at 12 and 13. Does it meet cy anywhere?
+  good: Word 0 is 10 and word 1 is 32. cy needs word 0 with 64 and word 1 with 2. lee needs word 1 with 48. They share no
+    position but both write word 1.
+- step: plan
+  stage: threads
+  first: T1 begins adding cy and T2 begins adding lee, from words 10 and 32. What does each begin keep, and what can a
+    check for cy see?
+  push:
+  - T1 then begins lee. What happens?
+  - How do your tests put T2's read between T1's read and its write?
+  good: Each keeps its masks by word and the words' values now, 64 and 2 read as 10 and 32, and 48 read as 32, and sets
+    nothing. A check for cy is false and 3 bits are set. T1's second begin is false. A test is a script of calls in order.
+- step: or-now
+  stage: threads
+  first: T1 finishes, then T2. Both read word 1 as 32. What does word 1 hold after each finish, and is cy found?
+  push:
+  - What if each finish writes back the value it read, with its bits?
+  - Two threads both add cy. What do the finishes return, and what is counted?
+  - Which three test calls would you write for this?
+  good: 34, then 50, because a finish ors into the word as it is now. Writing back what was read gives 48, and cy is lost.
+    retries is 1, since word 1 changed and lee still needed a bit. Both adding cy return 2, then 0, and no retry. Tests
+    worth writing are those two orders and the double cy.
+- step: false-alarms
+  stage: sizing
+  first: Six of the 16 positions are set and each name uses two. What does the estimate say, and how do you compute it?
+  push:
+  - Why not a floating point number?
+  - Does a begun add count?
+  good: 1000000 times 6 over 16 is 375000, times 6 over 16 is 140625, about one in seven, whole numbers rounded down each
+    time so both languages agree; a long in Java, since 1000000 times 1000000 overflows an int. Only finished adds count.
+    It lives in a class with no state.
+- step: hash-count
+  stage: sizing
+  first: Sixteen positions will hold four names. How many positions a name would you pick?
+  push:
+  - What does your suggestion read?
+  - What would you pick for a million positions and a hundred thousand names?
+  good: 'Three: with 1 to 6 the estimates are 250000, 140625, 125000, 152587, 237304 and 287698. The suggestion reads only
+    its arguments: 13088 over 4000 is 3, and for the real page 7. With 7, user0 to user99999 set 508897 bits and estimate
+    8838 per million.'
+- step: strategy
+  stage: strategies
+  twist: strategies
+  first: Another team wants positions from the total of the codes and a step weighted by place. What changes in your code?
+  push:
+  - What does a switch to SUM return?
+  - Is the new rule as good?
+  good: The rule becomes an interface, and the new one a class beside the old; storage, the plans, the estimate and the
+    callers don't change. SUM is false; only lower case names. Under sum, amy, may and yam share one position, and the
+    estimate can't see it.
+- step: switch-guard
+  stage: strategies
+  first: Four names are stored, and someone switches to the second rule. What does a check for ann do?
+  push:
+  - Nothing is set, but T1 has begun adding cy. May the rule change?
+  good: It looks at 13 and 5, and 5 is clear, so ann is reported free; bo and cy too. So the switch is refused once a bit
+    is set, and while an add is begun, since its plan holds the old rule's positions; with the guard removed, cy goes
+    missing. True for the rule already in use on an empty filter.
+- step: real-threads
+  twist: locks
+  first: On real threads, two finishes read word 1 at the same instant. What can go wrong, and what would you offer
+    instead of one lock around the filter?
+  push:
+  - Do checks need a lock?
+  - Which classes change for real threads, and where does the plan live?
+  - How would you test this on real threads?
+  good: Both read 32; one writes 34, the other 48, and cy's bit is lost. Write only if the word still holds what was read,
+    else read that word again; T2 goes 34 to 50, one retry. Checks need none, since a bit never clears. A real loop
+    counts every failed try still needing a bit, so the tests' count is a lower bound. BitStore changes, the plan becomes
+    a local variable, and Filter's switch takes a lock. To test, many threads add distinct names; every one is found, and
+    bits set equals the sum of the finishes' returns. Run it many times, since a race may show only rarely.
+- step: removal
+  twist: removal
+  first: Names must now be removable. How would you do it?
+  good: A bit can't be cleared, since another name may share it. Each position becomes a small count, up on add, down on
+    removal, and a check asks if every count is above zero. Counts cost room, can overflow, and need atomic adds.
+- step: merge
+  twist: merge
+  first: Two servers each built a filter. How do you combine them?
+  good: Same size, hash count and rule, then each word is the or of the two. Ann and Bo's 10 and 32 with Cy and Lee's 64
+    and 50 give 74 and 50. Nothing added is lost.
+- step: growing
+  twist: growing
+  first: The filter is filling up and false alarms are rising. What can you do?
+  good: The bits can't move to a bigger row, since the names weren't kept. Start a larger filter beside it, add to the
+    newest, check all; free only if all say no. Their false alarms add up.
+- step: restart
+  first: The server restarts. What does the page do?
+  good: Every bit is lost. The filter is built again from every name in the database, and until then a no means nothing,
+    so the page asks the database for every name. A saved copy speeds the start, but later names must be added again.
+wrong_roads:
+- says: Keep the names in a set
+  exposes: It grows with every name and is the store the filter exists to avoid.
+  case: The page will hold a hundred thousand names, user0 to user99999.
+  ask: How much room do the names take, against a million bits?
+- says: Use the language's own string hash
+  exposes: Python changes it from run to run and Java's differs, so no test can name a position.
+  case: The same name is checked by a Java run and a Python run.
+  ask: Will both find the same positions?
+- says: Write back the word that was read, with the new bits
+  exposes: The second finish wipes the first one's bit, and an added name is reported free.
+  case: T1 and T2 both read word 1 as 32; T1 needs mask 2 and T2 mask 48. T1 finishes, then T2.
+  ask: What does word 1 hold after T2, and is cy found?
+- says: Count a retry for every changed word
+  exposes: A finish whose bits are already there counts a race that cost nothing.
+  case: Two threads both begin adding cy from the same words, then finish in turn.
+  ask: What does the second finish change, and what should it count?
+- says: Always use as many hashes as allowed
+  exposes: The row fills, and the estimate gets worse.
+  case: Four names on 16 positions with 6 hashes.
+  ask: How many bits are set, and what is the estimate against 1 hash?
+- says: Let the rule be switched at any time
+  exposes: Every stored name is looked for in the wrong place.
+  case: ann, bo, cy and lee are added under polynomial, then the rule becomes sum.
+  ask: Where does a check for ann look, and what does it find?
+- says: Lock checks too, so they never see half an add
+  exposes: Checks wait for adds they owe nothing to.
+  case: A check for ann runs while T2 is finishing lee.
+  ask: Can the check miss ann? Can it miss lee, and is that wrong?
+levels:
+  mid: Keeps a row of bits, gives each name several positions from one rule, and packs them into words. Splits an add
+    into a begin and a finish once shown the tests, and finds the lost bit with a nudge.
+  senior: Also ors into the word as it is now and counts retries only for words still needing a bit, computes the
+    estimate in whole numbers, picks a hash count from the size, and puts the rule behind an interface with a guarded
+    switch.
+  staff: Gets there early and spends the time on real threads. Says why a check needs no lock, how a compare loop agrees
+    with the tests' retry count and when it doesn't, what a removal or a merge costs, and what the estimate can't see.
+    A real loop counts every failed try that still needed a bit, so the tests' count is a lower bound.
+rubric:
+- dimension: modelling
+  strong: A thin tested class, a filter that knows the rule and the store, a store that alone touches words, a plan
+    record, and the sums in a class with no state.
+  weak: One class with the bits, the rule and the sums, or the names kept beside the bits.
+  level:
+    mid: Reaches a filter, a store of bits and a rule.
+    senior: Says why the store alone touches words and the sums keep no state.
+    staff: Asked which classes change for real threads and where the plan lives, names BitStore for the write only if unchanged, a
+      local variable for the plan, and Filter's switch lock.
+- dimension: extensibility
+  strong: The rule behind an interface, a second rule a new class, nothing else changed; the switch guarded.
+  weak: A branch on the rule's name, or a rule passed on every call.
+  level:
+    mid: Adds a second rule once shown where the rule lives.
+    senior: Adds it without touching storage or callers, and guards the switch.
+    staff: Says what a removal, a merge or growing would change.
+- dimension: correctness
+  strong: Or into the word as it is now, a retry only for a changed word still needing a bit, begun adds invisible, the
+    empty name refused, the switch refused once anything is stored or begun.
+  weak: Writing back what was read, a check that sees half an add, or a switch that loses names.
+  level:
+    mid: Gets add, the check and the count right.
+    senior: Gets both finish orders and the double add right.
+    staff: Says what a check may see on real threads, and why that is allowed.
+- dimension: codeQuality
+  strong: One rule for positions used by add and check, whole-number sums with the type that holds them, refusals that
+    change nothing.
+  weak: Positions worked out twice, floating point estimates, or an exception for a bad size.
+  level:
+    mid: Readable methods with sensible names.
+    senior: Says why the estimate is whole numbers and a long in Java.
+    staff: Says where each refusal is checked and that each one changes nothing.
+- dimension: testing
+  strong: Traces both finish orders on real words, and picks cases that break things, such as a double add, a position
+    used twice, an empty name or a switch with an add begun.
+  weak: Says it works, or tests one add.
+  level:
+    mid: Traces a few calls when asked.
+    senior: Picks the double add and the switch with an add begun unasked.
+    staff: Asked how to test on real threads, has many threads add distinct names, then checks that every added name
+      is found and that the bits set equal the sum of the finishes' returns, run many times, since a race may show only
+      rarely.
+- dimension: communication
+  strong: Follows the sign-up page, says what breaks before each change, and keeps to the time.
+  weak: Draws the final classes first and can't say why each is there.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, give the next call and ask what word 1 holds after it. Don't
+  say which value a finish ors into; ask what T2 writes.
+
+  Asked about threads before the bits work, say they come next and stop. Asked for real threads early, say the tests
+  call one method at a time, and threads are names on calls.
+
+  Two things look alike and are not. A begun add and a refused one both set nothing, but only the begun one blocks a
+  switch. And a word that changed and a word that already holds the bits both differ from what was read, but only the
+  first counts a retry.
+
+  Settled comparisons: refusing a finish whose word changed loses nothing but costs a whole new add; or-ing into the
+  word as it is now is the answer. One lock around the whole filter is right but slow; a write that succeeds only if the
+  word is unchanged, with no lock on checks, is the answer for real threads. Keeping both rules works at a cost. Judge
+  by what they reached alone; a step reached after a nudge counts a level lower."

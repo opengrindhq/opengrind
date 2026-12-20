@@ -24,9 +24,6 @@ extension TraceRecorder {
     func recordJava(_ requests: [RunRecordRequest], dossier: ProblemDossier) async -> [RunRecordOutcome] {
         guard !requests.isEmpty else { return [] }
         func all(_ outcome: RunRecordOutcome) -> [RunRecordOutcome] { Array(repeating: outcome, count: requests.count) }
-        guard case .function(let function) = dossier.signature else {
-            return all(.refused(code: "unsupported", why: "a class question"))
-        }
         guard let toolchain = await java() else { return all(.refused(code: "error", why: "no Java on this Mac")) }
         guard let launcher = await javaLauncher() else { return all(.refused(code: "error", why: Self.sandboxUnchecked)) }
         guard let cache = await JavaRecorderCache.shared.artifacts(for: toolchain, under: javaCacheRoot, launcher: launcher) else {
@@ -39,7 +36,12 @@ extension TraceRecorder {
         }
         defer { if !configuration.keepWorkDirectories { workspace.remove() } }
 
-        let entry = Naming.member(function.name, in: .java)
+        // A function's run is the call the test makes; a class's, every call the test makes of the class.
+        let entry: String
+        switch dossier.signature {
+        case .function(let function): entry = Naming.member(function.name, in: .java)
+        case .design(let design): entry = design.className
+        }
         var records: [JavaRecordSpec] = []
         do {
             for (index, request) in requests.enumerated() {
