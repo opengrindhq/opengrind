@@ -4,10 +4,10 @@
  * @return {boolean}
  */
 function isSubtree(root, subRoot) {
-    function sameTree(a, b) {
-        const pending = [[a, b]];
-        while (pending.length > 0) {
-            const [x, y] = pending.pop();
+    function same(start, sub) {
+        const waiting = [[start, sub]];
+        while (waiting.length > 0) {
+            const [x, y] = waiting.pop();
             if (x === null || y === null) {
                 if (x !== y) {
                     return false;
@@ -17,23 +17,22 @@ function isSubtree(root, subRoot) {
             if (x.val !== y.val) {
                 return false;
             }
-            pending.push([x.left, y.left]);
-            pending.push([x.right, y.right]);
+            waiting.push([x.left, y.left]);
+            waiting.push([x.right, y.right]);
         }
         return true;
     }
 
     const nodes = root === null ? [] : [root];
     while (nodes.length > 0) {
-        const node = nodes.pop();
-        if (sameTree(node, subRoot)) {
+        const start = nodes.pop();
+        if (same(start, subRoot)) {
             return true;
         }
-        if (node.left !== null) {
-            nodes.push(node.left);
-        }
-        if (node.right !== null) {
-            nodes.push(node.right);
+        for (const child of [start.left, start.right]) {
+            if (child !== null) {
+                nodes.push(child);
+            }
         }
     }
     return false;
