@@ -22,7 +22,7 @@ The order of the letters doesn't matter, only how many of each letter a word use
 ## Traps
 
 - **Comparing only which letters appear.** Ask whether two words that use the same letters must use each one equally often. Let them run `same-letters-diff-counts`.
-- **Missing the last letter.** Ask which letters the loop over the first word visits, and whether the last one is counted. Let them run `last-letter-matters`.
+- **Missing the last letter.** Ask which letters the loop over the first word visits, and whether the last one is counted. Skipping it leaves that letter's count one below zero, so every pair of anagrams comes out false. Let them run `last-letter-matters`.
 - **Checking only some counts.** Ask what a letter that appears only in the first word leaves behind, and whether the final check looks at it. Let them run `missing-one`.
 
 ## Prerequisites
