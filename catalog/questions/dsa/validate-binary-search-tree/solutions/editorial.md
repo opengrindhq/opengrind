@@ -41,3 +41,5 @@ The picture below walks the second example. Watch the row of values visited: 3, 
 Only the previous value is kept, and it starts below every value. The comparison must be strict. Letting a value equal the one before it pass accepts `equal-child`, a 5 with another 5 as its left child.
 
 A stack keeps the nodes passed on the way down the left. Each goes on and comes off once, so the time is O(n). The stack holds one path from the root, so the space is O(h). On a straight chain, `h` is `n`.
+
+That is the same cost as the range walk. This walk is the one to prefer because it keeps one number, `previous`, where the range walk keeps two with every stack entry, and its code is shorter.
