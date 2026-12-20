@@ -4,7 +4,7 @@ Design a system that reads satellite images to track change, such as new buildin
 
 {{figure: question}}
 
-We'll follow one place. Kelby is a growing town by a river. Its tile, one square kilometre of the map, holds the edge of the town, a maize field, a strip of forest and a field that was graded bare in April.
+We'll follow one place. Kelby is a growing town by a river. Its tile, one square kilometre of the map, holds the edge of the town, a spring maize field, a strip of forest and a field that was graded bare in April.
 
 The last clear look at Kelby was on 8 May, from a satellite with 10 m pixels. Then the monsoon came, and every pass all summer saw only cloud.
 
@@ -18,6 +18,8 @@ Here's one problem to keep in mind. Today a simple rule picks which pairs of ima
 
 ## What we're building {#scope}
 
+A **pair** is the new image of a place, set beside the last clear image of the same place. Each pass that is clear enough makes one. Today a rule flags pairs for analysts to review. Later a model sends them alerts.
+
 Ask before you design. These answers shape everything after.
 
 | You ask | They say |
@@ -30,8 +32,6 @@ Ask before you design. These answers shape everything after.
 | How do we know what is true on the ground? | Analysts review {{labels_per_day}} between them, and a verdict is final in {{analyst_delay_days}}. Field checks are few, {{field_checks_per_month}}, and take {{field_delay_days}} to come back. |
 | Is there a system today? | A rule on differences of a plant index and a water index. Analysts review what it flags. |
 | Can we run experiments? | Yes, on regions, for as long as you need. The analysts are one shared team. |
-
-A **pair** is the new image of a place, set beside the last clear image of the same place. Each pass that is clear enough makes one.
 
 So we build a service that judges every usable pair, and puts each change it finds on the map within the deadline. It sends analysts the changes most worth their time, and learns from their verdicts. It must also know what it misses, and take in new satellites and new models without a wave of false alerts.
 
@@ -89,13 +89,13 @@ Make the two images comparable first. Map positions are off by a few metres. So 
 
 Then bring both to the coarser pixel of the two, here 10 m. Why not the sharper one? The May image has no 3 m detail. Blowing it up invents pixels, and every edge would differ.
 
-Next, the sky. A cloud model marks cloud, its shadow and haze as not seen. It learned from cloud outlines that analysts drew once, and each month they mark any cloud it missed on drawn pairs. A pixel not seen is neither change nor no change: it waits for its next clear pass.
+Next, the sky. A cloud model marks cloud, its shadow and haze as not seen. It learned from cloud outlines that analysts drew once, and each month they mark any cloud it missed on pairs they review. A pixel not seen is neither change nor no change: it waits for its next clear pass.
 
 Don't fill it from the older image. A filled pixel shows no change by design, so land under a cloud would look unchanged when nobody saw it.
 
 {{figure: kelby-pair}}
 
-The old image is now, for each pixel, the last clear look at that pixel, with its date. The pair builder saves each aligned pair under a pair id, with its masks, how far off the alignment still is, and the version of every step. A pair still off by more than a set limit is held back.
+So the old side of a pair is built pixel by pixel. Each pixel comes from the last image that saw it clearly, and keeps that date. The pair builder saves each aligned pair under a pair id, with its masks, how far off the alignment still is, and the version of every step. A pair still off by more than a set limit is held back.
 
 Kelby again. Aligned, the river's strip is gone. The shadow is not seen, so no flag can fire there. But the cut field is still flagged.
 
@@ -121,7 +121,7 @@ A label here is a verdict on one pair. An analyst draws each change's outline an
 
 {{figure: label-days}}
 
-So Kelby's three are: the field, no change; the warehouse, a new building of {{warehouse_m2}}; the shaded strip, not seen.
+So Kelby's verdicts would read: the field, no change; the warehouse, a new building of {{warehouse_m2}}; the shaded strip, not seen.
 
 Once a later step sends the warehouse to review, its days run as {{fig:label-days}} shows. It's on the map within a day of 12 September. Priya confirms it two days later, and it's final two days after that.
 
@@ -129,7 +129,7 @@ What about field checks? They are the ground itself, but there are {{field_check
 
 An outline is slower to draw than a yes or a no. Analysts also disagree on edges and half-built sites, and a verdict is a person's reading of two images, not the ground. Go deeper says how we measure that.
 
-One more thing. Analysts judge only the pairs they are shown, and today the rule picks them. Nobody was ever shown the warehouse.
+One more thing. Analysts judge only the pairs they are shown, and today the rule picks them. The rule never showed anyone the warehouse.
 
 ## Step 4: Have analysts look at pairs drawn by chance {#random-share}
 
@@ -162,24 +162,28 @@ One index can't tell a cut field from felled trees: both lose their green. Nor c
 | Option | Verdict |
 |---|---|
 | Map each image alone, then compare the two maps | Breaks: the errors of both maps add up, so a roof misread in May shows up as new in September |
-| Boosted trees on each tile's statistics | Works at a cost: they can say something changed in a tile, but not where, how big, or what |
+| Boosted trees, many small decision trees added up, on each tile's statistics | Works at a cost: they can say something changed in a tile, but not where, how big, or what |
 | One encoder over both dates, and a map of change | Our pick |
 
 A classifier on the new image alone fails too. It sees a warehouse, not that the warehouse is new, so every old building becomes an alert.
 
-So we train a change model. One encoder, with the same weights, reads each date, and their features are compared at every place. A decoder then marks each pixel as new building, flooded land, cleared forest or none. A model with that shape is a **Siamese network**: one network, with the same weights, reading two inputs so their features can be compared.
+So we train a change model. An encoder, the part of a network that turns an image into features, reads each date. It uses the same weights, the numbers it learned, for both. Their features are compared pixel by pixel. A decoder then turns them into a map, marking each pixel as new building, flooded land, cleared forest or none.
+
+A model with that shape is a **Siamese network**: one network, with the same weights, reading two inputs so their features can be compared.
 
 {{figure: two-dates}}
 
 Pixels of one class join into a change, kept if it's above the smallest size. Each change gets a score from 0 to 1, and higher means surer.
 
-The inputs are what the pair builder saved: the aligned, masked pair with all its colour bands and indices, the satellites, the dates and the season. Nothing learned later, such as a neighbour's verdict, goes in. A training row is a saved pair joined by pair id to its final verdict, with its weight.
+The inputs are what the pair builder saved: the aligned, masked pair with all its colour bands and indices, the satellites, the dates and the season. No input may come from after the pair arrived, such as a verdict on a neighbouring tile. A training row is a saved pair joined by pair id to its final verdict, with its weight.
+
+Change pixels are rare, so training counts each one many times over. Otherwise the model learns that "none" is nearly always right.
 
 It runs on every usable pair, for {{model_gpu_hours_per_day}} of GPU time. That's cheap, so there's no reason to run it only where the rule flags. The warehouse was never flagged, and the model would never see it.
 
 Kelby's pair: the cut field scores low, since the model has seen thousands of harvests rejected. The shaded strip isn't scored. The warehouse comes out a new building of {{warehouse_px}}, with a score of {{raw_warehouse}}.
 
-The first model sees few roofs on soil: chance draws find {{random_positives_window}} of every kind in a training window. Each roof it then sends to review becomes a verdict, so the next model sees more. And it's harder to explain than an index, so every alert carries both images side by side.
+The first model sees few roofs on soil: chance draws find {{random_positives_window}} in a training window, in all. That's shared over three classes and every kind of pair, and floods are rarest. Each roof it then sends to review becomes a verdict, so the next model sees more. And it's harder to explain than an index, so every alert carries both images side by side.
 
 The model says {{raw_warehouse}}. Is nearly every change scored like that real?
 
@@ -189,9 +193,11 @@ The model scores the warehouse {{raw_warehouse}}. But of drawn changes from the 
 
 > Think first: The model says {{raw_warehouse}}. Can the map show that as the chance the warehouse is real?
 
-Not yet. Change pixels are rare, so training counts each one many times over, and the scores run high. And a pair from a sharp and a coarse satellite scores differently from two sharp ones, which see a roof clearly.
+Not yet. Training counts each rare change pixel many times over, as Step 5 said, so the scores run high. And a pair from a sharp and a coarse satellite scores differently from two sharp ones, which see a roof clearly.
 
-So we fit a curve from score to the share confirmed, on drawn verdicts. That's **calibration**: making a score match how often the thing really happens. We keep one curve for each class and each kind of pair, nine in all.
+So we fit a curve from score to the share confirmed, on drawn verdicts. That's **calibration**: making a score match how often the thing really happens. Verdicts on alerts can't do it: alerts are picked by score, so the bands below the cut have none.
+
+A pair is one of three kinds: two sharp images, a sharp and a coarse one, or two coarse ones. We keep one curve for each class and each kind of pair, nine in all.
 
 {{figure: score-to-chance}}
 
@@ -205,31 +211,33 @@ Within one kind of pair the order of changes stays the same. Across kinds it cha
 
 There's a cost. The uniform half is smaller now, so it finds fewer of the changes no model scores high. And a new kind of pair has no curve until it has verdicts.
 
-The warehouse is probably real. Is it worth one of today's review places?
+The warehouse is probably real. Is it worth one of today's review slots?
 
 ## Step 7: Send analysts the changes worth their day {#alert-budget}
 
-Meeting the agency's target on a usual day takes {{alerts_needed}}. That's just inside the {{alert_reviews_per_day}} kept for alerts.
+Meeting the agency's target on a usual day takes {{alerts_needed}}. That's just inside the {{alert_reviews_per_day}} kept for alerts. A review slot is one pair an analyst can review in a day.
 
 In mid-September, flooded land makes the day's changes {{flood_factor}} as many, and it takes {{flood_alerts_needed}}.
 
 {{figure: places}}
 
+Where does {{alerts_needed}} come from? A change counts as found once an analyst confirms it. So take {{find_target_pct}} of the {{events_per_day}}, and divide by the {{confirmed_floor_pct}} of alerts that are confirmed.
+
 > Think first: Analysts can review fewer alerts than the floods bring. Who decides which ones they see, and how?
 
 One fixed score cutoff fails. The number of alerts swings with the weather, so in a flood week it sends three times what analysts can review.
 
-Which alerts reach a person is a policy, set by the agency, and kept apart from the model. The agency sets how much each class matters, the lowest confirmed share it accepts, and the day's places. The share of alerts confirmed is the **precision**: of the alerts sent, the share that are confirmed.
+Which alerts reach a person is a policy, set by the agency, and kept apart from the model. The share of alerts confirmed is the **precision**: of the alerts sent, the share that are confirmed. The agency sets how much each class matters, the lowest precision it accepts, and the day's slots.
 
-The policy ranks changes by chance, times area, times the class's weight. The area is capped, so one vast flood can't take every place. Chance alone would rank a sure small shed above a likely flood across a whole village.
+The policy ranks changes by chance, times area, times the class's weight. The area is capped, so one vast flood can't take every slot. Chance alone would rank a sure small shed above a likely flood across a whole village.
 
-Floods come first, since people may be in the water. A building can wait for a later day's place. The day's cut is the rank where places run out.
+Floods come first, since people may be in the water. A building can wait for a later day's slot. The day's cut is the rank where slots run out.
 
 Every change goes on the map within the deadline, marked unconfirmed, with its chance, so nothing is dropped unseen. Planners read the mark and the chance.
 
-On 12 September floods in river districts fill the day's places. Kelby's warehouse ranks below them, under the day's cut. It goes on the map, unconfirmed, at {{warehouse_chance}}. Two days later the floods ease, and Priya confirms it.
+On 12 September floods in river districts fill the day's slots. Kelby's warehouse ranks below them, under the day's cut. It goes on the map, unconfirmed, at {{warehouse_chance}}. Two days later the floods ease, and Priya confirms it.
 
-A flood week leaves {{flood_backlog}} with no place. They stay on the map, unconfirmed and read by their chance, and the oldest leave the queue after a set time. The gap is reported every day, and it tells the agency whether to hire or lower its target. On usual days there's little room to spare.
+A flood week leaves {{flood_backlog}} with no slot. They stay on the map, unconfirmed and read by their chance, and the oldest leave the queue after a set time. The gap is reported every day, and it tells the agency whether to hire or lower its target. On usual days there's little room to spare.
 
 Next month brings a new model. How do we know it's better?
 
@@ -239,7 +247,9 @@ Only {{changed_pixel_pct}} of pixels change, so a model that never alerts gets n
 
 > Think first: A new model gets nearly every pixel right. Is it better than the one we run?
 
-Judge by changes, not pixels. **Recall** is, of all the real changes, the share the model found. We count it on drawn pairs only, each at its weight, since only they hold the misses. Precision we count at the number of places we really have.
+Judge by changes, not pixels. **Recall** is, of all the real changes, the share the model found and put on the map. We count it on drawn pairs only, each at its weight, since only they hold the misses. Precision we count on the top alerts that fit the day's slots, not on every alert.
+
+The agency's target counts changes an analyst confirms, and those are fewer: the day's cut decides how many reach a person. Recall is the most the queue can find.
 
 Then split with care. Train on {{train_window_days}} of verdicts, in most districts, and test on the weeks after, in whole districts kept out. One building site sits in many pairs, and neighbours share their soil, season and floods.
 
@@ -249,31 +259,37 @@ The October model trains on July to September, Kelby's verdict included, and is 
 
 A mid-September flood covered dozens of neighbouring tiles. Split by pair, some of them train and their neighbours test, so the model is tested on a flood it has already seen. Split by district, it isn't.
 
-The gate: the new model beats the live one by more than the noise, and no class or kind of region gets worse. Both models are scored on the same drawn pairs, so only the changes where they disagree decide.
+The gate: the new model beats the live one by more than the test's sampling could explain, and no class or kind of region gets worse. Both models are scored on the same drawn pairs, so only the changes where they disagree decide.
 
-How sure is that? The test holds {{test_changes}}, from both halves of the draws. That fixes the share found to within about {{recall_margin_pts}}, a little more once uneven chances are counted. That's enough to judge the whole.
+How sure is that? The test holds {{test_changes}}, nearly all from the draws that lean to high scores. If each counted the same, that would fix a share near {{find_target_pct}} to within about {{recall_margin_pts}}.
 
-It isn't enough everywhere. Changes that both models score low come only from the uniform draws, a handful a month, so the gate can't judge that band, and it says so.
+But the misses sit at low scores, and only the uniform draws reach them. The test holds about {{test_uniform_changes}} of those. Each stands for twice the {{random_weight}} a drawn pair stood for in Step 4, since the uniform half is half as big. A handful like that can't pin the share found to a few points.
+
+So the gate decides on what it can measure: the changes both models score high, and the drawn changes where they disagree. The share found overall is added up from the uniform draws over months, and reported with its wide margin.
 
 Old pairs still can't show how the new model fills the queue. What happens when it goes live?
 
 ## Step 9: Run it beside the live model first {#shadow-run}
 
-The October model passes the gate. It finds many more small buildings in towns, most of them real. Switched on everywhere, it would fill the queue with them, while floods in the same districts wait.
+The October model passes the gate. It finds many more small buildings in towns, most of them real. Switched on everywhere, it would push the day's cut up. Buildings elsewhere that get a slot today would lose it.
 
 > Think first: The new model wins on old pairs. What can only live pairs show, before analysts meet it?
 
-The test can't show how many alerts each district gets, and the shared queue is what breaks. So first we run the new model beside the live one, on every pair, for two weeks. It draws changes and sends nothing. That's a **shadow run**: a new model running on live pairs, its output counted and never sent.
+The test can't show how many alerts each district gets, and that's what the shared queue feels. So first we run the new model beside the live one, on every pair, for two weeks. It draws changes and sends nothing. That's a **shadow run**: a new model running on live pairs, its output counted and never sent.
 
-We count what it would send, by district and class, against the places. Town districts would get about half as many alerts again, while river districts stay level.
+We count what it would send, by district and class, against the slots. Town districts would get about half as many alerts again, while the others stay level. In all, it would want more alerts than there are slots.
 
 {{figure: shadow-count}}
 
-The policy's class weights already hold floods first, so the policy is fine. The new model goes on to an experiment, on blocks of whole districts, so one site never sits in both arms.
+Floods still come first, since their class weight holds them at the top. What moves is the cut: town buildings push out lower-ranked buildings in other districts. The agency sees that, district by district, before it decides.
 
-Each arm gets its own share of the analysts' day. Mix the two at random in one queue, and one model's flood of small buildings eats the other's places, so neither is judged on its own.
+Then the new model goes on to an experiment, on blocks of whole districts, so one site never sits in both arms.
 
-Each arm is judged by the share of its alerts confirmed, about {{arm_reviews}} each in two weeks, which is plenty. Its share found comes from the drawn pairs, which neither model chose. Guardrails stop the experiment: a queue that overflows, or floods reviewed later than before. Going back means pointing at the old model, still loaded.
+Each arm gets its own share of the analysts' day. Mix the two at random in one queue, and one model's flood of small buildings eats the other's slots, so neither is judged on its own.
+
+Each arm is judged by the share of its alerts confirmed, about {{arm_reviews}} each in two weeks. Reviews aren't independent, though: one flood or one building boom fills many tiles of one district. So districts are paired by region and recent alerts, one of each pair to each arm, and each arm is also compared with its own weeks before.
+
+Its share found comes from the drawn pairs, which neither model chose. Guardrails stop the experiment: a queue that overflows, or floods reviewed later than before. Going back means pointing at the old model, still loaded.
 
 The cost is two models running at once, and a good model that waits weeks before it reaches every district.
 
@@ -297,13 +313,15 @@ Each is compared with the past weeks, and with the same weeks last year, since s
 
 How fast? A batch from that satellite holds about {{sensor_alerts_per_batch}}, give or take {{batch_noise}} by chance alone. A doubling stands far outside that, so it shows in the first batch, within {{batch_hours}}.
 
-So on 1 November the alarm fires on the first batch after the change. The satellite's new pairs go on the map with a mark, and lose their queue places.
+Weather moves the counts too, and a flood week can triple them. But weather moves every satellite's pairs over the same regions alike. So the alarm compares each version with the others in the same batch, not with past weeks alone.
 
-Then we refit its curve. Half the drawn places go to that version's alerts, picked by chance. In three days that's {{held_checks}}, enough to refit a shift of its old curve, and its alerts return to the queue.
+So on 1 November the alarm fires on the first batch after the change. The satellite's new pairs go on the map with a mark, and leave the alert queue.
+
+Then we refit its curve. Half the drawn slots go to that version's alerts, picked by chance. In three days that's {{held_checks}}, enough to refit a shift of its old curve, and its alerts return to the queue.
 
 A new satellite, or a new version, is treated as a new kind of pair in the same way.
 
-An alarm isn't a verdict: a real flood also makes one region jump, so a person looks first. A held satellite leaves its regions with unconfirmed changes for a few days. And while it takes drawn places, the rest of the country gets fewer.
+An alarm isn't a verdict: a real flood also makes one region jump, so a person looks first. A held satellite leaves its regions with unconfirmed changes for a few days. And while it takes drawn slots, the rest of the country gets fewer.
 
 If the model itself is down, the masked rule writes the map, marked as such.
 
@@ -337,7 +355,7 @@ Spend your time on what makes this hard: a difference is rarely a change, people
 | 9 | Steps 6 and 7: a score that means a chance, and the analysts' day |
 | 11 | Steps 8 to 10: a fair test, a run beside the live model, and images that change |
 
-Say early that pairs the rule never flags never get a verdict, even if you fix it later.
+Say early that pairs the rule never flags never get a verdict, unless someone draws them by chance.
 
 Expect a push on floods under cloud, on rerunning five years of images, on analysts who disagree, or on regions that stay hazy. Go deeper answers each.
 
