@@ -1,26 +1,31 @@
 ## Pattern
 
-A tree of letters, one branch per letter, with a mark where words end. A dot in a query means every branch is tried.
+A prefix tree of the stored words, searched depth first. A letter follows one branch; a dot tries every branch and backs up from dead ends.
 
 ## Key insight
 
-Words that begin the same way share their first nodes, so the structure holds each prefix once. A search follows the query one letter at a time. A dot is the one place where the search has to try more than one branch.
+Words that start the same share one path, so a query's letter rules out every other branch at once. Only a dot has to try more than one branch, and a mark where each word ends keeps a mere start from counting as a word.
 
 ## Questions that lead there
 
-1. Take the two words cat and cart. Which letters could be shared by both, and where should they split?
-2. If a search only walks the letters, how does it tell cat apart from ca?
-3. What should the search do when it reaches a dot instead of a letter?
-4. Where does a word end in the structure, and how is that recorded?
-5. With at most two dots in a query, how much work can a single search do?
+1. Show `question`. Which stored words could `.ad` match, and what does the dot stand for?
+2. What is the simplest thing that works? Show `scan`, then step through it.
+3. With 5,000 stored words of 25 letters, how many letter checks can one search make? And 5,000 searches?
+4. mud and mad both get compared from the m. How could words that start the same share that work?
+5. Show `build`, then step through it. dads passes through d, a, d. Why must the tree still say that dad was never added?
+6. In the tree, what should a search do at a letter? At a dot?
+7. What happens when a branch the dot chose leads nowhere? Show `walk`, then step through it.
+8. Under m, the query wants an a. Which branch is never looked at, and why is that safe?
+9. How much work can one search do when the query has two dots?
 
 ## Traps
 
-- **Treating a dot as a plain character.** Ask: "What should a dot in the query match?" Let them run `dot-query-trap`.
-- **Matching a prefix.** Ask: "Is zeb a word you added, or only the start of one?" Let them run `prefix-only`.
-- **Repeated words.** Ask what happens when the same word is added twice. Let them run `repeat-add`.
+- **No end mark.** Ask: "dads is stored. Is dad?" Let them run `prefix-only`.
+- **A dot as a plain character.** Ask what a dot in the query should match. Let them run `dot-query-trap`.
+- **Stopping after the first branch a dot tries.** Ask what happens when the dot's first letter leads to a dead end. Let them run `example-4`: the dot tries b and d before m, and both are dead ends.
+- **A word added twice.** Ask what a second add of the same word changes. Nothing: the path and its mark are already there. Let them run `repeat-add`.
 
 ## Prerequisites
 
-- Dictionaries or maps keyed by letters.
+- Maps keyed by letters.
 - Recursion over a tree: visiting a node's children and combining their answers.
