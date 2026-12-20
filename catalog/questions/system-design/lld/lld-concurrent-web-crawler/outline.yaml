@@ -159,9 +159,9 @@ example:
       H/, H/about, H/contact. After W1 finishes H/ (H/menu and H/about queued), exclude /menu: H/, H/about,
       H/contact, H/menu; the bread page and the order page fetched 0 times
     final: >-
-      From the script: W1 is fetching H/menu. W2 calls next_url 2 and gets H/about, queue empty. finish 2: the
-      fetcher gives H/menu and H/contact; both plain, both on the host; H/menu is claimed, H/contact is new and
-      queued; W2 is freed; it returns 1, and pending is 2
+      From the script: W1 is fetching H/contact. W2 calls next_url 2 and gets H/menu/bread, queue empty. finish 2:
+      the fetcher gives /menu, "//bakery.test/menu bread" and //bakery.test:8080/order; the first two are not URLs;
+      the order page is plain, on the host, new and queued; W2 is freed; it returns 1, and pending is 2
     page_limit: >-
       Claims refused past 4 pages. One worker: H/, H/about, H/menu, H/menu/bread. Two workers, W1 with H/menu
       and W2 with H/about: W1's finish first gives the same four; W2's first gives H/, H/about, H/contact, H/menu
@@ -227,7 +227,7 @@ scope:
   not_now:
     - Reading pages and pulling out links. The fetcher does it.
     - Relative links, redirects, retries and a depth limit.
-    - Real threads, sleeping or waiting inside the tested code. Steps 9 and 10 show them as code to read.
+    - Real threads, sleeping or waiting inside the tested code. Step 10 shows them as code to read.
     - A cap on pages, a pause between requests, carrying on after a stop, several sites. Go deeper covers them.
 
 steps:
@@ -248,7 +248,7 @@ steps:
       takes the front page, asks the fetcher for its links, and puts each at the back. Pages one link from the
       start come first, then pages two links away: a breadth-first search. The queue lives in a class of its own,
       Frontier; a crawler calls the pages found and not yet fetched its frontier. CrawlJob runs the loop. The
-      fetcher is an interface, Fetcher, with one method, fetch, so the crawl can be given a real fetcher or a
+      fetcher is an interface, a list of methods a class promises to have: Fetcher, with one method, fetch, so the crawl can be given a real fetcher or a
       fake one. The tests give FakeFetcher, the made-up site: add_page tells it a page's links, fetch returns
       them and counts the fetch, and fetch_count reads the count. A page it knows nothing about is a failed fetch:
       no links. The tests call WebCrawler, which passes every call on.
@@ -292,7 +292,7 @@ steps:
       one method, Frontier.claim, which says whether it was new. A page is claimed once, when it is first found,
       never when it is taken. The start is claimed when the crawl is made. When the queue is empty, every claimed
       page has been fetched, so the set is the answer: crawl returns it sorted by character code, because later
-      the order of the workers will vary. In the code the set is named visited for that reason. A second crawl
+      the order of the fetches will vary. In the code the set is named visited for that reason. A second crawl
       finds the queue empty and fetches nothing.
     moves: [wrong-answer-failing, options-with-verdicts, tiny-example]
     options:
@@ -315,8 +315,8 @@ steps:
     pictures: [map:claim, claim-when]
     ask: The menu links back to the root. When should a page count as seen, so it is fetched only once?
     wrong:
-      - says: 'Check the set when a page is taken, and fetch it only if it is new'
-        works_at_a_cost: 'each page is fetched once, but contact sits in the queue twice; a popular page sits there once per link to it'
+      - says: 'Mark a page seen when it is taken off the queue'
+        breaks: 'no: the menu and the about page both queue contact before it is taken, so it is fetched twice'
     exit: At which moment is a page claimed, and why not when it is taken?
 
   # code: UrlRules.host. Scope's constructor and allows in words (allows is shown at exclusions, where it is
@@ -336,7 +336,7 @@ steps:
       here is two slashes, a host, an optional colon and digits, then a path and a query. UrlRules keeps no state
       and reads URLs: normalize gives the empty string for anything else, and host gives the host without its
       port. Scope holds the start's host and says whether a URL belongs: its host must be the same, letter for
-      letter. finish asks both for every link before it claims. A start that isn't a URL claims nothing, and
+      letter. The loop asks both for every link before it claims. A start that isn't a URL claims nothing, and
       crawl returns an empty list.
     moves: [options-with-verdicts, tiny-example]
     options:
@@ -352,7 +352,6 @@ steps:
       /menu and the link with a space give the empty string and are skipped. The blog's host is blog.bakery.test
       and the flour site's is flour.test: skipped, and fetched 0 times. //bakery.test:8080/order has host
       bakery.test: crawled. Six pages, each fetched once, the order page last, since a colon sorts after a slash.
-      One worker, two or four, or a count of 0 or -3, which counts as 1: the same list.
     cost: Two short looks at every link. Scope knows nothing of what was claimed, so the two rules can't tangle.
     leaves_open: Every URL so far came in one plain form. Mia's new news page writes the menu three ways.
     numbers: []
@@ -374,9 +373,10 @@ steps:
       says: >-
         Mia's news page links //bakery.test/menu/, //bakery.test/menu#rye, //BAKERY.test/about and
         //bakery.test/menu?day=mon. Used as written, the menu is fetched three times, and BAKERY.test is read as
-        another host and skipped.
+        another host and skipped, so a page linked only that way would be lost.
     idea: >-
-      Make every URL plain before anything else looks at it. The host and port go to lower case. The # part, a
+      Make every URL plain before anything else looks at it. The ASCII letters of the host go to lower case (the
+      tests use ASCII hosts). The # part, a
       place inside the page that the server never sees, is dropped. An empty path becomes one slash, and slashes
       at the end of a longer path go. A ? with nothing after it goes. The path's case, the query, the part after
       ?, and the port stay as written. That is URL normalization. It is one method, normalize, and every URL goes
@@ -438,7 +438,8 @@ steps:
       Two workers. next_url 1 gives the root. finish 1 gives 2: the menu and the about page are queued. W1 takes
       the menu, W2 the about page. next_url 3 gives the empty string, and so does next_url 1, busy. finish 2 gives
       1: contact is queued, and the menu, which W1 is fetching, is already claimed. finish 2 again: -1. finish 1
-      gives 1: the bread page; contact and the root are claimed.
+      gives 1: the bread page; contact and the root are claimed. One worker, two or four, or a count of 0 or -3,
+      which counts as 1: crawl gives the same six pages.
     cost: Frontier keeps one more map, from each worker to its page. It holds at most one entry a worker.
     leaves_open: >-
       The menu and the about page both link to contact. Here W2's finish claimed it and W1's found it claimed.
@@ -457,6 +458,7 @@ steps:
   # code: Frontier.claim. Say the lock is real in both languages (threading.Lock, synchronized), and that it never
   # waits in the tests because nothing starts a thread. Every method of Frontier takes it; say so in a sentence.
   # The race values come from the changed reference (see the header): no test holds them.
+  # "lock" is glossed in a Know first box here; the step's term is check-then-act.
   - id: one-claim
     stage: workers
     title: Check and add a page in one step
@@ -552,7 +554,8 @@ steps:
       kind: requirement
       says: >-
         The about page now links //bakery.test/admin/keys, //bakery.test/admin-notes and
-        //bakery.test/menu?from=/admin. Mia says to keep out of /admin.
+        //bakery.test/menu?from=/admin. Mia says to keep out of every path that starts with /admin, letter for
+        letter.
     idea: >-
       Whether a link belongs is already one class's question, Scope's, so Scope gains a list of path prefixes, the
       first letters a path may start with, and nothing else moves. exclude adds a prefix that starts with a slash,
@@ -586,7 +589,7 @@ steps:
       - says: 'Check the prefix in Frontier.claim'
         breaks: 'no: claim would then decide what belongs as well as what is new, and the rule would be in two classes'
       - says: 'Match the prefix against the whole path, so /admin keeps out /admin only'
-        breaks: 'no: we were told it is plain text; /admin also keeps out /admin-notes'
+        breaks: 'no: Mia asked for every path that starts with /admin, and /admin-notes starts with it'
     exit: What does an excluded prefix match against, and what happens to pages under it that were already claimed?
 
   # No stage: the tests call one method at a time, so where finish holds the lock can't show in a test. Say an
@@ -603,7 +606,8 @@ steps:
       The lines that run while holding the lock are the critical section, and they should be short. Only Frontier
       takes the lock, and each method holds it for a few steps on a set, a queue and a map. finish takes it
       three ways: once to read its page, once for each claim, and last to free the worker. It holds nothing while
-      it fetches, makes links plain or asks Scope, since those touch no shared state. One order inside finish
+      it fetches or makes links plain; Scope reads only its short list of prefixes (step 10 says what that needs).
+      One order inside finish
       matters: claims first, freeing last. The other way round, between W1 being freed and its claims, W2 sees
       an empty queue and nobody fetching, and is told done. The tests can't show it, since finish is one call.
     moves: [wrong-answer-failing, options-with-verdicts]
@@ -613,7 +617,7 @@ steps:
         why: 'safe, but W2 can''t even take the about page while W1 fetches the menu; the workers take turns, as slow as one'
       - try: 'Free the worker, then claim its links'
         verdict: breaks
-        why: 'for a moment pending is 0 and W2 is told done, though two pages are about to be queued'
+        why: 'pending can be 0 and W2 is told done, though two pages are about to be queued'
       - try: 'Lock only inside Frontier''s methods; claim, then free'
         verdict: 'our pick'
     worked: >-
@@ -628,7 +632,7 @@ steps:
     ask: Which lines of finish need the lock, and in what order must the claims and the freeing come?
     wrong:
       - says: 'Hold the lock while making links plain, to be safe'
-        works_at_a_cost: 'normalize and Scope read no shared state; holding the lock there only makes other workers wait'
+        works_at_a_cost: 'normalize reads no shared state, and Scope only its short list of prefixes (step 10 says what that needs); holding the lock there only makes other workers wait'
     exit: Why does the fetch run with no lock held, and why must a worker be freed after its claims?
 
   # No stage. code: none from the reference, which starts no thread and never sleeps. Two fenced blocks, java then
@@ -665,8 +669,8 @@ steps:
         verdict: 'our pick'
     worked: >-
       W1 takes the root. W2 takes the lock, sees an empty queue and W1 fetching, and sleeps, letting go of the
-      lock. W1 claims the menu and signals. W2 wakes, takes the lock, checks again, and takes the menu. Run on
-      real threads, two, four or eight, the same six pages come back every time, each fetched once.
+      lock. W1 claims the menu and signals. W2 wakes, takes the lock, checks again, and takes the menu. In 300 runs
+      of a scratch copy on two, four and eight real threads, the same six pages came back every time, each fetched once.
     cost: >-
       Claims and the last freeing wake sleepers, which then take turns for the lock. What else the tests' one call
       at a time hides: the fake's counts and Scope's list of prefixes have no lock, so real threads need a
@@ -678,7 +682,7 @@ steps:
     pictures: [map:real-threads, sleep-wake]
     ask: W2 is told wait on a real thread. What should it do until there is work, and who wakes it?
     wrong:
-      - says: 'Check once with if, then wait'
+      - says: 'Wait once inside an if, not in a loop'
         breaks: 'no: say W1 claims the menu and signals, and another worker takes it first; W2 wakes to an empty queue and must look again, so the check is a loop'
       - says: 'Wake sleepers only at the end'
         breaks: 'no: W2 sleeps while the menu and the about page sit in the queue, and W1 does all the work'
@@ -687,17 +691,17 @@ steps:
 final:
   picture: map
   flows:
-    - id: about-finish
-      title: W2's about page, through every class
+    - id: bread-finish
+      title: W2's bread page, through every class
       lines:
-        - W1 is fetching the menu. W2 calls next_url. WebCrawler passes it to CrawlJob, which checks the number.
-        - Frontier takes its lock, gives W2 the about page, the front of the queue, and writes down that W2 fetches it.
+        - W1 is fetching contact. W2 calls next_url. WebCrawler passes it to CrawlJob, which checks the number.
+        - Frontier takes its lock, gives W2 the bread page, the front of the queue, and writes down that W2 fetches it.
         - W2 calls finish. CrawlJob asks Frontier for W2's page, and the lock is let go.
-        - CrawlJob asks the fetcher for the about page, with no lock held. It gives the menu and contact.
-        - UrlRules makes each link plain, and Scope finds both on bakery.test and outside every kept-out path.
-        - Frontier claims the menu under its lock. It is in the set, being fetched by W1, so nothing is queued.
-        - Frontier claims contact. It is new, so it joins the set and the back of the queue.
-        - CrawlJob frees W2, last. finish returns 1, and pending is 2, the contact page and W1's menu.
+        - CrawlJob asks the fetcher for the bread page, with no lock held. It gives three links.
+        - UrlRules gives the empty string for /menu and for the link with a space, so they are skipped.
+        - The order page is plain already, and Scope finds its host bakery.test, outside every kept-out path.
+        - Frontier claims the order page under its lock. It is new, so it joins the set and the back of the queue.
+        - CrawlJob frees W2, last. finish returns 1, and pending is 2, the order page and W1's contact.
 
 recap:
   picture: map
@@ -709,7 +713,7 @@ go_deeper:
     title: 'A cap on the number of pages'
     covers: >-
       The cap goes in claim, under the same lock, so the count and the add move together and two workers can't
-      both take the last place. Which pages make it in depends on timing: with a cap of 4, one worker gets the root,
+      both take the last place. The cap is about the shared count, not about what belongs, so it stays out of Scope. Which pages make it in depends on timing: with a cap of 4, one worker gets the root,
       about, menu and bread; two whose finishes land the other way get contact in place of bread.
     pictures: [twist-page-limit]
   - id: politeness
@@ -794,7 +798,7 @@ pictures:
     look: sketch
     where: same-host
   - id: spellings
-    shows: 'The news page''s four links and their plain forms, three joining one page'
+    shows: 'The news page''s four links and their plain forms; two of the four join the menu page'
     kind: 'hand-made drawing, two stages'
     look: sketch
     where: plain-form
@@ -843,8 +847,8 @@ pictures:
     kind: sequence
     look: sketch
     where: real-threads
-  - id: about-finish
-    shows: 'W2''s next_url and finish for the about page, through every class'
+  - id: bread-finish
+    shows: 'W2''s next_url and finish for the bread page, through every class'
     kind: 'numbered sequence'
     look: sketch
     where: final

@@ -1,0 +1,319 @@
+# The interviewer's notes for Concurrent Web Crawler, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says. Every value was printed by the Python
+# reference on Mia's site. The walk with no check, the "as written" counts, the race on contact and the gap before the
+# claims come from changing one part of the reference or splitting finish into its parts; step 10's runs from a scratch
+# copy on real threads. No test holds them.
+opening: Let's design a web crawler. Mia runs a bakery's website on bakery.test and wants a list of every page on it.
+  You get a start URL, the root page, and a fetcher that returns the links on any page. Several workers fetch at the
+  same time and share what the crawl knows, and each page should be fetched once. Where would you start?
+clarifications:
+- ask: What does the fetcher give back, and what if a fetch fails?
+  answer: The page's links, in order. A page it knows nothing about is a failed fetch, with no links, but the page still
+    counts as visited and fetched. In the tests the fetcher is a fake site you fill with add_page, and fetch_count says
+    how often it fetched a page.
+  shows: site
+- ask: What counts as a URL?
+  answer: Two slashes, a host such as bakery.test, an optional colon and port, then a path and a query. There's no
+    scheme. A bare path such as /menu, or a link with a space, is skipped without an error.
+- ask: Which links do we follow?
+  answer: Those whose host is exactly the start's, whatever the port. blog.bakery.test is another host. A start that
+    isn't a URL gives an empty list.
+- ask: How do threads show up in the tests?
+  answer: They don't start any. Workers are numbers from 1 to the thread count, and a count below 1 counts as 1. The
+    tests call one method at a time, so a test is a script of who does what. next_url gives a worker a page, or wait,
+    or done; finish completes its fetch and says how many new pages it queued.
+- ask: What comes back for a bad call?
+  answer: next_url gives the empty string for a number out of range or a worker already fetching. finish gives -1 for a
+    number out of range or a worker fetching nothing. Nothing throws.
+- ask: In what order does crawl return the pages?
+  answer: Sorted by character code, since the order of the fetches varies. Calling crawl again gives the same list and
+    fetches nothing.
+- ask: How big is the site, and is a fetch fast?
+  answer: A few thousand pages at most. The fake answers at once. A real fetch waits on the network, far longer than
+    any step on the crawl's own lists.
+- ask: Can one page be written in several ways?
+  answer: 'Later, yes. Then the host goes to lower case, the part after # goes, slashes at the end of a path go, an
+    empty path is one slash, and an empty ? goes. The path''s case, the query and the port stay. normalize gives that
+    form, or the empty string for anything that isn''t a URL.'
+- ask: What else may change later?
+  answer: Mia will ask to keep the crawl out of paths that start with a prefix, such as /admin, letter for letter, from
+    the moment she asks. A prefix with no leading slash is ignored.
+entities:
+- class: WebCrawler
+  responsibility: The class the tests call. It passes every call on and keeps no rule of its own.
+- class: CrawlJob
+  responsibility: Runs the workers. Hands out pages, fetches with no lock held, makes links plain, asks Scope and claims.
+- class: Frontier
+  responsibility: All the shared state behind one lock, the claimed set, the queue and who fetches what. Claims, hands
+    out pages, says wait or done.
+- class: Fetcher
+  responsibility: The interface with one method, fetch, so the crawl can be given a real fetcher or the fake.
+- class: FakeFetcher
+  responsibility: The made-up site. Holds each page's links and counts every fetch, both keyed by plain URL.
+- class: UrlRules
+  responsibility: Keeps no state. Says whether a string is a URL, makes it plain, and reads its host and path.
+- class: Scope
+  responsibility: Says whether a URL belongs, its host the start's and its path outside every kept-out prefix.
+path:
+- phase: 'Scope: what a URL is, the host rule, workers as numbers'
+  minutes: 5
+  steps: []
+- phase: 'Steps 1 to 3: the queue, claiming, the host check'
+  minutes: 8
+  steps: [queue-walk, claim, same-host]
+- phase: 'Step 4: one plain form'
+  minutes: 5
+  steps: [plain-form]
+- phase: 'Steps 5 to 7: numbered workers, one claim under one lock, wait or done'
+  minutes: 12
+  steps: [workers, one-claim, wait-or-done]
+- phase: 'Step 8: paths kept out'
+  minutes: 5
+  steps: [exclusions]
+- phase: 'Steps 9 and 10: where the lock is held, and sleeping workers'
+  minutes: 10
+  steps: [lock-scope, real-threads]
+probes:
+- step: queue-walk
+  stage: crawl
+  first: The root links to the menu, and only the menu links to the bread page. How do you reach the bread page, and in
+    what order are pages fetched?
+  push:
+  - Why not a function that calls itself for each link?
+  - Run your loop with no other check. The menu links back to the root. What happens?
+  good: A queue that starts with the root, and a loop that takes the front page, fetches it and puts each link at the
+    back, so pages one link away come before pages two away. Frontier holds the queue, CrawlJob runs the loop, and
+    Fetcher is an interface with fetch, so the fake can stand in. A function calling itself goes deep first and can pass
+    the language's depth limit. With no check the root comes round again as the eighth fetch; after ten fetches ten
+    pages wait, and it never ends.
+- step: claim
+  stage: crawl
+  first: The menu and the about page both link to contact. When does a page count as seen?
+  push:
+  - What if it's marked when it's taken off the queue?
+  - Once the queue is empty, where's the answer?
+  good: When it's first found. claim checks a set and, if the page is new, adds it to the set and the queue, and says
+    whether it was new; the start is claimed when the crawl is made. Marked when taken, the menu and the about page both
+    queue contact before anyone takes it, and it's fetched twice. With the set, the root's finish claims 4, the menu's
+    2, the about page's 0 and the bread page's 3, ten pages each fetched once. When the queue is empty the set is the
+    answer, sorted by character code.
+- step: same-host
+  stage: crawl
+  first: The root links to blog.bakery.test and to a flour seller's site, and the bread page to //bakery.test:8080/order.
+    Which are crawled, and which class decides?
+  push:
+  - The root also links /menu and a link with a space. What happens to them?
+  - What does a start of bakery.test/, with no slashes, give?
+  good: Only links whose host is exactly bakery.test, whatever the port, so the order page is crawled and the blog and
+    the flour site are fetched 0 times. UrlRules keeps no state; normalize gives the empty string for anything not a URL,
+    so /menu and the space link are skipped, and host reads the host without its port. Scope holds the start's host and
+    says whether a URL belongs. Six pages, each fetched once, the order page last, since a colon sorts after a slash. A
+    start that isn't a URL gives an empty list.
+- step: plain-form
+  stage: spellings
+  first: 'The root now links a news page. It links the menu with a slash at the end, the menu with #rye, the about
+    page as BAKERY.test, and the menu with ?day=mon. How many pages is that, and how do you make them one?'
+  push:
+  - Why not lower-case the whole URL?
+  - add_page is given //Bakery.Test/news/. What must happen to that URL?
+  good: 'The two menu spellings join the menu, BAKERY.test becomes bakery.test, and ?day=mon stays its own page. One
+    method, normalize, makes every URL plain, the start, each link, and what add_page and fetch_count get, so the fake
+    and the claimed set share keys. The host goes to lower case, # goes, slashes at the end of a path go, an empty ?
+    goes; the path''s case, the query and the port stay. Used as written, the crawl gives ten pages, three of them the
+    menu. Plain, eight, each fetched once. If add_page took its URL as written, seven.'
+- step: workers
+  stage: workers
+  first: The tests make one call at a time. How can a test show W2 working in the middle of W1's fetch?
+  push:
+  - W1 has the menu. What do next_url 1 and next_url 3 give, with two workers?
+  - W2 finishes the about page, then calls finish 2 again. What do the two calls return?
+  good: Split a fetch into two calls. next_url gives a worker the front page and Frontier writes down that it's fetching
+    it; finish fetches, makes links plain, asks Scope, claims, frees the worker and returns how many it queued. A worker
+    is a number, and nothing starts a thread. next_url 1 while busy and next_url 3 out of range each give the empty
+    string. finish 2 gives 1, contact, then -1. Who fetches what is one more table, at most one entry a worker. With one
+    worker, two, four, or a count of 0 or -3, crawl gives the same six pages.
+- step: one-claim
+  stage: workers
+  first: W1 finishes the menu and W2 the about page at the same moment, and both link to contact. With a set safe for
+    threads, is it in, then add it, what can happen?
+  push:
+  - Where does the lock go, and what does it cover?
+  - Why not one lock for the set and another for the queue?
+  - With claim as one step, what do the two finishes return in each order?
+  good: Both ask before either adds, both hear no, and contact is queued twice and fetched twice; split into two calls
+    under the lock, the queue ends bread, contact, contact. claim must check, add and queue in one step while holding a
+    lock, and every Frontier method holds that one lock from start to end, reads included. Two locks need a fixed order
+    or two threads each hold one and wait for ever. W1's finish first gives 2 then W2's 0; W2's first, 1 and 1. The
+    reference's lock is real but never waits, since nothing starts a thread.
+- step: wait-or-done
+  stage: workers
+  first: W1 is fetching the root and the queue is empty. W2 asks for work. What is it told?
+  push:
+  - What does pending say at that moment, and after W1's finish?
+  - Later, W1 finishes contact while W2 fetches the bread page. What does next_url 1 give?
+  good: Wait. The crawl is over only when no page is queued and none is being fetched, since a fetch can find new pages,
+    and take reads both under the same lock. pending, the pages queued plus those being fetched, is 1, then 2 after W1's finish queues the menu and
+    the about page. finish claims before it frees the worker, so pending never touches 0 while links are on the way.
+    next_url 1 gives wait, since W2 is busy; W2's finish gives 1, the order page, and only after the last finish is
+    everyone told done. crawl plays the workers in turn from one thread until pending is 0.
+- step: exclusions
+  stage: exclusions
+  first: The about page now links //bakery.test/admin/keys, //bakery.test/admin-notes and //bakery.test/menu?from=/admin.
+    Mia says keep out of every path starting with /admin. Which are crawled, and which class changes?
+  push:
+  - What do exclude admin, exclude /Admin and exclude / do?
+  - Mia keeps out /menu after W1 finishes the root. What happens to the menu and the bread page?
+  - Why not check the prefix in Frontier.claim?
+  good: Only the menu with ?from=/admin, since its path is /menu; /admin-notes starts with /admin. Scope gains a list
+    of prefixes and checks the plain path without its query, UrlRules gains path, and CrawlJob and WebCrawler pass the
+    call on. Seven pages, the admin pages fetched 0 times. admin with no slash is ignored, nine; /Admin keeps nothing
+    out, nine; / leaves only the root. It applies from then on, so the menu stays and the bread and order pages are
+    fetched 0 times. In claim, the rule would live in two classes.
+- step: lock-scope
+  stage: exclusions
+  first: Now on real threads. A fetch waits on the network. Which lines of finish need the lock?
+  push:
+  - What if one lock is held over all of finish, fetch included?
+  - finish frees the worker, then claims its links. What can another worker see in between?
+  good: Only the lines inside Frontier, reading the worker's page, each claim and the freeing, each a short hold. No lock
+    while fetching or making links plain; Scope reads only its short list of prefixes. One lock over all of finish makes
+    W2 wait to take the about page while W1 fetches the menu, as slow as one worker. Freeing first, pending is 0 in the
+    gap and W2 is told done though the root's links are about to queue two pages; claims first, W2 is told wait. A page
+    with many links takes the lock once per link; one hold for all of them would be fewer.
+- step: real-threads
+  stage: exclusions
+  first: On a real thread W2 is told wait while W1 fetches the root. What should W2 do until there's work?
+  push:
+  - Who wakes it, and when?
+  - Why wait in a loop rather than once?
+  - What does one call at a time hide from you about the fake and Scope?
+  good: Sleep on a condition of Frontier's lock. Waiting lets go of the lock and sleeps in one step; woken, it takes the
+    lock back and checks again, in a loop, since another worker may have taken the page first. claim wakes one sleeper,
+    and freeing the last busy worker with nothing queued wakes all, so each sees done. Java uses the lock object's wait,
+    notify and notifyAll; Python a Condition. The fake's two maps and Scope's list have no lock, so real threads need a
+    concurrent map and a list safe to read while it grows. The fetch goes in a try, the freeing in a finally.
+- step: page-limit
+  twist: page-limit
+  first: Mia wants the crawl to stop at a fixed number of pages. Where does the cap go?
+  good: In claim, under the same lock, so the count and the add move together and two workers can't both take the last
+    place. The cap is about the shared count, not about what belongs, so it stays out of Scope. Which pages make it in
+    depends on timing, so a test checks the count, never the list. Scope, UrlRules and the fetch stay.
+- step: politeness
+  twist: politeness
+  first: Mia's server wants a pause between requests. Where does the pause live?
+  good: It belongs to the host, so a small clock per host keeps the next time it may be asked. A worker books a time under
+    that clock's own lock, then waits outside every lock. With one host, more workers stop helping, since the clock sets
+    the pace. Frontier, Scope and UrlRules stay.
+- step: resume
+  twist: resume
+  first: The crawl may stop and must carry on later. What do you save?
+  good: The claimed set and the queue, saved together under the lock so they agree. Pages being fetched go back to the
+    front of the queue, since their links were never claimed; with W1 on the menu and W2 on the about page, the saved
+    queue is the menu and the about page. Today it's all in memory, so a stop loses the whole crawl.
+- step: many-hosts
+  twist: many-hosts
+  first: Mia now has three sites to crawl in one run. What changes?
+  good: Scope holds a set of hosts, and the job claims several starts. The claimed set can be shared, since a plain URL
+    names its host. A queue per host, taken in turn, stops one slow site from holding every worker. UrlRules and the
+    fetch stay.
+wrong_roads:
+- says: Fetch the start, then each of its links
+  exposes: Pages two links away are never fetched.
+  case: The root links to the menu, and only the menu links to the bread page.
+  ask: When is the bread page fetched?
+- says: Mark a page seen when it is taken off the queue
+  exposes: Two pages that both link to one page queue it twice before anyone takes it.
+  case: One worker. The menu and the about page both link to contact, and both are fetched before contact.
+  ask: How many times is contact fetched?
+- says: Keep links whose host ends with bakery.test
+  exposes: A subdomain is another host, and it would be crawled.
+  case: The root links to //blog.bakery.test/.
+  ask: Is the blog fetched?
+- says: Lower-case the whole URL
+  exposes: The path's case is part of the page; only the host's case doesn't matter.
+  case: The root links //bakery.test/Menu and //bakery.test/menu, and the fake holds two different pages.
+  ask: How many pages does the crawl find?
+- says: A set safe for threads, asked is it in, then told add it
+  exposes: Each call is safe, but two finishes can both ask before either adds.
+  case: W1 finishes the menu and W2 the about page at the same moment; both link to contact.
+  ask: How many times can contact be queued?
+- says: Done when the queue is empty
+  exposes: A page being fetched can still find new pages.
+  case: W1 has taken the root, and the queue is empty. W2 calls next_url 2.
+  ask: What does W2 do next, and what happens to the menu?
+- says: Match /admin anywhere in the URL
+  exposes: The query isn't the path, so a page outside /admin is kept out.
+  case: Mia keeps out /admin, and the about page links //bakery.test/menu?from=/admin.
+  ask: What is that link's path?
+- says: Free the worker, then claim its links
+  exposes: For a moment nothing is queued or being fetched, though links are on the way.
+  case: On real threads, W1 finishes the root while W2 asks for work.
+  ask: What is pending between the freeing and the claims, and what is W2 told?
+levels:
+  mid: Builds the queue walk and claims each page when first found, with the host check in its own class. Splits a fetch
+    into next_url and finish with a nudge, and gets wait versus done once shown W1 still fetching.
+  senior: Also makes every URL plain in one place, the fake's keys included, and puts claim under one lock that every
+    Frontier method holds. Says why an empty queue isn't done, and adds kept-out paths in Scope alone.
+  staff: Gets there early and spends the time on real threads. Holds the lock only inside Frontier and never across a
+    fetch, claims before freeing, sleeps a waiting worker on a condition in a loop, and names what one call at a time
+    hides, the fake's maps, Scope's list and a fetch that throws.
+rubric:
+- dimension: modelling
+  strong: A thin front, a job that runs workers, a Frontier that owns all the shared state, and URL rules and the host
+    rule each in their own class.
+  weak: One class that does everything, or the host check written inside the fetch loop.
+  level:
+    mid: Reaches a queue, a set and a loop.
+    senior: Keeps Frontier, Scope and UrlRules apart and says what each owns.
+    staff: Says which classes real threads would change and which they wouldn't.
+- dimension: extensibility
+  strong: Kept-out paths are a list in Scope, with one call each on the front and the job, and Frontier unchanged.
+  weak: The prefix check goes in claim or in the loop, so one rule lives in two places.
+  level:
+    mid: Adds exclude once shown which class answers whether a link belongs.
+    senior: Adds it without touching Frontier or the plain form.
+    staff: Names, for each twist, every class that changes and every one that doesn't.
+- dimension: correctness
+  strong: Claim when first found, as one step under one lock; every URL plain before anything looks at it; done only
+    when nothing is queued or being fetched.
+  weak: Marked when taken, links used as written, or done on an empty queue.
+  level:
+    mid: Gets fetch once and the host rule right.
+    senior: Gets the plain form, the two-finish race and wait versus done right.
+    staff: Finds the gap from freeing before claiming, and the fetch that throws, unasked.
+- dimension: codeQuality
+  strong: One normalize used everywhere, short Frontier methods each under the lock, and nothing that throws.
+  weak: URL rules repeated in several places, or a lock taken around the fetch.
+  level:
+    mid: Readable methods with sensible names.
+    senior: Keeps the front with no rule of its own and UrlRules with no state.
+    staff: Keeps every lock inside Frontier.
+- dimension: testing
+  strong: Traces a two-worker script call by call with each return and pending, including a busy worker, a second
+    finish, and a wait that isn't done.
+  weak: Says it works, or tests only one worker's crawl.
+  level:
+    mid: Traces a few calls when asked.
+    senior: Picks a cycle, a failed fetch, another port and an exclusion made halfway.
+    staff: Says how to test the real-thread version, many runs on many threads with one answer.
+- dimension: communication
+  strong: Follows Mia's site, says what breaks before each change, and keeps to the time.
+  weak: Draws the final classes first and can't say why each is there.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the page that breaks the design.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, give the next call of the script and ask what it returns and
+  what pending is.
+
+  Asked about real threads early, say the tests make one call at a time and come back to it at the end. Asked about
+  spellings before the walk works, say they come later and stop.
+
+  Two things look alike and are not. The empty string from next_url is a refused call; wait means come back later; done
+  means the crawl is over. And a page that isn't a URL is skipped silently, while a URL the fake doesn't know is a failed
+  fetch that still counts as visited.
+
+  Settled comparisons: a function calling itself is correct and goes deep first, with a depth limit; marking a page when
+  taken is wrong, not slower. A set safe for threads with two calls is wrong; one lock over all of Frontier is enough.
+  One lock over all of finish is correct and as slow as one worker. Sleeping a fixed time is correct and slow to notice
+  pages. Judge by what they reached alone; a step reached after a nudge counts a level lower."
