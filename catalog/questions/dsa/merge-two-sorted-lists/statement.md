@@ -1,8 +1,10 @@
-You are given the heads of two linked lists, `list1` and `list2`. Each list is sorted from smallest to largest value.
+You are given the heads of two linked lists, `list1` and `list2`. Each node holds an integer and a link to the next node. Each list is sorted from smallest to largest, and values can repeat.
 
-Combine them into one list that is also sorted from smallest to largest. Build the result by re-linking the nodes you were given. You do not need to create new nodes.
+Combine them into one list that is also sorted from smallest to largest, holding every node of both. Build it by changing the links of the nodes you were given. You do not need to make new nodes.
 
-Return the head of the combined list. A list with no nodes is empty, and combining it with the other list gives back that other list.
+Return the head of the combined list. Either list can be empty. If both are, return an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
