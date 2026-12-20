@@ -1,19 +1,33 @@
-## Comma join, then split on commas
-
-Join the strings with commas and split on commas to decode. It is quick and works on plain words, but a comma inside a string is read as a boundary. O(total characters) time and space, but wrong.
-
-## Hash join that drops empty pieces
-
-Join with hashes and drop empty pieces after splitting. An empty string is a real string, so this loses it. Wrong for lists of empty strings.
-
 ## Length before each string
 
-Write each string as its length, a colon, then the string. Decoding reads digits up to the colon, takes exactly that many characters, and moves on to the next string. The colon always comes right after the digits, so the first colon after the current position is the one that ends the length.
+The receiver gets one long string. It has to find where each string ends, and a string may hold any character at all.
 
-Walk through the first example, `["hi", "there"]`. Encoding gives `2:hi` and `5:there`, which join to `2:hi5:there`, 11 characters. Decoding starts at position 0, reads 2 up to the colon, takes the next two characters `hi`, then moves to position 4. It reads 5, takes the next five characters `there`, and stops at the end.
+The first idea is a separator. Join the strings with commas, then split on commas to decode. The picture below runs that on the second example. Watch the decode call: three strings went in, and four come back.
 
-Encode and decode each touch every character once, so both cost O(total characters) time, and the encoded text is O(total characters) space.
+<figure data-figure="split-trap"></figure>
 
-## Length of one digit
+The comma inside `a,b` looks exactly like the commas the join added. Every separator fails this way, because any character can appear in a string. You could mark the separators inside strings with an escape character, but then the escape character needs marking too.
 
-Reading the length as a single character works for short strings and breaks at eleven characters. The length can have as many digits as it needs; the colon marks where those digits end.
+### Say the length first
+
+The decoder needs no separator if it knows how long the next string is. So write each string's length in front of it, then a colon, then the string as it is. We call the length and its colon a header. The colon is there because a length can have more than one digit: it says where the digits stop.
+
+Decoding walks the text from left to right with a position `i`, always at the start of a header. It finds the first colon from `i`, and the digits before it are the length `n`. It takes the next `n` characters whole, then moves `i` past them, to the next header.
+
+The picture below runs both calls on the fourth example, `["2:", "1:a", ":"]`. These strings are hard on purpose: they look like headers. The first three steps pack them into `2:2:3:1:a1::`. The last three unpack it. Watch the tinted characters as decode works: it reads a header, then jumps over the whole string without looking inside it.
+
+<figure data-figure="round-trip"></figure>
+
+So the `2:` inside the first string is never read as a length, and the lone `:` is never read as the colon that ends one. Writing each piece's size before it is called length-prefix encoding. Network messages and file formats use the same trick.
+
+### Why nothing is lost
+
+`i` starts at the first header. Each step moves it just past the string it took, which is exactly where the next header starts. A header's digits hold no colon, so the first colon from `i` is always the header's own. A colon inside a string is never reached, because the decoder jumps over the whole string first.
+
+An empty string still gets its header, `0:`. Decode reads a length of 0, takes nothing, and adds an empty string, so it can't go missing.
+
+Three near misses fail on their own tests. Reading the length as one character breaks once a string has ten characters or more: `edge-two-digit-lengths`. Searching for the colon from the start of the text, not from `i`, finds the first header's colon every time: `edge-digits-and-colons`. A separator join that drops empty pieces loses real empty strings: `edge-all-empty` sends three and gets none back.
+
+### Cost
+
+Encode writes each character once, plus a header of at most four characters for each string. Decode reads each header and copies each string once. So both take O(total characters) time, and the packed text takes O(total characters) space.
