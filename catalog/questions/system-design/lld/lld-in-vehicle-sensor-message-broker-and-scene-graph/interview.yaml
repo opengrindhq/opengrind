@@ -12,19 +12,16 @@ clarifications:
     written topic:seq:value, such as radar:1:40.
 - ask: Who listens, and how does a part say what it wants?
   answer: A part subscribes by name to one topic at a time, and may unsubscribe. Dash subscribes first, to camera, then
-    Brake to radar and lidar, then Planner to all three. Unsubscribing stops new readings only.
+    Brake to radar and lidar, then Planner to all three.
   shows: test-car
 - ask: Is there a limit on how much waits for one part?
-  answer: Yes. Each part has its own place where readings wait, and every one holds the same number, 3 here, given when
-    the bus is made; below 1 counts as 1. When it is full, the oldest of that part's readings goes, and the part's lost
-    count goes up.
+  answer: Yes. Each part has its own place where readings wait, and every one holds the same number, 3 here.
 - ask: Can readings arrive late or twice?
   answer: Yes. A radar reading may come twice after a glitch, or a 3 after a 4. Publish answers how many parts it
     reached, 0 for none, or -1 for a reading that must be refused. Each topic counts by itself.
 - ask: Is any part more urgent than another?
-  answer: Each part can be given a whole number, 0 at first, higher more urgent. A call hands out up to a given count of
-    readings, a time slice, one line each, the part's name and the reading. Equal numbers go to whoever subscribed
-    first.
+  answer: Each part can be given a level, a whole number, 0 at first, higher more urgent. A call hands out up to a
+    given count of readings, a time slice, one line each, the part's name and the reading.
 - ask: What is the scene?
   answer: Objects by id, here the truck and the bike, each with a value of 0 or more and a time of 0 or more. An update
     names the object, the value and the time, and is either applied or refused. The scene's version counts applied
@@ -83,7 +80,8 @@ probes:
   - Why not one list for the whole bus?
   good: In Brake's and Planner's own queues, not Dash's, and publish answers 2. A Broker keeps subscribers by name in the
     order they first subscribed and walks them; each Subscriber owns its topics and its queue. One immutable Message
-    sits in both queues, which is safe because nobody changes it. After the unsubscribe, Planner still polls camera:1:2.
+    sits in both queues, which is safe because nobody changes it. Unsubscribing stops new readings only, so Planner
+    still polls camera:1:2.
     One shared list works at a cost, a read cursor per subscriber and a rule for deleting.
 - step: bounded
   stage: routing
@@ -92,9 +90,10 @@ probes:
   push:
   - Why drop the oldest and not the newest?
   - What if the bus is made with a capacity of 0?
-  good: Dash holds 3, 4 and 5 and has dropped 2; Planner has room and drops none. The rule lives in Subscriber, which owns
-    the queue, so one full queue touches no other. The newest says most about the road; refusing the newest
-    queue leaves Dash showing camera:1:2. A capacity of 0 or -5 counts as 1, so two readings leave pending 1, dropped 1.
+  good: When full, a queue drops its own oldest and that part's dropped count goes up. Dash holds 3, 4 and 5 and has
+    dropped 2; Planner has room and drops none. The rule lives in Subscriber, which owns the queue, so one full queue
+    touches no other. The newest says most about the road; refusing the newest leaves Dash showing camera:1:2, the
+    oldest frame. A capacity of 0 or -5 counts as 1, so two readings leave pending 1, dropped 1.
 - step: stale
   stage: routing
   first: The radar sends 2 again, then 4, then a late 3. Then sonar 1, which nobody hears, twice. What does each publish
@@ -115,8 +114,8 @@ probes:
   - Two subscribers share a level. Who goes first?
   good: Dash's two frames, then Brake's two, since Dash subscribed first. Give each subscriber a level, and for every
     reading scan for the highest level with a reading waiting, taking its oldest; only a strictly higher level replaces
-    the one found, so ties go to who subscribed first. Turns give Brake radar 5, Planner radar 5 and Dash camera 6
-    before Brake lidar 2. A budget of 0 gives nothing.
+    the one found, so ties go to who subscribed first. With Brake at 10 holding radar 5 and lidar 2, and Planner at 5 holding radar 5,
+    camera 6 and lidar 2, turns give Brake radar 5, Planner radar 5 and Dash camera 6 before Brake lidar 2. A budget of 0 gives nothing.
 - step: scene-time
   stage: scene
   first: Truck 40 at time 100, truck 38 at 120, then truck 45 at 110 arrives late, then bike 12 at 105. Which updates
@@ -157,7 +156,8 @@ probes:
   - Planner holds lidar 4 and radar 9, and radar 10 arrives. What is left, and in what order?
   - Which classes change, and which don't?
   good: A switch on the subscriber. A new reading first removes any queued reading of its topic, each counted as dropped,
-    then joins the end with the usual drop of the oldest. Lidar 4 then radar 10, dropped 5. It lives in the queue's
+    then joins the end with the usual drop of the oldest. From radar 6, 7 and 8 queued, lidar 4, radar 9 and 10
+    leave lidar 4 then radar 10, with 4 more dropped. It lives in the queue's
     offer; the Broker gains a setter and VehicleBus a pass-through. The stale check, the fan-out, deliver and the scene
     don't change. Replacing in place would put radar 10 ahead of lidar 4.
 - step: old-readings
@@ -178,8 +178,8 @@ probes:
   first: Brake is at 10, Planner at 5 and Dash at 0. Every tick brings one radar and one camera reading, and deliver 1.
     What does Dash get over ten ticks?
   good: Nothing. Dash is served 0 times and drops 7; with deliver 2, Planner takes every second slot and Dash still gets
-    none. A high level that never empties starves the rest. Fixes change deliver only, such as raising a level as it
-    waits, or a share of the budget per level.
+    none. A high level that never empties starves the rest. Fixes mostly change deliver, such as raising a level as it waits,
+    which also needs a wait count on Subscriber, or a share of the budget per level.
 - step: scene-writers
   twist: scene-writers
   first: Radar and lidar now update the scene from two threads at the same time. What goes wrong?
@@ -199,7 +199,8 @@ probes:
   first: The parts really do run on their own threads. What breaks in this code, and how would you test it?
   push:
   - Is there a check you could run after every call?
-  good: There is no lock. In Python, subscribing a new name while publish walks the subscribers raises RuntimeError; a
+  good: There is no lock. A refused publish changes nothing, each listener gets the reading, and a reader sees one version, but each holds only one call at a time.
+    In Python, subscribing a new name while publish walks the subscribers raises RuntimeError; a
     check of a topic's number and its move can interleave. A lock per queue in offer and take, and one around the
     subscriber map and the numbers. After every call, readings reached equals handed out plus waiting plus dropped,
     41 = 34 + 0 + 7 in the story's run; then the same sum after many threads.
