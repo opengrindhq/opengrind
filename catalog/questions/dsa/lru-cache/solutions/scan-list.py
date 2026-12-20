@@ -12,11 +12,12 @@ class LRUCache:
         return -1
 
     def put(self, key, value):
+        found = False
         for i, (k, _) in enumerate(self.pairs):
             if k == key:
                 del self.pairs[i]
+                found = True
                 break
-        else:
-            if len(self.pairs) == self.capacity:
-                del self.pairs[0]
+        if not found and len(self.pairs) == self.capacity:
+            oldest = self.pairs.pop(0)
         self.pairs.append((key, value))

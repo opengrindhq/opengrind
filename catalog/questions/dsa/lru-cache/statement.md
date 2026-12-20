@@ -1,14 +1,20 @@
-Design a cache that holds up to a fixed number of integer keys, each with an integer value. Build the class `LRUCache` with these operations.
+Write a class `LRUCache`, a cache that holds up to a fixed number of keys, each with a value.
 
-- `LRUCache(capacity)` creates an empty cache that holds at most `capacity` keys.
-- `get(key)` returns the value stored for `key`, or `-1` if the key is not in the cache. A successful get makes the key the most recently used.
-- `put(key, value)` stores a value for `key`. If the key is already present, its value is replaced. Either way, the key becomes the most recently used. If a new key doesn't fit, first remove the least recently used key.
+- `LRUCache(capacity)` makes an empty cache that holds at most `capacity` keys.
+- `get(key)` returns the value stored for `key`, or `-1` if `key` is not in the cache.
+- `put(key, value)` stores `value` for `key`, replacing any value it had, and returns nothing.
 
-Both `get` and `put` must run in O(1) average time per call.
+A get that finds its key, and every put, counts as a use of that key. When a put brings a new key into a full cache, it first removes the least recently used key: the one whose last use is the oldest. A put on a key already stored removes nothing.
+
+`get` and `put` must each take O(1) time on average.
+
+A test's first call makes the `LRUCache`. Then it calls its methods in order and checks what each call returns. The picture below shows the calls of the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= capacity <= 3 * 10^3`
 - `0 <= key <= 10^4`
 - `0 <= value <= 10^5`
-- At most `2 * 10^5` calls will be made to `get` and `put` together.
+- At most `2 * 10^5` calls in total to `get` and `put`.
