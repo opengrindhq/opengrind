@@ -77,7 +77,7 @@ example:
 scope:
   asks:
     - you: What are keys and values, and how do I know which thread is calling?
-      them: 'A key is a non-empty string. A value is a whole number from 0 up to 2147483647. Every call that changes the map names its thread; a read names nobody.'
+      them: 'A thread is one line of work running at the same time as others. A key is a non-empty string. A value is a whole number from 0 up to 2147483647. Every call that changes the map names its thread; a read names nobody.'
     - you: What comes back for a key that isn't there, or for input that isn't allowed?
       them: '-1 for a missing key, and a stored 0 is a value. A write with an empty key or a value below 0 gets -3 and changes nothing. Nothing throws.'
     - you: How does a key find its place?
@@ -212,7 +212,8 @@ steps:
         works_at_a_cost: 'it works, but the store learns the rules, and the lock rules to come would land there too'
     exit: What does SafeMap refuse, what does it answer for a missing key, and why can a stored 0 never be mistaken for one?
 
-  # code: Stripes.acquire, Stripes.release, SafeMap.put, SafeMap.remove (SafeMap.lockKey, unlockKey and holder in a sentence)
+  # code: Stripes.acquire, Stripes.release, Stripes.blocked (one lock, so every key is stripe 0), SafeMap.put, SafeMap.remove
+  #   (SafeMap.lockKey, unlockKey and holder in a sentence)
   # Scene: StripedMap(8, 1), a at 5, b at 2. The class is Stripes from the start; say its name looks ahead.
   - id: take-turns
     stage: locks
@@ -253,7 +254,7 @@ steps:
         works_at_a_cost: 'T2 has to keep asking, and a thread that asks at the right moment can jump the line'
     exit: What does lock_key answer for a held lock, who gets it on unlock_key, and what does a write by another thread get?
 
-  # code: Stripes.stripeOf, Stripes.blocked
+  # code: Stripes.stripeOf
   - id: stripes
     stage: locks
     title: Give each group of keys its own lock
@@ -273,7 +274,7 @@ steps:
     options:
       - try: 'A lock for every key'
         verdict: 'works at a cost'
-        why: 'no false sharing, but a holder and a queue for each of a few thousand keys, made and dropped with the keys'
+        why: 'no two keys share a lock, but a holder and a queue for each of a few thousand keys, made and dropped with the keys'
       - try: 'A lock for every bucket'
         verdict: 'works at a cost'
         why: 'eight locks today, but a key''s bucket number changes when the table doubles, so its lock would change under the holder'
@@ -292,7 +293,7 @@ steps:
     ask: 'T1 holds a''s lock. Should T2 be able to write b? And i, whose hash leaves the same remainder as a''s?'
     wrong:
       - says: 'Use the bucket number as the stripe'
-        works_at_a_cost: 'right until the table grows; step 7 shows a key changing bucket while its writer holds the lock'
+        works_at_a_cost: 'right until the table grows, which the scope says it will; step 7 shows a key changing bucket while its writer holds the lock'
     exit: What decides a key's stripe, and why not its bucket?
 
   # code: Store.maybeGrow (Python's is _maybe_grow), Store.get, Store.put, Store.remove, Store.keys
@@ -446,7 +447,8 @@ steps:
   #   Stripes with one short lock and one condition per stripe; lockKey waits on the condition until the stripe is
   #   handed to it; put takes the key's stripe lock, checks the holder, writes, lets go. Java: ReentrantLock and
   #   Condition, and an AtomicInteger for Store's count. Python: threading.Lock and threading.Condition, and a
-  #   small lock of Store's own for the count. The Mover takes each entry's stripe lock while it moves it.
+  #   small lock of Store's own for the count and the resize. The Mover takes the bucket's stripe lock while it moves the
+  #   bucket. A writer reads the two table fields only once it holds its stripe's short lock.
   # No stage: the tests call one method at a time. Say plainly that a lock taken and freed inside one call would
   #   never be contended there, and would test nothing. The map adds lines to Stripes and Store only.
   # Put "condition variable" in a Know first box; the step's term is critical-section.
@@ -464,11 +466,14 @@ steps:
       data takes it. So each stripe gets a real lock, held for the length of one call: a write takes its
       key's stripe lock, checks the holder, changes the store and lets go. The holder and the queue stay as
       they are; a thread told waiting sleeps on that stripe's condition until the stripe is handed to it.
-      The Mover takes each entry's stripe lock while it moves that entry, and never waits for a holder. Three things are shared across
-      stripes. A bucket holds keys of one stripe only while the bucket count is a multiple of the stripe
-      count: 8 and 4, and doubling keeps it so. The count is touched by every new key, so it becomes an
-      atomic counter. A resize is started once, by the one thread that wins a compare-and-set, a write that
-      lands only if the field still holds what the thread last read.
+      update_add and put_if_absent hold the short lock from their read to their write. The Mover takes the
+      bucket's stripe lock while it moves the bucket. Four things are shared across stripes. A bucket holds
+      keys of one stripe only while the bucket count is a multiple of the stripe count: 8 and 4, and
+      doubling keeps it so, which is why one lock per bucket is enough. The count is touched by every new
+      key, so in Java it becomes an AtomicInteger. A resize is started once, by the one thread that flips a
+      flag from false to true. And the two table fields: a writer reads them only once it holds its stripe's
+      short lock, so a key it writes into the old table after the swap sits in a bucket the Mover hasn't
+      reached. The Python block keeps a small lock of Store's own for the count and the resize.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
       - try: 'One lock around every call on the map'
@@ -476,7 +481,7 @@ steps:
         why: 'correct, and it is step 4 again: every write waits for every other'
       - try: 'One lock per stripe, held from lock_key to unlock_key, taken by every write'
         verdict: 'works at a cost'
-        why: 'writes are safe, but the Mover now waits for any thread that holds a stripe across calls, and we were told moving waits for no lock'
+        why: 'writes are safe, but the Mover would wait for any thread that holds a stripe across calls, and a move must not wait for a holder'
       - try: 'A short lock per stripe for each call, beside the holder and the queue'
         verdict: 'our pick'
     worked: >-
@@ -499,14 +504,18 @@ steps:
         breaks: 'no: it can switch threads between any two steps, and between the Mover''s take and its put is enough'
     exit: Which locks does a write take on real threads, and what do the stripes not cover on their own?
 
-  # code: none from the reference. The reference's Store.get looks in the new table first and its migrate empties
-  #   a bucket before it fills the new one; with one call at a time the tests can't tell. Two fenced blocks, java
-  #   then python: Store.get looking in the old table first, and a move that copies, then clears. Java: the table
-  #   fields and each entry's value and next are volatile, and an entry is built whole before it is linked.
+  # code: none from the reference. The reference's Store.get looks in the new table first, its migrate empties
+  #   a bucket before it fills the new one, and Store.put, which removes from the old table before it writes the
+  #   new one; with one call at a time the tests can't tell. Two fenced blocks, java then python: Store.get looking
+  #   in the old table first, a move that copies, then clears, and a put that writes the new table, then clears
+  #   the old. Java: the table fields and each entry's value and next are volatile (a field every thread sees at
+  #   once), and an entry is built whole before it is linked.
   #   Python: say the same order matters, and that the interpreter doesn't promise it without a lock.
   #   Read the two table fields in a fixed order too: a resize sets old before current, so a reader reads current
   #   first, then old, then searches old, then current.
-  # No stage. Say that real libraries go further: a moved bucket keeps a marker that sends readers to the new table.
+  #   A read that began before a swap may hold the wrong pair of tables, so a miss counts only if neither field
+  #   changed while it looked; otherwise it looks again.
+  # No stage. The marker that real libraries leave in a moved bucket is in Go deeper (how-many).
   - id: real-reads
     title: Read during a move without a lock
     reason:
@@ -514,13 +523,14 @@ steps:
       says: >-
         The problem from the start. The scoreboard asks for i, 3 votes, as the Mover moves bucket 1. The read
         looks in the new table: no i yet. The Mover moves the bucket. The read looks in the old table: no i.
+        The scoreboard is told -1.
     idea: >-
-      The scoreboard is told -1. A reader that takes no lock must find every key, whole, at every moment, so
+      A reader that takes no lock must find every key, whole, at every moment, so
       the order of the writes matters. Safe publication means a thread makes an object visible to others
       only once it is whole. A new entry is built, key and value, and then linked into its chain by one
       write that other threads see. The Mover copies an entry into the new table before it takes it out of
       the old one, and a put writes the new table before it clears the old. A read looks in the old table
-      first, then the new. A key leaves the old table only after it is in the new one, so a read always finds
+      first, then the new, and trusts a miss only if neither table field changed while it looked. A key leaves the old table only after it is in the new one, so a read always finds
       it in one of them.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
@@ -553,12 +563,12 @@ steps:
 final:
   picture: map
   flows:
-    - id: vote-read
+    - id: vote-flow
       title: T1's vote for b, then the scoreboard reads it
       lines:
-        - T1 calls update_add for b with 1. StripedMap passes the call to SafeMap.
-        - SafeMap finds the key isn't empty, takes stripe 2's lock, and sees that no other thread holds stripe 2.
-        - It asks the store for b. There is no old table, so Store looks in its table, bucket 2, and finds 2.
+        - a, i and b are stored, with 5, 3 and 2 votes. T1 calls update_add for b with 1. StripedMap passes the call to SafeMap.
+        - SafeMap finds the key isn't empty, takes stripe 2's short lock, and sees that no other thread holds stripe 2.
+        - It asks the store for b. Store looks for an old table first (the order from step 11); there is none, so it looks in its table, bucket 2, and finds 2.
         - 2 plus 1 is 3, inside the limits, so SafeMap asks the store to put 3.
         - The table replaces b's value. The old value was 2, so b isn't new; the count stays 3, and no resize starts.
         - SafeMap lets go of the lock, and T1 is told 3.
@@ -610,12 +620,12 @@ go_deeper:
       every other class, and every existing caller and test.
     pictures: [twist-replace-if]
   - id: how-many
-    title: 'How many stripes'
+    title: 'How many stripes, and what real maps add'
     covers: >-
-      Two writes on two keys picked at random share a stripe one time in the stripe count: one in 4 here.
-      More stripes, fewer clashes, a holder, a queue and a short lock each. Keep the bucket count a multiple
-      of it, both powers of two, so each bucket has one stripe. A key many threads write is one stripe
-      whatever the count.
+      If hashes spread evenly, two writes on two keys picked at random share a stripe one time in the stripe
+      count: one in 4 here. More stripes, fewer clashes, and a holder, a queue and a short lock each. Keep
+      both counts powers of two. A key many threads write is one stripe whatever the count. Real maps also
+      leave a marker in each moved bucket that sends a late reader to the new table.
   - id: coding-round
     formats: [machine-coding]
     title: 'In a machine coding round'
