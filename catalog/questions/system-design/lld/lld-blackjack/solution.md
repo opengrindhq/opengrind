@@ -1,6 +1,6 @@
 ## The question {#question}
 
-Design a blackjack table. A dealer and a few players play rounds. Each round the players bet, everyone gets two cards, and the players act in turn. Then the dealer draws by a fixed rule, and each hand is paid by comparing it with the dealer's.
+Design a blackjack table. A dealer and a few players play rounds. Each round the players bet, everyone gets two cards, and the players act in turn. To hit is to take a card, to stand is to stop, to double is to double the bet and take exactly one card, to split is to turn a pair into two hands. Then the dealer draws by a fixed rule, and each hand is paid by comparing it with the dealer's.
 
 A hand's total is the sum of its cards. J, Q and K count 10, and an ace counts 11 or 1. Over 21 is bust. An ace and a card worth 10 as the first two cards is a blackjack.
 
@@ -8,7 +8,7 @@ We'll follow one evening at one table. It has two seats, each with 100 chips. Ad
 
 {{figure: evening}}
 
-{{fig:evening}} shows the table before the first deal. In the first round, Ada stands on 10 and 9, and Ben's A and 5 take a 7 and an 8 to make 21. The dealer shows a 6, turns up a 10 and draws a 3. Ada ties and Ben wins.
+{{fig:evening}} shows the table before the first deal: look at the order of the sixteen cards. In the first round, Ada stands on 10 and 9, and Ben's A and 5 take a 7 and an 8 to make 21. The dealer shows a 6, turns up a 10 and draws a 3. Ada ties and Ben wins.
 
 Four more rounds follow: a blackjack and a bust, Ada's double, her split, and new house rules.
 
@@ -16,7 +16,7 @@ Here's one problem to keep in mind. In the fourth round Ada splits a pair of 8s 
 
 {{figure: two-hands}}
 
-Ada stands on her 18, the first hand in {{fig:two-hands}}. Whose turn is it, and what does turn say? Step 10 answers it.
+Ada stands on her 18, the first hand in {{fig:two-hands}}. Whose turn is it, and what number does the table's turn call return? Step 10 answers it.
 
 ## What we're building {#scope}
 
@@ -27,16 +27,16 @@ Ask before you draw a class.
 | Do suits matter, and where do the cards come from? | No: a card is its rank, A, 2 to 10, J, Q or K. The caller loads a list, dealt in order. After the last card it starts again from the first, and it keeps its place between rounds. |
 | How are seats numbered, and what do chips count? | From 0, one to five seats, each with the same chips to start. A bet leaves the chips at once. A seat that doesn't exist has -1 chips. |
 | What bets are allowed, and when can a round start? | One bet per seat, between rounds, from 1 up to the seat's chips. A round needs a bet and a loaded shoe. |
-| Who acts when, and what do players see? | Seats in order, one hand at a time, until they stand or reach 21 or more. A blackjack at the deal is done at once. The dealer shows one card until the players are done. |
-| How does the dealer play? | A dealer's blackjack ends the round at the deal. Otherwise the dealer draws below 17 and stands on any 17. It draws nothing if every hand is bust or a blackjack. |
-| How is each hand paid? | Bust loses. A blackjack wins its bet and half again, rounded down. Against a dealer's blackjack it's a push, a tie that gives the bet back. Otherwise beating the dealer, or a bust dealer, wins as much as the bet, and a tie pushes. |
+| Who acts when, and what do players see? | Seats in order, one hand at a time, until they stand or reach 21 or more. A blackjack at the deal is done at once. The dealer shows its first card, the second is face down, until the players are done. |
+| How does the dealer play? | A dealer's blackjack ends the round at the deal. Otherwise the dealer draws below 17 and stands on any 17, even a soft 17: 17 counting an ace as 11. The dealer checks its hidden card at the deal. It draws nothing if every hand is bust or a blackjack. |
+| How is each hand paid? | Bust loses. A blackjack wins its bet and half again, rounded down. Against a dealer's blackjack it's a push: nobody wins, and the bet comes back. Otherwise beating the dealer, or a bust dealer, wins as much as the bet, and a tie pushes. Split aces take one card each and are done, and a 21 from a split is not a blackjack. A hand from a split may double. |
 | What will change, and can two calls come at once? | More player choices, and house rules that change between rounds. Design for one call at a time, but say what breaks with two. |
 
 So we build a table that takes bets, deals from a loaded shoe, lets seats act in turn, lets the dealer draw by a rule and pays every hand once. Player choices and house rules come later, without rewriting the round.
 
 Two promises sit above the rest. A refused call returns false, -1, the empty string or an empty list. It never throws, and changes nothing. And nothing is random: the same shoe and the same calls always give the same cards and results.
 
-We leave out suits, shuffling, player names, a screen and a main program: the tests call one class. Many tables and two calls at once are out too; Go deeper says what changes for each.
+We leave out suits, shuffling, player names, a screen and a main program: the tests call one class. Many tables are out too; Go deeper says what changes.
 
 ## Step 1: Let a hand count itself {#hand}
 
@@ -44,13 +44,13 @@ Ben holds A and 5, then takes a 7. Count the ace as 11 and he has 23, bust. But 
 
 > Think first: Ben holds A, 5 and 7. What is his total, and how does the hand work it out?
 
-Of the prompt's nouns in {{fig:nouns}}, start with the one every rule asks about, the hand.
+Of the prompt's nouns in {{fig:nouns}}, look at the hand: every rule asks about it, so start there.
 
 {{figure: nouns}}
 
 A card is only its rank, a word such as A, 7 or K. A Card class with a suit would carry a suit nobody reads. A Hand keeps its cards in the order dealt, and add puts one more on the end. It works out its total each time it's asked, and never stores it.
 
-Counting every ace as 11 makes Ben's A 5 7 a bust 23. A running total that counts an ace as 11 and takes 10 off once if it goes over breaks too. On A 5 A 9 it runs 11, 16, then 17 after the cut, then 26, bust. Counted from the cards, it's 16.
+Counting every ace as 11 makes Ben's A 5 7 a bust 23. A running total that counts an ace as 11 and takes 10 off once if it goes over breaks too. On A 5 A 9 it runs 11, 16, 27 cut to 17, 26, bust. Counted from the cards, it's 16.
 
 {{figure: aces}}
 
@@ -76,7 +76,7 @@ Ada's 10 9 is 19. A K is a soft 21, and a blackjack.
 
 {{figure: map@hand}}
 
-The cost: the total is counted again each time it's asked. A hand stops at 21, so it holds only a few cards.
+The cost: the total is counted again each time it's asked. A hand stops at 21, so it holds at most eleven cards.
 
 A hand can count its cards. Nothing yet hands it any, in an order a test can know.
 
@@ -88,13 +88,13 @@ Ben's 7 has to come from somewhere, and a test must know which card comes next. 
 
 | Option | Verdict |
 |---|---|
-| Shuffle a deck at random | Breaks: the same calls deal different cards on every run, so no test has one right answer |
-| Remove each card from the list as it's dealt | Works at a cost: the list empties, so starting again from the first card needs a second copy of it |
+| Shuffle a deck at random | Breaks: no test has one right answer |
+| Remove each card from the list as it's dealt | Works at a cost: starting again from the first card needs a second copy |
 | Keep the list, and the place of the next card | Our pick |
 
 A Shoe holds the cards in the order loaded, and one number, next, that marks where to deal from. draw returns the card there and moves on by one. After the last card the place goes back to the first, so a short list never runs dry.
 
-Nothing is taken out, and the place isn't reset between rounds. valid checks a list before it becomes a shoe: at least one card, and every card a rank.
+valid checks a list before it becomes a shoe: at least one card, and every card a rank.
 
 {{code: Shoe}}
 
@@ -120,9 +120,9 @@ Ada bets 10 of her 100 chips, then tries to bet 5 more. Ben bets 500, more than 
 
 Add the class that lasts from one round to the next: Table. It keeps each seat's chips and bet, in lists by seat number. It also keeps the last shoe it was given: loadShoe makes a Shoe only from a list that passes valid.
 
-A bet is checked first. The seat exists, it hasn't bet yet, and the amount is from 1 up to its chips. The first check is seatOk's: a seat runs from 0 to one less than the seat count.
+A bet is checked first. The seat exists, it hasn't bet yet, and the amount is from 1 up to its chips. The first check is seatOk (checks the seat number is in range): a seat runs from 0 to one less than the seat count.
 
-Then the chips leave the seat at once, and the bet waits in the table's list until the deal. So chips never count a bet in play. Table.bet is shown in step 4, where its last check arrives.
+Then the chips leave the seat at once, and the bet waits in the table's list until the deal. Table.bet is shown in step 4, where its last check arrives.
 
 {{figure: bets}}
 
@@ -142,7 +142,7 @@ That makes it a **facade**: one small class in front that passes calls on, so th
 
 {{figure: map@table}}
 
-The cost: every call now passes through one more class. A bet waits in the table's list only until the deal.
+The cost: every call now passes through one more class.
 
 Both bets are in. Nothing yet deals, or knows that a round has begun.
 
@@ -185,7 +185,7 @@ After our deal, Ada's hand shows 10 9 and the dealer 6 ?. A bet, a new shoe or a
 
 {{figure: map@round}}
 
-The cost: a new object at every deal. The old round is kept until the next deal replaces it.
+The cost: a new object at every deal.
 
 The cards are out. But nothing decides who may act, and anyone can ask for a card.
 
@@ -201,7 +201,7 @@ At the deal, a blackjack, 21 on the first two cards, is done at once. If the dea
 
 | Option | Verdict |
 |---|---|
-| A seat number that moves on after each stand or bust | Works at a cost: every way a hand ends must move it, and it must skip a hand done at the deal, like Ada's blackjack in the second round |
+| A seat number that moves on after each stand or bust | Works at a cost: every way a hand ends must move it, and it must skip a hand done at the deal |
 | The first hand in the list that isn't done | Our pick |
 
 So the hand to act is never stored. It's the first hand in the round's list that isn't done.
@@ -220,7 +220,7 @@ Passing the caller's seat into the round works at a cost: the round would deal w
 
 {{figure: turn}}
 
-{{fig:turn}} follows the first round. After the deal, turn is 0, and Ben's hit is false. Ada stands, and turn is 1; her second stand is false. Ben hits a 7 for 13, then an 8 for 21, done without a call, and turn is -1.
+{{fig:turn}} follows the first round. After the deal, turn is 0, and Ben's hit is false. Ada stands, and turn is 1; her second stand is false. Ben hits a 7 for 13, then an 8 for 21, done without a call, and turn is -1; step 6 makes this -1 hold.
 
 In the second round, Ada is dealt A and K, a blackjack. Her hand is done at the deal, so turn starts at 1, and her hit is refused.
 
@@ -242,14 +242,14 @@ The dealer draws only if some hand still needs beating, one that is neither bust
 
 | Option | Verdict |
 |---|---|
-| A loop that draws below 17, written in the round | Works at a cost: right today, but every change of house rule would be an edit to the round, the class every call goes through |
+| A loop that draws below 17, written in the round | Works at a cost: every change of house rule would be an edit to the round |
 | A rule the table keeps and hands to each round | Our pick |
 
 The house will change its rules between rounds, and a round is new at each deal, so the rule lives outside the round. StandSoft17 is the rule. It answers one question, hits: does this hand take another card?
 
 {{code: StandSoft17.hits}}
 
-HouseRules is what the house has decided. For now it holds one field, dealer, the dealer's rule. The table gains a field, rules, and keeps one HouseRules there. The Round constructor gains rules too, so every round is handed it, and only asks.
+HouseRules is what the house has decided. For now it holds one field, dealer, the dealer's rule. The table gains a field, rules, and keeps one HouseRules there. The code that builds a Round gains rules too, so every round is handed it, and only asks.
 
 {{code: Round.advance}}
 
@@ -283,7 +283,7 @@ The first round is over. Ada's 19 ties the dealer's 19, and Ben's 21 beats it. T
 
 > Think first: Ada stood on 19, and the round is over. Who works out what she gets back, and who changes her chips?
 
-Two questions, two homes. The round says how each hand ended, since it holds both hands. It checks in the order {{fig:outcomes}} shows, and the first that holds decides.
+Two questions, two homes. The round says how each hand ended, since it holds both hands. It checks in the order {{fig:outcomes}} shows, and the first that holds decides: look at where each hand stops.
 
 {{figure: outcomes}}
 
@@ -329,7 +329,7 @@ Every part of a round works on its own. Nobody has played one through.
 
 ## Step 8: Play the first round by hand {#trace}
 
-An interviewer will ask "show me it works". Say the state after each call, aloud, before they find the mistake for you.
+An interviewer will ask "show me it works". Trace it aloud, before they find the mistake for you.
 
 > Think first: Ben's second hit makes 21. What has happened by the time that call returns?
 
@@ -337,7 +337,7 @@ Run every call of the first round through the classes. After each, say what it r
 
 {{figure: trace}}
 
-Read {{fig:trace}} a row at a time. Slow down where code usually goes wrong.
+In {{fig:trace}}, slow down where code usually goes wrong.
 
 1. Ben's hit before Ada has acted returns false and changes nothing.
 2. On Ben's 7 the ace drops from 11 to 1, so he has 13 and may hit again.
@@ -348,7 +348,7 @@ Two slips come up: the dealer turning up its card when Ada stands, though Ben is
 
 Straight after Ben's last hit, turn is -1, the dealer shows 6 10 3, results say push and win, and the chips are 100 and 120.
 
-The cost: a few minutes of the round, and it finds mistakes while they are cheap to fix.
+The cost: a few minutes, and it finds mistakes while they are cheap to fix.
 
 The round is right for hit and stand. Players were promised more choices than those two.
 
@@ -366,7 +366,7 @@ The round doubles the hand's bet, since the bet has lived on the hand since the 
 
 {{code: Round.doubleDown}}
 
-Everything after is as before. A win already pays twice the hand's bet, so settling doesn't change. Blackjack.doubleDown passes the call on.
+A win already pays twice the hand's bet, so settling doesn't change.
 
 Doubling the bet in the table's list breaks: that list was cleared at the deal. Drawing the card the way a hit does, and keeping the hand open, breaks too. Ada's 10 ends it at 21 anyway, but a 2 would leave her on 13, free to hit again.
 
@@ -414,7 +414,7 @@ She stands, and turn is still 0. She hits to 8 2 4, then 8 2 4 10, 24, bust, and
 
 Ada's 18 wins and her 24 loses, so she has 135. Ben wins and has 120.
 
-10 and K can't be split, since they aren't the same rank, nor can a hand from a split. Split aces dealt K and 5 are both done at once, and the A K wins as a 21.
+10 and K can't be split, since they aren't the same rank, nor can a hand from a split. Split aces dealt K and 5 are both done at once, and the A K wins unless the dealer has 21.
 
 A list of hands for each seat, with an index, works at a cost: the round's list already holds Ada's hands in order. Paying the split A K as a blackjack, or letting split aces play on, breaks what we were told.
 
@@ -434,7 +434,7 @@ Both rules already have a home, HouseRules, so the change goes there.
 
 | Option | Verdict |
 |---|---|
-| A flag the round checks inside its dealer loop | Works at a cost: each new rule is an edit to the round, which must then know every rule |
+| A flag the round checks inside its dealer loop | Works at a cost: the round must know every rule |
 | A payout class for 3 to 2, and another for 6 to 5 | Works at a cost: two classes that differ in two numbers |
 | A new dealer's rule class, and the payout as a ratio, both in HouseRules | Our pick |
 
@@ -448,7 +448,7 @@ A blackjack's payout is a ratio, so 6 to 5 is two numbers, not a class. setRule 
 
 {{code: HouseRules.set}}
 
-The table refuses a change while a round is in play, so one round is played by one set of rules. Blackjack.setRule passes the call on.
+The table refuses a change while a round is in play, so one round is played by one set of rules.
 
 {{code: Table.setRule}}
 
@@ -501,7 +501,7 @@ Write only the methods that carry a rule. One way to use 45 minutes:
 
 Say early why a round is new at each deal. Write Hand.total, Round.current, Round.advance and Round.outcome in full, where people slip, and name the rest.
 
-If time runs short, speak the house rules instead of writing them, but keep the trace. Then expect a push or two: surrender, insurance, many tables, a real shoe, or two calls at once. Go deeper answers each.
+If time runs short, speak the house rules instead of writing them, but keep the trace. Then expect a push or two: surrender, insurance, many tables, a real shoe, or two calls at once.
 
 What each level should show:
 
@@ -575,7 +575,7 @@ The tests make one call at a time. Say Ada's stand is sent twice by a double tap
 
 {{fig:race}} shows what goes wrong. Both calls pass the turn check before either acts. The first ends Ada's hand, and the second stands on Ben's A 5 without his say.
 
-Each call runs on its own thread: one line of work the computer runs alongside others. So let one call in at a time, with one lock on Table, taken in every public method, views too. Without it, turn could read the list while a split is changing it.
+Each call runs on its own thread: one line of work the computer runs alongside others. So let one call in at a time, with one lock on Table, taken in every public method, views too. Without it, turn could read the list while a split is changing it. Every call now waits its turn, and tests run two threads against a shared shoe.
 
 ```java
 synchronized boolean stand(int seat) {
@@ -594,11 +594,11 @@ def stand(self, seat):
         ...  # the rest of stand, as in step 7
 ```
 
-In Java, synchronized on a method takes the object's lock for the whole call. In Python, `with self.lock` does the same for the lines under it.
+Java's synchronized takes the object's lock for the whole call; Python's `with self.lock` does so for the lines under it.
 
 {{figure: race-locked}}
 
-{{fig:race-locked}} adds the lock. The second call waits, finds Ada no longer to act, and is refused. Round, Hand and Shoe need no lock, since only Table reaches them. The reference has none: its tests make one call at a time.
+{{fig:race-locked}} adds the lock. The second call waits, finds Ada no longer to act, and is refused. Round, Hand and Shoe need no lock, since only Table reaches them. The reference has no lock.
 
 ### In a machine coding round {#coding-round}
 
@@ -606,7 +606,7 @@ You have two hours, and code that has to run. Write a file for each class, such 
 
 {{timeplan}}
 
-Get a round of hit and stand right first, then the double and the split. The house's rules come last and should take minutes.
+Get hit and stand right first, then the double and split. The house's rules should take minutes.
 
 Write a demo that prints the first round call by call. Expect "where does the turn live?" (step 5), "who changes the chips?" (step 7) and "where does a new rule go?" (step 11).
 
