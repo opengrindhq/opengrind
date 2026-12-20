@@ -8,7 +8,7 @@ She draws a box at the top left, 7 wide and 3 tall, and writes API inside it. Sh
 
 {{figure: drawing}}
 
-{{fig:drawing}} shows where she ends up after a few more clicks. Each shape has the id the editor gave it: the box is 1, API is 2, DB is 3 and the line is 4.
+{{fig:drawing}} shows her drawing once the line is in. Each shape has the id the editor gave it: the box is 1, API is 2, DB is 3 and the line is 4.
 
 Here's one problem to keep in mind. Noor's line runs along the middle row, from the box to DB. It writes - over the box's right edge, and - over the D. Then she presses undo.
 
@@ -24,6 +24,7 @@ Ask before you draw a class. These answers decide most of the design.
 |---|---|
 | How is the grid addressed, and what does render give back? | Columns and rows count from 0 at the top left. One string a row, top first, each exactly as wide as the canvas. A canvas with no cells renders as an empty list. |
 | What can be drawn, and what if it can't? | Hollow boxes at least 2 by 2, straight lines across or down, and text along one row. Anything else is refused with -1 and changes nothing. Nothing throws. |
+| What does each call give back? | An add gives the new shape's id, or -1. Undo, redo, move and remove give true or false. |
 | What if two shapes overlap, or one runs off the edge? | The later shape is drawn on top. Cells outside the grid are simply not drawn. |
 | What counts as one change for undo? | Each successful add, and later each move and removal. A refused request is no change. |
 | What does redo bring back, and when is it lost? | The change undone most recently, with the same id and the same place on top or under. A new change throws away whatever could be redone. |
@@ -51,7 +52,9 @@ Noor makes a canvas 13 wide and 3 tall, and adds a box at (0, 0), 7 wide and 3 t
 
 It's tempting to start with a Grid class, a Cell object for every square, and a Box class, before anything is drawn. But somebody still has to draw the box. And an object for each square holds one character. Start with rows of characters, and add a class only when something needs it.
 
-So the design starts as one class, CanvasEditor. It holds the grid: a list of rows, each a row of spaces. It also holds a counter, which hands out ids in order, from 1.
+The tests make one object and call methods on it named add_box, add_line, add_text and render.
+
+So the design starts as one class, CanvasEditor, the class the tests call. We'll call it the front. It holds the grid: a list of rows, each a row of spaces. It also holds a counter, a number that goes up by one for each new shape and hands out ids from 1.
 
 add_box walks the box's border. It writes + at the four corners, - along the top and bottom, and | down the two sides. The inside is left alone.
 
@@ -81,7 +84,7 @@ It draws. But {{fig:branches}} shows the price. Every new kind opens the drawing
 
 A second idea is to let each shape write itself into the grid. That draws too. But each shape repeats the edge check, and a shape can then only ever be drawn into a grid. A click, later, will want to ask a shape about its cells without drawing anything.
 
-So ask each kind of shape one question: which cells do you draw, and with what character? A Cell is a column, a row and a character.
+So ask each kind of shape one question: which cells do you draw, and with what character? The answer is a list of Cell(x, y, ch): x is the column, y the row, and ch the character.
 
 {{code: Cell}}
 
@@ -89,7 +92,7 @@ Box, Line and Text each answer with a list of cells. They share one **interface*
 
 Now the code that writes into the grid is one loop for any shape. For each cell, if it's on the grid, write it. The edge check lives there once.
 
-A box's cells come from its border. A helper, onBorder, says whether a column and row lie on the box's edge; in Python it's `_on_border`. The method walks every cell of the rectangle, skips the inside, and picks the character.
+A box's cells come from its border. The code below leans on one helper, onBorder (`_on_border` in Python), which says whether a column and row lie on the box's edge. The method walks every cell of the rectangle, skips the inside, and picks the character.
 
 {{code: Box.cells}}
 
@@ -102,6 +105,8 @@ A shape drawn later writes over an earlier one. So Noor's line covers the box's 
 {{figure: kinds}}
 
 {{fig:kinds}} lists each shape's cells on row 1, then writes them in the order Noor drew them. The line gives five cells of -, and DB gives two, the D and the B. Row 1 reads "| API -----B ".
+
+Reading it cell by cell: column 0 is |, columns 2 to 4 are API, columns 6 to 10 are the line, and column 11 is the B.
 
 {{figure: map@shape-cells}}
 
@@ -131,7 +136,7 @@ A box must be at least 2 by 2. A line must be across or down. Text can't be empt
 
 {{code: Box.of}}
 
-A method like this is a **static factory**: a method on the class itself that makes an object, or refuses and returns nothing. Line.of and Text.of have the same shape, each with its own rule. Nothing is null in Java, and None in Python.
+A method like this is a **static factory**: a method on the class itself that makes an object, or refuses and returns nothing. Line.of and Text.of have the same shape, each with its own rule. Here, nothing means null in Java and None in Python.
 
 CanvasEditor gets one small helper, add, which takes any shape or nothing. Nothing means -1, before any id is taken. A shape takes the next number from the counter and is drawn. add_box is now one line: Box.of, handed to the helper. And the helper never asks which kind it was given.
 
@@ -151,9 +156,11 @@ This is the problem from the start. Noor undoes the line. The cell under the lin
 
 > Think first: Which is the truth of the drawing, the grid of characters or the shapes, and why?
 
-The quick fix is to undo the line by writing spaces over its cells. {{fig:undo-paint}} tries it. Column 6 comes back blank, not |, and the D is gone. The space was never there.
+The quick fix is to undo the line by writing spaces over its cells.
 
 {{figure: undo-paint}}
+
+{{fig:undo-paint}} tries it. Compare the two marked cells of row 1 with the row she wants. Column 6 comes back blank, not |, and the D is gone. The space was never there.
 
 | Option | Verdict |
 |---|---|
@@ -165,7 +172,9 @@ The characters are only a picture. What Noor drew is four shapes.
 
 So keep the shapes, in a new class, Canvas. It holds its size, a map from id to shape, and the counter that names them. A map here is a lookup: give it an id, and it gives back the shape.
 
-Beside it, the helper add moves out of the front into a class of its own, Editor. That's the core: it owns the canvas, and later more. CanvasEditor now only passes calls along. So the counter has moved once, from CanvasEditor into Canvas, beside the shapes it names.
+Beside it, the helper add moves out of the front into a class of its own, Editor. That's the core: it owns the canvas, and later more.
+
+CanvasEditor now only passes calls along. The counter has moved once, from CanvasEditor into Canvas, beside the shapes it names. The class map at the end of this step shows both moves.
 
 {{code: CanvasEditor.addBox}}
 
@@ -197,7 +206,7 @@ Noor undoes the line, then presses redo. It must come back as line 4, on top as 
 
 Add a class, History, that keeps two stacks. A **stack** is a pile where the last thing put on is the first taken off. The stack called done holds what's in force. The one called undone holds what was taken back.
 
-For now each entry is an added shape and its id. The editor's add hands both to the history, which puts the shape in the canvas and pushes the entry on done.
+For now each entry is an added shape and its id. The editor's add hands both to the history's method run, which puts the shape in the canvas and pushes the entry on done.
 
 1. undo pops done, takes that shape out of the canvas, and pushes it on undone.
 2. redo pops undone, puts the shape back under its id, and pushes it on done.
@@ -218,15 +227,17 @@ One thing doesn't empty undone: a refused add. It's no change, so it records not
 
 {{figure: map@two-stacks}}
 
-In Java both stacks are a Deque, with push and pop at one end. In Python they're lists, with append and pop.
+In Java both stacks are a Deque, a list you can add to and take from at either end; we push and pop at one end only. In Python they're lists, with append and pop.
 
-The cost: every change since the start is kept. With a few hundred shapes, and each entry holding one small shape, that takes little memory.
+The cost: every change since the start is kept, so the history grows by one entry with each change. Later, each move and removal adds one too. An entry holds one small shape, so a long session still takes little memory.
+
+If the interviewer wants a cap, say the last 50 changes, drop the oldest entry from the bottom of done once it holds more. That change can no longer be undone, and redo works as before.
 
 But look at what an entry is. The stacks hold added shapes, and undo means "take it out". Every change so far has been an add.
 
 ## Step 6: Ask each shape whether it covers a cell {#pick}
 
-Users want to click a shape, then move it or delete it. That's the first change of plan, and it brings three new calls: select, move and remove_shape. Noor clicks column 6 of row 1, where her line lies over the box's edge. Which shape is that?
+Users want to click a shape, then move it or delete it. That's the first change of plan, and it brings three new calls. The tests name them select, move and remove_shape. Noor clicks column 6 of row 1, where her line lies over the box's edge. Which shape is that?
 
 > Think first: Two shapes cover the cell Noor clicked. Which one is picked, and how does the code find it without asking what kind each is?
 
@@ -238,9 +249,11 @@ Users want to click a shape, then move it or delete it. That's the first change 
 
 Give Shape a second question: do you cover this cell? The canvas asks the shapes from the highest id down. The first that says yes wins, because it's the one on top.
 
-Why from the top? Asked from the lowest id up, column 6 would give the box, though the line covers it. The shape you see is the last one drawn.
+Finding the shape at a clicked cell like this has a standard name, a **hit test**: asking which shape, if any, sits at the point that was clicked.
 
-A cell off the grid picks nothing, before any shape is asked. This is a **hit test**: asking which shape, if any, sits at the point that was clicked.
+Why from the top? Asked from the lowest id up, column 6 would give the box, though the line lies over it. The shape you see is the last one drawn.
+
+A cell off the grid picks nothing, before any shape is asked. Canvas does all of this in one method, hit.
 
 {{code: Canvas.hit}}
 
@@ -250,7 +263,7 @@ Each kind answers in a few comparisons. A line covers its own cells. Text covers
 
 {{figure: border}}
 
-{{fig:border}} shows why the border matters. A box that covered every cell inside its corners would pick itself on a click at column 1, which is blank. We were told only the border is the box. So a click on its blank inside picks nothing, and falls through to whatever lies beneath.
+{{fig:border}} shows why the border matters. A box that covered every cell inside its corners would pick itself on a click at column 1, which is blank. We were told only the border is the box. So a click on its blank inside isn't on the box, and the click goes to the shape underneath, if there is one.
 
 {{figure: clicks}}
 
@@ -276,9 +289,11 @@ The top entry still says "added line 4", and undoing it takes the line out. It's
 
 Undoing an add takes a shape out. Undoing a removal puts one back. So the history needs to know which is which, and there are two ways to tell it.
 
+The first is a mark on each entry, "added" or "removed", and a branch on the mark in undo and redo. The second lets each change say for itself how to go forward and back.
+
 | Option | Verdict |
 |---|---|
-| Mark each entry "added" or "removed", and branch on it in undo and redo | Works at a cost: right for two kinds, but each new kind of change opens the history's undo and redo, the same branch we took out of drawing |
+| A mark on each entry, and a branch on it | Works at a cost: right for two kinds, but each new kind of change opens the history's undo and redo, the same branch we took out of drawing |
 | A change object with its own apply and revert | Our pick |
 
 A tempting shortcut is to undo a removal by adding the shape again. It breaks: the shape would get id 5 and be drawn on top. Remove the box and undo, and its | would land over the line.
@@ -306,7 +321,9 @@ AddShape keeps an id and a shape: apply puts the shape in, and revert takes it o
 
 {{fig:changes}} sets the two side by side. Both keep the shape, so either can put it back under its own id.
 
-The history now stacks changes, and only calls apply and revert. It never asks what kind of change it holds. Its run applies a change, pushes it on done and empties undone. Its undo is below, and redo is the same the other way round.
+The history now stacks changes, and only calls apply and revert. It never asks what kind of change it holds.
+
+History's run applies a change. Then it pushes the change on done and empties undone. Its undo is below. Redo is the same, the other way round.
 
 {{code: History.undo}}
 
@@ -320,7 +337,7 @@ Two kinds of change behind one interface, each knowing how to reverse itself: th
 
 {{figure: remove-undo}}
 
-{{fig:remove-undo}} runs Noor's calls again with the removal recorded. remove_shape(4) says true, and row 1 shows "| API |   DB ". Undo reverts the removal: line 4 is back, on top.
+{{fig:remove-undo}} runs Noor's calls again with the removal recorded. remove_shape(4) says true, and row 1 shows "| API |   DB ". Undo reverts the removal: line 4 is back, on top. A second undo, in the last row, takes back the add of line 4, so the line is gone again and DB stays.
 
 Say she had removed the box instead. Undo puts the box back under its own id, so it's drawn first again, and the line still covers its edge.
 
@@ -366,9 +383,11 @@ def covers(self, x, y): ...  # Box, Line and Text each
 def moved(self, dx, dy): ... # have these three methods
 ```
 
-MoveShape is one more change. It keeps the id and the two amounts. apply swaps the shape for its shifted copy under the same id, and revert shifts it by the opposite amounts. In Python the shared step is `_shift`.
+MoveShape is one more change. It keeps the id and the two amounts. apply swaps the shape for its shifted copy under the same id, and revert shifts it by the opposite amounts.
 
 {{code: MoveShape}}
+
+Both methods share one private helper. It's called shift, or `_shift` in Python, and it puts the shifted copy under the same id.
 
 The id is unchanged, so the layer is too. The editor checks first: a move of 0 and 0, or of an id that isn't there, says false and records nothing.
 
@@ -382,7 +401,7 @@ Right after that undo, try two moves that do nothing: move(9, 1, 0), an id never
 
 {{figure: map@move}}
 
-The history didn't change at all. A third kind of change is one new class.
+The history didn't change for this step. A third kind of change is one new class.
 
 {{figure: twist-select}}
 
@@ -406,9 +425,7 @@ Slow down at three places, since code usually goes wrong there.
 
 1. The slipped line. It says -1, and the stacks don't change. Undone was empty anyway, but a refused add must leave it alone even when it isn't.
 2. The undo straight after the line. Row 1 shows the | and the D again, because the canvas draws from the shapes. Undone holds the add of 4.
-3. The move at the end. Just before it, undone holds the removal of 4. The move is a new change, so it empties undone, and redo can no longer bring the removal back.
-
-A few minutes of the round, and the cheapest bugs you'll ever find.
+3. The removal, its undo and the move. After the removal, undone is empty, since a removal is a new change. After the undo, undone holds the removal of 4. The move is a new change too, so it empties undone, and redo can no longer bring the removal back.
 
 ## The final design {#final}
 
@@ -493,7 +510,7 @@ Say the limit too. This holds only while a tool needs nothing but those three qu
 
 The layer stops being the id. Canvas keeps an order of ids beside its map, and render and hit walk that order, not the ids. Its put adds a new id at the top and leaves a known one where it stands.
 
-A new change moves a shape in the order, and remembers its old place so revert can put it back. RemoveShape must now remember where the shape stood, too. The front gets two calls.
+A new change moves a shape in the order, and remembers its old place so revert can put it back. RemoveShape must now remember where the shape stood, too. CanvasEditor gets two calls.
 
 Every shape, History, AddShape and MoveShape stay the same. An undone add leaves the drawing as it was before the add, so a redo that puts the shape on top is right.
 
@@ -527,7 +544,9 @@ The tests make one call at a time. Say Noor and Omar share one canvas, and both 
 
 The second put replaces the first shape in the map, and one of them is gone. A render running at the same time can also read the map while it changes, and fail halfway.
 
-So let one call in at a time, with a lock: something only one thread can hold, while the others wait. One lock on the editor, taken in every public method, render and select too. Those only read, but without the lock they'd see a half-made change.
+Each person's calls run on their own thread: one line of work that the computer runs at the same time as others. So let one call in at a time, with a lock: something only one thread can hold, while the others wait.
+
+One lock on the editor, taken in every public method, render and select too. Those only read, but without the lock they'd see a half-made change. In Java, the keyword synchronized on a method takes the object's lock for the whole call. In Python, `with self.lock` does the same for the lines under it.
 
 ```java
 synchronized int add(Shape shape) {
