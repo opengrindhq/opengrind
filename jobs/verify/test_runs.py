@@ -210,6 +210,13 @@ class Classes(unittest.TestCase):
     def tearDown(self):
         runs._cache.clear()
 
+    def test_a_design_question_whose_class_is_in_its_build_has_no_run(self):
+        folder = HERE.parents[1] / "catalog/questions/system-design/lld/lld-digital-wallet"
+        facts = sheet.facts(folder)
+        self.assertEqual(facts["kind"], "class")
+        self.assertEqual(runs.runs_of(folder, facts)["runs"], [])
+        self.assertNotIn("runs", sheet.facts(folder, runs=True))
+
     def test_a_class_question_has_runs_stepped_by_the_calls_the_test_makes(self):
         got = runs.runs_of(self.FOLDER, sheet.facts(self.FOLDER))
         self.assertGreater(got["recorded"], 0)

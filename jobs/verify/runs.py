@@ -230,6 +230,9 @@ def _runs_of(folder, facts):
     out = {"runs": [], "facts": [], "refused": [], "dropped": [], "faults": [], "recorded": 0}
     if facts.get("kind") not in ("function", "class"):
         return out
+    # A DSA question holds its signature in question.yaml; a design question whose class is in its build (an LLD question) has no run.
+    if "signature" not in (yaml.safe_load((folder / "question.yaml").read_text()) or {}):
+        return out
     q = Question(folder)
     todo = []
     for solution, test, wrong in pairs(facts, named_runs(folder, facts)):

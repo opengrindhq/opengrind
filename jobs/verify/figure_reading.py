@@ -2428,11 +2428,20 @@ def run_target(resolved, address, member, state, kind, ctx):
 
     if address in ("$wrote", "$read"):
         places = st[address[1:]] if st["step"] > 0 else set()
+        owners = {ff.place_parts(p)[0] for p in places} - {None}
         for m in mine:
             original = (ctx.originals or {}).get(m)
             if original is not None and places:
                 for addr in ff.parts_touched(original, st, places):
                     add(m, addr)
+            # A part made from an object that holds such a place answers too (steps.wrote), a node of a tree among them; a
+            # grid's row answers through its cells, never as a whole.
+            for part in member_parts(resolved, m) or []:
+                made = re.fullmatch(r"o:(o[0-9]+)(?:~\d+)?", part["key"])
+                if made and made.group(1) in owners and part["kind"] != "gridrow" and part["key"] not in keys:
+                    keys.append(part["key"])
+        order = {part["key"]: i for i, part in enumerate(resolved["parts"])}
+        keys.sort(key=lambda k: order.get(k, len(order)))
         return address, keys, not keys
     parts = [p for m in mine for p in (member_parts(resolved, m) or [])]
     if address == "$call":

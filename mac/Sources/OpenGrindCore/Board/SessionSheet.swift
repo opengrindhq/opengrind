@@ -1218,7 +1218,8 @@ private struct SheetSession {
             let call = r["by"]?.stringValue == "call"
             let text = say(truthy(r["wrong"]) ? "runWrong" : "run", [
                 "solution": slotText(r["solution"]), "test": slotText(r["test"]), "steps": slotText(r["steps"]),
-                "by": call ? say("byCall", ["fn": slotText(r["fn"])]) : say("byLoop"),
+                // A class's run is stepped by the calls the test makes, with no fn (formats/board.schema.json facts.runs).
+                "by": !call ? say("byLoop") : r["fn"].map { say("byCall", ["fn": slotText($0)]) } ?? say("byOperation"),
                 "shows": (r["shows"]?.arrayValue ?? []).map { slotText($0) }.joined(separator: format.joiner("list")),
             ])
             if !out.isEmpty, codePoints((out + [text]).joined(separator: items)) > budget {

@@ -1735,7 +1735,7 @@ def conformance_files(root=REPO):
         ]
         charts["facts"]["has"] = {**charts["facts"]["has"], "figures": True}
         lines.append(charts)
-        # And one with runs of every kind (sheet.json build.runs): by loop and by call, a wrong idea, and more than runsBudget holds,
+        # And one with runs of every kind (sheet.json build.runs): by loop, by call and by the calls the test makes, a wrong idea, and more than runsBudget holds,
         # so the ranking and the cut show.
         walked = json.loads(as_json(lines[0]))
         walked["facts"]["has"] = {**walked["facts"]["has"], "tests": True}
@@ -1744,6 +1744,8 @@ def conformance_files(root=REPO):
             {"solution": "one-pass", "test": "example-1", "steps": 5, "by": "loop", "shows": ["list", "table", "variables"]},
             {"solution": "one-pass", "test": "example-2", "steps": 3, "by": "loop", "shows": ["list", "table", "variables"]},
             {"solution": "recursive", "test": "example-1", "steps": 7, "by": "call", "fn": "visit", "shows": ["root", "variables", "calls"]},
+            # A class's run: a step for each call the test makes, so it has no fn (session.byOperation).
+            {"solution": "letter-path", "test": "example-1", "steps": 6, "by": "call", "shows": ["root", "calls"]},
             {"solution": "brute-force", "test": "example-1", "steps": 12, "by": "loop", "shows": ["list", "variables"]},
             {"solution": "greedy-slip", "test": "slip-trap", "steps": 4, "by": "loop", "shows": ["list"], "wrong": True},
         ] + [{"solution": "one-pass", "test": f"example-{n}", "steps": n, "by": "loop", "shows": ["list", "table", "variables"]} for n in range(3, 15)]
