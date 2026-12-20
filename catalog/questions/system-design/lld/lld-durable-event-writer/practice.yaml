@@ -1,0 +1,195 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+# Every value was printed by the Python reference; the kept tail comes from it with recover changed to keep the disk.
+brief: Design the writer behind an audit trail. append buffers an event and returns its number, from 1; sync writes
+  every buffered event to the disk in one step. A record is its length, a colon, a check number, a colon, the payload
+  and a newline. A crash loses the buffer and may leave part of one record; the writer is down until recover, which
+  keeps the disk up to its last good record. A caller is told through take_acks only after its sync. A refused call
+  changes nothing.
+plan:
+- part: 'Scope: when an event is safe, the record, what a crash does'
+  minutes: 5
+- part: Numbers, the sync, the record and reading it back
+  minutes: 10
+- part: Down after a crash, the torn tail and a changed character
+  minutes: 12
+- part: Telling callers, and one sync for many
+  minutes: 8
+- part: A second record format
+  minutes: 5
+- part: Many threads at once, or another change
+  minutes: 5
+checkpoints:
+- id: buffer-first
+  case: On a fresh writer, append paid 40, append packed, then append an empty payload. What does each return, what is
+    durable_count, and what does read_log give?
+  passes: 1, 2 and -1. durable_count is 0 and read_log is empty, since both events wait in a buffer. The number is the
+    count on the disk plus the place in the buffer, so the refused call uses none.
+  steps: [numbering]
+  hints:
+  - Where does an accepted event wait before it is written?
+  - What count could the next number be worked out from?
+  - Keep a buffer, and number each event from the disk's count plus its place in it.
+- id: one-sync
+  case: On a fresh writer, append paid 40 and packed, then call sync twice. What does each sync return, and what do
+    durable_count and read_log say after the first?
+  passes: 2, then 0. durable_count is 2 and read_log gives paid 40 and packed. One sync writes the whole buffer in one
+    step, raises the count and empties the buffer.
+  steps: [sync]
+  hints:
+  - Which call moves events from memory to the disk?
+  - What is left to write the second time?
+  - Write every buffered record at once, add their count, and empty the buffer.
+- id: note-newline
+  case: On a fresh writer, append paid 40, packed, and a note of two lines, note colon Hi, a newline, then Bo, and sync.
+    How long is each record, and how does read_log know where the note ends?
+  passes: 15, 14 and 20 characters, 49 in all. Each record gives its payload's length first, 11 for the note, so the
+    reader counts 11 characters and the newline inside is just a character.
+  steps: [record]
+  hints:
+  - What breaks if each event is one line?
+  - What could come before the payload to say how far to read?
+  - Length, colon, check number, colon, payload, newline, all written by one method.
+- id: next-position
+  case: The disk holds Ana's three records, paid 40, packed and the note, 49 characters. Read them back. Where does each
+    record start, and what tells the reader to stop?
+  passes: At 0, 15 and 29. decode at a position gives the payload and the position just after the record; at 49 the
+    disk ends. A scan decodes until one fails, and keeps the payloads and that end.
+  steps: [scan]
+  hints:
+  - After reading one record, what do you know about where the next one starts?
+  - Should read_log parse records itself?
+  - Put decode beside encode, and let a scan from 0 keep the payloads and the end.
+- id: down-until-recover
+  case: The disk holds Ana's three records, 49 characters. append sent gives 4, then crash with 0 characters torn. What
+    do append, sync, durable_count and read_log give now, and what number does sent get after recover?
+  passes: -1, 0, 3 and the three records. The buffer is lost, the writer is down, and a second crash does nothing.
+    recover gives the three, and sent is 4 again, numbered on from the survivors.
+  steps: [down]
+  hints:
+  - What survives the power going?
+  - Should a writer that lost its memory take new events?
+  - Refuse until recover, which reads the count back from the disk.
+- id: restart
+  case: For example, on a fresh writer, append a, then call recover with no crash. What does recover return, and what does the next
+    append of b return?
+  passes: An empty list, and 1. recover on a healthy writer is a restart, so the buffer is lost and a was never on the
+    disk.
+  steps: [down]
+  hints:
+  - Was a ever written?
+  - What does a restart keep?
+  - recover always empties the buffer and reads the disk.
+- id: cut-the-tail
+  case: The disk holds Ana's three records, 49 characters. append sent, whose record 4:1111:sent and a newline is 12
+    characters, then crash with 5 characters torn. Its first five, 4:111, land at positions 49 to 53. What does recover do to the disk, and what does read_log give after append sent and sync?
+  passes: recover cuts the disk to 49, just after the last whole record. Then sent is 4 and synced, and read_log gives
+    all four. Kept, the five would make sent unreadable behind them.
+  steps: [torn-tail]
+  hints:
+  - Where does the scan stop, and why?
+  - What would the next write land behind?
+  - Cut the disk at the scan's end before taking another event.
+- id: capped-tear
+  case: The disk holds Ana's three records, 49 characters. append sent, whose record is 12 characters, then crash with
+    1000 characters torn. How long is the disk, and what does recover leave?
+  passes: 49 + 11 = 60 characters, since a tear is capped at one less than the record, 11. sent isn't read, and recover cuts back
+    to 49.
+  steps: [torn-tail]
+  hints:
+  - Can a crash leave a whole record here?
+  - What is one less than 12?
+  - Cap the tear at the record's length minus 1.
+- id: changed-character
+  case: The disk holds Ana's three records, 49 characters. damage of 22 turns the p of packed into X. What does read_log
+    give, and what does recover leave?
+  passes: paid 40 alone. The check number for Xacked is 2112, not the stored 2136, so the scan stops after paid 40.
+    recover cuts the disk to 15 characters and the count to 1.
+  steps: [check-number]
+  hints:
+  - The length still fits. What else could the record carry?
+  - What happens to the records after a bad one?
+  - Work the check number out again on decode, and end the log at the first that doesn't match.
+- id: swapped
+  case: pcaked is packed with a and c swapped. What does a plain sum of the character codes give for each, and what
+    does the check number, weighted by position, give?
+  passes: 616 for both, so a plain sum misses the swap. Weighted by position it is 2136 against 2134.
+  steps: [check-number]
+  hints:
+  - Does a plain sum care about order?
+  - What could make each position count differently?
+  - Multiply each character's code by its position from 1, add, take the remainder after 65521.
+- id: ack-after-write
+  case: On a fresh writer, submit t1 paid 40 and t2 packed. What does take_acks give before sync, and after it?
+  passes: Nothing before, then t1:1 and t2:2. sync writes, raises the count, and only then releases every waiting name
+    up to it.
+  steps: [acks]
+  hints:
+  - When is paid 40 safe?
+  - Which call knows that moment?
+  - Wait each name under its number, and release inside sync after the write.
+- id: lost-caller
+  case: The disk holds four records, paid 40, packed, the note and sent, so durable_count is 4, and nothing is
+    buffered. submit t1 paid 15 gives 5, then crash with 0 torn, recover, submit t2 packed 15 and sync. What does take_acks give, and what should T1 do?
+  passes: t2:5 alone. T1's name was dropped in the crash, so it is never told and hands paid 15 in again. T2's event
+    took number 5, so T1 can't trust comparing 5 with durable_count.
+  steps: [acks]
+  hints:
+  - What happens to a waiting name when its event is lost?
+  - Which event has number 5 after recover?
+  - Drop the waiting names at a crash, and tell callers only through acks.
+- id: batch-sync
+  case: On a fresh writer, set_batch of 2, then submit t1 paid 40, then submit t2 packed. What is durable_count after
+    each, and what does take_acks give?
+  passes: 0, then 2. The second accepted event leaves two buffered, so the journal syncs by itself, and take_acks gives
+    t1:1 and t2:2. An empty payload after that gives -1 and starts no sync.
+  steps: [batch]
+  hints:
+  - Which event should start the sync?
+  - What may a refused call change?
+  - After each accepted event, sync if at least the batch size is buffered.
+- id: second-format
+  case: Another team wants records written check number first, then length, with bars between. Which classes change,
+    and what happens if the new format reads Ana's three records, already written in the old one?
+  passes: A new class beside TextCodec behind the same two methods, and one line where EventWriter builds its journal.
+    The old log reads as bad, read_log gives nothing and recover cuts it to 0, so a new format needs a new log.
+  steps: [new-format]
+  hints:
+  - What do your journal and scan ask of the format?
+  - Could the rest of the code not know which format it has?
+  - An interface with encode and decode, and one class for each format.
+- id: same-number
+  case: On real threads, on a fresh writer with nothing synced, T1 and T2 submit at the same instant. Your append
+    buffers the event, then works out its number from the buffer's length, the count of waiting events. What can each
+    get, and what stops it?
+  passes: Both can buffer before either counts, so both get 2 and only T2's name waits. Buffering and numbering must be
+    one step under a lock, with the write to the disk outside it.
+  steps: [many-writers]
+  hints:
+  - What can the other thread do between the two lines?
+  - Which part takes a millisecond, and which only a moment?
+  - A lock around the buffer and the number, let go while sync writes.
+self_check:
+  mid:
+  - Events wait in a buffer and become durable only through one sync.
+  - Each record has its length first, and a reader stops at the first bad record.
+  - recover cuts the disk after the last whole record.
+  senior:
+  - The layout lives in one codec, used by the writer and the scan alike.
+  - The check number is weighted by position, so a swap is caught.
+  - Acks are released inside sync after the write, dropped in a crash, and one sync covers a batch.
+  staff:
+  - You can say why a kept tail hides later events, and why a number can't be compared with durable_count.
+  - You can say what a real file adds, and what damage to acked records needs.
+  - You can say why the lock is let go during the write, and why the tested code leaves it out.
+variants:
+- id: rotation
+  title: A new file when the log is large
+  change: The log must not grow forever. Make the disk a list of segments, write only the last, and say what recover
+    scans. See Go deeper.
+- id: reader-while-writing
+  title: A reader following the log
+  change: A reader tails the log while it is written. Say what it may trust and where it resumes. See Go deeper.
+- id: mid-sync
+  title: A crash in the middle of a sync
+  change: A real disk keeps whole records of an unfinished sync, and the caller hands the event in again. Say how a
+    reader drops the second copy. See Go deeper.
