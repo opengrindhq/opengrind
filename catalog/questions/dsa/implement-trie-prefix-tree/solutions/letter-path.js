@@ -40,6 +40,7 @@ class Trie {
      * @return {boolean}
      */
     startsWith(prefix) {
-        return this.walk(prefix) !== null;
+        const node = this.walk(prefix);
+        return node !== null;
     }
 }

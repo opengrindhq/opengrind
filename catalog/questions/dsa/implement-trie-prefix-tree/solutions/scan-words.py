@@ -6,7 +6,13 @@ class Trie:
         self.words.append(word)
 
     def search(self, word):
-        return word in self.words
+        for i, w in enumerate(self.words):
+            if w == word:
+                return True
+        return False
 
     def starts_with(self, prefix):
-        return any(w.startswith(prefix) for w in self.words)
+        for i, w in enumerate(self.words):
+            if w.startswith(prefix):
+                return True
+        return False

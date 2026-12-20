@@ -8,7 +8,7 @@ class Trie:
         for ch in word:
             node = node.setdefault(ch, {})
 
-    def _walk(self, text):
+    def walk(self, text):
         node = self.root
         for ch in text:
             node = node.get(ch)
@@ -17,7 +17,8 @@ class Trie:
         return node
 
     def search(self, word):
-        return self._walk(word) is not None
+        return self.walk(word) is not None
 
     def starts_with(self, prefix):
-        return self._walk(prefix) is not None
+        node = self.walk(prefix)
+        return node is not None

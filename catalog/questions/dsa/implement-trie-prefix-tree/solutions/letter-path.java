@@ -34,6 +34,7 @@ class Trie {
     }
 
     public boolean startsWith(String prefix) {
-        return walk(prefix) != null;
+        TrieNode node = walk(prefix);
+        return node != null;
     }
 }
