@@ -1,27 +1,32 @@
 ## Pattern
 
-Count the ways to reach each cell from the cells before it, or find a shortcut that counts all the routes at once.
+Count the routes into each cell by adding the counts of the cells one move before it. This is dynamic programming on a grid. A shortcut counts the orders of the moves directly.
 
 ## Key insight
 
-Every route makes the same number of down moves and right moves. So the question is only how to order those moves, and that count does not depend on the route's shape.
+Every route into a cell ends with a move down from the cell above or a move right from the cell to its left, never both. So a cell's count is the sum of those two counts, and each cell needs counting only once.
 
 ## Questions that lead there
 
-1. In a 2 by 2 grid, how many moves does every route make, and how many are downs?
-2. How many routes reach a cell in the first row? In the first column?
-3. How many routes reach a cell from the cell above and the cell to its left, if those counts are known?
-4. What is the number of ways to put two downs among four moves?
-5. Can that count be built up one step at a time without a table?
+1. Show `question`. How many moves does every route make? How many of them are downs?
+2. Ask how many routes run from a cell to the finish. What can the first move be? So how does a cell's count follow from its neighbours'?
+3. Show `every-route`, then step through it. Which cell is asked twice, and what happens under it each time? How many green boxes are there, and why do they match the answer?
+4. How would the calls grow on a 16 by 16 grid? What would save the work?
+5. Turn it around: what can the last move into a cell be? How many routes reach a cell on the top row, or the left column?
+6. Show `table`, then step through it. Which two cells does each new cell read? Why are they always filled already?
+7. Which counts does the table still need once a row is done? Show `one-row` and step through it. Why must the row be filled left to right?
+8. Show `orders`. What is the same in every row, and what differs? So how many routes are there, as a choice of places?
+9. How can that count be built one factor at a time, and why is each division exact?
 
 ## Traps
 
-- **Starting the first column at zero.** Ask: "How many routes reach the cell one step down from the start?" Let them run `forgotten-column`.
-- **Counting the routes by trying each one.** Ask how many routes a 100 by 7 grid has. Let them run `large-wide`.
-- **Overflow in the middle of the count.** Ask what the largest product in the formula can be. Let them run `large-balanced`.
+- **Starting the left column at zero.** Ask how many routes reach the cell one step down from the start. Let them run `forgotten-column`.
+- **Trying every route.** Ask how many calls a grid 100 rows tall would make. Let them run `large-wide`.
+- **Overflow before the division.** Ask how large the running count times the next factor can get. Let them run `large-balanced`.
+- **Dividing before multiplying.** Ask whether `ways / i` is always a whole number on its own. Let them run `square-five`.
 
 ## Prerequisites
 
 - Two-dimensional arrays and nested loops.
-- Simple counting: orders of moves, and why the same moves in a different order give a new route.
-- Integer division that stays exact.
+- A function that calls itself, and where it stops.
+- Choosing places: how many ways there are to pick 2 places out of 4.
