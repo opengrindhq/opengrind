@@ -1,0 +1,286 @@
+# The interviewer's notes for Buy Now Pay Later, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a buy now, pay later shop. Users register with a credit limit and buy items from a stock loaded at
+  the start, on credit, with 30 days to pay. They can pay in full or in part, and see what they owe. A user who misses
+  too many deadlines is blocked. Say the shelf holds two lamps at 4000 cents and five kettles at 2500, and Maya has a
+  limit of 10000 cents and Leo 8000. Which classes would you start with?
+clarifications:
+- ask: What units are money and time in?
+  answer: Whole cents and whole days. There's no clock; a day comes in as an argument.
+- ask: What happens on a request that can't be carried out?
+  answer: It changes nothing and returns false, the empty string or 0, as its method says. Nothing throws.
+- ask: What makes a buy fail?
+  answer: If the user or the item is unknown, the quantity isn't above 0, the stock is short, or the total is more than
+    the credit left. Spending exactly the credit left is fine.
+- ask: How are orders named, and when are they due?
+  answer: O-1, O-2 and so on across all users, in the order made. A refused purchase uses no number. An order is due 30
+    days after the day it was bought.
+- ask: How is a payment spread over several orders?
+  answer: Oldest order first, each filled before the next. Oldest means made first. Days only go up in our month, so
+    that is also earliest due. Anything over what's owed isn't taken, and the call returns what was applied.
+- ask: When is a deadline missed?
+  answer: Only when the check is called with a day after the due day, and a late payment doesn't remove the default.
+    One order counts once.
+- ask: When is a user blocked?
+  answer: At 3 defaults. The number can change at any time, and other rules for blocking may come. A blocked user can
+    still pay.
+- ask: How many users and orders?
+  answer: A few thousand at most. A loop over a user's orders, or over every order, is fine.
+- ask: Can two purchases arrive at the same moment?
+  answer: Yes, and they must never take a user over the limit. The tests call one method at a time, so tell me how your
+    design keeps the rule.
+  shows: two-taps
+- ask: What may change later?
+  answer: The rule for who is blocked, and the shop will want a late fee.
+  shows: shop
+entities:
+- class: PayLater
+  responsibility: The class the tests call. It passes every call to the shop and holds no rule.
+- class: Shop
+  responsibility: Owns the items, the accounts and the orders. Every buy, payment and check for defaults is one of its
+    methods, with every check before any change. Holds the two rules, and the lock.
+- class: Account
+  responsibility: A user's limit, orders and defaults. Adds up what its orders still owe, and the credit left.
+- class: Order
+  responsibility: One purchase with its total and due day. Keeps its balance, what was paid and whether it was marked
+    late, takes payments up to its balance, and reads its status from them.
+- class: Item
+  responsibility: A name, a price in cents and the units left.
+- class: MaxDefaults
+  responsibility: The first rule for blocking, at a count of defaults.
+- class: FlatFee
+  responsibility: The first fee rule, the same fee for every late order.
+- class: BlockPolicy
+  responsibility: The one question every rule for blocking answers, whether an account may not buy.
+  optional: true
+- class: FeePolicy
+  responsibility: The one question every fee rule answers, what a late order costs.
+  optional: true
+path:
+- phase: 'Scope: cents and days, what''s refused, how orders are named'
+  minutes: 5
+  steps: []
+- phase: 'Purchases: the item, account and order, the shop, every check before a change'
+  minutes: 12
+  steps: [first-sale, one-owner, check-first]
+- phase: 'Payments: oldest first, then what''s owed in one place'
+  minutes: 10
+  steps: [oldest-first, one-number]
+- phase: 'Defaults: the check, the mark, the block rule'
+  minutes: 10
+  steps: [notice-late, count-once, block-rule]
+- phase: The month by hand
+  minutes: 3
+  steps: [trace]
+- phase: 'The late fee, then two buys at once'
+  minutes: 5
+  steps: [late-fee, two-buys]
+probes:
+- step: first-sale
+  stage: purchases
+  first: Maya wants a lamp at 4000 cents on day 1 and to pay later. What do you model, and what does she owe afterwards?
+  push:
+  - Why not a Payment class?
+  - What type holds the money?
+  good: An Item with price and stock, an Account with the limit, an Order with id, user, total and due day; payments and
+    due dates are numbers. Money in whole cents in a 64-bit long, since a test buys 9000000000 cents' worth. O-1, due day
+    31, 1 lamp left, credit 6000.
+- step: one-owner
+  stage: purchases
+  first: A buy needs to check the shelf and Maya's credit, then change both. Where does that code live?
+  push:
+  - What does a question about a user nobody registered get back?
+  good: In one class that owns the items, the accounts and the orders, so each rule is written once. The orders sit in a
+    lookup by id and in each account's list, the same objects. The tested class only passes calls on. An unknown user
+    gets the method's empty answer, here 0.
+- step: check-first
+  stage: purchases
+  first: On day 5 Maya, with 6000 of credit, asks for three kettles at 2500. What changes?
+  push:
+  - And the next order number?
+  - She then asks for two. What's her credit?
+  good: Nothing. 7500 is more than 6000, so the empty string, the shelf still holds 5 and the next id is still O-2,
+    because every check comes before the first change and the id comes from how many orders exist. Two kettles fit,
+    O-2, due day 35, credit 1000.
+- step: oldest-first
+  stage: payments
+  first: On day 10 Maya pays 6000. O-1 owes 4000 and O-2 owes 5000. Where does the money go, and what does pay return?
+  push:
+  - What if she had paid 12000?
+  good: 4000 fills O-1 and 2000 goes to O-2, which owes 3000; it returns 6000. Each order keeps its balance and what was
+    paid, and the shop walks the account's list in the order made. With 12000 the orders take 9000, and pay returns
+    9000.
+- step: one-number
+  stage: payments
+  first: After that payment, what does Maya owe, and where does your code get that number?
+  push:
+  - Where is an order's status kept?
+  - Maya pays 12000 against 9000 owed. What is her credit?
+  good: 3000, added up from the orders' balances every time; credit is the limit minus that. No stored total and no
+    stored status word; the status is read from balance and paid. Paying 12000 against 9000 owed takes 9000, so her
+    credit is 10000; a total that took off all 12000 would give 13000 on a limit of 10000.
+- step: notice-late
+  stage: defaults
+  first: O-2 is due on day 35 and still owes 3000. How does the shop find out Maya is late, and on which day is she?
+  push:
+  - Who calls it?
+  good: A method that takes the day, walks every order, and counts one still owing whose due day is before that day.
+    Day 35 finds nothing; day 36 finds O-2 and returns 1. Leo's O-3, due on 36, isn't late yet. A job outside the
+    classes calls it.
+- step: count-once
+  stage: defaults
+  first: The check runs on day 36 and again on day 40. How many defaults does Maya have after day 40?
+  push:
+  - She pays O-2 on day 41. What does it show, and how many defaults does she have?
+  good: One. The order carries a mark set the first time it's found late, and the check skips marked orders, so day 40
+    finds only Leo's three. After paying, O-2 shows paid, and she keeps her 1 default.
+- step: block-rule
+  stage: defaults
+  first: Leo has 3 defaults and has paid all he owes. May he buy the lamp? And the shop wants to change the number that
+    blocks while it runs.
+  push:
+  - The number is set to 4. Is Leo blocked?
+  - Where would a new kind of rule go?
+  good: No; a small rule object answers whether an account is blocked, buy asks it among its checks and is_blocked asks
+    the same. Nothing stored, so setting 4 unblocks Leo at once and 3 blocks him again. A new rule is a new class
+    answering the same question.
+- step: trace
+  stage: defaults
+  first: Walk me through the checks on days 35, 36 and 40. What does each return?
+  push:
+  - Is O-3 late on day 36?
+  good: 0, 1 and 3. O-2's due day, 35, is still in time; day 36 finds only O-2; O-3 is due on 36 so it's late from 37;
+    day 40 skips the marked O-2 and finds Leo's three.
+- step: late-fee
+  stage: fees
+  twist: late-fees
+  first: The shop wants 500 cents more for every late order. What changes?
+  push:
+  - What is Leo's credit after day 40?
+  - The fee is raised later. What happens to orders already marked?
+  good: A fee rule beside the block rule, asked by the check as it marks an order, and the fee added to that order's
+    balance. Dues, credit, pay and status read the balance, so they don't change. Leo owes 9000 on 8000, credit -1000.
+    Marked orders keep the fee of their own day.
+- step: two-buys
+  twist: simultaneous-buys
+  first: Maya has 6000 of credit. Her phone buys the last lamp at 4000 and her laptop two kettles at 5000, in the same
+    second. What can happen?
+  push:
+  - Which methods need protecting?
+  - Could the same lock cover users who share nothing?
+  - How would you test that?
+  good: Both read 6000 before either writes, so both succeed and she owes 13000 on 10000. Reading the credit and writing
+    the order must be one step; one lock on the shop, taken by every public method, so the second buy waits, sees 2000
+    and is refused. A lock for each user lets two users take the last lamp and name the same order; items need their
+    own locks too, and so does the order counter. To test it, split buy into its look and its write, and put the other
+    call between.
+- step: overdue-rule
+  twist: new-block-rule
+  first: Block a user when the money overdue passes an amount, not when the defaults pass a count. How?
+  good: A second rule class answering the same question. The account needs a method that adds up what's owed on marked
+    orders, since the rule reads only the account. The shop needs a way to put it in. buy, pay and the check stay.
+- step: returns
+  twist: returns
+  first: A user returns an item before paying. What changes?
+  good: A return method on the shop, checks first, then stock back and the order's total and balance down. Money already
+    paid beyond the new total needs a rule. Account and both rules stay.
+- step: three-parts
+  twist: installments
+  first: An order may be paid in three equal parts due a month apart. How do you add it?
+  good: Three parts on the order, each with an amount, a due day and its own mark; pay fills the earliest first; the
+    check looks at each part. 5000 is 1667, 1667 and 1666. Whether one missed part is one default is settled first.
+- step: restart
+  first: Everything is in memory. What happens on a restart?
+  good: Stock, limits, defaults, each order's balance, what was paid and the mark are lost, and a database must save
+    them. The mark matters most, or the next check counts the same order again. A buy writes the stock and the order in
+    one transaction, a group of writes that all happen or none do.
+wrong_roads:
+- says: Keep a running total of what each user owes
+  exposes: Two copies of one debt, and every change must update both.
+  case: Maya pays 12000 against 9000 owed, and the total takes off what was handed in.
+  ask: What's her credit after that?
+- says: Take the stock first, and put it back if the credit is short
+  exposes: Every refusal must remember its repair.
+  case: Maya asks for three kettles with 6000 of credit.
+  ask: How many kettles are on the shelf after the refusal?
+- says: Count every late order each time the check runs
+  exposes: One missed deadline is counted again at every check.
+  case: The check runs on day 36 and again on day 40.
+  ask: How many defaults does Maya have now?
+- says: Store a blocked flag when the count reaches 3
+  exposes: Changing the number doesn't change the answer.
+  case: The number that blocks is set to 4 after Leo has 3 defaults.
+  ask: Is Leo blocked now?
+- says: Add the late fee when the order is paid
+  exposes: Dues and credit miss the fee until then.
+  case: The fee is 500 and O-2 is marked on day 36.
+  ask: What is Maya's credit on day 36?
+- says: Lock only the buy method
+  exposes: The check can add a fee between a buy's look and its write.
+  case: On day 36, with a fee of 500, a buy that exactly fits runs while the check marks O-2.
+  ask: What does Maya owe when both are done?
+levels:
+  mid: Models items, accounts and orders in whole cents, puts buying in one class, and refuses a buy that doesn't fit
+    with nothing changed. Pays oldest first and finds late orders with a hint. Traces a few calls.
+  senior: Also adds up what's owed from the orders, marks each late order once, and asks a replaceable rule who is
+    blocked. Adds the fee at the mark without touching buy, and puts one lock on every public method.
+  staff: Gets there early and spends the time on what each choice costs. Says why no total is stored, why blocked is
+    never stored, what a lock for each user would need, and what a restart would lose.
+rubric:
+- dimension: modelling
+  strong: An item, an account and an order with their own state, one shop that owns every change, and two small rules
+    for the questions that will change, behind a thin tested class.
+  weak: One class holding everything, or a Payment and a DueDate that only hold a number.
+  level:
+    mid: Reaches item, account, order and an owner.
+    senior: Keeps each order's balance and nothing that repeats it.
+    staff: Says why there is no Payment class, no stored total and no stored blocked flag.
+- dimension: extensibility
+  strong: The block rule and the fee rule are replaceable parts the shop asks; the fee lands on the balance, so nothing
+    downstream changes.
+  weak: An if in buy for each rule, or a stored blocked flag.
+  level:
+    mid: Moves the block test into its own method when asked.
+    senior: Makes both rules swappable unasked.
+    staff: Names, for each twist, every class that changes and every one that doesn't.
+- dimension: correctness
+  strong: Every check before any change, the due day still in time, each late order counted once, overpayment not
+    taken, and credit never over the limit with two buys at once.
+  weak: A refused buy that moved stock or used a number, a check that counts again, or a stored total that drifts.
+  level:
+    mid: Gets refusals and simple payments right.
+    senior: Gets the due day and the second check right.
+    staff: Finds the fee landing between a buy's look and write unasked.
+- dimension: codeQuality
+  strong: Short methods, money in whole cents in a long, sums worked out not stored, and nothing that throws.
+  weak: Money in doubles, or totals kept in fields and patched.
+  level:
+    mid: Readable methods with sensible names.
+    senior: Every check comes before any change.
+    staff: Says what each method answers when it finds nothing, and why nothing throws.
+- dimension: testing
+  strong: Traces the month aloud with what each call returns and the credit after it, and picks cases that break things.
+  weak: Says it works, or tests only a plain buy.
+  level:
+    mid: Traces a few calls when asked.
+    senior: Picks the refused buy, the due day and the second check unasked.
+    staff: Says how to test two buys at once.
+- dimension: communication
+  strong: Follows one month, says what breaks before each change, and keeps to the time.
+  weak: Draws the final classes first, and can't say why each is there.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, give the next day of the month and ask what each call returns.
+  Don't say where what's owed should live; ask for Maya's credit after a payment of 12000.
+
+  Asked about the fee or two buys at once before payments work, say they come later and stop.
+
+  Two things look alike and are not. A late order and an order on its due day both still owe money, but only one is
+  late. And a paid order and a marked order may both be done owing, but only the mark keeps the default.
+
+  Settled comparisons: a stored running total gives right answers until one path forgets to update it, so it's a
+  trade, not wrong. Putting stock back on refusal is the same trade. A set of counted ids in the shop counts once, but
+  splits the order's state. Locking only buy is wrong once a fee exists, and a lock for each user alone is wrong for the
+  shared stock and order numbers. Judge by what they reached alone; a step reached after a nudge counts a level lower."
