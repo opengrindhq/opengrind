@@ -8,7 +8,7 @@ A folder holds files and other folders, so the laptop is a tree with one folder 
 
 {{fig:laptop}} shows the laptop when Mia is done. Look at /leo: it belongs to her brother Leo, and she can't open it. Sizes are in bytes. beach.JPG is 2,400,000, cat.png is 1,800,000 and raw/sunset.jpg is 6,000,000.
 
-One problem to keep in mind. Mia wants her big photos: jpg or png, and 2,000,000 bytes or more. beach.JPG is in, cat.png is out, and sunset.jpg, two folders down, is in. Step 8 answers it with one match made of two, and the walk never learns what it is asking.
+One problem to keep in mind. Mia wants her big photos: jpg or png, and 2,000,000 bytes or more. beach.JPG is in, cat.png is out, and sunset.jpg, two folders down, is in. Step 8 answers it.
 
 Your code is checked by a fixed set of tests. They call one class, FileSearch, one call at a time, and compare each answer.
 
@@ -39,7 +39,7 @@ The calls the tests make, written the Python way (Java says addDir), are each bu
 | define_and, define_or; define_not | a name, and two names; one name | true; false |
 | set_readable; unreadable_under | a folder and a flag; a root | true; the closed folders a walk meets |
 
-The reference is our working solution, which we ran to get every value. Code is shown in Python and Java; Criterion is Java only, and parts is a plain function in Python. The reference has no lock, no disk and no clock.
+The reference is our working solution, which we ran to get every value. Side run: we ran a changed copy of the code, and say what changed. Code is shown in Python and Java. The reference has no lock, no disk and no clock.
 
 Not now: renaming, moving or deleting; contents, dates and owners; links. A restart loses everything. Go deeper says where dates, links and two calls at once go.
 
@@ -47,11 +47,11 @@ Not now: renaming, moving or deleting; contents, dates and owners; links. A rest
 
 Mia makes /work, then adds /work/plan.md, /notes.txt and /work.md. Listing /work must give /work/plan.md and not /work.md.
 
-> Think first: Mia adds /work.md beside the folder /work. Which of the two maps of / does it land in, and why?
+> Know first: A class is a kind of object, such as Folder, with its own data, its fields, and its own actions, its methods. A map is a lookup from a key to a value, such as from a name to the entry with it. A class diagram draws each class as a box, with lines for which class holds which.
 
-> Know first: A class is a kind of object, such as Folder, with its own data, its fields, and its own actions, its methods. A class diagram draws each class as a box, with lines for which class holds which.
+> Think first: Mia adds /work.md beside the folder /work. If each folder keeps one map of its files and one of its folders, which map of / holds /work.md, and why?
 
-The laptop is a tree, so we build one. A Folder keeps two maps. A map is a lookup from a key to a value, here from a name to the entry with it: one map for the folder's files, one for its folders.
+The laptop is a tree, so we build one. A Folder keeps two maps, each from a name to the entry with it: one for its files, one for its folders.
 
 {{code: Folder}}
 
@@ -91,7 +91,7 @@ Mia adds /work/old/archive.tar.gz at 900,000 bytes, but /work/old doesn't exist.
 
 > Think first: Mia adds /work/plan.md/x, where plan.md is a file. Which check turns it away, and what has been made by then?
 
-An add first reads the path into its names with parts, which refuses a path that isn't valid. / has no names.
+An add first reads the path into its names with parts, a plain function in Python, which refuses a path that isn't valid. / has no names.
 
 ```java
 private static List<String> parts(String path) {
@@ -125,7 +125,7 @@ Then freeSlot walks down from the root through folders only, a name at a time, t
 
 {{code: FileTree.freeSlot}}
 
-Only when every check has passed does add_file make one entry, in one map. add_dir is the same, with a Folder.
+Only when every check has passed does add_file make one entry. add_dir is the same, with a Folder.
 
 {{code: FileTree.addFile}}
 
@@ -135,7 +135,7 @@ A refusal returns before the only change, so there is nothing to undo, one call 
 
 {{fig:bad-adds}} lists five of Mia's refused adds. Look at the third row: plan.md is in the files map of /work, so the walk down finds no folder of that name, and nothing has been made.
 
-Adding /work/plan.md again, as a file or a folder, is refused too, and so are /, work, /work/ and the empty path. Then add_dir /work/old and the archive both answer true.
+Adding /work/plan.md again, as a file or a folder, is refused too. Then add_dir /work/old and the archive both answer true.
 
 | Option | Verdict |
 |---|---|
@@ -151,13 +151,13 @@ The cost: each add walks down from the root, one folder per name. Now Mia wants 
 
 ## Step 3: Walk with a list of folders still to visit {#walk}
 
-Mia adds /work/Plan-old.TXT at 3,500 bytes and /work/budget.xlsx at 52,000. files_under /work must find every file at any depth, /work/old/archive.tar.gz too, however deep the folders go.
+Mia adds /work/Plan-old.TXT at 3,500 bytes and /work/budget.xlsx at 52,000. files_under /work must find every file at any depth, /work/old/archive.tar.gz too, even in a chain a thousand folders deep.
 
 > Think first: Mia's tree has /work and /work/old. Follow files_under /work. What is on the list after each folder is taken?
 
-The plainest walk is recursion, a method that calls itself: list this folder's files, then call yourself on each folder inside. Every unfinished call takes room on the call stack, the memory a language keeps for calls still running. A chain of folders makes one call per level, all running at once.
+The plainest walk is recursion, a method that calls itself: list this folder's files, then call yourself on each folder inside. Every unfinished call takes room on the call stack, the memory a language keeps for calls still running. A chain of folders makes one call per level, all at once.
 
-Python lets {{py_depth_limit}} run at once by default. A side run of that walk on a chain of that many folders raised RecursionError; at 900 it passed. Java lasts some thousands deeper, depending on the machine. The tests go only about ten deep, but an interviewer always asks.
+Python lets {{py_depth_limit}} run at once by default. A chain is folders each inside the last, like /a/a/a. A side run of that walk on a chain of that many folders raised RecursionError; at 900 it passed. Java lasts some thousands deeper, depending on the machine. The tests go only about ten deep, but an interviewer always asks.
 
 So the walk keeps its own list of folders still to visit, starting with the root of the search. It takes the last folder off, keeps the paths of its files, and puts its folders on. When the list is empty, every folder below the root has been visited once.
 
@@ -209,7 +209,7 @@ The same six files come back in three orders: Python's walk, Java's walk, and Py
 
 So far: six files, in /, /work and /work/old.
 
-The order a walk meets files depends on its maps. Python's keep the order of adding; Java's maps keep an order of their own. So the walk sorts the paths once, after the last folder, as plain text.
+The order a walk meets files depends on its maps. Python's keep the order of adding. Java's keep an order of their own that looks random, and Java promises nothing about it. So the walk sorts the paths once, after the last folder, as plain text.
 
 ```java
 Collections.sort(found);
@@ -220,11 +220,18 @@ return found;
 return sorted(found)
 ```
 
-That is **lexicographic order**: the order of a dictionary, compared character by character on character codes. A dot comes before a slash, so /work.md comes before everything in /work. A capital comes before a small letter, so Plan-old.TXT comes before budget.xlsx.
+That is **lexicographic order**: the order of a dictionary, compared character by character on character codes. After /work, a dot comes before a slash, so /work.md comes before everything in /work:
+
+```text
+/work.md        next is '.', code 46
+/work/plan.md   next is '/', code 47
+```
+
+A capital comes before a small letter, so Plan-old.TXT comes before budget.xlsx.
 
 {{figure: orders}}
 
-{{fig:orders}} sets two side runs of the walk with its sort switched off side by side, the Java one on a copy of the Java reference. Look at the first two rows: the walks disagree. A third run, with the files added in reverse, gave a third order.
+{{fig:orders}} sets side runs of the walk without its sort side by side, in Python and in a Java copy. Look at the first two rows: the walks disagree. A third run, with the files added in reverse, gave a third order.
 
 Sorted, all three give /notes.txt, /work.md, /work/Plan-old.TXT, /work/budget.xlsx, /work/old/archive.tar.gz, /work/plan.md.
 
@@ -237,7 +244,7 @@ Sorting each folder's entries by name instead is the trap. In /, the folder work
 | Sort ignoring case, as a person would | Breaks: the tests ask for plain text, and ignoring case puts budget.xlsx before Plan-old.TXT |
 | Sort the full paths once, at the end | Our pick |
 
-Java and Python agree on this order for plain letters, the only kind the story uses.
+Both languages compare character codes, so they agree on the plain letters the story uses.
 
 In the diagram, FileTree's walk now sorts once.
 
@@ -251,7 +258,7 @@ Mia defines md, files whose extension is md, then searches / with it. Tomorrow s
 
 > Think first: The walk gets a match it knows nothing about. What does it ask, how often, and what does files_under hand it?
 
-The question gets an object of its own: a match, with one method that takes one file and answers yes or no. In Java it is an interface, Criterion, a promise that a class has the method matches. Python needs no class: any object with that method will do.
+The question gets an object of its own: a match, with one method that takes one file and answers yes or no. In Java it is an interface, Criterion: a list of methods a class must have, here only matches. Python needs no class: any object with that method will do.
 
 ```java
 interface Criterion {
@@ -267,7 +274,7 @@ ExtensionIs compares the file's extension, which the file works out in lower cas
 
 {{code: ExtensionIs}}
 
-The walk keeps a file's path only when the match it was handed says yes, and never learns what the match checks. That's the **Strategy pattern**: the part that decides is handed in, and can be swapped without touching the code that uses it.
+The walk keeps a file's path only when the match it was handed says yes, and never learns what the match checks. That's the **Strategy pattern**: the part that decides, such as extension today and size tomorrow, is handed in, and can be swapped without touching the code that uses it.
 
 {{figure: one-file-each}}
 
@@ -303,11 +310,11 @@ The cost: a call through a match for every file met. Next Mia copies in her phot
 
 ## Step 6: Let the file work out its own extension {#extension}
 
-Mia adds /photos and /photos/raw, then /photos/beach.JPG, /photos/cat.png, /photos/draft., /photos/raw/sunset.jpg and /.bashrc. A search for jpg must find beach.JPG, and .bashrc and draft. must have no extension.
+Mia adds /photos and /photos/raw, then /photos/beach.JPG, /photos/cat.png, /photos/draft. at 10 bytes, /photos/raw/sunset.jpg and /.bashrc at 300. A search for jpg must find beach.JPG, and .bashrc and draft. must have no extension.
 
 > Think first: What is the extension of .bashrc, of draft. and of archive.tar.gz, and which class works it out?
 
-So far: eleven files; the book holds md.
+So far: six files; the book holds the name md.
 
 A file's extension is the text after its last dot, in lower case. A dot at the very start, as in .bashrc, marks a hidden file, not an extension. A dot at the very end leaves nothing after it.
 
@@ -324,13 +331,15 @@ The rule lives on FileEntry, the class that holds the name, so any match that ne
 | define_extension jpg, jpg; search / | true; /photos/beach.JPG, /photos/raw/sunset.jpg |
 | gz, gz; search / | true; /work/old/archive.tar.gz |
 | targz, tar.gz; dotjpg, .jpg; each searched | true each; an empty list each |
-| an empty extension; files_under / | false; eleven files, /.bashrc first |
+| an empty extension; files_under / | false; eleven files, /.bashrc first (a dot sorts first) |
 
 | Option | Verdict |
 |---|---|
 | The text after the first dot | Breaks: archive.tar.gz would have tar.gz, and a search for gz would miss it |
 | The text after the last dot, as written | Breaks: .bashrc would have bashrc, and beach.JPG would not match jpg |
 | After the last dot, not at the start or the end, in lower case | Our pick |
+
+Now there are eleven files: three each in /, /work and /photos, and one each in /work/old and /photos/raw. Leo's three come in step 10.
 
 In the diagram, FileEntry gains extension.
 
@@ -344,7 +353,7 @@ Mia wants files with plan in their name, written PLAN or Plan, and files from 2,
 
 > Think first: Mia adds a match by size. Which classes change, which don't, and why is a size range called jpg refused?
 
-So far: eleven files; the book holds md, jpg, gz, targz and dotjpg.
+So far: eleven files; the book holds the names md, jpg, gz, targz and dotjpg.
 
 Each new kind is one new class with the same one method. NameContains looks for its text in the file's own name, ignoring case; folders on the way don't count.
 
@@ -386,7 +395,7 @@ The diagram adds NameContains and SizeBetween.
 
 {{figure: map@more-kinds}}
 
-The cost: a new kind still needs a define on the book and on FileSearch, while the walk and the other matches stay as they are. And each match answers one question, while Mia wants photos that are big.
+The cost: a new kind still needs a define on the book and on FileSearch. And each match answers one question, while Mia wants photos that are big.
 
 ## Step 8: Let a match hold two matches {#both}
 
@@ -394,7 +403,7 @@ Mia wants photo, files that are jpg or png, and then big-photo, photos that are 
 
 > Think first: big-photo holds photo and big. Follow it on cat.png. Which matches are asked, and what does each answer?
 
-So far: eleven files; nine names in the book, md to Big.
+So far: eleven files; the book holds nine names: md, jpg, gz, targz, dotjpg, plans, work, big and Big.
 
 An AND match holds two matches and says yes when both do; an OR says yes when either does. Each is a match itself, with the same one method. So it can hold another AND or OR, to any depth.
 
@@ -406,7 +415,7 @@ define_and looks both names up once, when it is defined, and refuses if either i
 
 {{code: CriteriaBook.defineAnd}}
 
-A name never changes, so looking names up at every file would give the same answers. Holding the matches buys no lookup per file, and a match that needs only the file. One match can sit inside many, even twice in one AND.
+A name never changes, so looking names up at every file would give the same answers. Holding the matches means no lookup per file, and a match needs only the file. One match can sit inside many, even twice in one AND.
 
 {{figure: big-photo-asked}}
 
@@ -437,7 +446,7 @@ Mia defines txt, then not-txt, everything that isn't a text file. The list must 
 
 > Think first: /work.md is md but has no plan in its name. Is it in NOT of md-plan, and in not-md AND not-plans?
 
-So far: eleven files; thirteen names, png, photo, big-photo and jpg-jpg added.
+So far: eleven files; the book holds thirteen names, with png, photo, big-photo and jpg-jpg added.
 
 A NOT match holds one match and answers the opposite. It is a match too, so it nests like the others.
 
@@ -451,13 +460,13 @@ Only files are ever asked, so a folder can't appear in a result, however a match
 
 {{fig:not-txt-runs}} runs not-txt twice. Look at the lower strip, a side run that also asks the match about each folder as if it were a file. No folder is a txt file, so all four join the list. The reference lists eleven files minus the two txt ones: nine.
 
-Now md-plan, md AND plans, holds only /work/plan.md, and its NOT the other ten. not-md AND not-plans holds eight: eleven minus plan.md, work.md and Plan-old.TXT.
+Now md-plan, md AND plans, holds only /work/plan.md, and its NOT the other ten of the eleven. not-md AND not-plans holds eight: eleven minus plan.md, work.md and Plan-old.TXT.
 
 {{figure: md-plan-grid}}
 
 {{fig:md-plan-grid}} puts four files against both. Look at work.md and Plan-old.TXT: each fails one part of md-plan, so it is in the NOT and out of the AND of NOTs.
 
-That's **De Morgan's laws**: turning an AND around gives an OR of the turned parts, and turning an OR around gives an AND. Turning a match around twice gives it back: not-not-txt finds /notes.txt and /work/Plan-old.TXT, as txt does. A NOT of pdf, never defined, is refused.
+That's **De Morgan's laws**: turning an AND around gives an OR of the turned parts, and turning an OR around gives an AND. As a formula, `NOT (a AND b) = (NOT a) OR (NOT b)`. Mia's files show it isn't `(NOT a) AND (NOT b)`: ten files against eight. Turning a match around twice gives it back: not-not-txt finds /notes.txt and /work/Plan-old.TXT, as txt does. A NOT of pdf, never defined, is refused.
 
 | Option | Verdict |
 |---|---|
@@ -477,7 +486,7 @@ Leo's folder /leo is marked so it can't be opened. A search must carry on withou
 
 > Think first: Leo's /leo can't be opened and /leo/games is inside it. What do files_under / and files_under /leo/games give, and why?
 
-So far: eleven files and 21 names. Mia adds /leo and /leo/games, then /leo/diary.txt and /leo/games/chess.exe.
+So far: eleven files; the book holds 21 names. Mia adds /leo and /leo/games, then /leo/diary.txt and /leo/games/chess.exe.
 
 Whether a folder can be opened is a flag on the Folder, readable, true at the start. set_readable changes it, and answers false for a file, a missing path or no change.
 
@@ -493,7 +502,7 @@ unreadable_under walks the same way, but keeps the closed folders it reaches, so
 
 {{code: FileTree.unreadableUnder}}
 
-Only folders a walk reaches count. The root of the search is checked; a closed folder above it is not, since folderAt never reads the flag. Adding under a closed folder still works.
+Only folders a walk reaches count. The root of the search is checked; a closed folder above it is not, since folderAt never reads the flag. So files_under /leo/games works while /leo is closed. Adding under a closed folder still works.
 
 {{figure: leo-walk}}
 
@@ -507,7 +516,7 @@ Only folders a walk reaches count. The root of the search is checked; a closed f
 | files_under /leo; files_under /leo/games | an empty list; chess.exe and go.exe, since the walk starts inside |
 | /leo/games open, /photos/raw closed: search /, big-photo; unreadable_under / | /photos/beach.JPG; /leo, /photos/raw |
 
-Mia opens /photos/raw and /leo again, and files_under /leo lists three files.
+Mia opens /photos/raw and /leo again, and files_under /leo lists three files: fourteen on the laptop.
 
 | Option | Verdict |
 |---|---|
@@ -525,11 +534,11 @@ The cost: unreadable_under repeats the walk's loop, so a change to how folders a
 
 {{figure: map}}
 
-Read it from the top. FileSearch passes calls on. FileTree adds by path, walks with its own list and sorts once. Each Folder keeps two maps and a flag. Every match answers one question about one file, and the book keeps them by name.
+Read it from the top. FileSearch passes calls on. FileTree adds by path, walks with its own list and sorts once. Every match answers one question about one file, and the book keeps them by name.
 
 {{figure: big-photos}}
 
-{{fig:big-photos}} is Mia's search for big photos on the finished laptop: 14 files in 7 folders including /, all open, and 21 names in the book. Look at messages 5 and 6: photo is asked about all 14 files, big only about the three photo lets through. The extension matches are asked 26 times: jpg for each of the 14 files, and png for the 12 that aren't jpg.
+{{fig:big-photos}} is Mia's search for big photos on the finished laptop: 14 files in 7 folders including /, all open, and 21 names in the book. Look at messages 5 and 6: photo is asked about all 14 files, big only about the three photo lets through. The extension matches are asked 14 + (14 - 2) = 26 times: jpg for each file, and png for all but beach.JPG and sunset.jpg.
 
 ## In the interview {#interview}
 
@@ -638,7 +647,7 @@ The simple answer collects, sorts and cuts. Stopping early needs files met in fu
 
 {{figure: first-few}}
 
-{{fig:first-few}} is a side run taking each folder's entries in name order. Look at the seventh row: /work/Plan-old.TXT where the seventh path is /work.md. Keying each folder by its name and a slash gives the reference's order, so the walk could stop after ten. Or keep the ten smallest paths in a heap, a structure that finds its largest item quickly, so it can be dropped.
+{{fig:first-few}} is a side run taking each folder's entries in name order. Look at the seventh row: /work/Plan-old.TXT where the seventh path is /work.md. To stop early, the walk must take a folder's files and folders in one mixed order, with a folder's key its name plus "/", so work/ sorts after work.md. The reference takes all of a folder's files before its folders. With that order the walk could stop after ten. Or keep the ten smallest paths in a heap, a structure that finds its largest item quickly, so it can be dropped.
 
 ### On a real disk {#real-disk}
 
