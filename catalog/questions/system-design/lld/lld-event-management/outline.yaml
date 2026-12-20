@@ -45,6 +45,12 @@
 # "quota" for how many of a type may hold places at once (glossed at step ticket-types), "sold" only as the field.
 # "revenue" for the sum of prices of places held. "the registry" for Registry. "seat order" for row A by number,
 # then row B. An attendee is a name; an organiser is whoever creates events and is never a class.
+# question.yaml's task and technique are rewritten as part of this work, so they say what the story builds: no
+# venues or sessions in the task (sessions are a go-deeper twist), and no pricing strategy or seat locks in the technique.
+# Steps registry and places each bring two classes (Event with Registration, Registry with EventPlatform): each pair is
+# one idea, a class and the item it holds, or a class and the thin front over it.
+# Sizes come from numbers.yaml: a few thousand events of a few hundred places, a hall of at most 26 rows of 100, a
+# thousand sign-ups in a minute. A plain event's list is as long as its capacity; only a hall's seats are capped.
 outline: 1
 question: lld-event-management
 
@@ -138,7 +144,7 @@ example:
       Jazz and Talk, empty, a lock on each event. Ann signs up for Jazz and Bo for Talk at once: both id lines read
       R-1; both are told R-1; R-1 is filed as Bo. Ann cancels R-1: true; Jazz still lists Ann, Talk is empty. Ann's
       R-1 again: false, so her Jazz place can never be given back. One at a time: R-1, then R-2
-    sizes: 'a seated hall: 26 rows of 100 = 2600 seats at most; a thousand sign-ups in a minute: 1000 / 60 = 16.7, about 17 a second'
+    sizes: 'from numbers.yaml: a seated hall of {{rows_max}} of {{per_row_max}}, {{hall_seats}} at most; {{rush_signups}}, about {{signups_per_s}}; {{events}} of {{places_each}}, {{registrations_made}} before any cancel'
 
 scope:
   asks:
@@ -157,7 +163,8 @@ scope:
         frees the place; asking again answers false. They may sign up again, with a new id, and go last in the list.
     - you: What is a ticket type, and how does its quota meet the event's capacity?
       them: >-
-        A kind, such as vip, with a price in whole cents and a quota. Both the type and the event must have room. A
+        A kind, such as vip, with a price in whole cents and a quota, how many places of one type may be held at once.
+        Both the type and the event must have room. A
         cancelled ticket gives its quota back. A plain sign-up has no type, costs 0 and uses no quota.
     - you: What is a seated event, and which seat does an attendee get?
       them: >-
@@ -185,7 +192,7 @@ scope:
   well:
     - A refused call returns the empty string, false, -1, 0 or an empty list, never throws, uses no id, and changes nothing.
     - The same calls always give the same answers. Attendees in the order they signed up, free seats in seat order.
-    - A few thousand events in memory, so a call looks up one or two map entries and scans at most one event's list or one hall's seats, 2,600 at most.
+    - A few thousand events in memory, so a call looks up one or two map entries and scans at most one event's list, as long as its capacity, or one hall's seats, {{hall_seats}} at most.
     - Prices in whole cents, and revenue as a long, since three tickets at 2 billion cents pass what an int holds.
   not_now:
     - Payment, emails, dates, times, venues and organisers. An event is a name and a capacity; a hall is its seats.
@@ -212,7 +219,7 @@ steps:
       The prompt names organisers, events, venues, sessions, tickets and seats. Start with the one the limit is
       about: the event. An Event keeps its capacity and a list of the registrations that hold a place, in the order
       they came. A registration is one attendee's place in one event: for now, a name and the event. Free places are
-      worked out, the capacity minus the list's length, so there is no counter to keep in step. The rule every call
+      worked out, the capacity minus the list's length, so there is no counter of free places. The rule every call
       must keep, an event never holds more registrations than its capacity, is an invariant. It gets one home: the
       event's admit, which checks for a free place and adds the registration, or refuses and changes nothing. With
       one call at a time nothing comes between the check and the add; step same-moment comes back to that.
@@ -282,7 +289,7 @@ steps:
     wrong:
       - says: 'Number events with a static counter on Event'
         breaks: 'no: each test builds a fresh platform, and a counter shared by every platform starts the second test past E-1'
-      - says: 'Make the class the tests call a Singleton, one shared platform'
+      - says: 'Make the class the tests call a Singleton, one shared instance for the whole program'
         breaks: 'no: each test builds a fresh platform; a shared one carries Jazz into the next test'
     exit: Which class makes event ids, and why does a refused create use no id?
 
@@ -360,8 +367,8 @@ steps:
       Ann signs up for Talk: R-4. Ann again: the empty string. An empty attendee: the empty string. Talk has 1 free
       place and lists Cy, Ann.
     cost: >-
-      Each sign-up scans one event's list, a few hundred names at most here, which is fine in memory. A set would make
-      it one lookup, at the price of a second record.
+      Each sign-up scans one event's list, as long as its capacity: a few hundred names for most events, which is fine
+      in memory. A set would make it one lookup, at the price of a second record.
     leaves_open: Bo can't come to Jazz after all. He must give his place back, and nothing can take a place away yet.
     numbers: []
     term: null
@@ -377,7 +384,7 @@ steps:
   # at step book-seat. The deleting design is a side run. Only members: Registry's and Registration's notes change.
   - id: cancel
     stage: sign-up
-    title: Let a cancel give the place back, and keep its id
+    title: Let a cancel give the place back, and never reuse its id
     reason:
       kind: requirement
       says: >-
@@ -387,8 +394,8 @@ steps:
       The registry looks the id up and asks the event to release the registration. The event takes it out of its
       list, so a free place comes back with no counter to change, and marks it cancelled. The registry keeps the
       cancelled registration in its map. That keeps the map's size growing, so no id is made twice. Its lookup
-      answers only for a registration that still holds a place, so a second cancel, price or seat question about R-2
-      finds nothing. Coming back is a new sign-up: a new id, at the end of the list.
+      answers only for a registration that still holds a place, so a second cancel finds nothing. Coming back is a
+      new sign-up: a new id, at the end of the list.
     moves: [wrong-answer-failing, tiny-example]
     options:
       - try: 'Delete the cancelled registration from the registry'
@@ -400,12 +407,13 @@ steps:
       Bo cancels R-2: true. Jazz has 1 free place and lists Ann. R-2 again: false. R-99: false. Bo signs up again:
       R-5. Ann cancels R-1: true, and signs up again: R-6. Jazz lists Bo, Ann, with 0 free.
     cost: >-
-      The registry keeps every registration ever made, cancelled ones too. At a few thousand events of a few hundred
-      places, that is fine in memory.
+      The registry keeps every registration ever made, cancelled ones too. A few thousand events of a few hundred
+      places is about a million registrations before any cancel, and each cancel and return adds one. That is fine in
+      memory, and it grows without end: a long-running platform would archive past events.
     leaves_open: The Gala sells two kinds of ticket, vip and standard, each with its own price and its own limit.
-    numbers: []
+    numbers: [events, places_each, registrations_made]
     term: null
-    pictures: [map:cancel, life, reuse]
+    pictures: [map:cancel, life, deleted-id]
     ask: Bo cancels R-2, then signs up again. What does each call answer, and why is his new id not R-2?
     wrong:
       - says: 'Mark the registration cancelled, and leave it in the event''s list'
@@ -431,7 +439,8 @@ steps:
       add_type refuses a kind it already has, an empty kind, a price below 0 and a quota below 1. admit now checks
       two limits: the event's places and the type's quota. Both must have room, and both are checked before either
       changes. sold is a counter, unlike free places: admit raises it only after every check, and release lowers it,
-      so one call at a time it always matches the list. A plain sign-up has no type and uses no quota.
+      so one call at a time it always matches the list. A plain sign-up has no type and uses no quota. A new kind,
+      such as student at 1500 cents, is one add_ticket_type call, no new class.
     moves: [options-with-verdicts, tiny-example]
     options:
       - try: 'A subclass for each kind, such as VipTicket'
@@ -456,7 +465,7 @@ steps:
     leaves_open: The organiser asks what each place cost and what the Gala has taken. Nothing records a price yet.
     numbers: []
     term: null
-    pictures: [map:ticket-types, two-limits]
+    pictures: [map:ticket-types, gala-bars]
     ask: Standard has 4 left and the Gala is full. Cy asks for standard. Which limit says no, and what has changed?
     wrong:
       - says: 'Let the type''s quota replace the event''s capacity'
@@ -466,22 +475,21 @@ steps:
     exit: Which two limits does a typed sign-up pass, in what order, and what keeps sold right?
 
   # code: Event.revenue, EventPlatform.priceOf. Registration gains price. Say the registration copies the type's
-  # price when it is made, and release reads its kind to give the quota back. No method changes a price, so
-  # looking it up would give the same answers today: say what keeping it buys (refunds, a price change later).
+  # price when it is made; its kind, and release giving the quota back, came at step ticket-types. No method changes
+  # a price, so looking it up would give the same answers today: say what keeping it buys (refunds, a price change later).
   - id: kept-price
     stage: tickets
     title: Let the registration remember what it took
     reason:
       kind: requirement
       says: >-
-        price_of must say what each place cost, 0 for a plain one and -1 once it is cancelled. revenue must add up
-        the places held. Di cancels her vip ticket, and the quota must come back for Cy.
+        price_of and revenue must say what each place cost; the kind is already kept, the price joins it. A plain
+        place costs 0, and a cancelled one answers -1.
     idea: >-
-      A registration keeps what its sign-up took: the kind, and the price it was charged, copied when it is made. A
-      plain one keeps no kind and a price of 0. price_of reads the registration; revenue adds up the prices of the
-      event's list, as a long, since it can pass what an int holds. A cancel then needs
-      nothing but the registration: release reads its kind and lowers that type's sold. So a cancel gives back
-      exactly what its sign-up took, one call at a time.
+      A registration already keeps its kind. Now it keeps the price it was charged too, copied from the type when it
+      is made. A plain one keeps no kind and a price of 0. price_of reads the registration; revenue adds up the
+      prices of the event's list, as a long, since it can pass what an int holds. A cancelled registration leaves the
+      list, so revenue drops and price_of answers -1.
     moves: [options-with-verdicts, tiny-example]
     options:
       - try: 'Look the price up from the type when asked'
@@ -492,18 +500,19 @@ steps:
     worked: >-
       price_of R-7: 5000; R-8: 2000; R-9: 0; R-2, cancelled: -1. Gala revenue 7000; Jazz 0; E-9 0. Di cancels R-7:
       true; price_of R-7: -1; revenue 2000. Cy as vip: R-10, at 5000; revenue 7000. The Gala lists Eve, Fay, Cy.
-    cost: revenue adds up one event's list on every call, a few hundred prices at most here.
+    cost: revenue adds up one event's list on every call, as long as its capacity, a few hundred prices for most events.
     leaves_open: The Play has numbered seats. Ann must be given one, and Bo wants to pick his.
     numbers: []
     term: null
     pictures: [map:kept-price, takings]
-    ask: Di cancels her vip ticket at the Gala. What does release read to give the quota back, and what is revenue after?
+    ask: Di holds the Gala's vip ticket at 5000 cents, and then cancels it. What do price_of R-7 and the Gala's revenue answer before and after?
     wrong:
       - says: 'Keep a running revenue on the event, added at each sign-up'
         works_at_a_cost: 'a third record every cancel must lower; adding up the list gives the same number and can''t drift'
-    exit: What does a registration remember, and why can a cancel give everything back from it alone?
+    exit: Where does price_of find a place's price, and why keep it on the registration rather than look it up?
 
   # code: SeatMap (the whole class), Registry.createSeated. Event gains seats, a SeatMap or nothing (None or null).
+  # Registration gains seat here, since seat_of R-11 is A1 already.
   # Say the capacity of a seated event is rows times per_row, so free places and free seats agree, one call at a
   # time. Say that on a seated event sign_up gives the first free seat, as admit's seat lines do (shown at
   # book-seat). The seat-order run is a side run. The map's SeatMap note is {{given.seatmap_note}}.
@@ -520,8 +529,8 @@ steps:
       the first free seat is the first one a scan finds, and the free seats come out in order with no sorting. A10
       follows A9, which sorting the names as text gets wrong. The registry checks the hall, a name, 1 to 26 rows and
       1 to 100 a row, and makes an event whose capacity is the number of seats, with the map handed in. An event with
-      no seats holds no map, so no rule asks which kind of event it is. The map knows no attendee: who sits where is
-      on the registration.
+      no seats holds no map, so one admit serves both kinds; it only asks whether it has a map. The map knows no
+      attendee: who sits where is on the registration, which gains a seat.
     moves: [wrong-answer-failing, tiny-example]
     options:
       - try: 'A Seat object for each seat'
@@ -537,10 +546,10 @@ steps:
       seats A1, A2, B1, B2; Jazz has none. Ann signs up: R-11, seat A1. seat_of R-9, at the Gala: the empty string.
       Free seats A2, B1, B2. Side run, 1 row of 10: A1 to A9, then A10.
     cost: >-
-      Finding the first free seat scans the map, at most 2,600 seats in a hall of 26 rows of 100. That is fine in
-      memory; a set of free names in order would make it one step.
+      Finding the first free seat scans the map, at most {{hall_seats}} in a hall of {{rows_max}} of {{per_row_max}}. That is fine in
+      memory; an ordered set of free names would make it one step.
     leaves_open: Bo asks for A2 by name, and then Cy asks for A2 too.
-    numbers: []
+    numbers: [rows_max, per_row_max, hall_seats]
     term: null
     pictures: [map:seat-map, hall, seat-order]
     ask: A hall has 1 row of 10 seats and A1 is taken. Which seat does the next sign-up get, and why not A10?
@@ -549,11 +558,13 @@ steps:
         breaks: 'no: the capacity and quota checks are then written twice, and a change to one misses the other'
     exit: In what order are seats given out, where is that order kept, and why does a seated event need no subclass?
 
-  # code: Event.admit (whole), Event.release (whole), Registry.bookSeat. Registration gains seat. Say the order:
+  # code: Event.admit (whole), Event.release (whole), Registry.bookSeat. Say the order:
   # every check (attendee, free place, one each, type and quota, seat) before the first change (take the seat,
   # raise sold, add); release gives back each from the registration. A seat named on an event with no seats is
   # refused in admit; an empty seat in book_seat is refused by the registry, since inside admit the empty string
-  # means "the first free one". The seat-first design is a side run. Only members of Event: its note changes.
+  # means "the first free one". The seat-first design is a side run. Say once here that SeatMap.taken is a second
+  # record of each seat, beside the registration's seat, changed together with it in admit and release. Only
+  # members of Event: its note changes.
   - id: book-seat
     stage: seats
     title: Check every limit before taking the seat
@@ -588,7 +599,7 @@ steps:
       two phones.
     numbers: []
     term: null
-    pictures: [map:book-seat, checks, stuck-seat]
+    pictures: [map:book-seat, admit-order, lost-seat]
     ask: Di holds the Play's only front ticket, and Eve asks for front. Which check refuses her, and why is no seat taken before it?
     wrong:
       - says: 'Ask the seat map to check and take in one call, before the other checks'
@@ -635,13 +646,13 @@ steps:
       freeing A2 under Bo; Di signs up and is given A2 too. With the lock: Bo's call goes in and gets R-2 and A2.
       Cy's waited; it finds A2 taken and answers the empty string. Free seats B1, B2.
     cost: >-
-      Calls take turns across every event. A thousand sign-ups in a minute is 1000 / 60, about 17 a second. Each
+      Calls take turns across every event. {{rush_signups}} is about {{signups_per_s}}. Each
       holds the lock for a map lookup and a scan of one event's list or one hall's seats, in memory, so calls wait
       very little. Anything slow, such as a payment or an email, stays outside the lock.
     leaves_open: Nothing. This is the final design.
-    numbers: []
+    numbers: [rush_signups, signups_per_s]
     term: race-condition
-    pictures: [map:same-moment, race, race-ids, race-locked]
+    pictures: [map:same-moment, phones, phones-two-events, phones-in-turns]
     ask: Bo and Cy press for A2 at the same moment. What can our code tell them, and what stops it?
     wrong:
       - says: 'admit is one method, so it is already safe'
@@ -716,8 +727,8 @@ go_deeper:
   - id: many-servers
     title: 'Finer locks, and many servers'
     covers: >-
-      A lock for each event, with the next id from a counter safe across threads, lets events run side by side; reads
-      still take their event's lock. Across servers, a database keeps events, types, seats and registrations; a seat is
+      A lock for each event, with the next id from a counter safe across threads and the shared maps made concurrent,
+      lets events run side by side; reads still take their event's lock. Across servers, a database keeps events, types, seats and registrations; a seat is
       taken by one conditional update, a write made only if the seat is still free, and a unique key on event and seat.
     pictures: [many-servers]
   - id: coding-round
@@ -761,7 +772,7 @@ pictures:
     look: sketch
     where: places
   - id: sign-up-flow
-    shows: 'Cy''s sign-up for Talk through EventPlatform, Registry and Event, back to an id'
+    shows: 'create_event for Talk through EventPlatform, Registry and Event, back to E-2'
     kind: 'numbered flow'
     look: sketch
     where: registry
@@ -780,12 +791,12 @@ pictures:
     kind: 'state diagram'
     look: sketch
     where: cancel
-  - id: reuse
+  - id: deleted-id
     shows: 'Side run: a deleted R-1 lets R-2 be made twice, and Bo''s cancel takes Cy''s place'
     kind: 'hand-made drawing, a frame at a time'
     look: sketch
     where: cancel
-  - id: two-limits
+  - id: gala-bars
     shows: 'The Gala''s places beside the vip and standard quotas, as Di, Eve, Fay and Cy ask'
     kind: 'clean bar chart, a frame at a time'
     look: clean
@@ -805,27 +816,27 @@ pictures:
     kind: 'hand-made drawing, two stages'
     look: sketch
     where: seat-map
-  - id: checks
+  - id: admit-order
     shows: 'admit''s checks in order, then its changes, for Cy asking for A2'
     kind: 'numbered flow'
     look: sketch
     where: book-seat
-  - id: stuck-seat
+  - id: lost-seat
     shows: 'Side run: a seat taken before the type is checked, left taken after Eve is refused'
     kind: 'hand-made grid, a frame at a time'
     look: sketch
     where: book-seat
-  - id: race
+  - id: phones
     shows: 'A hypothetical no test can reproduce: Bo''s and Cy''s calls for A2 with no lock, both told yes'
     kind: sequence
     look: sketch
     where: same-moment
-  - id: race-ids
+  - id: phones-two-events
     shows: 'Ann on Jazz and Bo on Talk under a lock on each event, both told the same id'
     kind: sequence
     look: sketch
     where: same-moment
-  - id: race-locked
+  - id: phones-in-turns
     shows: 'The same two calls for A2 with one lock on the platform: Cy''s waits, then hears no'
     kind: sequence
     look: sketch
