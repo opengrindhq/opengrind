@@ -1,6 +1,8 @@
 You get a string `s` and a list of words, `word_dict`. Every word in the list is different.
 
-Decide whether `s` can be cut into one or more pieces, read from left to right, so that every piece is one of the listed words. The same word may be used as many times as you need.
+Decide whether `s` can be cut into one or more pieces, read from left to right, so that every piece is one of the listed words. Every letter of `s` must be in exactly one piece. The same word may be used as many times as you need, and a word need not be used at all.
+
+<figure data-figure="question"></figure>
 
 Return `true` if such a cut exists, and `false` otherwise.
 
