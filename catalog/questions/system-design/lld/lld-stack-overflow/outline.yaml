@@ -1,0 +1,675 @@
+# Stack Overflow: the story's spine. Every other file names these step ids. map:<step> is the class map (the figure
+# `classes`) at that step. `stage` and `twist` name build.yaml's. A "code:" comment says what the step shows:
+# {{code: Class.method}} from the reference where its lines are all taught by then, or a java and a python block.
+#
+# Every call and answer below was printed by running the reference on a scratch copy (Python with python3 -B, Java with
+# a scratch driver). The main run (example.values, 54 calls on one QaSite(); call 1 is the constructor) and the 14
+# practice cases print the same in both languages. All 45 tests pass: 10 posts, 12 votes, 13 ranking, 10 comments. A
+# side run is a scratch copy of the Python reference with one thing changed, replayed on the tests. A step counts it
+# against the tests of the stages so far (10 at the posts steps, 22 at the votes steps, 35 at the ranking steps, 45 at
+# comments), and "main run" says which of the 54 calls answer differently.
+#
+# Claims the story keeps to:
+#  - The reference has no lock, thread, clock, disk or randomness. Everything is in memory: a restart loses every post and vote.
+#  - A score is never stored. Votes.score sums the votes held now, so a switch moves it by two and unvote by one with
+#    no special case. Votes knows ids only: not kinds, not authors. Forum.vote makes the four checks (post exists, user
+#    not empty, value 1 or -1, not the author) before Votes sees the call.
+#  - Ids: one counter per letter (Q, A, C) in Forum.made, taken after every check. Answer numbers run across questions.
+#  - Ties keep posting order because both sorts are stable (Python's list.sort, Java's List.sort). Python's key sums
+#    each answer's votes once; Java's comparator sums two answers' votes on every comparison.
+#  - Changes no answer (side runs: 0 of 45 and the main run and every practice case the same): listing answers by
+#    scanning every post for its parent; dropping the list copies in answers_of and comments_of (QaSite._ids copies
+#    anyway); unvote checking the post exists first (only real posts ever get votes); cast writing without setdefault;
+#    a running total kept beside the votes, if every cast and retract moves it by new minus old; sort(key=score,
+#    reverse=True), which Python keeps stable; dropping accept's empty-user check (an author is never empty).
+#  - Python and Java. No interface or enum in either: kind is a plain word ("question", "answer", "comment"), and
+#    Question extends Post in both. Python files: solution.py (QaSite), forum.py, models.py (Post, Question),
+#    ranking.py, votes.py. Python names: ask_question, answers_of, ranked_answers_of, comments_of, Forum._next_id
+#    (Java nextId), QaSite._id and _ids (Java private static id and ids), Votes.by_target (byTarget). Java's maps are
+#    LinkedHashMap and HashMap; no map's order reaches an answer. Java's score is an int (it would wrap past 2^31
+#    votes; Python's doesn't). Only emptiness is checked, never length; a single space counts in both. Java throws on
+#    a null string; the tests never send one.
+#
+# Test gaps (each passes all 45; each has a practice case that catches it):
+#  - Ties broken by id as a string: "A-10" sorts before "A-9". Practice late-pair.
+#  - accept moving the accepted answer to the front of the question's list: answers then changes. Main run call 38
+#    and practice accept-then-list.
+#  - accept refusing the asker's own answer. Practice asker-answers.
+#  - accept guarded by "not a question" instead of "is an answer": a comment on a question is accepted and ranked
+#    first (one on an answer throws). Practice comment-then-accept.
+#
+# For a maintainer:
+#  - question.yaml technique says "polymorphic votable entities": the reference has one Post class with a kind word,
+#    no Votable type, and Votes works on ids. statement.md asks for "classes and interfaces ... for users": there is
+#    no User class and no interface; a user is a name on each call.
+#  - build.yaml design.overview says votes are "keyed by user and target id": the map is target first, then user.
+#  - twist two-voters-at-once listenFor puts "a lock around the vote record": that covers the vote rule, not the id
+#    counters or a ranked list read mid-switch. Twist delete-posts: dropping a post's votes needs a new Votes method.
+outline: 1
+question: lld-stack-overflow
+
+hard: >-
+  Posting is easy. What's hard is where the one-vote rule lives. Something must remember who voted what on which post,
+  so a second vote is refused and a changed vote moves the score the right way. A new kind of content is coming later
+  in the round. And a refused request must leave no trace, not even a used id.
+
+way_in:
+  main: grow-by-requirement
+  also: [follow-one-thing]
+  why: >-
+    The story follows one question, Ann's, through one morning. Each person brings one requirement: Ann's empty first
+    try, Cy's answer sent to the wrong id, Cy's second vote, Ann voting on her own question, Dee taking her vote back,
+    the tie between A-1 and A-2, Ann's accept and her change of mind, and Eve's comment. Each adds one class or one
+    rule, and every step can be checked by reading a short list of calls and their answers, with no code.
+
+example:
+  story: >-
+    Ann asks "Why is my loop slow", Q-1. Bo, Cy and Dee answer it with A-1, A-2 and A-4; A-3 is Dee's answer to Bo's
+    own question, Q-2. Cy and Dee vote A-1 up, Dee changes her mind and then takes her vote back, Ann votes A-2 up, and
+    Eve and Fay like A-4. Ann accepts A-2, then changes to A-1. Eve comments on A-1, and Bo votes the comment up.
+  small: >-
+    The problem to keep in mind: after Eve's and Fay's votes, A-4 scores 2 and A-1 and A-2 both score 1. In what order
+    does Ann see them, and what makes it the same every time? Step ranked answers it.
+  values:
+    one-post: >-
+      1 QaSite(). Names in the tests are lower case (ann); the pages capitalise them.
+    ids: >-
+      2 post_question(ann, '') ''. 3 post_question(ann, Why is my loop slow) Q-1. 4 post_answer(bo, Q-1, Move the call
+      out) A-1.
+    answers: >-
+      5 post_answer(cy, A-1, No, use a set) ''. 6 post_answer(cy, Q-1, Use a set) A-2. 7 post_question(bo, What is a
+      closure) Q-2. 8 post_answer(dee, Q-2, A function with memory) A-3. 9 post_answer(dee, Q-1, Cache the length) A-4.
+      10 answers(Q-1) [A-1, A-2, A-4]. 11 answers(A-1) [].
+    vote-store: >-
+      12 vote(cy, A-1, 1) true. 13 vote(dee, A-1, 1) true. 14 vote(cy, A-1, 1) false. 15 score(A-1) 2.
+      16 vote(dee, A-1, -1) true. 17 score(A-1) 0.
+    vote-checks: >-
+      18 vote(ann, Q-1, 1) false. 19 vote(bo, A-1, 1) false. 20 vote(eve, A-2, 2) false. 21 vote('', A-2, 1) false.
+      22 vote(eve, Q-9, 1) false. 23 score(Q-9) 0. 24 vote(ann, A-2, 1) true.
+    take-back: >-
+      25 unvote(dee, A-1) true. 26 score(A-1) 1. 27 unvote(dee, A-1) false. 28 unvote(eve, Q-9) false.
+    ranked: >-
+      29 vote(eve, A-4, 1) true. 30 vote(fay, A-4, 1) true. 31 ranked_answers(Q-1) [A-4, A-1, A-2].
+      32 answers(Q-1) [A-1, A-2, A-4].
+    accept: >-
+      33 accept(bo, A-2) false. 34 accept(ann, Q-1) false. 35 accept(ann, A-3) false. 36 accept(ann, A-2) true.
+      37 ranked_answers(Q-1) [A-2, A-4, A-1]. 38 answers(Q-1) [A-1, A-2, A-4]. 39 accept(ann, A-2) false.
+      40 accept(ann, A-1) true. 41 ranked_answers(Q-1) [A-1, A-4, A-2]. 42 answers(Q-1) [A-1, A-2, A-4].
+    comments: >-
+      43 post_comment(eve, A-1, Which call?) C-1. 44 post_comment(fay, C-1, The inner one) ''. 45 post_comment(fay,
+      Q-1, Show the code) C-2. 46 vote(bo, C-1, 1) true. 47 vote(eve, C-1, 1) false. 48 score(C-1) 1. 49 score(A-1) 1.
+      50 comments(A-1) [C-1]. 51 comments(Q-1) [C-2]. 52 comments(C-1) []. 53 answers(Q-1) [A-1, A-2, A-4].
+      54 ranked_answers(Q-1) [A-1, A-4, A-2].
+    practice: >-
+      Run in both languages, a new QaSite each; the 14 checkpoints and the step each opens. empty-fields (ids): an
+      empty author and an empty title get '', the title One is Q-1, an empty body '', then A-1. answer-numbers
+      (ids): Q-1, Q-2, A-1 on Q-2, A-2 on Q-1; answers(Q-1) [A-2]. cy-posts-twice (answers): A-1, then an answer to
+      A-1 gets '', the next to Q-1 is A-2, answers(A-1) []. up-up-down (vote-store): Bo up true, up again false,
+      score 1, down true, score -1. mixed-votes (vote-checks): Bo on his own A-1 false, Bo on Q-1 true, Ann down
+      on A-1 true, Cy with 0 false; A-1 -1, Q-1 1. down-then-unvote (take-back): Bo down, unvote true, score 0, unvote false,
+      down again true, score -1. tie-then-unvote (ranked): one vote each on A-3 then A-1, ranked [A-1, A-3, A-2];
+      unvote A-3, ranked [A-1, A-2, A-3]. late-pair (ranked): eight answers to Q-2 first, then A-9 and A-10 on
+      Q-1 with no votes, ranked(Q-1) [A-9, A-10]. accept-then-list (accept): A-2 voted up and accepted, answers [A-1,
+      A-2], ranked [A-2, A-1]. low-score-accept (accept): A-1 at -1 accepted, ranked [A-1, A-2]; again false; A-2 true,
+      ranked [A-2, A-1]. asker-answers (accept): Ann answers her own Q-1 with A-2 and accepts it, true, ranked
+      [A-2, A-1]. other-question (accept): Cy's A-1 answers Bo's Q-2; Ann false, Bo true, ranked(Q-2) [A-1],
+      ranked(Q-1) []. comment-then-accept (comments): C-1 on Q-1, accept(ann, C-1) false, ranked and answers [A-1].
+      comment-votes (comments): C-1 on A-1, a comment on C-1 '', C-2 on A-1; Cy on her own C-1 false, Bo true;
+      score(C-1) 1, score(A-1) 0, comments(A-1) [C-1, C-2], comments(Q-1) [], ranked(Q-1) [A-1].
+
+scope:
+  asks:
+    - you: How are posts named, and does a refused post use up a number?
+      them: >-
+        Q-1, Q-2 for questions and A-1, A-2 for answers, each kind counted on its own in the order made. Answer
+        numbers run across all questions. A refused post uses no number.
+    - you: What must a post contain, and what can an answer be posted to?
+      them: >-
+        An author and a text that aren't the empty string; a single space counts. The same text may be posted again.
+        An answer goes only to a question that exists.
+    - you: How does voting work?
+      them: >-
+        A vote is 1 or -1, one per user on each post. The same vote again is refused, the other one replaces it, and
+        nobody votes on their own post. A vote can be taken back, and then cast again either way.
+    - you: What is a post's score?
+      them: The sum of the votes it holds right now. A post that doesn't exist scores 0.
+    - you: In what order are a question's answers shown?
+      them: >-
+        answers keeps the order posted. ranked_answers puts the accepted answer first, then the highest score first;
+        a tie goes to the answer posted earlier.
+    - you: Who can accept an answer?
+      them: Only the author of its question, one answer at a time. A new choice replaces the old; the same one again is refused.
+    - you: Will there be other kinds of post?
+      them: Yes. Later in the round, people comment on questions and answers, and vote on the comments too.
+    - you: What about bad requests, threads and saving?
+      them: >-
+        Nothing throws: a refused post says the empty string, a list is empty, a vote or an accept says false. One
+        call comes at a time, nothing is saved, and nothing is random.
+  must:
+    - Post questions and answers with ids in order, and list a question's answers in the order posted.
+    - Take one vote per user on each post, replaceable and takeable back, never on your own post.
+    - Give every post a score that is the sum of the votes it holds now.
+    - List a question's answers best first, with the accepted answer ahead, and let the asker accept one.
+    - Take comments on questions and answers, voted on like any post.
+  well:
+    - A refused request changes nothing, uses no number and never throws.
+    - The same calls always give the same answers, ties included.
+    - Comments come later in the round, and should fit in without rewriting what is there.
+  not_now:
+    - Accounts, logins and profiles. A user is only a name that comes with each call.
+    - Editing a post, search, pages and notifications.
+    - Saving to disk. A restart loses every post and vote.
+    - Two calls at once. The tests make one call at a time; go deeper says what breaks without that.
+    - Anything the calls don't ask for. Later asks are in go deeper.
+
+steps:
+  # code: a java and a python block of a first Post (id, kind, author, text, parent), labelled a sketch (the whole
+  # class comes in step comments). Forum's map of posts in words. QaSite arrives as a facade, the class the tests call,
+  # and Forum, Post and QaSite arrive on the map together.
+  - id: one-post
+    stage: posts
+    title: Start with a post
+    reason:
+      kind: requirement
+      says: >-
+        Ann asks "Why is my loop slow" and Bo answers it. Nothing yet holds either post, or says which question
+        Bo's answer belongs to.
+    idea: >-
+      The prompt names users, questions, answers, votes, scores and a site. Give a class only to a noun that holds
+      something or does something. A user is a name that comes with each call. A question and an answer are both things
+      a person posts: an id, a kind, an author, a text, and a parent, the question an answer belongs to. So one shared
+      class, Post, with its kind as a word. A Forum keeps every post in a map by id. The tests call QaSite, a facade
+      that passes each call to the forum.
+    moves: [simplest-design, wrong-answer-failing]
+    cost: One class for two things, so a question carries an empty parent.
+    leaves_open: Ann's first try has an empty title. What id does her real question get after it?
+    numbers: []
+    term: facade
+    pictures: [map:one-post, nouns]
+    ask: The prompt names users, questions, answers, votes and scores. Which of them need a class, and why?
+    wrong:
+      - says: 'A class each for User, Question, Answer, Vote and Score'
+        works_at_a_cost: >-
+          Works at a cost: a User holds one name and a Score is a sum of votes; ask what a User does that "ann" doesn't
+      - says: 'Question and Answer as two classes with nothing shared'
+        works_at_a_cost: 'Works at a cost: the id, the author and the text are written twice, and every lookup has two maps to try'
+      - says: 'An interface that every post must implement'
+        works_at_a_cost: >-
+          Works at a cost: an interface lists methods a class must have, and so far no post has a method; one Post
+          class says the same with nothing to keep in step
+    exit: Why is a user a name, and why do a question and an answer share one Post class?
+
+  # code: Forum.nextId (Python _next_id), QaSite.postQuestion, QaSite.id (Python _id), and a labelled sketch of the
+  # check-then-number lines of the first askQuestion (a plain Post of kind question; Question comes in step answers).
+  - id: ids
+    stage: posts
+    title: Give out ids after the checks
+    reason:
+      kind: example
+      says: >-
+        Ann's first try has an empty title, and it is refused. If the forum takes a number before it checks, her real
+        question becomes Q-2, and Bo's answer to Q-1 is refused.
+    idea: >-
+      Check first, then number. The forum checks the author and the title, and only then asks for an id. One counter
+      for each letter, Q and A, so each kind counts on its own and a refused post never moves one. A refused post
+      comes back as nothing, and QaSite turns nothing into the empty string, so the forum's rules never deal in empty
+      strings.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Call 2, an empty title: the check fails, no counter moves, QaSite says ''. Call 3: the check passes, Q goes to 1,
+      Q-1. Call 4, Bo's answer: A goes to 1, A-1.
+    cost: A counter only grows. A number is never given out twice, so ids would have gaps only if a post were removed.
+    leaves_open: Cy sends his answer to A-1, an answer, not a question. Nothing stops it yet.
+    numbers: []
+    term: null
+    pictures: [map:ids, numbers]
+    ask: Ann's first question has an empty title and is refused. What id should her next, valid question get, and what makes sure of it?
+    wrong:
+      - says: 'Take the next number first, then check the post'
+        breaks: >-
+          Breaks: side run with the number taken first for questions: Ann's real question is Q-2 and Bo's answer to
+          Q-1 is refused; 2 of the 10 posts tests fail
+      - says: 'One counter for every post'
+        breaks: 'Breaks: we were told each kind counts on its own. Side run: Bo''s answer is A-2; 9 of the 10 posts tests fail'
+    exit: Why can a refused post never use a number, and who turns "nothing" into the empty string?
+
+  # code: Forum.askQuestion (whole, now that Question exists), Forum.answer, Forum.answersOf. A java and a python block
+  # of a first Question (Post with a list of answers), labelled a sketch (the whole class comes in step accept). A
+  # sentence: QaSite.answers passes on and QaSite.ids (Python _ids) turns posts into ids. Question arrives on the map.
+  - id: answers
+    stage: posts
+    title: Keep the answers in their question
+    reason:
+      kind: example
+      says: >-
+        Cy posts "No, use a set" to A-1, Bo's answer. A forum that finds the target among all posts takes it as A-2,
+        and answers(A-1) lists it.
+    idea: >-
+      Only a question takes answers, so make it a Post with more: Question extends Post and keeps its answers in a
+      list, in the order posted. The forum keeps a second map with only the questions, and post_answer looks there,
+      so Cy's post to A-1 finds nothing and is refused. answers returns a copy of the list, in posting order, and an
+      empty list for any id that isn't a question.
+    moves: [wrong-answer-failing]
+    worked: >-
+      Calls 5 to 11: Cy to A-1 '' (no number used), Cy to Q-1 A-2, Bo asks Q-2, Dee answers it A-3, Dee answers Q-1
+      A-4. answers(Q-1) is [A-1, A-2, A-4], and answers(A-1) is [].
+    cost: Two maps hold the same questions, and every question is written into both.
+    leaves_open: Cy and Dee both like A-1. Nothing records a vote.
+    numbers: []
+    term: inheritance
+    pictures: [map:answers, five-posts]
+    ask: Cy posts an answer to A-1, which is itself an answer. What should happen, and which part notices?
+    wrong:
+      - says: 'Look the target up among all posts'
+        breaks: 'Breaks: side run giving every post a list of answers: Cy''s post to A-1 is A-2 and answers(A-1) lists it; 1 of the 10 posts tests fails'
+      - says: 'Find a question''s answers by scanning every post for its parent'
+        works_at_a_cost: >-
+          Works at a cost: side run, the same answers in every test, the main run and every practice case, but each
+          list walks every post ever made
+    exit: What can an answer be posted to, and where does a question's list of answers live?
+
+  # code: Votes.cast, Votes.score. A sentence: for now Forum.vote hands every vote straight to Votes (its checks come
+  # in step vote-checks). Votes arrives on the map, with a line from Forum and none to Post.
+  - id: vote-store
+    stage: votes
+    title: Keep the votes, not a score
+    reason:
+      kind: example
+      says: >-
+        Cy votes A-1 up, Dee votes it up, then Cy votes up again. Then Dee changes her mind. A number on the post that
+        goes up or down can't say who voted: Cy's second vote counts, and Dee's switch leaves 2 where it should be 0.
+    idea: >-
+      Keep who voted what, and work the score out from it. Votes holds a map from a post's id to a map from user to
+      value, so a user has at most one vote on a post. cast refuses the same value again and replaces the other one.
+      score adds up the values held now, so Dee's switch moves it by two with no special case. The votes are the one
+      source of truth, and the score is read off them. Votes sees only ids, never a post. For now the forum hands each
+      vote straight to Votes.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'A score number on each post'
+        verdict: breaks
+        why: >-
+          it can't refuse Cy's second vote; side run with only a number and no way to take a vote back: that vote says true and A-1 scores 3, then 2 after Dee's switch;
+          5 of the 22 tests of the first two stages fail
+      - try: 'The votes, and a running total beside them'
+        verdict: 'works at a cost'
+        why: >-
+          two things to keep in step: a side run adding the new value on a switch leaves A-1 at 1 after Dee's switch,
+          and 3 of the 22 fail; moving it by new minus old changes no answer
+      - try: 'The votes only, summed when asked'
+        verdict: 'our pick'
+    worked: >-
+      Calls 12 to 17 on A-1: Cy 1, true. Dee 1, true. Cy 1 again, false. score 2. Dee -1, true: her entry is replaced.
+      score 0.
+    cost: score walks every vote on the post each time it is asked.
+    leaves_open: Ann votes up her own question, and Votes has no idea who wrote Q-1.
+    numbers: []
+    term: source-of-truth
+    pictures: [map:vote-store, tally]
+    ask: Cy votes A-1 up twice and Dee votes it up, then down. What should the score be, and what must you store to get it?
+    wrong:
+      - says: 'A score on the post: add one for up, take one for down'
+        breaks: >-
+          Breaks: side run with only a number and no unvote: Cy's second vote says true and A-1 scores 3; after Dee's switch it scores 2, not 0; 5 of the
+          22 tests of the first two stages fail
+    exit: Why does a switched vote move the score by two without any code for it?
+
+  # code: Forum.vote, Forum.score. A sentence: QaSite.vote and QaSite.score pass on.
+  - id: vote-checks
+    stage: votes
+    title: Check a vote before the store sees it
+    reason:
+      kind: example
+      says: >-
+        Ann votes up her own Q-1, Bo his own A-1. Eve votes A-2 with a 2, someone votes with no name, and Eve votes on
+        Q-9, which doesn't exist. Votes would take every one of them: it knows a user, an id and a value, nothing more.
+    idea: >-
+      The forum knows who wrote what, so the forum checks. Forum.vote finds the post, then refuses a missing post, an
+      empty user, a value that isn't 1 or -1, and the post's own author, all before Votes is called. So Votes keeps its
+      one rule, one vote each, and never learns what a post is. score asks Votes straight away: an id with no votes
+      sums to 0, so Q-9 scores 0 with no check. Each part keeps the rule it has the facts for, which is separation of
+      concerns.
+    moves: [wrong-answer-failing, numbered-flow]
+    worked: >-
+      Calls 18 to 24: Ann on Q-1 false (her own), Bo on A-1 false (his own), Eve with 2 false, no name false, Q-9
+      false, score(Q-9) 0. Ann on A-2, true: she may vote on others' answers to her question.
+    cost: The forum's vote holds four rules, and Votes trusts that they ran.
+    leaves_open: Dee wants her vote on A-1 gone, not reversed.
+    numbers: []
+    term: separation-of-concerns
+    pictures: [map:vote-checks, six-votes]
+    ask: Ann votes up her own question. Which part can tell it's hers, and where should the refusal happen?
+    wrong:
+      - says: 'Let Votes check the author'
+        works_at_a_cost: 'Works at a cost: Votes must be told every post''s author, so it knows about posts after all'
+      - says: 'Skip the empty-user check: Votes takes any name'
+        breaks: >-
+          Breaks: side run: the nameless vote on A-2 says true and counts, so after Ann's vote A-2 scores 2, not 1;
+          1 of the 22 tests of the first two stages fails
+      - says: 'Check only the value and the author, not that the post exists'
+        breaks: >-
+          Breaks: side run looking the author up only when there is a post: Eve's vote on Q-9 says true and score(Q-9) says 1; 1 of the 22 tests of the first two stages
+          fails
+    exit: Which checks run in the forum, which in Votes, and why does Votes never need to know a post's kind?
+
+  # code: {{code: Votes}} whole (retract included), as the class is finished here, and Forum.unvote.
+  - id: take-back
+    stage: votes
+    title: Take a vote back
+    reason:
+      kind: requirement
+      says: >-
+        Dee voted A-1 down and now wants no vote on it at all. A second down is refused, and an up is a vote she
+        doesn't mean.
+    idea: >-
+      unvote takes the user's entry out of the post's map. It says true if there was one, and false if not. Nothing
+      else needs checking: only real posts ever get votes, so an unknown id has nothing to take back. After that the
+      user has no vote, and may cast either value again. The score follows on its own, because it is a sum.
+    moves: [wrong-answer-failing]
+    worked: >-
+      Calls 25 to 28: unvote(dee, A-1) true, score(A-1) 1, only Cy's vote left. Again, false. unvote(eve, Q-9) false.
+    cost: A post's map stays behind, empty, once its last vote is taken back.
+    leaves_open: Eve and Fay vote A-4 up. Q-1's answers come out in posting order, not best first.
+    numbers: []
+    term: null
+    pictures: [map:take-back, ballot]
+    ask: Dee voted A-1 down and wants no vote on it at all. What does unvote change, and what may she do next?
+    wrong:
+      - says: 'Taking back means voting the other way'
+        breaks: >-
+          Breaks: side run: after Dee's unvote A-1 scores 2, and her second unvote says true again; 2 of the 22 tests of
+          the first two stages fail
+      - says: 'Set the vote to 0 and keep the entry'
+        breaks: 'Breaks: side run: Dee''s second unvote says true; 1 of the 22 tests of the first two stages fails'
+    exit: After an unvote, what does Votes hold for that user and post, and what may they do?
+
+  # code: Forum.rankedAnswersOf. A java and a python block of a first Ranking.rank that copies the answers and sorts
+  # them by score, labelled a sketch (the whole method comes in step accept). Ranking arrives on the map, reading Votes.
+  - id: ranked
+    stage: ranking
+    title: Sort the answers when asked
+    reason:
+      kind: example
+      says: >-
+        Eve and Fay vote A-4 up. Now A-4 scores 2, and A-1 and A-2 score 1 each. answers(Q-1) must stay A-1, A-2, A-4,
+        and a best-first list needs an order for the tie.
+    idea: >-
+      Work the order out when someone asks, and change nothing. A small class, Ranking, copies the question's answers
+      and sorts the copy by score, highest first. The sort is stable: answers that tie keep the order they came in,
+      which is posting order. So A-1 stays ahead of A-2 with no rule written for ties, and the plain list never moves.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      Call 31: scores A-1 1, A-2 1, A-4 2. Sorted high first: A-4, then A-1 and A-2 in posting order. ranked_answers is
+      [A-4, A-1, A-2], and call 32, answers, is still [A-1, A-2, A-4].
+    cost: Every call sorts the answers and sums each one's votes again.
+    leaves_open: Ann marks A-2 as the answer that fixed her loop, though A-4 has more votes.
+    numbers: []
+    term: stable-sort
+    pictures: [map:ranked, order]
+    ask: A-4 scores 2, A-1 and A-2 score 1 each. In what order does Ann see them, and what decides the tie?
+    wrong:
+      - says: 'Keep each question''s answers sorted, and re-sort on every vote'
+        breaks: >-
+          Breaks: answers must keep posting order. Side run: answers(Q-1), call 32, is no longer [A-1, A-2, A-4]; 1 of
+          the 35 tests of the first three stages fails
+      - says: 'Sort low to high, then reverse the list'
+        breaks: >-
+          Breaks: reversing flips the tie. Side run: ranked_answers(Q-1) says [A-4, A-2, A-1]; 5 of the 35 tests of the
+          first three stages fail
+      - says: 'Break ties by comparing the ids'
+        breaks: >-
+          Breaks: "A-10" sorts before "A-9" as text. No test catches it, and the main run is the same; in practice
+          late-pair the ranked list says [A-10, A-9]
+    exit: Why does a tie come out in posting order, with no code for ties?
+
+  # code: Question (whole), Forum.accept, Ranking.rank (whole). A sentence: QaSite.accept and rankedAnswers pass on.
+  - id: accept
+    stage: ranking
+    title: Let the asker accept one answer
+    reason:
+      kind: example
+      says: >-
+        Ann marks A-2, which scores 1, below A-4's 2. Bo tries to accept it too, and later Ann changes her mind to
+        A-1. Sorting by score alone can't put A-2 first.
+    idea: >-
+      A question gets one more field, accepted, which holds one answer or nothing. One field means a new accept
+      replaces the old one by itself. Forum.accept finds the post, refuses anything that isn't an answer, finds the
+      answer's own question through its parent, and refuses anyone but that question's author, and the answer already
+      accepted. Ranking takes the accepted answer out, sorts the rest as before, and puts it first. The list of answers
+      itself never changes.
+    moves: [wrong-answer-failing, numbered-flow]
+    worked: >-
+      Calls 33 to 42: Bo on A-2 false, Ann on Q-1 false, Ann on A-3 false (it answers Bo's Q-2), Ann on A-2 true.
+      Ranked [A-2, A-4, A-1], answers unchanged. A-2 again false. A-1 true, ranked [A-1, A-4, A-2].
+    cost: An accepted answer leads even when it scores lowest. That is the rule we were given.
+    leaves_open: Eve wants to ask Bo which call he means, without posting an answer.
+    numbers: []
+    term: null
+    pictures: [map:accept, accepted]
+    ask: Ann accepts A-2, which has fewer votes than A-4, then changes her mind to A-1. What does each accept change, and who else may do it?
+    wrong:
+      - says: 'Mark each accepted answer with a flag'
+        breaks: >-
+          Breaks: a second accept leaves two flags. Side run keeping the flagged answers first, in the order accepted:
+          after Ann's change ranked_answers(Q-1) says [A-2, A-1, A-4]; 1 of the 35 tests of the first three stages fails
+      - says: 'Move the accepted answer to the front of the question''s list'
+        breaks: >-
+          Breaks: answers must keep posting order. Side run: after Ann's first accept answers(Q-1) says [A-2, A-1,
+          A-4]. No test catches it; practice accept-then-list does
+      - says: 'An asker can''t accept their own answer'
+        breaks: >-
+          Breaks: we were told only the asker accepts, nothing more. No test catches it; in practice asker-answers,
+          Ann's accept of her own A-2 says false
+    exit: Where is the accepted answer kept, why does a second accept replace the first, and who may accept?
+
+  # code: Post (whole), Forum.comment, Forum.commentsOf. A sentence: QaSite.postComment and comments pass on.
+  - id: comments
+    stage: comments
+    twist: comments
+    title: Add comments as one more kind of post
+    reason:
+      kind: requirement
+      says: >-
+        People want to comment on questions and answers, and vote on the comments too. Eve asks on A-1 "Which call?".
+    idea: >-
+      A comment is a post with kind "comment" and a parent, a question or an answer. Every post gets a list of its
+      comments, and the forum makes one the way it makes an answer: find the parent, refuse a missing one or a comment,
+      check the author and the text, then number it with its own letter, C. Votes doesn't change: C-1 is one more id.
+      Neither does Forum.vote, which finds C-1 among the posts like any other. accept already refuses anything that
+      isn't an answer. New behaviour came in without changing what was there: the open-closed principle.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Calls 43 to 54: Eve's C-1 on A-1. Fay's reply to C-1 is refused. Fay's C-2 on Q-1. Bo votes C-1 up, true; Eve on
+      her own comment, false. score(C-1) 1, score(A-1) still 1. comments(A-1) [C-1], comments(Q-1) [C-2],
+      comments(C-1) []. answers and ranked_answers show no comment.
+    cost: >-
+      Post, Forum and QaSite each grow; Votes, Ranking and Question don't. Every post carries a list of comments, even
+      a comment, whose list stays empty.
+    leaves_open: Nothing the tests ask. Go deeper takes the asks that come after.
+    numbers: []
+    term: open-closed-principle
+    pictures: [map:comments, thread, twist-comments]
+    ask: People want to comment on questions and answers and vote on the comments. Which classes change, and which stay as they are?
+    wrong:
+      - says: 'A Comment class with its own list of votes'
+        works_at_a_cost: 'Works at a cost: the one-vote rule is copied, and the two copies can drift apart'
+      - says: 'Put a question''s comments in its list of answers, marked by kind'
+        breaks: 'Breaks: side run: answers(Q-1) lists C-2 as an answer; 1 of the 45 tests fails'
+      - says: 'Let a comment take comments too'
+        breaks: 'Breaks: we were told not on a comment. Side run: Fay''s reply to C-1 is C-2; 1 of the 45 tests fails'
+      - says: 'Guard accept with "not a question" instead of "is an answer"'
+        breaks: >-
+          Breaks: a trap set at step accept, where the two guards agree, that springs once comments exist: a comment on
+          a question can be accepted. No test catches it; in practice comment-then-accept, the accept says true and C-1
+          leads the ranked list
+    exit: What did comments add to Post and Forum, and why did Votes not change?
+
+final:
+  picture: map
+  flows:
+    - id: one-vote
+      title: Eve's vote on A-4
+      lines:
+        - Eve votes A-4 up. QaSite passes vote(eve, A-4, 1) to the forum.
+        - The forum finds A-4 among the posts. It is Dee's answer.
+        - Eve is a name, 1 is a legal value, and Eve isn't Dee, so every check passes.
+        - The forum asks Votes to cast eve, A-4, 1. Votes finds no vote of Eve's on A-4, writes 1, and says true.
+        - True goes back to Eve. A-4 now scores 1.
+        - Later, ranked_answers(Q-1) asks Ranking, which reads each answer's score from Votes and sorts.
+
+recap:
+  picture: map
+  check_yourself: from-exits
+
+go_deeper:
+  - id: two-voters
+    twist: two-voters-at-once
+    title: 'Two votes at the same moment'
+    covers: >-
+      The tests make one call at a time, so the reference has no lock. Bo double-clicks up on Q-1: both calls read no
+      vote, both write 1, and both say true. Two posts at once can read the same counter and both be Q-3. Fix: one lock
+      on Forum, taken by every public method, reads too. No Forum method calls another, so a plain lock never waits
+      for itself. A lock in Votes alone misses the ids.
+    pictures: [race, two-clicks]
+  - id: reputation
+    twist: reputation
+    title: 'Reputation from votes'
+    covers: >-
+      A side run adds Forum.reputation(user), the sum of the scores of that user's posts, worked out when asked. Votes
+      doesn't change, and all 45 pass. After the main run: Ann 0, Bo 1, Cy 1, Dee 2, Eve 1 (her C-1). Ask first whether
+      comment votes count and what a down vote costs. A stored total reads faster but must move on every cast and unvote.
+    pictures: [twist-reputation]
+  - id: delete-answer
+    twist: delete-posts
+    title: 'Deleting an answer'
+    covers: >-
+      A side run adds delete(user, answer): only its author, only an answer. It leaves its question's list, clears
+      accepted, and drops it and its comments from the posts, with their votes (Votes gains forget). All 45 pass. Dee
+      deletes A-4: ranked [A-1, A-2], score(A-4) 0, the next answer A-5. Without forget, A-4 still scores 2.
+    pictures: [twist-delete]
+  - id: tags
+    twist: tags
+    title: 'Tags on questions'
+    covers: >-
+      A side run gives post_question a list of tags and Forum an index from tag to questions, filled where a question
+      is made, in posting order, repeats and empty tags dropped. All 45 pass. Gus tags python, performance, python
+      (Q-3), Hal python (Q-4): questions_tagged(python) [Q-3, Q-4]. Java has no default arguments, so it needs a second
+      postQuestion.
+    pictures: [twist-tags]
+  - id: costs
+    title: 'What each call costs'
+    covers: >-
+      score sums every vote on the post. ranked_answers sorts and sums each answer's votes on every call: Python's key
+      once an answer, Java's comparator two answers a comparison. Fix: a running total per id in Votes, moved by new
+      minus old in cast and retract; a side run changes no answer. An empty map stays for each id once voted on.
+    pictures: []
+  - id: coding-round
+    formats: [machine-coding]
+    title: 'In a machine coding round'
+    covers: >-
+      A file for each class: Post and Question, Votes, Ranking, Forum and QaSite. Posts and ids first, then Votes and
+      the forum's checks, then ranking and accept, comments last. Keep time to run Ann's morning. The reviewer asks
+      what a new kind of post touches, and why there is no score field.
+  - id: stage-by-stage
+    formats: [implementation]
+    title: 'In an implementation round'
+    covers: >-
+      Posts (steps 1 to 3), votes (4 to 6), ranking (7 and 8), comments (9). Tests that catch people: a refused post
+      using a number, an answer to an answer, a second vote, own posts, unvote twice, ties, an accepted answer below the
+      rest. None catches ties by id text, accept moving the list, refusing your own answer, or accepting a comment.
+
+pictures:
+  - id: map
+    shows: 'The classes, a step at a time; the last is the whole design, with fields and methods'
+    kind: 'class diagram, the growing map'
+    look: sketch
+    where: ['every step', final, recap]
+    stages: [one-post, ids, answers, vote-store, vote-checks, take-back, ranked, accept, comments]
+    note: >-
+      New boxes: QaSite, Forum, Post (one-post); Question (answers); Votes (vote-store); Ranking (ranked). Votes has no
+      edge to Post. Steps ids, vote-checks, take-back, accept and comments add only members and notes.
+  - id: site
+    shows: 'Ann''s question with three answers under it, vote arrows beside each, and one marked accepted'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: nouns
+    shows: 'The nouns in the prompt, and what each one becomes'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: one-post
+  - id: numbers
+    shows: 'Ann''s refused question, her real one and Bo''s answer, with the two counters after each'
+    kind: 'table, a row a call'
+    look: sketch
+    where: ids
+  - id: five-posts
+    shows: 'Cy''s answer sent to A-1 and turned away; Q-1 and Q-2 each holding their own answers'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: answers
+  - id: tally
+    shows: 'Votes on A-1, a call at a time: a number on the post beside a map of who voted what'
+    kind: 'table, a row a call'
+    look: sketch
+    where: vote-store
+  - id: six-votes
+    shows: 'Six votes on their way in, and the check in the forum that turns each away or lets it through'
+    kind: 'table, a row a call'
+    look: sketch
+    where: vote-checks
+  - id: ballot
+    shows: 'One user''s vote on one post: none, up and down, and the calls that move between them'
+    kind: 'state diagram'
+    look: sketch
+    where: take-back
+  - id: order
+    shows: 'Q-1''s answers in posting order with their scores, then the same three sorted best first'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: ranked
+  - id: accepted
+    shows: 'Ann''s accepts and Bo''s, a row a call, with the ranked list after each'
+    kind: 'table, a row a call'
+    look: sketch
+    where: accept
+  - id: thread
+    shows: 'Q-1 and A-1 with their comments, and Fay''s reply to a comment turned away'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: comments
+  - id: twist-comments
+    shows: 'Adding comments: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: comments
+  - id: one-vote
+    shows: 'Eve''s vote on A-4 through every class'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: race
+    shows: 'Two up votes from Bo on Q-1 at once, with no lock: both read no vote, both say true'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: two-clicks
+    shows: 'The same two votes with one lock on the forum: the second waits, then says false'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: twist-reputation
+    shows: 'Reputation from votes: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-delete
+    shows: 'Deleting an answer: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-tags
+    shows: 'Tags on questions: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
