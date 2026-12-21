@@ -1,0 +1,357 @@
+# The interviewer's notes for Falling Blocks, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything here. Every value was printed by running the Python reference.
+opening: Let's design the core of a falling-blocks game. Pieces of four squares appear at the top of a grid, and the
+  player moves them left and right, turns them, lowers them or drops them. A piece that can't fall further settles, and
+  a full row disappears. Say Maya plays on a board 6 wide and 8 tall, with seed 1. Which classes would you start with?
+clarifications:
+- ask: Who calls the system, and how?
+  answer: The tests call one class, Tetris(width, height, seed), one call at a time, and compare what each call returns.
+    For now its calls are left, right, rotate, down, drop, row(r), current, next_piece, lines and status. Pause, save
+    and load come later, and I'll give you those when we get there.
+  shows: game
+- ask: How big can the board be?
+  answer: From 4 to 12 wide and 4 to 24 tall. The seed is a whole number from 0 to 2147483647.
+- ask: What are the pieces?
+  answer: The usual seven, I, O, T, S, Z, J and L, each drawn in a square box. The I's box is 4 wide with its squares on
+    box row 1, the O fills a box 2 wide, and the rest use a box 3 wide. The spec lists every square.
+- ask: Where does a new piece appear?
+  answer: Its box's top row on row 0, its left column at the width minus the box size, halved and rounded down.
+- ask: How does turning work?
+  answer: A quarter turn clockwise inside the piece's box. The square at box row r, column c goes to row c, column size
+    minus 1 minus r, and the box stays where it is.
+- ask: What comes back when a call can't be met?
+  answer: Nothing throws. Moves say false, drop says -1, and the queries say the empty string.
+- ask: How is the next piece chosen?
+  answer: It must feel fair, and the same seed must give the same pieces in any language. The spec gives a formula, a
+    shuffle of all seven and a number generator. I'll give you the details when you get there.
+- ask: Is there a timer, or sound, or drawing?
+  answer: None of those. A piece moves only when a call moves it, and the tests read rows as text.
+- ask: Can two calls come at the same moment?
+  answer: Not for now. The tests make one call at a time. It may come up at the end.
+entities:
+- class: Tetris
+  responsibility: The thin class the tests call. Passes each call to the game, and swaps in a new game on load.
+- class: Game
+  responsibility: Holds the rules. Owns the board, the falling piece, the bag, the state, the lines and the log of
+    inputs, and decides what each input does.
+- class: Board
+  responsibility: The settled squares. Says whether a piece fits, writes a settled piece's letter, clears full rows and
+    shows a row with the falling piece drawn on.
+- class: Piece
+  responsibility: The falling piece, a shape, a turn and a position, never changed once made. A move or turn makes a
+    new one.
+- class: Shape
+  responsibility: One of the seven, a letter, a box size and its four turns, worked out once from one list of squares.
+- class: PieceBag
+  responsibility: Deals shapes a bag of seven at a time, shuffled, and peeks at the next.
+- class: SeededRandom
+  responsibility: Turns one number into the next by the spec's formula, starting from the seed.
+- class: Recording
+  responsibility: The size, the seed and the letters. Writes them as text, reads text back, and plays it into a new
+    game.
+path:
+- phase: 'Scope: the board, the calls, what is refused'
+  minutes: 5
+  steps: []
+- phase: The board, the shapes and the falling piece
+  minutes: 8
+  steps: [board, shapes, piece]
+- phase: Moves, turns and landing
+  minutes: 10
+  steps: [moves, turns, land]
+- phase: Clearing rows and the bag
+  minutes: 7
+  steps: [clear-rows, bag]
+- phase: The end of a game
+  minutes: 5
+  steps: [game-over]
+- phase: Pause, save and load
+  minutes: 10
+  steps: [pause, log-save, load]
+- phase: If time allows, a bug report, or another change
+  minutes: 5
+  steps: [reproduce]
+probes:
+- step: board
+  first: Maya starts a game 6 wide and 8 tall, and the tests ask for row 1. What holds the squares, and what do row(1)
+    and row(8) say on her new board?
+  push:
+  - Does a single square need a class of its own?
+  - Pieces fall toward the bottom. Which end is row 0 in your grid?
+  good: Six dots for row(1), and the empty string for row(8), since rows run 0 to 7. A Board keeps its width, height and
+    a grid, a list of rows each a list of characters, all dots at the start, with row 0 the grid's first list. A square
+    is a row and a column and a row is one list, so neither needs a class. Counting rows from the bottom makes row(1)
+    read row 6, and nearly every test fails.
+- step: shapes
+  first: Maya's first piece is an I and the next a T. There are seven shapes. How do you hold them, and what does a new
+    shape cost you?
+  push:
+  - What, apart from the letter, differs between the I and the T?
+  good: One Shape class, a letter, a box size and four squares in the box, and one table of the seven by letter. The I's
+    box is 4 wide with squares on box row 1, the O's 2, the rest 3. A new shape is one more line. A class per shape
+    works but differs only in data; a switch per use must be edited for each new shape.
+- step: piece
+  first: Maya's I has appeared on her board 6 wide but hasn't landed. Where do you keep it, and what does row(1) say?
+  push:
+  - Where does the I's box sit, and how did you work out its column?
+  - What does the board know about the falling piece?
+  good: 'Row 1 reads .****. The falling piece is kept apart from the board: a shape, a turn and the row and column of its
+    box''s top left corner. Its box starts on row 0, left column (6 - 4) / 2 = 1, and its squares sit on box row 1, so
+    board row 1, columns 1 to 4. The board holds only settled squares; reading a row copies it and draws a star on each
+    of the piece''s squares. A game holds the board and the piece, and the tests'' class only passes calls on.'
+- step: moves
+  stage: falling
+  first: Maya presses left and her I moves to column 0. She presses left again. What does each left say, and what does
+    row(1) read after the second?
+  push:
+  - Show me what your left changes before it knows the answer.
+  - Which one method decides whether a piece fits?
+  good: True, then false, and row(1) still reads ****.. after the second. Moving makes a new piece one column over and
+    leaves the old one alone; the board's fits checks every square of the new one, and only if it fits does it become
+    the falling piece. So a refused move needs no undo. Moving first and checking after leaves the I half off the board.
+- step: turns
+  stage: falling
+  first: Maya turns her T, which sits in a box 3 wide, then presses left twice, then turns again. What does each call
+    say, and how did you get the T's turned squares?
+  push:
+  - Where does the square at row 0, column 1 of the T's box go?
+  - Should a turn into the wall try the piece one column over?
+  good: True, true, true, false. One rule in the box, row r, column c to row c, column n - 1 - r, works out each shape's
+    four turns once, so (0, 1) goes to (1, 2). After two lefts the turned T is in columns 0 and 1; its next turn would
+    put a square in column -1, so it is refused and rows 0 to 2 read *..... / **.... / *..... No nudge, since we were
+    told nothing tries a shifted position.
+- step: land
+  stage: falling
+  first: Maya's O is on rows 4 and 5, columns 2 and 3, and row 6 reads T.JJJ. under it. She presses down. What happens,
+    and what does down say?
+  push:
+  - What would down have to do if it only moved pieces?
+  - Earlier your fit check looked at the edges only. What else does it check now?
+  good: False, and the O settles where it is. The board writes O into its four squares, so rows 4 and 5 read T.OO.. /
+    TTOO.., and the next piece, an L, appears. fits now also asks that every square is empty. drop moves down until the
+    next row doesn't fit, then settles the same way. If down only says false, the O hangs there for ever.
+- step: clear-rows
+  stage: falling
+  first: Maya's L lands down the right wall. Rows 4 to 7 read T.OO.. / TTOOLL / T.JJJL / IIIIJL, so rows 5 and 7 are
+    full. What do rows 6 and 7 read after, and what does drop say?
+  push:
+  - Walk me through your loop when row 5 is removed first.
+  - What if the two full rows were next to each other?
+  - Does the next piece come before the clear or after it?
+  good: 'Rows 6 and 7 read T.OO.. / T.JJJL, and drop says 2; lines is 2. Build a new grid: keep every row with a dot, in
+    order, and put an empty row on top for each removed. Noting rows 5 and 7 and removing each by number goes wrong,
+    since after row 5 goes old row 7 is row 6. Removing from the bottom up as you go skips the upper of two full rows
+    next to each other. Settle, clear, count, then spawn, so cleared rows make room.'
+- step: bag
+  stage: falling
+  first: 'The spec''s random(n) sets state to (state * 1103515245 + 12345) mod 2147483648, from the seed, and answers state
+    mod n. Pieces must feel fair. Maya''s seed 1 dealt I T J O L S Z. Where do pieces come from, and what comes after the
+    Z?'
+  push:
+  - How long can a player wait for an I with your design?
+  - In Java, what type holds that state, and why?
+  good: 'A bag of all seven, shuffled; when empty, shuffle another, so at most twelve pieces come between two of one
+    shape. Shuffle from I O T S Z J L, for i from 6 down to 1, swapping place i with random(i + 1). One generator, owned
+    by the game, carries on between bags. The second bag is I Z L J O S T, so next_piece says I while the Z falls. In
+    Java the state is a long: an int overflows. A new generator per bag repeats the first bag.'
+- step: game-over
+  stage: falling
+  first: The Z drops and Maya's I can't fall, so it settles on row 1, columns 1 to 4. The next Z would cover (0, 1), (0,
+    2), (1, 2) and (1, 3). What do drop, status, current, left and a second drop say?
+  push:
+  - Row 0 is still empty. Why is the game over?
+  - What does row(1) say now?
+  good: 'drop says 0, status over, current the empty string, left false and drop -1; row(1) still reads .IIII. and lines
+    is 2. The end is decided where a piece appears: spawn places the next shape and asks the board whether it fits; if
+    not, there is no falling piece and the state is over. Every input checks the state first. The first drop said 0, not
+    -1: a piece was dropped and cleared nothing.'
+- step: pause
+  stage: replay
+  first: Earlier, as the Z appeared, Maya's phone rang. Now there are pause and resume, each true or false, and status
+    can say paused. She pauses, presses left and drop, reads row(0), and resumes. What does each call say?
+  push:
+  - Can an ended game be paused?
+  - How many fields does your game use to know where it stands?
+  good: 'True, false, -1, .**... with the Z still showing, then true. One state, playing, paused or over: pause moves
+    playing to paused, resume moves it back, and each says false from any other state, so an ended game can''t be
+    paused. Every input already checks for playing, so paused inputs are refused with no new code, and the queries
+    still answer. Two flags allow paused and over at once.'
+- step: log-save
+  stage: replay
+  first: save() gives the game as text, and load(text) must play it back exactly. Maya's game is 6 by 8, seed 1. Some of
+    her inputs were refused, and two came while paused. What does the text hold, and which inputs go in?
+  push:
+  - Her second left was refused. Is it in the text?
+  - Why not save the board itself?
+  good: 'The size, the seed and a letter for every input taken while playing, L, R, C, D or H: 6 8 1:LLHCLLCHCCRHDDDDDCCCRRRHH,
+    25 letters. Each input writes its letter before the move is tried, so the refused L and C are there; the paused left
+    and drop are refused before writing. The board leaves out the bag and the generator, and shows only the end.'
+- step: load
+  stage: replay
+  first: Maya's game is over. She calls load('6 8 1:LLX'), then load of her full text, which now has 27 letters. What
+    does each say, and what is the game afterwards?
+  push:
+  - When does the new game replace the old one?
+  - What does your load call for each letter?
+  - What does a text with a space before the 6 give?
+  good: False, since X is no input, and the ended game stays. Then true, status over, lines 2, row(1) .IIII., and save
+    gives the same 27 letters. Read the text; if it is in form, one to ten digits a number and in range, make a new game
+    from the size and seed and press each letter through left, rotate, down and drop. Swap it in only once built. A
+    space or a minus sign is refused. Letters after the end are not logged again.
+- step: reproduce
+  twist: replay-check
+  first: Maya reports a bug. Her T wouldn't turn by the wall, and it happened once, on her device. You have her saved
+    text. How would you see that moment?
+  push:
+  - What in your design could make her game play out differently on your machine?
+  good: 'Load her text cut before the moment: 6 8 1:LLHCLL. The T stands in columns 0 and 1, and rotate says false. Not a
+    bug: the turned T crosses the wall and there is no nudge. Nothing reads a clock or a shared random source, so it
+    plays the same on any device, in either language. Three lines make a test. A rule change makes old texts play
+    another game.'
+- step: gravity
+  twist: gravity
+  first: Pieces should now fall by themselves, faster as more lines are cleared. What changes, and does a save still play
+    back?
+  push:
+  - Where does the time come from, and is it in the save?
+  good: Time comes in as an input, a tick with its own letter, logged like the rest; a timer outside calls it. Every few
+    ticks it does what down does, the gap shrinking with lines, say the larger of 1 and 3 - lines / 2. Game, press and
+    the parse change; the board, piece and bag don't. A save of ticks loads back, since a tick is an input.
+- step: wall-kicks
+  twist: wall-kicks
+  first: Players want a turn against a wall to nudge the piece sideways rather than fail. What changes, and what happens
+    to Maya's old saved game?
+  push:
+  - Should the I nudge the same way as the T?
+  good: rotate tries the turned piece at a short list of nudges and keeps the first that fits, say 0, +1 and -1 columns,
+    the I also +2 and -2, from a table by letter. Only the game and that table change. Maya's T now turns, so her old
+    text plays another game, over with 0 lines. Put a rules version in the save.
+- step: scoring
+  twist: scoring
+  first: Clearing rows should score points, more for several at once. Where does that go, and does a load give the same
+    score?
+  push:
+  - Does the save need to hold the score?
+  good: The game already knows how many rows each settle cleared, so it adds points there, say 0, 100, 300, 500 or 800,
+    and the tests' class gains a score call. Maya's two rows at once score 300. The score is worked out from the game,
+    so a load gives 300 again and the save is unchanged. Board, piece and bag are untouched.
+- step: hold
+  twist: hold
+  first: Players can set the falling piece aside once per piece and swap it back later. What changes?
+  push:
+  - A second hold before the piece settles. Is it in the save?
+  good: The game keeps one held shape and a yes-or-no field reset when a piece settles. Hold swaps the falling shape with
+    the held one, or takes the next from the bag the first time. It is an input with its own letter, say A, since X is
+    the tests' bad letter, so a refused second hold is logged and replay covers it. Game, spawn, press and the parse
+    change.
+- step: two-callers
+  first: With pieces falling on a timer, a timer's thread calls down while Maya's key calls left on another thread, on
+    the same piece. What could go wrong?
+  push:
+  - Where would you put a lock, and what must it cover?
+  good: Both read the same piece and each keeps its own new one, so the later write wins and a fall or a move is lost;
+    a settle can be undone by a stale write. One lock in the tests' class, since load swaps the game, taken by every
+    method, reads too. Or one queue of inputs played by a single thread, which also gives the log one order.
+wrong_roads:
+- says: Move the piece, then check, and move it back if it fails
+  exposes: Every kind of input needs its own way back, and one forgotten leaves a piece in a wall.
+  case: Maya's I is against the left wall and she presses left.
+  ask: What does your piece hold between the move and the check, and what does a later settle write?
+  shows: try
+- says: List the full rows, then remove each by its number
+  exposes: After the first removal the rows below have moved, so a noted number points at the wrong row.
+  case: Rows 5 and 7 are full and row 6 isn't.
+  ask: After you remove row 5, which row is number 7?
+  shows: apart
+- says: Pick each next piece with the language's random, seeded
+  exposes: Nothing stops long droughts, and Python and Java deal different games from one seed.
+  case: Maya plays the same seed in Python and in Java.
+  ask: What does each deal first?
+- says: Over when a settled square reaches row 0
+  exposes: A piece that has no room on rows 0 and 1 is missed while row 0 is empty.
+  case: The I settles on row 1, and the next Z would overlap it.
+  ask: What does status say, and where does the Z go?
+  shows: no-room
+- says: Save the board, the bag and the generator
+  exposes: Three things to keep in step, none of which the saved text has room for, and nothing to replay a bug from.
+  case: Maya's text is 6 8 1 and her letters.
+  ask: What would a load need that this text doesn't give?
+- says: Write only the inputs that moved something
+  exposes: A replay skips the refused inputs, and gives a save that differs from the one she made.
+  case: Maya's second left was refused.
+  ask: What does her save hold for it, and what does a load then save?
+  shows: letters
+levels:
+  mid: Keeps the falling piece apart from the board, finds one fit check, and keeps the shapes as data with a hint.
+    Clears Maya's rows apart once shown the stale number.
+  senior: Also tries each move on a new piece, turns by one rule, clears by keeping rows, and deals from a seeded bag
+    unprompted. Saves inputs rather than the board, and says why a refused input is in the log.
+  staff: Gets there early, traces Maya's L and her save aloud, names the cases no test catches, and spends the time on
+    a timer and a key at once, or on a rule change that breaks old saves.
+rubric:
+- dimension: modelling
+  strong: A board of settled squares, a falling piece apart from it, a shape as data with its turns, a bag with its own
+    generator, and a recording of size, seed and inputs. A square and a row need no class.
+  weak: A class per shape or per square, or the falling piece written into the grid.
+  level:
+    mid: Finds the board, the piece and the shapes.
+    senior: Makes a move produce a new piece, and gives the generator to the bag the game owns.
+    staff: Says who owns each fact, and why the board knows nothing of the falling piece.
+- dimension: extensibility
+  strong: A new shape is a line, a new input a letter, a scoring rule a few lines in the game. Names what changes and
+    what doesn't for each new ask, and what a rule change does to old saves.
+  weak: A branch per shape for turning, or a save format that must change for every new rule.
+  level:
+    mid: Adds a shape once shown where the table is.
+    senior: Keeps the shapes and turns as data before a new rule is asked for.
+    staff: Says a nudge on turning changes old saves, and puts a rules version in the text.
+- dimension: correctness
+  strong: Refused moves change nothing, rows apart clear right, the next piece comes after the clear, the end is
+    decided where a piece appears, refused inputs are logged and paused ones not, and a bad text changes nothing.
+  weak: A piece half in a wall, a stale row number, a game that goes on with no room, or a load that half replaces.
+  level:
+    mid: Gets the fit check and the spawn column right.
+    senior: Gets the clear, the order in lock and the log right without being shown.
+    staff: Finds that two full rows next to each other break a bottom-up loop, unprompted.
+- dimension: codeQuality
+  strong: Short methods with one job, one place that decides what fits, one place that writes the log, and load built
+    on the same methods a player calls.
+  weak: Copies of the fit check per input, or a load with its own copy of the rules.
+  level:
+    mid: Readable methods with plain names.
+    senior: One fit check, one log, one way to play an input.
+    staff: Says why the log is written before the move is tried, and what breaks either way.
+- dimension: testing
+  strong: Traces Maya's game aloud with each call's answer, and picks cases that break things.
+  weak: Says it works, or traces only pieces that land cleanly.
+  level:
+    mid: Traces the left into the wall when asked.
+    senior: Picks rows apart, a turn at the wall and a refused input in the save unasked.
+    staff: Names the cases no test catches, such as two full rows next to each other and a one-column nudge.
+- dimension: communication
+  strong: Follows Maya, says what breaks before each change, and keeps to the time.
+  weak: Draws the final picture first, and can't say what each class is for.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, bring in Maya's next input and ask what each call answers. Let
+  their own trace show the mistake.
+
+  Rules a push tests, in case they ask: a refused left, right or turn changes nothing; a refused down settles the piece
+  and says false. drop says how many rows it cleared, 0 included, and -1 only when there is no piece to drop. A turn
+  never nudges. Over means the new piece overlaps a settled square where it appears, whatever row 0 holds. Every input
+  made while playing is written, refused or not; inputs while paused or after the end are not, and pause is not. A load
+  takes one to ten digits a number, width 4 to 12, height 4 to 24, seed up to 2147483647, and only the letters L, R, C,
+  D and H. A loaded game is never paused.
+
+  Two things look alike and are not. A refused left keeps the piece; a refused down settles it. And a refused input is
+  in the save; a paused one is not.
+
+  Settled comparisons: working out turns on each call gives the same answers as working them out once. Clearing only
+  the rows the piece touched gives the same answers. Removing full rows one at a time from the top down, with an empty
+  row on top each time, is right too; only the bottom-up loop skips a row. Refilling the bag when one is left gives the
+  same order.
+
+  Good for a first round: the fit check on a new piece, the clear and the save as inputs are worth more than pause. Judge
+  by what they reached alone; a step reached after a nudge counts a level lower."
