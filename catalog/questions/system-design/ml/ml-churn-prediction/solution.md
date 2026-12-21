@@ -4,9 +4,9 @@ A streaming service wants to know which subscribers are about to cancel. Every M
 
 {{figure: question}}
 
-We'll follow one subscriber. Hana has paid for two years. All winter she watched about 12 hours a week, mostly one crime series. The series ended three weeks ago, and last week she watched 2 hours.
+We'll follow one subscriber. Hana has paid for two years, and all winter she watched about 12 hours a week, mostly one crime series.
 
-A year ago she took a twelve-month promotional price, and it ended a month ago. So she now pays full price for a service she barely uses.
+The series ended four weeks ago. Since then she has watched about 4 hours a week, and last week only 2. A year ago she took a twelve-month promotional price, and it ended a month ago. So she now pays full price for a service she barely uses.
 
 Three others stand beside her on the same Monday. Bram watches every evening, and will stay whatever we do. Cal is moving abroad, where the service doesn't run, and will leave whatever we do. Tove pressed cancel on Saturday, and keeps watching until her plan ends.
 
@@ -65,7 +65,7 @@ Marketing needs a list of at most {{list_capacity}} by Monday morning. Cancels a
 
 Start with what marketing already trusts: people who stop watching are thinking of leaving. A weekly job, the list builder, compares each subscriber's viewing over the last four weeks with their own usual week before that. It ranks the biggest drop first.
 
-Then it drops anyone offered in the last month, and keeps the top {{list_capacity}}. That's {{list_share}} of subscribers.
+Then it drops anyone who got an offer in the last month, since one a month is the most anyone gets. It keeps the top {{list_capacity}}, {{list_share}} of subscribers. Someone who joined last month has no usual week yet, so the rule can't rank them.
 
 Run the four, as {{fig:four-people}} shows. Tove and Cal watched about a fifth of their usual over the last four weeks, so they top the list. Hana's weeks average about 4 hours against her 12, which puts her just below them. Bram's viewing is steady, and he's near the bottom.
 
@@ -104,11 +104,11 @@ When is a label known? A yes is known the day the request comes. A no is known o
 
 On day 8, Hana's row and Bram's both look like stays, and neither is one yet. On day 9 her request arrives, and her row is a yes.
 
-Cal's becomes a yes on day 15. Bram's is still open after that, and only on day 30 is it a no.
+Cal asks to cancel later, on day 15, and his row becomes a yes then. Bram's is still open after that, and only on day 30 is it a no.
 
-So the newest Mondays, whose windows are still open, stay out of training whole. Counting them as stays would teach the newest leavers as stayers. Keeping only their yeses would make recent weeks look full of leavers.
+So the newest Mondays, whose windows are still open, stay out of training whole. Counting them as stays would label people who are about to leave as stayers. Keeping only their yeses would make recent weeks look full of leavers.
 
-What about Tove? She pressed cancel on Saturday, before the Monday, so she can't ask inside the window. Her row's question means nothing. On any Monday {{pending_cancels}} are like her, enough to fill {{pending_lists}}.
+What about Tove? She has already asked, on Saturday, before this Monday. So the row's question, will she ask within the window, means nothing for her. On any Monday {{pending_cancels}} are like her, enough to fill {{pending_lists}}.
 
 They get no row at all. Their answer is known, and the separate win-back rule writes to them.
 
@@ -118,11 +118,11 @@ We know what Hana's row will say. What may the row know about her on Monday?
 
 ## Step 3: Build each row as it stood on Monday {#as-of-monday}
 
-A first model is trained in April, on rows built from the account tables and joined to the labels. Offline it looks far better than the rule. On its first live Monday, it finds no more leavers than the rule did.
+A first model is trained in April. Its rows are built from the account tables, which hold each subscriber as they are today, and each row is matched with its label. Offline it looks far better than the rule. On its first live Monday, it finds no more leavers than the rule did.
 
 > Think first: We have Hana's label. Where do the values we train on come from?
 
-The April rows knew the future. Take Hana's row for that Monday, rebuilt in April. "Cancel-page visits in the last month" was counted up to April, so it held her visit on day 8. Her status said cancelled, as {{fig:two-rows}} shows.
+The April rows knew the future. Take Hana's row for that Monday, rebuilt in April. "Cancel-page visits in the last month" was counted up to April, so it held her visit on day 8. Her hours last week were April's, and her status said cancelled, as {{fig:two-rows}} shows.
 
 {{figure: two-rows@rebuilt}}
 
@@ -136,7 +136,7 @@ Hana's stored row has 2 hours last week, and about 4 a week over the last four w
 
 Not everything about the cancel page is a leak. A look at the terms before Sunday stays in the row: it happened, and the person hadn't decided. Only what came after the Monday leaks.
 
-The cost is a stored table for every Monday. A new signal has no past, so it's logged for months before a model can use it, or rebuilt from old events with the same Sunday cut. And each week a sample of rows is worked out again from raw events, to check that the stored values still match.
+The cost is a stored table for every Monday, about {{snapshot_size}} each. A new signal has no past, so it's logged for months before a model can use it, or rebuilt from old events with the same Sunday cut. And each week a sample of rows is worked out again from raw events, to check that the stored values still match.
 
 We have honest rows and honest labels. But the rule still reads one signal of the many in a row.
 
@@ -146,7 +146,7 @@ The rule puts the holiday family near Hana. Hana's row says more: a falling habi
 
 > Think first: The rule reads one sign. What model reads Hana's whole row, and what does it learn from?
 
-A model can weigh signs together. Ours is **gradient-boosted trees**: many small decision trees whose answers add up, each fixing the mistakes of those before it. They take a table of numbers, cope with missing values, and train in hours.
+A model can weigh signs together. Ours is **gradient-boosted trees**: many small decision trees whose answers add up, each fixing the mistakes of those before it. They take a table of numbers, cope with missing values, such as the usual week of someone who joined last month, and train in hours.
 
 {{figure: model-path}}
 
@@ -154,17 +154,21 @@ Which rows? A stable hash of the subscriber id picks {{sample_pct}} of people. T
 
 Every Monday of theirs over the last year goes in. That's {{training_rows}}, and {{positives_in_training}} of them end in a cancel request.
 
-Why sample people, not rows? A person's Mondays stay together, so step 5's test can keep whole people out. And the share who leave stays as it is in life, so the score keeps its meaning. {{positives_in_training}} is plenty for trees over a few hundred values.
+Why sample people, not rows? A person's Mondays stay together, so step 5's test can keep whole people out. And the share who leave stays as it is in life, so the score keeps its meaning. {{positives_in_training}} is plenty for trees over rows of a few hundred values.
 
-Fraud models keep every rare case and only a few common ones. Here leavers aren't rare. Dropping stayers would save little, and bend every score.
+They aren't that many separate cancels, though: one request is a yes on every Monday whose window holds it.
+
+We could keep every leaver and drop most stayers, as teams do when yeses are rare. But the table already trains in hours, so that saves little. And every score would then need correcting back to a chance.
 
 Scoring is cheap too. Every subscriber together takes about {{scoring_core_min}} of one core.
 
-That fits the night with room to spare, so the list needs no stages. Every subscriber gets a score.
+That fits the night with room to spare. So the list needs no stages, such as a cheap model that shortlists people for a costly one. Every subscriber gets the full score.
 
-Two other models come up. Logistic regression is a fair second check, but it adds signs one at a time, and misses a falling habit together with a new price. A network over each person's daily viewing might catch patterns over time. It costs far more to train, and must beat the trees first.
+Two other models come up. Logistic regression is a fair second check, but it adds signs one at a time. To see a falling habit together with a new price, someone must add that pair by hand, and every pair like it.
 
-The cost: trees are harder to explain than the rule. So each row keeps its top few reasons, for marketing. And a score has to be judged before anyone trusts it.
+A network over each person's daily viewing might catch patterns over time. It costs far more to train, and must beat the trees first.
+
+The cost: trees are harder to explain than the rule. So each row keeps its top few reasons, the values that pushed its score up most, for marketing. And a score has to be judged before anyone trusts it.
 
 The trees put Hana on the list. Are they better than the rule where it matters?
 
@@ -184,15 +188,17 @@ The rule's top slice finds {{rule_precision_pct}}. The trees find {{top_list_chu
 
 That's {{lift}} the share among everyone, on the one slice that matters.
 
-A new model passes only if it beats both the rule and the live model there. It must win overall, and for each plan, country and length of subscription. A better total can hide a slice it made worse.
+A new model passes only if it beats both the rule and the live model there, overall. In each plan, country and length of subscription, it must be no worse than the noise. A better total can hide a slice it made worse.
 
-Is the gap real? The test weeks give {{test_rows}}. At that size a gap of a point is far outside the noise, and even a slice of a tenth of them can show it.
+Is the gap real? The test weeks give {{test_rows}}. At that size a gap of a point is far outside the noise, and even a slice of a tenth of the test rows can show it.
 
 Why later weeks, and other people? A random split puts Hana's Mondays on both sides, and her later weeks teach the earlier ones. The test would grade the model on people it has already met.
 
-The area under the curve is a fair first check. But it scores the whole ranking, and marketing reads one thin slice of it.
+The area under the curve, a score of how well the whole ranking puts leavers above stayers, is a fair first check. But marketing reads one thin slice of that ranking.
 
-The cost: the test weeks need labels, and the trainer can't see them. So a new model's newest row is {{model_age_days}} old on its first Monday. And the listed people of those weeks got offers, so their labels are bent; step 7 reruns this test on rows no offer touched.
+The cost: the test weeks need labels, and the trainer can't see them. So on a new model's first Monday, the newest Monday it learned from is {{model_age_days}} in the past. We don't refit on the test weeks once the test passes: the model that runs is the model that was tested.
+
+And the listed people of those weeks got offers, so their labels are bent; step 7 reruns this test on rows no offer touched.
 
 Marketing asks the obvious next question. Of the {{list_capacity}} we contact, how many do the offers keep? Precision counts leavers, not saves.
 
@@ -204,17 +210,19 @@ A month after the trees took over, marketing reports that {{offered_churn_pct}} 
 
 Compare with people who got nothing. A stable hash of the subscriber id puts a small random share of everyone in a withheld group, once. When one of them makes the list, they stay on it but get no offer.
 
-That's a **holdout group**: a random set of people kept from the offer, to compare with those who got it. It comes to {{holdout_per_week}}, and the chance is saved with each row. Since the group is drawn once, nobody is offered one month and withheld the next.
+That's a **holdout group**: a random set of people kept from the offer, to compare with those who got it. It comes to {{holdout_per_week}}, and each row saves its chance of being withheld. Since the group is drawn once, nobody is offered one month and withheld the next.
+
+Its hash adds a salt, a fixed string of its own, to the id. So the withheld group is drawn apart from the training sample. A person stays withheld for a year, then a new salt draws a new group.
 
 {{figure: two-groups@split}}
 
-When the windows close, compare the share who left in each group. Without the offer it's {{top_list_churn_pct}}, and with it {{offered_churn_pct}}.
+When the windows close, compare the share who left in each group. In the withheld group it's {{top_list_churn_pct}}, as the test found. Among those offered, it's {{offered_churn_pct}}.
 
 So the offer keeps {{offer_effect}} of everyone it reaches.
 
 Does that pay? An offer costs {{offer_cost}}, and a kept subscriber is worth {{save_value}}.
 
-So an offer pays once it keeps {{breakeven_effect}}, and this one pays, narrowly.
+So an offer pays once it keeps {{breakeven_effect}}. Inside the window this one keeps more, so it pays, narrowly.
 
 {{figure: two-groups}}
 
@@ -224,7 +232,7 @@ Is that gap real? Telling the two apart needs about {{holdout_needed}}, counting
 
 Other comparisons fail. Against everyone not on the list: those people were never as likely to leave, so the gap shows the ranking, not the offer. Against last year's list: a season, a price or a new show changes both. Letting marketing pick whom to skip: they skip people who look safe, so the groups differ before any offer.
 
-The cost: each week the withheld people lose an offer that would have paid, about {{holdout_cost}}. And a free month moves some cancels past the window rather than stopping them, so this read is a little hopeful. Go deeper follows both groups longer.
+The cost: each week the withheld people lose an offer that would have paid, about {{holdout_cost}}. And a free month may only move some cancels past the window. So a read inside the window is a little hopeful. Go deeper follows both groups for two more months, and counts only the saves that last.
 
 Now we know the offers change who leaves. And the next model learns from those labels.
 
@@ -238,24 +246,26 @@ The model's own action rewrote its labels. That's a **feedback loop**: a model's
 
 {{figure: which-rows@rows}}
 
-So the risk model learns only from rows no offer touched. Two kinds of row qualify.
+So the risk model learns only from rows no offer touched. Each kept row gets a weight: the number of people it counts as in training. Two kinds of row qualify.
 
-- A row whose person made no list during its window. It comes from the training sample, and stands for {{sample_weight}}.
-- A row whose person made a list, that Monday or later in its window, and was withheld. It stands for {{withheld_weight}}, since the others like it were offered and dropped.
+- A row whose person made no list during its window. It comes from the training sample, which holds one person in {{sample_weight}}, so it counts as that many.
+- A row whose person made a list, that Monday or later in its window, and was withheld. It counts as {{withheld_weight}}, since the others like it were offered and dropped.
 
 {{figure: which-rows}}
 
 On one Monday's list, {{holdout_per_week}} withheld rows go into the table, and the rest of the list stays out. Hana's row, offered, is out. Her lookalike in the withheld group, who left within the window, is in.
 
-Why weigh the second kind? Look at what we drop. A person listed two weeks after this Monday was rising in risk during the window.
+Why weigh the second kind? Some people were listed during the window because their risk was rising. Most of them were offered, so their rows are dropped.
 
-Drop all of those people, and the kept rows lean towards stayers. Keep the withheld few at their weight, and those people are back at their true share.
+Without the weight, the table would hold too few of these risers, and lean towards stayers. Each withheld riser counts as {{withheld_weight}}, which puts the risers back at their true share.
 
-The model now answers one question: the chance of leaving if nobody offers anything. An offer from an earlier month happened before the Monday, so it stays in the row as a value. The rule assumes that being listed changes nothing by itself; only the offer does.
+The model now answers one question: the chance of leaving if nobody offers anything. An offer from an earlier month happened before the Monday, so it stays in the row as a value. We assume that being listed changes nothing by itself; only the offer does.
 
-Step 5's test now runs on these rows too. At the top of the list, that leaves the withheld rows: {{clean_test_rows}} over the test weeks. That's plenty for the whole list.
+Step 5's test now runs on these rows too, with the same weights, for both models. People the live model never listed count with their own labels. People it listed count only through the withheld few: {{clean_test_rows}} over the test weeks.
 
-But a slice of a tenth of them only shows a gap between two models of about {{slice_gap}}. Smaller gaps in a slice are noise, and the test says so.
+So the replay can say which model's top slice holds more people who would leave with no offer. Where a new model agrees with the live list, the replay reads that part coarsely, through few rows. It can't show what a new list does to marketing's week; step 11 does that.
+
+A slice of a tenth of the withheld rows only shows a gap between two models of about {{slice_gap}}. Most countries are smaller than a tenth. So step 5's slice gate is "no worse than the noise", and the test reports the noise for each slice.
 
 Counting every offered row as a leaver is no fix either. Most of them would have stayed anyway, so the top would fill with false leavers.
 
@@ -267,7 +277,7 @@ Marketing now wants to know where to stop. Is an offer worth sending to Hana at 
 
 The model says {{hana_raw}} for Hana. Yet of people scored like her on the newest labelled Mondays who got no offer, {{hana_risk}} left.
 
-Does the gap matter? Across the list, an offer keeps {{kept_share}} of the people who would have left. So it pays only for someone whose chance of leaving is above {{stop_chance}}. Hana's two numbers fall on either side of that line.
+Does the gap matter? The withheld group says that, across the list, an offer keeps {{kept_share}} of the people who would have left. So it pays only for someone whose chance of leaving is above {{stop_chance}}. Hana's two numbers fall on either side of that line.
 
 > Think first: The model says {{hana_raw}} for Hana. Can marketing read that as a chance?
 
@@ -283,7 +293,7 @@ Why no offered rows? They left less because of the offer, so the chances at the 
 
 Then it's checked band by band. Of the people given a chance, about that share should have left. If not, the mapping is fitted again. From now on, a person's risk is this chance.
 
-With real chances, the list can stop where an offer stops paying, not at the cap. At her raw score, Hana's offer seems to earn a little. At her real chance it loses a little, so the line leaves her off. The same line keeps Cal, and most of his half.
+With real chances, the list can stop where an offer stops paying, not at the cap. At her raw score, Hana's offer seems to earn a little. At her real chance it loses a little, so the line leaves her off. The same line keeps Cal, and most of the riskiest people on the list.
 
 The cost: the check needs labels, so it runs a month behind. And a season moves the chances before it moves the order.
 
@@ -291,19 +301,27 @@ But the line assumes an offer keeps the same share of leavers in every band. Doe
 
 ## Step 9: Offer where it changes the outcome {#who-it-changes}
 
-Split the list in two by risk, and read each half's withheld group. In Cal's half, about as many leave with the offer as without. In Hana's half, one in three of those who would leave stay. Step 8's line keeps most of the half the offer can't help, and drops most of the half it can.
+Split the list in two by risk, and read each half's withheld group. In Cal's half, about as many leave with the offer as without. In Hana's half, one in three of those who would leave stay. Step 8's line keeps most of the half the offer can't help, and drops most of the half it can, Hana included.
 
 > Think first: Cal is more likely to leave than Hana. Who should get the offer?
 
 {{figure: band-gaps@without}}
 
-The person to offer is the one the offer changes. That's **uplift**: how much an offer changes the chance that a person leaves. For each band of real chance, the saves are the share who leave without the offer, less the share who leave with it. Both come from random groups.
+The person to offer is the one the offer changes. That's **uplift**: how much an offer changes the chance that a person leaves. We read it for bands, not people.
 
-{{figure: band-gaps}}
+Sort everyone by real chance, and cut the ranking into bands the size of half a list. So each half of the list is a band: Cal's at the top, then Hana's.
+
+For each band, the saves are the share who leave without the offer, less the share who leave with it. Both shares must come from random groups. On the list, the withheld group gives them.
 
 In Cal's half, the offer keeps only {{top_saves}} of the people it reaches. Each offer there loses {{top_loss}}.
 
-In Hana's half, each offer earns {{low_value}}. In the band just below the list, it earns {{below_value}}.
+In Hana's half, each offer earns {{low_value}}. Below the list, nobody was offered, so there's nothing to compare.
+
+So the band just below the list gets the mirror of the holdout. A random {{explore_pct}} of it get an offer, by a hash of the subscriber and the Monday, with the chance saved. The withheld group never gets one.
+
+{{figure: band-gaps}}
+
+When those windows close, an offer in the band below earns {{below_value}}.
 
 | Option | Verdict |
 |---|---|
@@ -312,17 +330,17 @@ In Hana's half, each offer earns {{low_value}}. In the band just below the list,
 | Highest value first, read band by band from random groups | Our pick |
 | A model of each person's effect | Works at a cost: finer, but it needs many more random rows; Go deeper has it |
 
-So the list builder takes bands in order of value, until the value reaches zero or the list is full. The list was Cal's half and Hana's, earning {{risk_list_net}}. Now it's Hana's half and the band below, earning {{saves_list_net}}. Hana gets her free month on Tuesday.
+So the list builder takes bands in order of value, until the value reaches zero or the list is full. The list was Cal's band and Hana's, earning {{risk_list_net}}. Now it's Hana's band and the one below, earning {{saves_list_net}}. Hana gets her free month on Tuesday.
 
 Cal is off the list now. How would we notice if offers start working for people like him? The withheld group only covers the list.
 
-So the two bands beside the list get the mirror of the holdout: Cal's band above it, and the next band below. A small share of each get an offer at random, by a hash of the subscriber and the Monday, with the chance saved. The withheld group never gets one.
+So the random offers move with the list. Each Monday they go to the two bands beside it: now Cal's band above it, and the next band down below it.
 
 Telling Cal's band's saves from break-even needs about {{explore_needed}}. That's {{explore_weeks}} of random offers, read when their windows close.
 
 Together the random offers in the two bands cost at most {{explore_cost}}.
 
-Bands far below, like Bram's, get none. There an offer would have to keep half of those who would leave, and no band comes near that.
+Bands far below, like Bram's, get none. An offer must keep {{breakeven_effect}} of everyone it reaches, and there so few would leave that it would have to keep most of them. No band comes near that.
 
 The cost: marketing stops writing to the people most likely to leave, which takes some explaining. And random offers cost money every week.
 
@@ -330,7 +348,7 @@ Every band's reading is weeks old. What if the people change faster than that?
 
 ## Step 10: Notice a shift before the labels do {#price-rise}
 
-On Thursday the standard plan's price rises for everyone on it, about a third of subscribers. The trees learned that a recent price rise, like Hana's, goes with leaving. On Monday the list fills with people whose price just rose, and no label will say whether that's right for a month.
+On Thursday the standard plan's price rises for everyone on it, about a third of subscribers. The rise was planned, and the model's owner knew a week ahead. The trees learned that a recent price rise, like Hana's, goes with leaving. On Monday the list fills with people whose price just rose, and no label will say whether that's right for a month.
 
 > Think first: The price rose on Thursday. What can tell us on Monday that the list has changed?
 
@@ -345,6 +363,8 @@ Live rows moving away from the ones the model learned from is **drift**.
 The row's value "price rose in the last three months" jumps from rare to a third of rows at once. The list's share on the standard plan swings, as {{fig:score-spread}} shows. An alarm goes to the model's owner that same Monday.
 
 {{figure: score-spread}}
+
+The owner knew a rise was coming. The monitor says how far it moved the rows and the list. The trees have seen recent price rises on few rows, never on a third, so their scores here go past what they learned from.
 
 The alarm says the inputs moved, not that the list is wrong. So a person decides. They may keep the list, since a price rise really does push people out. Or they may cap the list's share from that plan until the withheld group answers.
 
@@ -390,7 +410,7 @@ Two flows run through it. First, Hana's Monday.
 
 {{figure: flow-monday}}
 
-Then, a month later, her row helps to teach the next model.
+Then, a month later, her row's label is final. She was offered, so her row measures the offer, and the next model learns from rows no offer touched.
 
 {{figure: flow-learn}}
 
@@ -448,7 +468,9 @@ The snapshot job can overrun, its row count can come out wrong, or the weekly sp
 
 {{figure: fallback}}
 
-If this Monday's rows aren't ready by a set hour, it ranks with the rule, straight from viewing history. It still drops anyone offered in the last month. The list lands on time, marked as made by the rule, and the monitor pages the model's owner.
+If this Monday's rows aren't ready by a set hour, it ranks with the rule, straight from viewing history. It still drops anyone offered in the last month, and anyone who has pressed cancel, like Tove. Without that, {{pending_cancels}} who have pressed cancel, many of them watching less, would take most of the list.
+
+The list lands on time, marked as made by the rule, and the monitor pages the model's owner.
 
 What survives a restart? The stored Monday rows and the offer log are written once and kept. The list builder writes its list under the Monday's date, so a rerun replaces it rather than adding a second. The campaign tool reads only the newest finished list.
 
@@ -458,7 +480,11 @@ A free month can move a cancel rather than stop it. Someone who would have left 
 
 {{figure: after-window}}
 
-So both groups are followed for two more months. If the gap closes, as in {{fig:after-window}}, a save counts only for the months it lasted. Each band's value is worked out again with that, and bands near the line may fall below zero.
+So both groups are followed for two more months, as {{fig:after-window}} shows. The gap narrows in the second month, from {{offer_effect}} to {{lasting_effect}}, then holds. A few saves were only delays.
+
+A save counts only if it lasts, since {{save_value}} is the months a kept subscriber goes on paying. The lasting gap is still above break-even, {{breakeven_effect}}, with less room than the window's read.
+
+Each band's value is worked out again on its own lasting gap, and the list builder uses those once they're in. A band whose value was near zero inside the window can fall below it.
 
 ### From bands to a model of each person's effect {#effect-model}
 
