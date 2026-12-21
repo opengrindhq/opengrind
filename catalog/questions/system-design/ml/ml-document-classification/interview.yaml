@@ -1,0 +1,256 @@
+# The interviewer's notes for Document Classification, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the system that sorts a company's incoming documents into folders. Quorvale Foods
+  gets about {{docs_per_day}}. This morning an email from a tray supplier, Brintmoor, brings a 38-page scan,
+  a February invoice and new terms of supply. Where should it go, and how would a system decide without
+  a person reading it first?
+clarifications:
+- ask: What comes in, and how much?
+  answer: About {{docs_per_day}}, by email, a supplier portal and the post, which the mail room scans.
+    {{scanned_pct}} are scans. An average document has {{pages_per_doc}}; some run to hundreds.
+  shows: question
+- ask: How many folders are there?
+  answer: '{{folders}}, grouped in {{departments}}. Some documents belong in more than one. {{rare_folders}}
+    of them get under ten a day.'
+- ask: Who sorts them today, and who will be left?
+  answer: A mail room of about {{today_clerks}} sorts everything. After launch it keeps {{clerks}}, who
+    can look at about {{clerk_capacity}}. Each department also has a few assistants.
+- ask: What does a wrong folder cost?
+  answer: A wrong arrival costs someone's time to send it back; one sent to Legal costs {{legal_wrong}}
+    of a lawyer's time. A contract change Legal never sees costs {{legal_miss}} on average. A missed invoice
+    costs {{invoice_fee}}.
+- ask: How fast must a document arrive?
+  answer: Within the hour if nobody looks at it, within the working day if a person does.
+- ask: What history is there?
+  answer: Years of the clerks' sorting, one folder per document, since their screen takes one. And the
+    moves departments made afterwards.
+- ask: Can we change the clerks' screen, or keep the full mail room for a while?
+  answer: Yes to both. The full mail room stays for two build months before launch.
+- ask: Are we reading amounts out of invoices too?
+  answer: No. Only where each document goes.
+path:
+- phase: Scope, costs, and who can look
+  minutes: 6
+  steps: []
+- phase: A first design, labels, and reading scans
+  minutes: 10
+  steps:
+  - rules
+  - clerk-rows
+  - read-scans
+- phase: The model, long documents, and what a score means
+  minutes: 10
+  steps:
+  - per-folder
+  - every-page
+  - length-chance
+- phase: Choosing an answer, and fitting the clerks' queue
+  minutes: 10
+  steps:
+  - prices
+  - departments
+- phase: After launch, a new folder, and a safe release
+  minutes: 9
+  steps:
+  - random-check
+  - new-folder
+  - release
+probes:
+- step: rules
+  first: There's no model yet, and the mail room must shrink. What sorts documents on day one?
+  push:
+  - Could a rule find Brintmoor's new terms?
+  good: A table of known senders and a few subject phrases for the plain cases; anything else to a clerk.
+    Knows a rule on "terms" fires on every invoice, since every invoice states payment terms. Keeps rules
+    for plain cases and as cover when a model is down.
+- step: clerk-rows
+  first: Where do your training rows come from, and how much do you trust them?
+  push:
+  - The clerks' screen takes one folder. What does that do to your rows?
+  - How do you know how often a clerk is wrong?
+  good: 'Changes the screen so clerks tick every folder, and collects rows while the full mail room still
+    sorts. A label is the folders a document sits in after {{settle_days}}: ticks, plus moves, minus returns,
+    "to discuss" not counted. Sorts some twice, blind, with a senior clerk settling splits: agreement {{agree_pct}},
+    so one clerk''s set is wrong on about {{set_error_pct}}. The settled rows are the test.'
+- step: read-scans
+  first: '{{scanned_pct}} of documents are pictures of pages. What do you do with them?'
+  push:
+  - A page can't be read. What does the model see?
+  - You upgrade the reader. What happens to your training text?
+  good: Reads every page into text with its page number and a confidence. A page below the line is marked
+    unreadable, never empty, and its document goes to a clerk with the images. Saves the text and the reader's
+    version, and trains on that saved text. Sizes it, {{read_cores}} at the peak, a price not a limit.
+- step: per-folder
+  first: Brintmoor's package is an invoice and a contract change. What should your model output?
+  push:
+  - Why not a separate model per folder?
+  good: 'A yes or no for each of {{folders}}, so several can be high. A pretrained text encoder fine-tuned
+    on the rows, one shared encoder, an output per folder. Word counts in a linear model as the baseline.
+    Sender facts counted only from earlier documents.'
+- step: every-page
+  first: The encoder reads about a page. The clause is on page 31. Now what?
+  push:
+  - Why the highest piece and not the average?
+  - What does reading every page cost?
+  good: Cuts it into overlapping one-page pieces, reads each, and takes each folder's highest piece, keeping
+    the page behind it as evidence for the clerk. The average would bury one page in 38. {{gpus_needed}}
+    planned half busy at {{peak_pieces_s}}, and the first window alone needs as many.
+- step: length-chance
+  first: 'Brintmoor scores 0.95 for Supplier contracts. A 30-page invoice pack with standard terms scores
+    the same. What does 0.95 mean?'
+  push:
+  - How would you check your answer?
+  good: Not 95 in 100. The highest of many pages is high far more often. Fits a curve per folder from score
+    and length band to a chance, on build-month rows nobody chose, and checks it on later weeks. Brintmoor's
+    becomes {{contract_chance}}. Rare folders borrow the length effect from their department.
+- step: prices
+  first: 'Brintmoor''s chance of changing a contract is {{contract_chance}}. What happens to it?'
+  push:
+  - Why not send to Legal whenever there's doubt?
+  - Legal says a missed change now costs twice as much. What do you retrain?
+  good: 'Prices send, leave out and a clerk at that chance, including the clerk''s own slips, and takes the
+    cheapest: a clerk at {{clerk_cost}}, against {{route_cost}} and {{skip_cost}}. Two lines for Legal,
+    {{legal_skip_line}} and {{legal_route_line}}. The prices sit in a policy apart from the model, so a new
+    price retrains nothing.'
+- step: departments
+  first: 'At those lines, {{clerk_queue}} need a clerk, and the clerks can sort {{clerk_capacity}}. What
+    now?'
+  push:
+  - Why not just hire more clerks?
+  - What happens to the folders that get a handful a day?
+  good: Sees most doubt sits inside one department. Adds an output per department and a fourth answer, the
+    department's inbox at {{dept_cost}}, priced with a return when the department is wrong. That leaves
+    {{clerk_after}} for the clerks. Rare folders never send alone until proven; their department sorts them.
+- step: random-check
+  first: A month after launch, returns say 1 in 500 invoices went to the wrong folder. Do you believe it?
+  push:
+  - Your next model trains on what people sorted since launch. Is that fine?
+  - What does one checked document count for?
+  good: 'No: returns count only what someone noticed. Draws {{audit_pct}} of documents sent with nobody,
+    at random, for a blind sort, and saves the chance, so a row stands for {{audit_weight}}. Small lines
+    get extra draws. Knows rows since launch are only doubtful ones. Checks it fits the month-end queue,
+    {{month_end_load}}.'
+- step: new-folder
+  first: Procurement wants a new folder, Price changes. Past notices sit in two other folders. Where do
+    its first rows come from?
+  push:
+  - Is Brintmoor's March package a no for Price changes?
+  good: Old rows outside both old folders are a no; rows inside either are unknown and left out. For four
+    weeks every candidate also reaches Procurement's inbox, {{candidates_per_day}}, and an assistant ticks
+    it. Sends nothing alone until its line is proven. Scores the saved text of the last weeks for open deadlines.
+- step: release
+  first: Your June model beats the live one on last month's rows. Do you switch?
+  push:
+  - Ellowick sends the same bill every month. Does your test care?
+  - One small folder got slightly worse. Would your rule notice?
+  good: Tests forward in time with new senders apart and copies on one side. A written rule on each line,
+    the cost per document and the month-end queue, knowing small lines are noisy, about {{line_noise}}
+    on {{line_rows}}. A week scoring beside the live one. One version, old one loaded.
+- step: bad-pages
+  first: A page of handwriting and a table comes in. What does your system do?
+  good: The reader's confidence falls below the line, the page is marked unreadable, and the document goes
+    to a clerk with the images. Watches the unreadable share by scanner.
+- step: reader-down
+  first: The reader is down for two hours. What happens to the documents?
+  good: They wait in a queue that survives a restart, with their state saved. Past the hour the rules send
+    the plain cases, urgent ones go to clerks, nothing to a guessed folder. Writes keyed by document id,
+    so a retry never files twice.
+- step: twice
+  first: The same bill is emailed and posted. What happens?
+  good: A fingerprint of the text finds the copy, which gets the first one's folders. Copies stay on one
+    side of a train and test split.
+- step: notice-change
+  first: Ellowick changes its bill's layout overnight. When do you find out?
+  good: The same day, from shares that need no labels, by sender and source. A person looks, and the audit
+    confirms within days.
+wrong_roads:
+- says: Trains on the years of one-folder history
+  exposes: Every package like Brintmoor's teaches that new terms are an invoice and nothing else.
+- says: Reads only the first page or two
+  exposes: Brintmoor's clause is on page 31.
+  shows: pages-read
+- says: Takes a long document's top score as its chance
+  exposes: The highest of many pages is high far more often; long documents scoring 0.9 were contracts
+    about a third of the time.
+  shows: high-scores
+- says: Uses one line at a half for every folder
+  exposes: Legal is left out at 0.35, where a miss costs hundreds of times a wrong arrival.
+  shows: three-prices
+- says: Measures mistakes by what departments send back
+  exposes: A statement filed among invoices is never sent back; the audit found 52 where returns suggested
+    about 9.
+  shows: routed-docs@gap
+- says: Treats every old row as a no for a new folder
+  exposes: Every past price change is taught as a no.
+  shows: two-old-folders
+- says: Tests on a random split of last month
+  exposes: The same sender's monthly document sits on both sides.
+  shows: monthly-bills@random
+levels:
+  mid: Gives a yes or no per folder from a fine-tuned text encoder, reads scans into text, and sends unsure
+    documents to a person. Knows the history's single folder is a problem.
+  senior: Builds labels from ticks and measures the clerks' slips. Reads every page and takes the highest
+    piece. Turns scores into chances by length, and prices send, leave out and a clerk. Fits the queue with
+    department inboxes.
+  staff: Sees early that people see only what the model doubted, and fixes it with a random blind sort and
+    saved chances. Starts a new folder from no and unknown. Releases on a written rule, tested forward in
+    time, and says what the rule can't see.
+rubric:
+- dimension: framing
+  strong: Asks what each wrong or missed folder costs and how many people can look. Counts money lost plus
+    people's time, not the share sorted with nobody.
+  weak: Aims for the highest accuracy, or for everything sorted with nobody.
+  level:
+    mid: Names wrong and missed folders as different mistakes.
+    senior: Puts a price on each, and on a person's look.
+    staff: Plans for the clerks' capacity, at month-end too, from the start.
+- dimension: dataAndFeatures
+  strong: Labels from ticks of every folder after a settling time, a double sort for the noise, saved OCR
+    text with confidences, sender facts from earlier documents only.
+  weak: Trains on the one-folder history, or re-reads scans for training.
+  level:
+    mid: Reads scans to text before modelling.
+    senior: Fixes the screen, measures label noise, and saves the text used.
+    staff: Knows what each row's chance of being seen is, and weights by it.
+- dimension: modelChoice
+  strong: A shared pretrained encoder with an output per folder and per department, reading every page
+    and taking the highest piece, with a linear baseline.
+  weak: One output for the best folder, or only the first page.
+  level:
+    mid: Picks a multi-output text model.
+    senior: Reads long documents piece by piece, and says why the highest.
+    staff: Knows the highest piece inflates scores with length, and fixes it.
+- dimension: evaluation
+  strong: Turns scores into chances by length, tests forward in time with new senders apart, and measures
+    each line on a random blind sort.
+  weak: Quotes accuracy on a random split, or counts returns.
+  level:
+    mid: Holds out later documents for testing.
+    senior: Measures each folder's share right on a random sample.
+    staff: Sizes the samples, and says what the release rule can't see.
+- dimension: servingAndMonitoring
+  strong: Sizes reading and scoring at the peak, keeps a queue that survives a restart, watches shares
+    by sender with no labels, and releases beside the live model.
+  weak: Switches models in one go, and notices problems from complaints.
+  level:
+    mid: Has an answer for a part that is down.
+    senior: Scores beside the live model before switching.
+    staff: Ships model, curves and lines as one version.
+- dimension: communication
+  strong: Follows Brintmoor's package through the design, and prices each choice.
+  weak: Lists parts and models, with no document and no cost.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads the talk to the queue and to what nobody sees.
+notes: 'Brintmoor''s contract chance is {{contract_chance}} after the curve, 0.95 raw. Don''t give the
+  raw-to-chance gap until the candidate has said how they read long documents.
+
+
+  The clerks'' queue at the lines, {{clerk_queue}}, is only for after they have priced the answers. Let
+  them find that it doesn''t fit.
+
+
+  If they never ask how they would know the mistakes after launch, ask the random-check probe with time
+  to spare. It tells levels apart. Moving lines alone or more clerks are both prices, not fixes: say either
+  works at a cost.'
