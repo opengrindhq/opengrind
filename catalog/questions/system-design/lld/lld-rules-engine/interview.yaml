@@ -1,0 +1,317 @@
+# The interviewer's notes for Rules Engine, in a real interview's order.
+# Every value comes from running the Python reference on the calls named; Java gives the same.
+opening: Let's design the classes behind a rules engine for expenses. A finance team keeps rules, such as a limit on one
+  expense or a blocked category, and asks what each rule says about each record. Say Ann files a 1500-cent lunch and a
+  200-cent gift in January, and Bob a 900-cent taxi. Which classes would you start with?
+clarifications:
+- ask: What are the calls?
+  answer: add_record(record_id, owner, category, cents, month) and add_rule(rule_id, kind, params) answer true or false.
+    verdict(record_id, rule_id) answers a word. triggered(record_id) answers rule ids; flagged(rule_id) record ids. Later
+    come total(owner, month), add_raw_record with the amount as text, failed(rule_id), disable_rule and enable_rule.
+- ask: What is in a record?
+  answer: An id, an owner, a category, an amount in whole cents, which may be negative for a refund, and a month, a whole
+    number from 1 for January.
+- ask: Which records come, and in what order?
+  answer: 'First e1 (ann, food, 1500, 1), e2 (ann, gifts, 200, 1), e3 (bob, taxi, 900, 1). Later e4 (ann, taxi, 600, 1),
+    e5 (ann, food, -400, 1) and e6 (ann, food, 2500, 2). Then Bob''s gift b1 with the amount 12x, and e7 (bob, food,
+    "850", 1). Last comes e8 (bob, food, 1200, 2).'
+- ask: Which rules does the team add?
+  answer: 'big, of kind over with [1000]; no-gifts, of kind blocked with [gifts, casino]; and later month, of kind
+    monthly-total with [2000]. Parameters always arrive as a list of strings.'
+- ask: What do the words of a verdict mean?
+  answer: Triggered means the record breaks the rule, passed that it doesn't. verdict answers the empty string when the record or the rule isn't there.
+- ask: What should a call that can't be done do?
+  answer: Nothing throws. An add answers false and changes nothing; a question about an unknown id answers the empty
+    string or an empty list.
+- ask: How big is a batch?
+  answer: A few thousand records and a few dozen rules.
+- ask: Is anything random, saved or shared?
+  answer: Nothing random, nothing saved, no clock. Design for one call at a time; we'll talk about two at the end.
+entities:
+- class: RulesEngine
+  responsibility: The class the tests call. It passes each call on, and reads a text amount before it adds that record.
+- class: ItemStore
+  responsibility: The records in the order added, keyed by id, refusing a bad add; sums one owner's month.
+- class: Item
+  responsibility: 'One record: id, owner, category, cents, month, and whether its amount was bad.'
+- class: Rule
+  responsibility: 'Java''s interface for every kind: check(item, items) answers a word.'
+- class: OverLimit
+  responsibility: Reads one whole number; triggers strictly above it, error on a bad record.
+- class: BlockedCategory
+  responsibility: Reads one or more categories; triggers on an exact match. Never reads the amount.
+- class: MonthlyTotal
+  responsibility: Reads a limit of 0 or more; triggers every record of a group whose total is above it, error on a bad
+    record.
+- class: RuleKinds
+  responsibility: The table from a kind's name to its create method; an unknown name makes nothing.
+- class: RuleBook
+  responsibility: The rules in slots, in the order added; refuses an empty or used id; switches a slot on or off.
+- class: RuleSlot
+  responsibility: One rule, its id, and whether it is on.
+- class: Evaluator
+  responsibility: Answers verdict, triggered, flagged and failed on the call, looking at on before it asks the rule.
+- class: Verdict
+  responsibility: 'The four words: triggered, passed, error and off.'
+path:
+- phase: 'Scope: the calls, the records, what is refused'
+  minutes: 5
+  steps: []
+- phase: Records, a rule object, parameters
+  minutes: 10
+  steps: [records, one-rule, parameters]
+- phase: The table of kinds, the book, answers on the call
+  minutes: 10
+  steps: [kinds, rule-book, evaluator]
+- phase: Rules over a month
+  minutes: 7
+  steps: [group-total]
+- phase: Bad records and error
+  minutes: 8
+  steps: [bad-records, error-verdict]
+- phase: Switching off
+  minutes: 3
+  steps: [switch]
+- phase: A twist, or two callers at once
+  minutes: 5
+  steps: []
+probes:
+- step: records
+  stage: single-rules
+  first: e1 (ann, food, 1500, 1), e2 (ann, gifts, 200, 1) and e3 (bob, taxi, 900, 1) go in. Then add_record(e1, bob,
+    taxi, 50, 1) and add_record(e9, ann, food, 300, 0). What does each answer, and what do you keep?
+  push:
+  - With a few thousand records, how does an add find out the id is taken, and in what order can you list them later?
+  good: true three times, then false twice; Bob's e1 is refused though it is his, since the id alone decides, and month
+    0 is below 1. An ordered lookup from id to record, so a used id is found in one lookup and lists come
+    out in order. Every field is checked before anything is stored. The front only passes the call on.
+- step: one-rule
+  stage: single-rules
+  first: The team adds big, a limit of 1000 cents. What does it say about Ann's 1500-cent lunch, her 200-cent gift, and a
+    record of exactly 1000 cents?
+  push:
+  - Next quarter a second kind of rule arrives. What in your code must not change for it?
+  good: Triggered, passed, passed; over triggers strictly above its limit. A rule is an object with one method, check,
+    that takes the record and answers a word, and whatever judges records calls check without asking the kind. A new kind
+    is a new class beside it.
+- step: parameters
+  stage: single-rules
+  first: Parameters arrive as strings. What do over with [10.00], over with [], over with [-5], and blocked with [travel,
+    ''] each give you?
+  push:
+  - Where does the code that reads "1000" live, and what does it do with "+5"?
+  good: 'Refused, refused, a rule with limit -5, refused. A whole number is an optional minus and 1 to 18 digits 0 to 9,
+    nothing else, so "+5" is refused; the language''s own reader would take it. Each kind reads its own parameters in a
+    create method that answers a rule or nothing, and one number test is shared. Eighteen digits always fit in a long, and
+    amounts are whole cents because floating point can''t add 0.10 and 0.20 exactly.'
+- step: kinds
+  stage: single-rules
+  first: add_rule(odd, nonsense, [1]) comes. What does it answer, and how does add_rule know which code makes an over
+    rule?
+  push:
+  - A third kind is coming. Which lines change?
+  good: False, and nothing throws. A table from kind name to create method; an unknown name finds nothing. A new kind is
+    one class and one line in the table, plus an import in Python. The code that adds rules doesn't change.
+- step: rule-book
+  stage: single-rules
+  first: big (over, [1000]) and no-gifts (blocked, [gifts, casino]) are added, in that order. Then add_rule(big, blocked,
+    [food]). What does it answer, and what is big afterwards?
+  push:
+  - b (over, [1]), a (over, [2]) and c (over, [3]) are added in that order; a record of 500 cents is added. What does
+    triggered list?
+  good: False, and big is still the limit of 1000. The id is checked, empty or used, before the kind makes anything. Rules
+    sit in slots in an ordered lookup, so triggered lists b, a, c; sorting or Java's plain HashMap
+    breaks that. Each requirement has one owner, so the store refuses bad records, the book bad ids, each kind its bad parameters.
+- step: evaluator
+  stage: single-rules
+  first: e1 (ann, food, 1500, 1), e2 (ann, gifts, 200, 1) and e3 (bob, taxi, 900, 1) were added before any rule, and e9
+    was turned away. Then big and no-gifts. What do triggered(e1), flagged(big) and verdict(e9, big) answer?
+  push:
+  - When does big first see Ann's lunch?
+  good: '[big], [e1] and the empty string. Every answer is worked out when asked: triggered walks the rules in order,
+    flagged walks the records in order, and nothing is stored, so rules may come after records. Judging a record once on
+    arrival would leave verdict(e1, big) empty.'
+- step: group-total
+  stage: batch-rules
+  first: month is of kind monthly-total with [2000]. Ann's January holds e1 (1500) and e2 (200); Bob's holds e3 (900).
+    Ann's taxi e4, 600 cents in January, arrives. What does flagged(month) answer?
+  push:
+  - Ann then files a refund, -400 cents in January, and a 2500-cent record in February. What does flagged(month) answer
+    after each?
+  - How does a rule that sees one record find the rest of its group?
+  good: 'e1, e2, e4: Ann''s January is 2300, above 2000, and every record of the group shares the verdict; Bob''s 900
+    passes. After the refund it is 1900 and the list is empty; after February only e6. check is handed the store, and
+    the rule asks for the owner''s total that month when asked, the record and refunds included.'
+- step: bad-records
+  stage: bad-records
+  first: Amounts now may arrive as text. add_raw_record(b1, bob, gifts, 12x, 1), add_raw_record(e7, bob, food, 850, 1)
+    and add_raw_record(b2, bob, food, '', 0) come. Which are kept, and what is total(bob, 1)?
+  push:
+  - What does a later question see for b1 that it can't see for a real 0?
+  good: b1 and e7 answer true; b2 answers false for its month. Bob's January is 900 and 850, 1750. b1 goes through the
+    same add with 0 cents and a field saying its amount was bad, so the same refusals and ids hold. Totals leave bad
+    records out.
+- step: error-verdict
+  stage: bad-records
+  first: b1 is Bob's gift with the amount 12x. What do big, no-gifts and month each say about it, and what does
+    failed(big) answer?
+  push:
+  - Which class would you change to add a rule that reads the amount?
+  good: Error, triggered, error; failed(big) is b1 and failed(no-gifts) empty. The kinds that read the amount look at the
+    bad field first; blocked never reads it. Error is a word, not an exception. triggered and flagged keep only
+    triggered, and b1 adds nothing to a total, so no other verdict changes.
+- step: switch
+  stage: switch-off
+  twist: switch-off
+  first: Finance wants to switch big off for a while without losing it, then back on. What changes?
+  push:
+  - While big is off, what do verdict(b1, big) and failed(big) answer, and what does a second disable_rule(big) answer?
+  - Big comes back on. Where is it among big, no-gifts and month?
+  good: An on field beside the rule, on its slot, looked at before the rule is asked; no kind knows. Off comes before
+    error, so verdict(b1, big) is off and failed(big) empty. The second disable answers false. The slot stays in the
+    book, so big keeps its id and comes back first.
+- step: switch
+  stage: switch-off
+  first: Say your own tests all pass now. Which calls would you still add that a first version could get wrong?
+  good: 'add_raw_record(b2, bob, food, "", 0) must still answer false: a bad amount must not skip the refusals. Blocked
+    [gifts, casino] must pass a record in "gift", so no part-of-a-string match. An amount in Arabic-Indic digits must be
+    bad. No given test checks any of these three.'
+- step: switch
+  stage: switch-off
+  first: In two minutes, walk me through Ann's January after her taxi, from the call to the answer.
+  good: flagged(month) goes from the front to the evaluator. It finds month's slot, sees it is on, and asks month about e1,
+    e2, e3 and e4 in order, handing it the store. Ann's January total is 2300, so her three are triggered and Bob's
+    900 passes, which gives e1, e2, e4. A clear walk names each class once and says why the lunch is in.
+- step: new-kind
+  twist: new-kind
+  first: A new kind of rule arrives, one that flags amounts that are a whole multiple of 1000.00, which is 100000 cents.
+    What changes?
+  push:
+  - What must it say about a record whose amount couldn't be read?
+  good: One class with create and check, and one line in the table of kinds, plus an import in Python. It must answer
+    error on a bad record itself, since only the kind knows it reads the amount. A side run triggers on a non-zero
+    multiple of 100000 cents; 100000 and -200000 are flagged, 150000 isn't, and every test still passes.
+- step: severity
+  twist: severity
+  first: Some rules should only warn, and others should block. How do you carry that?
+  good: Severity is configuration beside the rule, like the on switch, so it sits on the slot and add_rule takes one
+    more argument. No kind changes and the verdict words stay the same; what a warning or a block does is the caller's.
+- step: rolling-window
+  twist: rolling-window
+  first: The total should cover the last 30 days instead of a calendar month. What changes?
+  good: A record needs a day, a whole number on the call, not a clock. A new kind takes days and a limit and asks the
+    store for the owner's records in the days up to this one, so the store gains that query. Each record has its own
+    window, so a group no longer shares one verdict. The evaluator doesn't change.
+- step: broken-rule
+  twist: broken-rule
+  first: One rule has a bug and throws on some records. What happens today, and how do you keep the batch going?
+  push:
+  - A kind whose check divides by the amount meets a 0-cent gift. What does triggered on that gift answer?
+  good: 'Today nothing catches it: triggered throws and every other rule''s answer is lost. A try around the check in
+    the evaluator turns it into error for that pair only; triggered then gives no-gifts and failed lists the record.
+    failed then mixes bad records and bad rules.'
+- step: two-callers
+  first: Two adds of the same record id arrive at the same moment, from two threads. What can go wrong?
+  good: The store checks the id, then stores. Both calls can pass the check before either stores, so both answer true
+    and one record is lost. One lock on the front, taken by every method, the questions too. The reference has none,
+    since the runner makes one call at a time.
+wrong_roads:
+- says: Judge each record once when it arrives, and keep the verdicts
+  exposes: Records came before the rules, so every verdict is empty, and a later record can't change a month.
+  case: e1, e2, e3 added, then big; verdict(e1, big).
+  ask: What does verdict(e1, big) answer?
+- says: Trigger only the record that takes the month over
+  exposes: flagged(month) after the taxi gives e4 alone, where all three of Ann's January records must be in.
+  case: month at 2000; Ann's e1 (1500), e2 (200), then e4 (600), all January.
+  ask: Is the lunch in flagged(month)?
+- says: Refuse a record whose amount can't be read
+  exposes: b1 must be kept and reported in failed, and no-gifts must still say triggered.
+  case: add_raw_record(b1, bob, gifts, 12x, 1), then triggered(b1).
+  ask: What does add_raw_record answer, and what does triggered(b1) list?
+- says: The evaluator answers error for every rule on a bad record
+  exposes: no-gifts reads only the category and must say triggered for b1.
+  case: b1 with the amount 12x in gifts; verdict(b1, no-gifts).
+  ask: Does no-gifts need b1's amount?
+- says: Remove a rule when it is switched off, and add it back later
+  exposes: It comes back last, so triggered lists no-gifts before big.
+  case: big and no-gifts in that order; a 2000-cent gift; disable_rule(big), enable_rule(big), triggered.
+  ask: Where is big in the list after it comes back?
+- says: Use the language's own number reader for limits and amounts
+  exposes: '"+5" becomes a limit of 5, and Python''s int also takes " 5" and "1_000".'
+  case: add_rule(tip, over, [+5]).
+  ask: What does that add answer?
+levels:
+  mid: Keeps the records in order and makes each rule an object with a check, the kinds chosen by name. Refuses bad adds
+    without throwing, and traces a few calls. Gets the monthly group and bad records with a hint.
+  senior: Also works every answer out on the call, so rules may come after records, hands check the store for the month,
+    and keeps a bad record through the same add. Puts error in the kinds that read the amount, and the switch on the
+    slot before the rule.
+  staff: 'Gets there early and spends the time on what each choice costs. Totals kept on add against summed on the call,
+    error as a word against an exception, what a new kind really touches. Names the cases the tests leave out and
+    where a lock would go.'
+rubric:
+- dimension: modelling
+  strong: Records, rules, the table of kinds, the book and the evaluator kept apart; a thin front; the switch beside the
+    rule.
+  weak: One class holding the records, the rules and an if per kind, or verdicts stored on the records.
+  level:
+    mid: Reaches a store, rule objects and a front.
+    senior: Separates the table of kinds, the book and the evaluator.
+    staff: Says which class owns each rule of the question and why.
+- dimension: extensibility
+  strong: A new kind is a class and a line in the table, and it must answer error on a bad record itself. A severity
+    sits beside the rule; a window needs a day and a store query.
+  weak: Claims any new rule is free, or adds an if per kind where records are judged.
+  level:
+    mid: Adds a kind once shown the table.
+    senior: Says what a new kind and a severity change and keep.
+    staff: Says for each twist what changes and what doesn't, without calling any free.
+- dimension: correctness
+  strong: The limit itself passes, rules in the order added, every record of a group shares a verdict, error only for
+    the kinds that read the amount, off before error.
+  weak: The limit triggers, rules sorted, only the record that crosses is flagged, a bad record refused, or error from a
+    switched-off rule.
+  level:
+    mid: Gets the limit, the refusals and the order.
+    senior: Gets the group, the error words and off before error.
+    staff: Finds the cases the tests miss, and the two callers, unasked.
+- dimension: codeQuality
+  strong: Short methods, one number test, refused calls answer false and never throw, checks before change, whole
+    cents in a long.
+  weak: Floating-point money, exceptions for refusals, a rule stored before its id is checked.
+  level:
+    mid: Readable methods with sensible names.
+    senior: Each rule of the question lives once, and nothing throws.
+    staff: Says why amounts are whole cents and what the 18-digit cap buys.
+- dimension: testing
+  strong: Traces Ann's January aloud and picks the cases that break code.
+  weak: Says it works, or tests only one rule on one record.
+  level:
+    mid: Traces a call when asked.
+    senior: Picks the limit itself, the lunch in the group and off before error unasked.
+    staff: 'Names cases the tests leave out: a bad amount that skips the refusals, a category matched as part of
+      another, and digits beyond 0 to 9.'
+- dimension: communication
+  strong: Follows one January, says what breaks before each change, and keeps to the time.
+  weak: Draws the final classes first and can't say why each is there.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, give the next call of January and ask what it answers. Asked
+  about a monthly rule or bad amounts before rules work, say they come later.
+
+  The rules a push tests, given on request and only then. over triggers strictly above its limit, and the limit may be
+  negative. A whole number is an optional minus and 1 to 18 digits, each 0 to 9, nothing else. blocked matches the
+  category exactly, capitals counting, and refuses an empty category. monthly-total's limit is 0 or more, and its group
+  is one owner in one month, the record and refunds included. A bad record holds 0 cents, is left out of totals, and
+  passes the same refusals as any record. A switched-off rule says off for every record that exists, a bad one included.
+
+  Two choices change no answer in the tested code, and either is fine. Totals may be kept per owner and month on every
+  add, or summed on the call. Error may be thrown by the kind and caught, or answered as a word. An if per kind
+  where rules are added also gives the same answers, but edits that code for each new kind.
+
+  The tested code makes one call at a time and holds no lock, no clock, no disk and no randomness. Nothing catches an
+  exception: a kind that throws makes the whole call throw. A restart loses every rule, record and switch. A candidate
+  who adds a lock is right to; they needn't write it. Judge by what they reached alone; a step reached after a nudge
+  counts a level lower."
