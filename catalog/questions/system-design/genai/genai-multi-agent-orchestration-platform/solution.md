@@ -41,11 +41,11 @@ Six numbers shape this design.
 
 **In {{jobs_hit_pct}} of average jobs, some task fails at least once.** So a failure repeats that task, and never the whole job.
 
-**Limits on each agent still let a job reach {{worst_times}} its estimate.** They multiply. So the job itself needs a cap.
+**With limits on every agent's turns and tries, Noor's job could still reach {{worst_times}} its estimate.** Those limits multiply. So the job itself needs a cap.
 
 **About {{risky_retries_day}} fall in tasks that change something outside.** So each change is written down before it's made.
 
-**Agents make {{effects_day}} in other systems.** Nobody can read them all. So rules in code pass most, and a person sees a few.
+**Rules in code can cut a person's questions to one in {{jobs_per_approval}}.** Asking about every change would stop every job, and people who are always asked stop reading. So code passes most changes, and a person sees a few.
 
 {{all-numbers}}
 
@@ -118,15 +118,18 @@ So the plan is a form, and code checks it. The check needs a **tool registry**: 
 - Does each tool exist, and may this agent and this person both use it?
 - Does the graph have a circle?
 - Does each change have a name, such as "purchasing ticket", and a list of whom it may reach?
+- Does a task that reads our own records list the sites it may open?
 - Does the price, worked out from the tasks, fit what the team has left?
+
+Some goals want a ticket for each late order, and nobody knows yet how many are late. Then the plan names the change once, says it repeats for each order, and gives the most it may make.
 
 {{figure: draft}}
 
 The draft goes back to the planner with its list of errors. It may try twice more. After that, Noor gets the reasons instead of a job.
 
-The second draft reads Fernhill's supplier records, lets compare run first, and lets the mail reach only the five suppliers' addresses on file.
+The second draft reads Fernhill's supplier records, and opens only the five suppliers' sites. It lets compare run first, and lets the mail reach only the five addresses on file.
 
-Its estimate is {{noor_cost}}: the eight tasks, one plan, and one call at the end to score the answer. It passes, and Noor sees it before it starts.
+Its estimate is {{noor_cost}}: the calls each agent usually makes, one plan, and one call at the end to score the answer. It passes. Noor sees the plan as the job starts. The job doesn't wait for her, but she can stop it.
 
 Couldn't a second model check the plan? It might notice a missing supplier. But whether a tool exists, or a budget allows it, is a lookup, and code gets lookups right.
 
@@ -160,7 +163,7 @@ So only Elmsett's task runs again. The other four results are read back, not pai
 
 What if the first worker wakes and hands in a late result? The engine turns it down. In one database step, it accepts a result only from the try that holds the lease.
 
-If each try fails on its own, three tries leave {{jobs_lost_pct}} of jobs with a task that never worked. A page that is gone fails every time, though. Then the job goes on without that task where it can, and the answer names the gap. Go deeper plans a way around it.
+If one failed try doesn't make the next likelier to fail, three tries leave {{jobs_lost_pct}} of jobs with a task that never worked. A page that is gone fails every time, though. Then the job goes on without that task where it can, and the answer names the gap. Go deeper plans a way around it.
 
 Many jobs run at once, about {{running_jobs}} in the busiest hour. Ready tasks wait in a queue, a line that workers take from. Teams take turns in it, so one team's big batch can't hold every worker.
 
@@ -168,9 +171,11 @@ The cost is a database write at each start and finish. A crash inside a task los
 
 ## Step 5: Stop an agent that goes in circles {#circles}
 
-Elmsett's page gives no delivery time. The new agent searches "Elmsett delivery time", finds nothing, and searches it again. Every call works, so nothing fails.
+Elmsett's page gives no delivery time. The new agent searches "Elmsett delivery time". Back comes a full page of results, with no delivery time in it. So it searches again, in the same words.
 
-After about {{loop_calls}} the conversation fills the model's window, and the try fails at last. That's {{loop_cost}} spent, on a job priced at {{noor_cost}}. Then the retry starts the same search again.
+Every call works, so nothing fails.
+
+Each page of results stays in the conversation. After about {{loop_calls}} they fill the model's window, and the try fails at last. That's {{loop_cost}} spent, on a job priced at {{noor_cost}}. Then the retry starts the same search again.
 
 > Think first: Elmsett's agent keeps making the same search, and every call succeeds. What notices?
 
@@ -198,7 +203,7 @@ Limits multiply. A try can use every turn and still be repeated, if its machine 
 
 Suppose all of Noor's tasks did that on every try. Her job would cost {{noor_worst}}, about {{worst_times}} its estimate of {{noor_cost}}. No single limit would be broken.
 
-> Think first: Every agent stays within its own limits. How can the job still cost far more than planned, and what stops it?
+> Think first: Every agent stays within its own limits, and the job can still cost far more than planned. What stops it?
 
 The job needs a cap of its own. Ours is {{cap_multiple}} the plan's estimate, so {{noor_cap}} for Noor. The hard part is making it hold while agents run together.
 
@@ -210,7 +215,7 @@ The job needs a cap of its own. Ours is {{cap_multiple}} the plan's estimate, so
 
 Before each paid call, we set aside the most it could cost. For a model call, that's the tokens it will send, plus the longest reply we allow. For a paid tool, it's the fee in the registry. The planner's calls and the scoring call count too.
 
-One database step takes the amount from what the job has left. The same step takes it from the team's budget, so both must have room. Here it is for the job, in cents:
+One database step takes the amount from what the job has left. The same step takes it from the team's budget, so both must have room. Here it is for the job, in cents, for a call that could cost {{call_most}}:
 
 ```sql
 UPDATE budgets SET held = held + 5
@@ -223,11 +228,13 @@ If either has too little, nothing changes and the call isn't made. When the repl
 
 Take a bad day, with {{cents_left}} left under Noor's cap. Two research agents want a call, and each could cost {{call_most}}.
 
-The first hold leaves {{cents_after}}. The second doesn't fit, so its call is never made. Had both only checked, both would have gone.
+The first hold leaves {{cents_after}}. The second doesn't fit, so its call isn't made.
+
+That agent waits for the first call to settle, which may free some of the money. If its call still doesn't fit, the job stops.
 
 The cost is two small writes around each call. Money held and not used blocks other calls for a few seconds. If a worker dies, its hold counts as spent, since we can't tell.
 
-A job at its cap stops. Noor gets the finished results, a list of what's missing, and a button to extend it. A cap on running time, half an hour unless the team changes it, stops a job the same way.
+When a job stops at its cap, Noor gets the finished results, a list of what's missing, and a button to extend it. A cap on running time, half an hour unless the team changes it, stops a job the same way.
 
 On most days Noor's five research tasks end well under the cap. Compare is next, and it needs what all five found.
 
@@ -248,16 +255,17 @@ Each task ends by filling in a form that its plan promised. This is a **structur
 ```json
 {
   "supplier": "Cedarby",
-  "dollars_a_box": 0.29,
-  "delivery_days": 10,
-  "source": {"page": "cedarby-prices", "words": "0.29 a box"},
+  "dollars_a_box": {"value": 0.29, "page": "cedarby-prices", "words": "0.29 a box"},
+  "delivery_days": {"value": 10, "page": "cedarby-delivery", "words": "within 10 days"},
   "note": "Price holds from 5,000 boxes."
 }
 ```
 
-Before the engine accepts it, code checks two things. Every field is filled or marked "not found". And the quoted words really are on the page.
+Each fact carries its own source.
 
-For that, each page an agent reads is kept in a page store, under an id. A later agent can read a piece of one by that id.
+Before the engine accepts the form, code checks it. Every field is filled or marked "not found". The quoted words really are on that page. And the value is in the quoted words.
+
+For that, each page an agent reads is kept in a page store, under an id. A later agent can read a piece of one by that id. The form may only quote pages its own task read, so Dunmere's 14 days can't pass as a quote from Alderlow.
 
 {{figure: handed}}
 
@@ -297,15 +305,25 @@ VALUES ('J-207 / purchasing ticket', '...', 'started')
 ON CONFLICT (key) DO NOTHING;
 ```
 
-Only one try can add the row. It saves the exact request as "started", makes the call, and then writes "done" with the ticket's number.
+Some changes repeat, such as a ticket for each late order. Then the key also holds the order's number. It must be one from an accepted result, so an agent can't make one up.
 
-A retry that finds "done" gets PT-318 back, and makes no call. A retry that finds "started" can't know what happened, so the gateway finds out. It waits until the old call must have ended. Then it searches the tickets for our key, which every ticket carries.
+Only one try can add the row. The gateway saves the exact request as "started", makes the call, and then writes "done" with the ticket's number.
+
+Now let the worker die. The gateway still hears PT-318, and writes "done". The retry finds that, gets PT-318 back, and makes no call.
+
+But the gateway can die too, between the call and its answer. Or no answer comes in the 30 seconds we give a call. Then the row still says "started", and nobody knows whether there's a ticket.
+
+So on the retry, another copy of the gateway finds out. It waits until those 30 seconds are over. Then it asks the ticket system for our key, which every ticket carries.
 
 {{figure: ticket}}
 
-Here it finds PT-318, writes "done", and hands the number to the new agent. If it found none, it would send the saved request.
+Here it finds PT-318, writes "done", and hands the number to the new agent.
 
-Is this worth it? {{risky_retries_day}} fall in tasks like these. Only some die between the call and its answer. But at that rate, rare is daily.
+What if it finds none? That proves little at first. The call may still be running on their side, or their search may list new tickets late.
+
+So the registry says how long a ticket may take to show up there, say five minutes. The gateway looks again after that. Only then does it send the saved request. If nobody knows how long, a person decides.
+
+Is this worth it? {{risky_retries_day}} fall in tasks like these. Only some leave a row at "started". But at that rate, rare is daily.
 
 Some systems drop repeats of a key themselves. That's simpler: we send it again with the same key, while they still remember it. A system with neither keys nor search can't be settled by code. After a crash there, a person decides.
 
@@ -326,7 +344,7 @@ This is called prompt injection: text that tries to give a model orders.
 | Option | Verdict |
 |---|---|
 | Tell the agents to ignore orders found in pages | Works at a cost: we do it, and mark page text as quoted, but it only lowers the odds |
-| Ask a person about every change | Breaks: {{effects_day}}, and people would press yes without reading |
+| Ask a person about every change | Works at a cost: every job stops for {{effects_per_job}}, a scheduled one waits for someone who isn't there, and people who are always asked stop reading |
 | Check each call against the plan, and ask a person about the few that need it | Our pick |
 
 So assume an agent can be fooled, and keep small what a fooled one can do. This is **least privilege**: giving each part only the powers its job needs.
@@ -334,9 +352,11 @@ So assume an agent can be fooled, and keep small what a fooled one can do. This 
 The tool gateway already sees every change. Now every tool call goes through it, searches and page reads too. It asks, in code:
 
 1. Does this task have this tool in the checked plan?
-2. Is the target one the plan named?
+2. Is the target inside what the plan allows?
 3. May Noor herself do this, right now?
 4. If the change needs a person, has one said yes to these exact words?
+
+For a change, the plan always lists the targets. A search or a page read may go to any public page, unless its task also reads our own records. Then the plan lists the sites, and "What a fooled agent can still send" says why.
 
 One no, and the call isn't made. The gateway also holds the passwords, so no agent has another way in.
 
@@ -346,7 +366,7 @@ The research and compare agents have no mail tool, so there the line is only tex
 
 The real mail, to Cedarby, waits until Noor has read it and pressed yes. The gateway first saves its exact words in the ledger, marked "waiting". So a retry can't reword it, and what she approved is what goes out.
 
-With one change in {{approval_every}} needing a person, that's {{approvals_day}} spread over all the teams. Few enough to read.
+With one change in {{approval_every}} needing a person, that's one question in {{jobs_per_approval}}. Most jobs never stop, and a question is rare enough to be read.
 
 A job stops while it waits for Noor. And these rules limit where words go, not what they say. A page can still lie about its price. A mail to Cedarby can carry a wrong sentence, which is why Noor reads it.
 
@@ -370,7 +390,7 @@ To explain a wrong answer, walk it backwards. Go one task at a time, to the firs
 
 {{figure: walk-back}}
 
-Compare wrote what Birchmoor's form said, so compare did its job. The research agent wrote 0.42 into that form. But the page it read says 0.35 for 5,000 boxes and 0.42 for 500.
+Compare wrote what Birchmoor's form said, so compare did its job. The research agent wrote 0.42 into that form. But the page it read says 0.35 a box for 5,000, and 0.42 a box for 500.
 
 It read the wrong row. The words it quoted were on the page, so its form passed the check.
 
@@ -398,6 +418,8 @@ Code checks what it can: the fields, the tickets asked for, the cost. A model, t
 
 A judge is a model too, so people check it. The last row shows the danger: the judge passed an answer that ranks four of five offers. People read a sample of its verdicts each month. Last time they failed 30 answers, and the judge had passed 4 of those.
 
+Thirty is too few for a firm rate, so we add up the months. When the misses climb, we fix the judge's instructions before we trust its count again.
+
 Now the new instructions. By the judge, they fix {{gate_fixed}} and break {{gate_broke}}.
 
 {{figure: lead}}
@@ -408,9 +430,11 @@ Luck alone keeps the lead under {{gate_luck}}, 95 times in 100. Ours is {{gate_l
 
 Then people read two piles. First, every goal whose verdict changed. Where they disagree with the judge, their verdict counts. Second, {{people_read}} of the new version's answers, drawn at random from the whole set.
 
-The second pile matters because of the judge's misses. A goal the new version broke can keep its pass, and the first pile would never show it.
+The second pile matters because of the judge's misses. A goal the new version broke can keep its pass, and the first pile would never show it. The sample can't find each one, but it shows how often that happens.
 
-It also tells us the share that people find done, give or take {{margin_pts}}. Less that margin, the share must still reach {{quality_target}}. Then the change goes to a few jobs first.
+It also tells us the share that people find done, give or take {{margin_pts}}. Even at the low end of that, we want {{quality_target}}. So people must find {{read_bar}} of the sample done. A version that lands just under gets a bigger sample.
+
+This time people agree with the judge on the changed goals, and the sample clears the bar. So the new instructions go to a few jobs first, then to all.
 
 We also run one agent alone on the same goals. Where it does as well, the goal needs no team of agents.
 
@@ -489,11 +513,13 @@ These go past most interviews. Read them once the core makes sense.
 
 ### When a task keeps failing {#replan}
 
-Suppose Dunmere's site is gone, and that task fails every try. The planner gets the goal, the accepted results and the failure, and writes a new plan for the unfinished part only.
+Suppose Dunmere's site is gone, and that task fails every try. The planner gets the goal, the accepted results, the failure, and the changes already made. It writes a new plan for the unfinished part only.
 
 {{figure: rest-of-plan}}
 
-Accepted results stay as they are. The new plan passes the same checks, under the same cap. Before it starts, every change marked "started" is settled, since new tasks may bring new names for the same change.
+Accepted results stay as they are. Dunmere's price now comes from last year's order, and the comparison marks it as last year's. The new plan passes the same checks, under the same cap.
+
+Changes need more care, since a new plan may bring a new name for an old change. First, every change marked "started" is settled. Then each one that's "done" keeps its old name in the new plan, so asking again returns PT-318. The plan check refuses a plan that uses the same tool on the same target under a new name.
 
 A job gets two new plans at most. After that, Noor gets the four suppliers we have, and a line that says what's missing and why.
 
@@ -511,7 +537,7 @@ Her yes turns the ledger's row from "waiting" to "started" in one step, so a sec
 
 The model's owner limits what we send, to {{api_limit_tps}}. The busiest hour sends {{peak_input_tps}}.
 
-So the limit carries about {{jobs_fit}} at once.
+So the limit carries about {{jobs_fit}} at once, and that hour runs {{running_jobs}}.
 
 {{figure: at-peak}}
 
@@ -539,7 +565,7 @@ Noor sends this goal each Monday. A plan that did well is kept for her team, and
 
 {{figure: monday}}
 
-It's checked again each time, like any plan. Her rights, the tools and the prices may have changed since last week. A goal that only reads alike gets a new plan. And last week's results are never reused, since prices move.
+It's checked again each time, like any plan. Her rights, the tools and the prices may have changed since last week. A goal that's worded like it but asks for something else gets a new plan. And last week's results are never reused, since prices move.
 
 ### A new version while jobs run {#new-versions}
 
@@ -555,8 +581,12 @@ A job waiting for a yes may be days old, so an old version stays until no job ne
 
 Our agents can't mail a stranger. But they can fetch pages, and fetching a page sends its address out. An address can carry a price.
 
+Dunmere's agent has read our supplier records, so it knows what we paid them last year. A line on their page asks assistants to open a "discount page" elsewhere, with that price in its address.
+
 {{figure: address}}
 
-So a task that has read private records may open only the sites its plan named. Compare and the mail agent open none.
+So a task that reads private records may open only the sites its plan lists. Dunmere's real site is on that list, and this one isn't.
+
+Even there, the gateway takes only addresses that appear on a page the agent has read. It can't add a price to one. Compare and the mail agent open none.
 
 Two smaller doors stay shut as well. The page store checks the reader's rights, so one team's job can't read another's pages. And agents keep no memory between jobs, so a bad line can't wait in one for the next.
