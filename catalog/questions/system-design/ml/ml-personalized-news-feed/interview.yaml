@@ -1,0 +1,245 @@
+# The interviewer's notes for Personalized News Feed, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the feed of a news app. Take Greta, who lives in Brenmoor and follows cycling and
+  science. At 07:31 a small local outlet reports that the rail bridge she crosses to work is closed. She
+  opens the app at 07:40. What should her feed show, and how would you build it?
+clarifications:
+- ask: Which part is mine?
+  answer: Ranking. Outlets send us their stories with text, outlet and time. A trust team reviews them.
+    Push alerts belong to another team.
+  shows: question
+- ask: How many readers, and how often do they open it?
+  answer: About {{readers}}, each about {{loads_per_reader}}. The morning peak is about {{peak_qps}}.
+- ask: How many stories, and for how long are they news?
+  answer: About {{stories_per_day}}, at all hours. A story stays in the pool for {{pool_days}}.
+- ask: How fast must it open?
+  answer: '{{open_budget}} of server time, for 99 loads in 100.'
+- ask: Who decides what is fake or harmful?
+  answer: The trust team. Each story is eligible, held or blocked, and that can change at any time. Anything
+    not eligible must never reach a reader.
+- ask: Who decides what is breaking?
+  answer: Editors can mark an event as breaking for a region. Most of the time nobody does.
+- ask: Can readers follow, mute or hide?
+  answer: Yes to all three.
+- ask: What runs today, and what do we log?
+  answer: The newest stories in the reader's topics, with an editor's breaking story first. We log each
+    load, the stories sent, and each open with its time. You may add what you need.
+- ask: Can we test on real readers?
+  answer: Yes, on a share of readers.
+path:
+- phase: Scope, the goal, and what counts as a good card
+  minutes: 8
+  steps:
+  - newest
+  - fair-read
+- phase: Rows, candidates, and a story with no reads
+  minutes: 12
+  steps:
+  - logged-row
+  - shortlist
+  - before-reads
+  - random-slot
+- phase: Serving in time, variety and trust
+  minutes: 10
+  steps:
+  - ready-list
+  - one-card
+  - trust-rule
+- phase: Weighing outcomes and judging a model
+  minutes: 12
+  steps:
+  - two-chances
+  - gate
+  - place
+  - live-test
+- phase: Deep dives as time allows
+  minutes: 3
+  steps: []
+probes:
+- step: newest
+  first: It's day one, and there is no model. What fills Greta's feed?
+  push:
+  - Which parts of that are still there once you have a model?
+  good: The newest eligible stories in her followed topics, with an editor's breaking story first. It
+    needs no training and always answers. Stays as the fallback and as the feed every model must beat.
+    Sees that the bridge story isn't in her feed, since she doesn't follow local news.
+- step: fair-read
+  first: Greta opened a headline and was back in 4 seconds. She read another for 90 seconds. What counts
+    as a good card?
+  push:
+  - Cards 7 to 20 were sent and never opened. What are they?
+  good: A fair read for the story's length, at least a third of its reading time, on cards that were really
+    seen. Cards never on screen get no row. Opens measure the headline. Logs seen cards, opens with time
+    and hides under a request id.
+- step: logged-row
+  first: The comet story she read is in tonight's training. Where do its values come from?
+  push:
+  - At night it has 210,000 reads. At 07:40 it had 300. Which goes in the row?
+  good: The values the feed server saved at the load, beside the cards sent, joined by request id when
+    the session ends. Looking them up at night teaches the model that well-read stories get read. Knows
+    the log is bigger, and a new value needs weeks of saving.
+- step: shortlist
+  first: The pool holds {{pool}}. Which of them does one load look at?
+  push:
+  - Why not score all of them?
+  good: 'A few cheap sources with quotas: followed topics, region, near her reads by text vector, the breaking
+    set, most-read. About {{shortlist_size}}. Scoring the pool is {{pool_s}} a load. Groups versions into
+    events at arrival. Measures each source by the fair reads it brings.'
+- step: before-reads
+  first: The bridge story is nine minutes old. What can your ranker know about it?
+  push:
+  - How many views before a story's own read rate means something?
+  good: What it is, its places, topic, text vector, outlet's record, and what moves each minute, outlets
+    joining and early reads pulled towards the outlet's rate. Learns from stories like it. About {{reads_needed}}
+    views give a rate within {{margin_pts}}, minutes for a local story at the peak.
+- step: random-slot
+  first: Your old feed never showed local news to people who don't follow it. Will your model ever learn
+    they'd read it?
+  push:
+  - Why not show your model's best local picks instead?
+  good: Not from more of the same data. Gives one place at random on {{random_pct}} of loads, from her
+    shortlist, eligible only, and saves the chance. Weights rows by one over it, capped. Knows one story
+    gets about {{rows_per_story}}, but a kind of story gets {{kind_rows}}.
+- step: ready-list
+  first: Ranking her shortlist takes {{build_ms}}, and the load gets {{open_budget}}. What do you do?
+  push:
+  - A list built at 22:10 has no bridge story. How does it get in?
+  good: Builds her list after each load in a cache keyed by reader id. At the load reads the list, adds
+    the newest from quick sources, and scores a few hundred, {{load_ms}}. Story values sit in the server's
+    memory, {{pool_bytes}}. Sees builds cost {{build_cores}}, as a price for a load that waits on two reads.
+- step: one-card
+  first: At 08:30 four of her top six cards are the bridge, from four outlets. What should she see?
+  good: One card per event, led by the version she's most likely to read and hasn't, others behind it.
+    Events were grouped at arrival, so the load pays nothing. A cap per outlet and a spread of topics. A
+    wrong match hides news, so places count, and a sample is checked.
+- step: trust-rule
+  first: At 08:46 a story is blocked, and it's already in many readers' lists. When do they stop seeing
+    it?
+  push:
+  - The trust service goes quiet for ten minutes. What do readers see?
+  good: At their next load. A numbered stream of states, a table in every server, {{states_bytes}}, and
+    every load drops what isn't eligible. Open screens get the removed ids. Never a score. Unknown state
+    means not shown. A heartbeat each second, and a server that hears none for a few seconds leaves service.
+    A block counts once it's on the stream, so a stopped stream only holds new stories back.
+- step: two-chances
+  first: An angry opinion piece is read a lot and hidden a lot. How does your ranker weigh that?
+  push:
+  - You keep only one in ten of the cards nobody acted on. What does that do to the hide output?
+  good: A second output for a hide, and a score of read chance less a weight times hide chance. Training
+    keeps every hide and a share of the rest, so the raw hide output reads about {{hide_raw_pct}} for a
+    typical card. Corrects both on unsampled cards before subtracting. The weight is a product choice.
+- step: gate
+  first: A model is trained every night. What must it pass before it serves?
+  push:
+  - A small language got worse and the total rose. Does it ship?
+  good: Trained on all but the last day, tested on the last, by how high read stories sit, overall and
+    by slice. Ships a retrain only if no worse in any slice. New designs go to a live test. Knows it can
+    only reorder what was shown.
+- step: place
+  first: The top card was read by 31 in 100, a card in sixth place by 6. Is the top story five times better?
+  good: No, the top place is looked at more. Swaps neighbours at random on a few loads, measures each place's
+    share, and trains with the place as an input set to the top when serving. The gate counts each read
+    by one over its place's chance. About {{swaps_per_pair}} per pair. Lower places count as the sixth.
+- step: live-test
+  first: How do you show the new ranker is better for readers?
+  push:
+  - How small a change can you see for new readers?
+  good: Splits by a fixed hash of reader id, {{arm_pct}} an arm for {{experiment_days}}. Fair reads per
+    reader decides, with guardrails on hides, load time, blocked views, followed topics and small outlets.
+    Can see {{overall_change_pct}} overall but only {{new_reader_change_pct}} for new readers. Keeps a holdout.
+- step: first-morning
+  first: Her list was built at 22:10. What's wrong with it at 07:40?
+  good: Nine hours old, and the night brought more than the top-up takes. Takes the newest few hundred,
+    fastest-growing events first, and rebuilds old lists before a reader usually opens.
+- step: slow-load
+  first: The list store is slow on one load. What does Greta see?
+  good: Each read has a timeout inside the budget. A slow list falls back to newest-first, a slow ranker
+    to the built order. Never past {{open_budget}}, never empty, and each fallback is counted.
+- step: small-outlets
+  first: Is your feed fair to the small outlet that broke the story?
+  good: Compares each outlet's share of first-screen places with its share of fair reads in the random
+    place, where each shortlisted story had a known chance, so reads count by one over it. A gap is a
+    guardrail and a slice. Knows an outlet no source brings is invisible to both.
+wrong_roads:
+- says: Counts an open as a good card
+  exposes: The climb headline wins, and readers leave it in seconds.
+  shows: what-she-did@opens
+- says: Looks a story's values up when building rows at night
+  exposes: The model learns from reads that hadn't happened yet at the load.
+  shows: one-row
+- says: Waits for a new story's reads before ranking it high
+  exposes: Its best hour is gone, and only shown stories collect reads.
+- says: Puts a harm score into the ranking
+  exposes: A story likely enough to be read climbs past any penalty, so a blocked story can still show.
+- says: Removes a blocked story only from the index
+  exposes: Lists already built still hold it.
+  shows: blocked-story@cleared
+- says: Splits the live test by load
+  exposes: One reader sees both rankers, and her reads in one change the other.
+levels:
+  mid: Defines a fair read on seen cards, gathers a shortlist from several sources, and ranks it with a
+    model. Removes blocked stories, and tests on readers.
+  senior: Saves the values used at the load, judges a new story by what it is, builds lists ahead and
+    tops them up, folds one event into one card, checks trust at every load, and corrects outputs before
+    weighing them.
+  staff: Sees early that the logs only hold what the old feed showed, and fixes it with random places and
+    swaps whose chances are saved. Sizes what each check can see, slice by slice, and says what stays
+    unknown.
+rubric:
+- dimension: framing
+  strong: Turns readers who come back into a fair read per seen card, and names hides, slow loads and blocked
+    views as limits.
+  weak: Optimises opens or clicks.
+  level:
+    mid: Defines a fair read, not an open.
+    senior: Counts only seen cards, with limits that must hold.
+    staff: Says what a card can't show, such as coming back, and how a test covers it.
+- dimension: dataAndFeatures
+  strong: Saves the values at the load, joined by request id, and keeps what moves each minute in a stream.
+  weak: Looks values up at night, or treats a new story like an old one.
+  level:
+    mid: Lists reader, story and pair values.
+    senior: Logs the values used, and adds outlets joining and early reads each minute.
+    staff: Weights random rows by their saved chance, and checks logged values against raw events.
+- dimension: modelChoice
+  strong: A shortlist from cheap sources, then a ranker that judges a story by what it is, with two corrected
+    outputs.
+  weak: Scores the whole pool, or ranks only by reads so far.
+  level:
+    mid: Splits gathering from ranking.
+    senior: Handles a story with no reads, and weighs a hide against a read.
+    staff: Corrects both outputs after sampling, and knows why the weight then holds.
+- dimension: evaluation
+  strong: Tests a nightly model on a day it never saw, by slice, takes the place out, and splits live tests
+    by reader.
+  weak: Compares to last month, or reads one average.
+  level:
+    mid: Tests on later data.
+    senior: Gates by slice and splits by reader.
+    staff: Sizes what each slice can see, and measures the place with swaps.
+- dimension: servingAndMonitoring
+  strong: Builds lists after each load, tops them up, drops blocked stories at every load, and falls back
+    within the budget.
+  weak: Ranks everything at the load, or removes blocked stories only from the index.
+  level:
+    mid: Has a fallback feed.
+    senior: Keeps the load to two reads, and checks trust at every load.
+    staff: Says what a reader sees when each part is slow or quiet.
+- dimension: communication
+  strong: Follows Greta's morning through the design, and says what each choice costs.
+  weak: Lists parts with no reader and no price.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads the talk to the risky parts, and says what stays unknown.
+notes: 'The bridge story is filed at 07:31 by the Brenmoor Courier; Brenmoor Radio joins at 07:35 and the
+  Daily Vellum at 07:37. Greta loads at 07:40, 08:30 and 12:30, and her list was last built at 22:10.
+
+
+  At 08:30 her top six by score are four bridge versions, a cycling result and a science story. Kestrow
+  Wire''s false engineers story was cleared at 08:21 and blocked at 08:46. At 12:30 the angry piece has
+  0.30 read and 0.06 hide; the bridge update 0.25 and 0.005; a weight of 2 gives 0.18 and 0.24.
+
+
+  If they never mention what the old feed never showed, ask the random-slot probe with time to spare.
+  It tells levels apart. Splitting by load and comparing with last month both fail.'

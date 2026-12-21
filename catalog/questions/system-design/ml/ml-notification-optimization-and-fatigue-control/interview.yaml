@@ -1,0 +1,262 @@
+# The interviewer's notes for Notification Optimization and Fatigue Control, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the system that decides which push notifications people get. Take Ines, who opens a
+  photo app most evenings around nine. All day, teams post candidates for her, a digest, a memory, a seller's
+  reply, a meetup, a friend's comment. How would you decide which ones she gets, and when?
+clarifications:
+- ask: What should go up if this works?
+  answer: Visits that a push brings about, while fewer people turn pushes off. Taps alone are not the goal.
+  shows: question
+- ask: How many people and candidates?
+  answer: '{{reachable_users}} have pushes on. Teams post about {{candidates_per_user}} for each person, as
+    a steady stream.'
+- ask: What does a team send, and what can a person turn off?
+  answer: A candidate with a kind, the team, a priority and an expiry. People can turn pushes off for the
+    app or for one kind, and that is final. Security alerts and receipts always go.
+- ask: What happens today?
+  answer: A fixed rule. At most {{sends_allowed_now}}, each sent when it arrives if its team's priority clears
+    a line.
+- ask: What do we see after a push?
+  answer: A delivery receipt, a tap, the visits that follow, and whether pushes were turned off. Only for
+    pushes that were sent and reached a phone.
+- ask: How fast must we decide?
+  answer: A friend's comment must be decided within seconds, pushed then or not at all. Anything else may
+    wait for a better hour, until it expires.
+- ask: Can we experiment?
+  answer: Yes, on a share of people and a small share of decisions, inside a limit someone owns.
+- ask: How many people turn pushes off?
+  answer: About {{pushoff_week_pct}} a week. Once off, people visit about {{pushoff_drop_pct}} less, for months.
+- ask: Do past pushes have outcomes joined to them?
+  answer: No. The delivery and app logs exist, but nobody ever joined them to the decisions.
+path:
+- phase: Scope, the goal, and what we see after a push
+  minutes: 5
+  steps: []
+- phase: A first design, what a good push is, and the values to train on
+  minutes: 10
+  steps:
+  - first-come
+  - good-send
+  - as-decided
+- phase: What a push causes, and the rows that can say
+  minutes: 10
+  steps:
+  - would-anyway
+  - coin-flip
+  - true-gain
+- phase: What a push costs, and when it goes
+  minutes: 8
+  steps:
+  - wear
+  - best-hour
+- phase: Judging a new version, the live test, and a launch
+  minutes: 12
+  steps:
+  - old-draws
+  - slow-test
+  - new-kind
+probes:
+- step: first-come
+  first: It's day one, and nothing has been learned yet. What decides which candidates go?
+  push:
+  - Which part of this is still there once you have a model?
+  good: A count for each person and day, keyed by person, and a candidate sent while the count is under {{sends_allowed_now}},
+    its kind on and its priority over a line. Sees that arrival order decides, so the meetup and Kofi's comment
+    are dropped. Keeps the rule as the fallback when a model is down.
+- step: good-send
+  first: The digest gets more taps than any other kind. Is it the best push you send?
+  push:
+  - Someone reads the push on the lock screen and opens the app from the icon. Did the push work?
+  - Why not count visits over a whole month?
+  good: Not by taps. One of the two who tapped turned digests off two minutes later. Labels each push good
+    if a visit starts within {{visit_window_min}}, from the push or the icon, and harm if pushes are turned
+    off within {{harm_window_hours}}. A month gives no single push the credit. Keeps pushes with no receipt apart.
+- step: as-decided
+  first: The labels for Tuesday's pushes are in. Where do the values you train on come from?
+  push:
+  - Your first model finds that visits today predicts almost perfectly. Good news?
+  good: From the decision's own record, saved when it decided, held pushes too, joined by push id. A table
+    read after the day already counts the visit being predicted. Checks a daily sample against values worked
+    out again as of decision time. Starts with boosted trees on the chance of a visit within the hour.
+- step: would-anyway
+  first: At 20:40 Kofi comments on Ines's photo, and Ana comments on Theo's. Theo hasn't opened the app in
+    nine days. Who gets a push?
+  push:
+  - Ines is far likelier to visit. Why not her?
+  good: 'Theo. Values a push by its chance of a visit if sent, less if held. Ines: {{ines_sent}} sent, {{ines_held}}
+    held, a gain of {{ines_gain}}. Theo: {{theo_sent}} and {{theo_held}}, a gain of {{theo_gain}}. Two heads,
+    one per action, and a third for the push-off chance.'
+- step: coin-flip
+  first: Where do you learn what Theo would have done if the comment had not been pushed?
+  push:
+  - The old rule held plenty of pushes. Why not learn from those?
+  - How do you count a row that a draw picked?
+  good: 'Not from the old rule''s holds: people at the limit, late in the day, and low-priority kinds. Leaves {{random_pct}} of decisions to
+    a random draw, send or hold at {{draw_chance_pct}}, with the chance saved. Counts each such row at one over
+    its chance. Never passes an off switch or the ceiling. That''s {{random_rows_day}}.'
+- step: true-gain
+  first: The send head says {{ines_sent_raw}} for Ines's comment, and it ranks pushes well. Do you use that
+    number?
+  push:
+  - The order of candidates is right. Why does the number matter?
+  good: Not as it is. On random rows like hers, {{ines_sent}} visited, so the gain reads {{raw_gain}}, {{gain_overstated}}
+    the real one. The gain is a small difference of two large chances, so each must be right to a point or
+    so. Fits a correction for each head on recent random rows, bucket by bucket, and checks it on the next
+    week's.
+- step: wear
+  first: Every push Ines gets has a gain above zero, and after a few weeks she turns pushes off. What went
+    wrong?
+  push:
+  - What is a push-off worth, in visits?
+  - What stops a bad price from flooding people?
+  good: 'Gains count only the good. Charges each push harm, the push-off chance it adds times about {{pushoff_cost}},
+    with each push-off charged once, to the last push before it. Adds wear that grows with each push today and this week, scaled by the person''s tolerance. The digest''s
+    harm, {{digest_harm}}, beats its gain. A ceiling of {{ceiling_per_day}} holds whatever the price says,
+    checked and counted in one step.'
+- step: best-hour
+  first: The running club posts a meetup at 17:45, for 07:00 tomorrow. When should it go?
+  push:
+  - Why not at nine, when Ines is most likely to open the app?
+  - What does scoring every slot cost?
+  good: When the push changes most. Scores now and each slot before the expiry, waits in her queue, scores
+    again at the slot. Gains 4 at 17:45, 7 at 19:00, 2 at 21:00, so it goes at seven. Nine is when she comes
+    anyway. A friend's comment is decided within seconds, now or not at all. About {{rescore_cores}}, a price.
+- step: old-draws
+  first: A new version with a lower wear price wins on last week's pushes. What did that test show?
+  push:
+  - Is your answer as sure for new people as for everyone?
+  good: Only the overlap, since the live policy chose those pushes. Replays on random rows, counting rows where
+    the version matches the draw at one over the chance. A small slice has about {{cell_matched}}, good to {{cell_margin}},
+    so it's undecided, not passed. Can't see wear over weeks, so this change needs a live test.
+- step: slow-test
+  first: Two weeks in, people on the new version visit {{week2_seen_pct}} more. Ship it?
+  push:
+  - Why not give each push a random version?
+  - How do you know your price for a push-off is right?
+  good: 'No. Splits by a hash of the person, and prices each push-off as it happens: it gains {{weekly_gain}}
+    and loses {{weekly_harm}} a week. The push-off rate is a guardrail sized to catch {{guard_pp}}, about {{needed_per_arm}}
+    per arm, {{slice_weeks}} for new people. A holdout checks the price for a quarter.'
+- step: new-kind
+  first: A team launches a new kind of push at six this evening. How do you know by seven that it's hurting
+    people?
+  push:
+  - The model has never seen this kind. What does it start on?
+  good: 'Starts on a small trial share. Watches push-offs within the hour of a push, by kind, against the same
+    hour in past weeks: from {{new_kind_sends_hour}}, about {{usual_pushoffs_hour}} is usual and the alarm
+    sits at {{alarm_line}}. The alarm pauses the kind until a person decides. Doesn''t wait for a weekly report.'
+- step: last-place
+  first: Two candidates for Ines arrive in the same second, with one place left under the ceiling. What happens?
+  good: The check and the count are one atomic step keyed by person, so one gets yes and the other waits or
+    drops. A repeated candidate finds its saved decision by the team's id. Counts live in a replicated store.
+- step: alerts
+  first: A burst of security alerts uses up Ines's day. Does a friend's comment still go?
+  good: Alerts skip the model and always go, but count toward the ceiling, so the comment may wait. Says
+    that's a product choice, and makes it explicit.
+- step: no-receipt
+  first: A push never gets a delivery receipt. What does its row teach the model?
+  good: Nothing. It never reached a phone, so it's kept apart, not counted as a push with no visit. Watches
+    missing receipts by device and country like any kind.
+- step: new-person
+  first: Someone joined yesterday. How do you decide their pushes?
+  good: Today's rule, with a tolerance borrowed from similar people. Empty values are marked, never zeros.
+    The random draw gives new people their own rows.
+- step: random-price
+  first: Product asks why some people get pushes the model didn't want to send. What do you say?
+  good: The draw adds about {{random_extra_share}} to pushes sent, and holds a few. Without it, nothing says
+    what a held push would have done. Half and half keeps weights small. A limit someone owns stops it for
+    the day.
+- step: many-teams
+  first: Three friends comment on Ines's photo in ten minutes. Three pushes?
+  good: One. Waiting candidates of one kind for one person merge. Each team sees its share of pushes and of
+    push-offs. A team's priority is an input, never the order.
+wrong_roads:
+- says: Judges pushes by taps
+  exposes: A tap that ends in a push-off counts as a win.
+  shows: four-pushes@taps
+- says: Trains on values looked up after the day
+  exposes: The visit being predicted is already in the row.
+  shows: digest-row@looked-up
+- says: Sends the pushes most likely to bring a visit
+  exposes: Ines was coming anyway; Theo, whom a push would bring back, gets nothing.
+  shows: two-people
+- says: Learns the held chance from what the old rule held
+  exposes: Those rows are people at the limit late in the day, or low-priority kinds, nothing like Theo's comment.
+  shows: draws@old
+- says: Sends every push with a gain above zero
+  exposes: Wear and push-offs pile up, and Ines turns pushes off.
+  shows: ines-day@gains
+- says: Ships the version that wins at two weeks
+  exposes: Its push-offs cost visits for months the test hasn't seen.
+  shows: weeks@seen
+levels:
+  mid: Labels a push by a visit within the hour and a push-off within a day, not by taps. Trains on values
+    saved at the decision, and keeps a limit per person.
+  senior: Values a push by what it changes, sent against held, and gets held rows from a random draw with
+    saved chances. Prices push-offs and wear, keeps a ceiling, and picks the hour.
+  staff: Sees early that a visit after a push proves little. Corrects the chances on random rows, judges new
+    versions on them, prices push-offs as they happen in a test split by person, and watches each launch within
+    the hour.
+rubric:
+- dimension: framing
+  strong: Asks what should go up, and turns it into visits caused, counted against push-offs priced in visits.
+    Keeps switches and a ceiling outside any model.
+  weak: Aims for taps or opens, and sends whatever scores highest.
+  level:
+    mid: Names visits and push-offs, not taps.
+    senior: Counts what a push changes, and prices push-offs in visits.
+    staff: Says early that outcomes exist only for what was sent.
+- dimension: dataAndFeatures
+  strong: Two labels known within a day, joined by push id. Values saved at the decision, held pushes too.
+    Random rows with saved chances.
+  weak: Labels by taps, or looks values up when training.
+  level:
+    mid: Labels by visits and push-offs, and lists useful values.
+    senior: Saves values at the decision, and keeps pushes with no receipt apart.
+    staff: Plans the random draw, its chance, its share and its limit.
+- dimension: modelChoice
+  strong: Starts with a rule, then boosted trees with send, held and push-off heads. Corrects each head on
+    random rows, and adds a cost for harm and wear.
+  weak: One score for chance of a tap, or a large network with no reason.
+  level:
+    mid: Picks a quick model for the chance of a visit.
+    senior: Uses two heads, sent and held, and a gain against a cost.
+    staff: Knows a small gain needs well-corrected chances, and why one model with the action as input can
+      read near zero.
+- dimension: evaluation
+  strong: Replays new versions on random rows only, sizes each slice, and runs live tests split by person
+    with push-offs priced as they happen and a holdout.
+  weak: Compares on last week's pushes, or reads a two-week rise as a win.
+  level:
+    mid: Knows past pushes favour the policy that chose them.
+    senior: Replays on random rows, and splits a live test by person.
+    staff: Prices push-offs in the test, sizes the guardrail, and keeps a holdout to check the price.
+- dimension: servingAndMonitoring
+  strong: Urgent kinds within seconds, others scored at slots. Atomic count and ceiling. New kinds on a trial
+    share, with an hourly alarm on push-offs.
+  weak: Sends on arrival only, and waits for weekly reports.
+  level:
+    mid: Has a count per person that two servers can't both pass.
+    senior: Scores each slot and waits for the best, at a stated cost.
+    staff: Sizes the alarm against chance, and starts every new kind small.
+- dimension: communication
+  strong: Follows Ines and Theo through the design, says what each choice costs, and takes a push as news.
+  weak: Lists models and features with no person and no price.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads the talk to what a push causes and what stays unseen.
+notes: 'The real chances are Ines {{ines_sent}} sent and {{ines_held}} held, Theo {{theo_sent}} and {{theo_held}}.
+  Give them only once the candidate asks what the push changes, not when they ask for "the model''s score".
+
+
+  Ines''s Tuesday in points, a point being one visit per 100 pushes: memory 1, seller''s reply 5, meetup 4 at
+  17:45, 7 at 19:00, 2 at 21:00, 5 at 06:30, Kofi''s comment 3. Wear for her first, second and third push of
+  the day is 1.2, 1.5 and 3.5; most pushes'' harm is {{avg_push_harm}}. So the reply and the meetup go, and
+  Kofi''s comment isn''t pushed: she sees it in the app around 21:00.
+
+
+  If they suggest learning held chances from what the old rule held, and also suggest counting unsent candidates
+  as failures, both fail: say so, don''t say "either could work".
+
+
+  If they never ask where held rows come from, ask the coin-flip probe with time to spare. It tells levels apart.'
