@@ -1,0 +1,178 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the system behind a weekly list of subscribers who are about to cancel a streaming service.
+  Marketing contacts {{list_capacity}} every Monday with a free month, which costs {{offer_cost}} per offer
+  sent. About {{subscribers}} pay, and {{monthly_churn_pct}} ask to cancel in a month.
+plan:
+- part: Scope, the list's size, and what an offer is worth
+  minutes: 6
+- part: A first list, what counts as leaving, and honest rows
+  minutes: 10
+- part: A model, and judging the top of the list
+  minutes: 8
+- part: What the offers do, and what the next model learns from
+  minutes: 10
+- part: Who to offer, a shift with no labels, and a safe change
+  minutes: 11
+checkpoints:
+- id: first-monday
+  case: It's the first Monday and nothing has been trained. Where does Hana's place on the list come from?
+  passes: A rule that ranks each person's drop in viewing against their own usual week, capped at the list's
+    size. Hana's fell from 12 hours to about 4, so she's on it.
+  steps:
+  - falling-hours
+  hints:
+  - What does marketing already believe about people who are leaving?
+  - Compare each person with their own past.
+  - Rank by the drop in viewing, and keep the top of the list.
+- id: which-day
+  case: Hana opens the cancel page on day 8, presses cancel on day 9, and her plan ends on day 24. Which
+    day makes her row a yes?
+  passes: Day 9. The request within {{window_days}} of the Monday counts, not the look or the plan's end.
+  steps:
+  - cancel-window
+  hints:
+  - Which day is her own decision?
+  - The plan's end follows the billing date.
+  - The yes is a cancel request within a window from the row's Monday.
+- id: open-window
+  case: It's day 20. Bram hasn't cancelled. Does his row go into training as a stay?
+  passes: No. A no is known only when the window closes on day 30, so open Mondays stay out of training whole.
+  steps:
+  - cancel-window
+  hints:
+  - Could Bram still ask before the window closes?
+  - A yes is known early, a no only at the end.
+  - Keep the newest Mondays out until their windows close.
+- id: tove
+  case: Tove pressed cancel on Saturday. What does her Monday row say?
+  passes: She has no row. She can't ask inside the window, so the question means nothing; a win-back rule
+    writes to her.
+  steps:
+  - cancel-window
+  hints:
+  - What question does a Monday row ask?
+  - Can Tove ask to cancel again?
+  - Leave out people who pressed cancel before the Monday.
+- id: april-row
+  case: You build Hana's February row in April. Does it show a visit to the cancel page?
+  passes: It must not. Rows are stored on the Monday, every value cut at Sunday midnight, and training reads
+    those stored rows.
+  steps:
+  - as-of-monday
+  hints:
+  - When was the visit counted?
+  - Today's tables know what happened after the Monday.
+  - Store each Monday's row and train on it.
+- id: no-stages
+  case: Scoring all {{subscribers}} each week. Do you need a cheap first pass?
+  passes: No. It takes about {{scoring_core_min}} of one core, so every subscriber gets a score.
+  steps:
+  - trees
+  hints:
+  - How long does one row take?
+  - Multiply by everyone.
+  - It fits easily, so score every row with the trees.
+- id: accurate
+  case: The model is right {{always_stay_accuracy}} of the time. Is it good?
+  passes: That says nothing. Saying stays for everyone scores the same. Judge the top slice the size of the
+    list, on later Mondays and other people.
+  steps:
+  - list-size
+  hints:
+  - What does a model that says stays for everyone score?
+  - Marketing reads only the top of the list.
+  - Count leavers in the top slice, forward in time.
+- id: offered-left
+  case: Of the people offered, {{offered_churn_pct}} left. Did the offer work?
+  passes: Only a group that got nothing can say. A withheld group drawn once shows {{top_list_churn_pct}}
+    left without it, so the offer keeps {{offer_effect}}, above break-even.
+  steps:
+  - no-offer-group
+  hints:
+  - What would the same people have done with no offer?
+  - The comparison group must be chosen at random.
+  - Keep a random few on the list from the offer, and compare.
+- id: hana-row
+  case: Hana was offered and stayed. Does her row teach the next model that people like her stay?
+  passes: No. Offered rows stay out of the risk model; withheld rows stand in for listed people at their weight.
+  steps:
+  - offered-rows
+  hints:
+  - What changed Hana's outcome?
+  - Which rows did no offer touch?
+  - Learn from those, each weighted by what it stands for.
+- id: later-offer
+  case: A sampled person is listed two weeks after a Monday and offered. Is that Monday's row kept?
+  passes: Only if they were withheld, and then it counts for {{withheld_weight}}. Otherwise an offer came inside
+    its window.
+  steps:
+  - offered-rows
+  hints:
+  - Did an offer arrive inside the row's window?
+  - Dropping them all loses people whose risk was rising.
+  - Keep the withheld ones at the weight of those they stand for.
+- id: raw-score
+  case: The trees say {{hana_raw}} for Hana. What chance does the list builder use?
+  passes: '{{hana_risk}}, from a mapping fitted on the newest labelled Mondays with no offer.'
+  steps:
+  - real-chance
+  hints:
+  - Which months did the trees learn from?
+  - Fewer people leave this spring at every score.
+  - Map scores to the share who really left, on recent rows with no offer.
+- id: cal-or-hana
+  case: One place is left. Cal's chance is higher than Hana's. Who gets it?
+  passes: Hana. In Cal's half the offer keeps almost nobody, and each loses {{top_loss}}; in Hana's each earns
+    {{low_value}}.
+  steps:
+  - who-it-changes
+  hints:
+  - Does Cal leave whatever we send?
+  - Compare who leaves with and without the offer, band by band.
+  - Rank by what an offer earns, not by risk.
+- id: price-monday
+  case: The price rose on Thursday for a third of subscribers. What tells you on Monday?
+  passes: The inputs. The recent price rise value jumps for a third of rows, the list's plan mix swings, and
+    an alarm reaches an owner.
+  steps:
+  - price-rise
+  hints:
+  - What do you have before anyone cancels?
+  - Compare this Monday with the last eight.
+  - Watch values and the list's mix, and send the alarm to a person.
+- id: switch
+  case: Ranking by value looks far better on paper. How do you switch?
+  passes: A split of subscribers by a stable hash, once, each half with its own list and withheld group for
+    {{experiment_weeks}}, compared on kept less spend, with guardrails.
+  steps:
+  - new-policy
+  hints:
+  - Could a season or a price explain a change after switching?
+  - Each person should meet one policy.
+  - Split subscribers once, and compare the halves.
+self_check:
+  mid:
+  - I asked who acts on the list, its size, and what an offer costs.
+  - I defined a yes as a cancel request within a window from a Monday.
+  - I judged the list at its size, on later weeks.
+  senior:
+  - I stored each Monday's rows as they stood.
+  - I kept a random group from the offer, drawn once, and sized it.
+  - I kept offered rows out of the next model's training.
+  - I turned scores into real chances on recent rows.
+  staff:
+  - I said early that the offers change what we learn.
+  - I ranked by what an offer changes, read from random groups.
+  - I matched each change to its gate.
+  - I said what a slice of the test can't decide.
+variants:
+- id: yearly
+  title: Yearly plans only
+  change: Every subscriber pays once a year. What happens to the window, the list and the withheld group?
+- id: two-offers
+  title: Two offers
+  change: Marketing can send a discount or a free month. How do you choose which, for whom?
+- id: daily
+  title: A daily list
+  change: Marketing wants a fresh list every day. What changes in the rows, the windows and the rule of one
+    offer a month?
