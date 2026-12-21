@@ -49,7 +49,7 @@ example:
     preview: '"Night Shift Kitchen", its preview runs 30 seconds while she pauses on it'
     short_start: '"Cold Harbour", started and left after 3 minutes'
     long_play: '"Salt Road" season 3, started and watched for 50 minutes'
-    cooking_week: '40 minutes of cooking shows in the week before 20:40'
+    cooking_week: '120 minutes of cooking shows in the week before 20:40, 170 read the next morning'
     repeat: '"Black Pier", first in three crime rows'
     neighbour: 'Tomas, football and sports documentaries'
     low_row: 'Documentaries, sixth on every regional page for a year'
@@ -104,16 +104,18 @@ steps:
       says: 'Leena opens the app at 20:40 and the top of her page is due within {{page_budget}}. Nothing is trained, and no play is tied to the page it came from.'
     idea: >-
       Start with a page that needs no model. Once an hour a job counts the last week's plays in each region, and
-      fills a fixed list of rows: Trending, New releases, Popular crime, Popular comedy, Documentaries, and more.
+      fills a fixed list of rows: Trending, New releases, Popular crime, Documentaries, Popular comedy, and more.
       When Leena asks, the page service reads her own Continue watching and My list, then the region's rows in
       their fixed order, and drops titles she has finished. It is quick and never empty. It is also the page every
-      later design must beat on real viewers, and the one we fall back to when a part is down.
+      later design must beat on real viewers, the one we fall back to when a part is down, and the first page a
+      new viewer with no history sees.
     moves: [simplest-design, tiny-example]
     worked: >-
       Leena likes crime and cooking. Tomas, next door, likes football. After their own Continue watching and My
-      list, both get the same rows in the same order: Trending, New releases, Popular comedy, Popular crime, and
-      Documentaries sixth. Three rows fit on a TV screen. Tomas scrolls down four rows to find a sports
-      documentary. Leena finds "Salt Road" in New releases, second place.
+      list, both get the same rows in the same order: Trending third, New releases fourth, Popular crime fifth,
+      Documentaries sixth, Popular comedy seventh. Three rows fit on a TV screen. Tomas scrolls down three rows,
+      past his whole first screen, to reach a sports documentary. Leena scrolls down one row and finds "Salt Road"
+      in New releases, second place.
     cost: The page can't tell two people apart. And the fixed order puts the same row in the same place on every page, all year.
     leaves_open: To make the page hers, we must learn from what she played. Which of tonight's plays say she liked a title, and which row gave it to her?
     numbers: [page_budget]
@@ -123,8 +125,8 @@ steps:
     wrong:
       - says: Train a model on every play we log
         breaks: 'no play is tied to the page and row it came from, and nobody has said which plays count as liking a title'
-      - says: Show the newest titles
-        breaks: 'a title added today has no plays yet, so nothing says which new titles are worth a row'
+      - says: Show the newest titles first
+        works_at_a_cost: 'the page already has a New releases row; putting it first gives every viewer the same new titles, with nothing to choose among them'
     exit: What does the regional page do well enough to keep, and what can it never do for Leena?
 
   - id: qualified-play
@@ -183,12 +185,14 @@ steps:
       share of viewers who finish it. For the two together: how often people who finished her recent titles also
       finished this one. The page service reads these when it builds the page, and saves the values it read under
       the page id. The label then joins that saved page, so each row holds what was known at 20:40 and what
-      happened after. A daily check works a sample out again from raw events and compares.
+      happened after. A daily check works a sample out again from raw events and compares. On these rows we train
+      the ranker: boosted trees, many small decision trees whose answers add up, that guess the chance of a
+      qualified play for one title in one row, trained on log loss and refreshed each night.
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
-      Saved at 20:40: cooking minutes in the week, 40; episodes of earlier "Salt Road" seasons finished, all of
-      them; the title's plays in the last hour, a few thousand. Read the next morning, her cooking minutes include
-      the 50 she watched, and the title's plays have grown with everyone else's evening. A ranker trained on the
+      Saved at 20:40: cooking minutes in the week, 120; episodes of earlier "Salt Road" seasons finished, all of
+      them; the title's plays in the last hour, a few thousand. Read the next morning, her cooking minutes are 170,
+      with the 50 she watched, and the title's plays have grown with everyone else's evening. A ranker trained on the
       second row learns that a play comes with numbers it will never see at 20:40.
     cost: >-
       A record for every title in view, {{in_view_per_day}}. We keep every qualified play and
@@ -217,8 +221,8 @@ steps:
       Do the heavy part hours before she asks. Each row theme gets a source that finds its own few hundred
       candidates: a genre row takes titles of that genre, "Because you watched The Harbour Files" takes titles
       people often finish after it, Trending reads the hour's counts, New releases the month's arrivals. Every
-      {{refresh_hours}}, a row builder runs for each viewer with new activity. A light model, one vector for her
-      and one for each title learned from what people finish, orders each source's titles for her. The builder
+      {{refresh_hours}}, a row builder runs for each viewer with new activity, and orders each source's titles for
+      her with a light model: one vector for her and one for each title, learned from what people finish. The builder
       keeps her best {{stored_rows}}, {{stored_titles}} each, in a row store keyed by viewer: one read when she
       opens the app.
     moves: [deciding-number, options-with-verdicts]
@@ -231,7 +235,7 @@ steps:
         why: '{{source_scores}} a page and {{source_peak_cores}} at peak, almost all for titles that never come into view'
       - try: 'Sources and a light model, every {{refresh_hours}}, stored'
         verdict: our pick
-        why: '{{light_cores}} all day long'
+        why: '{{light_cores}} all day long at most, if every viewer were rebuilt every time'
     cost: >-
       A stored row can be {{refresh_hours}} old when she opens the app, and the light model is less sharp than the
       ranker. Of the {{stored_entries}} titles stored for her, a page brings about {{in_view_per_page}} into view,
@@ -258,8 +262,10 @@ steps:
       kept up to date, for each viewer: her last plays, within seconds. The page service reads it with her stored
       rows, drops what she has finished, and adds titles that arrived since the rebuild to the rows whose sources
       take them. Then the full ranker rescores the first {{rerank_titles}} of each of the top {{first_screen_rows}}
-      rows, with signals as of now. Only her own record is read per page. The signals of all {{catalogue}} are the
-      same for every viewer, so each page server keeps them in memory and refreshes them every minute.
+      rows, with signals as of now. Per page only her own two records are read: her stored rows and her recent
+      plays. A title's signals are the same for every viewer, so each page server keeps all {{catalogue}} in memory,
+      refreshed every minute. That includes, for each title, its {{co_titles}} most often finished by the same
+      people; the pair signal is that list joined with her last finished titles at request time.
     moves: [tiny-example, deciding-number]
     worked: >-
       Her stored rows from 18:00 lose "The Harbour Files". "Salt Road" season 3 joins New releases and Cooking.
@@ -267,10 +273,10 @@ steps:
       times in its first hour, and puts it first in Cooking.
     cost: >-
       {{serve_scores}} scores a page, {{serve_peak_cores}} at peak: a price, and a small one. Reading each title's
-      signals from a shared store would be {{peak_signal_reads}}; in memory they take {{title_cache_bytes}} per
-      server. Rows below the top keep the stored order.
+      signals from a shared store would be {{peak_signal_reads}}; in memory the lists take {{title_cache_bytes}}
+      per server, and a title's own counts add little. Rows below the top keep the stored order.
     leaves_open: Inside each row the titles are in a good order. The rows themselves still stand in the regional order, and Continue watching, first, now holds only a baking show she gave up on in March.
-    numbers: [rerank_titles, first_screen_rows, serve_scores, serve_peak_cores, peak_signal_reads, title_cache_bytes]
+    numbers: [rerank_titles, first_screen_rows, co_titles, serve_scores, serve_peak_cores, peak_signal_reads, title_cache_bytes]
     term: feature-store
     pictures: [since-rebuild, map:fresh-top]
     ask: 'Her rows were built at 18:00. What has to be true of the top of her page at 20:40, and what can stay as it was?'
@@ -327,8 +333,8 @@ steps:
     worked: >-
       "Salt Road" goes from 80 in 100 to {{salt_real}}. The five weaker cooking titles go from 5 to {{weak_real}}
       each, and each crime title from 20 to {{crime_real}}. The Cooking row now brings {{cooking_real_sum}} and
-      Crime dramas {{crime_real_sum}}. Cooking goes first: one title she will very likely play beats six she
-      might.
+      Crime dramas {{crime_real_sum}}. Cooking goes first: one title she may well play beats six she
+      probably won't.
     cost: The check needs labelled later pages, so it runs a day behind. The share of titles played moves with the weekend and with big releases, and the correction moves with it.
     leaves_open: 'The top of her page is now Cooking, "Because you watched The Harbour Files", Crime dramas and Gripping detective series. "Black Pier" is first in the last three.'
     numbers: [plays_per_page, crime_raw_sum, neg_weight, salt_real, crime_real, cooking_real_sum, crime_real_sum]
@@ -356,8 +362,9 @@ steps:
     moves: [tiny-example, wrong-answer-failing]
     worked: >-
       Cooking goes first. "Because you watched The Harbour Files" goes second, with "Black Pier" first. Crime
-      dramas loses "Black Pier" and two more titles it shared, its value falls, and New releases passes it. Gripping
-      detective series would be the third crime row, so it drops below the top. Documentaries stays sixth.
+      dramas loses "Black Pier" and two more titles it shared, its value falls, and New releases, without "Salt
+      Road", still passes it. Crime dramas is fourth and Trending fifth. Gripping detective series would be the
+      third crime row, so it drops below the top. Documentaries is sixth.
     cost: The page gives up some of its summed value for variety, and how strong the cap should be is a choice tested on real viewers. A crude "same genre" rule can also hide a sequel she is ready for.
     leaves_open: Sixth on her page, as on every page for a year, sits Documentaries, and few people play from it. Are documentaries unwanted, or is sixth too low to tell?
     numbers: [first_screen_rows]
@@ -368,20 +375,21 @@ steps:
       - says: Teach the ranker to dislike repeats
         breaks: 'the ranker scores one title in one row, and never sees the other rows'
       - says: Remove repeats after the rows are ordered
-        breaks: 'a crime row stripped of its best titles keeps its high place, holding titles worth far less'
+        works_at_a_cost: 'no title shows twice, but a crime row stripped of its best titles keeps its high place, holding titles worth far less'
     exit: Why are the values of the rows below worked out again each time a row is placed?
 
   - id: shuffle
     title: Let chance order a few pages
     reason:
       kind: example
-      says: 'Documentaries sat sixth on every regional page for a year. Three rows fit on a TV, and only {{deep_view_pct}} of pages reach the sixth. Its titles were seldom played, so the ranker learned that documentaries are unwanted, and the builder puts them sixth again.'
+      says: 'Documentaries sat sixth on every regional page for a year. Three rows fit on a TV, and only {{deep_view_pct}} of pages reach the sixth. Its titles were seldom played, so the ranker learned that documentaries are unwanted, and the builder puts them sixth or lower on most pages again.'
     idea: >-
       On {{shuffle_pct}} of pages, drawn by a hash of the page id, the builder's top {{first_screen_rows}} rows go
       into a random order, every place equally likely, and the page record saves that it was a draw. On those pages
       a row's place has nothing to do with how good it is. So the same rows, seen at different places, show what
-      the place alone does to plays. The ranker then gets the row and column as signals in training. When it
-      scores, every title is given the first row and first column, so no title is blamed for where it used to sit.
+      the place alone does to plays. The ranker then gets the row and column as signals in training, and what a
+      place is worth is learned from the shuffled pages alone, then held fixed on the rest. When it scores, every
+      title is given the first row and first column, so no title is blamed for where it used to sit.
     moves: [tiny-example, deciding-number]
     worked: >-
       On shuffled pages, when chance puts Documentaries in the first row, its titles are played about as often as
@@ -389,9 +397,9 @@ steps:
       was poor.
     why_enough: >-
       That is {{shuffled_pages}}. On them the sixth place alone collects {{sixth_plays}}, enough to pin its play
-      rate within {{sixth_margin}} in one day. One row at one place gets an eighth of the shuffled pages that hold
-      it, so a verdict on a single row takes weeks. What a place does is shared by every row, and that is what
-      the ranker needs.
+      rate to within {{sixth_margin}} of itself, up or down, in one day. One row at one place gets only an eighth
+      of the shuffled pages that hold it, so a verdict on a single row takes far longer. What a place does is
+      shared by every row, and that is what the ranker needs.
     cost: A shuffled page is a worse page for that viewer, so the share stays fixed, with an owner. The column inside a row is still the ranker's choice, so its effect is only an estimate.
     leaves_open: A new ranker, trained with the place as a signal, beats today's on yesterday's pages. Is it better?
     numbers: [deep_view_pct, shuffle_pct, shuffled_pages, sixth_plays, sixth_margin]
@@ -419,12 +427,14 @@ steps:
       phone and new viewers. A routine retrain that passes goes to a small share, then to everyone.
     moves: [wrong-answer-failing, deciding-number]
     why_enough: >-
-      A held-out week gives {{gate_pages}} and {{gate_plays}}, so a gap wider than {{gate_margin}} is real 95
-      times in 100. New viewers bring a fiftieth of those plays, and there only a gap wider than
-      {{gate_new_margin}} shows. The gate catches large harm to them; the test on real viewers watches the rest.
+      A held-out week gives {{gate_pages}} and {{gate_plays}}, so a gap wider than {{gate_margin}} of the play
+      rate itself is real 95 times in 100. New viewers bring a fiftieth of those plays, and there only a gap wider
+      than {{gate_new_margin}} shows. The gate catches large harm to them; the test on real viewers watches the rest.
     cost: >-
       It judges only orders of rows the builder put in the top, one day at a time. It can't show whether viewers
-      watch more over a week, or come back.
+      watch more over a week, or come back. Titles inside a row are still judged on ordinary pages, where today's
+      ranker chose the columns, so that part favours rankers that agree with it. And each slice is one more chance
+      to fail by luck, so a slice fails only past a wider margin.
     leaves_open: The new ranker passes the gate. Does Leena watch more, and come back next week?
     numbers: [gate_pages, gate_plays, gate_margin, gate_new_margin]
     term: off-policy-evaluation
