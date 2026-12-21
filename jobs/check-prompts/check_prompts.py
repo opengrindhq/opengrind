@@ -68,6 +68,7 @@ MIN_LETTERS = 3       # a name with fewer letters than this (i, c1, v2) can't be
 
 # The schema's words for the fields that hold names. Their values are data. A title in figures.yaml is not
 # one: it is the figure's subject in plain words ("The whole system"), and a box's title in it is a heading ("columns").
+# Nor is a sketch part's name: it is the part in words a lesson points at ("who owns what"); the part's id is the name.
 NAME_KEYS = {"id", "title", "name", "technique", "knownAs", "stage", "stages"}
 # Words a candidate may say, and test ids and values, which name a kind of input in any question: only in a cluster.
 WEAK_KEYS = {"vocabulary"}
@@ -101,7 +102,7 @@ def _walk(node, key, out, path):
         for v in node:
             _walk(v, key, out, path)
     elif isinstance(node, str) and (key in NAME_KEYS or key in WEAK_KEYS) and not (key == "title" and path[0] == "figures") \
-            and path[:2] != ("codebase", "phases"):
+            and path[:2] != ("codebase", "phases") and not (key == "name" and path[0] == "figures" and path[-3:-1] == ("sketch", "parts")):
         # A Codebase phase is named by its kind (fix, build, scale, speed-up, explain), words every such question shares.
         out.append((node, ".".join(path), key in WEAK_KEYS))
 

@@ -1,0 +1,256 @@
+# The interviewer's notes for Medical Image Analysis, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a tool that helps radiologists read chest X-rays across a group of {{hospitals}}. It marks
+  suspected findings and moves urgent scans up the list. Take Marco, 27, whose X-ray this morning was sent as
+  routine for a cough. How would you build it?
+clarifications:
+- ask: What does the tool do, exactly?
+  answer: It marks suspected findings on the scan and moves scans that may hold an urgent one up the list. A
+    radiologist still reads every scan and writes the report. It never diagnoses.
+  shows: question
+- ask: Which findings?
+  answer: A short fixed list. A collapsed lung, fluid round the lung, pneumonia, a nodule, an enlarged heart and a
+    broken rib. A collapsed lung that nobody has treated yet is the urgent one.
+- ask: How many scans, and how fast?
+  answer: '{{hospitals}}, each taking about {{scans_per_site_day}}. A mark must be on the list within {{flag_seconds}}
+    of the scan arriving.'
+- ask: How common is the urgent finding?
+  answer: An untreated collapsed lung shows on about one in {{one_in_untreated}}.
+- ask: Where may scans go?
+  answer: Scans stay inside each hospital. De-identified copies, with the name and every identifying field taken
+    off, may leave for labelling and training. They go to one store the group runs, under an agreement with each
+    hospital.
+- ask: What labels exist?
+  answer: Every scan has its reader's report. A panel of chest specialists can read about {{panel_scans_day}},
+    counting two on each scan and a third where they disagree. A later result exists for a few scans.
+- ask: How are scans read today?
+  answer: In arrival order, with scans the referring doctor marked urgent first.
+- ask: Can we try it on patients?
+  answer: The hospitals' review board approves any change to care. Running it without showing anything, a trial
+    with readers, and starting one hospital at a time are allowed.
+path:
+- phase: Scope, the urgent finding, and what may leave the hospital
+  minutes: 5
+  steps: []
+- phase: A first design, labels, and one model
+  minutes: 9
+  steps:
+  - arrival-order
+  - report-labels
+  - one-network
+- phase: Testing at new hospitals, and who says what is true
+  minutes: 10
+  steps:
+  - unseen-hospitals
+  - specialists
+  - which-scans
+- phase: What the model really learned, and where the mark starts
+  minutes: 9
+  steps:
+  - untreated
+  - cuts
+- phase: Proof at a first hospital, and watching it live
+  minutes: 12
+  steps:
+  - first-hospital
+  - scanner-update
+  - after-launch
+probes:
+- step: arrival-order
+  first: Nothing is trained yet. Which scan does a reader open next, and where is Marco's?
+  push:
+  - Which part of today's order is still there once you have a model?
+  good: Urgent marks from the referring doctor first, then arrival order. Marco's scan waits, 31st, because a cough
+    gave his doctor no reason to mark it. Keeps the order as the baseline to beat and the fallback. Knows every
+    scan is still read; the tool only moves scans and adds a second look.
+- step: report-labels
+  first: You need labelled scans to train on. Where do the labels come from?
+  push:
+  - Marco's report says "No acute finding". What does his scan teach your model?
+  good: Reads labels out of each report with a small text model, present, absent or unsure, and checks a sample by
+    hand. Knows a report is one reader's hurried view, so a miss becomes absent. Specialists for the whole archive
+    would take {{panel_days_per_day}} for each day of scans. Trains on report labels anyway, at this size.
+- step: one-network
+  first: What does your model output for a scan like Mrs Hart's, with a collapsed lung and fluid?
+  push:
+  - A teammate reports the model is right on 99 scans in 100. Are you pleased?
+  good: One image network fine-tuned from one trained on photos, with a yes or no per finding and a map of where it
+    looked. Runs inside each hospital. Trains outside, in the group's store, on de-identified copies with their
+    labels. Judges by the share of real findings it marks, finding by finding, never by accuracy, since marking
+    nothing is right for all but one in {{one_in_untreated}}.
+- step: unseen-hospitals
+  first: Your model marks {{first_random_pct}} of collapsed lungs on a random fifth of the scans. Do you trust that?
+  push:
+  - Mrs Hart had a scan on four mornings in a row. Where did they land?
+  good: 'No: the same patients, wards and scanners sit on both sides. Holds whole hospitals out, {{held_out_sites}}
+    of them, covering every scanner make and kind of ward, and reports results by hospital. On them the model
+    marks {{first_report_pct}}, mostly because the random split hid the gap. Knows those hospitals teach nothing
+    until they rotate in.'
+- step: specialists
+  first: Marco's report says clear, and he came back two days later with a collapse. In your test, is his first
+    scan a hit or a miss for a model that marks it?
+  push:
+  - Why not let the specialists see the report? It's quicker.
+  - Two specialists disagree. What's the label?
+  good: A panel reads de-identified copies blind to the report and the scores, two per scan and a third on a
+    disagreement. The majority is the label, and the split is kept. Reports still train. Specialists cost time,
+    about {{panel_scans_day}}, and share blind spots, which later results check.
+- step: which-scans
+  first: The panel reads {{panel_scans_day}}. Untreated collapsed lungs are one in {{one_in_untreated}}. Which scans
+    do they read?
+  push:
+  - Why not read only scans that later had a CT or a second X-ray?
+  - A patient like Marco never came back. Is their scan in your test?
+  good: 'Not at random: that would take {{random_days}}. Not only scans with a later result: those exist where
+    someone already looked. Groups with saved read rates: every scan whose report or later result names it, a tenth
+    of breathless scans, a hundredth of the rest, each scan weighted by how many it stands for. Not as many
+    positives as possible counted once: those are the cases readers found, and marks a day need the clear scans
+    weighted back. Knows the weights shrink the test to about {{test_effective}}, sure to about {{test_interval_pts}}.'
+- step: untreated
+  first: On the panel's test the model marks {{first_overall_pct}} of collapsed lungs. Is that good enough?
+  push:
+  - At one hospital, high scores come mostly from scans taken after a chest tube went in. What has it learned?
+  good: Splits by tube. It marks {{first_tube_pct}} of treated and {{first_untreated_pct}} of untreated, the only
+    urgent ones. It learned the tube. Adds a tube output so a mark means no tube, weighs untreated cases up, and
+    gates on the untreated slice. Names slices before the test, such as hospital, make, ward, age and sex.
+- step: cuts
+  first: The new model scores Marco 0.31. Where does the urgent mark start?
+  push:
+  - The head of radiology says catch every one. What do you tell them?
+  - Why not show the reader the score?
+  good: Tries a few lines on the weighted test and counts misses a month and marks a day. A doctor sets a price, up
+    to {{accept_marks}} for each extra catch. Middle over high costs {{mid_vs_high_marks}}, low over middle
+    {{low_vs_mid_marks}}, so the middle line, 0.12. About {{mid_flags_site_day}} a hospital, {{mid_real_share_pct}}
+    real. Shows a name and an outline, never a score.
+- step: first-hospital
+  first: The model passes the test. Eastbrook wants it on Monday. What has to happen first?
+  push:
+  - Why not show marks for half the patients and compare?
+  - How many misses in the silent run would worry you?
+  - The silent run passes cleanly. What have you learned?
+  good: A silent run of {{silent_days}}, showing nothing, with a same-day look at marks on scans reported clear.
+    Only reader-found cases are known, about {{silent_found}}, with about {{silent_misses}} misses expected; six or
+    more stop it. Knows a pass is weak, since a model marking only {{high_found_pct}} still passes
+    {{silent_pass_high_pct}} of the time. Then the same readers on the same scans with and without marks, misses
+    oversampled, sure to about {{trial_interval_pts}}; live if readers with marks find at least as many. Then one
+    hospital at a time.
+- step: scanner-update
+  first: Eastbrook's room scanners get a software update, and their urgent marks fall from about {{room_flags_day}} a
+    day to 2. Labels are weeks away. What do you do?
+  push:
+  - Fewer marks could mean fewer wrong marks. How do you tell?
+  good: Watches marks a day, score spreads and image measures by hospital, scanner and software version. A new
+    version in the header starts a check. Two low days in a row raise an alarm, since one is common across hundreds
+    of counts. Sends that scanner back to the old order with a note while a silent run and the panel check the line.
+- step: after-launch
+  first: A year in, every report is written by a reader who saw the marks. What does that do to your next model,
+    and to your view of misses?
+  push:
+  - Readers seem faster on unmarked scans. Should you worry?
+  good: Reports follow the marks, so they no longer train marked findings. A random {{blind_pct}} of live scans is
+    read by the panel blind, for good. It counts the model's misses and readers' misses where the model was silent.
+    Pools findings the model left unmarked, since untreated cases are too rare. Knows the panel's day caps the draw,
+    with about {{load_spare_day}} to spare on a busy day.
+- step: inside-hospital
+  first: After a software update, a scanner stamps the ward and the patient's initials into a new corner of the image.
+    What catches it?
+  push:
+  - Training needs millions of scans. Where does it run, and what leaves for it?
+  good: Copies that leave lose header fields, and text burned into the pixels is found and blanked. After an update,
+    a hospital's copies stop until a checked sample passes. Says that a check lowers the risk, and doesn't prove
+    there is none. Scoring stays inside; only counts leave. Training runs in the group's store, on de-identified
+    copies from the training hospitals with their labels, access logged. Weighs training inside each hospital,
+    which keeps copies in but needs hardware everywhere and hides wrong labels, for a hospital that won't let
+    copies leave.
+- step: tool-down
+  first: The box at Eastbrook stops answering at 8am. What do readers see?
+  good: The list falls back to arrival order and the doctor's mark, and says so. A scan not scored in time shows not
+    checked, never nothing found. The box scores what it missed after a restart. The old model stays loaded.
+- step: new-finding
+  first: A new hospital has a scanner make that is rare in training. Its silent run has only a few urgent cases from
+    it, and every other make passes. Do you go live there?
+  good: Not for that make. A few cases bound nothing, so the pooled result can't stand in. Keeps that make on the old
+    order and extends the silent run or adds hospitals with it until its own slice passes.
+wrong_roads:
+- says: Takes the reports as the truth
+  exposes: Marco's report says clear, so a model that marks his line is scored as wrong.
+  shows: two-reports
+- says: Splits the test at random
+  exposes: Mrs Hart's four scans land on both sides, so the test measures memory.
+  shows: two-splits@random
+- says: Tests only on scans with a later result
+  exposes: Those exist where someone already looked; a miss that healed alone never gets one.
+  shows: three-groups@groups
+- says: Ships on the overall rate
+  exposes: It hides how few untreated collapsed lungs the model marks.
+  shows: where-it-looks@first
+- says: Uses one line at a half for every finding
+  exposes: The scores aren't chances, and a missed collapsed lung costs more than a missed nodule.
+  shows: three-lines@misses
+- says: Retrains on reports written after launch
+  exposes: Those reports follow the marks, so the model learns its own opinions.
+  shows: blind-share@loop
+levels:
+  mid: Marks findings with one network and an output per finding. Judges by how many real findings it marks, not
+    accuracy. Tests on hospitals it never saw, and keeps arrival order as the fallback.
+  senior: Uses a blind panel as the answer, reads scans in groups with saved read rates, and finds that the model
+    learned the tube. Sets a line per finding by price, and proves it with a silent run and a reader trial.
+  staff: Sizes every test by its weighted count and the panel's day, and says what each can't show. Watches scanners
+    without labels, and keeps a blind draw for good, since every report after launch follows the marks.
+rubric:
+- dimension: framing
+  strong: Asks what the tool may do to the order, which finding is urgent and how rare it is. Counts urgent findings
+    read late or missed, against a load of wrong marks.
+  weak: Calls it diagnosis, or aims at accuracy over all scans.
+  level:
+    mid: Names the urgent finding and says a reader still reads every scan.
+    senior: Turns the goal into misses and minutes, with wrong marks as the guardrail.
+    staff: Says early that the people who write the labels will change once marks show.
+- dimension: dataAndFeatures
+  strong: Report labels to train, a blind panel to test, groups of panel reads with saved read rates, and slices named
+    before the test.
+  weak: Trusts reports as the truth, or tests only where a later result exists.
+  level:
+    mid: Uses report labels and knows they hold readers' misses.
+    senior: Has a panel read blind, with read rates saved and each scan weighted.
+    staff: Sizes the test by its weighted count, and fits the panel's reads into its day.
+- dimension: modelChoice
+  strong: One image network with an output per finding and a map, a tube output, untreated cases weighted up, and a
+    line per finding set by a price.
+  weak: Reaches for a larger network to fix what is a label or shortcut problem.
+  level:
+    mid: Picks an image network with an output per finding.
+    senior: Finds the tube shortcut and fixes it with an output and a slice gate.
+    staff: Says what the price buys, and how much the choice of line depends on it.
+- dimension: evaluation
+  strong: Whole hospitals held out, results by hospital and scanner make, the untreated slice as the gate, a silent
+    run and a reader trial before anyone relies on it.
+  weak: Quotes one number on a random split.
+  level:
+    mid: Holds out whole hospitals.
+    senior: Gates on the untreated slice, and runs silent before going live.
+    staff: Says how sure each test is, and what the silent run and the trial can't show.
+- dimension: servingAndMonitoring
+  strong: Scores inside each hospital within the limit, falls back to arrival order, watches marks by scanner, and
+    keeps a blind draw after launch.
+  weak: Watches only the overall rate of marks, or waits for labels.
+  level:
+    mid: Has a fallback when the tool is down.
+    senior: Watches marks by scanner and software, and sends a changed scanner back to the old order.
+    staff: Keeps a blind draw for good, and watches readers where the model was silent.
+- dimension: communication
+  strong: Follows Marco's scan through each design, says what each choice costs, and takes a push as news.
+  weak: Lists models and layers, with no case and no price.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads to labels and proof, and says what stays unknown.
+notes: 'Most candidates start with the network. Let them, then ask who says Marco''s scan held a collapse.
+
+
+  Don''t give the tube split until they ask for results by slice, or until the untreated probe. Then let them
+  find that the model learned the tube.
+
+
+  If they propose a random split of patients for the trial, ask what happens to the patients without the tool,
+  and who finds the misses in each half. Leave time for the last phase: weak answers stop at training.'
