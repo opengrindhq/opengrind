@@ -6,21 +6,11 @@ opening: Let's design a cache that throws out the least used entry. Ada sells te
   with?
 clarifications:
 - ask: What are the keys and the values?
-  answer: Keys are text, here a town. Values are whole numbers of 0 or more, here pence. Ely posts free, so 0 is a real
-    price.
+  answer: Keys are text, here a town. Values are whole numbers of 0 or more, here pence.
 - ask: What does a get return for a key that isn't there?
   answer: '-1, and it changes nothing. Nothing throws.'
-- ask: Can a value be negative?
-  answer: No. A put with a negative value is refused and changes nothing, whether the key is new or already there.
-- ask: What if the capacity is 0?
-  answer: 0 or less holds nothing, so every put is ignored, get gives -1 and size gives 0.
-- ask: What counts as a use?
-  answer: The put that stores a key, a get that finds it, and a put that replaces its value. A miss and a refused put
-    count nothing.
 - ask: When several entries have the same count, which goes?
   answer: The one whose last use is oldest. Storing a key counts as its first use.
-- ask: Does a key that leaves keep its count?
-  answer: No. A key that is evicted or removed forgets its count, and comes back as a new key.
 - ask: How many entries, and how often is it called?
   answer: Up to a few hundred thousand, called all the time. No get or put may read every entry.
 - ask: Will callers want to see inside the cache?
@@ -63,7 +53,7 @@ path:
   minutes: 7
   steps: [shrink, lowest-again]
 - phase: If time allows, one or two changes
-  minutes: 5
+  minutes: 3
   steps: []
 probes:
 - step: one-map
@@ -88,9 +78,9 @@ probes:
 - step: ties
   stage: get-put
   first: York, Leeds and Bath have 2 uses each, and the cache is full. York went in first, Leeds was last used longest ago.
-    Ely arrives. Which goes?
+    Ely arrives, and Leeds must go. What does your cache keep so it can tell?
   push:
-  - What does your cache keep so it can tell?
+  - Why not the town stored first?
   - Two runs of the same calls. Could they evict different towns?
   good: Leeds, the oldest last use among the tied; storing is only the first use. The cache keeps the entries in the order
     of last use, moving a town to the end on each use, so the front is the oldest. Nothing depends on a map's own order,
@@ -128,20 +118,22 @@ probes:
   stage: inspect
   first: Ada wants a town's count and the whole order of eviction. How do you give her both without changing anything?
   push:
-  - The groups are Hull at 1, Ely at 2, York at 3. Ely is read. What order comes out?
+  - Hull has 1 use, Ely 2 and York 3. Ely is read. What order comes out?
   - What does your frequency say for a town that was evicted?
   good: Neither call is a use, so nothing moves. The count comes from the entry, or 0 for a missing key, evicted ones
     included. The order reads the groups from the lowest count up, each front first, sorting the counts since the map of
     groups keeps none; after Ely's read it is hull, york, ely. Says the sort is fine for a look and too slow for every put.
 - step: remove
   stage: inspect
-  first: Ada stops posting to Hull. How does Hull leave, and what happens at the next put of a new town?
+  first: Ada stops posting to Hull. The capacity is 3, Hull has 1 use, and York then Ely have 3 each. How does Hull leave,
+    and what happens at the next put of a new town?
   push:
-  - Hull was the only town with 1 use. What does your lowest count say after the removal?
+  - Hull was the only town with 1 use. After that removal, which town goes next, and why?
   - Hull comes back later. What count does it start with?
   good: remove takes the key out of the map and tells the policy, the same two steps as an eviction, and returns true, or
     false if it wasn't there. The place is free, so the next new key evicts nothing. Hull's count goes with it, so it
-    comes back at 1. Notices that the lowest may now name an empty group, and says what puts it right.
+    comes back at 1. York goes next, since it reached 3 uses before Ely. Notices that the lowest may now name an empty
+    group, and says what puts it right.
 - step: shrink
   stage: resize
   twist: resize
@@ -151,20 +143,21 @@ probes:
   - Then it shrinks to 1. Walk me through that eviction.
   - What does growing do, and a negative capacity?
   good: The same single eviction a full put uses, in a loop while the size is above the capacity, returning the keys in the
-    order they went. Leeds goes first; then York, the front of group 3. Growing evicts nothing, a negative capacity changes
+    order they went. Leeds goes first; then York, which was read before Ely and so leads group 3. Growing evicts nothing, a negative capacity changes
     nothing, and counts and order are kept.
 - step: lowest-again
   stage: resize
-  first: Your shrink has just evicted Leeds, the only town with 1 use, and nothing new came in. Where does your lowest
-    count point now?
+  first: Your shrink has just evicted Leeds, the only town with 1 use, and nothing new came in. York and Ely have 3 uses
+    each. The cache now shrinks to 1. How does your design find the next town to go?
   push:
-  - Why not set it to one more, as after a use?
   - Which method should fix it, so that remove is right too?
   - What does finding it cost?
+  - Which three calls would you test first?
   good: After an entry leaves and empties the lowest group, the lowest is found again as the smallest count that still has
     a group, 3 here, or 0 when empty. Not one more, since the entry left rather than moved up. The fix sits in the
     policy's removal, so remove, a shrink and a put's eviction all keep it right. It reads every count with a group,
-    usually far fewer than the entries, but as many in the worst case.
+    usually far fewer than the entries, but as many in the worst case. Tests first a tie, a key used many times in a row,
+    and a shrink that empties the lowest group.
 - step: other-rule
   twist: other-policy
   first: Some callers want the entry used longest ago to go, whatever its count. How do you offer both?
@@ -188,17 +181,18 @@ probes:
   push:
   - An entry bigger than the whole cache is put. What happens?
   good: The single eviction runs in a loop until the new entry fits, as a shrink does. An entry bigger than the whole cache
-    is refused and changes nothing. A bigger new value for a key already there must not evict that key itself. The policy
-    stays as it is.
+    is refused and changes nothing. A bigger new value for a key already there must not evict that key itself, so either
+    the victim call takes a key to skip, or the key is taken out and added back. Adding back sets the lowest to that
+    key's count, so the policy changes too.
 - step: two-checkouts
   twist: many-threads
   first: Two checkouts call the cache at the same moment. What breaks, and what do you lock?
   push:
   - Two puts at a full cache both ask who goes. What happens?
   - Can get skip the lock, since it only reads?
-  good: Two puts both hear the same victim; the second deletes a key that's gone and throws. A get moves an entry between
-    groups, so it writes and needs the lock too. All the state is in one cache, so one lock round each public call covers
-    it. Says the tests make one call at a time, so the tested code has no lock, and that splitting into shards evicts per
+  good: Two puts both hear the same victim. The second deletes a key that's gone. In Python it throws; in Java the cache
+    quietly holds one town too many. A get moves an entry between groups, so it writes and needs the lock too. All the
+    state is in one cache, so one lock taken at the start of each public call covers it. Says the tests make one call at a time, so the tested code has no lock, and that splitting into shards evicts per
     shard only.
 wrong_roads:
 - says: A get treats a value of 0 as missing
@@ -284,6 +278,13 @@ notes: "Never hand over a fix. When a candidate is stuck, put a call on the boar
   Let their own trace show the mistake: don't say the lowest count goes stale, ask where the next victim is looked for.
 
   Asked about ties, give the rule and stop. Don't say how the order of use is kept: the tie probe is there to test it.
+
+  The rule is given on request, and only then. A negative value is refused and changes nothing; a capacity of 0 or less
+  ignores every put, so get gives -1 and size 0. A use is the put that stores a key, a get that finds it, or a put that
+  replaces its value; a miss and a refused put count nothing. A key that is evicted or removed forgets its count.
+
+  Communication has no probe of its own: judge it from the whole session, by whether they say what breaks before each
+  change and keep to the time.
 
   Two things look alike and are not. After a use that empties the lowest group, the lowest is one more. After a removal
   that empties it, the next count up may not exist, and it must be found among the counts that have a group.

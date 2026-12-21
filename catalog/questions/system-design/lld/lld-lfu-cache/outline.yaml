@@ -26,8 +26,15 @@
 #    lowest says 1 after calls 25 and 31 (the reference says 3); call 35, set_capacity(1), throws KeyError: 1 in
 #    Python and NullPointerException in Java (run on a patched copy of the Java reference).
 #  - two puts at a full cache, interleaved by hand from the state after call 17 (go deeper two-callers): both ask
-#    victim and hear Leeds; the first finishes (1: hull | 2: ely | 3: york); the second's delete of Leeds throws
-#    KeyError: 'leeds'. Python only; the Java race wasn't run.
+#    victim and hear Leeds; the first finishes (1: hull | 2: ely | 3: york); in Python the second's delete of Leeds
+#    throws KeyError: 'leeds'. In Java (a copy with put split in two halves) nothing throws: size 4, eviction order
+#    [hull, bath, ely, york].
+#  - stored first (step shrink wrong answer): after call 30 Cache's map holds york, ely, leeds in the order stored, so
+#    "evict the town stored first" takes York (3 uses), not Leeds (1).
+#  - sized entries (go deeper bigger-towns): from the state after call 18, York taken out (removed), given one more
+#    use and added back: groups 1: hull | 2: ely | 4: york, lowest 4, victim York, though Hull is at 1.
+#  - Java overflow (go deeper old-favourites): a copy whose Entry starts York at 2,147,483,647; one more get makes its
+#    count -2,147,483,648 and eviction_order lists york first.
 #  - churn (go deeper old-favourites): from the state after call 18, put bath 380 drops Hull, put leeds 450 drops
 #    Bath, put bath 380 drops Leeds; Ely and York stay; get hull -1, get leeds -1.
 #  - all 40 tests (2 + 12, 2 + 11, 2 + 11) pass on the reference, and also with the search in LfuPolicy.removed taken out.
@@ -150,8 +157,8 @@ scope:
   asks:
     - you: What are the keys and the values, and what comes back for a key that isn't there?
       them: >-
-        Keys are text, here a town. Values are whole numbers of 0 or more, here pence. A missing key gives -1 and
-        changes nothing. A negative value is refused and changes nothing. Nothing throws.
+        Keys are text, here a town. Values are whole numbers of 0 or more, here pence. A missing key gives -1, and a
+        negative value is refused. Neither changes anything or throws an error.
     - you: Is the limit a number of entries, and what if it is 0?
       them: A number of entries, its capacity, given when the cache is made. 0 or less holds nothing, so every put is ignored.
     - you: When it's full and a new key arrives, which entry goes?
@@ -162,23 +169,23 @@ scope:
       them: >-
         The put that stores a key, a get that finds it, and a put that replaces its value. A miss and a refused put
         count nothing. A key that leaves forgets its count.
-    - you: Will callers want to look inside, or change the size?
+    - you: Will callers want to look inside, or change the capacity?
       them: >-
         Yes, later. First a key's count, removing a key and the order the entries would be dropped in; then changing
-        the limit while the cache runs.
+        the capacity while the cache runs.
     - you: How many entries, and how often is it called?
       them: Up to a few hundred thousand, called all the time. No get or put may read every entry.
-    - you: Do several threads call it at once?
+    - you: Do several threads (separate lines of work running at once) call it?
       them: The tests make one call at a time. Be ready to say what breaks with two.
   must:
-    - Store a value under a key, find it again, and count every use exactly (up to 2,147,483,647 uses of one key in Java).
+    - Store a value under a key, find it again, and count every use exactly (Java's int holds at most 2,147,483,647).
     - Never hold more than the capacity, and drop the least used entry, the oldest use first in a tie, before storing a new key.
     - Show a key's count and the whole order the entries would be dropped in, without changing either, and remove a key.
     - Change the capacity while running, dropping in the same order a put would.
-    - Keep the rule for choosing the victim in one part, so a second rule can be added beside it.
+    - Keep the choice of which town goes in one part, so a second rule can be added beside it.
   well:
-    - No get or put reads every entry. A removal may look through the counts. Only eviction_order reads all.
-    - The same calls always give the same answers. No answer depends on the order a library happens to keep.
+    - No get or put reads every entry. A removal, a shrink or a put that makes room may look through the counts. Only eviction_order reads all.
+    - The same calls always give the same answers. No answer depends on the order the map happens to keep.
     - A refused call changes nothing and never throws.
   not_now:
     - Asking the postage service. The page does that after a miss, and puts the answer in.
@@ -199,12 +206,12 @@ steps:
       holding a map: a table that finds a value by its key without searching. The key is the town and the value its
       postage. get returns the value, or -1 when the town isn't there. Ask the map whether the key is there, never
       whether the value looks empty: Ely posts free, and 0 is a price. A negative value and a capacity of 0 or less
-      are refused, and change nothing. The task fixes the class callers use, LfuCache; it only passes each call to
+      are refused, and change nothing. The question fixes the class callers use, LfuCache; it only passes each call to
       Cache.
     moves: [simplest-design, wrong-answer-failing]
     worked: >-
-      Calls 1 to 8: put york 350; put leeds 420; get leeds: 420; get york: 350; get hull: -1; put bath -5: nothing;
-      get bath: -1; size: 2. Side run: LfuCache(0) and LfuCache(-2) both ignore put york 350, then get york -1 and
+      Calls 1 to 8: 1 put york 350; 2 put leeds 420; 3 get leeds: 420; 4 get york: 350; 5 get hull: -1; 6 put bath -5:
+      nothing; 7 get bath: -1; 8 size: 2. Side run: LfuCache(0) and LfuCache(-2) both ignore put york 350, then get york -1 and
       size 0.
     cost: Only memory. But the map only grows.
     leaves_open: There's room for three towns. Hull is the third today, and Bath the fourth.
@@ -228,8 +235,8 @@ steps:
       kind: example
       says: 'The map holds no count to say who goes. Calls 9 and 10: Hull is put and the cache holds three. Then Bath is put, the map takes it, and the cache holds four towns where it has room for three.'
     idea: >-
-      A new town at a full cache first removes one entry. That is an eviction. The one to evict is the one used the
-      fewest times, so each entry now keeps a count: an Entry holds the town, its postage and its number of uses
+      A new town at a full cache first takes one entry out. That is an eviction, and the entry chosen to go is the
+      victim. The one to evict is the one used the fewest times, so each entry now keeps a count: an Entry holds the town, its postage and its number of uses
       (`frequency` is the code's name for the count).
       The put that stores a town starts it at 1. A get that finds it adds 1, and so does a put that replaces its
       value. A miss and a refused put add nothing. put checks in order. 1. A negative value or a capacity of 0:
@@ -264,11 +271,11 @@ steps:
     title: Break a tie by the oldest use
     reason:
       kind: example
-      says: 'Call 13: Ely is put, and York, Leeds and Bath have 2 uses each. A scan of the map in the order towns were stored meets York first and evicts it, though York was used after Leeds.'
+      says: 'Call 13: Ely is put, and York, Leeds and Bath have 2 uses each. A scan that happens to meet York first would evict it, though York was used after Leeds.'
     idea: >-
-      A tie needs a rule, and the task gives one: among the towns with the lowest count, evict the one whose last use
+      A tie needs a rule, and the question gives one: among the towns with the lowest count, evict the one whose last use
       is oldest. Storing is a town's first use. To know who was used last, keep the entries in an insertion-ordered
-      map: a map that also remembers the order its keys went in. Every use takes the town out and puts it back, so
+      map: a map that also remembers the order its keys went in. Every use takes the town out and adds it back, so
       it moves to the end. The front is then always the oldest last use, and a scan from the front that keeps the
       first town with the lowest count follows the rule. A town that leaves takes its count and its place with it.
     moves: [compare-on-one-input, wrong-answer-failing]
@@ -278,7 +285,7 @@ steps:
       York, Bath, Ely. Call 14, get leeds: -1. Side run: the same scan over a map in the order towns were stored,
       York, Leeds, Bath, evicts York.
     cost: A read now writes, since it moves a town in the order. And the scan still looks at every entry.
-    leaves_open: Cache now stores the towns, counts their uses and chooses who leaves. The task also asks how a second way of choosing would fit.
+    leaves_open: Cache now stores the towns, counts their uses and chooses who leaves, all in one class.
     numbers: []
     term: insertion-ordered-map
     pictures: [map:ties, 'three-tied:a', 'three-tied:b']
@@ -300,10 +307,10 @@ steps:
     title: Give the choosing its own class
     reason:
       kind: requirement
-      says: 'The task asks how a new way of choosing could be added beside this one. Today the choosing is a scan inside put, next to the storing and the counting, so a second rule would be a branch through all three.'
+      says: 'The question asks how a new way of choosing could be added beside this one. Today the choosing is a scan inside put, next to the storing and the counting, so a second rule would be an if in all three jobs.'
     idea: >-
-      Only one thing differs between ways of choosing: which entry leaves. So the choosing gets its own part, an
-      eviction policy, behind an interface: a list of methods a class promises to have. Cache keeps the map, the
+      Only one thing differs between ways of choosing: which entry leaves. So that choice gets its own part, the
+      eviction policy, the rule that picks the victim ("the policy" from here on), behind an interface: a list of methods a class promises to have. Cache keeps the map, the
       capacity and the storing. It tells the policy about every store (added), every use (used) and every departure
       (removed), and asks it one question, victim: who goes next? Cache does the removing, from its map and by
       telling the policy, which takes the entry out, in one method, evict_one, so no policy can do it by half.
@@ -315,10 +322,10 @@ steps:
       - try: 'An if inside put for each rule'
         verdict: 'works at a cost'
         why: 'fine for one rule; each new one opens the method that also stores and replaces'
-      - try: 'A subclass of the cache for each rule'
+      - try: 'A subclass of Cache for each rule, a copy that replaces some of its methods'
         verdict: 'works at a cost'
-        why: 'each subclass overrides put, so storing and choosing still sit in one class'
-      - try: 'A policy that is told about every use and names the victim, and a cache that removes it'
+        why: 'each replaces put, so storing and choosing still sit in one class'
+      - try: 'A policy that is told about every use and names the victim, and a cache that evicts it'
         verdict: 'our pick'
     worked: >-
       Call 13 again, through the classes. 1. Cache sees that Ely is new and the cache is full. 2. It asks the policy
@@ -331,7 +338,7 @@ steps:
     numbers: []
     term: interface
     pictures: [map:rule-apart, who-asks]
-    ask: A second way of choosing is coming. What is the smallest part you can make swappable, and which class removes the victim?
+    ask: A second way of choosing is coming. What is the smallest part you can make swappable, and which class evicts the victim?
     wrong:
       - says: 'Let the policy remove the victim itself'
         breaks: 'no: the policy doesn''t own the map, so a town would leave one and stay in the other, and every new policy would have to get this right'
@@ -361,22 +368,22 @@ steps:
         why: 'a put to a full cache looks at a few hundred thousand entries'
       - try: 'A heap ordered by count, then last use'
         verdict: 'works at a cost'
-        why: 'a heap is a tree that keeps the smallest on top, so the victim is there; but every use changes an entry already inside it, and without a way to find and fix it, old copies pile up'
+        why: 'a heap is a tree that keeps the smallest on top, so the victim is there; one that knows where each entry sits fixes a used entry in place, in steps that grow with the log of its size; without that, a stale copy of a changed entry stays inside'
       - try: 'Groups by count, each in order of use'
         verdict: 'our pick'
         why: 'a use is one move between two groups, and the victim is a front'
     worked: >-
       So far: 1: ely | 2: york, bath. Call 15, get york: 350. York leaves group 2 and starts group 3: 1: ely | 2: bath |
       3: york. The next victim is Ely, the front of group 1. Within group 2, Bath is now first.
-    cost: Finding the lowest group still means looking at every count that has a group. Fewer than the entries, but nothing keeps them few.
+    cost: Finding the lowest group still means looking at every count that has a group. Usually fewer than the entries, but in the worst case every entry has its own count.
     leaves_open: Every victim begins with a look at all the counts. And when the only member of the lowest group is used, that group is gone.
     numbers: []
     term: frequency-bucket
     pictures: [map:groups, 'york-moves:before', 'york-moves:after']
-    ask: York is used again. Where does it go, and which town with 2 uses is now first to leave?
+    ask: Ely has 1 use. York then Bath have 2 each. York is read. Where does it go, and which town with 2 uses is now first to leave?
     wrong:
       - says: 'Keep one list of every town, sorted by count'
-        breaks: 'no: each use moves a town past every town with its new count, which is a walk again'
+        breaks: 'no: each use walks the town past the rest of its old count and every town at the new one'
     exit: Where does a used town go, and why does each group stay in order of last use with no extra work?
 
   # code: LfuPolicy.added, LfuPolicy.used, LfuPolicy.victim. removed is named here only as "takes the entry out";
@@ -391,7 +398,7 @@ steps:
       Keep the lowest count that has a group in one number, and keep it right in the calls that change it. A new town
       always comes in at 1, the least any town can have, so added sets it to 1. A use moves one entry from its count
       to the next: if that count was the lowest and its group is now empty, the lowest is one more, where the entry
-      just went. An eviction is always followed by the new town's added, which sets it to 1. The victim is the front
+      just went. An eviction made by a put is always followed by the new town's added, which sets it to 1. The victim is the front
       of the group the number names. In the design so far, neither get nor put searches.
     moves: [tiny-example, wrong-answer-failing]
     worked: >-
@@ -400,7 +407,7 @@ steps:
       | 2: ely | 3: york. Call 18, put hull 460: Leeds, alone at 1, is evicted; Hull comes in at 1; lowest 1. Side run,
       LfuCache(1), York put five times in a row: the lowest climbs with it to 5. Side run without the repair in used:
       call 17 looks in group 1 and throws.
-    cost: One number to keep right on every path. If it ever names a group that's gone, the next victim is looked up in nothing.
+    cost: One number to keep right on every path. If it ever names a group that's gone, the next victim is looked for in a group that doesn't exist.
     leaves_open: get and put are done, and in the design so far neither searches. Ada can't yet see a town's count, or who goes next.
     numbers: []
     term: null
@@ -423,8 +430,8 @@ steps:
     idea: >-
       Two ways to look, and neither is a use. frequency returns the entry's count from Cache's map, or 0 for a town
       that isn't there, including one that was evicted. eviction_order lists every town in the order they would go
-      one after another: the groups from the lowest count up, each from front to back. The groups sit in a plain map
-      by count, so the counts are sorted first. Neither call tells the policy anything, so nothing moves.
+      one after another: the groups from the lowest count up, each from front to back. The map of groups keeps no
+      order by count, so the counts are sorted first. Neither call tells the policy anything, so nothing moves.
     moves: [tiny-example, wrong-answer-failing]
     worked: >-
       So far: 1: hull | 2: ely | 3: york. Calls 19 to 22: frequency york 3; leeds 0; ely 2; eviction_order hull, ely,
@@ -434,7 +441,7 @@ steps:
     numbers: []
     term: null
     pictures: [map:look-inside, 'read-out:before', 'read-out:after']
-    ask: York has 3 uses and Ely 2. Ely is read. In what order would they go?
+    ask: Hull has 1 use, Ely 2 and York 3. Ely is read. In what order would they go?
     wrong:
       - says: 'Keep the groups in a map sorted by count, so listing needs no sort'
         works_at_a_cost: 'it lists in order, but every new group is then a sorted insert, on the path of a use'
@@ -463,16 +470,16 @@ steps:
       Call 26, remove hull: false. frequency hull: 0; size: 2. Call 29, put leeds 450: nothing is evicted; Leeds comes
       in at 1, and the lowest is 1 again. Call 30, eviction_order: leeds, york, ely.
     cost: A removal can leave the lowest count naming an empty group. Today a new town always comes in before anything asks.
-    leaves_open: A call that asks for victims with no new town between them would trip on it.
+    leaves_open: A call that evicts twice with no new town between would look in a group that is gone.
     numbers: []
     term: null
     pictures: [map:remove, 'hull-leaves:before', 'hull-leaves:after', key-life]
-    ask: Hull, the only town with 1 use, is removed. Then Leeds is put. Is anything evicted, and what count does Leeds start with?
+    ask: The cache has room for three. Hull has 1 use, York and Ely 3 each. Hull is removed, then Leeds is put. Is anything evicted, and what count does Leeds start with?
     wrong:
       - says: 'Delete it from the map only'
         breaks: 'no: the policy still holds Hull at the front of group 1, and the next victim would be a town that isn''t stored'
       - says: 'Keep the count, in case Hull comes back'
-        breaks: 'no: a town that leaves forgets its count, or Hull would come back ahead of towns used since'
+        breaks: 'no: the question says a town that leaves forgets its count, and counts kept for towns not in the cache pile up without end. Hull''s 1 looks the same either way; a town with more uses would come back ahead of towns used since'
     exit: What does remove take out, and why does the next new town evict nothing?
 
   # code: Cache.resize. Values and the lowest are the side run's (removed without its search) for call 31.
@@ -502,8 +509,8 @@ steps:
     wrong:
       - says: 'Empty the cache and refill it'
         breaks: 'no: every count is lost, and the next orders all wait for the postage service'
-      - says: 'Evict the towns stored last, since they matter least'
-        breaks: 'no: a shrink evicts by the same rule as a put; Leeds goes because it has the fewest uses'
+      - says: 'Evict the town stored first, since it has been here longest'
+        breaks: 'no: York goes, though it has three uses and Leeds one (side run)'
     exit: Which method does a shrink reuse, and what does growing evict?
 
   # code: LfuPolicy.removed. Then Cache, Entry and LfuPolicy are all shown; LfuCache comes whole in the final design.
@@ -537,7 +544,7 @@ steps:
     ask: A shrink has just evicted Leeds, the only town with 1 use. York and Ely have 3. Why can't the lowest simply become 2, and what does it become?
     wrong:
       - says: 'Set it to one more, as after a use'
-        breaks: 'no: Leeds left, it didn''t move up; there is no group 2, and the next victim is looked up in nothing again'
+        breaks: 'no: Leeds left, it didn''t move up; there is no group 2, and the next victim is looked for in a group that doesn''t exist'
       - says: 'Let set_capacity fix the number'
         works_at_a_cost: 'it mends the shrink, but remove and any later caller of removed would need the same fix; the policy keeps its own number right'
     exit: When must the lowest count be searched for, and what does that search cost?
@@ -567,7 +574,7 @@ go_deeper:
     covers: >-
       New: a policy with one ordered map, a use moving the town to the end, the front the victim. Change: LfuCache,
       which builds Cache with LfuPolicy, and the count, on Entry but written only by LfuPolicy. Side run on calls 1 to
-      20: York goes at Ely's put, and frequency says 1 for every town. Move the count into Cache, or have each rule keep it.
+      20: York goes at Ely's put, and frequency says 1 for every town still stored. Move the count into Cache, or have each rule keep it.
     pictures: [twist-other-rule]
   - id: out-of-date
     twist: expiry
@@ -581,16 +588,18 @@ go_deeper:
     twist: sized-entries
     title: 'Entries that take more room'
     covers: >-
-      Each entry has a size, and the cache holds a total. put loops evict_one until the new entry fits, as a shrink
-      does. A new price that makes York bigger must never pick York itself as a victim. An entry bigger than the whole
-      cache is refused and changes nothing. Change: Entry, Cache.put and size. Same: the policy.
+      Each entry has a size, and the cache holds a total. put loops evict_one until the new entry fits. Too big for
+      the whole cache is refused. A bigger York must never pick York itself: victim takes a key to skip, or York is
+      taken out and added back, and added sets the lowest to its count (side run: lowest 4, Hull at 1). Change: Entry,
+      Cache.put, size, and the policy.
     pictures: [twist-weights]
   - id: two-checkouts
     twist: many-threads
     title: 'Two checkouts at once'
     covers: >-
-      Side run: two puts at a full cache both hear Leeds; the second's delete throws in Python. A get moves an entry
-      between groups, so it writes. A lock, which one caller holds at a time, round each public call of Cache; the
+      Side run: two puts at a full cache both hear Leeds; the second's delete throws in Python, and Java quietly holds
+      four towns in a cache of three. A get moves an entry between groups, so it writes. A single lock, taken at the
+      start of every public Cache method; the
       reference has none, as tests make one call at a time. Shards, caches that each hold part of the towns, evict a
       shard's least used only.
     pictures: [race, race-locked]
@@ -599,14 +608,13 @@ go_deeper:
     covers: >-
       When the library's ordered map is off the table: a node per entry with two links, a doubly linked list per count
       with a map into it, and the groups linked to each other in count order. The count after an emptied group is then
-      its neighbour, so removed needs no search. Every call but eviction_order and set_capacity, which pays per town
-      evicted, takes a few steps on average.
+      its neighbour, so removed needs no search. Every call but eviction_order and set_capacity then takes a few steps.
     pictures: [linked]
   - id: old-favourites
     title: 'A favourite that never leaves'
     covers: >-
-      Counts only grow, up to 2,147,483,647 uses of one key in Java. A December favourite keeps its place in January, while new towns start at 1
-      and push each other out. Side run from call 18: Bath evicts Hull, Leeds evicts Bath, Bath evicts Leeds; Ely and
+      Counts only grow; in Java the use after 2,147,483,647 wraps the count negative (side run). A December favourite
+      keeps its place in January, while new towns start at 1 and push each other out. Side run from call 18: Bath evicts Hull, Leeds evicts Bath, Bath evicts Leeds; Ely and
       York stay. Fixes: halve every count now and then, or count only recent uses. Either is a new rule with new answers.
     pictures: [churn]
   - id: coding-round
@@ -641,7 +649,7 @@ pictures:
     look: sketch
     where: question
   - id: found-or-not
-    shows: 'Three calls on the map: York found, Hull never stored, Bath at a price below zero turned away'
+    shows: 'Four calls on the map: York found, Hull never stored, Bath at a price below zero turned away, then missing'
     kind: 'hand-made drawing'
     look: sketch
     where: one-map
