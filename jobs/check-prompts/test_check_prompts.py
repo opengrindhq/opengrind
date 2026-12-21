@@ -44,6 +44,8 @@ def make_catalog(root):
     write(root, f"{light}/question.yaml", "id: hld-lighthouse\ntitle: Lighthouse Beacon\ntrack: hld\n")
     write(root, f"{light}/solution.yaml", "estimation:\n  assumptions:\n    - {id: beams_per_night, value: 3}\n")
     write(root, f"{light}/statement.md", "Design the beacon of a lighthouse that sends beams.")
+    write(root, f"{light}/figures.yaml", "figures:\n  - id: beam\n    picture:\n      sketch:\n        parts:\n"
+                                         "          - {id: lamp_room, name: 'who keeps the lamp lit'}\n")
     write(root, "catalog/taxonomy.yaml", """\
         categories:
           - id: dsa
@@ -102,6 +104,10 @@ class PromptCheck(unittest.TestCase):
 
     def test_an_estimate_id_in_a_placeholder_is_a_name(self):
         self.assertEqual(self.found("Bind it as {{beams_per_night}}.\n"), [("name", "beams per night")])
+
+    def test_a_sketch_parts_name_is_plain_words_and_its_id_is_a_name(self):
+        self.assertEqual(self.found("Say who keeps the lamp lit.\n"), [])
+        self.assertEqual(self.found("Point at {{lamp_room}}.\n"), [("name", "lamp room")])
 
     def test_one_word_counts_alone_only_where_a_name_stands(self):
         self.assertEqual(self.found("The lids go first.\n"), [])
