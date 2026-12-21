@@ -43,15 +43,15 @@ We leave out which ads may run, their budgets, the auction's own rules, and mark
 
 Four numbers shape this design.
 
-**One view in {{views_per_click}} is clicked.** Nearly every row says no. A model that always says no is right 99 times in 100, and worth nothing.
+**One view in {{views_per_click}} is clicked.** Nearly every view ends with no click. A model that always says no is right 99 times in 100, and worth nothing.
 
 {{figure: one-day}}
 
 **{{candidates}} for one slot.** The model runs once for each, so it must be very cheap.
 
-**{{rank_ms}} for all of them.** There's no time to ask another machine about each ad. What the model knows has to sit in the server's own memory.
+**{{rank_ms}} for all of them.** There's time for one request that fetches every ad's counts, but not for a question about each ad in turn. Everything else the model knows has to sit in the server's own memory.
 
-**{{distinct_values}} in a month.** That's how many different ad ids, words and pairs of them turn up. Something learned about each one, kept under its name, never stops growing.
+**{{distinct_values}} in a month.** That's how many different ad ids, words, and pairs such as "garden ad on a garden page" turn up. Something learned about each one, kept under its name, never stops growing.
 
 {{all-numbers}}
 
@@ -99,6 +99,8 @@ Why that long, when Femi took 40 seconds? We measured it. We watched some views 
 
 Counted this way, Claywick's rate is {{clay_seen_pct}}, not {{clay_shown_pct}}. A view of it is worth {{clay_seen_value}}. Mossbed's five showings were all on screen, so its rate stays.
 
+The two counters count only seen ads now, but they don't wait. So a rate read from them is a touch low, because the newest views may still get a click.
+
 A small job, the joiner, does this. The app reports views and clicks to it, each under the showing's id. It holds each showing until its time is up, then writes the row.
 
 The price is that every row is at least {{click_window_min}} old. A click that comes later is lost to us. So we count the late ones, and wait longer if they grow.
@@ -145,7 +147,7 @@ Ads like it can. Thousands of garden ads have run on garden pages, and seed boxe
 
 > Know first: Odds are another way to write a chance. One click in a hundred views is odds of 1 to 99: one click for every 99 views without. However often we multiply odds, they still turn back into a chance below one.
 
-Start from the odds of an ordinary ad, 1 to 99. Each sign multiplies them, a little up or down. At the end, turn the odds back into a chance. That's **logistic regression**: a model where each sign multiplies the odds, and the result is turned into a chance.
+Start from the odds of an ordinary ad, 1 to 99. Each sign multiplies them, a little up or down. At the end, turn the odds back into a chance: the clicks, divided by the clicks plus the views without. That's **logistic regression**: a model where each sign multiplies the odds, and the result is turned into a chance.
 
 {{figure: moving-odds}}
 
@@ -155,7 +157,7 @@ Mossbed has almost no record, but seed boxes do well in spring: {{seed_x}} times
 
 Each sign's multiplier is stored as one number, its weight. Training looks for the weights that make the clicks we saw least surprising.
 
-One sign alone can't say "a garden ad on a garden page". So we give that pair a sign of its own. The slot is a sign too, because the top of a page gets clicks for its place alone. Go deeper comes back to that.
+One sign alone can't say "a garden ad on a garden page". So we give that pair a sign of its own. Each ad's id is paired with the page's topic as well, such as "Claywick on a garden page". That sign stays near zero until the ad has rows from such pages. The slot is a sign too, because the top of a page gets clicks for its place alone. Go deeper comes back to that.
 
 | Option | Verdict |
 |---|---|
@@ -187,7 +189,7 @@ Our table has about a billion places and takes {{table_gb}}. Each server keeps a
 
 There are fewer places than values, about {{values_per_place}} for each. So most values share a weight with some other. That's all right, because nearly all of them were seen once or twice and barely move it.
 
-What hurts is landing on a common value, since that one decides the weight. Say twenty million values are common. Then a new id meets one {{meet_common_pct}} of the time, and gets its nudge by mistake.
+What hurts is landing on a common value, since that one decides the weight. Say twenty million values are common. Then a new id lands on a common value {{meet_common_pct}} of the time, and gets its nudge by mistake.
 
 So Mossbed's id most likely finds a weight near zero, which changes nothing. Its category, its words and the garden pair have places with years of clicks behind them. They carry the ad until its own weight has learned something.
 
@@ -239,7 +241,7 @@ A teammate mixes a week of rows, trains on most and tests on the rest. The score
 
 Test the way the model will be used. Train on rows up to Sunday midnight, leave the weights as they are, and score all of Monday with them.
 
-Then we need a score that notices a wrong number, not only a wrong order. That's **log loss**: how surprised a model is by what happened, given the chances it said. It's low if the model said a high chance and the click came, and high if it said almost none.
+Then we need a score that notices a wrong number, not only a wrong order. That's **log loss**: how surprised a model is by what happened, given the chances it said. Look at the chance it gave to what really happened. One in two adds 1 to the score, one in four adds 2, one in eight adds 3.
 
 A raw log loss is hard to read. So we divide it by the log loss of a guesser who always says one in {{views_per_click}}. Below 1 beats the guesser, and lower is better.
 
@@ -249,11 +251,11 @@ Try it on 5,000 later views of Claywick on garden pages, clicked 100 times.
 
 The past rate, which says {{clay_seen_pct}}, scores {{loss_past}}. Our model says {{clay_model_pct}} and scores {{loss_model}}.
 
-Now take a model that says twice as much for every ad. It scores {{loss_double}}, worse than the guesser. Yet it puts ads in exactly the same order. A test of order alone, such as AUC, would call the two equal, and the auction would spend by the wrong one.
+Now take a model that says twice as much for every ad. It scores {{loss_double}}, worse than the guesser. Yet it puts ads in exactly the same order. A test of order alone, such as AUC (area under the curve), would call the two equal, and the auction would spend by the wrong one.
 
 The gaps are small, because even a perfect model can't know which reader will click. How small a gap can we trust? One day holds {{clicks_per_day}}, but one ad's views rise and fall together, so each view isn't separate evidence.
 
-Instead, we draw whole advertisers at random, again and again, and see how much the gap moves. A gain smaller than that isn't a gain. A new design goes on only if it beats the live model on the same rows.
+So we make many pretend Mondays. Each is a fresh draw of whole advertisers from the real one, some twice and some not at all, and each gives its own gap. How far those gaps spread is how far luck can move ours. A gain smaller than that isn't a gain. A new design goes on only if it beats the live model on the same rows.
 
 This test has a blind side. It covers only ads that were shown, and the live model chose those. Step 10 comes back to it.
 
@@ -261,14 +263,16 @@ Reading Monday hour by hour shows something else. The older the weights get, the
 
 ## Step 8: Learn each hour, after checking it {#every-hour}
 
-At 11:00 another reader opens Ilse's article. Mossbed's ad reached every server at 08:15, and it has now been seen thousands of times. People click it less than its signs promised. The weights were last trained at midnight, before the ad existed, so they still say {{moss_model_pct}}.
+At 11:00 another reader opens Ilse's article. Mossbed's ad has now been seen thousands of times, and people click it less than its signs promised. Its chance began at {{moss_model_pct}}, and it's still too high.
+
+Fresh counts moved its past rate, but that's one sign among dozens, and the chance came down only a little. Mossbed's own weight could say that this ad is different. But the weights were last trained at midnight, before it existed.
 
 > Think first: Thousands of ads start every hour. When do the weights first hear about them?
 
 | Option | Verdict |
 |---|---|
 | Rebuild once a night | Works at a cost: simple, but ads that start in the morning are priced by their signs alone all day |
-| Learn from each click as it comes | Breaks: a click comes in seconds and a no only after {{click_window_min}}, so the newest rows are nearly all clicks |
+| Learn from each click as it comes | Works at a cost: the freshest weights, but a click comes in seconds and a no only after {{click_window_min}}, so young and growing ads look too good |
 | Learn each settled hour, once it passes its checks | Our pick |
 
 Don't start again, carry on. Every hour the trainer takes the live weights, moves them a little with the newest settled rows, and sends the changes to the servers. That's **incremental training**: moving the live weights with the newest rows, instead of starting again.
@@ -277,21 +281,25 @@ Don't start again, carry on. Every hour the trainer takes the live weights, move
 
 The rows of Mossbed's first two hours settle by half past ten, and are live before 11:00. They hold 4,000 views and 100 clicks. So its own weight has moved, and its chance is now close to 2.5 in 100.
 
-But a model that learns every hour also learns every fault. At 14:00, a broken report loses a third of the hour's clicks. Its rows say that every ad is a third less clickable. Learned as they are, they'd pull every chance down a little, and every price with it.
+But a model that learns every hour also learns every fault. At 14:00, a broken report loses a third of the hour's clicks. Its rows say that every ad is a third less clickable. Learned as they are, they'd pull every chance down. Ads paid by the click would lose slots to Tallybrook, and one that still beat it would pay more for each click.
 
-So each hour is checked before it teaches. We compare its click rate and its missing signs with the same hour in past weeks. If the click rate is more than a tenth away, the hour is held, and the live weights stay.
+So each hour is checked before it teaches. We compare its click rate and its missing signs with the same hour in past weeks. We do it in total, and for each large country and app version, since a total can hide one that broke. Rows whose click rate is more than a tenth away are held, and the weights don't learn them. This time that's the whole hour.
 
 {{figure: tuesday-morning}}
 
-An hour holds about {{clicks_per_hour}}, so a gap that size can't be luck. It could still be a holiday. So a person on the ads team looks, and lets the hour in or gets the lost clicks back first. A held hour is taken back out of the ads' counts as well.
+An hour holds about {{clicks_per_hour}}, so a gap that size can't be luck. It could still be a holiday. So a person on the ads team looks, and lets the hour in or gets the lost clicks back first.
+
+The counts don't wait, so they aren't protected as well. Past rates read low, most of all for young ads, until the hour is held at about half past three. Then it's taken back out of the counts.
 
 If a bad hour does slip through, we go back to an earlier version of the weights, since the last few are kept. And once a week a full rebuild starts from nothing, and clears out ads that have stopped.
+
+Step 7's test has to learn hourly too. Both models start from the same night, and each later hour is scored first and learned after.
 
 Mossbed is right at 11:00. At 08:10 it wasn't, because nobody had seen it enough. How far off are ads that young?
 
 ## Step 9: Check the chance for each group of ads {#by-group}
 
-Add up all the chances we gave in a day, and we expect {{clicks_per_day}}. That's how many came, so all looks well. Now take only the ads seen under a thousand times. We expected {{young_said_clicks}} and got {{young_seen_clicks}}.
+Add up all the chances we gave in a day, and we expect {{clicks_per_day}}. That's how many came, so all looks well. Now take only young ads, the ones whose first thousand views the weights haven't learned yet. We expected {{young_said_clicks}} and got {{young_seen_clicks}}.
 
 > Think first: Over all ads, clicks expected and clicks seen agree. Is every ad's price right?
 
@@ -301,7 +309,7 @@ No. Young ads run a quarter too high, and they're a hundredth of all clicks. The
 
 There's a reason young ads come out high. Their chances are rough guesses, some too high and some too low. The auction picks the ones guessed too high.
 
-So we compare clicks expected with clicks seen, group by group, and correct each group. That's **calibration**: making a chance match how often the click really comes. Each ad is in exactly one group, such as young ads, in one country, in the top slot. One group each means no gap is corrected twice.
+So we compare clicks expected with clicks seen, group by group, and correct each group. That's **calibration**: making a chance match how often the click really comes. Each view is in exactly one group, such as young ads, in one country, in the top slot. So no gap is corrected twice.
 
 After the model we keep a small table with one correction for each group, worked out again every hour, leaving out any hour that step 8 holds. Here it divides a young ad's chance by {{young_ratio}}.
 
@@ -309,11 +317,13 @@ Go back to Ilse's page. The model says {{moss_model_pct}} for Mossbed, and corre
 
 The winner pays just enough to match the next ad, {{bank_cents}} a view. At the model's chance that's {{moss_price_model}} a click, and at the real one it's {{moss_price}}. At the lower price, a view earned us {{moss_earned_model}} on average, and the bank was offering more. Too high a chance gave the slot away cheaply.
 
-When is a correction safe? With at least {{slice_clicks_needed}} it's within a tenth, 95 times in 100. Young ads in a small country may need a day or more for that. Until then they borrow the correction of all young ads.
+When is a correction safe? With at least {{slice_clicks_needed}} it's within a tenth, 95 times in 100, if the clicks come independently. When one ad brings most of them they don't, and we ask for more. Young ads in a small country may need a day or more for that. Until then they borrow the correction of all young ads.
 
 The same check tells us when the live model goes wrong. We read each group's ratio before the correction, or a failing model could hide behind it. A ratio that moves away from its usual value is a sign of **drift**: the world moving away from the rows the weights learned from.
 
-If a group is a tenth away from its usual ratio for two hours running, the ads team is called. Rows take {{click_window_min}} to settle, so that's about two and a half hours after the trouble began. Groups too small for an hour's reading are read over a day.
+If a group is a tenth away from its usual ratio for two hours running, the ads team is called. That's two and a half to three and a half hours after the trouble began, since rows take {{click_window_min}} to settle.
+
+At {{slice_clicks_needed}}, a healthy group is that far out one hour in twenty, by luck, and we read hundreds of them. So the alarm asks for four times as many clicks, which halves the noise. Smaller groups are read over a day.
 
 If a new version caused it, they go back to the last good one. If the world moved, as on the first warm weekend of spring, hourly learning usually catches up. If it doesn't, they rebuild on recent weeks.
 
@@ -321,9 +331,9 @@ A correction moves everyone in its group alike. It can't fix one ad that's wrong
 
 ## Step 10: Let chance pick the winner now and then {#drawn-ads}
 
-Trowelby sells hand tools, and bids the same as Claywick. It's filed under home repair, so the garden pair does nothing for it. The model says 1 in 100 on garden pages. Gardeners need tools, and the truth is 2.4.
+Trowelby sells hand tools, and bids the same as Claywick. Its ad has run for a year, but only in the evening, so it wasn't there for Ilse. It's filed under home repair, so the garden pair does nothing for it. The model says 1 in 100 on garden pages. Gardeners need tools, and the truth is 2.4.
 
-At {{trowel_said_value}} a view, Trowelby never wins. So it's never seen, no row is made, and nothing ever says the model is wrong.
+At {{trowel_said_value}} a view, Trowelby never wins on those pages. So it's never seen there, no row is made, and nothing ever says the model is wrong.
 
 {{figure: too-low@stuck}}
 
@@ -337,15 +347,15 @@ None will. That's **selection bias**: data that holds only what our own choices 
 | Give every new ad a fixed number of free views | Works at a cost: it helps ads on their first day, but not an old ad on a page where it's rated too low |
 | Draw the winner from the top {{explore_top}}, in a few auctions | Our pick |
 
-In {{explore_pct}} of auctions, picked by a hash of the request's id, the slot goes to one of the top {{explore_top}} ads. Each is as likely as the next. The row saves that it was drawn, and at what chance.
+In {{explore_pct}} of auctions, picked by a hash of the request's id, the slot goes to one of the top {{explore_top}} ads. Each is as likely as the next. The row saves that it was drawn, and how likely the draw was to pick it.
 
 {{figure: too-low}}
 
-Trowelby is in that top {{explore_top}} in {{trowel_auctions}}. The draw shows it in a few of those, and people really see it {{trowel_views}}. After a week the model expected {{trowel_said_clicks_week}}, and {{trowel_clicks_week}} came. That's far more than luck.
+On garden pages, Trowelby is in that top {{explore_top}} in {{trowel_auctions}}. The draw shows it in a few of those, and people really see it {{trowel_views}}. After a week the model expected {{trowel_said_clicks_week}}, and {{trowel_clicks_week}} came. That's far more than luck.
 
-The next weights rate it higher. At its real chance, a view is worth {{trowel_real_value}}, and on garden pages Trowelby starts to win.
+The ad's own weight hardly moves, because a year on other pages has settled it. What rises is step 4's pair, "Trowelby on a garden page", which had a place in the table and no rows. At its real chance, a view is worth {{trowel_real_value}}, and Trowelby starts to win there.
 
-Drawn rows have a second job. Step 7's test covers only ads the live model chose, which favours models like it. The drawn rows in those later hours are a fairer test, because no model chose among the five. They also show whether step 9's corrections hold for ads that usually lose.
+Drawn rows have a second job. Step 7's test covers only ads the live model chose, which favours models like it. The drawn rows in those later hours are a fairer test. The live model still picked the five, but no model chose among them. They also show whether step 9's corrections hold for ads that usually lose.
 
 The draw must be blind. If people pick which ads deserve a turn, we learn only about those.
 
@@ -355,9 +365,9 @@ New models can now be tested on ads the live one wouldn't show. Suppose one pass
 
 ## Step 11: Give a new model a few people first {#few-people}
 
-A new model has lower log loss on later hours, and on the drawn rows too. Those bring {{drawn_clicks}}, enough in a week to compare two models, though not every small group.
+A new model has lower log loss on later hours, and on the drawn rows too. Those bring {{drawn_clicks}}, enough in a week to compare two models, though not every small group. In each large group, clicks expected and seen agree.
 
-But it rates Mossbed a shade too low, {{moss_low_pct}} for {{moss_fixed_pct}}. Mossbed still wins, and each click now costs {{moss_low_price}} instead of {{moss_price}}. Revenue rises, and nobody clicks more.
+But it's timid. It pulls high chances a little toward the average, and low ones up to match, so each group's total still looks right. Mossbed is one of the high ones, and it gets {{moss_low_pct}} for {{moss_fixed_pct}}. It still wins, and each click now costs {{moss_low_price}} instead of {{moss_price}}. Revenue rises, and nobody clicks more.
 
 > Think first: The new model passes every test on old rows. What could still be wrong once people pay by it?
 
@@ -371,16 +381,18 @@ Revenue for each person is up. If that's all we read, we launch. Now look behind
 
 {{figure: dearer-clicks}}
 
-Clicks are flat, and each one costs more. More clicks came than the model expected, so its chances are too low, and it charges too much. Advertisers would lower their bids in time, or leave.
+Clicks are flat, and each one costs more. Winners mostly have high chances, so they're now rated too close to the ad behind them, and pay too much. Step 9's corrections can't mend that, because they move a whole group alike. Advertisers would lower their bids in time, or leave.
+
+We find it by splitting each group once more, by how high the chance was. Where the new model said its highest chances, more clicks came than it expected.
 
 So revenue decides, but **guardrail metrics** can stop a launch: measures that can stop it, whatever the main one says. Ours are:
 
-- clicks expected against clicks seen, in each group of ads
-- sales for each dollar spent, from advertisers who report them
+- clicks expected against clicks seen, in each group of ads, high chances and low ones apart
+- sales for each dollar spent, from advertisers who report them; they come days late, so only a large drop shows in time
 - ads that readers hide
 - how often the chances come too late
 
-This model goes back for a better correction.
+This model goes back, and the split by high and low chances joins the tests on old rows.
 
 Are the groups large enough? What one person earns us varies a lot, with a spread of about {{spread_x}} the average. With {{arm_people}} in each group we can see a change of about {{arm_change_pct}}, four times in five. Anything smaller stays unproven, and we say so.
 
@@ -456,7 +468,7 @@ Scoring takes {{scoring_ms}} of our {{rank_ms}}. The rest goes to reading fresh 
 
 {{figure: fallback}}
 
-If the predictor itself misses its time, the auction doesn't wait. It uses each ad's steadied past rate, from counts the ad server already holds. Ilse sees an ad that fits a little less well, and the page is never slower.
+If the predictor itself misses its time, the auction doesn't wait. It uses each ad's steadied past rate, from counts the ad server fetched at the start. By past rates alone, Claywick and Mossbed are each worth about a cent a view. So Ilse sees Tallybrook's ad, and the page is never slower.
 
 What if bad weights are already live? Point every server back to the last good version, then learn the hours since again, without the bad one. The auctions already priced wrongly can't be run again, but an advertiser can be refunded.
 
@@ -478,7 +490,7 @@ A neural network finds pairs nobody thought of. It turns each id into a short li
 
 {{figure: two-passes}}
 
-It's about ten times the work for each ad. So the simple model scores everything and keeps the best hundred, and the network scores only those. A tenth of the ads at ten times the work adds about as much again.
+It's about ten times the work for each ad. So the simple model scores everything and keeps the best hundred, and the network scores only those. A tenth of the ads at ten times the work takes as long again. On one core that would use up all {{rank_ms}}, with nothing left for the counts and the trip. So the hundred are split over four cores, and the page waits a quarter as long. The machines still do twice the work.
 
 It must beat the simple model on later hours, and its chances need their own corrections by group. The simple model must not drop ads the network would have liked. So now and then, away from live pages, the network scores a whole list, and we count how often its winner was cut.
 
