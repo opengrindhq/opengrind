@@ -1,0 +1,277 @@
+# The interviewer's notes for Object Detection, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's build the object detection behind a retail chain's shelf-monitoring app. Every store has
+  cameras, and for each frame the app wants a list of boxes, each with a class and a confidence. Take the
+  Millbrook store at 10:40 on a Tuesday. How would you go about it?
+clarifications:
+- ask: What does the app do with the boxes?
+  answer: It alerts staff to gaps on shelves and items on the floor, and counts people, cars and bicycles
+    near the entrance. The shops want fewer missed gaps and fewer wasted trips.
+  shows: question
+- ask: Which classes? Do we track objects between frames?
+  answer: A fixed list of {{classes}}, such as people, cars, bicycles, trolleys, shelf gaps and floor items.
+    More will come. No tracking, just boxes for each frame.
+- ask: How many cameras, and how often?
+  answer: '{{stores}}, each with about {{cameras_per_store}}, the biggest with {{max_cameras_per_store}}.
+    Shelves change slowly, so {{frames_per_min}} from each camera is enough.'
+- ask: How fast must the boxes arrive?
+  answer: In the result store within {{latency_budget}} of capture.
+- ask: Where can the model run?
+  answer: On a small device in each store, or in the cloud. You choose, and you cost it.
+- ask: What labels do we have?
+  answer: A vendor draws boxes on {{labeled_frames_per_month}} and returns them in {{label_turnaround_days}}.
+    Staff can tap "wrong alert" in the app.
+- ask: How many false alerts can a store bear?
+  answer: '{{alert_budget}}. The app turns boxes into alerts with its own rules; you only need to stay within
+    the budget.'
+- ask: What is in the two frames at 10:40?
+  answer: Aisle 6 has a shopper with a trolley, a gap on the cereal shelf behind the trolley, and a carton
+    on the floor. The entrance has two people, a car in the pick-up bay, a bicycle in the rack, and a life-size
+    cardboard cyclist from a promotion.
+- ask: Can we try a model in real stores?
+  answer: Yes, on a share of them. Staff confirm or dismiss each alert, and a team audits shelves at random.
+- ask: What hardware is in a store?
+  answer: Nothing yet that runs a model. A small device costs about {{device_cost}} and lasts {{device_life_months}}.
+path:
+- phase: Scope, the classes, and the budgets
+  minutes: 6
+  steps: []
+- phase: The right answer, when a box is found, and a first design
+  minutes: 8
+  steps:
+  - answer-key
+  - match
+  - stocked-shelf
+- phase: The model and where it runs
+  minutes: 9
+  steps:
+  - store-device
+  - one-box
+- phase: Labels, the test, and what a score means
+  minutes: 11
+  steps:
+  - picking
+  - unseen-stores
+  - honest-scores
+- phase: Alerts, a safe release, and a changing camera
+  minutes: 11
+  steps:
+  - class-cuts
+  - store-test
+  - watch-cameras
+probes:
+- step: answer-key
+  first: Before any model, what is the right list of boxes for the entrance frame, and who writes it?
+  push:
+  - Staff already tap "wrong alert". Why not learn from that?
+  - Why not show annotators the model's boxes to save time?
+  good: People draw every box from a blank frame, to a written guide for each class. The key for the entrance
+    has two people, the car and the bicycle, and nothing on the cardboard cyclist. Taps exist only where
+    an alert fired, so a missed gap never gets one. Pre-drawn boxes get nodded through. Knows the budget
+    is {{labeled_frames_per_month}}, back in {{label_turnaround_days}}.
+- step: match
+  first: A guess for the gap covers its right half and runs on past it. Did the model find the gap?
+  push:
+  - Why not count any overlap?
+  - What does a box in the wrong place cost you in the counts?
+  good: 'Same class, and an overlap of at least {{match_overlap_pct}}: the area shared over the area either
+    covers. The carton guess passes; the gap guess shares well under half, so the gap is a miss and the guess
+    a false box. Each drawn box is found once. Counts, per class, the share of boxes right and the share
+    of objects found. Knows the rule is harsh on small things.'
+- step: stocked-shelf
+  first: Nothing is trained yet, and the stores want something tomorrow. What runs?
+  push:
+  - What does it do at the entrance?
+  good: A picture of each shelf after the morning restock, compared with each later frame, flagging patches
+    that changed. It finds the gap and the carton, flags the shopper and trolley with no names, and counts
+    nothing at the entrance. Kept as the fallback when a model is down.
+- step: store-device
+  first: Where does the model run, and which kind of detector?
+  push:
+  - Why not run every frame the camera films?
+  - The cloud costs about the same per camera. Why not the cloud?
+  good: 'Works out that every filmed frame needs {{full_rate_devices}} in a store, so samples {{frames_per_min}}.
+    A one-pass detector keeps the biggest store''s device busy {{store_load_pct}}; a two-stage one would
+    need {{two_stage_load_pct}}, so a bigger device in big stores. Cloud is roughly the same money, {{cloud_cost_per_camera}}
+    against {{edge_cost_per_camera}}, but waits on the network, sends shoppers'' frames out and goes blind when a
+    link drops. Fine-tunes a network trained on everyday
+    photos, and shrinks frames in training exactly as the device does.'
+- step: one-box
+  first: The detector gives the one trolley three boxes, at 0.91, 0.84 and 0.62. What do you do?
+  push:
+  - The shopper's box overlaps the trolley's. Does it survive?
+  - Two trolleys are pushed together. What happens?
+  good: Keeps the best box of a class, drops that class's boxes that overlap it past a limit, and repeats.
+    Both trolley copies go; the shopper stays, since classes never remove each other. Knows crowded identical
+    things can merge, and sets the limit per class.
+- step: picking
+  first: The fleet makes hundreds of thousands of frames for each one you can label. Which frames get labels?
+  push:
+  - The cyclist scores 0.88 as a person in every store. How does your plan ever find it?
+  - How would you measure how often the model is right, with frames you picked?
+  good: 'Mostly frames with an unsure box, with a quota per class and a cap per camera, plus a random share
+    of {{random_label_share_pct}} whose chances are saved. The doubt picker never sends the cyclist; the
+    random draw takes {{entrance_random_frames}} from entrance cameras, each showing it. Rates come only
+    from random frames, each counted by one over its chance.'
+- step: unseen-stores
+  first: A new model is trained. How do you test it, and how sure can you be about bicycles?
+  push:
+  - Why not a random fifth of the labelled frames?
+  - Your bicycle score went down two points. Is the model worse?
+  good: 'Holds out whole stores, {{holdout_stores}}, and tests on their random frames, {{test_frames}}, drawn
+    from blank. Scores each class over every cut, by class and kind of store. Bicycles have {{rare_test_boxes}},
+    so their score is sure to about {{rare_interval_pts}} and a gap between models to about {{rare_gap_pts}},
+    as a floor: they sit in few frames and stores, so the interval is redrawn by store. Two points can''t be
+    told from noise, so bicycles get a second gate on live counts. Slices are wider still.'
+- step: honest-scores
+  first: The app reads the carton's 0.58 as nearly six in ten. Is it?
+  push:
+  - Which frames would you fit that on?
+  good: 'No: floor items scored like it were right about three times in ten, gaps like the 0.41 about three
+    in four. Maps each class''s score to the share right, on the held-out stores'' random frames, which no
+    model trains on; the order doesn''t change, so the test''s score is untouched. Not the picked frames,
+    which are the hard ones. Rare classes get a coarse map.'
+- step: class-cuts
+  first: The carton's chance is 0.3 and the gap's 0.75. Which of them sends someone down aisle 6?
+  push:
+  - How do you know a line keeps a store within its budget before staff have judged anything?
+  - Why not check the budget on your test frames?
+  good: 'Both, with a line per class from what a trip and a miss cost: floor items at 0.25, gaps at 0.6.
+    Only alerting classes spend {{alert_budget}}; counting classes are cut for the closest counts. Tries
+    lines in shadow, adding one less each alert''s chance to get the false alerts expected, store by store
+    and camera by camera, then confirms with dismissals and audits. The test holds about one false box at
+    that rate, so it can''t decide.'
+- step: store-test
+  first: The new model wins on the held-out stores. What happens before every store has it?
+  push:
+  - Why not split frames between the two models?
+  - You retrain every two weeks. Does every model get a two-week test?
+  good: 'Runs it beside the live model on every device, logged only, busy {{shadow_load_pct}} in the biggest
+    store, and compares camera by camera. Then a growing share of stores with guardrails. A change of design
+    gets an A/B test split by store, {{experiment_stores}} for {{experiment_days}}, on alerts confirmed and
+    gaps the audits find missed. A refresh can''t wait two weeks every {{retrain_days}}. Keeps the last model
+    to switch back.'
+- step: watch-cameras
+  first: Six weeks later aisle 6 gets new lights, and gap scores fall. When do you find out?
+  push:
+  - Why not watch the offline score?
+  - Why compare a camera with itself?
+  good: 'The next day, from counts that need no label: boxes per frame by class, spread of scores, boxes
+    that never move, each camera against its own past weeks. A camera gets a random labelled frame about
+    once in {{months_per_camera_label}}, so labels can''t watch it. A person looks; then more frames from
+    that camera go to the picker, its shelf picture is retaken, and its alerts show as less sure. A model
+    learns it in up to {{cold_start_days}}.'
+- step: device-down
+  first: A store's device stops at 10:41. What does the app show?
+  good: The last boxes with their age, never as new. A cloud copy takes that store's frames while its link
+    holds, and a spare is sent. Says what survives a restart on the device's disk.
+- step: same-mistake
+  first: One camera shows the same false box all day. What does that do to your alert budget?
+  good: Watches the budget for each camera too. Flags boxes that never move, and caps each camera in the
+    picker. Sees why the cyclist reached every store at once.
+- step: annotators
+  first: Two annotators draw the same carton a few pixels apart. Why does that matter?
+  good: Draws a sample twice, measures how far the edges differ, and keeps the overlap rule looser than that.
+    Grows the guide from each disagreement. Blurs faces in the vendor's copy.
+- step: small-items
+  first: Far cartons are missed. What can you do on the device?
+  good: Knows the frame shrinks to the input size, so a far carton is a few pixels. Crops the shelf strip
+    at a larger size where the device has room, as a change of design with its own test. Sets the merge
+    limit per class for crowded shelves.
+- step: same-pixels
+  first: Training reads frames from storage, and the device reads them from the camera. What could differ?
+  good: Resize, colour order and compression. Logs the exact frame the device read, under its id, and trains
+    on that. Compares a daily cloud copy's boxes with the device's.
+- step: new-class
+  first: The shops want spills next month. What changes?
+  good: A first batch from the picker with a quota for spills, its own map, line and test slice. The old
+    classes must not fall. A full A/B test, not a routine refresh.
+wrong_roads:
+- says: Learns from staff taps as the labels
+  exposes: A missed gap never raised an alert, so it never gets a tap.
+  shows: two-records@taps
+- says: Labels only the frames the model is unsure about
+  exposes: The cyclist looks sure, so it is never picked, and the mistake stays in every store.
+  shows: who-gets-picked@unsure
+- says: Splits labelled frames at random for the test
+  exposes: Frames from the same camera and shelf land on both sides, so the test praises memory.
+  shows: split@frames
+- says: Reads the raw score as a chance
+  exposes: Floor items scored 0.58 are right about three times in ten.
+  shows: said-and-right@floor
+- says: Uses one line for every class
+  exposes: The carton is dropped, and someone may trip on it.
+  shows: lines@one
+- says: Waits for offline scores to show a changed camera
+  exposes: Labels are weeks behind, and the test stores don't include Millbrook.
+levels:
+  mid: Draws the key from blank, defines a found box by class and overlap, keeps one box per object, and
+    picks a detector that fits the device. Knows a random split leaks near copies.
+  senior: Works out that frames must be sampled and where the model runs, spends the label budget on unsure
+    frames plus a random share with chances saved, holds out whole stores, and sets a line per class from
+    the alert budget.
+  staff: Sees early that a fixed camera repeats itself, so choosing frames and test stores is the design.
+    Makes a score a real chance on frames the model never trained on, checks the budget in shadow by expected
+    false alerts, and gives a refresh and a new design different gates.
+rubric:
+- dimension: framing
+  strong: Starts from the shops' goal, fewer missed gaps and fewer wasted trips, and turns it into boxes
+    with a class, a place and a chance. Asks about the alert budget and the label budget early.
+  weak: Names a detector first, and never says what a right box is.
+  level:
+    mid: Turns the goal into boxes for each frame.
+    senior: Ties alerts confirmed and audits to the boxes.
+    staff: Says early that the cameras never move, and what that changes.
+- dimension: dataAndFeatures
+  strong: Draws the key from blank to a guide, spends the budget on unsure frames plus a random share with
+    chances saved, and trains on the exact frames the device read.
+  weak: Learns from staff taps, or labels only what the model finds hard.
+  level:
+    mid: Knows taps can't be the label.
+    senior: Keeps a random share, and quotas and caps in the picker.
+    staff: Explains why the random share alone measures rates and finds sure mistakes.
+- dimension: modelChoice
+  strong: Samples frames, runs a one-pass detector on a store device from its measured load, and keeps one
+    box per object within each class.
+  weak: Picks a detector from a benchmark table with no sum, or runs every filmed frame.
+  level:
+    mid: Picks a detector that fits the deadline.
+    senior: Works out device load in the biggest store, and costs the cloud.
+    staff: Knows when crops or a new input size pay, and treats them as a new design.
+- dimension: evaluation
+  strong: Defines a found box by class and overlap, holds out whole stores, scores each class over every
+    cut with intervals, and maps scores to real chances.
+  weak: Quotes one average over a random split of frames.
+  level:
+    mid: Holds out stores, not frames.
+    senior: Reports by class and kind of store, with intervals for rare classes.
+    staff: Fits the score map on frames the model never trained on, and says what the test can't decide.
+- dimension: servingAndMonitoring
+  strong: Sets a line per class from the alert budget, tries lines and models in shadow, gives new designs
+    a store-level test, and watches each camera against its own past.
+  weak: Ships a model to every store at once, and watches only offline scores.
+  level:
+    mid: Has a fallback when a model is down.
+    senior: Runs the next model in shadow, and can switch back.
+    staff: Checks the budget by expected false alerts, and catches a changed camera the next day.
+- dimension: communication
+  strong: Follows the two Millbrook frames through every choice, and says what each one costs.
+  weak: Lists parts and models with no frame and no price.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads to the data choices, and says what stays unknown.
+notes: 'Give the scores only when asked or when the candidate runs a detector: the trolley at 0.91, 0.84
+  and 0.62, the carton 0.58, the gap 0.41, the cyclist a person at 0.88 and a bicycle at 0.83.
+
+
+  The real chances, on random frames: floor items scored like the carton are right about three times in
+  ten, gaps scored like the gap about three in four. Give them once the candidate asks what a score means.
+
+
+  The cyclist is never in an unsure band. If the candidate proposes labelling only unsure frames, let them
+  find that it is never picked.
+
+
+  If they skip the alert budget, ask the class-cuts probe. Labelling only unsure frames and labelling only
+  at random both fall short; the right answer mixes them.'
