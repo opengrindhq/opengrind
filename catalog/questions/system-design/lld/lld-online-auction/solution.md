@@ -4,22 +4,26 @@ Rosa sells things online. She lists a lamp at a start price of 100 cents, with a
 
 A bid counts only if it is high enough and comes in time. After the end time someone calls close, and the highest bid wins. We design the classes behind the one class the tests call, AuctionHouse.
 
-A call is written as the tests make it, with its arguments in a fixed order. In place_bid(I-1, Ali, 180, 9) they are the item, the bidder, the amount and at. The at is the time the caller puts on the call, so "stamped 7" means at = 7. Amounts are cents. Names are strings; this page writes them without quotes, and '' is the empty string.
+A call is written as the tests make it, with its arguments in a fixed order. In place_bid(I-1, Ali, 180, 9) they are the item, the bidder, the amount and at. The at is the time the caller puts on the call, so "stamped 7" means at = 7.
+
+Amounts are cents. Names are written without quotes, and '' is the empty string.
 
 We follow one run of 51 calls on one AuctionHouse, numbered 1 to 51 as they come. Each step says which calls it traces.
 
-One problem to keep in mind. The lamp ends at 10 and is closed at 11, with Ali winning at 200. Then Ben bids 300, stamped 6, before the end. Does his bid count? And what does close(I-1, 5) answer after that? Step 5 answers both.
+One problem to keep in mind. The lamp ends at 10 and is closed at 11, with Ali winning at 200. Then Ben bids 300, stamped 6, before the end.
+
+Step 5 decides whether his bid counts, and what close(I-1, 5) answers after that. I-1 is the lamp's id, and step 5 explains close. Hold the question until then.
 
 {{figure: auction-house}}
 
 ## What we're building {#scope}
 
-Ask before you draw a class.
+This page writes names the Python way: place_bid, where Java writes placeBid. Ask before you draw a class.
 
 | You ask | They say |
 |---|---|
 | What calls does the house take, and in what order do their arguments come? | The eight in the table below. |
-| What units are money and time in? | Money is whole cents, up to billions, so Java keeps it in a long. A time is a whole number the caller puts on each call. There is no clock, and nothing closes by itself. |
+| What units are money and time in? | Money is whole cents, up to billions. A time is a whole number the caller puts on each call. There is no clock, and nothing closes by itself. Names are never null. |
 | How are items named, and what makes a listing valid? | I-1, I-2 and so on, in the order listed. It needs a seller's name, a start price of 1 or more and an end time of 1 or more. A refused listing uses no id. |
 | How high must a bid be, and can a bidder raise their own? | The first must reach the start price, and each later one must be more than the highest so far. Yes, a bidder may raise their own. |
 | Who may bid, and what happens to a call that can't be carried out? | Any named bidder with an amount above 0, except that item's seller. Nothing throws: a refused call answers false, 0 or the empty string, and changes nothing. |
@@ -27,7 +31,7 @@ Ask before you draw a class.
 | When does an auction close, and who wins? | close(item, at) works only once at is past the end time. The highest bidder wins and pays their own bid. A closed item stays closed. A second kind of auction, with hidden bids, comes later. |
 | How big is it, and is anything random, saved or shared? | A few thousand items, a few hundred bids on each at most. Nothing random, nothing saved, and one call at a time. |
 
-The calls, a row each, with Python's names; Java writes listItem, placeBid and so on.
+The calls, a row each. A string is text, a long is a large whole number, and an int a smaller one.
 
 | Call | Takes | Answers |
 |---|---|---|
@@ -40,12 +44,14 @@ The calls, a row each, with Python's names; Java writes listItem, placeBid and s
 | close | item: string, at: long | the winner, or '' |
 | sale_price | item: string | what the winner pays, a long, or 0 |
 
-The code on this page is the reference: the tested code, in Java and Python. Where a step says side run, we ran a changed copy of it. It has no lock, no clock, no disk and no randomness. So every claim here holds for one call at a time.
+The calls highest_bid, leader and bid_count only look at an item. This page calls them the readers.
+
+The code on this page is the reference: the tested code, in Java and Python. Where a step says side run, we ran a changed copy of the Python reference. It has no lock, no clock, no disk and no randomness. So every claim here holds for one call at a time.
 
 So we build five things.
 
 - List items as I-1, I-2 and on, refusing a bad listing without using an id.
-- Count a bid only if the bidder may bid, it is in time, and it beats the highest so far, the first reaching the start price.
+- Count a bid only if the bidder may bid and it is in time. The first must reach the start price, and each later one must beat the highest so far.
 - Show the highest bid, its bidder and how many bids counted.
 - Close an item once its end time has passed, name the winner and the price, and refuse every bid after the close.
 - Offer sealed items: one bid each, nothing shown until the close, and ties settled by time, then by call order.
@@ -54,27 +60,27 @@ Two promises sit above them. A refused call never throws and changes nothing. An
 
 We leave out payment, accounts, notifications, search and taking a listing back. Nothing is saved, so a restart loses everything. A Dutch auction, a reserve price, a later end after a late bid, bidding up to a maximum, and two calls at once come back in Go deeper.
 
-## Step 1: Keep each listing in an Auction, found by its id {#listing}
+## Step 1: Keep each item in an Auction, found by its id {#listing}
 
 Rosa lists a lamp at 100 cents, ending at time 10 (call 1). Two more listings come in broken: one with a start price of 0, one with no seller (calls 2 and 3). The lamp must get I-1, and the broken ones must get nothing and use no id.
 
 > Think first: Rosa lists her lamp, then two broken listings come in. What does each list_item answer, and what id does the next good listing get?
 
-An item has a handful of facts: its id, its seller, its start price and its end time. Keep them together in one object, Auction. A second class, Listings, owns every Auction in a map: a lookup from a key to a value, here from each id to its Auction.
+An item has a handful of facts: its id, its seller, its start price and its end time. In this design an Auction is one item for sale, with its facts and its bids. Listings is the class that keeps them all, in a map: a lookup from a key to a value, here from each id to its Auction.
 
-Listings.create checks first, then builds. A listing needs a seller, a start price of 1 or more and an end time of 1 or more. Only once those pass does it make the id, I- and the map's size plus one. So a refused listing uses no number.
+Listings.create (the create method of Listings) checks first, then builds. A listing needs a seller, a start price of 1 or more and an end time of 1 or more. Only once those pass does it make the id: I- followed by the number of items in the map plus one. So a refused listing uses no number.
 
 {{code: Listings.create}}
 
-create's last argument is the item's rule: the object that decides which of its bids count. Every item gets the open-bidding rule until step 6 explains the rest.
+Its last argument, rule, is the object that decides which of the item's bids count. Every item gets the open-bidding rule until step 6.
 
-The tests call AuctionHouse. Its list_item passes the call to Listings, and turns Listings' nothing (None in Python, null in Java) into the empty string.
+The tests call AuctionHouse. Its list_item passes the call to Listings, and turns a missing result (None in Python, null in Java) into the empty string.
 
 {{code: AuctionHouse.listItem}}
 
 {{code: AuctionHouse.id}}
 
-That makes AuctionHouse a **facade**: one small front that passes each call on and decides nothing itself. It does pick each listing's rule, as step 6 shows.
+That makes AuctionHouse a **facade**: one small front that passes each call on and decides nothing itself. It does pick each item's rule, as step 6 shows.
 
 list_item(Rosa, 100, 10) gives I-1. list_item(Rosa, 0, 10) and list_item('', 100, 10) give the empty string. The map still holds one Auction, so the next good listing gets I-2.
 
@@ -85,7 +91,7 @@ list_item(Rosa, 100, 10) gives I-1. list_item(Rosa, 0, 10) and list_item('', 100
 | Count every call to list_item and number from the count | Breaks: in a side run the two refused listings use I-2 and I-3, so Rosa's next listing becomes I-4 |
 | An Auction for each item, in a map by id, numbered only when it passes | Our pick |
 
-Throwing an error for a bad listing would break the rule that nothing throws. A lock, so only one call runs at a time, isn't needed yet: the tests make one call at a time. Go deeper says where one would go.
+Throwing an error for a bad listing would break the rule that nothing throws. A lock (explained in Go deeper) isn't needed yet: the tests make one call at a time.
 
 {{figure: map@listing}}
 
@@ -106,8 +112,6 @@ Auction gains a list of the bids that counted, in the order their calls came. Li
 The item's rule decides that. On the lamp it is open bidding, where everyone sees the best bid; people call it an English auction. Its class is EnglishRule. The first bid must reach the start price, and each later one must be more than the last bid.
 
 {{code: EnglishRule}}
-
-Its other two methods, visible_leader and winner, both give the last bid. Steps 5 and 6 say who asks them.
 
 Since each bid that counts beats the one before, the list only rises. That is an **invariant**: a fact that holds after every call, whatever the calls were. It is why the last bid is always the highest. So highest_bid and leader read only the end of the list, and bid_count is its length.
 
@@ -131,34 +135,36 @@ The list keeps every bid that counted, a few hundred at most on an item. Next, R
 
 ## Step 3: Check who may bid before the rule is asked {#checks}
 
-Rosa bids 500 on her own lamp at time 5 (call 10). Ben bids 500 on I-9, which nobody listed (call 11). A bid comes with no bidder, and Ben bids 0 (calls 12 and 13). Each must answer false and change nothing.
+Rosa bids 500 on her own lamp at time 5 (call 10). Ben bids 500 on I-9, which nobody listed (call 11). Someone bids 500 on I-1 with an empty bidder name, and Ben bids 0 on I-1 (calls 12 and 13). Each must answer false and change nothing.
 
 > Think first: Rosa bids on her own lamp, Ben bids on I-9, one bid has no bidder and one is 0. What does each answer, and where is each stopped?
 
-Some checks hold for every bid, whatever the rule. The item exists. The bidder has a name and isn't that item's seller. The amount is above 0. Listings.bid runs them first, then asks the rule, and only then adds the bid.
+Some checks hold for every bid, whatever the rule. The item exists, the bidder has a name and isn't that item's seller, and the amount is above 0.
+
+Listings.bid runs them first, then asks the rule, and only then adds the bid.
 
 {{code: Listings.bid}}
 
-Read it from the top. The first if is this step's. The second, closed or past the end, is steps 4 and 5's. The third asks the rule from step 2, and only a bid past all three is added.
+Read it from the top. The first if is this step's. The second, closed or past the end, is steps 4 and 5's. The third asks the rule's accepts: if the rule says yes, the bid counts and is added.
 
 Each if is a **guard clause**: a test at the top of a method that returns early, before anything changes. So a refused bid touches nothing.
 
-The amount check never decides today. The rule would refuse 0 too, below a start price of at least 1. It is there so no rule ever sees a bid of 0. The readers take the same care: for an unknown item, highest_bid answers 0 and leader the empty string.
+Today the rule would refuse 0 anyway, since a start price is at least 1. The check stays so no rule ever sees a 0. The readers take the same care: for an unknown item, highest_bid answers 0 and leader the empty string.
 
 Calls 10 to 13 are all false, and bid_count(I-1) is still 2 (call 14). highest_bid(I-9) is 0 and leader(I-9) the empty string (calls 15 and 16).
 
-{{figure: bid-gates}}
+{{figure: refused-four}}
 
 | Option | Verdict |
 |---|---|
 | Let AuctionHouse check before it passes the call on | Works at a cost: the same answers, but the front then decides about bids, and must look up the Auction itself |
 | Run every shared check at the top of Listings.bid, before the rule and the add | Our pick |
 
-Letting the seller bid breaks: in a side run Rosa's 500 counts, and she leads her own lamp at 500. Throwing an error for I-9 breaks the rule that nothing throws. Refusing anyone who sells any item breaks too: only that item's seller is refused, so Rosa may bid on an item Tom sells.
+Letting the seller bid breaks: in a side run Rosa's 500 counts, and she leads her own lamp at 500. Throwing an error for I-9 breaks the rule that nothing throws. Refusing anyone who sells any item fails the requirement that only that item's seller is refused. Tom lists a chair and Rosa bids 70 on it: that must count (call 43).
 
 {{figure: map@checks}}
 
-The cost is four comparisons and one map lookup on every bid. Next, Ali bids 180 at 9, Cleo 190 stamped 7, and Ben 200 at 11, past the end. Nothing looks at a time yet.
+The cost is one map lookup and three comparisons on every bid. Next, Ali bids 180 at 9, Cleo 190 stamped 7, and Ben 200 at 11, past the end. Nothing looks at a time yet.
 
 ## Step 4: Let each call carry its time, and let call order decide {#deadline}
 
@@ -170,7 +176,9 @@ Ali bids 180 at time 9 (call 17). Then Cleo bids 190 stamped 7, earlier than Ali
 
 There is no clock. Every call carries its own time, at, a whole number the caller gives, so a test can say exactly when a bid comes. A bid counts if its time is the end time or earlier: one at 10 counts, one at 11 doesn't. That is the second half of Listings.bid's second if, `at > auction.end_time`.
 
-The times needn't rise, so they never order the bids: the order of the calls does. Cleo's 190 is compared with the last bid to arrive, Ali's 180, and goes on the end. The time is kept on the bid only as a record, which keeps step 2's invariant true.
+The times needn't rise: callers' clocks differ, and messages can arrive out of order. So the times never order the bids: the order of the calls does. Cleo's 190 is compared with the last bid to arrive, Ali's 180, and goes on the end.
+
+The bid keeps its time only as a record. Since the call order decides, step 2's invariant still holds: the list only rises.
 
 Call 17 is true. Call 18 is true: 7 is before the end, and 190 beats 180. Call 19 is false: 11 is after 10. leader is Cleo, and highest_bid 190 (calls 20 and 21).
 
@@ -182,7 +190,7 @@ Call 17 is true. Call 18 is true: 7 is before the end, and 190 beats 180. Call 1
 | Refuse a bid stamped earlier than the last one | Breaks: in a side run Cleo's 190 at 7 is refused, though it is in time and higher |
 | Compare the time only with the end, and keep the call order | Our pick |
 
-Reading the time from the computer's clock breaks too. The test says Ben bids at 11; a clock says when the test runs, so the same calls would answer differently from run to run.
+Reading the computer's clock breaks too: a clock says when the test runs, so the same calls would answer differently from run to run.
 
 {{figure: map@deadline}}
 
@@ -190,11 +198,13 @@ The cost: the house trusts the time it is given, and a caller may stamp any time
 
 ## Step 5: Close only after the end, and keep a closed item closed {#close}
 
-Someone calls close(I-1, 10), at the end time (call 22). Ali then bids 200 at 10, still in time (call 24), and close(I-1, 11) follows (call 25). The first close must do nothing, Ali's bid must count, and the second must name Ali at 200.
+The lamp so far holds four bids: Ali 100, Ben 150, Ali 180, Cleo 190. Cleo leads at 190, and Ben's 200 at 11 was refused.
 
-> Think first: The lamp is closed at 10, then Ali bids 200 at 10, then it is closed at 11. After that Ben bids 300 stamped 6, and close comes at 50 and at 5. What does each call answer?
+Someone calls close(I-1, 10), at the end time. Ali then bids 200 at 10, still in time, and close(I-1, 11) follows (calls 22 to 26: close, sale_price, bid, close, sale_price). The first close must do nothing, Ali's bid must count, and the second must name Ali at 200.
 
-Auction gains two fields: closed, false at the start, and winner, the winning Bid or nothing. Here is Auction whole; its rule field is step 6's.
+> Think first: Someone calls close at 10, then Ali bids 200 at 10, then someone calls close at 11. After that Ben bids 300 stamped 6, and close is called at 50 and at 5. What does each call answer?
+
+Auction gains two fields: closed, false at the start, and winner, the winning Bid or nothing. Here is Auction whole. Its rule field came with create in step 1, and step 6 explains it.
 
 {{code: Auction}}
 
@@ -222,34 +232,32 @@ Call 27 is false. Calls 28 and 29 both give Ali. bid_count is still 5, and highe
 
 {{figure: late-stamp}}
 
-The order of the checks matters in close, not in bid. In bid either check refuses, so either may come first. In close, a side run that checks the time first answers close(I-1, 5) with the empty string, though sale_price still says 200.
-
 | Option | Verdict |
 |---|---|
 | Close at the end time as well | Breaks: in a side run close(I-1, 10) names Cleo at 190, and Ali's 200 at 10 is then refused |
 | Check only the time in bid; a closed item's end has passed anyway | Breaks: in a side run Ben's 300 at 6 counts. highest_bid says 300 and leader Ben, while sale_price still says 200 |
-| Check the time first in close, then whether it is closed | Breaks: close(I-1, 5) answers the empty string where it must name Ali |
+| Check the time first in close, then whether it is closed | Breaks: in a side run close(I-1, 5) answers the empty string where it must name Ali |
 | Check closed in bid, and in close only look at the time while open | Our pick |
 
 Closing the lamp as soon as a bid past the end arrives breaks too. Ben's 200 at 11 would close it, so Ali's 200 at 10 is refused and Cleo wins at 190.
 
 {{figure: map@close}}
 
-The cost: nothing closes by itself, so an item past its end stays open until someone calls close. And the empty string means too early, no such item, or no bids; the caller can't tell which. Next, Rosa wants to sell a vase sealed: one bid each, hidden until the close, and only the start price to reach.
+The cost: nothing closes by itself, so an item past its end stays open until someone calls close. Closing with no bids closes it with no winner, so the empty string means too early, no such item, or no bids. The caller can't tell which. Next, Rosa wants to sell a vase sealed: one bid each, hidden until the close, and only the start price to reach.
 
 ## Step 6: Put what differs between kinds behind one rule {#rule}
 
-A sealed bid must only reach the start price, but each bidder gets one, nobody sees the bids until the close, and the winner is chosen another way. The code already routes three calls through the item's rule. A second kind must say what goes behind it.
+Until now highest_bid and leader showed the last bid. A sealed item must show nothing while it is open, so that question needs its own method, visible_leader. A sealed bid also needs only the start price, each bidder gets one, and the winner is chosen another way.
 
 > Think first: The vase must hide its bids, allow one each and choose its winner its own way. What exactly differs from the lamp, and where does it go?
 
 Between open and sealed, three things differ: whether a bid counts, which bid outsiders may see, and who wins. Each becomes one method of the rule: accepts(auction, bidder, amount), visible_leader(auction) and winner(auction). EnglishRule already answers all three for open bidding.
 
-Each Auction holds its rule, and Listings asks it in three places, each after its own checks. Listings.bid asks accepts, and Listings.close asks winner, as steps 3 and 5 showed. highest_bid and leader both go through Listings.leader, which asks visible_leader.
+Each Auction holds its rule, and Listings asks it in three places, each after its own checks. Listings.bid asks accepts, and Listings.close asks winner, as steps 3 and 5 showed. The calls highest_bid and leader both run Listings.leader, which asks visible_leader.
 
 {{code: Listings.leader}}
 
-AuctionHouse holds one rule of each kind and hands one to each listing. In Java the rules share an interface, AuctionRule: a list of methods a class promises to have. Python has no such type to declare, so any object with the three methods will do.
+AuctionHouse holds one rule of each kind and hands one to each item. In Java the rules share an interface, AuctionRule: a list of methods a class promises to have. Python doesn't need one here: any object with the three methods will do (duck typing).
 
 ```java
 interface AuctionRule {
@@ -268,23 +276,25 @@ class AuctionRule:  # not in the Python reference: any object with these methods
 
 That is the **strategy pattern**: one swappable rule behind fixed methods, chosen without touching the code that calls it. Calls 1 to 31 give the same answers with EnglishRule behind the interface.
 
-{{figure: three-questions}}
+{{figure: lamp-and-vase}}
 
 | Option | Verdict |
 |---|---|
 | An if on the kind in bid, leader and close | Works at a cost: the same answers, but each kind edits three methods of Listings, which also holds the shared checks |
-| A subclass of Auction for each kind | Works at a cost: one class then holds an item's facts and its rule, and Listings must make the right subclass |
+| A subclass of Auction (a class that extends it) for each kind | Works at a cost: one class then holds an item's facts and its rule, and Listings must make the right subclass |
 | A rule object that each Auction holds and Listings asks | Our pick |
 
 Moving the shared checks into the rule works at a cost: every kind copies the seller, time and closed checks, and one copy can miss one. Giving accepts the time isn't needed yet, since neither the lamp nor the vase reads it. Go deeper says which kind would.
 
 {{figure: map@rule}}
 
-The three methods fix what a kind may know: the auction, the bidder and the amount, never the time. A new kind is a new class, one field holding its rule and one list method on AuctionHouse, only while that is all it needs. Go deeper shows twists that need more. Next, the vase needs its own answers to the three questions.
+The three methods fix what a rule may know: the auction, the bidder and the amount, never the time of the call. A new kind is a new class, one field holding its rule and one listing method on AuctionHouse. That holds only while those three are all it needs; Go deeper shows twists that need more. Next, the vase needs its own answers to the three questions.
 
 ## Step 7: Hide sealed bids, and take one from each bidder {#sealed}
 
-Rosa lists her vase sealed (call 32). Ali bids 200 at 5, Ben 200 at 3 and Cleo 200 at 3 (calls 33 to 35). Then Ali tries 250 at 6, and Rosa 300 at 2 (calls 36 and 37). Three bids must count. While the vase is open, highest_bid must say 0 and leader nothing, though bid_count says 3.
+Rosa lists a vase, sealed, at a start price of 100 and an end time of 10 (call 32). Ali bids 200 at 5, Ben 200 at 3 and Cleo 200 at 3 (calls 33 to 35). Then Ali tries 250 at 6, and Rosa 300 at 2 (calls 36 and 37).
+
+Three bids must count. While the vase is open, highest_bid must say 0 and leader nothing, though bid_count says 3.
 
 > Think first: Ali, Ben and Cleo each bid 200 on the vase, then Ali bids again and Rosa bids. Which count, and what do the three readers answer while it's open?
 
@@ -306,17 +316,17 @@ One SealedRule serves every sealed item, so it keeps nothing of its own and read
 
 list_sealed(Rosa, 100, 10) gives I-2: the refused listings used no id. Calls 33 to 35 are true. Ali's 250 is false, her second, and Rosa's 300 is false, her own item. highest_bid(I-2) is 0, leader the empty string, and bid_count 3 (calls 38 to 40).
 
-Tom's chair shows why keeping nothing matters. His list_sealed(Tom, 50, 20) gives I-3 (call 41). Then place_bid(I-3, Ali, 60, 8) and place_bid(I-3, Rosa, 70, 9) are true, and bid_count(I-3) is 2 (calls 42 to 44). Ali's bid on the vase doesn't stop her on the chair, and Rosa sells the vase, not the chair.
+Tom's chair shows why the rule must keep nothing. His list_sealed(Tom, 50, 20) gives I-3 (call 41). Then place_bid(I-3, Ali, 60, 8) and place_bid(I-3, Rosa, 70, 9) are true, and bid_count(I-3) is 2 (calls 42 to 44). Ali's bid on the vase doesn't stop her on the chair, and Rosa sells the vase, not the chair.
 
-{{figure: vase-and-chair}}
+{{figure: vase-bids}}
 
 | Option | Verdict |
 |---|---|
 | SealedRule keeps a set of the bidders it has seen | Breaks: in a side run the one SealedRule serves the vase and the chair, so Ali's 60 on the chair is refused |
-| Keep open bidding's check that a bid beats the last | Breaks: in a side run Ben's and Cleo's 200 are refused, since they don't beat Ali's 200, and bid_count says 1 |
+| Keep open bidding's check that a bid beats the last | Breaks: in a side run Ben's and Cleo's 200 are refused, since they don't beat Ali's 200, and after call 35, bid_count says 1 |
 | Look through this item's bids for the bidder, and keep nothing in the rule | Our pick |
 
-Hiding bid_count too would break the rule that it always counts: it must say 3 while the vase is open.
+Hiding bid_count too breaks: it must say 3 while the vase is open.
 
 {{figure: map@sealed}}
 
@@ -324,7 +334,7 @@ Each sealed bid looks through that item's bids, a few hundred at most. Next, thr
 
 ## Step 8: Settle a sealed tie by time, then by call order {#ties}
 
-The vase closes at 11 with three bids of 200: Ali at 5, Ben at 3, Cleo at 3. Ben and Cleo have the same time. One of them must win, and the same one on every run.
+The vase ends at 10, and is closed at 11 with three bids of 200: Ali at 5, Ben at 3, Cleo at 3. Ben and Cleo have the same time. One of them must win, and the same one on every run.
 
 > Think first: Ali bid 200 at 5, Ben 200 at 3 and Cleo 200 at 3. Who wins the vase, what is the price, and why that one?
 
@@ -336,7 +346,7 @@ That is a **tie-break**: a rule that ranks any two bids so that exactly one come
 
 Ali's 200 at 5 is the best first. Ben's 200 at 3 is equal and earlier, so Ben takes its place. Cleo's 200 at 3 is equal at the same time, so Ben stays.
 
-{{figure: tie-walk}}
+{{figure: three-bids-walk}}
 
 close(I-2, 10) gives the empty string, and close(I-2, 11) gives Ben (calls 45 and 46). He pays his own 200. Once the vase is closed, visible_leader shows the kept winner, so sale_price, highest_bid and leader say 200, 200 and Ben (calls 47 to 49). Tom's chair closes at 21 with Rosa winning at 70 (calls 50 and 51).
 
@@ -359,11 +369,13 @@ The cost is one walk through the bids, once, at the close. And the time is the c
 
 {{figure: map}}
 
-Read it from the top. AuctionHouse passes each call on and picks each listing's rule. Listings owns the auctions, numbers them, runs the checks every bid shares, and closes items. Auction keeps one item's facts, its bids in call order, closed and the winner. Bid never changes. The two rules answer the three questions, and keep nothing.
+Read it from the top. AuctionHouse passes each call on and picks each item's rule. Listings owns the auctions, numbers them, runs the checks every bid shares, and closes items.
 
-Each class trusts its caller for one thing. Listings trusts the caller's time. The rules trust Listings to have run the shared checks, so accepts never asks about the seller, the time or a close.
+Auction keeps one item's facts, its bids in call order, closed and the winner. Bid never changes. The two rules answer the three questions, and keep nothing.
 
-Here is Ali's 200 at time 10, call 24, through all of it.
+Each class trusts its caller for one thing. Listings trusts the time it is given. The rules trust that the shared checks already ran, so accepts never asks about the seller, the time or a close.
+
+Here is Ali's 180 at time 9, call 17, through all of it.
 
 {{figure: bid-flow}}
 
@@ -421,7 +433,7 @@ The first four are changes an interviewer may ask for. Each changes the rule's m
 
 It is more than a new class. The price at a moment needs the time, and accepts gets none, so every rule's accepts gains an argument. The first bid that counts ends the auction, but Listings.close closes only after the end time.
 
-So Listings changes too: a bid that counts sets closed and the winner. The list method takes a top price and a step, and the shared checks and the readers stay.
+So Listings changes too: a bid that counts sets closed and the winner. The listing call takes a top price and a step, and the shared checks and the readers stay.
 
 ### A secret minimum price {#reserve-price}
 
@@ -429,7 +441,7 @@ So Listings changes too: a bid that counts sets closed and the winner. The list 
 
 {{figure: twist-reserve}}
 
-The reserve is one item's, and one rule serves every item, so it goes on Auction, and the list call gains an argument. It is checked where the winner is chosen, in Listings.close. A side run put a reserve of 250 on the lamp: close(I-1, 11) gives the empty string and sale_price 0.
+The reserve is one item's, and one rule serves every item, so it goes on Auction, and the listing call gains an argument. It is checked where the winner is chosen, in Listings.close. A side run put a reserve of 250 on the lamp: close(I-1, 11) gives the empty string and sale_price 0.
 
 But highest_bid still says 200 and leader Ali, so whether the readers hide such a bid is a decision to make out loud.
 
@@ -439,7 +451,7 @@ But highest_bid still says 200 and leader Ali, so whether the readers hide such 
 
 {{figure: twist-extension}}
 
-Say a time is a minute. The end time becomes a field that changes, so Java's final endTime goes, and the deadline check and close both read it. In a side run, a bid that counts at the end moves it one later. Ali's 200 at 10 moves it to 11, so close(I-1, 11) no longer closes.
+Say one time unit is a minute for this twist. The end time becomes a field that changes, so Java's endTime is no longer final (fixed once set), and the deadline check and close both read it. In a side run only a bid stamped exactly at the end moves it, by one. Ali's 200 at 10 moves it to 11, so close(I-1, 11) no longer closes.
 
 The lamp stays open, and calls stamped up to 11 count: even Ben's 300 stamped 6 counts, and close(I-1, 50) names Ben. Times that don't rise let that in; say whether it's wanted.
 
@@ -449,7 +461,7 @@ The lamp stays open, and calls stamped up to 11 count: even Ben's 300 stamped 6 
 
 {{figure: twist-auto-bid}}
 
-Listings adds every bid itself, and accepts only says yes or no, so no rule can bid for anyone. Each Auction keeps each bidder's maximum, since the rule keeps nothing. On a new maximum the rule answers the bids to add, the shown one a step above the second-highest maximum.
+Listings adds every bid itself, and accepts only says yes or no, so no rule can bid for anyone. Each Auction keeps each bidder's maximum, since the rule keeps nothing. On a new maximum the rule answers the bids to add, the shown one a step above the second-highest maximum. Maximums of 200 and 150 with a step of 10 show 160.
 
 The seller, time and closed checks run once, on the call carrying the maximum. The bids made from it aren't checked again unless Listings does it.
 
@@ -459,11 +471,11 @@ Suppose two bids arrive on two threads, two lines of work running at the same ti
 
 {{figure: race}}
 
-Both pass the checks against Ali's 100 before either is added. Cleo's goes in first, then Ben's, so the list no longer rises. leader says Ben at 150, and bid_count 3. Dan's 160 at 5 then counts and leads, though Cleo bid 170. One at a time, Cleo leads at 170, and Dan's 160 is refused.
+Both pass the checks against Ali's 100 before either is added. Cleo's goes in first, then Ben's, so the list no longer rises: leader says Ben at 150, and bid_count 3. Then a fourth bidder, Dan, bids 160 at 5. It counts and leads, though Cleo bid 170.
 
 Two listings at once go wrong the same way. Both read the map's size before either adds, so both make I-2, and the map keeps only the second.
 
-The checks and the add must be one atomic step: one no other call can break into. So take a lock, a guard only one call holds at a time. Every Auction lives in one Listings, so one lock there, held from the checks to the add, covers it. Create, close and the readers take it too, or a reader can see a list half changed.
+The checks and the add must be one atomic step: one no other call can break into. So take a lock, a guard only one call holds at a time. Every Auction lives in one Listings, so one lock there, held from the checks to the add, covers it. Create, close and the readers take it too, or a reader can see a list half changed. Java's synchronized holds the object's lock for the whole method; Python's with block does the same.
 
 ```java
 synchronized boolean bid(String item, String bidder, long amount, long at) {
@@ -477,15 +489,15 @@ def bid(self, item, bidder, amount, at):
         ...  # the same body as before
 ```
 
-No method of Listings calls another while it holds the lock, so a plain lock will do. The tests make one call at a time, so the reference leaves it out.
+No method of Listings calls another while it holds the lock, so it is never taken twice, and one lock is enough. The tests make one call at a time, so the reference leaves it out.
 
 {{figure: race-lock}}
 
-With the lock, Cleo's call waits. Then it checks 170 against Ben's 150, and the list still rises.
+With the lock, Cleo's call waits, then checks 170 against Ben's 150. The list still rises: Cleo leads at 170, and Dan's 160 is refused.
 
 ### In a machine coding round {#coding-round}
 
-In this round you write working code that runs against tests: a file for each class, Bid, Auction, EnglishRule, SealedRule, Listings and AuctionHouse, with AuctionRule in Java. Python keeps Bid and Auction in `models.py`, and both rules in `rules.py`.
+A machine coding round is an interview format where you write working code that runs against tests. Write a file for each class: Bid, Auction, EnglishRule, SealedRule, Listings and AuctionHouse, with AuctionRule in Java. Python keeps Bid and Auction in `models.py`, and both rules in `rules.py`.
 
 {{timeplan}}
 
@@ -493,7 +505,7 @@ Get listing, open bids and the shared checks right first, then the close. The se
 
 ### In an implementation round {#stage-by-stage}
 
-Here the work comes in three parts, each tested before the next.
+An implementation round is an interview format where the work comes in three parts, each tested before the next.
 
 **Listings and bids** is steps 1 to 4. These tests catch people: an equal bid, a bid at the end time, and call order against stamps. **Closing and the winner** is step 5: a close at the end time, and a bid stamped early after the close. **Sealed bids** is steps 6 to 8: one bid each, and a tie at one time.
 
