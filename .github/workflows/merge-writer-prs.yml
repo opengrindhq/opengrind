@@ -4,7 +4,7 @@ name: Merge writer PRs
 # It must come from the contributor's login, from a story-* branch, and touch only folders under catalog/questions/.
 # The repeat check lives in the questions job, so a duplicate keeps this from merging. A run whose only failure is the
 # whole-catalog checks job (which has a flaky test) is re-run once, then merged if it passes. This workflow never
-# checks out or runs the pull request's code.
+# checks out or runs the pull request's code. After a merge it closes the writer's own "Write <id>" issue.
 on:
   workflow_run:
     workflows: [CI]
@@ -13,6 +13,7 @@ on:
 permissions:
   actions: write
   contents: write
+  issues: write
   pull-requests: write
 
 jobs:
@@ -57,4 +58,12 @@ jobs:
             title=$(jq -r .title <<<"$pr")
             gh api -X PUT "repos/$REPO/pulls/$n/merge" -f merge_method=squash -f sha="$HEAD_SHA" -f commit_title="$title (#$n)"
             echo "#$n: merged"
+            # GitHub doesn't act on "Closes #N" when this token merges, so the writer's claim on each question is closed here.
+            ids=$(gh api --paginate "repos/$REPO/pulls/$n/files" --jq '.[].filename' | tr / '\n' | sort -u) || true
+            gh api --paginate "repos/$REPO/issues?state=open&labels=writing&creator=$login&per_page=100" --jq '.[]|"\(.number) \(.title)"' |
+              while read -r issue word id rest; do
+                [ "$word" = Write ] && [ -z "$rest" ] && grep -qxF -- "$id" <<<"$ids" || continue
+                gh api -X PATCH "repos/$REPO/issues/$issue" -f state=closed -f state_reason=completed </dev/null >/dev/null \
+                  && echo "#$n: closed claim #$issue" || echo "#$n: couldn't close claim #$issue"
+              done || echo "#$n: couldn't read the claims"
           done
