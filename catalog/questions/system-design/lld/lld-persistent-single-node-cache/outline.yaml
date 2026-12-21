@@ -1,0 +1,975 @@
+# Persistent Single-Node Cache: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A picture is an id in figures.yaml;
+# map:<step> is the class map (the figure `classes`) as it stands at that step, and
+# <figure>:<group> is a staged figure shown up to that group.
+# `stage` and `twist` name build.yaml's. A "code:" comment says which of the reference's methods the
+# step puts in with {{code: Class.method}}; each appears once. A method whose later lines belong to a
+# later step is still shown where its idea is taught, and the later step points back at its line.
+#
+# Every call, return and side run below was printed by running the reference, never worked out by hand.
+# The main run is one PersistentCache() and the 61 calls of example.values, in that order (call numbers 1 to 62
+# count them; call 1 is the constructor). It was run in Python (solutions/python on a scratch copy, python3 -B,
+# Python 3.13) and in Java (solutions/java, javac 21, a scratch driver calling PersistentCache by reflection); the
+# two print the same for all 62, and for the 14 practice cases below. All 55 tests pass on the scratch copy. No
+# __pycache__ was left in the repo.
+#
+# The site: Ola runs a small recipe website, and its one server keeps page parts in the cache. The keys the story
+# follows: home (the home page, versions v1 to v5), menu (today's menu: soup, salad, stew), deal (an offer, "half
+# price", that lasts 30 minutes), code (a sign-in code, A7 and later B2, that lasts 5 minutes). note, spare, nope
+# and lamp appear only in refused calls. A key and a value are only strings to the cache: "home" and "v1" are what
+# the tests would pass. Calls are written as the tests write them, arguments in this order: put(key, value, now),
+# get(key, now), remove(key, now), size(now), put_with_ttl(key, value, ttl, now), ttl_left(key, now), purge(now),
+# tear_next_write(), restart(now), log_size(), compact(now). A time is a whole number of minutes. solution.md's
+# scope shows the calls once, in a table of one row a call with its argument types and its answer's type.
+#
+# The log, printed from the reference after call 33 (10 changes, in order, as op key value expiry; -1 is never):
+#   1 put home v1 -1. 2 put menu soup -1. 3 put home v2 -1. 4 remove menu. 5 put menu salad -1.
+#   6 put deal "half price" 40. 7 put home v3 41. 8 put home v3 -1. 9 put code A7 46. 10 put menu stew 110.
+# Memory after call 33: home v3 (never), menu stew (110). deal and code were dropped from memory by purge at 50,
+# but their changes 6 and 9 are still in the log, since purge writes nothing. restart(60) replays all 10 (memory
+# then holds home, menu, deal, code: 4 entries), then drops deal (40) and code (46) as purge does: it answers 2.
+# The torn put at call 42 adds nothing to the log: log_size stays 10. After call 50 the log holds 11 (change 11:
+# put code B2 69). compact(70) drops B2 (expired at 69) from memory and leaves 2: put home v3 -1, put menu stew 110.
+# After call 55 it holds 3 (put home v5 -1). The torn compact at call 57 leaves those 3 untouched.
+#
+# Side runs. Each replays the main run (or the named practice case) with one change to a scratch copy of the Python
+# reference, and lists the calls whose answers change. Nothing of them is kept.
+#  - delete on read (step hide-expired): get deletes an expired entry it finds. get(deal, 40) (call 23) deletes deal,
+#    so purge(50) (call 29) answers 1 where it must answer 2. Two tests fail.
+#  - remove deletes an expired entry from memory, no record (step hide-expired): purge(50) answers 1. All 55 tests
+#    pass (a gap). Practice remove-expired: purge(6) answers 1 where it must answer 2.
+#  - remove of an expired entry writes a remove record and answers false (step hide-expired): purge(50) 1, and
+#    log_size at call 31 answers 10 where it must answer 9. All 55 pass (a gap); practice remove-expired catches it
+#    (purge 1, log_size 3).
+#  - live up to and at the expiry minute, <= for < (step expiry-minute): get(deal, 40) (call 23) answers
+#    'half price' and size(40) 3. Nine tests fail.
+#  - a plain put keeps a live entry's old limit (step expiry-minute): ttl_left(home, 22) (call 21) answers 19, and
+#    purge(50) 3. Two tests fail.
+#  - purge writes a remove record for each entry it drops (step log-first): log_size at call 31 answers 11, at call
+#    33 12. Three tests fail.
+#  - memory first: apply the change to the map before it is appended, and even when the write is torn (step
+#    log-first): nothing changes, in the main run, the 55 tests or the 14 practice cases. The order is invisible to
+#    every test: the only crash the model has is the tear, which comes before either step, and a down cache hides
+#    memory until restart rebuilds it. The story says why the order still matters (a real crash can fall between
+#    the two steps) and says plainly that no test sees it.
+#  - the record keeps the time limit, and restart counts it from the restart minute (step replay): restart(60)
+#    (call 34) answers 4, ttl_left(menu, 60) (call 37) 60, get(deal, 60) (call 38) 'half price'. Six tests fail.
+#  - replay newest first, so the first write wins (step replay): get(home, 60) 'v1', get(menu, 60) 'soup',
+#    ttl_left(menu, 60) -1. Four tests fail.
+#  - restart does not drop the expired (step replay): restart(60) answers 4, restart(63) 4. Three tests fail.
+#  - restart skips each expired record instead of applying it and then dropping the expired (step replay): the main
+#    run is unchanged and all 55 tests pass (a gap). Practice expired-over-live: restart(10) answers 1 and get(k, 10)
+#    'old', where the reference answers 0 and '': the older live value comes back from under a newer expired one.
+#  - restart keeps memory and never reads the log (only clears down and the tear, then drops the expired) (step
+#    replay): nothing changes, in the main run, the 55 tests or the 14 practice cases. In the reference memory and the
+#    log never disagree, so no call through PersistentCache can tell a rebuild from a purge. The story says so (see
+#    "What is and isn't durable" below). Only a design that lets them disagree (the memory-first side run with a
+#    torn write) would show it: then get(home, 63) would answer v4.
+#  - a torn write appends the whole change (step torn-write): log_size (call 46) answers 11, and get(home, 63) (call
+#    48) answers 'v4', a value the caller was told failed. Seven tests fail.
+#  - a torn write leaves the cache up (step torn-write): get(home, 62) answers 'v3', size(62) 2, put(lamp, on, 62)
+#    true, log_size 11, restart(63) 3. Six tests fail.
+#  - an empty value, or a put_with_ttl with ttl 0, uses the armed tear (step torn-write): the main run's call 41 is
+#    the empty value, and call 42 still answers false (down), so nothing visible changes. All 55 tests pass (a gap):
+#    restart-tear-waits-for-a-real-write has no live entry to read between the refused call and the real one.
+#    Practice refused-keeps-tear: get(a, 2) answers '' where it must answer '1'.
+#  - tear_next_write arms a tear while the cache is down (step torn-write): nothing can see it, since restart drops
+#    an armed tear and every other call refuses while down. The requirement is true and untestable; the story says
+#    the guard is there for clarity only.
+#  - down: ttl_left or purge still answer (step torn-write): all 55 pass (a gap; restart-down-answers asks ttl_left
+#    of an entry with no limit, and purges with nothing expired). Practice down-calls: ttl_left(a, 2) 3, or purge(9)
+#    1, where both must give their empty answers -1 and 0. Down get, size and remove are caught by tests.
+#  - compact without dropping the expired first (step compact): compact(70) (call 51) answers 3, and the log keeps
+#    put code B2 69. Two tests fail.
+#  - compact writes every entry with no limit (step compact): ttl_left(menu, 71) (call 54) answers -1. One fails.
+#  - compact answers how many changes it dropped (step compact): compact(70) answers 9. Six fail.
+#  - a torn compact writes half of the new log (step swap): log_size (call 59) answers 1, restart(75) 1. Three fail.
+#  - a torn compact leaves the cache up (step swap): get(home, 74) answers 'v5'. One fails.
+#  - compact ignores an armed tear (step swap): compact(73) answers 2, get(home, 74) 'v5', log_size 2. Three fail.
+#  - a put of the value and limit already stored writes nothing and answers true (step log-first): all 55 pass and
+#    the main run is unchanged (a gap: the requirement says one change per put that answers true). Practice
+#    same-value: log_size answers 1 where it must answer 2.
+#  - two puts on home at once (go deeper two-callers): after put(home, v3, 0), two callers' changes v6 and v7 are
+#    appended in that order, then applied in the other order. get(home, 1) answers 'v6' with log_size 3; restart(2)
+#    answers 1 and get(home, 2) 'v7'. Memory and the log disagree, and a restart changes the answer. Run by calling
+#    LogStore.append and Cache._apply directly on a scratch copy; the reference has no such split.
+#
+# Where question.yaml, statement.md and build.yaml say more than the reference does. The story says what the code
+# does. The story stage may fix the text of question.yaml (task, technique) and build.yaml (design.overview, a
+# method's about, a twist's listenFor), text only, with no key, stage or test change. statement.md is left as it is,
+# and its lines are listed for a maintainer.
+#  - question.yaml task, "survive process restarts via disk persistence": there is no disk and no process restart.
+#    LogStore keeps a list (a Python list, a Java ArrayList) inside the same object as the cache; restart is a method
+#    call on that object. If the program really exits, everything is gone. Suggested: "Design a single-server cache
+#    that keeps an in-memory map in step with a log of changes, so a restart rebuilds it; honour per-entry expiry,
+#    ignore a write cut short, and keep storage behind a small interface".
+#  - task, "crash-safe writes": a crash is one flag (tear_next) that makes the next real write fail before anything
+#    is stored. No half record is ever kept (below), and there is no flush, length or check on a record.
+#  - task, "pluggable storage backends": one backend, LogStore. Java has the Store interface; Python has no Store
+#    class at all (Cache takes any object with the five methods). The dossier marks Store optional in Python, but
+#    writing-lld.md asks for the same classes in both. For a maintainer: add a Python Store (an abstract class or a
+#    Protocol in store.py). Until then {{code: Store}} can't be used (the build needs the class in both languages);
+#    step store-seam shows {{code: LogStore}} and tells the interface in words.
+#  - question.yaml technique, "write-through in-memory map with disk log and atomic commit": write-through is a
+#    cache in front of a slower store that it writes to on every change; here the log is the record and memory is
+#    rebuilt from it, which is a write-ahead log. There is no commit protocol: one change is one append. Suggested:
+#    "write-ahead log replayed on restart, expiry kept as a minute, compaction swapped in whole".
+#  - build.yaml design.overview, "reading it back drops a half-written tail": load never sees one. append_torn sets
+#    LogStore.torn_tail, and load and replace clear it, but nothing ever reads it: with the flag never set, all 55
+#    tests pass. The half record is a name for "nothing was stored". Suggested: "a write cut short stores nothing
+#    and stops the cache until restart; a real log would find the torn tail by its length and check".
+#  - design.overview, "memory never holds something the disk lacks": true of the order in Cache._commit, and the
+#    order is the right one, but no test can see it (memory-first side run). Fine as a design claim; the story says
+#    the tests don't check it.
+#  - design.overview, "compaction swaps in a whole new set of changes in one step": the torn compact never reaches
+#    the store. Cache.compact checks the tear before it calls replace, so the old list survives because nothing
+#    touched it. replace itself is one assignment in Python and clear-then-addAll in Java, neither of which a tear
+#    can interrupt. The swap that a real file needs (write a new file, flush, rename over the old) is go deeper.
+#  - signature put about, "False if nothing was changed" (and put_with_ttl's): a put of the value and limit already
+#    stored changes nothing in memory, answers true and writes one more change (practice same-value: log_size 2).
+#    Suggested: "False if the request was refused".
+#  - signature size about, "How many entries the cache holds": it counts live entries. Memory may hold expired ones
+#    until purge (after call 22, memory holds 3 and size(40) answers 2). Suggested: "How many live entries".
+#  - signature restart about, "rebuilds it from the disk", and requirement restart-rebuild: what the code does, but
+#    untested (side run: restart that never reads the log passes all 55).
+#  - twist new-backend listenFor, "the rule that a torn write is ignored moves into the backend": in the reference
+#    the rule lives in Cache (tear_next, down, _commit); the store only offers append_torn, which stores nothing.
+#    What a new backend must own is what load gives back after a crash. Suggested: "...and the backend decides what
+#    a crash leaves behind, so load gives back only whole changes".
+#  - twist compaction listenFor: fine as the target.
+#  - requirement durable, "on the disk before it returns": on LogStore's list before it returns. True in the model.
+#  - statement.md, for a maintainer: "keeps its entries on disk and in memory, so the cache is still warm after the
+#    program restarts" and "a new storage backend such as a file or an embedded database can be plugged in" say more
+#    than the reference; build.yaml's scenario does say the disk is simulated, and the statement doesn't. Suggested
+#    for the maintainer: add "The disk is simulated inside the program." No change in this stage.
+#  - requirement time-argument, "Calls come in time order": the reference trusts it and checks nothing. put ignores
+#    now altogether (PersistentCache.put passes NEVER and drops now).
+#
+# What is and isn't durable in the reference. Said plainly in step log-first, step replay and go deeper real-disk.
+#  - Durable in the model: every change that answered true is on LogStore's list before the call returns, in order.
+#    restart clears memory, down and an armed tear, and leaves the list alone. That list is what "the disk" means.
+#  - Not durable: anything at all once the program exits. No file is opened, nothing is flushed, nothing is read at
+#    start. A new PersistentCache() starts empty.
+#  - The torn write stores nothing: the flag torn_tail is set and never read. A torn compact stores nothing either.
+#  - Expired and replaced changes stay in the log until compact (6 and 9 expired, 1, 3 and 7 replaced, of the main
+#    run's ten); nothing compacts by
+#    itself, so the log grows without bound until someone calls compact. Expired entries stay in memory until purge,
+#    compact or restart.
+#  - No lock, no clock, no thread, no randomness, no file: the Python files import only dataclasses and each other,
+#    Java only java.util. Every time comes on the call. Nothing blocks, sleeps or runs by itself. Java keeps times in
+#    a long and casts ttl_left to an int (expiry-large-times passes at 5000000000). No text in these files claims
+#    thread safety; dossier says "be ready to say what would break with two threads". Go deeper two-callers shows it.
+#
+# Test gaps, found by changing a scratch copy of the Python reference and running all 55 tests (tests/ is not this
+# stage's to change; listed for the maintainer). Each has a practice case that catches it, unless it says none can:
+#  - restart skips expired records instead of replaying them and then dropping the expired: practice
+#    expired-over-live.
+#  - remove of an expired entry deletes it from memory, or writes a remove record: practice remove-expired.
+#  - an empty value, or a put_with_ttl with ttl 0, uses the armed tear: practice refused-keeps-tear.
+#  - a down cache still answers ttl_left, or purge still drops: practice down-calls.
+#  - a put of what is already stored writes nothing: practice same-value.
+#  - restart that never reads the log, and memory changed before the log: no practice case can catch either through
+#    PersistentCache, because the reference never lets memory and the log disagree. A test would need a way to open a
+#    second cache over the same store, or to make a write land in one and not the other. Listed for the maintainer.
+#  - tear_next_write while down arming a tear: unobservable by design (restart drops it). Not a gap worth a test.
+# Mutations the tests do catch, for the record: <= for <, delete on read, purge writing records, the record keeping
+# the time limit, replay newest first, restart not dropping the expired, a torn write stored whole, a torn write
+# leaving the cache up, down get, size and remove still answering, restart keeping an armed tear, compact without
+# dropping the expired, compact losing the limit, compact answering what it dropped, a torn compact writing half,
+# leaving the cache up, or ignoring the tear.
+#
+# Practice cases, run in both languages (answers after the constructor, in order):
+#  - expired-over-live: put(k, old, 0) true; put_with_ttl(k, new, 5, 1) true; restart(10) 0; get(k, 10) '';
+#    size(10) 0; log_size 2.
+#  - refused-keeps-tear: put(a, 1, 0) true; tear_next_write; put('', v, 1) false; put_with_ttl(b, 2, 0, 1) false;
+#    get(a, 2) '1'; put(a, 2, 3) false; get(a, 4) ''; restart(5) 1; get(a, 5) '1'.
+#  - remove-expired: put_with_ttl(a, 1, 5, 0) true; put_with_ttl(b, 2, 5, 0) true; remove(a, 6) false; purge(6) 2;
+#    log_size 2.
+#  - same-value: put(a, 1, 0) true; put(a, 1, 1) true; log_size 2; compact(2) 1; log_size 1.
+#  - restart-at-expiry: put_with_ttl(a, 1, 10, 0) true; restart(6) 1; ttl_left(a, 6) 4; restart(10) 0;
+#    get(a, 10) ''; log_size 1.
+#  - torn-replace: put(a, 1, 0) true; tear_next_write; put(a, 2, 1) false; get(a, 1) ''; log_size 1; restart(2) 1;
+#    get(a, 2) '1'.
+#  - down-calls: put_with_ttl(a, 1, 5, 0) true; tear_next_write; put(b, 2, 1) false; ttl_left(a, 2) -1; purge(9) 0;
+#    compact(9) -1; log_size 1; restart(9) 0; size(9) 0.
+#  - compact-then-restart: put(a, 1, 0) true; put(a, 2, 1) true; remove(a, 2) true; put_with_ttl(b, 3, 10, 3) true;
+#    log_size 4; compact(4) 1; log_size 1; restart(5) 1; ttl_left(b, 5) 8; get(a, 5) ''.
+#  - torn-compact: put(a, 1, 0) true; put(a, 2, 1) true; tear_next_write; compact(2) -1; log_size 2; restart(3) 1;
+#    get(a, 3) '2'; compact(4) 1; log_size 1.
+#  - fresh-restart: restart(0) 0; log_size 0; size(0) 0.
+#  - tear-twice: put(a, 1, 0) true; tear_next_write; tear_next_write; put(b, 2, 1) false; restart(2) 1;
+#    put(c, 3, 3) true; log_size 2; get(c, 3) '3'.
+#  - plain-put-clears: put_with_ttl(a, 1, 10, 0) true; put(a, 1, 5) true; ttl_left(a, 5) -1; get(a, 20) '1'.
+#  - new-limit-from-now: put_with_ttl(a, 1, 10, 0) true; put_with_ttl(a, 1, 10, 8) true; ttl_left(a, 9) 9;
+#    get(a, 12) '1'.
+#  - purge-then-restart: put_with_ttl(a, 1, 5, 0) true; purge(6) 1; log_size 1; restart(7) 0.
+# The gap mutations were run against these: expired-over-live, remove-expired (both remove mutations),
+# refused-keeps-tear (both), down-calls (both) and same-value each answer differently under their mutation.
+#
+# What the reference has, for {{code:}}. Python keeps Entry, Change, NEVER, PUT and REMOVE in models.py, LogStore in
+# store.py, Cache in cache.py and PersistentCache in solution.py. Java has a file for each class, with NEVER on Entry
+# and PUT, REMOVE on Change, and Store.java, which Python lacks. Python's private names: Cache._commit, Cache._apply
+# (Java commit, apply). Cache.entries is a Python dict and a Java LinkedHashMap, both in the order keys were first
+# added; compact writes in that order, and no answer depends on it. Cache.putWithTtl calls Cache.put with now plus
+# ttl; PersistentCache.put calls Cache.put with NEVER.
+#
+# Words, one for each idea: "entry" for a key's value and its expiry minute; "live" and "expired" (never "stale");
+# "the time limit" for ttl in prose (the method is put_with_ttl), "the expiry minute" for expires_at; "a change" for
+# one record of the log (the class is Change); "the log" for what LogStore keeps; "the store" for whatever keeps the
+# log; "memory" for Cache's map; "a restart" for restart; "replay" for applying the log in order; "a torn write" for
+# a write cut short; "down" for the state after one; "compact" for the rewrite. The disk is called "the simulated
+# disk" the first time, in scope, and "the log" after. Never "write-ahead log" before step log-first, "interface"
+# before store-seam, "replay" before replay, "torn write" before torn-write, "compaction" before compact, "atomic"
+# before swap, "lazy expiry" before hide-expired, "lock" only in go deeper and the wrong answers that name it. Gloss
+# before use: map (a lookup from a key to a value), list (kept in order), interface, flush (go deeper only), lock
+# (go deeper only).
+#
+# Length: solution.md held to 4,500-6,400 words (aim about 5,800): ten steps of about 420 words, the four other
+# twists of about 120, two callers and the real disk about 200 each, and the two format sections about 90.
+# No numbers.yaml: no decision turns on a size. "A few thousand entries at most" (the dossier's scale) is said in
+# words, in scope and in the costs.
+
+outline: 1
+question: lld-persistent-single-node-cache
+
+hard: >-
+  Each rule is one line. What's hard is that the cache lives in two places, memory and the log, and every change
+  must reach them in an order that a crash can't turn into a lie. An entry must remember when it dies, not how long
+  it lives, or a restart gives it a new life. And a write cut short, mid-call or mid-rewrite, must leave the log as
+  if it never started.
+
+way_in:
+  main: grow-by-requirement
+  also: [break-every-step]
+  why: >-
+    The story follows Ola's recipe site through one hour of its cache: the home page, today's menu, an offer that
+    lasts 30 minutes and a sign-in code that lasts 5. Each call is the next thing the design can't do yet: a bad
+    request, an offer that must run out, a restart that must find everything again, a crash in the middle of a
+    write, a log that only grows. From the restart on, the story breaks each step on purpose (restart here, cut this
+    write short) and fixes what it shows. The plainest first class, a map behind a thin front, answers the first
+    call, and every value fits in a short table of four keys a reader can write down.
+
+example:
+  story: >-
+    Ola's site stores home (v1, then v2) and the menu (soup). Two bad puts are refused; the menu is removed, then
+    stored again as salad. An offer, deal, is put for 30 minutes at 10 and is gone at 40; a sign-in code lasts 5
+    minutes. A purge at 50 drops both. The menu becomes stew for 60 minutes. At 60 the server restarts and finds home
+    and the menu again, the menu's limit unchanged. At 61 a write is cut short; the restart at 63 ignores it. At 70
+    the log of 11 changes is rewritten to 2, and at 73 a rewrite is cut short and the old log survives.
+  small: >-
+    The problem to keep in mind. The menu was put at 50 as stew for 60 minutes, so it runs out at 110. The server
+    restarts at 60. Step replay decides what the menu is after the restart and how long it has left: stew, and 50
+    minutes, not 60.
+  values:
+    front: >-
+      1 PersistentCache(). 2 put(home, v1, 0) true. 3 put(menu, soup, 1) true. 4 get(home, 2) v1.
+      5 put(home, v2, 3) true. 6 get(home, 4) v2. 7 size(4) 2.
+    checks: >-
+      8 put('', x, 5) false. 9 put(note, '', 5) false. 10 remove(menu, 6) true. 11 remove(menu, 7) false.
+      12 get(menu, 7) ''. 13 size(7) 1. 14 put(menu, salad, 8) true.
+    expiry-minute: >-
+      15 put_with_ttl(deal, half price, 30, 10) true. 16 ttl_left(deal, 20) 20. 17 ttl_left(home, 20) -1.
+      18 put_with_ttl(home, v3, 20, 21) true. 19 ttl_left(home, 21) 20. 20 put(home, v3, 22) true.
+      21 ttl_left(home, 22) -1. 22 get(deal, 39) half price. 23 get(deal, 40) ''.
+    hide-expired: >-
+      24 size(40) 2. 25 remove(deal, 41) false. 26 ttl_left(deal, 41) -1. 27 put_with_ttl(code, A7, 5, 41) true.
+      28 put_with_ttl(spare, x, 0, 41) false. 29 purge(50) 2. 30 purge(50) 0.
+    log-first: >-
+      31 log_size() 9. 32 put_with_ttl(menu, stew, 60, 50) true. 33 log_size() 10.
+    store-seam: 'No new call. The log after call 33 holds the 10 changes listed in the header.'
+    replay: >-
+      34 restart(60) 2. 35 get(home, 60) v3. 36 get(menu, 60) stew. 37 ttl_left(menu, 60) 50. 38 get(deal, 60) ''.
+      39 log_size() 10.
+    torn-write: >-
+      40 tear_next_write(). 41 put(nope, '', 61) false. 42 put(home, v4, 61) false. 43 get(home, 62) ''.
+      44 size(62) 0. 45 put(lamp, on, 62) false. 46 log_size() 10. 47 restart(63) 2. 48 get(home, 63) v3.
+    compact: >-
+      49 put_with_ttl(code, B2, 5, 64) true. 50 log_size() 11. 51 compact(70) 2. 52 log_size() 2.
+      53 restart(71) 2. 54 ttl_left(menu, 71) 39.
+    swap: >-
+      55 put(home, v5, 72) true. 56 tear_next_write(). 57 compact(73) -1. 58 get(home, 74) ''. 59 log_size() 3.
+      60 restart(75) 2. 61 get(home, 75) v5. 62 log_size() 3.
+    side_runs: 'see the header: delete on read, remove deletes or writes, <= for <, purge writes, memory first, the record keeps the limit, newest first, no drop on restart, skip expired records, restart never reads the log, torn stored whole, torn leaves it up, a refused call uses the tear, tear while down, down ttl_left or purge, compact keeps expired, loses the limit, counts what it dropped, torn compact writes half, stays up, ignores the tear, same value writes nothing, two puts at once'
+
+scope:
+  asks:
+    - you: What calls does the cache take, and in what order do their arguments come?
+      them: >-
+        put(key, value, now), get(key, now), remove(key, now) and size(now) first. put_with_ttl(key, value, ttl, now),
+        ttl_left and purge come with time limits; restart, tear_next_write and log_size with the disk; compact last.
+        The pages show them in a table, a row a call.
+    - you: What can a key and a value be?
+      them: Any non-empty string, compared exactly. An empty key or value is refused, and a put on a key that exists replaces it.
+    - you: What happens to a call that can't be carried out?
+      them: >-
+        Nothing throws. Each method has its own empty answer (false, the empty string, -1 or 0), and nothing
+        changes.
+    - you: What unit is time in, and who says it?
+      them: >-
+        Whole minutes, carried on each call, and calls come in time order. There is no clock: nothing runs out or
+        gets cleaned by itself.
+    - you: Is the disk real?
+      them: >-
+        No. It is simulated inside the program, and restart and tear_next_write stand in for a restart and a crash.
+        The tests call PersistentCache directly.
+    - you: How big is it, and is anything random or shared?
+      them: A few thousand entries at most. Nothing random, one process, and one call at a time.
+  must:
+    - Store, read and remove string values by key, and refuse a bad request without changing anything.
+    - Give an entry a time limit, and never return it once its minute has come, even before anything cleans it up.
+    - Keep every change that answered true in a log, in order, so a restart rebuilds the same live entries with the same expiry minutes.
+    - Treat a write cut short as never made, and refuse everything but restart until then.
+    - Rewrite the log to one change per live entry, whole or not at all.
+  well:
+    - A refused call never throws and changes nothing, in memory or in the log.
+    - The same calls always give the same answers. Nothing reads a clock, and nothing is random.
+    - Reads never change what the cache holds.
+    - Times go past what 32 bits hold, so Java keeps them in a long.
+    - A few thousand entries, so a pass over all of them on purge, restart or compact is fine.
+  not_now:
+    - A real file, flushing to disk and checking records. Go deeper says what each would add.
+    - A limit on entries and which to drop. Go deeper says what a limit changes.
+    - A second backend, a damaged record in the middle and a second process. Go deeper says what each changes.
+    - Two calls at once. The tests make one call at a time; go deeper shows what goes wrong without that.
+    - A clock, a background cleaner or compaction that runs by itself.
+
+steps:
+  # code: PersistentCache (the whole class, once: every method passes the call on), Cache.get (a sentence: its down
+  # check is step torn-write's, its live check step expiry-minute's). PersistentCache and Cache arrive on the map,
+  # and Entry with only a value.
+  - id: front
+    stage: store
+    title: Keep the entries in one map behind a thin front
+    reason:
+      kind: requirement
+      says: >-
+        Ola's site puts home as v1 at 0 and the menu as soup at 1. get(home) must answer v1, a second put of home
+        must replace it with v2, and size must say 2.
+    idea: >-
+      Cache owns a map, a lookup from a key to a value, here from each key to its Entry. An Entry holds the value; the
+      next steps give it more. put stores an Entry under the key, replacing any there, and get answers its value or
+      the empty string. PersistentCache exists because the tests call it. It passes each call to Cache and decides no
+      rule itself. That is a facade: one small front that passes calls on, so the rules live in one class.
+    moves: [simplest-design, tiny-example, options-with-verdicts]
+    options:
+      - try: 'One class the tests call, holding a map and every rule'
+        verdict: 'works at a cost'
+        why: 'the same answers now, but each later rule (limits, the log, crashes) becomes another branch in the same few methods'
+      - try: 'A map from key straight to the value string'
+        verdict: 'works at a cost'
+        why: 'the same answers now, but a time limit then needs a second map kept in step with the first'
+      - try: 'A thin front, a Cache that owns a map of entries'
+        verdict: 'our pick'
+    worked: >-
+      put(home, v1, 0) and put(menu, soup, 1) answer true. get(home, 2) answers v1. put(home, v2, 3) answers true,
+      get(home, 4) answers v2, and size(4) is 2: one entry per key.
+    cost: One Entry object per key, a few thousand at most, and size walks the whole map.
+    leaves_open: Someone puts an empty key, then a key with an empty value, and the menu is removed twice. Nothing refuses anything yet.
+    numbers: []
+    term: facade
+    pictures: [map:front, two-keys]
+    ask: Home is put as v1 and then v2, and the menu as soup. What does the cache hold, and what does size answer?
+    wrong:
+      - says: 'Keep a list of every put and search it from the end'
+        works_at_a_cost: 'Works at a cost: get answers v2, but every read walks the list, and size must skip the old v1'
+      - says: 'Write to a file on every put now'
+        breaks: 'Breaks nothing yet, but nothing asks for it yet either: the restart comes later. Keep memory first and add the log when a restart needs it'
+    exit: Who owns the map, what does a key lead to, and what does the front add to Cache's answer?
+
+  # code: Cache.put (a sentence: its commit line is step log-first's, its down check step torn-write's),
+  # Cache.remove. Cache's note changes ({{given.cache_note}}).
+  - id: checks
+    stage: store
+    title: Refuse a bad request before anything changes
+    reason:
+      kind: example
+      says: >-
+        At 5 someone puts an empty key, then the key note with an empty value. At 6 the menu is removed, and at 7
+        removed again. Both puts must answer false and store nothing; the second remove must answer false.
+    idea: >-
+      Cache.put checks the key and the value first, and returns false before it touches the map. Cache.remove looks
+      the key up first, and returns false when there is no entry. Each check is a guard clause: a test at the top of a
+      method that returns early, before anything changes. So a refused call leaves the map as it was, and later, the
+      log too.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Store first, then check, and undo if the check fails'
+        verdict: 'works at a cost'
+        why: 'the same answers now, but once a log exists, the undo must be written there too'
+      - try: 'Let PersistentCache check before it passes the call on'
+        verdict: 'works at a cost'
+        why: 'the same answers, but the rules about requests then live in two classes'
+      - try: 'Every check at the top of Cache''s method, before the map is touched'
+        verdict: 'our pick'
+    worked: >-
+      put('', x, 5) and put(note, '', 5) answer false. remove(menu, 6) answers true, remove(menu, 7) false, and
+      get(menu, 7) the empty string. size(7) is 1. put(menu, salad, 8) answers true: a removed key is like any other
+      absent key.
+    cost: A check on every put, and one lookup on every remove.
+    leaves_open: An offer, deal, goes up at 10 and must last 30 minutes. Nothing knows about time.
+    numbers: []
+    term: guard-clause
+    pictures: [map:checks, refused-calls]
+    ask: An empty key, an empty value, and the menu removed twice. What does each call answer, and what has changed after?
+    wrong:
+      - says: 'Throw an error for an empty key'
+        breaks: 'Breaks: put must answer false; we were told nothing throws'
+      - says: 'Store the empty value; it is still a string'
+        breaks: 'Breaks: we were told a value must be non-empty, and get could not tell it from a missing key'
+    exit: Which checks run before a put changes anything, and what does a refused call leave behind?
+
+  # code: Entry (the whole class, with NEVER: Python models.NEVER, Java Entry.NEVER), Cache.putWithTtl, Cache.ttlLeft.
+  # Point back at the live check in Cache.get. Entry's note changes ({{given.entry_note}}).
+  - id: expiry-minute
+    stage: expiry
+    title: Give each entry the minute it expires
+    reason:
+      kind: example
+      says: >-
+        At 10 the deal goes up for 30 minutes. At 39 it must still be there and at 40 it must be gone. At 20,
+        ttl_left must say 20 minutes left, and -1 for home, which has no limit.
+    idea: >-
+      Entry gains expires_at: the minute it stops being live, worked out once as now plus the time limit. Never is
+      -1. is_live asks one thing: is there no limit, or is the minute asked still below it? Every read asks the entry,
+      so no read holds its own rule. That is an absolute expiry: the moment a thing runs out, kept instead of how
+      long it lasts. A put or put_with_ttl replaces the whole entry, limit and all, so the newest put decides.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Keep the time limit, 30, on the entry'
+        verdict: breaks
+        why: 'ttl_left(deal, 20) needs to know when it started, and the entry does not say'
+      - try: 'Keep the put minute and the limit, and add them on each read'
+        verdict: 'works at a cost'
+        why: 'the same answers, but two fields and a sum on every read, for one number'
+      - try: 'Keep the minute it expires, worked out once'
+        verdict: 'our pick'
+    worked: >-
+      put_with_ttl(deal, half price, 30, 10) stores minute 40. ttl_left(deal, 20) is 20; ttl_left(home, 20) is -1.
+      put_with_ttl(home, v3, 20, 21) gives home minute 41, so ttl_left(home, 21) is 20. put(home, v3, 22) takes the
+      limit away again: ttl_left(home, 22) is -1. get(deal, 39) answers half price, and get(deal, 40) the empty
+      string.
+    cost: >-
+      One more number on every entry. And the deal still sits in memory after 40; nothing has removed it, so every
+      other call must also treat it as gone.
+    leaves_open: At 40, size, remove and ttl_left meet the expired deal still in the map. Nothing says what they make of it, or when it leaves.
+    numbers: []
+    term: absolute-expiry
+    pictures: [map:expiry-minute, deal-line]
+    ask: The deal goes up at 10 for 30 minutes. What does the entry keep, and does get find it at 39 and at 40?
+    wrong:
+      - says: 'Live up to and including minute 40'
+        breaks: 'Breaks: get(deal, 40) answers half price and size(40) 3; we were told it is gone at exactly 40'
+      - says: 'A put on a key with a limit keeps the old limit'
+        breaks: 'Breaks: ttl_left(home, 22) would say 19; we were told the newest put decides'
+      - says: 'A timer that removes the deal at 40'
+        breaks: 'Breaks: there is no clock; time comes on each call, so the same calls must give the same answers'
+    exit: What does an entry keep about its limit, when exactly is it gone, and which put decides its limit?
+
+  # code: Cache.size, Cache.purge. Point back at Cache.remove's live check. Cache's note changes.
+  - id: hide-expired
+    stage: expiry
+    title: Hide an expired entry until purge drops it
+    reason:
+      kind: example
+      says: >-
+        At 40 the deal has expired but is still in the map. size(40) must not count it, remove(deal, 41) must answer
+        false, and a purge at 50 must say how many expired entries it dropped, the same whether or not anyone read
+        them.
+    idea: >-
+      An expired entry stays in the map but every call treats it as absent: size skips it, remove refuses it,
+      ttl_left answers -1, and a put replaces it like any absent key. Only purge deletes it, and it answers how many
+      it dropped. Nothing else ever deletes an expired entry, so a read changes nothing. That is lazy expiry:
+      deciding a thing has run out when it is next looked at, not with a timer.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Delete an expired entry when get finds it'
+        verdict: breaks
+        why: 'side run: get(deal, 40) deletes it, so purge(50) answers 1 where it must answer 2'
+      - try: 'Delete an expired entry when remove finds it, writing nothing'
+        verdict: breaks
+        why: 'side run: purge(50) answers 1. No test catches it; practice remove-expired does'
+      - try: 'Hide it on every call, and delete it only in purge'
+        verdict: 'our pick'
+    worked: >-
+      size(40) is 2. remove(deal, 41) answers false, and ttl_left(deal, 41) -1. put_with_ttl(code, A7, 5, 41) stores
+      minute 46; put_with_ttl(spare, x, 0, 41) is refused, since a limit must be 1 or more. purge(50) answers 2, the
+      deal and the code, and a second purge(50) answers 0.
+    cost: >-
+      Expired entries fill memory until someone calls purge; nothing calls it by itself. And size walks every entry,
+      live or not.
+    leaves_open: The server restarts. Everything in memory is gone, and home, the menu and their limits must come back.
+    numbers: []
+    term: lazy-expiry
+    pictures: [map:hide-expired, purge-count]
+    ask: At 50 the deal (minute 40) and the code (minute 46) have expired, and get read the deal at 40. What does purge(50) answer?
+    wrong:
+      - says: 'Clean up expired entries on every read, to save memory'
+        breaks: 'Breaks: purge(50) answers 1 after get(deal, 40), where it must answer 2; a count now depends on who looked'
+      - says: 'Let size count everything in the map'
+        breaks: 'Breaks: size(40) answers 3, counting the deal; we were told an expired entry is never counted'
+    exit: What does each call make of an expired entry, who deletes it, and why does a read never change what purge counts?
+
+  # code: Change (the whole class, with put and remove), Cache.commit (Python _commit; a sentence: its tear lines are
+  # step torn-write's), Cache.apply (Python _apply), LogStore.append. Change and LogStore arrive on the map.
+  - id: log-first
+    stage: restart
+    title: Write each change to a log before the map
+    reason:
+      kind: requirement
+      says: >-
+        A restart forgets memory. Every put, put_with_ttl and remove that answers true must already be stored
+        somewhere memory isn't, in order, before it answers. Refused calls and purge must store nothing.
+    idea: >-
+      A Change is one record: put or remove, the key, the value and the expiry minute. It never changes once made.
+      Cache.commit appends the change to the store's log first, then applies it to the map, with the same apply that
+      a restart will use. So memory never holds something the log lacks. That is a write-ahead log: every change is
+      written to the log before it is made. log_size counts the changes in it. In this question the log is a list on
+      the simulated disk, which outlives a restart but not the program.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Save the whole map when the program shuts down'
+        verdict: breaks
+        why: 'a crash never reaches the shutdown step, so every change since the last save is gone'
+      - try: 'Change the map first, then append'
+        verdict: 'works at a cost'
+        why: 'the same answers in every test (side run), since a crash here only cuts the write itself; in a real process a crash between the two steps answers true for a value the log lacks'
+      - try: 'Purge writes a remove for each entry it drops'
+        verdict: breaks
+        why: 'side run: log_size at call 31 is 11; we were told purge writes nothing'
+      - try: 'Append the change, then apply it, through one commit'
+        verdict: 'our pick'
+    worked: >-
+      log_size() at 50 is 9: one change for each of the nine calls that answered true. The two refused puts, the
+      refused remove and both purges added none. The deal's change and the code's stay in the log, though purge
+      dropped them from memory. put_with_ttl(menu, stew, 60, 50) stores minute 110 and makes it 10.
+    cost: >-
+      The log only grows: home's four puts are four changes, and the expired deal is still there. A put of the same
+      value writes another change.
+    leaves_open: Nothing chooses where the log lives. Ola wants to try an embedded database instead of a file one day, and the cache names LogStore.
+    numbers: []
+    term: write-ahead-log
+    pictures: [map:log-first, put-order, ten-changes]
+    ask: The menu is put as stew at 50. In what order does the cache store it, and how many changes are in the log after?
+    wrong:
+      - says: 'Write only the changes that matter, not the refused ones'
+        works_at_a_cost: 'Works at a cost: right, a refused call writes nothing, but that is because the guard clauses return before commit, not because commit chooses'
+      - says: 'Write the time limit, 60, in the change'
+        breaks: 'Breaks once a restart counts it from the restart minute: the menu gets 60 minutes again. The next steps show it'
+    exit: What does a change hold, in what order does commit do its two steps, and what writes nothing to the log?
+
+  # code: LogStore (the whole class). Store is told in words: the Java interface's five methods. Python has no Store
+  # class (see the header); {{code: Store}} can't be used. Store arrives on the map as an interface, LogStore
+  # implements it; PersistentCache's constructor is the one place that names LogStore.
+  - id: store-seam
+    stage: restart
+    title: Hand the cache a store it can't see inside
+    reason:
+      kind: requirement
+      says: >-
+        The task asks how a new backend, such as a file or an embedded database, could be plugged in. Cache must not
+        change for one, so it must not know how the log is kept.
+    idea: >-
+      Store is an interface: the list of calls a class promises to answer, with no code of its own. Here it has five:
+      append a change, append a torn one, load every whole change in order, replace them all, and length. LogStore is
+      the first class that keeps the promise, with a list. Cache is handed a store when it is made and calls only
+      those five. PersistentCache is the one place that names LogStore. In Python, any object with the five methods
+      will do; the reference has no Store class.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Cache opens the file and writes the record format itself'
+        verdict: 'works at a cost'
+        why: 'the same answers, but a database backend means opening Cache and its tests'
+      - try: 'A store that decides what a change means, and keeps its own map'
+        verdict: 'works at a cost'
+        why: 'the same answers, but two maps to keep in step, and the store and the cache now need each other'
+      - try: 'A small store interface handed to Cache, which keeps the rules'
+        verdict: 'our pick'
+    worked: >-
+      No answer changes. After call 33, LogStore's list holds the ten changes, from put home v1 to put menu stew 110.
+      Cache never names the list.
+    cost: One more class and an interface. The store is only as good as its load after a crash, which no interface can promise.
+    leaves_open: At 60 the server restarts. Memory is forgotten, and the ten changes are all that is left.
+    numbers: []
+    term: interface
+    pictures: [map:store-seam, one-seam]
+    ask: An embedded database must replace the log. Which classes change, and which don't?
+    wrong:
+      - says: 'A subclass of Cache for each backend'
+        works_at_a_cost: 'Works at a cost: the same answers, but every rule is inherited into every backend, and a fix lands in all of them'
+      - says: 'Pass the file name to Cache'
+        breaks: 'Breaks the ask: Cache still knows it is a file, so a database still means opening Cache'
+    exit: What may Cache ask of a store, who picks LogStore, and what changes for a new backend?
+
+  # code: Cache.restart, LogStore.load. Point back at Cache.apply and Cache.purge. Cache's note changes.
+  - id: replay
+    stage: restart
+    title: Rebuild memory by replaying the log in order
+    reason:
+      kind: example
+      says: >-
+        At 60 the server restarts. home must come back as v3, the menu as stew with 50 minutes left (it was put at 50
+        for 60), and the deal, expired at 40, must not come back.
+    idea: >-
+      restart empties the map, loads every change and applies each in order with the same apply commit uses, so the
+      last change to a key wins. Then it drops the expired, as purge does, and answers how many entries are live.
+      That is replay: rebuilding state by applying the log's changes again, oldest first. An entry comes back with its
+      expiry minute, not a new limit, because the change holds the minute. The log itself is left as it was.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'The change keeps the time limit, counted again from the restart'
+        verdict: breaks
+        why: 'side run: restart(60) answers 4, the menu has 60 minutes left, and the deal comes back'
+      - try: 'Replay newest first, so the first change found wins'
+        verdict: breaks
+        why: 'side run: home comes back as v1 and the menu as soup'
+      - try: 'Skip each expired change while replaying'
+        verdict: breaks
+        why: 'side run (practice expired-over-live): an older live value comes back from under a newer expired one. No test catches it'
+      - try: 'Apply every change in order, then drop the expired'
+        verdict: 'our pick'
+    worked: >-
+      restart(60) replays ten changes. After them memory holds home v3, the menu stew 110, the deal 40 and the code
+      46; the deal and the code are dropped, so it answers 2. get(home, 60) is v3, get(menu, 60) stew, ttl_left(menu,
+      60) 50, get(deal, 60) the empty string. log_size() is still 10.
+    cost: >-
+      A restart reads the whole log, every old version of every key. No test checks that the rebuild reads the log at
+      all: memory and the log never disagree in the reference, so a restart that kept memory gives the same answers.
+    leaves_open: At 61 the process dies in the middle of writing home as v4. Nothing says what a half-written change means.
+    numbers: []
+    term: replay
+    pictures: [map:replay, replay-table]
+    ask: The log holds ten changes and the restart comes at 60. What comes back, with what limits, and what does restart answer?
+    wrong:
+      - says: 'Load the expired entries too, and let lazy expiry hide them'
+        breaks: 'Breaks: restart(60) answers 4; we were told it answers how many are live'
+      - says: 'Save a copy of the map beside the log and load that'
+        works_at_a_cost: 'Works at a cost: a faster restart, but the copy and the log must agree, and a crash between saving them breaks that. Compaction comes later'
+    exit: In what order is the log replayed, what does an entry come back with, and what is dropped?
+
+  # code: Cache.commit's tear lines (point back), Cache.tearNextWrite, LogStore.appendTorn. A sentence: the down
+  # checks at the top of each method (point back at get, put, remove, size, ttl_left, purge). Cache's note changes.
+  - id: torn-write
+    stage: restart
+    title: Treat a write cut short as never made
+    reason:
+      kind: example
+      says: >-
+        At 61 the next write is set to die halfway. The put of home as v4 must answer false, home must stay v3 after
+        the restart at 63, and until then the cache must answer nothing it can't vouch for.
+    idea: >-
+      tear_next_write arms one tear. The next call that would really write, a put, put_with_ttl or remove that passed
+      its checks, uses it: commit asks the store to append a torn change, marks the cache down and answers false,
+      without touching the map. A refused call doesn't use it. That is a torn write: a record cut off partway, which
+      must be read back as if it was never written. Down, every call gives its empty answer until restart, which
+      drops the armed tear and replays only whole changes. In the reference the torn change stores nothing at all.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Store the change anyway, since most of it was written'
+        verdict: breaks
+        why: 'side run: get(home, 63) answers v4, a value the caller was told failed'
+      - try: 'Answer false but keep the cache up'
+        verdict: breaks
+        why: 'side run: put(lamp, on, 62) answers true after the crash, and restart(63) answers 3'
+      - try: 'Store nothing whole, go down, and replay only whole changes'
+        verdict: 'our pick'
+    worked: >-
+      tear_next_write(). put(nope, '', 61) is refused and doesn't use the tear. put(home, v4, 61) answers false, and
+      the cache is down: get(home, 62) is the empty string, size(62) 0, put(lamp, on, 62) false. log_size() is still
+      10. restart(63) answers 2, and get(home, 63) is v3.
+    cost: >-
+      After a crash nothing works until someone restarts. The reference only names the half record: a real log needs
+      each record's length and a check of its bytes to find one, which go deeper describes.
+    leaves_open: By 64 the log holds eleven changes for two live entries, and it only grows. A restart replays all of them.
+    numbers: []
+    term: torn-write
+    pictures: [map:torn-write, cut-short]
+    ask: A tear is armed and a refused put comes first, then the put of home as v4. Which call does the tear cut, and what does each call answer until the restart?
+    wrong:
+      - says: 'An empty value uses the tear too; it was the next put'
+        breaks: 'Breaks: the tear is for a write; side run (practice refused-keeps-tear) shows a live key go blank after a refused call. No test catches it'
+      - says: 'Retry the write after the crash'
+        breaks: 'Breaks: the process is gone; the caller was already told false, so storing v4 later is a value nobody accepted'
+    exit: Which call uses an armed tear, what does the caller see, and what can a down cache still do?
+
+  # code: Cache.compact (a sentence: its tear lines are step swap's). Point back at purge. LogStore.replace is shown
+  # at step swap. Cache's note changes.
+  - id: compact
+    stage: compact
+    twist: compaction
+    title: Rewrite the log to hold only the live entries
+    reason:
+      kind: example
+      says: >-
+        At 64 a new code, B2, goes in for 5 minutes. At 70 the log holds 11 changes for 2 live entries: home's four
+        puts, the menu's four changes, the expired deal and two expired codes. Every restart replays all 11.
+    idea: >-
+      compact drops the expired from memory first, as purge does. Then it builds one put for each live entry, with
+      its value and its expiry minute, and hands the store the new list to replace the old. It answers how many
+      changes the log holds now. That is compaction: rewriting a log so it keeps only what it takes to rebuild the
+      state. A restart after it brings back the same live entries.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Keep the expired entries in the new log'
+        verdict: breaks
+        why: 'side run: compact(70) answers 3, and the expired B2 stays on'
+      - try: 'Write each live entry with no limit'
+        verdict: breaks
+        why: 'side run: ttl_left(menu, 71) answers -1; the menu would never expire'
+      - try: 'Drop the expired, then one put per live entry, limit kept'
+        verdict: 'our pick'
+    worked: >-
+      put_with_ttl(code, B2, 5, 64) stores minute 69, and log_size() is 11. compact(70) drops B2 and answers 2: put
+      home v3 and put menu stew 110. log_size() is 2. restart(71) answers 2, and ttl_left(menu, 71) is 39.
+    cost: >-
+      A pass over every entry and a whole new log each time. Nothing calls compact by itself; a real cache would run
+      it when the log grows to a few times the live entries.
+    leaves_open: At 73 the process dies in the middle of a compaction. Half a new log would lose entries.
+    numbers: []
+    term: compaction
+    pictures: [map:compact, before-after]
+    ask: At 70 the log holds 11 changes and two entries are live. What does compact leave in the log, and what does it answer?
+    wrong:
+      - says: 'Answer how many changes were dropped'
+        breaks: 'Breaks: compact(70) answers 9; we were told it answers how many the log holds now'
+      - says: 'Drop only the removes, and keep every put'
+        breaks: 'Breaks: home''s four puts stay, so the log never shrinks below its history'
+    exit: What does compaction keep for each live entry, what does it drop first, and what does a restart after it bring back?
+
+  # code: LogStore.replace, and Cache.compact's tear lines (point back). A java and a python block in go deeper
+  # real-disk show the write-new-then-rename that a file needs; nothing here.
+  - id: swap
+    stage: compact
+    title: Swap the new log in whole, or not at all
+    reason:
+      kind: example
+      says: >-
+        At 72 home becomes v5, so the log holds 3 changes. At 73 a compaction is cut short. After the restart, home
+        must still be v5 and the log must still hold all 3.
+    idea: >-
+      The new list is built whole, beside the old one, and the store swaps it in with one replace. A crash before
+      the swap leaves the old log; after it, the new one; never a mix. If a tear is armed, compact uses it: it goes
+      down and answers -1 before the store is touched. That is an atomic swap: a change that happens whole or not at
+      all. In the reference replace is one assignment; a file would write a new file and rename it over the old.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Empty the log, then append the live puts one by one'
+        verdict: breaks
+        why: 'side run: cut short halfway, log_size answers 1 and restart(75) 1; the menu is lost'
+      - try: 'Answer -1 but keep the cache up'
+        verdict: breaks
+        why: 'side run: get(home, 74) answers v5 after the crash'
+      - try: 'Build the new list whole, then swap it in with one replace'
+        verdict: 'our pick'
+    worked: >-
+      put(home, v5, 72) makes the log 3. tear_next_write(), then compact(73) answers -1 and the cache is down:
+      get(home, 74) is the empty string, log_size() 3. restart(75) answers 2, get(home, 75) is v5, and log_size() is
+      still 3.
+    cost: >-
+      For a moment there are two logs, so twice the space. The reference's swap can't really be cut, so the tests
+      check only that a torn compact never reaches the store.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: atomic-swap
+    pictures: [map:swap, two-logs]
+    ask: A compaction is cut short at 73 with three changes in the log. What does the log hold after the restart, and what is home?
+    wrong:
+      - says: 'Rewrite the log in place, change by change'
+        breaks: 'Breaks: a crash halfway leaves part old, part new; side run: the menu is gone after the restart'
+      - says: 'A lock around compact'
+        works_at_a_cost: 'Works at a cost: it keeps two calls apart, but a crash ignores locks; the swap is what keeps the old log'
+    exit: Where is the new log built, what does one replace guarantee, and what does a torn compact leave?
+
+final:
+  picture: map
+  flows:
+    - id: put-flow
+      title: The menu becomes stew at 50, call 32
+      lines:
+        - The test calls put_with_ttl(menu, stew, 60, 50), and PersistentCache passes it to Cache.
+        - Cache checks the limit is 1 or more, the cache isn't down, and the key and the value aren't empty.
+        - It makes the change put menu stew 110, since 50 plus 60 is 110.
+        - commit finds no tear armed and appends the change to the store, making the log 10.
+        - commit then applies it to the map, replacing the menu's salad. PersistentCache answers true.
+    - id: restart-flow
+      title: The server restarts at 60, call 34
+      lines:
+        - The test calls restart(60). Cache drops any armed tear, is no longer down, and empties the map.
+        - It asks the store to load, and gets the ten changes in order.
+        - It applies each with the same apply as commit, so home ends as v3 and the menu as stew 110; the deal and the code are back too.
+        - It drops the expired, as purge does, the deal (40) and the code (46). PersistentCache answers 2.
+
+recap:
+  picture: map
+  check_yourself: from-exits
+
+go_deeper:
+  - id: real-disk
+    title: 'What a real file adds'
+    covers: >-
+      The reference keeps the log in a list, so it outlives restart but not the program. A file needs three more
+      things: flush each change to the disk before answering true; give each record its length and a check, so load
+      stops at a torn tail; and compact into a new file, flush, then rename it over the old. A java and a python block
+      show the rename. The rules in Cache stay the same.
+    pictures: [file-steps]
+  - id: new-backend
+    twist: new-backend
+    title: 'An embedded database instead of a log'
+    covers: >-
+      A new class that keeps Store's promise, and one changed line in PersistentCache's constructor. Cache doesn't
+      change. The new class owns what a crash leaves behind: load must give back only whole changes, which a database
+      does with its own transactions. In Python nothing is inherited; the class only needs the five methods.
+    pictures: [twist-backend]
+  - id: capacity
+    twist: capacity
+    title: 'At most 1000 entries, the least recently used out'
+    covers: >-
+      An order of keys beside the map, moved on every read, and the oldest dropped when full. A read now changes what
+      the cache holds, so the rule that reads change nothing goes. A dropped entry must go through commit as a remove,
+      or a restart brings it back. Say whether an expired entry counts toward the 1000.
+    pictures: [twist-capacity]
+  - id: damaged-middle
+    twist: damaged-middle
+    title: 'A damaged change in the middle of the log'
+    covers: >-
+      The reference can't see one: it has no check on a change. With a check per record, load finds the bad one. Stop
+      there, and lose every later change; or skip it, and maybe replay a put without the remove that followed. Either
+      way, tell the caller what was lost.
+    pictures: []
+  - id: two-processes
+    twist: two-processes
+    title: 'A second process opens the same log'
+    covers: >-
+      Two maps drift apart, and two writers can interleave records. This is a single-node design with one writer: the
+      first process takes a lock on the file, and a second is refused at start. Sharing between processes is a
+      different design.
+    pictures: []
+  - id: two-callers
+    title: 'Two calls at once'
+    covers: >-
+      No lock in the reference. Side run: two puts on home, v6 and v7, append in one order and apply in the other.
+      get answers v6, and after a restart v7. Fix: one lock in Cache, held from the checks through append and apply,
+      and taken by every read, restart and compact too.
+    pictures: [race, race-lock]
+  - id: coding-round
+    formats: [machine-coding]
+    title: 'In a machine coding round'
+    covers: >-
+      A file for each class: Entry, Change, Store, LogStore, Cache and PersistentCache. Store and read first, with the
+      checks; then the expiry minute; then the log, the restart and the tear; compaction last. Keep time for a demo
+      that prints the hour's calls. The reviewer asks what is written first and what a restart gives back.
+  - id: stage-by-stage
+    formats: [implementation]
+    title: 'In an implementation round'
+    covers: >-
+      Store and read (steps 1 and 2), time limits (3 and 4), surviving a restart (5 to 8), compaction (9 and 10).
+      Tests that catch people: gone at exactly the minute, a read that cleans up, a limit that restarts, a torn write
+      stored, a torn compact. None checks an expired put over a live one, a remove of an expired entry, a refused call
+      before a tear, or a put of the same value.
+    pictures: []
+
+pictures:
+  - id: map
+    shows: 'The classes, a step at a time; the last is the whole design, with fields and methods'
+    kind: 'class diagram, the growing map'
+    look: sketch
+    where: ['every step', final, recap]
+    stages: [front, checks, expiry-minute, hide-expired, log-first, store-seam, replay, torn-write, compact, swap]
+    note: >-
+      New boxes: PersistentCache, Cache, Entry (front); Change, LogStore (log-first); Store, an interface LogStore
+      implements (store-seam). Other steps add only members and change a note through `given`: cache_note (checks,
+      hide-expired, replay, torn-write, compact), entry_note (expiry-minute), logstore_note (swap).
+  - id: server-cache
+    shows: 'One server with the cache in memory and a log on the simulated disk, a restart arrow between them, the design as an unknown'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: two-keys
+    shows: 'A call passing through the thin front to the map, with home and the menu as keys and their entries'
+    kind: 'hand-made boxes, two stages'
+    look: sketch
+    where: front
+  - id: refused-calls
+    shows: 'The checks a put and a remove pass in order, and where the empty key, the empty value and the second remove stop'
+    kind: flowchart
+    look: sketch
+    where: checks
+  - id: deal-line
+    shows: 'A time line: the deal put at 10, its expiry minute 40, and reads at 20, 39 and 40'
+    kind: 'hand-made time line'
+    look: sketch
+    where: expiry-minute
+  - id: purge-count
+    shows: 'The four entries in memory at 50, each live or expired, and which purge drops'
+    kind: 'hand-made table, a row an entry'
+    look: sketch
+    where: hide-expired
+  - id: put-order
+    shows: 'A put''s steps, numbered: check, append to the log, apply to the map, answer'
+    kind: 'numbered sequence'
+    look: sketch
+    where: log-first
+  - id: ten-changes
+    shows: 'The log after call 33, a row a change, built in stages as the calls add them'
+    kind: 'hand-made table, a row a change'
+    look: sketch
+    where: log-first
+  - id: one-seam
+    shows: 'Cache calling five methods on Store, with LogStore behind it and a second backend drawn dashed'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: store-seam
+  - id: replay-table
+    shows: 'The ten changes applied in order at 60, the map after each, then the expired dropped'
+    kind: 'hand-made table, a row a change'
+    look: sketch
+    where: replay
+  - id: cut-short
+    shows: 'The log with a half change at its end, the cache down, and the restart reading only whole changes'
+    kind: 'hand-made strip, three stages'
+    look: sketch
+    where: torn-write
+  - id: before-after
+    shows: 'The eleven changes at 70 beside the two that compaction leaves'
+    kind: 'hand-made boxes, two stages'
+    look: sketch
+    where: compact
+  - id: two-logs
+    shows: 'The old log kept while the new one is built beside it, then one swap; a cut before the swap leaves the old'
+    kind: 'hand-made strip, three stages'
+    look: sketch
+    where: swap
+  - id: put-flow
+    shows: 'The menu''s put at 50, call 32, through every class'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: restart-flow
+    shows: 'The restart at 60, call 34, through every class'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: file-steps
+    shows: 'A file log: each record with its length and check, a flush before answering, and compaction by rename'
+    kind: 'hand-made strip, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-backend
+    shows: 'Store with LogStore and a database class behind it, and the one line in PersistentCache that picks'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-capacity
+    shows: 'An order of keys beside the map, the oldest dropped, and its remove going through commit to the log'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: race
+    shows: 'Two puts on home at once with no lock: appended v6 then v7, applied v7 then v6'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: race-lock
+    shows: 'The same two puts with one lock: the second waits, and memory and the log agree'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
