@@ -8,7 +8,7 @@ We'll follow one listener. Ines plays folk singers and old soul, mostly on the t
 
 It opened with "Neon Weekend", a chart hit, and she left it after 4 seconds. She heard "Harbour Lights" by The Low Hollows all the way through.
 
-She left a folk song she knows at 70 seconds, and saved "Slow River" by Anna Kell. At slot 18 she got off the train.
+She left a folk song she knows at 70 seconds, and saved "Slow River" by Anna Kell. At slot 18, the eighteenth song of the mix, she got off the train.
 
 We'll build her Tuesday mix with each design, and follow her day. Each thing it gets wrong brings in one part.
 
@@ -118,7 +118,7 @@ To learn from Monday, we also need each song as the builder saw it at 03:10, not
 
 ## Step 3: Keep what the builder knew {#as-built}
 
-We rebuild Monday's rows on Wednesday, looking up each song's facts. "Neon Weekend" now shows an early-skip rate of 33 in 100. That rate counts Monday's and Tuesday's skips, all made after the mix was built.
+We rebuild Monday's rows on Wednesday, looking up each song's facts. "Neon Weekend" came out last week, so its early-skip rate still moves fast. It now shows 33 in 100, counting Monday's and Tuesday's skips, all made after the mix was built.
 
 {{figure: one-row@rebuilt}}
 
@@ -167,9 +167,13 @@ Then the ranker, a model trained on step 3's rows, looks closely at each candida
 
 Scoring a shortlist for every listener takes {{shortlist_cores}} on average over the night. With the cheap half, and room for a slow night, we plan for a few times that: a few dozen machines.
 
-Why not build each mix when its listener opens the app? It would fit, and skip the mixes nobody opens. But then the open waits on the whole build, and nothing is ready before a tunnel. The question asks for a nightly mix, so we keep it.
+Why not build each mix when its listener opens the app? It would skip the {{unopened_mixes}} never opened, and it fits in {{open_build_cores}} at the morning peak.
 
-For now, the cheap half is the genres-and-charts lists we already have, only longer. They now keep songs from recent mixes. Ines saved "Slow River", a saved song may come back, and the ranker should judge it. Which songs may play again gets settled once, at the end of the build, in step 7.
+But one mix's scores take {{open_build_ms}} on one core, most of the {{latency_budget}}, so each open must spread them over cores. And a mix built ahead is ready in a tunnel, or after a failed night. So we keep the nightly build.
+
+Each way the cheap half picks songs is a finder. For now, the finders are the genres-and-charts lists we already have, only longer.
+
+They now keep songs from recent mixes too. "Slow River" is one: Ines saved it, so it may come back, and the ranker should judge it. Which songs may play again gets settled once, at the end of the build, in step 7.
 
 {{figure: map@shortlist}}
 
@@ -183,21 +187,21 @@ Every candidate is still a best-played song of a genre. Sela Mott, a small folk 
 
 > Think first: How do we find a thousand songs that suit Ines without scoring the catalogue?
 
-Learn a place for every song from what people play beside it. Across all listening, from mixes, albums and any sitting of songs, songs heard through one after another are neighbours.
+Give every song a place: a point set by a short list of numbers, learned from what people play beside it. Across all listening, from mixes, albums or anything else, songs heard through one after another are neighbours.
 
 {{figure: neighbours@sequences}}
 
-A model reads those sittings and gives each song an **embedding**: a short list of numbers for a song, so songs played together sit close. The place model learns them from the play log each night.
+A model reads all that listening and gives each song an **embedding**: a short list of numbers for a song, so songs played together sit close. The place model learns them from the play log each night.
 
 > Know first: An index of places is a structure that finds the places nearest a point without comparing it to every one. It's approximate, and now and then it misses one.
 
-Ines's own place is the average of the songs she lately heard through and saved, the newest counting most. Each night the builder asks the finders for the songs nearest her place, looked up in an index of all places.
+Ines's own place is the average of the songs she lately heard through and saved, the newest counting most. Each night a new finder looks up the songs nearest her place, in an index of all places.
 
 {{figure: neighbours}}
 
 "Slow River", which Ines saved, has "Winter Orchard" among its neighbours. People who play one often play the other next. So Sela Mott reaches Ines's shortlist for the first time. A metal song lands far from her place, and stays out.
 
-A second finder adds songs often played right after ones she saved. Each finder fills its share of the {{shortlist_size}}, and a song two finders bring is kept once. Songs from recent mixes stay in, for the ranker to judge.
+Another finder adds songs often played right after ones she saved. Each finder fills its share of the {{shortlist_size}}, and a song two finders bring is kept once. Songs from recent mixes stay in, for the ranker to judge.
 
 {{figure: map@played-together}}
 
@@ -207,6 +211,8 @@ The model and its index are swapped together each night, so the builder never lo
 
 The price: a song's place comes from plays, so a song nobody has played has none. The search for the nearest now and then skips one. And it finds more of what she already plays.
 
+Her place is one average, so it sits between folk and old soul. One place for each kind of song she keeps would fix that, at a few more lookups.
+
 Good songs now reach the ranker. It guesses the chance each song is heard through, and the mix is ordered by that. Is that the order we want?
 
 ## Step 6: Weigh a save against an early skip {#three-chances}
@@ -215,7 +221,7 @@ Ordered by the chance of hearing it through, "Harbour Lights" comes before "Slow
 
 > Think first: "Harbour Lights" is likelier to be heard through, and Ines saved "Slow River". What else should the ranker guess, and how do the guesses become one order?
 
-Here are the ranker's guesses for two songs, for one place in Tuesday's mix. "Harbour Lights" is heard through {{harbour_through}} of the time, saved {{harbour_save}}, left early {{harbour_early}}.
+Here are the ranker's guesses for two songs, for one slot in Tuesday's mix. "Harbour Lights" is heard through {{harbour_through}} of the time, saved {{harbour_save}}, left early {{harbour_early}}.
 
 "Slow River" is heard through {{river_through}}, saved {{river_save}}, left early {{river_early}}. By the first chance alone, "Harbour Lights" wins.
 
@@ -223,9 +229,9 @@ Here are the ranker's guesses for two songs, for one place in Tuesday's mix. "Ha
 
 So the ranker guesses three chances: heard through, left early, and saved. One model does it, a **multi-task model**: one model with shared layers that guesses several outcomes at once. Its layers are shared, so the rare saves learn from the plentiful skips.
 
-Then the chances become one score. Heard through, left early and left later can't happen together, so each is valued once, against a later skip, which is worth nothing. Heard through adds 1, an early skip takes away {{w_early}}, and a save adds {{w_save}} on top.
+Then the chances become one score. A song she reaches ends in one of three ways: heard through, left early, or left later. Heard through is worth 1, an early skip takes away {{w_early}}, and a later skip is worth nothing. A save can come with any of them, and adds {{w_save}} on top.
 
-The score is each chance times its value, added up. Weighed, "Harbour Lights" scores {{harbour_score}} and "Slow River" {{river_score}}.
+The score is what the song is worth on average: each chance times its value, added up. Adding is fair because a song ends only one way, so no ending is counted twice. Weighed, "Harbour Lights" scores {{harbour_score}} and "Slow River" {{river_score}}.
 
 {{figure: two-songs}}
 
@@ -271,13 +277,13 @@ The rules live apart from the model, each with an owner, so the product team can
 
 {{figure: map@sequence}}
 
-Every rule passes over a higher score. A listener who wants only one band gets less of it. And rules pile up and pull against each other, so each is tested like a model.
+Every rule passes over a higher score. A listener who wants only one band gets less of it. A saved song may come back the very next day, as "Slow River" does, so the ranker must judge whether she wants it again. And rules pile up and pull against each other, so each is tested like a model.
 
 The mix looks right. But Marla Venn released her first song at midnight, and it's nowhere in it.
 
 ## Step 8: Give a new artist's first song its listeners {#first-listeners}
 
-"Kettle Song" came out at midnight. At 03:10 nobody has played it, so it has no place among the neighbours, and the ranker has no plays to go on. Nobody hears it, so nobody ever will.
+"Kettle Song", Marla Venn's first song, came out at midnight. At 03:10 nobody has played it, so it has no place among the neighbours, and the ranker has no plays to go on. Nobody hears it, so nobody ever will.
 
 {{figure: release-day@no-place}}
 
@@ -285,9 +291,9 @@ The mix looks right. But Marla Venn released her first song at midnight, and it'
 
 That's a **cold start**: a song or listener with no history for the model to go on. And {{uploads_per_day}} arrive like it every day.
 
-Two parts kept it out, so it needs two fixes. First, give a new song a place from the song itself.
+Two parts kept it out: the finders, since it has no place, and the ranker, since it has no plays. So it needs two fixes. First, give a new song a place from the song itself.
 
-A sound model learns to put a song where its neighbours would be, from its sound and tags alone. It trains on songs that already have a place from plays. So "Kettle Song" lands near folk the moment it's released.
+A sound model, a second model that reads a song's audio and tags, learns to put a song where its neighbours would be. It trains on songs that already have a place from plays. So "Kettle Song" lands near folk the moment it's released.
 
 Second, hold a few slots for new songs. Each mix holds {{fresh_slots}} for songs out less than {{fresh_days}}. They're spread over the first ten slots, which nearly every listener reaches. They're filled by the new songs nearest the listener.
 
@@ -299,9 +305,9 @@ The held slots in a day's opened mixes come to {{fresh_slots_per_day}}, about {{
 
 Nearly all of those are heard, so a day of them tells its heard-through rate within about {{fresh_margin}}. That's enough to stop showing a dud early. A place from plays needs a few days of them.
 
-Each new song may fill only so many slots a day, so a few songs can't take them all. Its slots are drawn at random among the listeners nearest it.
+Each new song may fill only so many slots a night, so a few songs can't take them all. Its slots are drawn at random among the listeners nearest it, and each row saves the chance of that draw.
 
-At 03:10 the sound of "Kettle Song" puts it near "Slow River", and near about {{near_listeners}}. It fills only a few hundred slots that day, so Ines getting it is a lucky draw, about one in {{kettle_odds}}.
+At 03:10 the sound of "Kettle Song" puts it near "Slow River", and near about {{near_listeners}}. It fills only a few hundred slots that day, the average above. Spread over that many listeners, Ines getting it is a lucky draw, about one in {{kettle_odds}}.
 
 It takes the held slot at 6 in her mix, and she hears it through on the morning train.
 
@@ -321,13 +327,15 @@ At 18:20, on the train home, Ines leaves three upbeat songs, each within seconds
 
 > Think first: Ines has left three songs within seconds. What can answer within {{latency_budget}}, and what does it know that the mix didn't?
 
-Let the app ask for a different next song. After three early skips in a row, it sends the mix id and the songs just skipped to the mix service.
+Let the app ask for a different next song. That change is a swap: after three early skips in a row, the app sends the mix id and the songs just skipped to the mix service.
 
 The mix record already keeps the next {{backups}} of her ranked list as backups, with the values the builder used. The service scores them again, with what she did in the last minutes as extra inputs. Those are **session features**: inputs from what the listener did in the last minutes. Here, what she skipped, how fast, and how much each backup sounds like it.
 
 Scoring them again takes {{swap_ms}} of one core, well inside the budget. "Low Tide" by Anna Kell, a quiet song near "Slow River", comes out on top.
 
 It's her second song by Anna Kell, within the limit, and far from the first. So the step 7 rules allow it, and it plays next.
+
+A swap changes one song, and the mix plays on after it. If she leaves the next upbeat song early too, the streak goes on, and another swap follows.
 
 {{figure: evening-train}}
 
@@ -345,11 +353,11 @@ The mix now copes with her whole day. Each night a new ranker is trained on newe
 
 ## Step 10: Judge a new ranker on the next day's plays {#next-day}
 
-On Wednesday night a new ranker is ready, trained on rows up to Monday. It reads one new value. Nobody has heard a mix it built. Does it order songs better, and are its chances still real ones?
+On Wednesday night a new ranker is ready. It reads one new input, each song's saves over the last week. Nobody has heard a mix it built. Does it order songs better, and are its chances still real ones?
 
 > Think first: The new ranker puts Tuesday's heard-through songs higher. What else must hold before it builds tonight's mixes?
 
-Hold out the newest full day, Tuesday, whose wait for saves is over. Score its reached songs with both rankers, and run two checks.
+By late Wednesday, Tuesday's wait for saves is over, so Tuesday is the newest full day. Hold out the two newest days: the new ranker trains on rows up to Sunday. Score Tuesday's reached songs with both rankers, and run two checks.
 
 The first is order. For each listener, take every pair of a song heard through or saved and a song left early. Count the share that the ranker puts the right way round, and compare the two rankers.
 
@@ -359,9 +367,13 @@ The second is chances. Group songs by their guessed chance of an early skip. Of 
 
 Step 6 needs it, because the score adds chances. Here the top group runs high: songs guessed at 50 were left early 38 times in 100.
 
-Those songs would be pushed down for skips that don't come. So the new ranker gets a small correction, fitted on the day before, and is checked again.
+Those songs would be pushed down for skips that don't come. So the new ranker gets a small correction: a curve from each guessed chance to the rate really seen. The curve is fitted on Monday, a day the ranker never trained on, and Tuesday is checked again.
 
 {{figure: by-band}}
+
+Why not fit it on a training day? There the chances already look right, since the ranker learned from those very rows. The fault shows only on days it never saw.
+
+Why not train on Monday and Tuesday too, for more rows? Then the checks would hold rows the ranker learned from, and say nothing about tomorrow. Each day joins training a night or two later, once newer days take over the checks.
 
 Both checks run on everyone, and on slices: new listeners, new songs, each kind of device. Labels are plenty. A day holds {{rows_per_day}}, and new listeners alone give {{new_plays_per_day}}. The limit isn't size.
 
@@ -371,17 +383,19 @@ A nightly refresh, with the same inputs and values, goes out once it passes and 
 
 The price is that every row is a song the old mixes placed and a listener reached. So the check replays what old mixes chose, and favours a ranker that agrees with them. A song they never placed, or placed past where people stop, has no row to judge it by.
 
-"Winter Orchard" sits at slot 24 of Ines's Tuesday mix, and she stopped at 18. Across mixes like hers almost nobody reaches it, so neither check says anything about it.
+"Winter Orchard" sits at slot 24 of Ines's Tuesday mix, and she stopped at 18. For most listeners near it, it ranks just below the mix, and isn't played at all. So neither check says anything about it.
 
 ## Step 11: Let chance place a few songs {#random-slot}
 
-Since Tuesday "Winter Orchard" has sat near slot 24 of mixes like Ines's. Few listeners get that far, and those who do are often in long sittings, with the phone in a bag. Its few rows say little. Is it a bad song, or a bad slot?
+"Winter Orchard" sits at slot 24 in Ines's mix, past where she stops. For most of the {{near_listeners}} near it, it ranks a little lower, just below their mix. The few who reach slot 24 are often in long sittings, with the phone in a bag. Is it a bad song, or a bad slot?
 
 {{figure: orchard@deep}}
 
 > Think first: "Winter Orchard" has almost no rows. Which rows of next month's table could show that it is good?
 
-More data won't fix it: it holds more songs near the top, and still almost none from slot 24. Moving up the songs just below the mix teaches us only about those few, and not what share of the rest they stand for.
+More data won't fix it: it holds more songs near the top, and still almost none from slot 24 or below.
+
+Why not move up the songs ranked just below the mix? The ranker would pick the same few each night. We'd learn about those, and nothing about the songs it never moved.
 
 So let chance place a few songs, and write the chance down. That's **exploration**: placing a few songs by a logged chance, to learn about songs the ranker wouldn't pick.
 
@@ -389,7 +403,7 @@ In {{random_pct}} of mixes, one song is drawn at random from the next {{draw_ran
 
 {{figure: orchard}}
 
-On Thursday "Winter Orchard" is drawn into slot 3 of another folk listener's mix, and heard through. For most of the {{near_listeners}} near it, it sits just below the mix, where the draw can reach it.
+It can't be drawn into Ines's mix, since it's already there. But for most listeners near it, it ranks just below the mix, where the draw reaches. On Thursday it's drawn into slot 3 of another folk listener's mix, and heard through.
 
 Only opened mixes give rows, so in two weeks it gets {{orchard_plays}}. That pins its heard-through rate within {{orchard_margin}}.
 
@@ -397,11 +411,13 @@ Over those two weeks, such rows show it heard through more often than most songs
 
 Why save the chance? In training, a row counts once for each draw it stands for. A chance of one in {{random_weight}} counts that many times, so these few rows speak for all the songs like them that were never drawn.
 
-The slot was drawn too, so the same rows show what the slot alone does to skips. Each of the first {{random_places}} gets enough random rows in a day to tell two slots' early-skip rates apart within {{slot_margin}}. So the slot is an input when training, and set to the first slot when scoring.
+They speak only for songs just below the mix. A song ranked deeper, or off the shortlist, is never drawn. Rows from songs the ranker put in the mix keep a weight of one.
+
+The slot was drawn too, so the same rows show what the slot alone does to skips. Each of the first {{random_places}} gets enough random rows in a day to tell two slots' early-skip rates apart within {{slot_margin}}. So the slot is an input when training, and set to the first slot when scoring. The model learns what the slot does, then scores every song as if it played first, so no song is marked down for where it sat.
 
 {{figure: map@random-slot}}
 
-It must be chance alone, never the songs that look safest. Those would teach us about themselves, and nothing about the rest.
+It must be chance alone, never the songs that look safest, for the same reason as moving songs up.
 
 One song in {{random_pct}} of mixes is a weaker pick on purpose. And heavy weights let one odd row swing the model, so they're capped in training, and step 10's check of chances runs at full weight.
 
@@ -413,17 +429,17 @@ The new ranker passes the next-day checks, and the random rows agree. But every 
 
 > Think first: The new ranker wins on old plays. What would convince you it is better for Ines, without souring her mornings?
 
-Run an **A/B test**: a live test that splits people into groups, each on one design. Split listeners, not mixes, by a fixed rule on the listener's id. Then Ines hears one design for the whole test.
+Run an **A/B test**: a live test that splits people into groups, each on one design. Split listeners, not mixes, by a fixed rule on the listener's id. Then Ines hears one design for the whole test. The rule mixes in a number of the test's own, a salt, so each test splits people afresh.
 
 Why not give each night's mix to a design at random? Then Ines hears both designs on different days, and Tuesday's repeats come from Monday's design.
 
-{{arm_pct}} of listeners get the new design, and an equal group the old. It runs for {{test_days}}, since a new mix pleases for a few days, and coming back takes a while to show. It's judged on listening days, not plays: a design that opens with catchy songs wins plays and loses listeners.
+{{arm_pct}} of listeners get the new design, and an equal group the old. It runs for {{test_days}}, since a new mix pleases for a few days, and coming back takes a while to show. It's judged on coming back, the share of listeners who still listen in the second week, not on plays. A design that opens with catchy songs wins plays and loses listeners.
 
 Beside that stand guardrails, checked every day. They watch early skips, repeats and how many artists are heard. They also watch plays of new artists, and how long a swap takes. A breach stops the test that day. So a regular gets a worse mix for a day, not two weeks.
 
 {{figure: margins}}
 
-How small a change can it see? {{arm_listeners}} in each group show a change of {{all_mde}} in the share of mix listeners who listen in the second week, taking the worst case of a half.
+How small a change can it see? That's the minimum detectable change: the smallest gap the test finds 80 times in 100. With {{arm_listeners}} in each group, it's {{all_mde}} in the share who listen in the second week, taking the worst case of a half.
 
 New listeners are harder. A new listener needs a whole second week, so only the first week's joiners count: {{new_arm_listeners}} a group. For them only a change over {{new_mde}} shows. A slice a tenth that size can't decide alone, and the report says so.
 
@@ -554,4 +570,4 @@ The swap may use its own values. When someone has just skipped three songs, one 
 
 A row placed by chance counts {{random_weight}} times, from its chance. Counting each row once for each draw it stands for brings back the real rates. A cap on the weight brings back a little distortion, so the check of chances uses the full weight.
 
-A song already in the mix has a chance near one. On a night the draw doesn't run, the chance saved is zero, and those rows are left out of the weighted count.
+A song the ranker put in the mix wasn't drawn, so its row keeps a weight of one. On a night the draw doesn't run, the chance saved is zero, and those rows are left out of the weighted count.
