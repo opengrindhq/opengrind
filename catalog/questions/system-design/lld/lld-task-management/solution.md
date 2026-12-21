@@ -8,14 +8,16 @@ A status is a word that says where the work stands: todo (not started), in-progr
 
 We follow one small team, Ann and Bo, through two projects, web and docs, and five tasks. Days are whole numbers, such as day 3.
 
-1. Ann and Bo add design, build, guide, test and launch. Bo's test is refused three times first.
+1. Ann and Bo add design, build, guide, test and launch. Bo's first three tries at test are turned down.
 2. Ann takes design through to done, and Bo starts build and puts it back.
 3. On days 6 and 7 the team asks what is late, what is in todo, and who owns what.
 4. Bo asks for a status nobody planned, and Ann reopens design.
 
-Keep one problem in mind. Bo's test is waiting on another team, and he wants it in a status called blocked. Step 7 puts blocked where no method has to be edited for it.
+Keep one problem in mind. Bo's test is waiting on another team, and he wants it in a status called blocked.
 
 Your code must pass 38 tests in four stages, or groups: tasks (8 tests), moves (11), reports (10) and flows (9). Each test makes one TaskManager, the class the tests call, and calls it one call at a time.
+
+A slip is a wrong version of one rule, written into a copy of our solution. Each step's slips are run on the tests of the stages so far: "3 of the 8 tasks tests" means three of them fail with the slip in. 0 means no test sees it.
 
 ## What we're building {#scope}
 
@@ -26,11 +28,13 @@ Ask before you draw a class.
 | What does a task have, and where does it start? | A title, an owner and a due day, a whole number of 0 or more. It belongs to one project and starts in todo. Titles and project names may repeat. |
 | How are projects and tasks named? | Projects are P- and a number, in the order opened. Tasks are T- and a number, counted across every project. |
 | Which status changes are allowed? | todo to in-progress, in-progress back to todo or on to review, review back to in-progress or on to done. Nothing leaves done, and staying where you are is not a move. |
-| Who may move a task, and what is kept? | Anyone with a name. A move that succeeds is written down as a line such as review>in-progress by dee: the old status, the new one and who made it. |
-| What reports does the team need? | A project's late tasks on a given day: not done, and due before that day, earliest due first, ties in the order added. How many of a project's tasks are in a status. Every task a person owns, in the order added. |
+| Who may move a task, and what is kept? | Anyone with a name. A move that succeeds is written down as a line such as todo>in-progress by ann: the old status, the new one and who made it. |
+| What reports does the team need? | A project's late tasks on a given day: not done, and due before that day, earliest due first, ties (equal due days) in the order added. How many of a project's tasks are in a status. Every task a person owns, in the order added. |
 | Will the statuses change? | Yes. Later in the round the team adds its own statuses and moves, while the program runs. |
 | What happens on a request that can't be met? | Nothing throws (raises an error). It changes nothing, and returns the empty string, false, 0 or an empty list, whichever fits. |
-| Threads, a clock, saving? | One call at a time. A day is a number passed in, and there is no clock. Nothing is saved. |
+| Two calls at once, a clock, saving? | One call at a time. A day is a number passed in, and there is no clock. Nothing is saved. |
+
+A call is written name(arguments), with the arguments in the order of the Takes column. '' is the empty string and [] an empty list. Names are lower case in calls, so ann is Ann, and by is the person making the move.
 
 These are the calls, with the step that brings each later one.
 
@@ -48,13 +52,11 @@ These are the calls, with the step that brings each later one.
 | tasks_of_owner (step 6) | owner | their task ids, in the order added; [] |
 | add_transition (step 7) | from_status, to_status | true; false |
 
-A call is written name(arguments), with the arguments in the order of the Takes column. '' is the empty string and [] an empty list. Names are lower case in calls, so ann is Ann, and by is the person making the move.
+These are Python's names. Java spells them addProject, ownerOf and so on, as the class diagram does. The code below is in whichever language you read.
 
-These are Python's names. Java spells them addProject, ownerOf, countByStatus and so on, and the code below is in whichever language you read.
+The code on this page is the reference: the tested code, in Java and Python. Every answer here holds for one call at a time.
 
-The code on this page is the reference: the tested code, in Java and Python. It has no lock, clock, disk or randomness, so every answer here holds for one call at a time.
-
-We leave out accounts and logins: a person is a name on each call. Changing an owner, deleting, comments, priorities and real dates are out too. Nothing is saved, so a restart loses everything.
+We leave out accounts and logins: a person is a name on each call. Changing an owner, deleting, comments, priorities and real dates are out too.
 
 ## Step 1: Start with projects and tasks {#projects-tasks}
 
@@ -68,11 +70,11 @@ Give a class only to a noun that holds something or does something the program m
 
 A person holds one thing, a name, so a person is a name that comes with each call: add_task(P-1, design, ann, 3) says Ann owns design. A team is only the people who call. A status, for now, is a word on the task. Moves and the log wait for steps 3 and 4.
 
-A Project holds its id, its name and its tasks in a list: a row of items kept in the order they were added. Each of these is a field, a value every Project keeps. Project needs nothing more, so here it is whole.
+A field is a value that each object of a class keeps. A Project's fields are its id, its name and its tasks in a list: a row of items kept in the order they were added. Here is Project whole.
 
 {{code: Project}}
 
-A Task holds its id, title, owner, due day and status. The status starts as todo. This is a sketch of the first Task; step 4 adds one field.
+A Task holds its id, title, owner, due day and status. The status starts as todo. This is a sketch of the first Task; step 4 adds one field. In Java, final marks a field set only once, and long is a whole number that can pass two billion.
 
 ```java
 class Task {
@@ -106,7 +108,7 @@ In Python, a dataclass writes the constructor (the method that makes a new objec
 
 The prompt also asks about interfaces. An interface is a Java type that lists the methods a class must have. No two classes here share methods, so none is needed yet.
 
-A Tracker keeps the projects in a map: a lookup from a key to a value, here from a project's id to the project. It decides what each request may do.
+Something must keep the projects and make the checks. A Tracker keeps the projects in a map: a lookup from a key to a value, here from a project's id to the project. It decides what each request may do.
 
 TaskManager is the class the tests call. It holds one Tracker and passes each call to it, like this:
 
@@ -120,8 +122,6 @@ That makes TaskManager a **facade**: one thin class in front that passes each ca
 | The maps and the rules in TaskManager itself | Works at a cost: every new rule is then an edit to the class whose methods the tests fix |
 | Project and Task hold data, Tracker keeps them, TaskManager passes calls on | Our pick |
 
-Through this page, a slip is a wrong version of one rule, written into a copy of our solution. We run each slip on the tests, and "3 of the 8" says how many of the tests of the stages reached so far notice it. 0 means the tests cannot see the slip.
-
 The class diagram below draws each class as a box with a short note, and an arrow from the class that keeps another. It grows a little with every step.
 
 {{figure: map@projects-tasks}}
@@ -130,11 +130,11 @@ The cost is two classes that only hold data, and a front class that only passes 
 
 ## Step 2: Give out ids after the checks {#ids}
 
-Bo's first three tries at test are refused. If each try takes a number before it is checked, his real test becomes T-7, and owner_of(T-4) finds nothing.
+Bo's first three tries at test are refused. Nothing yet says whether a refused try uses up an id.
 
-> Think first: Ann has opened web and docs, and the tasks T-1 to T-3 exist. Bo tries to add test with an empty title, then to P-9, which doesn't exist, then due day -1, and all three are refused. What id should his fourth, valid try get, and what makes sure of it?
+> Think first: Tasks T-1 to T-3 exist. Bo tries to add test with an empty title, then to P-9, which doesn't exist, then due day -1. All three are refused. What id should his fourth, valid try get?
 
-Check first, then number. add_project refuses an empty name first. Only then does it take the next id: one more than the number of projects held.
+If each try takes a number before it is checked, his real test becomes T-7, and owner_of(T-4) finds nothing. So check first, then number. add_project refuses an empty name first. Only then does it take the next id: one more than the number of projects held.
 
 {{code: Tracker.addProject}}
 
@@ -146,17 +146,18 @@ A refused try returns before it reaches either map, so it uses no id. Task ids c
 
 owner_of has the same shape: one lookup, and '' for nothing found. tasks_of lists a project's task ids, or [] for a missing project.
 
-The table runs every add in the order it was made.
+The figure runs every add in the order it was made.
 
 {{figure: tries}}
 
-Ann's project with no name is refused. Then web is P-1, design T-1, build T-2, docs P-2 and guide T-3. Bo's three refused tries each answer '', so his fourth is T-4, and Ann's launch is T-5.
+- Ann's project with no name gets ''. Then web is P-1, design T-1, build T-2, docs P-2 and guide T-3.
+- Bo's three refused tries each get '', so his fourth is T-4, and Ann's launch is T-5.
+- status(T-3) is todo, owner_of(T-4) is bo, and status(T-9) is ''.
+- tasks_of(P-1) is [T-1, T-2, T-4, T-5]: design, build, test and launch. tasks_of(P-2) is [T-3].
 
-Then status(T-3) is todo, owner_of(T-4) is bo, and status(T-9) is ''. tasks_of(P-1) is [T-1, T-2, T-4, T-5], and tasks_of(P-2) is [T-3].
-
-| Slip | What happens | Tests failed |
+| Slip | What happens | Tests that fail |
 |---|---|---|
-| A number taken at the top of add_task, before its checks | Bo's test is T-7 and launch T-8, so owner_of(T-4) is '' | 3 of the first stage's 8 |
+| A number taken at the top of add_task, before its checks | Bo's test is T-7 and launch T-8, so owner_of(T-4) is '' | 3 of the 8 tasks tests |
 | Each project numbers its own tasks, from its list | guide in docs is T-1, design's id, and replaces design in the map of tasks | 1 of the 8 |
 
 A counter, a number that goes up by one, in place of the map's size changes no answer, 0 of the 8, since nothing is ever removed. It costs one more field, and stays right the day a task can be deleted.
@@ -169,19 +170,19 @@ Two maps hold the same tasks, and add_task writes every task into both. Next, An
 
 Ann moves design from todo straight to done. If move only sets the status, it says true, and design skips in-progress and review. Bo moves test to blocked, a status nobody has, and that says true too.
 
-> Think first: Design, T-1, is in todo. Ann moves it to done, then to in-progress, then to review. Bo moves it to review again, then to done. Which of the five moves say true, and where do the allowed moves live?
+> Think first: Design, T-1, is in todo. Ann moves it to done, then in-progress, then review. Bo moves it to review again, then done. Which of these five tries should say true?
 
 Here are the four statuses and the five moves the team allows between them.
 
 {{figure: life}}
 
-The allowed moves are pairs of statuses, so we store them as data. Workflow, a new class, holds a map from each status to the set of statuses that may follow it. A set is a collection that holds each value once and answers whether it holds a given one.
+The allowed moves are pairs of statuses, so we store them as data. Workflow, a new class, holds a map from each status to the set of statuses that may follow it. A set is a collection that holds each value once and answers whether it holds a given one. A status with its set is a row.
 
 can_move answers with one lookup: is the new status in the old one's set?
 
 {{code: Workflow.canMove}}
 
-Workflow's constructor fills five rows, one for each allowed move; step 7 shows it. done's set is empty, so nothing leaves done, and no line of code says so. No status is in its own set, so staying put is refused. blocked is in no set, so the same lookup refuses it.
+Workflow's constructor fills four rows, with five moves between them; step 7 shows it. done's set is empty, so nothing leaves done, and no line of code says so. No status is in its own set, so staying put is refused. blocked is in no set, so the same lookup refuses it.
 
 Workflow also keeps the first status, START, the word todo, and add_task writes it into every new task. Here is add_task whole.
 
@@ -193,21 +194,24 @@ The figure lays the map out as a table, then looks up three of design's moves in
 
 {{figure: table}}
 
-Ann's move of design to done is false: done is not in todo's set. Her moves to in-progress and review are true. Bo's second move to review is false, and so is a move with an empty name. Bo's move to done is true, and Ann's move back to review false.
+- Ann's move of design to done is false: done is not in todo's set.
+- Her moves to in-progress and review are true, and Bo's second move to review is false.
+- A move of design to done with an empty name is false. Bo's move to done is true.
+- After that, Ann's move back to review is false, and status(T-1) is done.
 
-Bo then takes build to in-progress and back to todo: true, true. A move of T-9, which doesn't exist, is false, and so is Bo's move of test to blocked. status(T-1) is done.
+Bo also takes build to in-progress and back to todo: true, true. A move of T-9, which doesn't exist, is false, and so is Bo's move of test to blocked.
 
 Statuses with the moves allowed between them make a **state machine**: a set of statuses, and the moves allowed from each one to another. Workflow keeps ours as a map.
 
 | Option | Verdict |
 |---|---|
-| A chain of ifs on the old and the new status, inside move | Works at a cost: the 19 tests of the first two stages pass, but each move the team adds is an edit to move |
+| A chain of ifs on the old and the new status, inside move | Works at a cost: all 19 tasks and moves tests pass, but each move the team adds is an edit to move |
 | A class for each status, listing what may follow it | Works at a cost: four classes that differ by one list, and a status made up later has no class |
 | A map from a status to the statuses that may follow it | Our pick |
 
-| Slip | What happens | Tests failed |
+| Slip | What happens | Tests that fail |
 |---|---|---|
-| Set any new status, refusing only the one the task has | design goes from todo to done, then back to in-progress, and test goes to blocked | 5 of the 19 tests of the first two stages |
+| Set any new status, refusing only the one the task has | design goes from todo to done, then back to in-progress, and test goes to blocked | 5 of the 19 tasks and moves tests |
 | Let a task move to the status it is in | Bo's second move of design to review says true | 2 of the 19 |
 | Skip the check on the name | the nameless move of design to done says true | 1 of the 19 |
 
@@ -219,9 +223,9 @@ The cost is one more class, and reading move no longer shows the moves; you read
 
 Bo asks who moved design to done, and what it was before. The task holds one word, done, and nothing remembers the moves that got it there.
 
-> Think first: Design has made three moves that said true: Ann's to in-progress and review, and Bo's to done. Four of its moves said false. What should log(T-1) answer, and in what order does a move that succeeds write its record and its status?
+> Think first: Design made three moves that said true: Ann's to in-progress and review, then Bo's to done. Four more said false. What should log(T-1), design's log, answer?
 
-A move is a small record of its own, Change. It holds the old status, the new one and who made it, and its line() writes them as one line.
+Each successful move leaves a record, a Change. It holds the old status, the new one and who made it, and its line() writes them as one line.
 
 {{code: Change}}
 
@@ -235,9 +239,9 @@ Order matters in move. Find the task, check the name, ask the table. Only on a y
 
 {{code: Tracker.move}}
 
-The table follows two of Ann's and Bo's tries at done through those parts.
+The figure follows two of Ann's and Bo's tries at done through those parts.
 
-{{figure: move-order}}
+{{figure: two-tries}}
 
 Ann's try from todo stops at the table, before either write, and leaves nothing behind. Bo's try from review passes all three checks, writes review>done by bo, and only then sets done.
 
@@ -245,16 +249,16 @@ log asks each record for its line, oldest first, and answers [] for a task that 
 
 {{code: Tracker.log}}
 
-So design's log is [todo>in-progress by ann, in-progress>review by ann, review>done by bo]. Its four refused moves left no line. Build's is [todo>in-progress by bo, in-progress>todo by bo]. Guide's is []: adding a task writes no line.
+So log(T-1) is [todo>in-progress by ann, in-progress>review by ann, review>done by bo]. Design's four refused moves left no line. Build's is [todo>in-progress by bo, in-progress>todo by bo]. Guide's is []: adding a task writes no line.
 
-| Slip | What happens | Tests failed |
+| Slip | What happens | Tests that fail |
 |---|---|---|
-| Write the line first, then check | design's log holds seven lines, among them todo>done by ann and review>done by no name, for moves that said false | 5 of the 19 tests of the first two stages |
+| Write the line first, then check | design's log holds seven lines, among them todo>done by ann and review>done by no name, for moves that said false | 5 of the 19 tasks and moves tests |
 | Set the new status, then write the record | the record reads the status already changed, so design's first line is in-progress>in-progress by ann | 7 of the 19 |
 
 Writing the line first and taking it back on a refusal passes all 19, at the cost of a write and an undo on every refused move.
 
-Two more choices change no answer, 0 of the 19. Keeping strings in the log, not records, fixes the line's form when it is written. Working the status out from the last record makes every status read look in a list.
+Two other choices fail none of the 19. A log of finished strings fixes each line's form when it is written. Reading the status from the last record makes every status read look in a list.
 
 {{figure: map@move-log}}
 
@@ -262,17 +266,17 @@ The cost is one record for every move, kept for good, and the status held twice:
 
 ## Step 5: List late tasks by due day {#late}
 
-On day 6 the team asks which of web's tasks are late, and on day 7 again. By then build and launch are both late, and due the same day.
+On day 6 the team asks which of web's tasks are late, and on day 7 again. On day 7, build and launch are both late, and due the same day.
 
 > Think first: Web's tasks, in the order added, are design (done, due day 3), build (todo, due 6), test (todo, due 2) and launch (todo, due 6). Which are late on day 6, and in what order? And on day 7?
 
-Late is a filter: not in done, and due before the day asked. overdue keeps the tasks that pass in a new list, then sorts that list by due day.
+Late is a filter, a test each task passes or fails: not in done, and due before the day asked. overdue keeps the tasks that pass in a new list, then sorts that list by due day.
 
 {{code: Tracker.overdue}}
 
-A sort orders a list by a key, here the due day. Both languages' sorts are a **stable sort**: a sort that leaves items that compare equal in the order they came in. Java's List.sort and Python's list.sort both are, so build stays before launch with no rule written for ties.
+A sort orders a list by a key, the value it compares, here the due day. Both languages' sorts are a **stable sort**: a sort that leaves items that compare equal in the order they came in. Java's List.sort and Python's list.sort both are, so build stays before launch with no rule written for ties.
 
-The table puts web's four tasks against the two days.
+The figure puts web's four tasks against the two days.
 
 {{figure: days}}
 
@@ -280,18 +284,18 @@ On day 6, overdue(P-1, 6) is [T-4]: only test is late. Build and launch are due 
 
 In docs on day 7, overdue(P-2, 7) is [T-3], Ann's guide. A project that doesn't exist has none. The project's own list is never sorted, so tasks_of(P-1) is still [T-1, T-2, T-4, T-5].
 
-| Slip | What happens | Tests failed |
+| Slip | What happens | Tests that fail |
 |---|---|---|
-| A task due on the day itself is late too | on day 6 web lists test, build and launch | 1 of the 29 tests of the first three stages |
+| A task due on the day itself is late too | on day 6 web lists test, build and launch | 1 of the 29 tasks, moves and reports tests |
 | Filter on the due day only | design, which is done, is late on day 6 | 2 of the 29 |
 | Sort the project's own list by due day, then filter it | the late lists are right, but afterwards tasks_of(P-1) is [T-4, T-1, T-2, T-5] | 0 of the 29 |
-| Break ties by comparing the id text | as text T-10 comes before T-9, so two late tasks due the same day swap | 0 of the 29 |
+| Break ties by comparing ids letter by letter | T-10 then comes before T-9, so two late tasks due the same day swap | 0 of the 29 |
 
-The last two pass every test. A case in the practice list catches each.
+The last two pass every test. Each has a case in Practice, the checkpoints to try on your own design.
 
 {{figure: map@late}}
 
-Each call walks the project's tasks and sorts the late ones: with a few hundred tasks in a project, a few hundred checks and a short sort. Next, Bo asks how many of web's tasks are in todo, and Ann what she owns in both projects.
+Each call walks the project's tasks and sorts the late ones: a few hundred checks for a big project. Next, Bo asks how many of web's tasks are in todo, and Ann what she owns in both projects.
 
 ## Step 6: Read the other reports from what the tracker holds {#counts-owners}
 
@@ -313,11 +317,11 @@ The figure lists every task in the order added, then Ann's read from it two ways
 
 {{figure: owners}}
 
-count_by_status(P-1, todo) is 3: build is back in todo, with test and launch. Done counts 1, and blocked 0. tasks_of_owner(ann) is [T-1, T-3, T-5], with guide between design and launch. Bo's is [T-2, T-4], and someone with no tasks gets [].
+count_by_status(P-1, todo) is 3: build is back in todo, with test and launch. Done counts 1, and blocked 0. tasks_of_owner(ann) is [T-1, T-3, T-5], with guide between design and launch. Bo's is [T-2, T-4], build and test, and someone with no tasks gets [].
 
-| Slip | What happens | Tests failed |
+| Slip | What happens | Tests that fail |
 |---|---|---|
-| Count the status across every project | web's todo count is 4, with docs' guide in it | 1 of the 29 tests of the first three stages |
+| Count the status across every project | web's todo count is 4, with docs' guide in it | 1 of the 29 |
 | Walk the projects one by one for a person's tasks | Ann gets [T-1, T-5, T-3] | 1 of the 29 |
 | Leave done tasks out of a person's list | Ann gets [T-3, T-5], though we were told every status counts | 1 of the 29 |
 
@@ -331,7 +335,7 @@ A person's list walks every task in every project. Next, Bo's test is waiting on
 
 Bo's test is waiting on another team, so he wants a status called blocked, from todo and back. The table refused his move to blocked, and no method should have to change for it.
 
-> Think first: The table holds the five built-in moves, and Bo's move of test to blocked was refused. The team calls add_transition(todo, blocked), then add_transition(blocked, todo). What changes in the code, and what does Bo's move of test to blocked say now?
+> Think first: Bo's move of test to blocked was refused. The team calls add_transition(todo, blocked), then add_transition(blocked, todo). What does Bo's move say now, and what code changes?
 
 Adding a move is adding to the table. Workflow already has the method that does it, allow, which its constructor calls for the five built-in moves. Here is Workflow whole.
 
@@ -339,23 +343,25 @@ Adding a move is adding to the table. Workflow already has the method that does 
 
 allow refuses an empty name, the same name at both ends, and a move already allowed. Otherwise it gives the new status a row of its own, if it had none, and puts it in the old status's set. Python names the two statuses old and new; Java names them from and to.
 
-A status the team didn't know becomes known by being part of a move, so there is no second list of statuses to keep in step. The tracker passes add_transition straight to allow, and TaskManager passes it to the tracker.
+A status the team didn't know becomes known by being part of a move, so there is no second list of statuses to keep in step. A transition is one allowed move. The tracker passes add_transition straight to allow, and TaskManager passes it to the tracker.
 
 {{code: Tracker.addTransition}}
 
 The figure shows the map before and after the team's two adds.
 
-{{figure: new-rows}}
+{{figure: two-adds}}
 
-add_transition(todo, blocked) is true, and so is add_transition(blocked, todo). The same todo to blocked again is false. qa to qa is false, and so is an empty name to qa. Then Bo's move of test to blocked is true, a move from blocked to done is false, and web has one task in blocked.
+add_transition(todo, blocked) is true, and so is add_transition(blocked, todo). The same todo to blocked again is false. A move from qa, a new status, to qa itself is false, and so is one from an empty name to qa. Then Bo's move of test to blocked is true, a move from blocked to done is false, and web has one task in blocked.
+
+The figure sorts the classes by what the team's moves do to them.
 
 {{figure: twist-custom-statuses}}
 
-Task, Change, the log and the reports don't change, since they only ask can_move or read. Tracker and TaskManager each gain an add_transition that passes the call on, and no method that existed changes. That is the **open-closed principle**: new behaviour comes in as new code or data, without changing code that already works.
+Task, Change, the log and the reports don't change: they only read what moves left. move asks can_move as before. Tracker and TaskManager each gain an add_transition that passes the call on, and no method that existed changes. That is the **open-closed principle**: new behaviour comes in as new code or data, without changing code that already works.
 
-| Slip | What happens | Tests failed |
+| Slip | What happens | Tests that fail |
 |---|---|---|
-| A list of known statuses, the four built in, checked in move | test still can't go to blocked | 5 of all four stages' 38 |
+| A list of known statuses, the four built in, checked in move | test still can't go to blocked | 5 of all 38 tests |
 | The five built-in moves as ifs in can_move, with add_transition changing nothing they read | every move the team adds is refused | 7 of the 38 |
 | Each task keeps its own copy of the table, made when it is added | test was added before blocked existed, so its move is refused | 7 of the 38 |
 | allow refuses a from-status nobody knows yet | adding qa to done before review to qa says false, though either end may be new | 0 of the 38 |
@@ -370,19 +376,19 @@ The table only grows: there is no call to take a move away. Next, Ann finds a mi
 
 Ann finds a mistake in design after Bo moved it to done, so the team allows done to go back to todo. Design's three lines must stay.
 
-> Think first: Design, due day 3, is done, with three lines in its log, and web's late list on day 7 is [T-4, T-2, T-5]. The team calls add_transition(done, todo), and Ann moves design to todo. What does design's log say, and what is web's late list on day 7?
+> Think first: Design, due day 3, is done, with three lines in its log. The team calls add_transition(done, todo), and Ann moves design to todo. What do design's log and web's late list on day 7 say?
 
 Nothing new is built: reopening follows from step 7. done's set was empty, and one add_transition fills it, so Ann's move of design to todo says true.
 
 Old records are never rewritten. So the log keeps its three lines and adds done>todo by ann. The late list reads each task's status as it is now, not as it was.
 
-{{figure: fourth-line}}
+{{figure: after-reopen}}
 
-add_transition(done, todo) is true, and so is move(T-1, todo, ann). Then log(T-1) is [todo>in-progress by ann, in-progress>review by ann, review>done by bo, done>todo by ann]. Late on day 7, overdue(P-1, 7) is [T-4, T-1, T-2, T-5]. Design, due day 3, comes second.
+add_transition(done, todo) is true, and so is move(T-1, todo, ann). Then log(T-1) is [todo>in-progress by ann, in-progress>review by ann, review>done by bo, done>todo by ann]. Late on day 7, overdue(P-1, 7) is [T-4, T-1, T-2, T-5]: test, design, build and launch. Design, due day 3, comes second.
 
-| Slip | What happens | Tests failed |
+| Slip | What happens | Tests that fail |
 |---|---|---|
-| A check for done in move, so nothing can leave it | Ann's move of design to todo is refused even after the team allows it | 1 of all four stages' 38 |
+| A check for done in move, so nothing can leave it | Ann's move of design to todo is refused even after the team allows it | 1 of all 38 tests |
 | allow refuses any move out of done | the team's done to todo says false | 1 of the 38 |
 | A task is late only while its status has moves out | a task moved to a status the team added with no moves out is never late | 1 of the 38 |
 
@@ -417,7 +423,7 @@ Talk the design through, and write the methods that carry a rule: add_task, can_
 | 12 | Steps 3 and 4: the table of moves and the log |
 | 8 | Steps 5 and 6: the reports |
 | 7 | Steps 7 and 8: the team's own moves |
-| 5 | Two moves at once, or a twist |
+| 5 | Two moves at once, or another change |
 
 Say early that a refused request changes nothing, and that the record is written after the check and before the status. Trace Bo's refused tries and Ann's reopen aloud.
 
@@ -486,9 +492,9 @@ With the lock, Bo's move waits, then finds build in review. Review to todo is no
 
 A task gets a kind, and the Tracker keeps a Workflow for each kind; move asks the task's. Workflow's code doesn't change: the bug table is a second Workflow with one more allow.
 
-In a scratch copy all 38 tests still pass. In a fresh run, build is a bug and goes to in-progress, review, done and back to todo. Design, a plain task, can't leave done.
+With this change all 38 tests still pass. In a fresh run, build is a bug and goes to in-progress, review, done and back to todo. In that run design, a plain task, can't leave done.
 
-add_task must take a kind, so Java needs a second addTask, having no default arguments, and add_transition must name a table.
+add_task must take a kind, so Java needs a second addTask, since a Java argument can't have a default. add_transition must name a table.
 
 ### A task with subtasks {#subtasks}
 
@@ -498,7 +504,7 @@ add_task must take a kind, so Java needs a second addTask, having no default arg
 
 The check can't live in Workflow, which sees only two status words. It goes in Tracker.move, beside the other checks: refuse done while any subtask isn't done. The Tracker keeps the links from a task to its subtasks.
 
-A Task doesn't hold its project, so add_subtask finds the parent's project by walking the projects, then calls add_task there. In a scratch copy all 38 tests pass. In a fresh run, launch's move to done is refused until its subtask, copy, is done.
+A Task doesn't hold its project, so add_subtask finds the parent's project by walking the projects, then calls add_task there. With this change all 38 tests pass. In a fresh run, launch's move to done is refused until its subtask is done.
 
 ### People who watch a task {#watchers}
 
@@ -508,7 +514,7 @@ A Task doesn't hold its project, so add_subtask finds the parent's project by wa
 
 watch(task, person) keeps who watches what in the Tracker, and refuses a missing task, an empty name or the same person twice. After move writes its record, it hands the record's line to each watcher of that task.
 
-In a scratch copy all 38 tests pass. Ann watches build in a fresh run. Bo's moves to in-progress and back to todo reach her, and his refused move to done doesn't, since a refusal writes no record.
+With this change all 38 tests pass. Ann watches build in a fresh run. Bo's moves to in-progress and back to todo reach her, and his refused move to done doesn't, since a refusal writes no record.
 
 The Tracker needn't know who listens. Put the listeners behind an interface with one method that takes a line, so a mail sender and a screen can both listen.
 
@@ -520,7 +526,7 @@ The Tracker needn't know who listens. Put the listeners behind an interface with
 
 The last Change already holds the old status, so nothing more needs keeping. There are two ways to take it back, so say which.
 
-As a new move, checked and logged: build's last move, in-progress>todo by bo, is taken back by moving to in-progress, which writes todo>in-progress by bo. Design's last, review>done by bo, can't be: done has no row back to review.
+As a new move, checked and logged: build's last move, in-progress>todo by bo, is taken back by moving to in-progress, which writes todo>in-progress by bo. In a fresh run, design's last move is review>done by bo, and it can't be: done has nothing back to review.
 
 As a removal: drop the last record and set the old status, so design is back in review with two lines. Ask who may do either.
 
@@ -546,4 +552,4 @@ An implementation round is an interview format where the work comes in stages, e
 
 Only the empty string is refused, so a title of one space counts, in both languages. Java throws on a null string; no test sends one. A due day is a long in Java, since one test uses a day past two billion, which an int can't hold.
 
-No test catches sorting the project's own list, ties by id as text, refusing blank names, or refusing a from-status nobody knows yet. Check those yourself.
+No test catches sorting the project's own list, ties by ids compared letter by letter, refusing blank names, or refusing a from-status nobody knows yet. Check those yourself.
