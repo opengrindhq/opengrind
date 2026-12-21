@@ -6,7 +6,7 @@ The interviewer wants the goal and the loss to limit, the data you would allow, 
 
 {{figure: question}}
 
-We'll follow three people. One morning a little over a year ago, each asked the lender for the same loan, to be repaid monthly over a year.
+We'll follow three people. One morning fifteen months ago, each asked the lender for the same loan, to be repaid monthly over a year.
 
 Rosa has had credit for fifteen years, and uses about a third of her card limits. Ines has a twelve-year credit file with no missed payment. But her card use tripled in the last two months, and her pay stopped arriving five weeks ago.
 
@@ -26,7 +26,7 @@ Ask before you design. These answers shape everything after.
 |---|---|
 | What can the system answer? | Approve at a rate, or decline. The rate follows the risk, up to a cap of {{rate_cap_pct}} a year that the law and the lender set. |
 | How many applications, and how fast? | About {{applications_per_day}}. The applicant waits at most {{decision_s}}. A credit report costs {{bureau_cost}} and can take {{bureau_s}}. |
-| How many are approved, and how many go bad? | About {{approval_pct}} are approved. About {{bad_loan_pct}} of approved loans go bad within the year. |
+| How many are approved, and how many go bad? | About {{approval_pct}} are approved. About {{bad_loan_pct}} of approved loans go bad. |
 | When do we know a loan went bad? | Repayments are seen monthly, and a loan runs a year. Exactly what counts as bad is yours to say. |
 | What does a bad loan cost? | A loan is about {{loan_amount}}. When a borrower stops paying, the lender loses about {{lgd_pct}} of it. Money costs the lender {{cost_funds_pct}} a year. |
 | What data can we use? | The application form, a paid credit report, bank account data the applicant shares with consent, and our own history with returning customers. Protected traits, and close stand-ins for them, are banned. |
@@ -47,11 +47,11 @@ We leave out collecting on loans that went bad, and moving the money. A fraud se
 
 Three numbers shape this design.
 
-**{{approval_pct}} are approved.** So six applicants in ten are declined, and never repay or fail to repay with us. Most applicants never get an outcome at all, as {{fig:a-day}} shows.
+**{{approval_pct}} are approved.** So six applicants in ten are declined, and never get an outcome with us. We never learn whether they would have repaid, as {{fig:a-day}} shows.
 
 {{figure: a-day}}
 
-**{{label_days}} for a loan to end.** A loan shows how it ends only after its year. So the newest outcome we can learn from is a year old.
+**{{outcome_days}} to know how a loan ends.** A loan runs a year, and its last payment can fall 90 days behind after that. So the newest outcome we can learn from is fifteen months old.
 
 **{{margin_lost_pct}} of the margin, for each point.** If the chance under a rate is one point too low, the lender loses that share of its margin on the loan. So the chance must be the right size, not only in the right order.
 
@@ -76,17 +76,19 @@ What should the label be? A label is the answer we give a past loan, for a model
 | Ever late counts as bad | Breaks: Rosa was late once and repaid every dollar, so the model learns to turn away people who cost nothing |
 | The old underwriters' decision is the label | Breaks: the model learns to copy old habits, and never how a loan really went |
 | Only a write-off counts | Works at a cost: it's the true loss, but it comes months after the borrower stopped, and it moves when collections change their rules |
-| 90 days past due or written off, within a year | Our pick |
+| 90 days past due on any of the year's payments, or written off | Our pick |
 
-We call a loan a **default**: a loan that reached 90 days past due, or was written off, within its year. That's the loss the lender wants to limit. A payment a few weeks late that is then made up costs the lender almost nothing, so it isn't a default.
+We call a loan a **default**: a loan that fell 90 days past due on any of its year's payments, or was written off. That's the loss the lender wants to limit. A payment a few weeks late that is then made up costs the lender almost nothing, so it isn't a default.
 
 {{figure: two-loans}}
 
 So ever-late calls Rosa bad, and ours calls her good. Both labels call Ines bad. Kofi was declined, so he has no label at all.
 
-The price is time. The label needs the loan's whole year, {{label_days}}. A few loans that pass 90 days are later made good, and hardship plans need their own rule.
+The price is time. A loan runs {{label_days}}, and a borrower who stops in month 10 is 90 days behind only after it ends. So the label waits 90 days more, {{outcome_days}} in all.
 
-Every loan made a year ago now has a label. What is the simplest thing that can learn from them?
+A few loans that pass 90 days are later made good, and hardship plans need their own rule.
+
+Every loan made fifteen months ago or more now has a label. What is the simplest thing that can learn from them?
 
 ## Step 2: Start from a points table {#points-table}
 
@@ -94,7 +96,7 @@ Applications arrive today, and we have a year of labelled loans. Before anything
 
 > Think first: We have a year of labelled loans and no model. What can answer today's applicants?
 
-A points table. Each sign about the applicant is cut into ranges, such as a credit file under two years, and each range earns points. The points add up to a total, and one line fitted on last year's loans turns the total into a chance of default. Higher points mean safer.
+A points table. Each sign about the applicant is cut into ranges, such as a credit file under two years, and each range earns points. The points add up to a total, and a curve fitted on last year's loans turns the total into a chance of default. Higher points mean safer.
 
 The standard name is a **scorecard**: a table that gives points for each range of each sign, and adds them up. The decision service, the program that answers each application, reads it.
 
@@ -104,7 +106,7 @@ Replay the morning, in {{fig:points}}. The table gives Rosa {{rosa_pd}}: her lon
 
 {{figure: points}}
 
-Kofi's file is eight months old, and that range earns few points. He gets {{kofi_pd}}, falls short of the cutoff, and is declined.
+Kofi's file is eight months old, a thin file, with too little in it to say much. That range earns few points. He gets {{kofi_pd}}, falls short of the cutoff, and is declined.
 
 The points table stays to the end of this design. It's the bar every later model must beat, and it answers when a model is down.
 
@@ -118,11 +120,13 @@ Rosa and Ines pay the same rate, though one is riskier. The lender wants the rat
 
 A loan that may go bad must earn back what it's likely to lose. That's its **expected loss**: the chance it goes bad, times the share of it the lender then loses. Here that share is {{lgd_pct}}.
 
+We take that share of the whole loan, though the balance falls each month. It keeps the sums simple, and errs towards caution.
+
 So the rate has three parts: the cost of money, {{cost_funds_pct}}, the expected loss, and a margin, {{margin_pct}}. {{fig:rate-parts}} splits Ines's and Kofi's rates into them.
 
 {{figure: rate-parts@parts}}
 
-The points table gives Rosa {{rosa_pd}}. Seven tenths of that, plus money and margin, makes her rate {{rosa_rate}}.
+The points table gives Rosa {{rosa_pd}}. Her expected loss is that times the share lost. Add money and margin, and her rate is {{rosa_rate}}.
 
 Kofi's {{kofi_pd}} would need {{kofi_rate}}.
 
@@ -130,7 +134,7 @@ That's above the cap, {{rate_cap_pct}}. No rate the law allows pays for Kofi's r
 
 {{figure: rate-parts}}
 
-The cap now replaces the cutoff. Any chance above {{max_pd}} can't be priced under it, and is declined.
+So the cutoff is gone, and the cap decides. Any chance above {{max_pd}} can't be priced under it, and is declined. We call that chance the line.
 
 | Option | Verdict |
 |---|---|
@@ -138,7 +142,7 @@ The cap now replaces the cutoff. Any chance above {{max_pd}} can't be priced und
 | Train the model to predict the rate | Works at a cost: it can learn a price, but the costs hide inside training. A dearer cost of money means a new model, and nobody can check how a rate was made |
 | A chance from the model, and a rate from a table of costs | Our pick |
 
-The costs live in a policy table, kept apart from the model. It holds the cost of money, the margin, the share lost, the cap and the hard rules, with a version for each change. When money costs more, people edit the table, and the model stays as it is.
+The costs live in a policy table, kept apart from the model. It holds the cost of money, the margin, the share lost and the cap, with a version for each change. It also holds the hard rules: checks, such as a minimum age, that decline whatever the model says. When money costs more, people edit the table, and the model stays as it is.
 
 The rate is only as good as the chance under it. A chance one point too low costs {{margin_lost_pct}} of the margin on that loan.
 
@@ -161,7 +165,9 @@ A table adds signs one at a time. It can't say that a thin file beside steady pa
 | A neural network over each account's transactions | Works at a cost: it can read patterns over time, but on rows like these it gains little, and it is harder to explain and to turn into a chance. It must beat the trees first |
 | Boosted trees with one-way limits | Our pick |
 
-Boosted trees are many small decision trees. Each one is added to fix what the ones before got wrong, and their answers add up to one score. They read the credit report, the form, and the bank account data shared with consent. They take missing values in their stride, and score in a few milliseconds.
+Boosted trees are many small decision trees. A decision tree is a short chain of yes-or-no questions about the signs, ending in a score. Each tree is added to fix what the ones before got wrong, and their answers add up to one score.
+
+They read the credit report, the form, and the bank account data shared with consent. They take missing values in their stride, and score in a few milliseconds.
 
 Where the direction is known, we hold it. More missed payments can never lower the risk, and more income can never raise it. That's a **monotonic constraint**: a one-way limit, so more of a sign can only ever push the risk one way. It costs a little accuracy, and it means no decline can ever rest on "too few missed payments".
 
@@ -171,7 +177,7 @@ Rank the morning again, safest first, in {{fig:two-ways}}. The table says Rosa, 
 
 Ines's stopped pay and climbing card use now count against her. Kofi's steady pay counts for him. At these chances the trees would approve Kofi and decline Ines.
 
-There are no points to read any more, so a decline will need another way to explain itself. But first, a warning sign. Tested on last year's loans, the trees find nearly every default the table missed. That's too good.
+There are no points to read any more, so a decline will need another way to explain itself. But first, a warning sign. Tested on last year's loans, held apart from training, the trees find nearly every default the table missed. That's too good.
 
 ## Step 5: Train on what the decision saw {#served-values}
 
@@ -195,7 +201,7 @@ From now on, the decision service writes the signs it used into the decision's r
 
 Ways of counting can drift apart too. So a daily job works a sample of signs out again from the saved reports, and compares.
 
-On honest rows the trees still put Ines at {{ines_tree_pd}} and Kofi at {{kofi_tree_pd}}, since their signs were there that morning. The test still beats the table, and is far from perfect now.
+Retrained on honest rows, the trees still give Ines about {{ines_tree_pd}} and Kofi about {{kofi_tree_pd}}. The signs that told were there that morning. The test still beats the table, and is far from perfect now.
 
 Every decision keeps a bigger record. And a new sign has no past values. It's logged for a while before it trains, or worked out from saved reports where they hold it.
 
@@ -209,13 +215,13 @@ The trees decline Ines. She must get the main reasons in words she can read, wit
 
 The model's most important signs overall won't do. They're the same for everyone, so they say nothing about Ines. And going back to the points table gives reasons for free, but prices Ines as safe again.
 
-Instead, for each decision, work out how far each sign moved this applicant's score from the average applicant's. Standard methods split a score from trees this way, and they're quick. The largest pushes towards decline become her reasons.
+Instead, for each decision, work out how far each sign moved this applicant's score away from the average score of past applicants. Standard methods split a score from trees this way, and they're quick. The largest pushes towards decline become her reasons.
 
 {{figure: pushes@pushes}}
 
-Ines's score starts at the average. Pay that stopped pushes it up most. Card use that tripled pushes it up next. Her long, clean file pulls it down, but not by enough.
+Ines's score starts at the average, and here a higher score means riskier. Pay that stopped pushes her risk up most. Card use that tripled pushes it up next. Her long, clean file pulls it down, but not by enough.
 
-Each reason comes from a fixed list of plain sentences. That's a **reason code**: one of a fixed list of plain sentences that says why a loan was declined. The reasons are stored in the decision's record with the model's version, and the notice uses the same words.
+Each reason comes from a fixed list of plain sentences. That's a **reason code**: one of a fixed list of plain sentences that says why a loan was declined. The reasons are stored in the decision's record with the model's version, and the notice uses the same words. An approval above our lowest rate gets its reasons too, since some rules ask for a notice there as well.
 
 {{figure: pushes}}
 
@@ -231,9 +237,11 @@ The trees give Rosa {{rosa_tree_pd}}. Of later loans the trees scored like her, 
 
 > Think first: The trees say {{rosa_tree_pd}} for Rosa. How would you know whether that is true?
 
-Not from how well the trees rank. A perfect order can still be too low everywhere, and the rate is built from the size. Trees put scores in the right order, but the size is off, by different amounts at different scores. And these trees learned from a calmer year.
+Not from how well the trees rank. A perfect order can still be too low everywhere, and the rate is built from the size. Trees put scores in the right order, but the size is off, by different amounts at different scores. And the loans they learned from were made in a calmer year than today's.
 
-So check the size. Sort later loans, ones the trees never trained on, by score into bands. In each band, compare what the trees said with the share that really went bad, as {{fig:said-seen}} does.
+So check the size, on later loans the trees never trained on. Of the loans whose outcome is final, the oldest train the trees. The next few months are kept for this check, and the newest month for the test before a release.
+
+Sort those later loans by score into bands. In each band, compare what the trees said with the share that really went bad, as {{fig:said-seen}} does.
 
 {{figure: said-seen@said}}
 
@@ -243,17 +251,17 @@ In Rosa's band the trees said {{rosa_tree_pd}}, and {{seen_pct}} went bad. Kofi'
 
 The fix is a map from score to the share that really went bad, fitted on those later loans. It only ever rises, so a higher score never maps to a lower chance. That's **calibration**: making a score match how often the thing really happens.
 
-Retraining until the average chance matches the average rate isn't enough. An average can be right while the low bands are too low and the high ones too high. So we check the map band by band, and later group by group.
+Making the average chance match the share that went bad overall isn't enough. An average can be right while the low bands are too low and the high ones too high. So we check the map band by band, and later group by group.
 
 The map sends Rosa's score to {{seen_pct}}, and the policy table prices her on that. Ines's band went bad even more often than the trees said, so after the map she is still above {{max_pd}}, and declined. Kofi's band moves up a little, and stays far below the line.
 
 From now on, the chance is the mapped score. The order of the applicants never changes, only what the number means.
 
-The check needs later loans whose year is over. So the map is a year old too, and anything that changed since, the trees and the map can't see.
+The check needs later loans whose outcome is final. So the map is over a year old too, and anything that changed since, the trees and the map can't see.
 
 ## Step 8: Learn before the year is out {#early-flag}
 
-Training and the map both wait {{label_days}} for a label. So the newest loan we learn from was made a year ago. If the economy has turned since, the model hears last.
+Training and the map both wait {{outcome_days}} for a label. So the newest loan we learn from was made fifteen months ago. If the economy has turned since, the model hears last.
 
 > Think first: A loan is two months old and paid so far. Can it train the model?
 
@@ -262,27 +270,27 @@ Not as a good loan. Its outcome isn't known yet, so calling it good teaches the 
 | Option | Verdict |
 |---|---|
 | Count young loans with no default yet as good | Breaks: the newest loans look safest, so the model learns that being new means being safe |
-| Wait for every loan's whole year | Works at a cost: honest, but always a year behind |
+| Wait for every loan's full outcome | Works at a cost: honest, but always fifteen months behind |
 | Train on the early flag alone | Works at a cost: fast, but it misses {{late_share_pct}} of defaults, the ones after month six, and prices too low |
 | Two parts, chained: early, then late given clean | Our pick |
 
 Split the label in two. The early part asks: was the loan 90 days past due within six months? It's final after {{proxy_days}}, so it trains on loans that young.
 
-The late part asks: did a loan that was clean at six months go bad before its year was out? It trains only on loans whose year is over. {{fig:two-parts}} shows which loans can train which part.
+The late part asks: did a loan that was clean at six months become a default later? It trains only on loans whose outcome is final. {{fig:two-parts}} shows which loans can train which part.
 
 {{figure: two-parts@ages}}
 
-So now there are two sets of trees, each with its own map. The chance of default is the early chance, plus the chance of passing it times the late chance. A loan too young for a part is left out of that part, never called good.
+So now there are two sets of trees, each with its own map. A loan too young for a part is left out of that part, never called good.
 
 {{figure: two-parts}}
 
-Why multiply, rather than add the two chances? The late chance is only for loans that passed the early flag.
+The late chance is a share of only the loans that passed the early flag. So it is scaled by the share that passed. The chance of default is the early chance, plus the share that passes times the late chance.
 
 Take 1,000 approved loans. {{early_per_1000}} trip the early flag. Of the rest, {{late_per_1000}} go bad later, so {{bad_per_1000}} in all, {{bad_loan_pct}}.
 
-Ines tripped the flag in month 5, so her row is labelled at six months, half a year sooner. Rosa's 35 days late don't trip it, so she waits for the late part.
+Ines tripped the flag in month 5, so her row is labelled at six months, not fifteen. Rosa's 35 days late don't trip it, so she waits for the late part.
 
-The late part still learns from loans a year old. In a downturn, loans that look clean at six months fail later. So it's refit every quarter, and watched.
+The late part still learns from loans more than a year old. In a downturn, loans that look clean at six months fail later. So it's refit every quarter, and watched.
 
 And every row we can learn from, early or late, is a loan we made. Kofi has none.
 
@@ -307,19 +315,21 @@ So approve a few declines anyway. Take a band of applicants just past the line, 
 
 {{figure: unknowns}}
 
-These loans get outcomes like any other. Each such row stands for {{band_weight}}, one over its chance, so it counts that much in training and in every test.
+These loans get outcomes like any other. A drawn loan stands for itself and the ones like it that weren't drawn: {{band_weight}}, one over its chance of approval. So it counts that much in training and in every test.
 
 The draw must be chance alone. Approving the declines that look safest would teach us only about those, and nobody would know what share each row stands for. The draw never overrides a hard rule. And it stops for the day if its money at risk reaches a limit the business agreed.
 
-Is it enough? It comes to {{band_per_day}}, or {{band_per_year}} a year. About {{band_bad_year}} of them go bad once their year is up.
+Is it big enough? It comes to {{band_per_day}}, or {{band_per_year}} a year.
 
-Thin files are a quarter of them, {{thin_rows_year}}, enough to compare with the rest in the next step.
+Thin files are a quarter of them, {{thin_rows_year}}. A few hundred would tell their rate from the rest's. The draw is bigger because the checks in the next step split it again by group, and some groups are small. If they don't need it, a smaller draw costs less.
 
-We lend where we expect losses, on purpose. That's {{band_loss_share}} of what bad loans cost already, before the interest these borrowers pay. Some drawn applicants never sign, which changes the weights; Go deeper covers it.
+What does it cost? At the capped rate, a chance of {{band_bad_pct}} still pays for the money and the expected loss. What's left is {{band_margin}} a year, short of the margin. So the cost is margin given up, not a loss on average.
 
-It's slow too: the first full answers take a year. And far past the band, where the chance of approval is zero, we still know nothing, and the reports say so.
+The risk is real, though. Of a year's band loans, about {{band_bad_year}} go bad, {{band_loss_share}} of what bad loans cost. Some drawn applicants never sign, which changes the weights; Go deeper covers it.
 
-A year on, the band has answers. Thin files went bad far less than the model said.
+It's slow too: the first full answers take fifteen months. And far past the band, where the chance of approval is zero, we still know nothing, and the reports say so.
+
+Fifteen months on, the band has answers. Thin files went bad far less than the model said.
 
 ## Step 10: Treat equal risk alike {#equal-risk}
 
@@ -344,9 +354,11 @@ So test, never assume. Where the law allows, group data is gathered or estimated
 
 {{figure: same-band}}
 
-For every new model, and each month on live decisions, the checks compare groups two ways. How often is each group approved? And at the same chance, how often does each really go bad? The same weights count the band's rows here as in training.
+For every new model, and each month on live decisions, the checks compare groups two ways. How often is each group approved? And at the same chance, how often does each really go bad? The band's rows count more here too, just as in training.
 
-A gap at equal risk stops a release. Then we look for a change that closes it at about the same loss. Here that's a cap on how much file age can push, while steady pay in the bank data carries more weight.
+Retraining with the band's rows at their weight closes much of the gap, since the trees now see thin files that repaid. But thin files are still few in the data, so file age can still push more than its risk explains.
+
+A gap at equal risk that remains stops a release. Then we look for a change that closes it at about the same loss. Here that's a cap on how much file age can push, while steady pay in the bank data carries more weight.
 
 Legal reviews every new sign before it's used. Group data is sensitive and often estimated, small groups give noisy rates, and two fairness measures can disagree. Go deeper covers the last one.
 
@@ -362,25 +374,33 @@ Climb a ladder of gates, as in {{fig:gates}}. Each one sees something the last c
 
 {{figure: gates@old}}
 
-1. Old loans. Test on a later month the candidate never trained on, with {{offline_flags}}, and the band's rows at their weight. Check it by group.
+1. Old loans. Test on a later month the candidate never trained on, which holds {{offline_flags}}, with the band's rows at their weight. Check how well it orders loans, and how close its chances sit to what happened, band by band and group by group.
 2. A shadow run. It scores every live application beside the live model, and changes nothing. So approvals, rates, reasons and missing signs can be compared, group by group, before anyone meets it.
-3. A live test. The candidate answers {{test_pct}} of applicants, picked by a hash of the applicant id, a fixed number worked out from it. So a person who applies twice meets the same model. The rest stay on the live model.
+3. A live test. The candidate answers {{test_pct}} of applicants, picked by a hash of the applicant id and the test's name, a fixed number worked out from both. So a person who applies twice meets the same model, and each test picks a different set. The rest stay on the live model.
 
 {{figure: gates}}
 
-This is a **champion-challenger test**: a new model answering a share of applicants beside the live one, compared on outcomes. It stops if its losses, judged by the live model's chances, reach the cap on test losses. It also stops if a guardrail breaks: approval rate, missed first payments, complaints, or a gap between groups.
+This is a **champion-challenger test**: a new model answering a share of applicants beside the live one, compared on outcomes.
 
-After {{experiment_days}}, the candidate has made {{test_loans}}.
+It stops early if its expected losses reach the cap on test losses. No loss is known yet, so each test loan counts at the live model's chance times what it would lose. That chance is higher for the extra loans the candidate makes, so the count leans cautious.
+
+It also stops if a guardrail breaks. A guardrail is a number that must not get worse while the test runs: the approval rate, missed first payments, complaints, or a gap between groups.
+
+After {{experiment_days}}, the candidate has answered {{test_applicants}} and made {{test_loans}}.
 
 Approvals, rates and complaints can be read at once. Losses can't. No loan in the test can be 90 days past due for months, and its early flag is final only six months on.
 
-So the wait stops a two-week test, not its size. Once the flags are final, a gap as small as {{min_gap}} in their rate shows.
+So the test runs for two weeks, then waits six months to be judged. Its loans keep paying, or stop, long after it ends.
+
+Then the two arms are compared per thousand applicants, not per loan. The candidate approves different people, so its loans aren't like the live model's. Per thousand applicants, we compare approvals, early flags and the interest earned. Extra flags are fine if the extra interest pays for them.
+
+On the live model, early flags run at about {{flags_per_1000}}. The test finds a rise of {{min_gap}} four times in five. A smaller rise may not show.
 
 A routine refresh, with the same signs, needs only the old loans, the shadow run and a slow climb to everyone, with a small share kept on the live model. A new sign, label or policy keeps its {{test_pct}} until the early flags of both arms are in.
 
 Once live, the checks keep watching. Each month's early flags are compared with what the model said for those loans. The mix of scores is watched every day, because it moves before any label can.
 
-The live model and the candidate run side by side for months, and a better model waits. That's the price of lending on a guess that takes a year to check.
+The live model and the candidate run side by side for months, and a better model waits. That's the price of lending on a guess that takes over a year to check.
 
 ## The final design {#final}
 
@@ -388,7 +408,7 @@ Here's the whole system.
 
 {{figure: map}}
 
-Two flows run through it. First, Kofi applies again, a little over a year later.
+Two flows run through it. First, Kofi applies again, fifteen months later. A typical applicant takes the same path; Kofi shows what changed.
 
 {{figure: flow-decide}}
 
@@ -424,7 +444,7 @@ What each level should show:
 
 We replayed one morning, and let Rosa, Ines and Kofi break each design in turn.
 
-1. No label: a default is 90 days past due or written off, within the year.
+1. No label: a default is 90 days past due on any of the year's payments, or a write-off.
 2. No model: a points table, the bar and the fallback.
 3. One rate for all: a rate from the chance, the cost of money and a margin, under a cap.
 4. A mix of signs: boosted trees, with one-way limits.
@@ -452,6 +472,8 @@ The applicant waits {{decision_s}}. The report may take up to {{bureau_s}}, and 
 
 A report that doesn't come in time means "pending" and a retry, never a decline. An outage says nothing about the person. The applicant sees that their answer is on its way.
 
+We keep trying for up to {{retry_minutes}}. If the report still hasn't come, the application closes without a decision, and nothing is held against the applicant. They're told we couldn't finish, and that they can apply again.
+
 If the trees are down, the points table answers, and the record says so. A sign that's missing is marked as missing, never set to zero. Zero missed payments would read as a good sign.
 
 The same application sent twice carries the same application id. The service finds the saved answer and gives it again, and buys no second report.
@@ -462,9 +484,9 @@ A report costs {{bureau_cost}}, and every application would buy one. But some ap
 
 {{figure: funnel}}
 
-So a cheap pass on the form runs first. It declines {{first_pass_pct}} before any report is bought: {{pulls_saved}}, or {{pull_savings}}. It's trained on past applications whose report and outcome we have.
+So a cheap pass on the form runs first. It declines {{first_pass_pct}} before any report is bought: {{pulls_saved}}, or {{pull_savings}}. It isn't trained on repayments, since those exist only for loans we made. It learns to predict the full model's answer, which every past application with a report has. So it learns which forms the full model declines anyway.
 
-Its declines get reasons like any other, and sit in the fairness checks. A small random share of them still gets a report, so its misses can be measured.
+Its declines get reasons like any other, and sit in the fairness checks. A small random share of them still gets a report and a full decision. That measures how often the pass turns away someone the full model would approve.
 
 ### When the economy turns {#downturn}
 
@@ -507,3 +529,5 @@ That's a change to the policy table, not the model. It's tried on a recent month
 Each record holds the versions of the report, each sign, the model and the policy table. When the bureau changes how it counts something, decisions split cleanly by version.
 
 When an applicant withdraws consent, their bank data and the rows built from it are removed. Records are kept for as long as a regulator may ask.
+
+Before any model ships, a team that didn't build it checks its data, its chances and its fairness tests again. And an applicant who disputes a fact in their report can ask for a person to look. The person sees the same record and reasons, and a corrected report gets a fresh decision.

@@ -1,10 +1,10 @@
 # Credit risk's numbers. Each one shows in the story only where a decision turns on it; the outline names
 # which step shows which. The rest are read in the closed "All the numbers" section, so every sum says how
-# it is worked out. A rate is a share of the loan a year; a chance is the chance a loan goes bad within its year.
+# it is worked out. A rate is a share of the loan a year; a chance is the chance a loan becomes a default, as step 1 defines it.
 given:
   - id: applications_per_day
     label: Loan applications on a usual day
-    value: 400000
+    value: 20000
     unit: applications a day
   - id: approval_pct
     label: Applications approved
@@ -23,7 +23,7 @@ given:
     value: 3
     unit: dollars
   - id: label_days
-    label: How long a loan runs, and so how long its outcome takes
+    label: How long a loan runs
     value: 365
     unit: days
   - id: proxy_days
@@ -35,7 +35,7 @@ given:
     value: 4
     unit: '%'
   - id: late_pct
-    label: Loans clean at six months that go bad before the year is out
+    label: Loans clean at six months that go bad later
     value: 2.5
     unit: '%'
   - id: loan_amount
@@ -122,6 +122,10 @@ given:
     label: Applications a check on the form alone declines
     value: 25
     unit: '%'
+  - id: retry_minutes
+    label: Longest we keep trying for a late credit report
+    value: 10
+    unit: minutes
 
 sums:
   # a day of lending
@@ -136,10 +140,15 @@ sums:
     unit: applications a day
     how: applications a day, less the loans made
   - id: bad_loan_pct
-    label: Approved loans that go bad within the year
+    label: Approved loans that go bad
     formula: early_pct + (100 - early_pct) * late_pct / 100
     unit: '%'
     how: 'the early flag''s share, plus the rest times the share of clean loans that go bad later'
+  - id: outcome_days
+    label: How long a loan's outcome takes
+    formula: label_days + 90
+    unit: days
+    how: 'the loan''s year, plus 90 days for its last payment to fall that far behind'
   - id: bad_per_day
     label: Loans made each day that will go bad
     formula: loans_per_day * bad_loan_pct / 100
@@ -196,12 +205,12 @@ sums:
     unit: loans
     how: a thousand loans, times the early flag's share
   - id: late_per_1000
-    label: Of the rest, those that go bad later in the year
+    label: Of the rest, those that go bad later
     formula: (1000 - early_per_1000) * late_pct / 100
     unit: loans
     how: the loans still clean at six months, times the share that go bad later
   - id: bad_per_1000
-    label: Of 1,000 approved loans, all that go bad within the year
+    label: Of 1,000 approved loans, all that go bad
     formula: early_per_1000 + late_per_1000
     unit: loans
     how: the early ones plus the later ones
@@ -231,6 +240,11 @@ sums:
     formula: (thin_share_pct * thin_seen_pct + (100 - thin_share_pct) * rest_seen_pct) / 100
     unit: '%'
     how: thin files' share times their rate, plus the rest's share times theirs
+  - id: band_margin
+    label: What a band loan keeps a year at the capped rate, after money and loss
+    formula: rate_cap_pct - cost_funds_pct - band_bad_pct * lgd_pct / 100
+    unit: '%'
+    how: 'the cap, less the cost of money, less the band''s chance times the share lost'
   - id: band_bad_year
     label: Band loans a year that go bad
     formula: band_per_year * band_bad_pct / 100
@@ -257,17 +271,27 @@ sums:
     formula: applications_per_day * test_pct / 100 * experiment_days * approval_pct / 100
     unit: loans
     how: applications a day, times its share, over the test, times the share approved
-  - id: live_loans
-    label: Loans the live model makes during the test
-    formula: loans_per_day * experiment_days - test_loans
-    unit: loans
+  - id: test_applicants
+    label: Applicants the candidate answers during the live test
+    formula: applications_per_day * test_pct / 100 * experiment_days
+    unit: applicants
+    how: applications a day, times its share, over the test
+  - id: live_applicants
+    label: Applicants the live model answers during the test
+    formula: applications_per_day * experiment_days - test_applicants
+    unit: applicants
     aside: true
-    how: all loans made during the test, less the candidate's
+    how: all applicants during the test, less the candidate's
+  - id: flags_per_1000
+    label: Early flags per thousand applicants, on the live model
+    formula: 10 * approval_pct * early_pct / 100
+    unit: per 1,000 applicants
+    how: a thousand applicants, times the share approved, times the early flag's share
   - id: min_gap
-    label: Smallest gap in early flags the test can tell from chance, once final
-    formula: 200 * sqrt(early_pct / 100 * (1 - early_pct / 100) * (1 / test_loans + 1 / live_loans))
-    unit: '%'
-    how: 'two standard errors of the gap between the two arms'' early-flag rates, at {{early_pct}}'
+    label: A rise in early flags the test finds four times in five, once final
+    formula: 2800 * sqrt(flags_per_1000 / 1000 * (1 - flags_per_1000 / 1000) * (1 / test_applicants + 1 / live_applicants))
+    unit: per 1,000 applicants
+    how: 'about 2.8 standard errors of the gap in flags per applicant; a gap that size clears two standard errors four times in five'
   # the time to answer, and the reports bought
   - id: spare_s
     label: Time left once the report has had its share
