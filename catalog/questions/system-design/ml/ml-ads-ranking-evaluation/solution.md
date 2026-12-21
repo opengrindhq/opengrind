@@ -67,7 +67,7 @@ Before we call that a go, look at Ravi's page in the log.
 
 {{figure: ravi-auction}}
 
-It holds four rows, one for each ad that was shown. Ravi clicked Harbor, and both rankers gave Harbor the highest chance of the four, so both do well.
+It holds four rows, one for each ad that was shown. Ravi clicked Harbor, and both rankers had given Harbor about the same chance, so this page hardly tells them apart.
 
 Juniper has no row. It was the new ranker's first choice for this page, and the replay never asks about it.
 
@@ -75,7 +75,7 @@ There's a second weakness, and it's easier to fix. The replay grades guesses abo
 
 ## Step 2: Agree on one number before the test {#one-number}
 
-Look at where the new ranker's better guesses come from. Most are on cheap ads in the last places, such as the puzzle game. People tap it often, and it pays a few cents. On Harbor, which bids {{harbor_bid}} a click, the new ranker guesses slightly worse.
+Look at where the new ranker's better guesses come from. Most are on cheap ads in the last places, such as the puzzle game. People tap it more than anything else on the page, and each tap pays a few cents. On Harbor, which bids {{harbor_bid}} a click, the new ranker guesses slightly worse.
 
 So the replay calls it a win: more guesses right. Our revenue would call it a loss.
 
@@ -117,7 +117,7 @@ More of the same logs won't help. They'll hold more of what the live ranker like
 | Shuffle all four places | Works at a cost: it says more about every place, but costs far more revenue in each auction |
 | Draw first place from the live ranker's best {{explore_top}}, and save the chance | Our pick |
 
-So in {{explore_pct}} of auctions we break the live ranker's order on purpose. One of its top {{explore_top}} is drawn at random and put first, each as likely as the others. The rest move down.
+So in {{explore_pct}} of auctions we break the live ranker's order on purpose. One of its top {{explore_top}} is drawn at random and put first, each as likely as the others. The rest move down, and the fourth drops off the page.
 
 {{figure: slot-draw}}
 
@@ -151,13 +151,17 @@ Juniper was drawn first {{juniper_draws}}, and got {{juniper_slice_clicks}}. Cou
 
 The saved chance is called the **propensity**: the chance an ad had of being shown. Counting each row at one over it is known as inverse propensity weighting. It works because the draw was random and we know its odds exactly.
 
-One ad can't judge a ranker, so do the same for all ads. Go through every drawn auction. Keep it if the drawn ad is the new ranker's first choice, count any click at its bid and its weight, and add it all up. Then divide by every drawn auction, kept or not.
+One ad can't judge a ranker, so do the same for all ads. Go through the drawn auctions. Keep each one whose drawn ad is the new ranker's first choice, count any click at its bid and its weight, and add it all up. Then divide by every auction we went through, kept or not.
 
-Do it again for the live ranker's first choices, on the same auctions. Now both are judged by the same draws, and neither gains from having written the logs.
+Do it again for the live ranker's first choices, on the same auctions. One thing would still favour the live ranker. The draw picks from its own best {{explore_top}}, so its first choice can always come up. The new ranker's sometimes can't, and would count as worth nothing.
+
+So leave those auctions out for both rankers, and print their share in the report. Here it's under one in a hundred.
 
 The answer is a surprise. The new ranker's first places are worth {{slice_short_pct}} less than the live ranker's. The winner of the replay would lose us money.
 
-It isn't luck. Two weeks give {{matched_clicks}} in the auctions we keep, and with that many, luck can explain a gap of about {{seen_gap_pct}}. Bids differ and some people click a lot, so the real figure is somewhat larger. A gap of {{slice_short_pct}} is still far outside it.
+It isn't luck. Two weeks give {{matched_clicks}} in the auctions we keep, and with that many, luck can explain a gap of about {{seen_gap_pct}}. Bids differ and some people click a lot, so the real figure is perhaps twice that. A gap of {{slice_short_pct}} is still far outside it.
+
+The auctions we left out can't explain it either. They're so few that the new ranker's picks there would have to earn several times the usual to close the gap.
 
 The figure has limits. It covers first place only, and the other three wait for the live test. It counts each click at the full bid, since a different list would set a different price. And it assumes an ad does as well beside one neighbour as another.
 
@@ -165,7 +169,7 @@ So the review has a no. But the ranking team asks which ads their ranker gets wr
 
 ## Step 5: Check that a chance means what it says {#true-chance}
 
-Go back to Ravi's page, and work out the auction by hand for a thousand views in first place. Juniper bids {{juniper_bid}}, and the new ranker gives it a chance of {{juniper_said_pct}}.
+Go back to Ravi's page, and work out the auction by hand for a thousand views in first place. We fix the place because the same ad gets fewer clicks lower down. Juniper bids {{juniper_bid}}, and the new ranker gives it a chance of {{juniper_said_pct}}.
 
 So those views look worth {{juniper_said_value}}. Harbor's are worth {{harbor_value}}, so Juniper takes first place.
 
@@ -183,13 +187,15 @@ So check whether people click as often as the ranker says. That's **calibration*
 
 We check it on the drawn auctions, where an ad gets first place whether or not a ranker likes it. A second job, the chance check, puts the drawn ads into groups: by the advertiser's size, by region, by kind of page. In each group it compares the average chance the new ranker gave with the share that was really clicked.
 
-Over all ads together, the new ranker looks fine. For large advertisers it's close. For small ones it says double what happens, and Juniper is one of them. Small advertisers are a small share of ads, so the error hardly moves the total.
+For large advertisers the new ranker is close. For small ones it says double what happens, and Juniper is one of them.
+
+But small advertisers get a small share of the clicks. So over all ads together, its chances are too high by less than {{tolerance_pct}}, which is the most our gate allows. A check on the total alone would pass.
 
 Now the cause is easy to see. The ranker learned mostly from ads with long histories. A small shop has a handful of clicks, and the ranker made too much of them.
 
-The gate says how close is close enough. Every group with at least {{group_clicks}} must be within {{tolerance_pct}}. At that size, luck rarely brings an error half as large, so a false alarm is rare even over hundreds of groups. The report also lists the groups too thin to judge.
+The gate says how close is close enough. Every group with at least {{group_clicks}} must be within that {{tolerance_pct}}. At that size, luck rarely brings an error half as large, so a false alarm is rare even over hundreds of groups. The report also lists the groups too thin to judge.
 
-The ranking team fixes the small advertisers' chances and sends a second version. On later days' drawn auctions its groups are all close, and its first places are now worth a little more than the live ranker's. On Ravi's page, Harbor is first again and Juniper second.
+The ranking team fixes the small advertisers' chances and sends a second version. On later days' drawn auctions its groups are all close. Its first places are now worth more than the live ranker's, by a gap that luck can't explain. On Ravi's page, Harbor is first again and Juniper second.
 
 A chance can be right today and drift next month, so this check runs again for every version.
 
@@ -197,7 +203,7 @@ The second version has now passed everything the logs can ask. In the logs, thou
 
 ## Step 6: Score live auctions without showing anything {#beside}
 
-The second version reads the words of the page. It asks another service for them, one that turns an article into signals. In the logs, those words were already there. In the evening, when most people read, that service is slow, and some auctions would wait past their {{rank_ms}}.
+The second version reads the words of the page. It asks another service for them, one that turns an article into signals. In the logs, those words were already there, because a job had added them later, with nobody waiting. In the evening, when most people read, that service is slow, and some auctions would wait past their {{rank_ms}}.
 
 > Think first: The second version passed every check on the logs. What could still go wrong the first time it ranks a live auction?
 
@@ -229,7 +235,7 @@ The new ranker also shows it on coffee pages, in second place. The new group alo
 
 > Think first: Two groups of people, one advertiser with one daily budget. What does one group do to the other?
 
-They compete for the same money. The new group wants Juniper far more often, so a twentieth of the people takes {{new_group_takes}} of it. The live group and everyone else share what's left, which is less than they spend today.
+They compete for the same money. The new group wants Juniper far more often, so a twentieth of the people takes {{new_group_takes}} of it. The live group and everyone else still want their usual share, so the budget runs out before either side has enough. What's left for them is less than they spend today.
 
 So the new group looks wonderful, partly because the live group's revenue went down. Scale it up to everyone, and Juniper would spend {{shared_full}} a day. It has {{juniper_budget}}.
 
@@ -245,13 +251,13 @@ So give each group its own money. A **budget split** divides each advertiser's b
 
 Now Juniper has {{juniper_arm_budget}} in the new group, which spends all of it. Scale that up to everyone, and it's exactly Juniper's budget. The live group has the same amount, and spends no more than it would today.
 
-Each group has become a small copy of the market, with its own people and its own money.
+Each group has become a small copy of the market, with its own people and its own money. Neither ranker is retrained during the test, so neither learns from the other group's clicks.
 
 Two parts make this work. A router puts each person in a group, by a hash of the person's id and the test's name. So Ravi meets the same ranker on every page, and is drawn afresh for the next test.
 
 And a store of budget shares counts what each group has spent for each advertiser. The auction reads it before it lets an ad in.
 
-If the new ranker is late on a live page, the auction shows the live ranker's list. Ravi still counts in the new group, because slowness is part of what we're testing.
+If the new ranker is late on a live page, the auction shows the live ranker's list. Ravi still counts in the new group, because slowness is part of what we're testing. That list has to be ready, so both rankers score the new group's auctions. It's about half the extra work of Step 6.
 
 The cost falls on small budgets. {{juniper_arm_budget}} buys Juniper four clicks, and a smaller shop can't even buy one. Go deeper says what to do about those.
 
@@ -263,13 +269,15 @@ On day five, the new group earns more per person than the live group. But the te
 
 > Think first: It's day five, and the new group is ahead. Why not ship now?
 
-Because a lead can be luck, and we worked out before the test how much luck to expect. Most people click no ads, and a few click many. One person's revenue over the whole test swings about {{cv}} the average.
+Because a lead can be luck, and we worked out before the test how much luck to expect. Most people click no ads, and a few click many. So one person's revenue over the whole test is usually far from the average. That usual distance, which we'll call the swing, is about {{cv}} the average.
 
 With swings that large, two groups of people differ even when they have the same ranker. The more people, the smaller that difference. To tell a real gain of {{mde_pct}} from it, each group needs about {{needed_users}}.
 
 The chance that a test finds a gain that is really there is its **statistical power**. This size gives four chances in five. Smaller, and a good ranker would often look like nothing.
 
-Each of our groups sees {{arm_users}} on a usual day, so we have just enough, as long as the test runs its full length. Over five days, a person's revenue swings more than it does over fourteen. The same sum then asks for up to {{needed_day_five}} in each group. We don't have them, so the director's lead can't be told apart from luck.
+Each of our groups sees {{arm_users}} on a usual day, mostly the same people coming back. So we have just enough, if the test runs its full length.
+
+After only five days, each person has had fewer visits to even out the luck. The average is smaller, and compared with it, the swing is larger. The same sum then asks for up to {{needed_day_five}} in each group. We don't have them, so the director's lead can't be told apart from luck.
 
 Checking every day makes it worse. Luck wanders up and down, and sooner or later it looks good. So early looks may only stop a test for harm, and Go deeper shows how to plan them.
 
@@ -287,27 +295,33 @@ The review waits. On the read day, revenue per person is up by more than {{mde_p
 
 The one number says yes. Now the guardrails. Advertisers' sales per dollar are down {{small_hit_pct}}, and the plan allows up to {{guard_pct}}. So that one passes too.
 
-Yet Juniper sells fewer mugs for each dollar it spends than it did a month ago.
+Yet some advertisers in the new group sell clearly less for each dollar, and the average hides it. Juniper alone couldn't show us. Its share bought a few dozen clicks in the whole test, and a handful of sales, which is too few to tell from luck.
 
 {{figure: by-group@together}}
 
 > Think first: Revenue is up, and every guardrail passed on average. Who could still be worse off, and how would we know?
 
-An average hides a small group. So the plan names the groups to read, before the test: small, large and new advertisers, regions, and kinds of page. Each guardrail has its limit in each of them.
+So read shops like Juniper together. The plan names the groups before the test: small, large and new advertisers, regions, and kinds of page. Each guardrail has a limit in each group, no finer than that group's sales can show. Groups too thin to judge are listed, as in Step 5.
 
 {{figure: by-group}}
 
 Large advertisers are level. Small ones sell {{small_drop_pct}} less for each dollar. They bring only {{small_spend_pct}} of the spend, so across everyone that shrinks to {{small_hit_pct}}, and slips under the limit.
 
-It isn't luck. A test group holds about a million sales by small advertisers, and with that many, luck moves the figure by well under a hundredth.
+It isn't luck. A test group holds about a million sales by small advertisers, and with that many, luck moves the figure by well under a hundredth. So their limit is the same {{guard_pct}}, and they're far past it. The verdict is no-go.
 
 The clicks are real, and the chances are right. But the clicks come from people reading about coffee, not shopping for mugs. Juniper pays for visitors who don't buy. A shop like that lowers its budget next month, after the test is over.
 
-So the verdict is no-go. The ranking team gives the ranker one more signal: how often clicks from this kind of page became sales for this ad in the past. The third version goes through every gate again, and a fresh test with fresh groups.
+Better guesses about clicks won't fix this, because the clicks were guessed right. What we rank by has to change.
+
+The third version also estimates how often a click from this kind of page becomes a sale. If Juniper's clicks from coffee pages sell half as often as its clicks usually do, the auction counts its bid there as half.
+
+The chance of a click is still checked as in Step 5, and the new estimate the same way, against sales. Ranking by something new is a new design, so the third version goes through every gate again, and a fresh test with fresh groups.
 
 On its read day, revenue per person is up, and small advertisers are level. Somebody also points at tablets, where clicks jumped, and wants that in the launch note.
 
-That proves nothing. The review looks at {{metrics_watched}} in a test, and each has about one chance in twenty of moving by luck. So about {{expected_false_wins}} will look like news. This is the problem of **multiple comparisons**: watch enough numbers, and some move by luck alone.
+That proves nothing. The review looks at {{metrics_watched}} in a test. By the usual bar for calling a change real, each has about one chance in twenty of crossing it by luck. So about {{expected_false_wins}} will look like news.
+
+This is the problem of **multiple comparisons**: watch enough numbers, and some move by luck alone.
 
 That's why only one number may claim a win. All the others, in every group, may only stop a launch. A guardrail can trip by luck too, and that costs a second look, not a bad launch. Still, each group we add is one more chance of it, so we name few.
 
@@ -329,13 +343,19 @@ Say it goes wrong, and revenue drops {{stop_pct}}. With everyone on the new rank
 
 This is a **staged rollout**: more people a stage at a time, with the stops written first. We begin with {{first_stage_pct}} of people, then a quarter, then half. Each stage lasts a few days, with every budget split the same way as in the test.
 
-A new job, the stage watch, reads the log as it grows. It stops a stage if revenue falls more than {{stop_pct}} in a day's read, if budgets are spent too early, or if pages slow down. Then the router sends the stage's people back to the live ranker, which is still loaded.
+A new job, the stage watch, reads the log as it grows. Each day it compares the stage's people with those still on the live ranker. It stops the stage if their revenue per person is more than {{stop_pct}} lower, if budgets are spent too early, or if pages slow down.
+
+Then the router sends the stage's people back to the live ranker, which is still loaded. Their share of every budget goes back in the same step.
 
 {{figure: stage-loss}}
 
 So the first stage risks {{first_stage_loss}} at that line. A much bigger fall shows within hours, so it's stopped sooner.
 
-Beginning with less than a tenth wouldn't be safer. A day of the first stage can show a drop of about {{day_drop_pct}}, so a drop at the line is seen in one day. A stage a tenth that size would need {{small_stage_days}} to show the same drop.
+Why not begin smaller? It's a trade. A day of our first stage can show a drop of about {{day_drop_pct}}, finer than the line. A stage a tenth that size would lose less in all, but it needs {{small_stage_days}} to show a drop at the line.
+
+The test has already caught the crude faults, so we take the quicker read. A small, steady fall could still slip under the daily stop. So the next stage begins only if all the stage's days, added up, show no drop.
+
+That still misses the harm we began with. An advertiser who lowers a bid lowers it for both rankers, so both sides fall together. Before each new stage, a person compares advertisers' total spend, bids and budgets with a forecast made before the rollout. It's weaker evidence, since a holiday moves them too, but a clear shortfall holds the next stage.
 
 At the end, everyone moves except a small group, held back on the old ranker for three months. It catches harm that takes that long, such as people learning to ignore ads.
 
@@ -363,7 +383,7 @@ And then it reaches everyone.
 
 {{figure: flow-launch}}
 
-Here's what each store keeps.
+Here's what is stored. The drawn auctions and the group results aren't in the picture, because both are worked out from the log.
 
 {{figure: stores}}
 
@@ -442,7 +462,9 @@ The first is to plan the looks. If we want to look three times, we say so before
 
 A win on an early look still has to wait for the sales, so early looks rarely ship anything here.
 
-The second is to shrink the swing. Much of the difference between people was there before the test: heavy clickers were heavy clickers last month. So subtract what each person's earlier revenue would lead us to expect, and compare what's left. If the past explains half of the variation, measured as the swing squared, half the people are enough.
+The second is to shrink the swing. Much of the difference between people was there before the test: heavy clickers were heavy clickers last month. So subtract what each person's earlier revenue would lead us to expect, and compare what's left.
+
+The people needed grow with the swing squared. So if the past explains half of that, half the people are enough.
 
 Use only data from before the test, which the new ranker can't have changed.
 
@@ -476,9 +498,9 @@ Our draw treats all {{explore_top}} alike. That's the easiest to count, and not 
 
 But a click on an ad with a chance of one in a thousand counts a thousand times. A few such clicks can swing the whole figure. The usual answer is a cap, say at a hundred. The figure gets steadier, and a little too low for ads with a rare chance.
 
-So report how many equal-weight auctions the weighted ones are really worth. If a million rows are worth ten thousand, the figure is as shaky as ten thousand.
+So report how many equal-weight auctions the weighted ones are really worth. When a few heavy rows carry most of the total, a million rows may be worth only ten thousand. Then the figure is as shaky as ten thousand.
 
-And some first choices had no chance at all, because they were outside the live top {{explore_top}}. No weight can help those. Report their share. Then give a low estimate that counts them as worth nothing, so a ranker can't hide behind picks we can't check.
+And some first choices had no chance at all, because they were outside the live top {{explore_top}}. No weight can help those. Step 4 leaves their auctions out and prints the share. When that share isn't small, add a low estimate that counts them as worth nothing, so a ranker can't hide behind picks we can't check.
 
 ### Is the offline gate any good? {#gate-check}
 
@@ -492,12 +514,14 @@ One covers first place and the other the whole page, so they won't match exactly
 
 The last one is easy to miss. Out of four hundred chances, the highest are often the ones that guessed too high. So check chances twice: over all the drawn ads, and again over only the ads the new ranker would put first.
 
-Until the two agree again, every change takes the full test, retrains included.
+Until the two agree again, no new design skips the full test on the strength of its logs, and retrains spend longer in the first stage.
 
 ### Harm that takes months {#slow-harm}
 
 Some damage is too slow for any test. People who see more ads they don't care for learn to skip all of them.
 
-The group held back on the old ranker shows it. Each month, compare it with everyone else. If the new ranker's lead shrinks month by month, people are getting tired of its ads. After three months the group joins the rest, and a new one is held back for the next change.
+The group held back on the old ranker shows it. That ranker keeps its routine retrains, or it would get worse just by ageing.
+
+Each month, compare it with everyone else. If the new ranker's lead shrinks month by month, people are getting tired of its ads. After three months the group joins the rest, and a new one is held back for the next change.
 
 It can't show advertisers giving up, because their ads run in both groups and disappear from both alike. For those, follow each advertiser's spend from month to month. Compare the ones whose clicks changed most under the new ranker with the ones whose clicks hardly changed. That's weaker evidence than a test, so say so.
