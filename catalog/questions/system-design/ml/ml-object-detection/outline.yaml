@@ -139,7 +139,7 @@ steps:
     title: Decide when a box counts as found
     reason:
       kind: example
-      says: 'A guess for the carton sits a little left of the drawn box. A guess for the gap covers only its right half. Is either one found?'
+      says: 'A guess for the carton sits a little left of the drawn box. A guess for the gap covers only its right half, and runs on past it. Is either one found?'
     idea: >-
       Two rules. The class must match, and the boxes must overlap enough: the area they share, divided by the
       area either one covers, at least {{match_overlap_pct}}. Each drawn box can be found once; a second guess
@@ -147,15 +147,15 @@ steps:
       its drawn objects that were found. A box in the wrong place is two mistakes at once: a false box and a miss.
     moves: [tiny-example]
     worked: >-
-      The carton guess shares most of its area with the drawn box: found. The gap guess covers half the gap and
-      little else, so the shared area is under half of the two together: not found. That one gap counts as a miss,
-      and the guess as a false box.
+      The carton guess shares most of its area with the drawn box: found. The gap guess covers the gap's right
+      half and runs on over the next stocked section, so the shared area is about a third of the two together:
+      not found. That one gap counts as a miss, and the guess as a false box.
     cost: 'One overlap line is easy on large objects and harsh on small ones: a carton far from the camera is a few pixels off and fails.'
     leaves_open: Any design can now be scored on the two frames. What is the cheapest one that could work tomorrow?
     numbers: [match_overlap_pct]
     term: intersection-over-union
     pictures: ['overlap:close', 'overlap:half', map:match]
-    ask: The guess for the gap covers its right half. Did the model find the gap?
+    ask: The guess for the gap covers its right half and runs on past it. Did the model find the gap?
     wrong:
       - says: 'Yes, any overlap counts'
         breaks: 'a box over half the shelf then finds every gap on it, so a sloppy model scores well'
@@ -163,8 +163,8 @@ steps:
         breaks: 'no two people draw the same edge, so even a perfect model fails'
     exit: How are the carton and the gap guesses scored, and why is a box in the wrong place two mistakes?
 
-  - id: empty-shelf
-    title: Compare each frame with an empty-shelf picture
+  - id: stocked-shelf
+    title: Compare each frame with a picture of the full shelf
     reason:
       kind: requirement
       says: 'We can score a design. Something must run in every store tomorrow, with no model trained yet.'
@@ -182,7 +182,7 @@ steps:
     leaves_open: 'We need something that names what it sees, on {{cameras}}.'
     numbers: [cameras]
     term: null
-    pictures: ['difference:reference', 'difference:changed', map:empty-shelf]
+    pictures: ['difference:reference', 'difference:changed', map:stocked-shelf]
     ask: No model is trained yet. What can watch aisle 6 tomorrow, and what can't it do?
     wrong:
       - says: Run a detector trained on everyday photos as it comes
@@ -198,10 +198,11 @@ steps:
       n: full_rate_devices
       says: 'A detector on every video frame would need {{full_rate_devices}} in each store, and every one of those frames shows the same aisle.'
     idea: >-
-      Sample {{frames_per_min}} from each camera, spread so the frames of one store arrive evenly, which the
-      product allows because shelves change slowly. Run a single-stage detector on a small device in each store:
-      one pass over the frame gives every box and its class at once. It starts from a network trained on everyday
-      photos and is fine-tuned on a first batch of our frames, drawn at random and labelled by the vendor.
+      Take {{frames_per_min}} from each camera, spread so the frames of one store arrive evenly. The product
+      allows it, because shelves change slowly. Run a single-stage detector on a small device in each store: one
+      pass over the frame gives every box and its class at once. It starts from a network trained on everyday
+      photos and is fine-tuned on a first batch of our frames, drawn at random and labelled by the vendor. Training
+      shrinks each frame to the device's input size exactly as the device does.
     moves: [breaking-number, options-with-verdicts]
     options:
       - try: 'A two-stage detector, which first proposes regions and then names each one, in the store'
@@ -209,13 +210,13 @@ steps:
         why: 'better on small things, but the biggest store would keep the device busy {{two_stage_load_pct}} of the time, so frames pile up without end'
       - try: A single-stage detector in the cloud
         verdict: works at a cost
-        why: 'about the same money per camera, {{cloud_cost_per_camera}} against {{edge_cost_per_camera}}, but every store must send {{upload_kbps}} all day, and a store whose link drops goes blind'
+        why: 'about the same money per camera, {{cloud_cost_per_camera}} against {{edge_cost_per_camera}}, and {{upload_mbps}} from each store is a small link. But every answer waits on the network, and a store whose link drops goes blind'
       - try: A single-stage detector in the store
         verdict: our pick
     worked: 'In the biggest store the device is busy {{store_load_pct}} of the time, so a slow frame never makes the next one late.'
     cost: 'A smaller model than the cloud could run, and a fleet of devices to update one by one. A carton far from the camera is small at the device''s input size.'
     leaves_open: 'The detector''s first answer for aisle 6 has three boxes on the one trolley.'
-    numbers: [full_rate_devices, frames_per_min, two_stage_load_pct, cloud_cost_per_camera, edge_cost_per_camera, upload_kbps, store_load_pct]
+    numbers: [full_rate_devices, frames_per_min, two_stage_load_pct, cloud_cost_per_camera, edge_cost_per_camera, upload_mbps, store_load_pct]
     term: single-stage-detector
     pictures: [busy, map:store-device]
     ask: Where does the model run, and which kind fits there?
@@ -263,8 +264,9 @@ steps:
       Let the model say what it finds hard. The device uploads frames where some box sits in the unsure middle.
       The picker fills most of the budget from those, with a quota for each class and a cap for each camera, so
       one busy camera can't fill it with near copies. A share of {{random_label_share_pct}}, {{random_labeled}},
-      is drawn at random on the devices, and each frame's chance of being drawn is saved with it. Those random
-      frames are what every rate is measured on.
+      is drawn at random on the devices. The held-out stores of the next step get {{holdout_random}} of them, far
+      more than their share of cameras, so chances differ, and each frame's chance of being drawn is saved with
+      it. Those random frames are what every rate is measured on.
     moves: [options-with-verdicts, tiny-example]
     options:
       - try: Label frames drawn at random
@@ -284,7 +286,7 @@ steps:
       The unsure frames lean towards what the old model found hard, so any rate counted on them is wrong. That is
       the bias of our own choosing, and only the random share is free of it. Fewer hard frames are bought too.
     leaves_open: A new model is trained on these frames. Is it better, and would it be better in a store it never saw?
-    numbers: [frames_per_label, frames_per_camera_day, random_label_share_pct, random_labeled, rare_boxes, boxes_per_class, entrance_random_frames]
+    numbers: [frames_per_label, frames_per_camera_day, random_label_share_pct, random_labeled, rare_boxes, boxes_per_class, entrance_random_frames, holdout_random]
     term: active-learning
     pictures: ['who-gets-picked:unsure', 'who-gets-picked:random', map:picking]
     ask: The budget buys one frame in hundreds of thousands. Which ones, and how will we ever find the cyclist?
@@ -301,19 +303,20 @@ steps:
       kind: example
       says: 'Split frames at random, and the aisle 6 frame at 10:40 lands in training while the one at 10:40:15 is tested. They are near copies, so the test praises the model for remembering aisle 6.'
     idea: >-
-      Hold out whole stores, {{holdout_stores}}, and keep every frame of them out of training. The test is
-      {{test_frames}} drawn at random from them, drawn from blank, never taken from the picker's frames. Each class
+      Hold out whole stores, {{holdout_stores}}, and keep every frame of them out of training. The test is their
+      random frames of the last {{test_months}}, {{test_frames}}, drawn from blank, never the picker's frames. Each class
       is scored by its average precision: its share of right boxes, averaged over every possible cut, so no cut
       has to be chosen yet. Scores are reported by class and by kind of store, with an interval. A new model must
       beat the one serving overall, and fall on no class by more than its interval.
     moves: [wrong-answer-failing, deciding-number]
     why_enough: >-
-      Bicycles are the rarest class, with {{rare_test_boxes}} in the test. That gives an interval of about
-      {{rare_interval_pts}}: enough to see a fall of ten points, not one of two. A finer answer needs more test
-      frames from entrances, bought on top of the budget.
+      Bicycles are the rarest class, with {{rare_test_boxes}} in the test. Their score is sure to about
+      {{rare_interval_pts}}, and the gap between two models' scores to about {{rare_gap_pts}}: enough to see a fall
+      of ten points, not one of two. A slice, such as small stores, holds fewer still, so slices can only show large
+      falls. A finer answer needs more entrance frames in the test, bought from the budget.
     cost: 'Held-out stores teach nothing until they are rotated into training. And a store that opens next year may look stranger than any of them.'
     leaves_open: Average precision ranks boxes within a class. It says nothing about what the carton's 0.58 means, and the app reads it as a chance.
-    numbers: [holdout_stores, test_frames, rare_test_boxes, rare_interval_pts]
+    numbers: [holdout_stores, test_months, test_frames, rare_test_boxes, rare_interval_pts, rare_gap_pts]
     term: average-precision
     pictures: ['split:frames', 'split:stores', map:unseen-stores]
     ask: Which frames go in the test, and how sure can a result for bicycles be?
@@ -330,13 +333,14 @@ steps:
       kind: example
       says: 'The app reads the carton''s 0.58 as nearly six in ten. On random frames, floor items scored like it were right about three times in ten, and gaps scored like the gap''s 0.41 about three in four.'
     idea: >-
-      For each class, map the score to the share of such boxes that were right, measured on the random frames,
-      each counted by one over its chance of being drawn. The device applies the map after dropping copies, and it
-      is fitted again after every retrain. Not on the picker's frames: they are the hard ones, and would make every
-      score look worse than it is. The order of boxes within a class doesn't change, only what the number means.
+      For each class, map the score to the share of such boxes that were right. Fit it on the newest month of
+      random frames from the training stores, which this model was not trained on: they join the training of the
+      next one. The new model is run again on those logged frames, so the map is its own. Not on the picker's
+      frames: they are the hard ones, and would make every score look worse than it is. The device applies the
+      map after dropping copies. The order of boxes within a class doesn't change, only what the number means.
     moves: [tiny-example]
     worked: 'The carton''s 0.58 becomes 0.3. The gap''s 0.41 becomes 0.75. The trolley''s 0.91 stays about where it was.'
-    cost: 'An average class gets {{random_class_boxes}} from the random frames a month, bicycles only {{rare_random_boxes}}. The rare classes are fitted on several months together, so they follow a change slowly.'
+    cost: 'An average class gets {{random_class_boxes}} from a month of random frames, bicycles only {{rare_random_boxes}}. A rare class''s map is coarse, a few bands wide, and only as sure as that count. And a month of random frames waits a cycle before it trains anything.'
     leaves_open: The carton's chance is 0.3 and the gap's 0.75. Which of them should send someone down aisle 6?
     numbers: [random_class_boxes, rare_random_boxes]
     term: calibration
@@ -358,15 +362,17 @@ steps:
       Give each class its own line, from what its mistakes cost and from the store's false-alert budget. A carton
       on the floor is worth a trip at one chance in four; a gap is worth one at 0.6. Only the alerting classes
       spend the budget. The counting classes, people, cars and bicycles, are cut where their counts come out
-      closest. Each line is then moved in shadow on the devices: we count what would have become an alert after
-      the app's own rule, store by store and camera by camera, against the budget.
+      closest. Each line is then tried in shadow on the devices: we count what would have become an alert after
+      the app's own rule, store by store and camera by camera. Nobody judges a shadow alert, so its chance of
+      being false is one less its calibrated chance, and those add up to the false alerts we expect, against the
+      budget. Once the line is live, staff dismissals and the random shelf audits confirm it.
     moves: [wrong-answer-failing, deciding-number]
     worked: 'At the floor-item line of 0.25 the carton alerts. At the gap line of 0.6 the gap alerts. Both trips are right.'
     why_enough: >-
       The budget, {{alert_budget}}, is far stricter than any detector if each false box were an alert: it allows
       {{false_boxes_per_k}}. It works because alerts are raised for objects, not frames, and only for two classes.
       So the lines are checked against alerts counted in shadow, never against the test set, which holds too few
-      false boxes at that rate.
+      false boxes at that rate, about one in the whole test.
     cost: 'Some classes give up finds to stay in budget. The prices of a trip and a miss are estimates, set by the product owner and checked every few months.'
     leaves_open: A new model, trained with the cyclist frames, passes the offline test. Will staff make fewer wasted trips with it?
     numbers: [alert_budget, false_boxes_per_k]
@@ -387,28 +393,32 @@ steps:
       says: 'The model trained with the cyclist frames wins on the held-out stores. That test can''t show how it runs on a device, or what staff do with its alerts.'
     idea: >-
       Three stages. First shadow: each device runs both models on every frame, and only the serving one's boxes
-      reach the app; we compare them camera by camera. Then an A/B test split by store: {{experiment_stores}} get
-      the new model for {{experiment_days}}, two full weeks of restocking. The main measure is the share of alerts
-      staff confirm, with missed gaps found by the random shelf audits. Guardrails: false alerts for each store,
-      device time, restarts, and bicycles. Then a staged move to every store. The last model stays on each device
-      to switch back to, and a device that keeps crashing falls back to the picture difference.
+      reach the app; we compare them camera by camera, with expected false alerts for each store, device time and
+      restarts as guardrails. Then a staged move to a growing share of stores. That is the gate for the routine
+      refresh every {{retrain_days}}. A change of design, such as a new class, a new input size or a new detector,
+      also gets an A/B test split by store: {{experiment_stores}} get it for {{experiment_days}}, two full weeks of
+      restocking. Its main measure is the share of alerts staff confirm, with missed gaps found by the random shelf
+      audits. The last model stays on each device to switch back to, and a device that keeps crashing falls back
+      to the picture difference.
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
       In shadow at Millbrook the new model's entrance count is one lower in every frame: the cyclist is gone.
       Aisle 6 is unchanged. Two models at once keep the biggest store's device busy {{shadow_load_pct}} of the
       time, so shadow fits.
-    cost: 'A better model waits two weeks. The stores, not the frames, are the sample, so a small gain needs many stores to show.'
+    cost: 'Every refresh waits for its shadow days. A new design waits two weeks more, and the stores, not the frames, are its sample, so a small gain needs many stores to show.'
     leaves_open: The model is live. Weeks later a store changes, and nothing breaks loudly.
-    numbers: [experiment_stores, experiment_days, shadow_load_pct]
-    term: ab-test
+    numbers: [retrain_days, experiment_stores, experiment_days, shadow_load_pct]
+    term: shadow-mode
     pictures: ['ramp:shadow', 'ramp:test', 'ramp:everyone', map:store-test]
     ask: The new model wins offline. What must still happen before every store has it?
     wrong:
       - says: Ship it to every store at once
         breaks: 'a fault on one kind of device reaches the whole chain before anyone sees it'
+      - says: 'An A/B test for every refresh'
+        breaks: 'a refresh comes every {{retrain_days}}, and the test takes as long, so the next model is ready before the last one could pass'
       - says: 'Split frames between the two models, half each'
         breaks: 'one store''s staff then see alerts from both, and its frames aren''t independent, so the result means little'
-    exit: Why is the store the unit of the test, and what does shadow show that the A/B test can't?
+    exit: What does shadow show before any store sees the new model, and which changes also need an A/B test by store?
 
   - id: watch-cameras
     title: Notice a camera's view has changed
@@ -416,9 +426,10 @@ steps:
       kind: example
       says: 'Six weeks later aisle 6 gets brighter, colder lights. Gap scores fall below the line, and gaps go unreported. Its new frames won''t teach a model for {{cold_start_days}}.'
     idea: >-
+      Labels can't do this: a camera gets a random labelled frame about once in {{months_per_camera_label}}.
       Watch what needs no label, for each camera against its own past weeks: boxes per frame for each class, how
       the scores are spread, and boxes that never move. A camera far from its usual raises an alarm. A person
-      looks; then the camera's frames go to the picker at a higher rate, its empty-shelf picture is taken again,
+      looks; then the camera's frames go to the picker at a higher rate, its full-shelf picture is taken again,
       and the app shows its alerts as less sure until new labels arrive. A new store starts the same way.
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
@@ -427,7 +438,7 @@ steps:
       day one, a person who stood in one spot all day.
     cost: 'An alarm says something changed, not that the model is wrong. A new shelf layout looks the same, so a person decides.'
     leaves_open: Nothing. This is the final design.
-    numbers: [cold_start_days]
+    numbers: [cold_start_days, months_per_camera_label]
     term: domain-shift
     pictures: ['camera-week:usual', 'camera-week:lights', map:watch-cameras]
     ask: The lights changed in one aisle. What tells us the next day, weeks before a label?
@@ -455,9 +466,9 @@ final:
       lines:
         - 'The random draw picks an entrance frame, and saves its chance.'
         - 'The vendor draws its boxes from blank: two people, a car, a bicycle, nothing on the cyclist.'
-        - It joins this month's labels, and the random frames refit each class's map.
+        - 'It joins this month''s labels. Next cycle''s model trains on it; this cycle''s map is fitted on it.'
         - 'The trainer fine-tunes the detector every {{retrain_days}}, and tests it on the held-out stores.'
-        - The devices run it in shadow, then a share of stores tries it, then every store.
+        - 'The devices run it in shadow, then a growing share of stores gets it, then every store.'
         - The old model stays on each device until the new one has held.
   stored: stores
 
@@ -506,7 +517,7 @@ pictures:
     kind: 'growing system map'
     look: sketch
     where: every step
-    stages: [answer-key, match, empty-shelf, store-device, one-box, picking, unseen-stores, honest-scores, class-cuts, store-test, watch-cameras]
+    stages: [answer-key, match, stocked-shelf, store-device, one-box, picking, unseen-stores, honest-scores, class-cuts, store-test, watch-cameras]
   - id: two-records
     shows: 'The aisle 6 frame as the staff''s taps record it, then as an annotator draws it'
     kind: 'hand-made drawing, two stages'
@@ -523,7 +534,7 @@ pictures:
     shows: 'Aisle 6 at eight and at 10:40, with the patches that changed'
     kind: 'hand-made drawing, two stages'
     look: sketch
-    where: empty-shelf
+    where: stocked-shelf
     stages: [reference, changed]
   - id: busy
     shows: 'How busy one device is in the biggest store, for each detector'

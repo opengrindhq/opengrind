@@ -1,0 +1,185 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Build the object detection behind a retail chain's shelf-monitoring app. {{stores}} each have about
+  {{cameras_per_store}}, and the app wants boxes with a class and a confidence for each frame, within
+  {{latency_budget}}. A vendor labels {{labeled_frames_per_month}}, and a store can bear {{alert_budget}}.
+plan:
+- part: Scope, the classes, and the budgets
+  minutes: 6
+- part: The right answer, when a box is found, and a first design
+  minutes: 8
+- part: The model and where it runs
+  minutes: 9
+- part: Labels, the test, and what a score means
+  minutes: 11
+- part: Alerts, a safe release, and a changing camera
+  minutes: 11
+checkpoints:
+- id: entrance-key
+  case: What is in the right list of boxes for the entrance frame at 10:40, and who writes it?
+  passes: Two people, the car and the bicycle, drawn from blank by annotators to a guide. Nothing on the
+    cardboard cyclist.
+  steps:
+  - answer-key
+  hints:
+  - Is a picture of a person a person?
+  - Staff taps only exist where an alert fired.
+  - People draw every box from a blank frame, following a written guide for each class.
+- id: missed-gap
+  case: The gap behind the trolley raised no alert, so nobody tapped. What does your label say about it?
+  passes: The drawn key has a gap box, because annotators draw every object, not only where alerts fired.
+  steps:
+  - answer-key
+  hints:
+  - Where do taps come from?
+  - A label must say what is there, not only what was wrong.
+  - Draw from blank, so a missed object still gets its box.
+- id: half-gap
+  case: A guess covers the gap's right half and as much again of the stocked shelf. Is the gap found?
+  passes: No. The area shared over the area either covers is under {{match_overlap_pct}}. The gap is a miss
+    and the guess a false box.
+  steps:
+  - match
+  hints:
+  - How much of the two boxes together do they share?
+  - The rule needs a class match and enough overlap.
+  - Shared over covered, at least {{match_overlap_pct}}, or it's a miss and a false box.
+- id: day-one
+  case: No model is trained yet. What watches aisle 6 tomorrow, and what does it miss at the entrance?
+  passes: A comparison with the shelf picture from after the restock. It flags changed patches with no
+    names, and counts nothing at the entrance.
+  steps:
+  - stocked-shelf
+  hints:
+  - What does a shelf look like when nothing is wrong?
+  - A change needs no labels to notice.
+  - Compare each frame with the morning picture, and flag what differs.
+- id: biggest-store
+  case: The biggest store has {{max_cameras_per_store}}. Does a two-stage detector keep up on one device?
+  passes: No. It would need {{two_stage_load_pct}} of the device's time. A one-pass detector needs {{store_load_pct}}.
+  steps:
+  - store-device
+  hints:
+  - How many frames a second does that store send?
+  - Multiply by the device's time for one frame.
+  - Frames sampled at {{frames_per_min}} from each camera, times the detector's time, against one second.
+- id: link-down
+  case: The store's internet link drops for an hour. Does the shop still get boxes?
+  passes: Yes, the detector runs on the device in the store. A cloud design would go blind.
+  steps:
+  - store-device
+  hints:
+  - Where does each answer get worked out?
+  - The cloud costs about the same per camera.
+  - Put the model in the store, so the link is not on the path.
+- id: three-trolleys
+  case: The trolley has boxes at 0.91, 0.84 and 0.62, and the shopper has one too. How many are left?
+  passes: Two. The 0.91 trolley box and the shopper. The other trolley boxes overlap the best one past the
+    limit; the shopper is another class.
+  steps:
+  - one-box
+  hints:
+  - Which trolley box is best?
+  - Do classes remove each other?
+  - Within a class, keep the best box and drop the ones that overlap it, then repeat.
+- id: cyclist-found
+  case: The cyclist scores 0.88 as a person in every store. Which of your labelled frames ever shows it?
+  passes: The random share. The doubt picker never sends a sure box, but random frames from entrance cameras
+    all show it, drawn with no person.
+  steps:
+  - picking
+  hints:
+  - Is 0.88 unsure?
+  - Which frames get picked whatever the model thinks?
+  - Keep a random share with chances saved, beside the unsure frames.
+- id: near-copies
+  case: The aisle 6 frames at 10:40 and 10:40:15 are both labelled. Can one train and the other test?
+  passes: No. Millbrook is all in training or all in the test, so near copies never cross the split.
+  steps:
+  - unseen-stores
+  hints:
+  - How different are two frames fifteen seconds apart?
+  - What does the test then reward?
+  - Hold out whole stores, and test on their random frames.
+- id: bicycle-drop
+  case: The new model's bicycle score is two points lower. Is it worse?
+  passes: Can't say. With {{rare_test_boxes}}, a gap between two models is only sure to about {{rare_gap_pts}}.
+  steps:
+  - unseen-stores
+  hints:
+  - How many bicycle boxes are in the test?
+  - A rate on a small count is unsure.
+  - Work out the interval, and compare the drop with it.
+- id: carton-chance
+  case: The carton scores 0.58. How often is a box like it really a floor item?
+  passes: About three times in ten, measured on random frames the model never trained on. Each class gets
+    its own map.
+  steps:
+  - honest-scores
+  hints:
+  - Does a score mean the same in every class?
+  - Which frames are free of our own choosing?
+  - Map each class's score to the share right on fresh random frames.
+- id: carton-alert
+  case: The carton's chance is 0.3 and the gap's 0.75. Does the carton send someone?
+  passes: Yes. Floor items alert from 0.25, since a fall costs more than a trip; gaps from 0.6.
+  steps:
+  - class-cuts
+  hints:
+  - What does it cost if nobody picks the carton up?
+  - Does one line suit every class?
+  - Set a line per class from what its mistakes cost, within the alert budget.
+- id: budget-check
+  case: A new line goes live tomorrow. How do you know the store stays within {{alert_budget}}?
+  passes: It runs in shadow first. Each would-be alert counts one less its chance, and they add up to the
+    false alerts expected for each store and camera.
+  steps:
+  - class-cuts
+  hints:
+  - Nobody judges an alert that was never sent.
+  - What does a calibrated chance say about a box being false?
+  - Add up one less the chance over shadow alerts, store by store.
+- id: new-model
+  case: The cyclist refresh wins offline. What happens before every store gets it?
+  passes: Shadow on every device, then a growing share of stores with guardrails. A change of design would
+    also get an A/B test by store.
+  steps:
+  - store-test
+  hints:
+  - What can a device do with spare time?
+  - Why not every store at once?
+  - Run it beside the live model, logged only, then move a share at a time.
+- id: new-lights
+  case: Aisle 6 gets new lights, and gap scores fall. What tells you the next morning?
+  passes: Gaps per frame at that camera are far below its own past weeks, so the monitor raises an alarm.
+  steps:
+  - watch-cameras
+  hints:
+  - When will labels for that camera arrive?
+  - What can a camera report without a label?
+  - Compare each camera's counts with its own past weeks.
+self_check:
+  mid:
+  - I asked what the app does with the boxes, and what each budget is.
+  - I had people draw the right boxes from blank, not taps.
+  - I said when a box counts as found, by class and overlap.
+  - I kept one box for each object, within each class.
+  senior:
+  - I worked out why frames must be sampled, and how busy the device is in the biggest store.
+  - I spent the label budget on unsure frames plus a random share with chances saved.
+  - I held out whole stores for the test, and gave rare classes an interval.
+  - I set a line for each class from what its mistakes cost and the alert budget.
+  - I ran the next model in shadow before any store relied on it.
+  staff:
+  - I said early that a fixed camera repeats itself, so choosing frames is the design.
+  - I made a score a real chance, on frames the model never trained on.
+  - I checked the alert budget in shadow by the false alerts expected.
+  - I gave a refresh and a new design different gates, and watched each camera against its own past.
+variants:
+- id: night-shift
+  title: Stores open all night
+  change: Half the stores now stay open through the night, with dim lights after ten. What changes in the
+    device load, the random draw and what each camera is compared with?
+- id: half-budget
+  title: Half the labels
+  change: The vendor's budget is cut in half. What do you keep, the unsure frames or the random share,
+    and what can you no longer measure?
