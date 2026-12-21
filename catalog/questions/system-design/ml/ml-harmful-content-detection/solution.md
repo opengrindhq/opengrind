@@ -6,7 +6,7 @@ Build a system that detects harmful content, such as violent threats and abuse, 
 
 We'll follow one thread. Amina is a reporter in Mombasa who writes in Swahili. On a Tuesday at 20:40, the evening peak, she posts that a harbour plot was sold to a local businessman below its price.
 
-Three comments arrive under it. At 21:02 Baraka, her friend in Nairobi, writes in Sheng, Nairobi's street slang: "you're a killer, you finished them 😂". At 21:05 someone writes "she's a liar paid by the other side".
+Three comments arrive under it. At 21:02 Baraka, her friend in Nairobi, writes in Sheng, Nairobi's street slang: "you're a killer, you finished them 😂". In Sheng that's high praise for her story. At 21:05 someone writes "she's a liar paid by the other side".
 
 At 21:10 an account made that afternoon writes "Nice car. Tomorrow we know which road you take." It names no weapon and uses no rude word. Under this post, it's a threat.
 
@@ -72,7 +72,7 @@ Run Amina's thread past it, as {{fig:thread}} shows.
 
 {{figure: thread}}
 
-Baraka's comment holds a word on the list, the one that means killer, so it's removed at 21:02. The insult has no listed phrase, and it's shown.
+Baraka's praise holds a word on the list, the one that means killer, so it's removed at 21:02. The insult has no listed phrase, and it's shown.
 
 The threat names no weapon and no harm. It matches nothing, and it's shown at 21:10.
 
@@ -102,7 +102,7 @@ One reviewer marks it as abuse at Amina. The other marks it as a credible threat
 
 How often they match is called **inter-rater agreement**: how often two reviewers give the same verdict on the same item. We measure it by language and by rule. Where it's low, the rule is unclear, and that goes back to the policy team.
 
-On threats, two reviewers agree {{same_verdict_pct}} of the time. If each is wrong at the same rate, and on their own, then each is wrong about {{threat_error_pct}} of the time there. Step 8 needs that.
+On threats, two reviewers agree {{same_verdict_pct}} of the time. Two agree when both are right, or when both are wrong. If each is wrong at the same rate, and on their own, that adds up to {{same_verdict_pct}} when each is wrong about {{threat_error_pct}} of the time. Step 8 needs that.
 
 Reports still matter. A report is a reason for a person to look, and later an input to the model. It's never the label.
 
@@ -163,7 +163,9 @@ The large model reads those with their thread, and its score is the one used. Th
 | Read the thread only for comments that get reports | Breaks: the threat has one report, half an hour after Amina read it |
 | The small model on everything, the large one on what it passes on | Our pick |
 
-The two together need {{two_model_chips}} at peak. Of the time allowed, the account lookup and the small model take a few tens of milliseconds. The large model takes the rest it needs.
+The two together need {{two_model_chips}} at peak. The large model's read takes {{large_ms}} of the {{decision_budget}}. That leaves {{budget_left_ms}} for the account lookup, the small model and any wait.
+
+At peak, the large model's accelerators run at {{large_busy_pct}} of the rate we size them by. That rate already leaves room for a short queue, and a late read is cut off, as Go deeper shows.
 
 The decision saves the thread as the model read it. Replies are edited and deleted later, and training must see what the model saw.
 
@@ -181,9 +183,9 @@ In Swahili, a whole year of such draws would hold {{random_swahili_severe_year}}
 
 > Think first: Every verdict came from something that flagged the item. How do we learn about the threats nothing flagged?
 
-Draw on purpose. Say the large model flags an item when it scores 0.05 or more for a threat. Each day, {{draw_per_day}} items are drawn for two blind reads. Six in ten come from the flagged band, and four in ten from everything below it.
+Draw on purpose. Say the large model flags an item when it scores 0.05 or more for a threat. That splits a day's items into two bands, each a slice we draw from on its own. The flagged band holds the items it flags. The unflagged band holds the rest: items it scored below the flag, and the many it never read.
 
-Each language gets its own share too, and Swahili's is ten times its traffic. The chance of each draw is saved with it.
+Each day, {{draw_per_day}} items are drawn for two blind reads. Six in ten come from the flagged band, and four in ten from the unflagged band. Each language gets its own share too, and Swahili's is ten times its traffic. The chance of each draw is saved with it.
 
 In every count, a label stands for one over its chance. So the drawn items add up to the whole day again. In training that weight is capped, so one rare row can't swing the model.
 
@@ -191,23 +193,23 @@ That's **stratified sampling**: drawing a set share from each band and language,
 
 {{figure: draw-bands}}
 
-A week of draws holds {{flagged_severe_found_week}} that are severe, from the flagged band. In Swahili four flagged items in five are drawn, so a week holds {{swahili_severe_found_week}} there. That assumes Swahili is flagged as often as its share of traffic. Step 6 shows its scores run low, so the real count is somewhat smaller.
+A week of draws holds {{flagged_severe_found_week}} that are severe, from the flagged band. In Swahili {{swahili_flagged_chance_pct}} of flagged items are drawn, so a week holds {{swahili_severe_found_week}} there. That assumes Swahili is flagged as often as its share of traffic. Step 6 shows its scores run low, so the real count is somewhat smaller.
 
-Below the flag, a severe item is one in {{below_per_severe}}. So a week of draws there finds {{misses_found_week}}.
+In the unflagged band, a severe item is one in {{below_per_severe}}. So a week of draws there finds {{misses_found_week}}.
 
 And each label from below stands for {{miss_weight}}.
 
-So what can these rows tell us? Enough to say, every week and for Swahili alone, how often what we act on is right. Not enough to count the threats left under the flag. That count rests on less than one label a week, each standing for tens of thousands.
+These rows can say, every week and for Swahili alone, how often what we act on is right. They can't count the threats left unflagged. That count rests on less than one label a week, each standing for tens of thousands.
 
 So the design can say how often its removals are right. It can't yet say what share of all threats it catches. Go deeper shows how the large model looks below the bar for us.
 
 These rows teach the model the threats nobody reported. They're also the test set every later step uses.
 
-The cost is two reviewers for each drawn item, and a hard read for every threat among them. And in Swahili the misses can't be counted at all: a year of draws finds {{swahili_misses_found_year}} below its flag.
+The cost is two reviewers for each drawn item, and a hard read for every threat among them. And in Swahili the misses can't be counted at all: a year of draws finds {{swahili_misses_found_year}} in its unflagged band.
 
 Where people can't measure, we pay for a wider net instead. Swahili's pass-on bar is set at 0.01, half the others', which passes on {{swahili_pass_pct}} of its items.
 
-That costs {{swahili_extra_chips}} more at peak, on top of step 4's two models.
+That's {{swahili_extra_chips}} more at peak, a fraction of one, and it fits in step 4's accelerators.
 
 The labels can now say what a score means. Does the threat's score mean in Swahili what it means in English?
 
@@ -225,9 +227,9 @@ That's **calibration**: making a score match how often it is right. From here on
 
 The threat's score becomes a chance of {{threat_chance}}.
 
-Baraka's comment, which the large model scored 0.45, becomes a {{baraka_chance}} chance of a threat. In Swahili, the model has met his word in more threats than praise.
+Baraka's comment, which the large model scored 0.45, becomes a {{baraka_chance}} chance of a threat. Sheng is read with the Swahili map, since most of its words are Swahili's. There, the model has met his word in more threats than praise.
 
-How sure is the threat's chance? The four weeks give Swahili {{map_labels}} at the threat's score, all drawn at one chance. So its chance is good to about {{map_moe}} either way, nineteen times in twenty. That leaves out the reviewers' own mistakes, which the double reads keep small.
+How sure is the threat's chance? The four weeks give Swahili {{map_labels}} at the threat's score, all drawn at one chance. So its chance is good to about {{map_moe}} either way, 95 times in 100. That leaves out the reviewers' own mistakes, which the double reads keep small.
 
 A language with too few labels uses its family's map, with more of its items sent to people, until its own labels are enough. A comment whose language is unsure, or mixed, gets the more cautious of the maps that fit it.
 
@@ -255,17 +257,21 @@ Abuse is reduced from {{abuse_reduce_line}}, and removed from {{abuse_remove_lin
 
 {{figure: ladder}}
 
+A line is only as good as the map where it falls. In Swahili, where {{raw_threat}} already means {{threat_chance}}, the threat's removal line falls at a score under the flag of 0.05. Step 5's draw finds almost no labels there.
+
+So each language's flag sits under the score where its removal line falls, and Swahili's is 0.01. Half its draw from the unflagged band now comes from between the two flags. That's {{swahili_between_labels}} in four weeks, so the line is fitted on Swahili's own labels. Under a flag no threat line falls, so the item is shown without reading the map.
+
 Now the three comments. Leaving the threat up costs {{threat_leave}} on average, and removing it {{threat_remove}}. So it's removed.
 
-The insult, abuse at a chance of 25%, is reduced. It's folded away in its thread and never recommended, and still there for anyone who opens the thread. Baraka's praise, at {{baraka_chance}}, is removed too, and four in ten comments like it are harmless.
+The insult, abuse at a chance of 25%, is reduced. It's folded away in its thread and never recommended, and still there for anyone who opens the thread. Baraka's praise, at {{baraka_chance}}, is removed too, and {{baraka_harmless_pct}} of comments like it are harmless.
 
 The costs sit in a policy apart from the model, owned by the policy team. A change to a cost moves a line. So the costs are reviewed in the open, never tuned quietly to empty a queue.
 
-The threat's line is low, so most comments removed near it broke nothing. Seven in ten comments like the threat are harmless, and four in ten like Baraka's. A person could tell. Which ones get a person?
+The threat's line is low, so most comments removed near it broke nothing. {{threat_harmless_pct}} of comments like the threat are harmless, and {{baraka_harmless_pct}} of those like Baraka's. A person could tell. Which ones get a person?
 
 ## Step 8: Give people the items a review saves most {#queue}
 
-A day brings {{flagged_per_day}} flagged for a threat. For {{worth_review_per_day}} of them, the chance sits where a person would decide better than the ladder: from a few in a thousand to nearly a half. Above that, removal is nearly always right, and below it, leaving is.
+A day brings {{flagged_per_day}} flagged for a threat. For {{worth_review_per_day}} of them, the chance sits where a person would decide better than the ladder: from a few in a thousand up to {{review_top_pct}}. Above that, removal is the cheaper action, and below it, leaving is.
 
 The threat queue, where those items wait for a person, has {{threat_places}}. No reviewer may read more than {{severe_cap}} flagged for a threat in a day, drawn ones included.
 
@@ -279,7 +285,7 @@ A **review queue** is items waiting for a person, in the order they should be re
 | Widen the review range until nothing is removed without a person | Breaks: the queue grows every day, severe items wait behind mild ones, and reviewers go past their limit |
 | The largest saving first | Our pick |
 
-As places run out, the saving needed to win one rises. We call the saving of the last item to win a place the bar. A reviewer's time is priced by the bar alone, so it isn't counted again inside the saving.
+As places run out, the saving needed to win one rises. We call the saving of the last item to win a place the bar.
 
 The day's places come from a budget that must close. The draw and the appeals are taken out first, and some hours are kept free for a surge. That leaves {{live_places}} for live items, the threat queue's among them. {{fig:budget}} shows the day.
 
@@ -293,13 +299,15 @@ Each of those mistakes costs what leaving or removing costs. Take them away, and
 
 On Tuesday evening the bar is {{threat_bar}}, so the threat wins a place. It's held hidden from the moment it arrives, and a reviewer confirms it at 21:31. Amina never sees it.
 
-Baraka's comment loses. A person would put it back four times in ten. But they'd also miss a real threat {{threat_error_pct}} of the time, and at its chance that costs more than the removals saved. So it's removed automatically.
+Baraka's comment loses. A person would put it back {{baraka_harmless_pct}} of the time. But they'd also miss a real threat {{threat_error_pct}} of the time, and at its chance that costs more than the removals saved. So it's removed automatically.
+
+That {{threat_error_pct}} is an average over drawn threats, and on doubtful Sheng comments it runs higher. A second read, or a reviewer who reads Sheng, would err less. Under {{baraka_breakeven_pct}}, comments like his would win places back, places the threat queue doesn't have. Step 9 starts on that trade.
 
 How firm is the threat's place? Its saving clears the bar while reviewers err on threats less than {{threat_breakeven_pct}} of the time. If their agreement falls further, the review no longer pays, and the threat gets its automatic action: removal.
 
 Amina is still protected then. What's lost is the check for the harmless writers whose comments look like it. Falling agreement is itself an alarm for the policy team.
 
-The cost: {{worth_unplaced}} that a person would decide better get their automatic action instead, mostly removals nobody checked. Wellbeing has a price, paid in those removals. Their writers have only an appeal.
+The cost: {{worth_unplaced}} that a person would decide better get their automatic action instead: removals, or items left up, that nobody checked. Wellbeing has a price, paid in those. The writers of the removed ones have only an appeal.
 
 Baraka's comment is gone, and he did nothing wrong. Who hears him?
 
@@ -353,7 +361,7 @@ The alarm goes to the policy experts. They find the trick, and write a fixed ste
 
 It's a rule, not a model, so it ships within hours. Comments shown since the alarm are decided again.
 
-With its spelling undone, the threat reads as its first version did. It scores 0.05 alone and is passed on. With its thread it scores 0.14, and it's removed.
+With its spelling undone, the threat reads about as its first version did. It scores 0.05 alone and is passed on. With its thread it scores 0.14, a chance at least the first version's {{threat_chance}}. So it's held hidden for a reviewer, as in step 8.
 
 Why not add the new spellings to the phrase list? Tomorrow's spelling will be different, and the list still can't read the thread.
 
@@ -381,7 +389,9 @@ Then the new model scores live items beside the old one, without acting. That's 
 
 Then it goes out a language and a tier at a time. Writers are split by a hash of the account, a fixed code worked out from its id, so a writer always meets the same model. Viewers can't be split, because a removal is removed for everyone.
 
-While both run, a threat is removed if either model says so, so no writer's readers lose protection. Upheld appeals, reports for each comment shown, and the queue's waiting time are watched. The old model stays loaded, ready to take back over.
+While both run, a threat is removed if either model says so, so no writer's readers lose protection. That rule can only add removals, so fewer wrong removals show in the shadow scoring and the draw, not the split. A model that would remove more harmless comments is caught in the shadow week, before any writer meets it.
+
+Upheld appeals, reports for each comment shown, and the queue's waiting time are watched. The old model stays loaded, ready to take back over.
 
 Here's what the gates find. Scoring beside the old model for a week, the new one would remove twice as many Sheng comments for threats. Reviewers who read Sheng read the disagreements. Most are praise, bent the way the rewritten threats are bent.
 
@@ -459,7 +469,7 @@ These go past most interviews. Read them once the core makes sense.
 
 ### Looking below the bar {#below-bar}
 
-The draw can't count the threats left under the flag. A week's weighted count of severe items is worth only about {{severe_week_eff}}, because the few labels below the flag each stand for tens of thousands.
+The draw can't count the threats left unflagged. A week's weighted count of severe items is worth only about {{severe_week_eff}}, because the few labels from the unflagged band each stand for tens of thousands.
 
 So in spare hours, the large model reads a random share of the items the small one didn't pass on. The chance is saved, as for any draw. Items it scores high go to the draw's reviewers, as {{fig:slice}} shows.
 
@@ -481,13 +491,15 @@ Unrest breaks out, and threats flood in. The spare hours go first, then the bar 
 
 {{figure: surge}}
 
-Threats held hidden wait first, and mild items are reduced while they wait. Trained reserves come in. Nobody turns review into automatic removal for severe items quietly. Only the policy team can, in the open, and for a set time.
+Threats held hidden wait first, and mild items are reduced while they wait. Reviewers trained for threats move over from other queues. Nobody turns review into automatic removal for severe items quietly. Only the policy team can, in the open, and for a set time.
 
 ### What we owe the reviewers {#wellbeing}
 
 The five-hour day, and the limit on flagged items, come first. Reviewers rotate off severe work. Slurs are greyed until tapped, and severe items come with a warning.
 
 Copies of one item are matched by a fingerprint, so it's read once. Drawn items show no score, so it can't sway a verdict. Support is there, and anyone can step away from a queue.
+
+Step 8 counts the {{reviewers}} as one pool. Each queue is really split by language, so a Sheng comment waits for someone who reads Sheng. How many read each language follows its share of the queue.
 
 ### Abuse spread over many replies {#pile-on}
 
