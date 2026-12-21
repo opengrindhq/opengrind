@@ -1,0 +1,247 @@
+# The interviewer's notes for Demand Forecasting, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the forecasts behind a retailer's stock. Larkmoor has {{stores}}, supplied from {{warehouses}}.
+  Every Monday a planner, Tomas, orders from suppliers for each warehouse. Take one shelf, charcoal at the Riverside
+  store, for the week of 15 June. How would you forecast it, and every other shelf?
+clarifications:
+- ask: What is decided from the forecast?
+  answer: Supplier orders for each warehouse, placed every Monday once the sales feed closes. Each store's stock
+    comes from its own forecast.
+  shows: question
+- ask: How far ahead, and how long does an order take?
+  answer: Each forecast reaches {{horizon_weeks}} ahead. An order takes {{order_lead_weeks}} to arrive.
+- ask: What does a mistake cost?
+  answer: A missing unit costs about {{shortage_cost}}, the lost margin and an annoyed buyer. A spare unit costs
+    about {{excess_cost}}, to hold it and clear it later.
+- ask: What do we know about the future?
+  answer: The promotion plan, the price plan and the holiday calendar. Plans change after they are written.
+- ask: Do we know when a shelf was empty?
+  answer: Yes. A stock log gives, for each product in each store, the hours it had stock each day.
+- ask: How many products and stores?
+  answer: '{{products}} and {{stores}}. A store carries about {{range_pct}} of the range, so {{series}} to forecast.'
+- ask: How much history is there?
+  answer: '{{history_weeks}} of weekly sales, stock hours and plans.'
+- ask: How fast must the forecasts be out?
+  answer: Within {{publish_window_hours}} of the sales feed closing on Monday.
+- ask: Are there new products?
+  answer: About {{new_products_per_week}}, each with a list of launch stores and no sales yet.
+- ask: What happened to the charcoal last year?
+  answer: The same week, from 16 June, sold 30 bags. This year a holiday weekend closes the week, 20 and 21 June,
+    and the plan says 25% off charcoal. Last year's holiday came two weeks later.
+- ask: Do I design the ordering tool too?
+  answer: No. It reads your table and handles pack sizes and supplier rules. Prices and promotions are planned
+    by others; you read their plans.
+path:
+- phase: Scope, costs, and what an order needs
+  minutes: 6
+  steps: []
+- phase: A first forecast, what a week really sold, and the level to stock
+  minutes: 10
+  steps:
+  - last-year
+  - empty-shelf
+  - three-in-four
+- phase: Inputs known on the Monday, the model, and warehouse totals
+  minutes: 10
+  steps:
+  - as-planned
+  - one-model
+  - warehouse
+- phase: Testing over time, coverage, and the Monday run
+  minutes: 10
+  steps:
+  - roll-monday
+  - covered
+  - monday-run
+- phase: A live test, and what an empty shelf hides
+  minutes: 9
+  steps:
+  - store-test
+  - extra-stock
+probes:
+- step: last-year
+  first: It's Monday and nothing is trained. What goes out by noon?
+  push:
+  - What will you still use this for once you have a model?
+  good: The same week last year for every shelf and week ahead, written to a table the ordering tool reads.
+    Names it as the baseline every model must beat and the fallback when something fails. Knows it can't see
+    a moved holiday, a discount or a new product.
+- step: empty-shelf
+  first: Last year's same week sold 30 bags, and the shelf was empty from Saturday. What do you train on?
+  push:
+  - Why not just leave out the weeks that ran empty?
+  - Riverside's weekend usually carries {{weekend_pct}} of the week. What's your number?
+  good: 'Not 30: the till can''t record what an empty shelf couldn''t sell. Joins sales to the stock log, scales
+    a cut-short week up by the share of usual sales in the days in stock, about {{june_label}}, marks it, and caps
+    the scale-up. Knows dropping empty weeks drops the busiest ones.'
+- step: three-in-four
+  first: Your forecast for the week is {{june_label}}. How many bags does the shelf get?
+  push:
+  - Why not enough that it never runs out?
+  - The cost of a spare bag doubles. What changes?
+  good: More than the average. Adds a bag while its chance of selling times {{shortage_cost}} beats its chance
+    of not selling times {{excess_cost}}, which gives the level demand stays under three weeks in four. Keeps an
+    average beside it for totals. A cost change moves the level, not the model.
+- step: as-planned
+  first: Last year's holiday week was planned at 20% off, and the plan was deepened to 30% a few days before.
+    Which value goes into training?
+  push:
+  - Why not look the plan up again when you train?
+  good: The 20% it said on its forecast Monday. Saves every input each Monday under a forecast id, and joins the
+    label to that row. Training on 30% teaches that 20% weeks are quiet, so it forecasts too low whenever a
+    plan will be deepened. Knows a new input needs months of saved history, or a careful rebuild.
+- step: one-model
+  first: '{{sparse_series}} sell a unit now and then. How do you model them?'
+  push:
+  - Why not one time-series model per shelf? Is it too slow?
+  - What do you give the warehouse planner besides the level?
+  good: One model over every shelf, with product, store and plan inputs, so thin shelves learn from busy ones.
+    Boosted trees, a middle trained for the average and a level trained with the lopsided loss. Per-shelf fits
+    take {{per_series_wall_h}}, which is a price; the thin data is what rules them out. Samples the zero weeks
+    with weights.
+- step: warehouse
+  first: Tomas orders for the North warehouse, which serves {{stores_per_warehouse}}. How does he get his number?
+  push:
+  - Why not add up the stores' levels?
+  good: Not by adding levels, which gives {{levels_added}} and stocks for every store high at once. Middles add,
+    levels don't. Forecasts the warehouse on its own, with the same model, and scales the stores' middles to
+    add up to it.
+- step: roll-monday
+  first: How do you test that the model beats the copied week?
+  push:
+  - Your teammate splits rows at random and gets a great score. What went wrong?
+  - The new model wins on 7 of 12 Mondays. Ship it?
+  good: From past Mondays forward, training only on labels final before each, scoring the next {{horizon_weeks}}
+    in money at the level stocked. Counts Mondays, not rows. At least 11 of {{backtest_mondays}} wins, about
+    {{luck_pct}} by luck. Reads by kind of shelf without needing every one to win. Knows the replay can't show
+    what a fuller shelf would sell.
+- step: covered
+  first: In the test, the level covered 76% of usual weeks and 61% of holiday weeks with a discount. What do you do?
+  push:
+  - How would you notice this happening live?
+  good: Counts coverage by kind of week, with a cut-short week whose floor passed the level as a miss. Fits a
+    correction for the short slice, here {{slice_factor}}, on recent backtest weeks, applies it to the warehouse
+    too, then reconciles. Counts again every week as labels arrive, and flags holiday weeks.
+- step: monday-run
+  first: The feed closes at six, Tomas orders after lunch. What does the Monday look like?
+  push:
+  - Scoring is slow, so you'd buy more machines?
+  - One store's feed is late. What goes out?
+  good: A weekly batch run that reads, builds and saves inputs, scores, corrects, totals and publishes a whole
+    table. Scoring is {{forecast_wall_s}}; building the inputs is the big part, timed every week. A late store
+    gets the copied week, flagged. A failed run leaves last week's table, flagged.
+- step: store-test
+  first: The new model wins the backtest. How do you test it live?
+  push:
+  - Why not split stores at random?
+  - Two weeks in, the results look great. Can you stop?
+  good: A shadow run for two Mondays, then whole warehouses, paired by size and region, one of each switched
+    at random. Runs {{test_weeks}} plus {{order_lead_weeks}} for the last orders. Knows {{pairs}} only see about
+    {{min_effect_pct}}. A routine retrain needs only the backtest and the shadow.
+- step: extra-stock
+  first: Your holiday weeks keep running empty at the level you stock. How do you learn what they would have sold?
+  push:
+  - Why not give the extra to shelves most likely to run out?
+  - Finance asks why you stock spare bags on purpose. What do you say?
+  good: Gives a random {{random_pct}} of shelves {{extra_pct}} extra each week, saves the chance, and counts each
+    at its weight. Their sales are demand, so they check the scale-up and relabel old weeks. Costs {{extra_stock_pct}}
+    of stock. Knows a chosen sample teaches only about those shelves.
+- step: new-products
+  first: A new grill pan launches next week in a few hundred stores. What's its forecast?
+  good: The model reads category, price, brand and launch stores, so it borrows from similar launches. Recent
+    sales are marked missing, not zero. A wider spread at first, and new products checked as their own slice.
+- step: hot-week
+  first: A heatwave doubles charcoal by Wednesday. When does your system notice?
+  good: Daily sales against the week's forecast, by region, raise an alarm days before the label. A planner's
+    change is saved apart with a reason. The week is marked as one-off so next year doesn't copy it.
+- step: costs-move
+  first: Missing a unit of fresh fish costs far more than a bag of charcoal. What changes?
+  good: The level moves with the costs, per category. Trains a few levels and picks per category. The label
+    and the model's training stay the same; the business owns the costs.
+wrong_roads:
+- says: Trains on sales as recorded
+  exposes: An empty shelf reads as low demand, the forecast falls, and the shelf empties sooner.
+  shows: empty-weekend@sold
+- says: Stocks the forecast average
+  exposes: Demand beats it about half the weeks, and each short bag costs three times a spare one.
+- says: Trains on the plan as it ran
+  exposes: On a Monday the model sees earlier plans, so it forecasts too low whenever a plan will be deepened.
+  shows: plan-versions@versions
+- says: Adds store levels into the warehouse order
+  exposes: It stocks for every store running high at once.
+  shows: forty-stores@added
+- says: Splits rows at random to test
+  exposes: A training row's recent sales are a test row's answer.
+  shows: mondays@random
+- says: Splits stores at random for the live test
+  exposes: Stores of one warehouse share its stock, so each arm changes the other.
+- says: Gives extra stock to the shelves most likely to run out
+  exposes: It learns about those shelves only, with no way to say what share they stand for.
+levels:
+  mid: Starts from last year's week, then a model with calendar and plan inputs. Tests forward in time, not
+    at random. Publishes a weekly table on time.
+  senior: Counts what people wanted when a shelf ran empty, stocks a level set by the two costs, and saves inputs
+    as they stood on the Monday. Uses one model for every shelf, forecasts the warehouse on its own, and checks
+    coverage by kind of week.
+  staff: Sees early that the stock we choose limits what we can learn, and fixes it with random extra stock and
+    saved chances. Tests live on whole warehouses for long enough, sizes what the test can see, and says what
+    stays unknown.
+rubric:
+- dimension: framing
+  strong: Asks what is ordered, how far ahead and what each mistake costs. Forecasts a spread, and stocks the
+    level the cost ratio sets. Judges by money, not by average error.
+  weak: Predicts one average and orders it, or picks a model before asking about costs.
+  level:
+    mid: Forecasts each shelf and week ahead, and names both costs.
+    senior: Stocks the level from the two costs, and keeps an average for totals.
+    staff: Says early that empty shelves hide demand, and that our stock limits what we see.
+- dimension: dataAndFeatures
+  strong: Joins sales to the stock log, scales cut-short weeks and marks them, and saves every input as of the
+    Monday, plan included.
+  weak: Treats sales as demand, or trains on the plan as it ran.
+  level:
+    mid: Uses history, the calendar and the plans as inputs.
+    senior: Scales empty weeks, and saves inputs as they stood on the Monday.
+    staff: Plans how a new input gets its history, and checks the scale-up rule against random extra stock.
+- dimension: modelChoice
+  strong: Starts from last year's week, then one boosted-tree model for every shelf with a middle and a level,
+    and a warehouse forecast of its own.
+  weak: Fits one model per shelf, or adds store levels into a warehouse total.
+  level:
+    mid: Picks a model that learns across shelves.
+    senior: Trains the level with a lopsided loss, and forecasts the warehouse on its own.
+    staff: Rules out per-shelf fits for the right reason, and handles new products and sampling.
+- dimension: evaluation
+  strong: Tests from past Mondays forward, in money, counting Mondays. Checks coverage by kind of week, then
+    tests live on paired warehouses for the order time too.
+  weak: Splits rows at random, reports one average error, or tests live by store.
+  level:
+    mid: Tests forward in time.
+    senior: Counts Mondays, checks coverage by slice, and splits by warehouse.
+    staff: Sizes what the live test can see, and says what a replay can't show.
+- dimension: servingAndMonitoring
+  strong: A weekly batch run, published whole by noon, with flagged fallbacks for late feeds, weekly coverage
+    counts and daily alarms for unplanned weeks.
+  weak: Builds a request service, or has no plan for a late feed.
+  level:
+    mid: Runs a weekly batch, and publishes a table.
+    senior: Knows building inputs is the slow part, and has a flagged fallback.
+    staff: Watches coverage and fallbacks weekly, and daily sales for weeks nobody planned.
+- dimension: communication
+  strong: Follows one shelf through the design, says what each choice costs, and takes a push as news.
+  weak: Lists models and features with no shelf and no price.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads the talk to the label and the test, and says what stays unknown.
+notes: 'The charcoal''s model gives a middle of {{store_middle}} and a level of {{store_level}}, and the holiday
+  correction makes it {{corrected_level}}. It sold 81 and had 9 left. Give these only once the candidate has a
+  model and a level.
+
+
+  Don''t say that last year''s shelf ran empty until they propose copying or training on sales, or ask about
+  the stock log. Then ask the empty-shelf probe, and let them find that sales aren''t demand.
+
+
+  If they never ask how to learn what an empty shelf hides, ask the last probe with time to spare. It''s the
+  one that tells levels apart. Splitting stores at random and adding store levels both fail; neither works.'
