@@ -123,7 +123,7 @@ So we save the values at the moment of the load, and train on those. The feed se
 
 When the session ends, or after two hours at most, a join job matches the seen cards and the reads to those values by request id. Each seen card becomes a row: {{seen_rows}}.
 
-Saving the values for the cards sent costs {{log_bytes}} a day. Saving them for every story a load looks at would cost {{all_bytes}}. Each day we also work a sample out again from raw events, to see if the two ever drift apart.
+Saving the values for the cards sent costs {{log_bytes}} a day. Saving them for every story a load scores would cost {{all_bytes}}. Each day we also work a sample out again from raw events, to catch a bug that saves wrong values.
 
 There's a cost. The log is bigger. And a new value has no past: it must be saved for weeks before a model can learn from it.
 
@@ -151,19 +151,19 @@ That's **candidate retrieval**: a few cheap sources that pick a shortlist from t
 
 {{figure: funnel}}
 
-A stream job counts the outlets joining each event every minute, for the breaking set.
+A stream job, a program that reads events as they arrive and keeps running counts, counts the outlets joining each event every minute, for the breaking set.
 
 So at 07:40 the region source brings the bridge story, which names Brenmoor. The breaking set brings it too: two more outlets joined its event within six minutes. The vector source brings science stories near the comet. In all, Greta's shortlist holds about {{shortlist_size}}.
 
 A story no source brings can't be shown, however good it is. So each source is measured alone: of the stories readers read fairly, how many did it bring?
 
-The text vectors come from a model of their own. When it changes, the index is built again beside the old one, and the new index and the ranker go live together.
+The text vectors come from a model of their own. When it changes, every vector is worked out again from the story text, and the index is built beside the old one. The ranker reads those vectors too, so it is retrained on the new ones, and the two go live together.
 
 The bridge story is on Greta's shortlist now. Sorted by time, it sits below the newest cycling news. What should rank it?
 
 ## Step 5: Rank a story before anyone has read it {#before-reads}
 
-At 07:40 the bridge story is nine minutes old. A ranker that leans on reads so far puts yesterday's well-read stories above it. A story filed this minute has no reads at all.
+At 07:40 the bridge story is nine minutes old. The ranker is the model that scores each shortlisted story for a reader. One that leans on reads so far puts yesterday's well-read stories above it. A story filed this minute has no reads at all.
 
 > Think first: The bridge story is nine minutes old. What can the ranker know about it?
 
@@ -175,7 +175,7 @@ Learn the chance of a fair read from what a story is, not only from how it has d
 - the story as it arrived: topic, the places and people it names, its text vector, its length, its outlet's record
 - the pair: the same region, close vectors, a followed topic
 
-Each minute the stream job adds what moves: vetted outlets joining its event, and its own fair reads. Those reads are set against what stories about its places usually earn. While they are few, they're pulled towards its outlet's usual rate.
+Each minute the stream job adds what moves: vetted outlets joining its event, and its own fair reads. Those reads are set against what stories about its places usually earn. A few reads are mostly luck, so a new story starts at its outlet's usual rate, and moves off it as reads come in.
 
 Rows come from seen cards of past stories. The model never needs a row about the bridge story, only rows about stories like it. It is retrained each night. The minute-by-minute values carry the news.
 
@@ -213,7 +213,7 @@ This is **selection bias**: learning only from what our own choices let readers 
 
 So on {{random_pct}} of loads, the last card of the first screen goes to a story drawn at random. It's drawn from the reader's own shortlist, among the stories not sent, and only among eligible ones. The chance of that draw is saved with the load.
 
-These rows say what readers do with stories the ranker passed over: local news for people who don't follow it, small outlets, topics next door. In training each counts by one over its chance. That weight is capped, so one row can't swing the model.
+These rows say what readers do with stories the ranker passed over: local news for people who don't follow it, small outlets, topics next door. In training each counts by one over its chance. A row drawn with a small chance stands for the many loads where that story could have been drawn and wasn't. That weight is capped, so one row can't swing the model. The cap costs a little: rare draws count slightly less than they should.
 
 The draw must be chance alone. Picking the random stories the model likes best teaches it nothing new.
 
@@ -243,13 +243,13 @@ A smaller model would fit, and rank worse for every reader. Keeping her whole sc
 
 So after each load, a builder runs the sources and the ranker in the background. It saves her best few hundred in a cache, a fast store kept in memory, keyed by her reader id. That's a **precomputed feed**: each reader's list ranked ahead of time and kept in a cache.
 
-At her next load, the feed server reads that list. It adds what arrived since from her quick sources: followed topics, region and the breaking set, the newest few hundred at most. Then it scores them all with today's model. Old stories are scored again too, since their age and reads have moved.
+At her next load, the feed server makes two reads: that list, and her own values, such as her topics and her last hour. The stream job keeps those up to date. It adds what arrived since from her quick sources: followed topics, region and the breaking set, the newest few hundred at most. Then it scores them all with today's model. Old stories are scored again too, since their age and reads have moved.
 
 The story values come from the server's own memory. The pool is small, {{pool_bytes}}, and the stream job refreshes it every minute. From a store, those reads would be {{story_reads_qps}} at the peak.
 
 {{figure: load-time}}
 
-The load now takes {{load_ms}}.
+The load now takes {{load_ms}} of work, at its largest. A slow read or a queue can still make it late, so timeouts hold the slowest loads, as Go deeper shows.
 
 Greta's list was built at 22:10, after her last load. At 07:40 the server reads it, adds the stories filed since in her quick sources, the bridge among them, and scores them with the rest. The bridge story is first. After the load, a new list is built with the bridge in it.
 
@@ -301,7 +301,7 @@ So trust is a rule checked at every load, never a value in the score.
 2. Every feed server keeps a table of each pooled story's state, {{states_bytes}}.
 3. At each load, the server drops whatever isn't eligible, whatever the list says.
 4. The app sends the last number it has seen, and gets back the ids removed since, so a screen still open drops them too.
-5. A server that misses a number reloads its table. One that falls too far behind leaves service.
+5. When nothing changes, the stream sends a heartbeat, a numbered message each second. A server that misses a number reloads its table. One that hears nothing for a few seconds leaves service, and its loads go to the others.
 
 A story with no state yet counts as held: not shown. That's **fail closed**: when the check can't say a story is safe, the story isn't shown.
 
@@ -309,7 +309,7 @@ A story with no state yet counts as held: not shown. That's **fail closed**: whe
 
 At 12:30 the server reads Greta's list from 08:31. Its table says the Kestrow story has been blocked since 08:46, so it's dropped before anything is scored. The reply carries its id, and the app takes it off any card still on screen.
 
-When the trust stream goes quiet, new stories wait. News is late, but never unchecked.
+A block counts only once it's on the stream. So if the whole stream stops, nothing new can be blocked, and only new stories wait. Readers see news late, but never unchecked.
 
 From 08:21 to 08:46 the story was eligible, so it ranked like any other. The rule is only as good as the state. So a story from one outlet alone can't take the breaking place until a second vetted outlet joins. Go deeper covers those minutes.
 
@@ -325,11 +325,11 @@ Leaving hides out keeps it on top. So predict a hide too, and subtract it.
 
 One network now has two outputs, both learned from seen cards: the chance of a fair read and the chance of a hide. The score is the first, less a weight times the second.
 
-There's a catch in the rows. A day holds {{seen_rows}}, more than a nightly run needs, and most are cards nobody did anything with. So training keeps every hide and one in {{hide_keep}} of the other cards.
+There's a catch in the rows. A day holds {{seen_rows}}, more than a nightly run needs, and most are cards nobody did anything with. So training keeps every hide and one in {{hide_keep}} of the other cards, fair reads among them.
 
-Hides are {{hide_pct}} of seen cards. After that sampling, the raw hide output says {{hide_raw_pct}} for a typical card. Subtract the raw outputs, and the hide counts about ten times too much, so the weight means nothing.
+Hides are {{hide_pct}} of seen cards. After that sampling, the raw hide output says {{hide_raw_pct}} for a typical card. Subtract the raw outputs, and the hide counts about {{hide_keep}} times too much, so the weight means nothing. The read output is off too, since reads were sampled.
 
-So both outputs are corrected on later cards that nobody sampled, until each means what it says. Of cards given three in a hundred, about three are hidden. That's **calibration**: making a model's output match how often the thing really happens. Only then can one be subtracted from the other, and the weight means the same after every retrain.
+So both outputs are corrected on a later day of cards kept whole. A small fit maps each raw output to how often such cards were really read or hidden. Of cards given three in a hundred, about three are hidden. That's **calibration**: making a model's output match how often the thing really happens. Only then can one be subtracted from the other, and the weight means the same after every retrain.
 
 {{figure: two-outputs}}
 
@@ -379,7 +379,7 @@ The bridge card, first, was read by 31 in 100 who saw it. A local story in sixth
 
 > Think first: The bridge card was read five times as often as a local story in sixth place. Is it five times better?
 
-No. The top place is looked at far more, whatever sits there. That's **position bias**: a story read more because of where it sat, not what it was.
+No. Every row is a seen card, but the top card is looked at more closely than the sixth, whatever sits there. That's **position bias**: a story read more because of where it sat, not what it was.
 
 Swap two neighbours at random, and see what the place alone does. On another {{random_pct}} of loads, two cards next to each other on the first screen trade places, and the swap is saved with the load.
 
@@ -387,13 +387,17 @@ Swap two neighbours at random, and see what the place alone does. On another {{r
 
 For each pair of places, the same kinds of story at both places show how much more the upper place is read. Chained from the top down, that gives each place its own chance of being looked at.
 
-Then the ranker learns with the place as an input. When it serves, the place is set to the top for every story. And the gate counts each read with its place taken out.
+Then the ranker learns with the place as an input. So the part of a read that came from the place goes to that input, not to the story.
+
+When it serves, every story is scored as if it sat at the top. Then all stories are compared on what they are, with the same place.
+
+The gate counts each read by one over its place's chance of being looked at. If the top place is looked at three times as often as the sixth, a read at sixth counts three times a read at the top.
 
 Each pair of neighbouring places gets {{swaps_per_pair}}, so each ratio is known within {{place_margin_pct}} from one day. A slice such as one topic gets far fewer, so slices are read over a week.
 
 The swaps show the top place read about three times as often as the sixth, for the same stories. So of the bridge card's 31 against 6, about a factor of three is the place. The bridge story was still better, by less than the raw reads said.
 
-A few screens are a little worse on purpose. Below the first screen nothing is swapped, so those places are left to the random place of step 6.
+A few screens are a little worse on purpose. And below the first screen nothing is swapped, so those places aren't measured. Training and the gate count every lower place as the sixth, the last one measured. Few lower cards are seen, so the error stays small.
 
 Offline, with the place taken out, the model with a hide output wins. Do readers read more, and come back?
 
@@ -421,7 +425,7 @@ Stories read fairly per reader per day decides it. Guardrails stop it at a breac
 - followed topics missing from the first screen
 - small outlets' share of first-screen places, against their share of fair reads in the random place
 
-A small holdout stays on the old ranker for months, to see whether readers keep coming back. Every result is read by slice.
+Blocked stories are few, so two weeks can catch only a large rise in their views. A small holdout stays on the old ranker for months, to see whether readers keep coming back, and watches those views too. Every result is read by slice.
 
 {{figure: two-arms}}
 
@@ -461,11 +465,11 @@ Spend your time on what makes news different: stories with no reads yet, a feed 
 
 | Minutes | What to cover |
 |---|---|
-| 6 | Scope: readers, stories, the budget, who owns trust |
-| 9 | Steps 1 to 3: today's feed, a fair read, the values at the load |
-| 10 | Steps 4 to 6: the shortlist, a story with no reads, the random place |
-| 10 | Steps 7 to 10: the ready list, one card per event, the trust rule, the hide |
-| 10 | Steps 11 to 13: the gate, the place, the live test |
+| 8 | Scope, then Steps 1 and 2: today's feed, a fair read |
+| 12 | Steps 3 to 6: the values at the load, the shortlist, a story with no reads, the random place |
+| 10 | Steps 7 to 9: the ready list, one card per event, the trust rule |
+| 12 | Steps 10 to 13: the hide, the gate, the place, the live test |
+| 3 | One deep dive, as time allows |
 
 Say early that a blocked story must vanish from lists already built, even if you only fix it later.
 
@@ -521,7 +525,7 @@ A load never waits past {{open_budget}}, and each fallback is counted. The reade
 
 Big news breaks at the morning peak, and everyone opens the app at once.
 
-The story values sit in every server's memory, so the hot story costs no extra reads. The top-up keeps {{open_cores}} busy, planned at half load, so a spike fits.
+The story values sit in every server's memory, so the hot story costs no extra reads. Scoring at the load takes {{open_cores}}, planned at half busy, so a spike fits.
 
 Builds queue, and run late. The top-up covers that, since it adds what's new at every load. When the servers are short, builds are shed before loads.
 
@@ -537,11 +541,13 @@ Three things hold its reach down. Reviewers take stories in order of how fast th
 
 The Courier broke the bridge story. But big outlets' versions score higher, partly on their record, so they lead the card more often.
 
-So compare each outlet's share of first-screen places with its share of fair reads in the random place. There, every outlet had the same chance to be shown.
+So compare each outlet's share of first-screen places with its share of fair reads in the random place. There, each shortlisted story had a known chance to be shown, so each read counts by one over that chance.
 
 {{figure: outlet-share}}
 
 An outlet that's read as often as others, but placed far less, is held back by the feed. That gap is a guardrail, and a slice of every gate.
+
+This can't see an outlet that no source brings: it gets no places and no random reads. So each source's reach is checked by outlet too.
 
 ### A reader with no past {#new-reader}
 
