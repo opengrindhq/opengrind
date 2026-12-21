@@ -25,6 +25,16 @@ clarifications:
   answer: Ten.
 - ask: Are there discounts?
   answer: Later in the round. Start with carts and checkout.
+- ask: What are the discount calls, when they come?
+  answer: set_percent_off(sku, percent), a percent from 0 to 100. set_buy_get_one(sku, buy), where buy is how many you
+    pay for before one is free. set_spend_off(min_cents, off_cents), an amount off a whole cart whose cost reaches the
+    minimum; (0, 0) means none. Each answers true or false.
+- ask: What are the hold calls, when they come?
+  answer: hold_cart(shopper, now, hold_minutes) asks the shop to keep a cart from minute now for hold_minutes.
+    release_expired(now) answers a count. The caller passes the minute on each call; nothing reads a clock.
+- ask: When is a hold refused?
+  answer: When the shopper has no cart or an empty one, the cart is already held, hold_minutes is below 1, or a line
+    doesn't fit the shelf. It answers false and changes nothing.
 - ask: How big is it, and is anything shared, random or saved?
   answer: A few thousand products, carts and orders. One call at a time, nothing random, nothing saved.
 entities:
@@ -44,7 +54,7 @@ entities:
 - class: Order
   responsibility: An id, a copy of the lines, the total fixed at checkout, and paid or cancelled.
 - class: Pricing
-  responsibility: 'Prices a cart in whole cents: a rule per product, then the one order rule.'
+  responsibility: 'Prices a cart in whole cents: a rule per product, then the one cart rule.'
 - class: DiscountRule
   responsibility: 'The Java interface of a line rule: what a line of a count costs at a price.'
 - class: PercentOff
@@ -126,8 +136,11 @@ probes:
   first: Tea goes 15 percent off, and Ana has three at 450. What does her cart cost, to the cent?
   push:
   - Is your answer still exact for every price and percent?
+  - What if one line is enormous?
   good: 1350 less 202, rounded down on the whole line, is 1148; the shopper pays the part cent. All in whole numbers,
-    multiplying before dividing, since floats lose a cent on some lines (70 percent off three tea gives 406 for 405).
+    multiplying before dividing, since a float discount, floored, loses a cent on some lines (70 percent off three tea
+    gives 406 for 405). In Java a line above about 92 quadrillion cents wraps inside PercentOff, and a stock past the
+    int limit wraps; Python doesn't. Price before reserving, so an overflow refuses with nothing taken.
     The percent is a rule object for the product behind one cost method, so the adding-up code doesn't know kinds.
 - step: buyget
   stage: discounts
@@ -137,7 +150,7 @@ probes:
   good: A second class with the same cost method, one free in each whole group of three, so seven tea cost 2250. It
     replaces the percent, one rule per product. The adding-up code is unchanged, but the store and the front gain a
     call. It works only while a rule needs one line's price and count. Free shipping over 2000 looks at the whole cart,
-    so it is no line rule; it sits with the order rule, and a second order rule means a list of them.
+    so it is no line rule; it sits with the cart rule, and a second cart rule means a list of them.
 - step: spend
   stage: discounts
   first: The shop takes 500 off any cart of 3000 or more. Ana has seven tea with buy two, get one free. What does her
@@ -151,7 +164,8 @@ probes:
 - step: hold
   stage: holds
   twist: holds
-  first: Ben wants his two mugs kept for 15 minutes from minute 10 while he pays. What changes?
+  first: The shelf has two mugs and Ben's cart holds both. He wants them kept for 15 minutes from minute 10 while he
+    pays. What changes?
   push:
   - While they are kept, he tries to take one out of his cart. What do you answer?
   - The shelf is now at 0 and he checks out. What happens?
@@ -161,12 +175,13 @@ probes:
     restocking bring new ones.
 - step: expiry
   stage: holds
-  first: Ana holds the last mug at minute 30 for 10 and leaves. How does it get back on the shelf?
+  first: The shelf has one mug, and Ana's cart holds it. She holds her cart at minute 30 for 10 and leaves. How does
+    the mug get back on the shelf?
   push:
   - There is no call at minute 40. When does it come back?
   good: A call with the time gives back every hold whose end is at or before it, keeps the cart's lines, and says how
     many ended. Minute 40 counts. Nothing reads a clock, so a hold past its end lasts until that call; a checkout before
-    it still buys.
+    it still buys. Shop trusts the time on the call; checkout takes none.
 - step: expiry
   stage: holds
   first: You have ten minutes for tests. Which cases do you write first, and what must each answer?
@@ -179,16 +194,19 @@ probes:
   twist: last-item-race
   first: Ana and Ben check out for the last mug at the same moment, from two threads. What goes wrong?
   push:
-  - You lock the method that takes units. Are you safe now?
-  good: Both check before either takes, so the shelf goes to -1. Locking that method alone keeps the count, but both
-    still read the same next id, O-1, and one order is lost. One lock in the class that owns carts, orders and the shelf,
-    around every call, reads too. The reference has none, since the tests make one call at a time.
+  - Suppose only the shelf change is made safe. Ben buys the mug and Ana buys tea at the same moment. What ids do they
+    get?
+  good: 'Both check before either takes, so the shelf goes to -1. Making the shelf change safe alone keeps the count.
+    But take Ana''s tea order and Ben''s mug order, both of which fit: each takes its units whole, yet both read O-1
+    and one order is lost. One lock in the class that owns carts, orders and the shelf, around every call, reads too;
+    it returns totals and statuses itself, so the front reads nothing outside it. The reference has none, since the
+    tests make one call at a time.'
 - step: spend
   twist: coupon-codes
   first: A coupon takes 10 percent off a whole order, and each shopper may use it once. What changes?
   push:
   - Ana has both the coupon and the 500 off. Which comes first, and does it matter?
-  good: A second order rule needs a type for order rules and a list in a stated order; the order changes the total
+  good: A second cart rule needs a type for cart rules and a list in a stated order; the order changes the total
     (3750 gives 2875 coupon first, 2925 the other way), so it is decided and written down. The 10 percent rounds down.
     Who used the code is kept where orders are made and recorded at checkout, not when a total is read.
 - step: order
@@ -196,7 +214,7 @@ probes:
   first: A shopper returns one product from an order and wants money back. How much?
   push:
   - The order had 500 off the whole cart. How much of that goes with the returned product?
-  good: The order must keep what each line was charged, not only a total. The order rule is shared over lines by their
+  good: The order must keep what each line was charged, not only a total. The cart rule is shared over lines by their
     part, rounded down, with the last line taking the rest; on Ana's 3250 order the mug was charged 1300. The units go
     back on the shelf through the same method cancel uses.
 - step: shelf
@@ -205,7 +223,7 @@ probes:
   push:
   - A cancelled order's units, where do they go back to?
   good: A product keeps a count per place. The all-or-nothing check sums the places, and the take draws from them in a
-    fixed order. The order records where each unit came from, so cancel and release return it there. Carts and pricing
+    fixed order. Each order line and each held cart records where its units came from, so a cancel or an expiry returns them there. Carts and pricing
     stay; the cart add's shelf check sums the places.
 wrong_roads:
 - says: Take units off the shelf when they go in a cart
@@ -221,7 +239,7 @@ wrong_roads:
   case: Ben's O-1 at 1200, then the mug goes to 1500.
   ask: What does order_total(O-1) say?
 - says: Floating-point money
-  exposes: A cent is lost on some lines.
+  exposes: A float discount, floored, charges a cent too many on some lines.
   case: Three tea at 450 with 70 percent off.
   ask: What does the line cost, to the cent?
 - says: Hold the minimum against list prices
@@ -236,11 +254,11 @@ levels:
   mid: Keeps a product per sku, carts of sku and count, and orders; refuses bad calls without throwing; checks out a whole
     cart; prices a percent in whole cents with a hint; traces a few calls.
   senior: Also checks every line before taking any, numbers orders only on success, copies lines and freezes the total,
-    puts each kind of discount behind one method with the order rule after line rules, and holds through the same shelf
+    puts each kind of discount behind one method with the cart rule after line rules, and holds through the same shelf
     method, with the cart frozen.
   staff: Gets there early and spends the time on costs. Says what a new rule really touches and when it needs the whole
     cart, where the part cent goes, that nothing ends a hold without a call, where Java's numbers wrap, and why a lock
-    on the shelf alone isn't enough.
+    on the shelf alone loses an order when two checkouts both fit.
 rubric:
 - dimension: modelling
   strong: A product as the one place for price and count, carts of sku and count, orders that copy and freeze, a catalog
@@ -255,7 +273,7 @@ rubric:
   weak: An if per discount kind in the adding-up code, or claiming any new discount is only a new class.
   level:
     mid: Adds buy two, get one free once shown where the percent lives.
-    senior: Says the order rule can't be a line rule, unasked.
+    senior: Says the cart rule can't be a line rule, unasked.
     staff: Says for each twist what changes and what doesn't, without calling any free.
 - dimension: correctness
   strong: Every line checked before any unit is taken, no id used on failure, totals frozen, discounts rounded down on
@@ -295,7 +313,7 @@ notes: "Never hand over a fix. When a candidate is stuck, give the next call in 
   Rules the pushes test, not given in clarifications: a refused call changes nothing; a cart takes nothing off the shelf
   but may not hold more than the shelf has now; a failed checkout uses no id; an order keeps the total it was made with;
   a cancel works once; a percent discount is rounded down on the whole line; a product has one rule at a time, and 0 of
-  either kind removes it; the order rule's minimum is held against the subtotal after line rules, and the total never
+  either kind removes it; the cart rule's minimum is held against the subtotal after line rules, and the total never
   goes below 0; a held cart can't change, and its checkout works with the shelf at 0; a hold ends at its end time, only
   when release_expired is called. Asked, give the rule plainly.
 
