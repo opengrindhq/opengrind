@@ -30,8 +30,8 @@ clarifications:
     adds one at the end when the position equals the size. read_at joins up to count items with commas.
 - ask: What does apply take?
   answer: A list of steps, each a list of strings. A write step is write, key, field, position, data; an increment step
-    is increment, key, field, delta. Numbers are 1 to 15 digits with an optional minus. Steps run in order, may touch
-    several keys, and each sees the ones before. All or nothing; any bad step or an empty list answers false.
+    is increment, key, field, delta. Numbers are 1 to 15 digits with an optional minus. Steps run in order and may touch
+    several keys. All or nothing; any bad step or an empty list answers false.
 - ask: What do Nora's and Omar's profiles hold?
   answer: Each has a bio, credits and tags. By the end of the story, Nora's bio is "I like jazz!", her credits 0 and her
     tags jazz, chess, tea, folk and art; Omar's bio is "Hi", his credits 13, his tags "rock,pop" and folk.
@@ -149,14 +149,15 @@ probes:
   good: 'Nora 3, Omar 10, and apply answers false. Each step works on the call''s own copy of a field, made the first time
     a step touches it; a failure drops the copies. Run on the real fields, a side run left Omar 15. Each kind gains copy,
     and a list copy needs a new list. A check first can''t see an earlier step''s effect. A step is five or four strings,
-    numbers 1 to 15 digits with an optional minus.'
+    numbers 1 to 15 digits with an optional minus. The transaction hands the copy the write or increment, and the field
+    keeps the rules.'
 - step: one-copy
   stage: transactions
   first: Nora has 1 credit. One call adds 4, then takes 5. Another writes tea at 2 then folk at 3 on jazz,chess. What do
     they answer?
   push:
   - Where does the second step find the field?
-  good: 'true, Nora 0; true, jazz,chess,tea,folk. The call keeps one copy per key and field name, a map from key to a map
+  good: 'true, and the copy ends at 0; true, and the copy holds jazz,chess,tea,folk. The call keeps one copy per key and field name, a map from key to a map
     from name to copy, and a step looks there before copying from the store, so it sees the earlier steps. A missing key
     or field fails the step. With a fresh copy each step, a side run answered false for both.'
 - step: commit
@@ -166,8 +167,8 @@ probes:
   push:
   - What does a reader see during the call?
   - What does your store keep through a restart?
-  good: 'Only after the last step works, all at once: tags end with art, Omar 13, bio "Hi", apply true. Before, readers
-    see 12. With zed the step fails, apply answers false, the copies are dropped and nothing was put in, so no undo. Each
+  good: 'Only after the last step works, all at once: tags end with art, Omar 13, bio "Hi", apply true. The stored value
+    stays 12 until the swap. With zed the step fails, apply answers false, the copies are dropped and nothing was put in, so no undo. Each
     copy replaces its field by key and name. One call at a time; the swap is one field at a time, and a restart loses
     everything.'
 - step: new-kind
@@ -190,31 +191,31 @@ probes:
   first: A caller wants to undo the last call. What do you keep?
   good: 'The end of a call swaps whole fields and no step changed the ones it takes out, so keep those: the replace hands
     back the old field. A side run from jazz,chess,tea,folk,art and Omar 13: blues at 0 and plus 7 gave
-    blues,chess,tea,folk,art and 20 with two fields kept; putting them back gave the old values. One slot undoes one
-    call; a stack goes further.'
+    blues,chess,tea,folk,art and 20 with two fields kept; putting them back gave the old values. Keeping one call''s old
+    fields undoes that call; a stack goes further.'
 - step: two-callers
   twist: threads
   first: Two threads write to the same store. Where does the lock go?
   push:
-  - A call adds 2 to Omar's 13 on its copy, and another thread takes 13 directly before the call ends. What does Omar
-    read?
+  - Omar has 13. One thread's apply gives him 2 while another thread's increment takes 13. What can he read, and why?
   - Why not one lock per record?
-  good: 'The tests make one call at a time, so the reference has no lock. Run with its own pieces in that order, Omar
-    reads 15: the direct change is lost. One lock around every tested call, held by apply from its first step to the end,
-    so the increment waits and Omar reads 2. Locks per record need a fixed order, by key, or two calls wait for ever.'
+  good: 'The tests make one call at a time, so the reference has no lock. With its own pieces run so the increment lands
+    between the call''s copy and its swap, Omar reads 15: the direct change is lost. One lock in KeyValueStore around each call; apply holds it from its first step to the
+    swap at the end, so the increment waits and Omar reads 2. Locks per record need a fixed order, by key, or two calls wait for ever.'
 - step: write-cost
   stage: kinds
   first: Nora's bio is 3,000 characters and she changes one. What does that cost?
   push:
   - How high can a counter go in one step?
   good: 'A text write rebuilds the string, a new string of 3,000; a list write is one item. A buffer with spare room
-    changes in place, but a call''s copy still copies it all. From 0, increment 1000000000000000 works and one more is
+    changes in place, but a call''s copy still copies it all. It pays when long texts take many small writes and the
+    call''s copy is rare. From 0, increment 1000000000000000 works and one more is
     -1; a step''s delta has at most 15 digits.'
 - step: on-disk
   stage: transactions
   first: The records must now survive a restart. What changes?
-  good: 'Append one line to a log for each call whose steps all worked, and flush it to the disk before swapping the copies
-    in; a line is safe only once flushed. A restart replays the log on an empty store, and a cut-off last line never
+  good: 'The Transaction, at the end of run, appends one line to a log for a call whose steps all worked, and flushes it
+    to the disk before swapping the copies in; a line is safe only once flushed. A restart replays the log on an empty store, and a cut-off last line never
     happened. Fields, steps and copies stay the same.'
 wrong_roads:
 - says: Run each step on the real field, and stop at the first failure
@@ -310,7 +311,10 @@ notes: "Never hand over a fix. When a candidate is stuck, give Nora's next call 
   string. And a failed call needs no undo, since nothing was put in, while undo after a call that worked needs the
   fields it took out.
 
-  Settled comparisons: padding a gap breaks; refusing a write at the size breaks. A counter as text breaks. A switch on the
+  For communication, listen for the failing case named before the fix, such as Omar reading 15, and for what the
+  candidate says they leave out, such as disk or threads.
+
+  Settled comparisons: padding a gap breaks; refusing a write at the size breaks. A counter as text works at a cost. A switch on the
   kind works at a cost; a class per kind is the answer. Kind words in the store work at a cost. Steps on the real fields
   break; undoing done steps works at a cost; copying the whole store works at a cost; checking every step first breaks; a
   fresh copy each step breaks. Copying values back works at a cost; swapping whole fields is the answer. Judge by what

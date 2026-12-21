@@ -6,9 +6,9 @@ The store keeps a record under each key, such as nora. A record is a set of name
 
 {{figure: two-profiles}}
 
-{{fig:two-profiles}} shows both profiles as they end. Look at the credits row: a counter is one number, while a bio is characters and the tags are items.
+{{fig:two-profiles}} shows both profiles after every call in the story. Look at the credits row: a counter is one number, while a bio is characters and the tags are items.
 
-One problem to keep in mind. Nora has 3 credits and Omar 10. One call says: give Omar 5, then take 5 from Nora. The second part can't work, so what does Omar read afterwards? Step 7 answers it.
+One problem to keep in mind, from partway through: Nora has 3 credits and Omar 10. One call says: give Omar 5, then take 5 from Nora. The second part can't work, so what does Omar read afterwards? Step 7 answers it.
 
 Your code is checked by a fixed set of tests. They call one class, KeyValueStore, one call at a time, and compare each answer.
 
@@ -22,7 +22,7 @@ Ask before you draw a class.
 | What is a key, a field and a kind? | A key is any non-empty string and holds one record. A record has named fields, each name once. A field's kind is text first; counter and list come later. An unknown word, or the right word in capitals, is refused. |
 | What is a position, and can I write past the end? | For text, the index of a character, counted from 0. A write may start anywhere from 0 up to the size. It overwrites, and grows the field if it runs past the end. Starting further out is refused. |
 | What does a bad call do? | Nothing throws. A refused call returns false, the empty string or -1, as its method says, and changes nothing. |
-| How do counters and lists use positions? | A counter is one whole number from 0 to 1000000000000000, at position 0, set with 1 to 15 digits. A list's positions are its items, and a read joins them with commas. |
+| How do counters and lists use positions? | A counter is one whole number from 0 to 1000000000000000, at position 0. A write at position 0 sets it, from 1 to 15 digits. A list's positions are its items, and a read joins them with commas. |
 | And several changes at once? | apply takes a list of write and increment steps, maybe on several keys. They run in order, each sees the ones before, and either all of them show or none does. |
 | How big does it get? | A few thousand keys, a handful of fields each, and a field of at most a few thousand positions. Copying a field is fine. |
 
@@ -40,7 +40,7 @@ These are the calls the tests make, written the Python way; Java spells them add
 | increment | a key, a field name, a delta (the amount to add) | the counter's new value; -1, and nothing changes |
 | apply | a list of steps, each a list of strings | true; false, and nothing changes |
 
-The statement asks for classes and interfaces for the store, keys, records and fields. A key is a plain string, with no class of its own. The record's class is called Document; the text says record. Field is an interface in Java only, and step 5 says what stands in for it in Python.
+The statement asks for classes and interfaces for the store, keys, records and fields. A key is a plain string, with no class of its own. The record's class is called Document; the text says record. Field is an interface, a list of methods a class promises to have, in Java only; step 5 says what stands in for it in Python.
 
 The reference is our working solution, which we ran to get every value. Side run: we ran a changed copy of the code, and say what changed. Code is shown in Python and Java. The tests make one call at a time in memory. So the reference has no lock (a lock lets one caller in at a time), nothing on disk and no crash safety.
 
@@ -52,7 +52,7 @@ Not now: saving to disk and recovering after a crash; deleting keys or fields; t
 
 Nora joins the club. Her profile must live under the key nora and hold a field called bio. A second nora, an empty key or a kind nobody knows must change nothing.
 
-> Know first: A class, such as Store, has its own data, its fields, and its own actions, its methods. A map is a lookup from a key to a value, such as from a name to the record with it. A class diagram draws each class as a box, with lines for which class holds which.
+> Know first: A class, such as Store, has its own data, its attributes, and its own actions, its methods. A map is a lookup from a key to a value, such as from a name to the record with it. A class diagram draws each class as a box, with lines for which class holds which.
 
 > Think first: A call names nora and bio. What must be looked up to reach the field, and what does a second create of nora answer?
 
@@ -96,7 +96,7 @@ The write is one line: the text up to the position, then the data, then whatever
 
 {{figure: nora-bio}}
 
-{{fig:nora-bio}} writes Nora's bio three times; the first three cells, I, a space and l, never change. Look at the last cell of the last row: the second z lands one past the old end, so the bio grows by one.
+{{fig:nora-bio}} writes Nora's bio three times; the cells before position 7 never change. Look at the last cell of the last row: the second z lands one past the old end, so the bio grows by one.
 
 | Option | Verdict |
 |---|---|
@@ -157,9 +157,9 @@ A counter, CounterField, holds one whole number from 0 up to 1000000000000000, a
 
 {{code: CounterField.write}}
 
-WholeNumber.parse, a small helper, reads the digits, or gives back nothing. Its second argument, whether a minus is allowed, matters in step 7. read_at at 0 gives the number in digits; anything else gives the empty string. FieldKinds learns the word counter.
+WholeNumber.parse, a small helper, reads the digits, or gives back nothing. Its second argument says whether a minus is allowed; step 7 uses it with true. read_at at 0 gives the number in digits; anything else gives the empty string. FieldKinds learns the word counter.
 
-increment adds a delta, which may be negative, and returns the new value. It returns -1 with nothing changed if the delta or the result would leave the range.
+increment adds a delta, the amount to add, which may be negative, and returns the new value. It returns -1 with nothing changed if the delta is out of range, or the new value would be below 0 or above the limit.
 
 {{code: CounterField.increment}}
 
@@ -169,7 +169,7 @@ increment adds a delta, which may be negative, and returns the new value. It ret
 
 | Option | Verdict |
 |---|---|
-| Store the counter as text and do the sum on the characters | Breaks: "007" plus 5 means reading and writing the digits on every call, and a write of "-3" at 0 would be just more text |
+| Store the counter as text and do the sum on the characters | Works at a cost: every call parses the digits again, and the range and digit rules still need a check |
 | A field that holds a number and answers for its one position | Our pick |
 
 So far: two bios. add_field nora credits counter answers true; its size is 1, and a read at 0 gives "0". "007" at 0 gives "7". "5" at 1 answers false, and so do "-3", "+3", "3 " with a space, the empty string and 16 digits.
@@ -200,7 +200,7 @@ The store finds a field, and KeyValueStore hands it the call. Neither asks which
 
 {{code: KeyValueStore.increment}}
 
-In Java the shared shape is an interface, Field: a list of methods a class promises to have. Its last method, copy, is for step 7. Python needs no such class.
+In Java the shared shape is the interface Field. Its last method, copy, is for step 7. Python needs no such class.
 
 ```java
 interface Field {
@@ -213,7 +213,7 @@ interface Field {
 ```
 
 ```python
-"""No class: any object with size, read, write, increment and copy is a field, as TextField and CounterField are. That is duck typing."""
+"""No class. Duck typing: any object with the right methods will do, so any object with size, read, write, increment and copy is a field."""
 ```
 
 A record holds fields of any kind under their names, so Document is now whole.
@@ -241,7 +241,7 @@ The cost: text carries an increment it can never use, and the list will too. Tha
 
 Nora tags herself jazz, then tea. A list's positions are its items, not its characters, and writing at the end must add one.
 
-> Think first: Nora's tags are jazz and tea. What do chess at 1 and x at 3 each do?
+> Think first: Nora's tags are jazz and tea. What do write_at of chess at 1 and of x at 3 each do?
 
 ListField keeps items in order, and a position is an item's index. write_at sets the item there, or adds one when the position equals the size. It refuses a gap, as text does.
 
@@ -284,17 +284,17 @@ Nora has 3 credits and Omar 10. One call says: give Omar 5, then take 5 from Nor
 
 > Think first: Nora has 3 credits and Omar 10. After "give Omar 5, take 5 from Nora", what must each read, and why?
 
-Never touch the real field until the whole call has worked. Each step asks the call for its copy of the field. The call makes that copy from the store the first time a step touches the field, and the step changes only the copy.
+Never touch the real field until the whole call has worked. Each step asks the call for its copy of the field, and changes only the copy.
 
-That's **copy-on-write**, as we use it: copy a field the first time a step touches it, even a step that then fails, and change only the copy. A step that fails stops the call, the copies are dropped, and the real fields were never changed.
+That's **copy-on-write**, as we use it: copy a field the first time any step touches it, and change only the copy. The copy is made even when that step then fails. A step that fails stops the call, the copies are dropped, and the real fields were never changed.
 
 A Transaction runs one call. It holds the store and its copies, and Store.apply makes a new one for each call. A write step is five strings: write, key, field, position, data. An increment step is four: increment, key, field, delta.
 
 {{code: Transaction.step}}
 
-step reads the number, then asks target for the call's copy, and hands the copy the write or the increment. target comes in step 8. In Python the two are `_step` and `_target`.
+step reads the number, asks target for the call's copy, and hands the copy the write or the increment. target finds the call's copy of a field; step 8 shows how. In Python the two are `_step` and `_target`.
 
-A step's number is 1 to 15 digits with an optional minus. WholeNumber.parse takes a second argument for that: true for a step's numbers, false for a counter's data.
+A step's number is 1 to 15 digits with an optional minus. WholeNumber.parse takes a second argument for that: true for a step's numbers, false for a counter's data. So a step moves a counter by at most 999999999999999, while a direct increment of 1000000000000000 from 0 reaches the limit.
 
 {{code: WholeNumber.parse}}
 
@@ -315,7 +315,7 @@ The rules for a write or an increment stay in the fields; the transaction repeat
 | Copy the whole store, run the steps, swap it in | Works at a cost: it copies every field of every member for a call that touches two |
 | Copy each field the first time a step touches it | Our pick |
 
-So far: Nora 3 credits, Omar 10. Give Omar 5, take 5 from Nora: Omar's copy reads 15, Nora's copy refuses -5, and apply answers false; Nora 3, Omar 10. Then take 2 from Nora and give Omar 2: true; Nora 1, Omar 12.
+So far: Nora 3 credits, Omar 10. Give Omar 5, take 5 from Nora: Omar's copy reads 15, and Nora's copy would go to -2, so it refuses. apply answers false; Nora 3, Omar 10. Then take 2 from Nora and give Omar 2: true, and the copies hold 1 and 12. Step 9 adds the swap that puts them in the store, and the later steps start from what it gives.
 
 The diagram adds Transaction, and every field gains copy.
 
@@ -329,7 +329,7 @@ Nora has 1 credit. Her call adds 4, then takes 5. Taken from the stored 1, the s
 
 > Think first: Nora has 1 credit. One call adds 4 and then takes 5. Which value does the second step start from, and where is it kept?
 
-The call keeps its copies by key and by field name: copies is a map from a key to a map from field name to copy. A step looks there first. It copies from the store only when the field isn't there yet, and a key or field the store lacks gives nothing, so the step fails.
+Step 7's code asks target for the copy; here is where it keeps them. copies is a map from a key to a map from field name to copy, so Nora's credits copy sits at copies["nora"]["credits"]. A step looks there first. It copies from the store only when the field isn't there yet, and a key or field the store lacks gives nothing, so the step fails.
 
 {{code: Transaction.target}}
 
@@ -345,7 +345,7 @@ So every step of a call that touches nora credits works on the same copy, and se
 | Check every step against the real fields, then run | Breaks: in a side run, the check refused down 5 and folk at 3, which the reference runs and accepts |
 | One copy per key and field name, kept for the call | Our pick |
 
-So far: Nora has 1 credit and tags jazz,chess. Up 4, down 5: the copy goes 1, 5, 0, and apply answers true. tea at 2, then folk at 3, on one copy of the tags: true. Nora reads 0, and her tags "jazz,chess,tea,folk".
+So far: Nora has 1 credit and tags jazz,chess. Up 4, down 5: the copy goes 1, 5, 0, and apply answers true. tea at 2, then folk at 3, on one copy of the tags: true, and the copy holds jazz,chess,tea,folk.
 
 In the diagram, Transaction keeps one copy per field.
 
@@ -355,7 +355,7 @@ The cost: the copies live until the call ends, one for each field it touches. A 
 
 ## Step 9: Swap the copies in only at the end {#commit}
 
-A call adds art to Nora's tags, a credit to Omar and "Hi" to Omar's bio. All three steps work, on copies, and a read of Omar's credits still says 12. The copies must reach the store together, and only after the last step.
+A call writes art at position 4 of Nora's tags, adds a credit to Omar and "Hi" to Omar's bio. All three steps work, on copies, and a read of Omar's credits still says 12. The copies must reach the store together, and only after the last step.
 
 > Think first: A call's three steps have all worked on copies. When do the copies reach the store, and what does a read of Omar's credits give before and after?
 
@@ -363,7 +363,7 @@ run goes through the steps in order and stops at the first that fails, answering
 
 {{code: Transaction.run}}
 
-That's the **commit**: the one moment a call's changes become real. Before it, every reader sees the old fields; after it, the new ones. A failure needs no undo, since nothing was put in: the copies are simply dropped.
+That's the **commit**: the one moment a call's changes become real. Until it, the stored values stay as they were: Omar's credits stay 12 until the swap. A failure needs no undo, since nothing was put in: the copies are simply dropped.
 
 {{code: Transaction.commit}}
 
@@ -426,7 +426,7 @@ Each thing the book club asked for broke the design once.
 
 1. Nora's profile: two maps, key to record and name to field.
 2. "jam" in place of "tea": the text field writes over its own characters.
-3. "!" at 20: refuse a start past the size.
+3. "!" at 20: refuse a start past the size, which would leave a gap.
 4. Credits: a counter with one position and a range.
 5. Two kinds in every method: the same calls on every kind.
 6. Tags: one new class and one word in FieldKinds.
@@ -468,7 +468,7 @@ The commit swaps whole fields, and no step ever changed the ones it takes out. S
 
 {{figure: last-call}}
 
-{{fig:last-call}} is a side run from jazz,chess,tea,folk,art and Omar 13. A call writing blues at 0 and adding 7 answered true: blues,chess,tea,folk,art and 20, with two old fields kept. Putting them back gave jazz,chess,tea,folk,art and 13. One slot undoes one call; a stack of them goes further back.
+{{fig:last-call}} is a side run from jazz,chess,tea,folk,art and Omar 13. A call writing blues at 0 and adding 7 answered true: blues,chess,tea,folk,art and 20, with two old fields kept. Putting them back gave jazz,chess,tea,folk,art and 13. Keeping one call's old fields undoes that call; a stack of them goes further back.
 
 ### Two threads at once {#two-callers}
 
@@ -508,13 +508,11 @@ A text write rebuilds the string. One character into a 3,000-character bio makes
 
 {{fig:write-cost}} shows the difference. With a buffer, a call's copy must still copy the whole buffer, and read must make a string from part of it.
 
-The counter's limits: from 0, an increment of 1000000000000000 answers that, and 1 more answers -1. A step's delta has at most 15 digits, 999999999999999, so only a direct increment reaches the limit in one go.
-
 ### Records that outlive a restart {#on-disk}
 
 "The records must survive a restart. What changes?"
 
-Today a restart loses every record. A saved version writes a log, a file that only grows at its end. Each call whose steps all worked appends one line, flushed to the disk before the copies are swapped in; a line is only safe once flushed.
+Today a restart loses every record. A saved version writes a log, a file that only grows at its end. Transaction's commit appends one line for the call, flushed to the disk before it swaps the copies in; a line is only safe once flushed.
 
 {{figure: restart}}
 
