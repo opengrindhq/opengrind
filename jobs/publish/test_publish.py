@@ -127,6 +127,23 @@ class Gates(Fixture):
             gates.validate(sqlite3.connect(fewer), sqlite3.connect(live))
         gates.validate(sqlite3.connect(live), sqlite3.connect(fewer))  # more tags is fine
 
+    def test_a_tag_that_moved_with_a_merged_question_has_not_disappeared(self):
+        def db(questions, former, tags):
+            d = sqlite3.connect(":memory:")
+            d.executescript("CREATE TABLE question (rid INTEGER PRIMARY KEY, id TEXT); CREATE TABLE question_former (old_id TEXT, qid TEXT);"
+                            "CREATE TABLE qc (cid INTEGER, rid INTEGER, tag INTEGER)")
+            d.executemany("INSERT INTO question VALUES (?, ?)", questions)
+            d.executemany("INSERT INTO question_former VALUES (?, ?)", former)
+            d.executemany("INSERT INTO qc VALUES (?, ?, 1)", tags)
+            return d
+        live = db([(1, "add"), (2, "sum")], [], [(7, 1), (8, 1), (7, 2)])
+        merged = db([(2, "sum")], [("add", "sum")], [(7, 2), (8, 2)])
+        self.assertEqual(gates.lost_tags(merged, live), set())
+        dropped = db([(2, "sum")], [("add", "sum")], [(7, 2)])
+        self.assertEqual(gates.lost_tags(dropped, live), {(8, 1)}, "a tag the kept question lacks still disappears")
+        gone = db([(2, "sum")], [], [(7, 2), (8, 2)])
+        self.assertEqual(gates.lost_tags(gone, live), {(7, 1), (8, 1)}, "without formerIds the question just left")
+
     def test_a_link_in_a_word_column_is_caught(self):
         published, _ = self.made("leaky")
         db = sqlite3.connect(published)
