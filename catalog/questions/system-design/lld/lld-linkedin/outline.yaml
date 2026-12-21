@@ -1,0 +1,911 @@
+# LinkedIn: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A picture is an id in figures.yaml;
+# map:<step> is the class map (the figure `classes`) as it stands at that step, and
+# <figure>:<group> is a staged figure shown up to that group.
+# `stage` and `twist` name build.yaml's. A "code:" comment says which of the reference's
+# methods the step puts in, with {{code: Class.method}}; each appears once, in the step that finishes it.
+#
+# Every return value here was printed by running the reference, never worked out by hand. The main run is one Network
+# and 121 calls, 122 including the constructor, in the order of example.values: three members of a small design studio, maya, theo and iris; zed never
+# joins. It was run through jobs/verify/runner.py in Python (solutions/python, python3 -B, Python 3.13, no __pycache__
+# left) and in Java (solutions/java); the two agree on all 122. jobs/verify/lld_build.py lld-linkedin passes, so both
+# languages also agree on all 36 tests (356 calls). The story writes a request as "maya to theo", which means
+# send_request(maya, theo): Maya sends, Theo receives; an answer as accept(member, sender), the first name the one
+# answering; an endorsement as "theo endorses maya's sql", endorse(theo, maya, sql). Each values entry and each step's worked text opens with "So far:",
+# the state before that step's calls. The final state: maya connected to theo, skills python and sql, each endorsed by
+# theo, level connections; theo connected to maya, skills design (iris, maya) and figma (nobody), public; iris connected
+# to nobody, no skills, public.
+#
+# Side runs say so. Each replays the main run up to the step named, then changes only the part named, by replacing one
+# method of the Python reference for the run. They are Python only; nothing of them is kept in the repo:
+#  - capitals (step members, practice two-joins): on a fresh Network, join maya, maya, the empty name, Maya: true,
+#    false, false, true. Unchanged reference; not part of the main run.
+#  - same direction only (step requests): is_waiting checks only "has the sender already asked the receiver". From the
+#    start of step requests: maya to theo true; again false; theo to maya true; pending theo [maya], pending maya
+#    [theo]; accept(theo, maya) true; pending maya still [theo]; accept(maya, theo) true; connections maya [theo].
+#  - either side answers (step answer): take also looks in the sender's list. maya to theo, then accept(maya, theo):
+#    true, connected, pending theo empty. Maya said yes to her own request.
+#  - one side written (step both-sides): connect adds only the accepter's side. maya to theo, accept(theo, maya): true;
+#    are_connected(theo, maya) true, (maya, theo) false; connections theo [maya], maya []; maya to theo: true again.
+#  - one side unwritten on disconnect (step both-sides): run as a mutation of the tests, not of the main run: three tests
+#    fail (connections-disconnect-and-reconnect, endorsements-outlive-the-connection,
+#    privacy-connections-level-follows-the-connection). The story says only "one of them still lists the other".
+#  - remove the name only (step remove-skill): Profile.remove_skill leaves Endorsements alone. maya, theo connected;
+#    maya sql, python; theo endorses sql: true; remove sql: true; count sql 1; add sql: true; count 1; theo endorses
+#    sql: false.
+#  - viewers taken when the level is set (step at-the-moment): set_visibility("connections") stores a fixed copy of the
+#    owner's connections. maya, theo connected; set connections: true; can_view(theo, maya) true; disconnect: true;
+#    can_view(theo, maya) still true; iris to maya, accept(maya, iris): true; can_view(iris, maya) false.
+#  - privacy grid (step who-may-look, figure three-levels): from the start of the step, each level set in turn,
+#    can_view of maya by maya, theo, iris, zed: public T T T F; connections T T F F; private T F F F.
+#    visible_skills(theo, maya), Maya's skills as Theo sees them: python, sql at public and connections; empty at
+#    private. (Theo's own skills are design and figma.)
+#  - a new level (step who-may-look's cost line): a class ConnectionsOfConnections (allows when the viewer is connected to the
+#    owner or to one of the owner's connections) and one entry "extended" in VISIBILITIES. From the final state: iris
+#    to theo, accept(theo, iris): true; can_view(iris, maya) false; set maya extended: true; can_view(iris, maya) true;
+#    theo true; visible_skills(iris, maya) python, sql; disconnect(iris, theo): true; can_view(iris, maya) false;
+#    "Extended": false. Java would need a branch in Visibility.named as well; not run. Folded into step who-may-look's
+#    cost line, not a go deeper section of its own, to keep the length.
+#  - in common (go deeper in-common): from the final state with iris and theo connected again, the intersection of
+#    maya's and iris's sets in Relationships.links: [theo]. The cost: at most the size of the smaller set if you loop
+#    over it.
+#  - two callers (go deeper two-callers), with the reference's own pieces on two fresh members maya and theo: both
+#    checks (connected, is_waiting) for maya to theo and for theo to maya answer "may send" before either request is
+#    stored; then both are stored. pending theo [maya], pending maya [theo]; accept(theo, maya): true; pending maya
+#    still [theo]; accept(maya, theo): true. And a reader between the two halves of connect (theo's side written,
+#    maya's not): are_connected(theo, maya) true, (maya, theo) false, connections maya []. The fix: one lock at Network,
+#    or a reentrant lock in Community (one the same caller may take again). A plain lock in each Community method waits
+#    for ever, since visible_skills calls can_view and skills, each of which would take it again.
+#  - checks for test gaps (header below): same sender after a decline (from the start of step answer, decline(theo,
+#    iris) true, iris to theo true, pending theo [maya, iris]); a refused word keeps private (final state, set private
+#    true, set friends false, can_view(theo, maya) false); endorse again after reconnecting (final state, iris to theo,
+#    accept: true; iris endorses theo design: false; figma: true; counts 2 and 1).
+#
+# Where the question's own texts say more than the reference does. The story says what the code does; the story stage
+# fixes question.yaml's task and technique and build.yaml's texts where noted, never statement.md, solutions/ or tests/:
+#  - question.yaml task "extensible to new relationship types": there is one kind, the connection. Relationships is a
+#    plain class with two maps (waiting requests, connections) and no hook for another kind. A follow (twist follow)
+#    adds a map and methods to Relationships, rules to Community and methods to Network. Suggested task: "... with
+#    members, profiles, connection requests, connections and skill endorsements, and a replaceable rule for who may
+#    look at a profile." Go deeper follow says what a second kind changes.
+#  - question.yaml technique "rule-enforcing domain classes and strategy-based extension points": there is one strategy,
+#    the privacy rule (Visibility and its three classes). The rules are not in the domain classes alone, nor (as
+#    build.yaml design.overview says) "in one place". Community checks the rules that need the member list: join,
+#    send_request, endorse and can_view. Relationships decides accept, decline and disconnect from its own maps, and
+#    ConnectionsOnly asks Relationships itself. Profile refuses an empty or repeated skill; Endorsements refuses a second
+#    endorsement by one member; "only the receiver answers" is enforced by where Relationships files a request, with no
+#    check at all. Suggested technique (18 words at most): "A thin front, requests filed under their receiver, both
+#    sides of a connection written together, and one swappable rule per privacy level". Community's docstring
+#    ("decides every rule, so each one is written once") says too much; the story says "the rules that need the member
+#    list". build.yaml design.overview gets the same fix.
+#  - build.yaml design.overview "a connection is stored the same for both members" and hint 2 "both members see it from
+#    one record, not two that must be kept in step": the reference keeps two entries, theo in maya's set and maya in
+#    theo's, kept equal because only Relationships.connect and Relationships.disconnect write them, each writing both.
+#    Suggested hint 2: "Let one class write both sides of a connection in the same method, and let nothing else write
+#    them."
+#  - build.yaml hint 3 "Check who is answering before you change anything": there is no such check. accept and decline
+#    look only in the answering member's own list, so anyone else finds nothing. Suggested: "File a request where only
+#    the member it was sent to will look for it."
+#  - build.yaml design.overview and twist privacy listenFor "a new privacy setting is a new class": also one entry in
+#    VISIBILITIES (Python) or one branch in Visibility.named (Java), and only while the rule needs nothing allows()
+#    doesn't get. allows receives the whole Relationships, which can also write (request, connect); a rule that needs a
+#    member's own data (a company, a block list) changes the interface and all three classes. Suggested: "a new class
+#    and one line where the words become rules, as long as it needs only who is connected."
+#  - statement "which classes and interfaces": the one interface, Visibility, is Java only. Python's three level classes
+#    share no base: any object with allows will do. Visibility.named is a static method of the Java interface and a
+#    module function named() in Python, so neither {{code: Visibility}} nor {{code: Visibility.named}} has a Python twin.
+#  - statement "a connection must be visible to both members or to neither": "visible" is the privacy word here. The
+#    story says "both members see it or neither" and keeps "look", "can_view" and "level" for privacy. It holds one call
+#    at a time: connect writes two entries in turn, with no lock (two-callers side run).
+#  - build.yaml signature connections.about and endorsers.about say "in alphabetical order": the reference sorts in plain
+#    character order, capitals first (Zed before alice). Fix: "in plain character order, capitals first".
+#  - build.yaml signature set_visibility.about "False if nothing was changed": wrong, it answers true for the same level
+#    again. Fix: "False for a stranger or a word that is not a level; true otherwise, even for the level it already has."
+#  - build.yaml twist follow listenFor "The connection code doesn't grow a branch for each kind": aspirational, there is
+#    no hook (go deeper follow says so). Fix: "Says what a second kind touches today: a map in Relationships, rules in
+#    Community, methods in Network." statement.md "how a new kind of relationship can be added later" says the same;
+#    statement.md is left as it is, and the story answers it in go deeper follow.
+#  - Threads: nothing in question.yaml or build.yaml claims them, and there is no lock in either language. send_request
+#    checks and then writes, so two crossing requests can both get through (side run). The story says "one call at a
+#    time" and go deeper two-callers says where the lock goes.
+#  - No text claims constant time. The costs as they are: is_waiting scans two waiting lists, take scans one, a skill or
+#    endorser check scans a list, connections and endorsers sort on every call. The story never says "constant time".
+#  - Two guards in Community.endorse can't be seen from outside: "endorser == name" and "endorser not in members". The
+#    connected check already refuses both (no member is connected to herself, and a stranger is connected to nobody).
+#    A copy without either passes every test. The story says the connected check covers them and the explicit guards
+#    name each reason; maya endorsing her own sql answers false either way.
+#
+# Test gaps found by changing a scratch copy of the Python reference and running all 36 tests (tests/ is not this
+# stage's to change; listed for the maintainer):
+#  - No test sends a request to, or accepts one for, a member at the private level. A copy whose send_request refuses a
+#    private receiver passes all 36. Requirement privacy-only-views says requests work as before. Step at-the-moment's
+#    main run covers it in the story (theo to maya while private: true).
+#  - No test endorses a member at the connections level. A copy that refuses endorse for such an owner passes all 36.
+#  - No test has the same sender ask again after a decline; connections-decline-then-try-again asks the other way. A copy
+#    that bars the same direction after a decline passes all 36.
+#  - No test checks that a refused word keeps a level other than public. A copy that resets to public on a bad word
+#    passes all 36 (privacy-bad-levels starts from public).
+#  - No test endorses again after a disconnect and a reconnect. A copy that answers true for an endorser already listed,
+#    once they have reconnected, passes all 36. The reference answers false (side run).
+#
+# What the reference has and doesn't, for {{code:}}:
+#  - Network passes every call on; it is put in at step members as {{code: Network.join}} only, the rest in a sentence.
+#  - Member, Profile, Endorsements and Relationships as whole classes show later steps' members (Member.visibility,
+#    Profile.removeSkill, Endorsements.clear, Relationships.connect). So each step puts in methods only, and
+#    {{code: Member}} waits for step who-may-look, where its last field arrives.
+#  - Community.sendRequest shows the connected guard at step requests, before connections exist. Say that no pair is
+#    connected yet, so it never refuses; step both-sides gives it something to read.
+#  - Visibility (Java interface with the static named) at step who-may-look: a java block of the interface and a python
+#    block of VISIBILITIES and named(), whose comment says Python needs no base class.
+#
+# Each class has one home from the step that brings it, and no rule moves between classes later:
+# Network passes calls on (members). Community keeps members by name and checks the rules that need the member list:
+# join, send_request, endorse and can_view (members, requests, endorse, who-may-look); accept, decline and disconnect go
+# straight to Relationships. Member holds a name, from step skills a Profile, from step who-may-look a
+# rule. Relationships keeps waiting requests by receiver (requests, answer) and connections both ways (both-sides).
+# Profile keeps skills in order and refuses repeats (skills), owns Endorsements (endorse) and clears them on removal
+# (remove-skill). Endorsements keeps who endorsed each skill, once each. Visibility (Java), Anyone, ConnectionsOnly and
+# OnlyMe each answer allows (who-may-look); ConnectionsOnly asks Relationships every time (at-the-moment).
+#
+# Words, one for each idea. "member" for a name that joined; "request" for an ask waiting for an answer; "sender" and
+# "receiver"; "waiting" for a request not yet answered (never "pending" in prose, only the method's name); "connected"
+# and "connection"; "profile"; "skill"; "endorse" and "endorsement", "endorser"; "level" for public, connections or
+# private; "rule" for the object that answers allows; "look at a profile" for what can_view decides, never "visible"
+# for a connection. Say "the connections level" every time, so it is not read as the connections list. Never
+# "facade" before members, "guard clause" before requests, "invariant" before both-sides, "composition" before skills,
+# "single responsibility" before endorse, "cascading delete" before remove-skill, "strategy" before who-may-look,
+# "single source of truth" before at-the-moment.
+# Gloss before use: map (a lookup from a key to a value: here from a name), list (kept in order), set (a collection with
+# no repeats and no order; first at step requests), interface, thread, lock, plain character order (capitals before
+# lower case). Step who-may-look teaches only strategy pattern; "interface" is glossed in the java block's one-line
+# comment, and the python block's comment says "any object with allows will do" (no "duck typing"). "lock" is glossed in
+# go deeper two-callers only; scope says "without one caller at a time".
+#
+# The interview and practice drafts that stood at the end of this file moved to interview.yaml and practice.yaml at
+# the story stage, with the outline review's fixes: full setups for every case, every rubric row with a probe, pushes
+# that don't name the design, wrong roads with exposes, twist probes with a step.
+#
+# Length: solution.md is held to 4,500-6,300 words. Go deeper sections about 140 words each, the two format sections
+# about 100, one trace table per step; the new-level side run is folded into step who-may-look's cost line.
+# No numbers.yaml: no decision here turns on a size. "A few thousand members" is said in words only, in scope and in
+# a step's cost.
+outline: 1
+question: lld-linkedin
+
+hard: >-
+  Each list is easy. What's hard is where each rule lives. Only the member asked may say yes, so a request must be
+  filed where nobody else can reach it. A connection must read the same from both sides, so one class writes both. A
+  skill's endorsements must go when the skill goes. And who may look must be one swappable rule, asked at the moment
+  of looking.
+
+way_in:
+  main: grow-by-requirement
+  also: [follow-one-thing]
+  why: >-
+    The story follows three members of a small design studio, Maya, Theo and Iris, as the site asks for more. Maya
+    asks Theo to connect, and Iris asks too, so requests need a home. Maya tries to accept her own request, which
+    brings the rule that only the receiver answers. Theo's yes must show from both sides. Then skills, endorsements,
+    a removed skill, and a privacy level that must follow Theo when he disconnects. Every value fits on one card per
+    member: a few names, two or three skills.
+
+example:
+  story: >-
+    Maya, Theo and Iris join a professional networking site. Maya and then Iris ask Theo to connect. Maya tries to
+    answer her own request; Theo declines Iris and accepts Maya. Iris asks again and Theo accepts. Maya lists sql and
+    python, Theo design and figma, and they endorse each other's skills. Maya removes sql and adds it back. Then she
+    lets only her connections look, and Theo disconnects and reconnects. zed never joins.
+  small: >-
+    The problem to keep in mind. Maya asks Theo to connect. Maya, not Theo, calls accept; the question is whether
+    that makes them connected. And once Theo says yes, Maya hides her profile from everyone but her connections, and
+    Theo disconnects; the question is whether he may still look at it. Steps answer and at-the-moment answer both.
+  values:
+    members: >-
+      join maya: true; theo: true; iris: true; maya again: false; the empty name: false. (pending maya and
+      connections maya answer empty; the story leaves them out, since no list exists yet)
+    requests: >-
+      So far: three members, nothing waiting. "maya to theo" means send_request(maya, theo): Maya sends, Theo
+      receives. maya to theo: true; iris to theo: true. pending theo: maya,
+      iris. theo to maya: false; maya to theo again: false; maya to maya: false; maya to zed: false; zed to maya:
+      false. pending maya: empty; pending zed: empty
+    answer: >-
+      So far: Theo's waiting list maya, iris. accept(member, sender): the first name is the one answering.
+      accept(maya, theo): false; decline(maya, theo): false; pending theo:
+      maya, iris. decline(theo, iris): true; pending theo: maya. decline(theo, iris) again: false. accept(theo, maya):
+      true; pending theo: empty. accept(theo, maya) again: false. iris to theo: true; pending theo: iris
+    both_sides: >-
+      So far: Theo accepted Maya; Iris's request waits. are_connected(maya, theo): true; (theo, maya): true. connections
+      maya: theo; theo: maya. maya to theo: false; theo to maya: false. accept(theo, iris): true; connections theo:
+      iris, maya. are_connected(maya, iris): false; (maya, maya): false. disconnect(iris, theo): true; connections
+      theo: maya; iris: empty. disconnect(theo, iris) again: false. theo to iris: true; accept(iris, theo): true;
+      connections theo: iris, maya
+    skills: >-
+      So far: Maya and Theo connected, Theo and Iris connected. add_skill maya sql: true; python: true; sql again:
+      false; the empty name: false; zed sql: false. skills maya: sql, python. skills zed: empty. theo design: true;
+      figma: true; skills theo: design, figma. skills iris: empty
+    endorse: >-
+      So far: Maya has sql, python; Theo design, figma. theo endorses maya's sql, endorse(theo, maya, sql): true;
+      again: false; iris endorses maya's sql: false; maya endorses her own sql: false; theo endorses maya's go: false;
+      maya's SQL: false. maya endorses theo's design: true; iris endorses theo's design: true. endorsement_count theo design: 2; endorsers: iris, maya. count maya sql: 1; endorsers:
+      theo. count maya python: 0; maya go: 0. disconnect(iris, theo): true; count theo design: 2; endorsers: iris,
+      maya. iris endorses theo's figma: false; count theo figma: 0
+    remove_skill: >-
+      So far: Maya's sql endorsed by Theo. remove_skill maya sql: true; skills maya: python; count sql: 0; endorsers
+      sql: empty. theo endorses maya's sql: false. remove sql again: false. add_skill maya sql: true; skills: python, sql;
+      count sql: 0. theo endorses maya's sql: true; count: 1. remove zed sql: false; remove maya go: false
+    who_may_look: >-
+      So far: Maya connected to Theo, not to Iris; everyone public. can_view(iris, maya): true. set_visibility maya
+      connections: true. can_view(theo, maya): true; (iris, maya): false; (maya, maya): true; (maya, iris): true.
+      visible_skills(theo, maya): python, sql; (iris, maya): empty. set friends: false; Private: false; the empty word: false; zed
+      public: false. can_view(theo, maya): true; (zed, maya): false; (maya, zed): false. set connections
+      again: true
+    at_the_moment: >-
+      So far: Maya at the connections level, connected to Theo. disconnect(maya, theo): true. can_view(theo, maya):
+      false; visible_skills(theo, maya): empty. count maya sql: 1. set private: true. theo to maya: true; pending
+      maya: theo; accept(maya, theo): true; are_connected: true. can_view(theo, maya): false. theo endorses maya's
+      python: true; endorsers python: theo. connections maya: theo. set connections: true; can_view(theo, maya):
+      true; visible_skills(theo, maya): python, sql. can_view(iris, maya): false
+    end: >-
+      Maya: connected to Theo, skills python and sql, each endorsed by Theo, the connections level. Theo: connected to
+      Maya, skills design (endorsed by Iris and Maya) and figma, public. Iris: connected to nobody, public
+    side_runs: 'see the header: same direction only, either side answers, one side written, remove the name only, viewers taken when set, the privacy grid, a new level (in step who-may-look''s cost), in common, two callers'
+
+scope:
+  asks:
+    - you: What is a member? Do they have passwords, photos or a feed?
+      them: >-
+        Only a non-empty name, and capitals matter, so maya and Maya are two members. Members are never removed.
+        Logins, photos, messages, feeds and notifications are out of scope.
+    - you: Who may send a request to whom?
+      them: >-
+        Any member to any other, while they are not connected and no request waits between them, whichever way it
+        was sent. A sender can't take a request back.
+    - you: Who answers a request, and what happens to it then?
+      them: >-
+        Only the member it was sent to. accept connects the two; decline doesn't. Either way the request is gone, and
+        a declined pair may ask again. Waiting requests are listed oldest first.
+    - you: Is a connection one way, and can it end?
+      them: >-
+        Both ways, always. connections lists names in plain character order, capitals first. Either member may
+        disconnect, which ends it for both, and they may connect again.
+    - you: What is a skill, and who may endorse one?
+      them: >-
+        A non-empty name, once per member, listed in the order added. A connected member other than the owner may
+        endorse a skill on the profile, once. Removing a skill removes its endorsements; endorsements stay when two
+        members disconnect.
+    - you: What privacy choices are there?
+      them: >-
+        public, connections or private, in lower case; new members are public. The owner may always look. A level
+        changes only can_view and visible_skills, and the connections level follows the connection as it changes.
+    - you: What does a call that can't be carried out do?
+      them: Nothing throws. It returns false, 0 or an empty list, and changes nothing.
+    - you: How big does it get, and is it one thread?
+      them: >-
+        A few thousand members, a few hundred connections each at most. Everything is in memory. It is one thread, one
+        call at a time: the tests call one method, wait for its answer, then call the next.
+  must:
+    - Add members by unique non-empty name, and refuse a call about a stranger without changing anything.
+    - Let a member ask another to connect, keep waiting requests oldest first, and let only the receiver accept or decline.
+    - Keep a connection the same from both sides, list it in plain character order, and let either member end it.
+    - Keep a member's skills in the order added, let connected members endorse each skill once, and clear a skill's endorsements when it is removed.
+    - Let each member choose who may look at their profile, decided at the moment of looking.
+  well:
+    - A refused call never throws and changes nothing.
+    - A new privacy level is a new class and one line where the words become rules, as long as it needs only who is connected.
+    - The same calls always give the same answers; lists come in a stated order.
+    - A few thousand members, so a scan of one member's waiting list or skills is fine.
+  not_now:
+    - Following, blocking and requests that lapse. Go deeper follow, block and expiry say what each changes.
+    - Connections in common. Go deeper in-common.
+    - Two threads at once. The tests make one call at a time; go deeper two-callers shows what goes wrong without one caller at a time.
+    - Saving to disk. A restart loses every member.
+
+steps:
+  # code: Network.join, Community.join. The rest of Network in a sentence: every method passes the call to Community.
+  # Member holds a name only for now ({{given.member_note}}: "a name"). The map is glossed here. Capitals: say in words
+  # that join Maya would make a second member; not in the main run.
+  - id: members
+    stage: connections
+    title: Keep each member under their name
+    reason:
+      kind: requirement
+      says: >-
+        Maya, Theo and Iris join. Every later call names members, so each name must find its member, and a second
+        maya or an empty name must change nothing.
+    idea: >-
+      Community keeps a map, a lookup from each name to its Member. join checks first: an empty name, or one the map
+      already holds, answers false and adds nothing. Capitals matter, so maya and Maya would be two members. The tests
+      call one class, Network, which passes every call to Community and keeps nothing itself. That's a facade: one
+      small front that stays put while the classes behind it change.
+    moves: [simplest-design, numbered-flow, tiny-example]
+    options:
+      - try: 'Network keeps the maps and makes every check itself'
+        verdict: 'works at a cost'
+        why: 'it passes this step, but every later rule lands in the class the tests call, beside every other method'
+      - try: 'A list of names, searched on every call'
+        verdict: 'works at a cost'
+        why: 'a scan per call, and nowhere to hang a profile later'
+      - try: 'A map from name to Member, kept by Community behind a thin Network, one with no logic of its own'
+        verdict: 'our pick'
+    worked: >-
+      So far: nothing. join(maya), join(theo) and join(iris): true each. Then join(maya) again: false. join with the
+      empty name: false.
+    cost: >-
+      One more class to pass through on every call. A Member holds only a name for now.
+    leaves_open: Maya wants to connect with Theo, and her request needs somewhere to wait until he answers.
+    numbers: []
+    term: facade
+    pictures: [map:members, member-lookup]
+    ask: Maya joins twice and someone joins with an empty name. What does each join answer, and which class decides?
+    wrong:
+      - says: 'Throw an error for a taken name'
+        breaks: 'Breaks: we were told nothing throws; join answers false and changes nothing'
+      - says: 'Treat maya and Maya as one member'
+        breaks: 'Breaks: we were told capitals matter; join Maya must answer true and make a second member'
+      - says: 'Give each Member a set of its connections now'
+        breaks: 'Not yet needed: nobody has asked anyone yet; step both-sides decides where connections live'
+    exit: Which class do the tests call, and which class keeps the members and decides join?
+
+  # code: Community.sendRequest, Relationships.request, Relationships.isWaiting, Relationships.pendingFor. Gloss "set"
+  # in the option that uses one. The connected guard in sendRequest: say no pair is connected yet. The
+  # same-direction-only check is a side run. Relationships arrives on the map.
+  - id: requests
+    stage: connections
+    title: Let a request wait in the receiver's list
+    reason:
+      kind: example
+      says: >-
+        Maya asks Theo to connect, then Iris does. Theo must see both, Maya's first. And while Maya's request waits,
+        Theo asking Maya back would make two requests for one pair.
+    idea: >-
+      "maya to theo" means send_request(maya, theo): Maya sends, Theo receives. A new class, Relationships, keeps who
+      waits for whom: a map from each receiver to the list of senders waiting
+      on them, oldest first. pending(theo) returns a copy of Theo's list. send_request starts with guard clauses:
+      checks at the top of a method that answer false before anything changes. Both names must be members, they must
+      differ, they must not be connected, and no request may wait between them in either direction. Only then does
+      the sender go to the end of the receiver's list.
+    moves: [tiny-example, options-with-verdicts, wrong-answer-failing]
+    options:
+      - try: 'File each request under its sender'
+        verdict: 'works at a cost'
+        why: 'pending(theo) must then search every member''s list for theo'
+      - try: 'A set of senders for each receiver, a collection with no repeats and no order'
+        verdict: breaks
+        why: 'a plain set keeps no order, and pending must list the oldest first'
+      - try: 'Refuse only the same request again, maya to theo twice'
+        verdict: breaks
+        why: 'side run: theo to maya answers true while hers waits; later, when Theo says yes, Maya''s list still holds theo, a request between two connected members'
+      - try: 'A list of senders for each receiver, in arrival order'
+        verdict: 'our pick'
+    worked: >-
+      So far: three members, nothing waiting. maya to theo: true. iris to theo: true. pending theo: maya, iris. theo
+      to maya: false, a request already waits the other way. maya to theo again: false. maya to maya, maya to zed and
+      zed to maya: false each. pending maya and pending zed: empty.
+    cost: >-
+      Each send scans two waiting lists, up to a few thousand names, still a quick scan at this size. A request is only a name in a
+      list: no id, no time. Go deeper expiry adds a time.
+    leaves_open: Theo's list holds maya and iris, and someone must answer them. Maya sent one, and she is a member too.
+    numbers: []
+    term: guard-clause
+    pictures: [map:requests, theo-waiting]
+    ask: Maya's request to Theo waits. What do theo to maya and maya to theo answer now, and why?
+    wrong:
+      - says: 'Connect them at once when Theo asks Maya back'
+        breaks: 'Breaks: we were told send_request answers false while a request waits either way; a send never connects anyone'
+      - says: 'Throw when the receiver is not a member'
+        breaks: 'Breaks: we were told nothing throws; maya to zed answers false'
+    exit: Where does a waiting request live, and which four checks does send_request make before it changes anything?
+
+  # code: Relationships.take, Community.decline. Community.accept waits for both-sides (it calls connect). The
+  # either-side design is a side run. Relationships gains take: its note changes through {{given.rel_note}}.
+  - id: answer
+    stage: connections
+    title: Let only the receiver answer
+    reason:
+      kind: example
+      says: >-
+        Maya's request waits in Theo's list. Maya calls accept(maya, theo), saying yes for him. If that connected
+        them, any member could connect herself to anyone she had asked.
+    idea: >-
+      accept(member, sender) and decline(member, sender): the first name is the one answering. Both look only in the
+      answering member's own list. There is no log-in here, so the name passed is trusted (logins are out of scope).
+      Relationships.take(receiver, sender) removes the sender from the receiver's list and says whether it was there.
+      Maya's list holds nothing from Theo, so her accept finds nothing and answers false. No line asks "who is
+      calling?": the request is filed under its receiver, so only the receiver can reach it. An answered request is
+      gone. decline is a take and nothing more, so the pair may ask again. For now accept only takes the request out;
+      step both-sides adds the connect.
+    moves: [wrong-answer-failing, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Look for the request in either member''s list'
+        verdict: breaks
+        why: 'side run: accept(maya, theo) answers true; Maya said yes to her own request'
+      - try: 'A Request object with a status: waiting, accepted or declined'
+        verdict: 'works at a cost'
+        why: 'answered requests pile up, and every "does one wait?" check must skip them; the tests never ask about an answered one'
+      - try: 'Take the request out of the receiver''s own list'
+        verdict: 'our pick'
+    worked: >-
+      So far: Theo's list maya, iris. accept(maya, theo): false. decline(maya, theo): false. Theo's list unchanged.
+      decline(theo, iris): true, list maya. decline(theo, iris) again: false. accept(theo, maya): true, list empty.
+      accept again: false. iris to theo again: true, list iris.
+    cost: >-
+      take scans that same waiting list, up to a few thousand names. A sender can't withdraw a request; nobody asked for that.
+    leaves_open: Theo said yes to Maya. Both must now see the connection, from either side, or neither must.
+    numbers: []
+    term: null
+    pictures: [map:answer, who-answers]
+    ask: Maya sent Theo a request. What do accept(maya, theo) and accept(theo, maya) each answer, and what makes the first fail?
+    wrong:
+      - says: 'Check the answerer''s name in accept as well as looking in the list'
+        works_at_a_cost: 'Works at a cost: correct, but it says again what the list already says; take finds nothing for anyone else'
+      - says: 'After a decline, refuse that pair for good'
+        breaks: 'Breaks: we were told a declined pair may ask again; iris to theo answers true'
+    exit: Why can't Maya accept her own request, and what is left of a request after a decline?
+
+  # code: Relationships.connect, Relationships.disconnect, Relationships.connected, Relationships.friendsOf,
+  # Community.accept. Plain character order is glossed here. Relationships' note changes through {{given.rel_note}}.
+  # The one-sided design is a side run. Say "one call at a time" and point at go deeper two-callers.
+  - id: both-sides
+    stage: connections
+    title: Write a connection for both members at once
+    reason:
+      kind: example
+      says: >-
+        Theo accepts Maya. are_connected(maya, theo) and are_connected(theo, maya) must agree, and so must their lists.
+        Written on one side only, Theo lists Maya, Maya lists nobody, and Maya may send Theo a fresh request.
+    idea: >-
+      Relationships keeps a second map, from each member to the set of names they're connected to. connect adds each
+      name to the other's set, in one method; disconnect takes both out, in one method; nothing else writes the map.
+      So one fact always holds: Theo is in Maya's set exactly when Maya is in Theo's. That's an invariant, a fact true
+      before and after every call. accept is a take, then a connect. connections sorts the set in plain character
+      order, capitals before lower case, and send_request's connected guard now has something to read.
+    moves: [wrong-answer-failing, options-with-verdicts, tiny-example]
+    options:
+      - try: 'Write only the accepter''s side'
+        verdict: breaks
+        why: 'side run: Theo lists maya, Maya lists nobody, are_connected(maya, theo) is false, and maya to theo answers true'
+      - try: 'Write one side, and check both on every read'
+        verdict: 'works at a cost'
+        why: 'are_connected looks twice, and listing Maya''s connections searches every other member''s set'
+      - try: 'Each Member keeps its own set, and accept writes both'
+        verdict: 'works at a cost'
+        why: 'two objects kept in step by every caller that connects or disconnects, not by one class'
+      - try: 'One map in Relationships, written for both names by connect and disconnect only'
+        verdict: 'our pick'
+    worked: >-
+      So far: Theo accepted Maya; Iris's request waits. are_connected both ways: true. connections maya: theo; theo:
+      maya. maya to theo and theo to maya: false. accept(theo, iris): true; connections theo: iris, maya.
+      are_connected(maya, iris) and (maya, maya): false. disconnect(iris, theo): true; theo lists maya, iris nobody.
+      disconnect(theo, iris) again: false. theo to iris, accept(iris, theo): true; theo lists iris, maya.
+    cost: >-
+      Each connection is stored twice, once under each name, and only one class keeps the two equal. One call at a
+      time that is enough; with two threads, a reader could see one half (go deeper two-callers).
+    leaves_open: Maya wants to list her skills, sql and then python.
+    numbers: []
+    term: invariant
+    pictures: [map:both-sides, two-sides]
+    ask: Theo accepts Maya's request. Which two sets change, and which class is the only one that writes them?
+    wrong:
+      - says: 'On disconnect, take out only the side of the member who asked'
+        breaks: 'Breaks: we were told a disconnect ends it for both; one of them would still list the other'
+      - says: 'Keep each set sorted as connections arrive'
+        works_at_a_cost: 'Works at a cost: saves the sort on each read, but every connect must find the place; at our sizes a sort per read is fine'
+    exit: What fact about the two sets holds after every call, and why can no other class break it?
+
+  # code: Profile.addSkill, Community.addSkill, Community.skills. Member gains profile: its note changes through
+  # {{given.member_note}}. Profile arrives. Profile.hasSkill waits for endorse.
+  - id: skills
+    stage: endorsements
+    title: Give each member a profile of skills
+    reason:
+      kind: requirement
+      says: >-
+        Maya lists sql, then python. They must come back in that order, each once. python and Python would be two
+        skills.
+    idea: >-
+      Each Member is made with its own Profile, and the profile keeps a list of skill names in the order added.
+      add_skill refuses an empty name and one already there. The member owns its profile: made with it, never shared,
+      never swapped. That's composition: an object built from parts it makes and owns. Community finds the member and
+      hands the call over. skills returns a copy of the list, or an empty list for a stranger.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Put the skill list straight on Member'
+        verdict: 'works at a cost'
+        why: 'Member would hold a name, a list and later more, which change for different reasons'
+      - try: 'One map in Community from member to skills'
+        verdict: 'works at a cost'
+        why: 'the class that checks requests and connections would also keep every profile''s data'
+      - try: 'Profile as a subclass of Member'
+        verdict: 'works at a cost'
+        why: 'Theo''s profile would be a second member with its own name and rule, one person held as two objects'
+      - try: 'A Profile that each Member makes and owns'
+        verdict: 'our pick'
+    worked: >-
+      So far: Maya and Theo connected; Theo and Iris reconnected at the end of step both-sides. maya sql: true; python: true; sql again: false; the
+      empty name: false; zed sql: false. skills maya: sql, python. skills zed: empty. theo design and figma: true;
+      skills theo: design, figma. skills iris: empty.
+    cost: >-
+      The repeat check scans the list, a handful of names.
+    leaves_open: Theo wants to endorse Maya's sql, and each endorser must count once.
+    numbers: []
+    term: composition
+    pictures: [map:skills, maya-skills]
+    ask: Maya adds sql, python and sql again. What does each call answer, and what does skills(maya) return?
+    wrong:
+      - says: 'Return the skills sorted'
+        breaks: 'Breaks: we were told the order added; sql stays before python'
+      - says: 'Treat python and Python as one skill'
+        breaks: 'Breaks: we were told capitals matter; they are two skills'
+    exit: What does a profile hold, and why is it a part of the member rather than a kind of member?
+
+  # code: Endorsements.add, Endorsements.endorsers, Profile.hasSkill, Community.endorse. count in a sentence. Say the
+  # connected check also refuses maya endorsing herself and a stranger endorsing; the explicit guards name each reason.
+  # Endorsements arrives; Profile's note changes through {{given.profile_note}}.
+  - id: endorse
+    stage: endorsements
+    title: Keep endorsements apart from the skills
+    reason:
+      kind: requirement
+      says: >-
+        Theo endorses Maya's sql. Only a connected member other than Maya may, once for each skill, and only for a
+        skill she has. The count and the list of endorsers must be found from the skill's name.
+    idea: >-
+      Profile gets a second part, Endorsements: a map from each skill to the names who endorsed it. add refuses a
+      name already there, so each endorser counts once. endorsers sorts the names; the count is their number.
+      Community.endorse makes the checks that need two members: both exist, they differ, they're connected now, and
+      the skill is on her profile. The skill list and the endorsements change for different reasons, so each is its
+      own class. That's the single-responsibility principle: a class has one reason to change.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'A Skill object holding its name and its endorsers'
+        verdict: 'works at a cost'
+        why: 'removing a skill drops its endorsers for free, but skill order and the once-each rule share one class, and new endorsement data changes the skill'
+      - try: 'Keep endorsements with the endorser: whom Theo endorsed'
+        verdict: 'works at a cost'
+        why: 'counting Maya''s sql means asking every member'
+      - try: 'A number per skill'
+        verdict: breaks
+        why: 'a number can''t say who endorsed, so Theo''s second try would count twice, and endorsers has nothing to list'
+      - try: 'A map from skill to endorsers, apart from the skill list'
+        verdict: 'our pick'
+    worked: >-
+      So far: Maya has sql, python; Theo design, figma; Maya and Theo connected, Theo and Iris too. theo endorses maya's
+      sql: true; again: false. iris, not connected to Maya: false. maya herself: false. go, SQL: false. maya then iris
+      endorse theo's design: true; count 2, endorsers iris, maya. maya sql: 1, theo. python and go: 0. disconnect(iris,
+      theo): true; design still 2. iris endorses theo's figma: false.
+    cost: >-
+      Every "already endorsed?" check scans that skill's names, and endorsers sorts on every call: a few names each.
+    leaves_open: Maya removes sql. Theo's endorsement of it must not wait in the map for sql to come back.
+    numbers: []
+    term: single-responsibility
+    pictures: [map:endorse, endorsement-book]
+    ask: Maya and then Iris endorse Theo's design, and Iris disconnects from Theo. What are the count and the endorsers, and may Iris endorse figma?
+    wrong:
+      - says: 'Drop the endorsements when the two disconnect'
+        breaks: 'Breaks: we were told endorsements already given stay; Theo''s design still counts 2'
+      - says: 'List endorsers in the order they came'
+        breaks: 'Breaks: we were told plain character order; iris comes before maya, though Maya endorsed first'
+    exit: Which class decides who may endorse, and which class keeps who did?
+
+  # code: Profile.removeSkill, Endorsements.clear. Community.removeSkill in a sentence. The name-only design is a side
+  # run. Only members change: Profile's note changes through {{given.profile_note}}.
+  - id: remove-skill
+    stage: endorsements
+    title: Take a skill away with its endorsements
+    reason:
+      kind: example
+      says: >-
+        Maya removes sql, which Theo endorsed. If only the name goes, his endorsement stays in the map. When she adds
+        sql again it shows 1 at once, and Theo can't endorse it again.
+    idea: >-
+      Profile.remove_skill takes the name out of the list and tells Endorsements to clear that skill, in one method.
+      A removed skill takes its endorsements with it, and one added again starts at 0, with anyone free to endorse it.
+      That's a cascading delete: removing a thing also removes what hangs off it. The profile calls clear; it doesn't
+      reach into the endorsements' map.
+    moves: [wrong-answer-failing, tiny-example]
+    options:
+      - try: 'Take out the name only'
+        verdict: breaks
+        why: 'side run: sql added again counts 1, and Theo''s endorse answers false'
+      - try: 'Community calls clear after remove_skill'
+        verdict: 'works at a cost'
+        why: 'it works, but every caller that removes a skill must remember the second call'
+      - try: 'Profile takes out the name and clears its endorsements in one method'
+        verdict: 'our pick'
+    worked: >-
+      So far: Maya's sql endorsed by Theo. remove maya sql: true; skills python; count sql 0; endorsers empty. theo
+      endorses sql: false, no such skill. remove sql again: false. add sql: true; skills python, sql; count 0. theo
+      endorses sql: true; count 1. remove zed sql and maya go: false each.
+    cost: >-
+      Profile calls one method of Endorsements, clear, when a skill goes, and Community still reaches through Profile
+      to add and count.
+    leaves_open: Maya wants only her connections to look at her profile.
+    numbers: []
+    term: cascade-delete
+    pictures: [map:remove-skill, sql-removed]
+    ask: Maya removes sql and adds it again. Where does it sit in her list, what is its count, and may Theo endorse it?
+    wrong:
+      - says: 'Put sql back in its old place'
+        breaks: 'Breaks: we were told the order added; sql comes back after python'
+    exit: What goes with a removed skill, and what does the skill start with when it is added again?
+
+  # code: Visibility as a java block (the interface with allows and the static named) and a python block (VISIBILITIES
+  # and named(), comment: no base class needed, any object with allows; duck typing named here). Community.setVisibility,
+  # Community.canView, Member (whole, now finished). Anyone and OnlyMe in a sentence; ConnectionsOnly.allows waits for
+  # at-the-moment. Gloss interface. Visibility, Anyone, ConnectionsOnly, OnlyMe arrive.
+  - id: who-may-look
+    stage: privacy
+    twist: privacy
+    title: Give each member a rule for who may look
+    reason:
+      kind: requirement
+      says: >-
+        Maya chooses who may look at her profile: every member, her connections, or only herself. can_view and
+        visible_skills must follow her choice, and a new choice later must not mean editing can_view.
+    idea: >-
+      Each level is a small class with one method, allows(viewer, owner, relationships). Anyone answers true,
+      ConnectionsOnly asks whether the two are connected, OnlyMe answers false. A Member holds one, Anyone at the
+      start. set_visibility turns public, connections or private into its rule and refuses any other word. can_view
+      checks both are members, lets the owner in, then asks the rule. That's the strategy pattern: a swappable object
+      for one rule. In Java the three share Visibility (glossed in the java block's comment); in Python any object
+      with allows will do.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'A level word on Member, and a switch in can_view'
+        verdict: 'works at a cost'
+        why: 'every new level edits can_view, and the level rules sit beside the membership checks'
+      - try: 'Two true-or-false flags on Member'
+        verdict: 'works at a cost'
+        why: 'two flags can say three levels, but the fourth combination means nothing and a bug can store it; a rule object cannot be half-set'
+      - try: 'One small class per level, held by the member'
+        verdict: 'our pick'
+    worked: >-
+      So far: Maya connected to Theo, not to Iris; everyone public. can_view(iris, maya): true. Maya chooses
+      connections: true. Theo: true; Iris: false; Maya herself: true; Maya looking at Iris: true. visible_skills for
+      Theo: python, sql; for Iris: empty. friends, Private, the empty word: false each, and Theo still may look. zed
+      either way: false. connections again: true.
+    cost: >-
+      A new level is a class and one line where the words become rules, as long as it needs only who is connected
+      (side run: ConnectionsOfConnections and "extended"; Java also needs a branch in Visibility.named). allows gets
+      all of Relationships, more than it needs; a level that needs data we don't pass in, such as a block list, changes
+      the allows signature and all three rule classes.
+    leaves_open: Theo may look because he is connected, and step at-the-moment settles what he sees the moment he disconnects.
+    numbers: []
+    term: strategy-pattern
+    pictures: [map:who-may-look, three-levels]
+    ask: Maya chooses the connections level. Which of Maya, Theo, Iris and zed may look, and what does Iris get from visible_skills?
+    wrong:
+      - says: 'Hide Maya''s connections and refuse her requests while private'
+        breaks: 'Breaks: we were told a level changes only can_view and visible_skills; Maya sets private and Iris asks her to connect, and send_request(iris, maya) must still answer true'
+      - says: 'Accept Public in capitals too'
+        breaks: 'Breaks: we were told the words are lower case; Private answers false and changes nothing'
+    exit: Where does the rule for who may look live, and what does can_view check before it asks the rule?
+
+  # code: ConnectionsOnly.allows, Community.visibleSkills. The viewers-taken-when-set design is a side run. A
+  # ConnectionsOnly-uses-Relationships edge arrives; Member's note changes through {{given.member_note}}. Theo's
+  # request while Maya is private answers true: the main run covers a gap the tests leave.
+  - id: at-the-moment
+    stage: privacy
+    title: Ask the rule each time someone looks
+    reason:
+      kind: example
+      says: >-
+        Maya is at the connections level, and Theo may look. Then Theo disconnects. If the rule had kept its own list of
+        viewers, made when Maya chose the level, Theo would still see her skills.
+    idea: >-
+      ConnectionsOnly keeps nothing. can_view hands it Relationships each time, and it asks connected(viewer, owner)
+      then. So the answer follows the connection: Theo loses sight when he disconnects and gets it back when they
+      reconnect. Relationships stays the one class that knows who is connected. That's a single source of truth: one
+      class owns each fact, and everyone else asks it. visible_skills is can_view, then the skills or an empty list.
+    moves: [wrong-answer-failing, tiny-example]
+    options:
+      - try: 'Take a list of viewers when the level is set'
+        verdict: breaks
+        why: 'side run: Theo disconnects and can_view still answers true; Iris connects later and is refused'
+      - try: 'Update every member''s rule on each connect and disconnect'
+        verdict: 'works at a cost'
+        why: 'every connection change must find and edit rules, and one missed edit lets the wrong member look'
+      - try: 'Ask Relationships at every look'
+        verdict: 'our pick'
+    worked: >-
+      So far: Maya at the connections level, connected to Theo. disconnect: true; can_view theo: false;
+      visible_skills: empty; sql still counts 1. Maya goes private. theo to maya: true; accept(maya, theo): true.
+      can_view theo: false. Theo endorses python: true. connections maya: theo. Maya goes back to connections: Theo
+      true, python and sql; Iris false.
+    cost: >-
+      Each look at the connections level costs one set lookup.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: single-source-of-truth
+    pictures: [map:at-the-moment, theo-leaves]
+    ask: Theo disconnects. Then Maya goes private, Theo asks to connect, and Maya accepts. What does can_view(theo, maya) answer after the disconnect, and again after the reconnect?
+    wrong:
+      - says: 'Refuse a request to a private member'
+        breaks: 'Breaks: we were told a level changes only who may look; theo to maya answers true while she is private'
+      - says: 'Let disconnect tell the owner''s rule'
+        works_at_a_cost: 'Works at a cost: disconnect would then know about privacy, and a new level that reads connections needs telling too'
+    exit: Why does Theo lose sight of Maya's profile the moment he disconnects, with no privacy code in disconnect?
+
+final:
+  picture: map
+  flows:
+    - id: theo-endorses
+      title: Theo endorses Maya's sql
+      lines:
+        - As at step endorse, Maya and Theo are connected and Maya has sql. The site calls endorse(theo, maya, sql). Network passes it to Community.
+        - Community finds Maya's Member, checks that Theo is a member and is not Maya.
+        - It asks Relationships whether Theo and Maya are connected. Maya is in Theo's set, so yes.
+        - It asks Maya's Profile whether she has sql. Yes.
+        - It hands Endorsements the skill and Theo's name. Theo isn't in sql's list yet, so he is added.
+        - endorse returns true. endorsement_count(maya, sql) is 1, and endorsers(maya, sql) is theo.
+    - id: theo-looks
+      title: Theo looks at Maya's profile
+      lines:
+        - At the end, Maya is at the connections level and connected to Theo. The site calls visible_skills(theo, maya), and Network passes it on.
+        - Community's visible_skills calls can_view. Both are members, and Theo is not Maya.
+        - Maya's Member holds ConnectionsOnly. can_view asks it, handing over Relationships.
+        - ConnectionsOnly asks Relationships whether Theo and Maya are connected now. Yes.
+        - visible_skills returns Maya's skills in the order added, python then sql. Iris, asking the same, gets an empty list.
+
+recap:
+  picture: map
+  check_yourself: from-exits      # one question per step, from each step's exit; the recap itself is one line a step
+
+go_deeper:
+  - id: follow
+    twist: follow
+    title: 'A one-way follow'
+    covers: >-
+      Today there is one kind of relationship and no hook for another. A follow needs no answer and goes one way:
+      Relationships gains a map from follower to the members followed, written on one side. Community gains its
+      rules, Network its methods. A kind object (needs an answer? both ways?) is not worth building until a third kind arrives. Same:
+      requests, connections, profiles, levels.
+    pictures: [follow-edge]
+  - id: block
+    twist: block
+    title: 'Blocking a member'
+    covers: >-
+      One check in Community, asked first by send_request, accept, endorse and can_view, so it is written once and a new method must call it. A
+      block also disconnects the two and takes any waiting request between them out of both lists. Endorsements
+      already given stay or go: a choice to say aloud. The block list lives beside the connections in Relationships.
+    pictures: [block-check]
+  - id: expiry
+    twist: expiry
+    title: 'Requests that lapse after 30 days'
+    covers: >-
+      A request keeps the time it was sent, and time comes in as an argument from a clock handed in, never read inside
+      a rule. pending, accept, decline and the either-way check treat a request older than 30 days as never sent. The
+      waiting list then holds a name and a time, not a name alone. A request past the limit is dropped when its list
+      is read, so the lists don't grow without bound.
+    pictures: [request-clock]
+  - id: in-common
+    twist: mutual-connections
+    title: 'Connections in common'
+    covers: >-
+      Each member's set is already kept, so the answer is the intersection of two sets, the names in both. Side run: once Iris and Theo
+      reconnect, Maya and Iris have theo in common. Both sides agree because of step both-sides. The cost is at most the
+      size of the smaller set if you loop over it.
+    pictures: [in-common]
+  - id: two-callers
+    title: 'Two requests at once'
+    covers: >-
+      Side run with the reference's own pieces: Maya and Theo ask each other, both checks pass before either is
+      stored, and each waits in the other's list. A reader between connect's two writes sees one side only. Fix: one
+      lock at Network that every call takes, reads too, or a reentrant lock in Community; a plain lock in each Community method waits for ever, as
+      visible_skills calls can_view.
+    pictures: [crossing-requests, one-lock]
+  - id: coding-round
+    formats: [machine-coding]
+    title: 'In a machine coding round'
+    covers: >-
+      A file for each job: Network, Community, Member, Profile, Endorsements, Relationships, and the level rules, in
+      Java behind Visibility. The time plan from the stages' minutes: requests and connections first, then skills and
+      endorsements, then the levels. The reviewer asks where each rule lives and what a new level touches.
+  - id: stage-by-stage
+    formats: [implementation]
+    title: 'In an implementation round'
+    covers: >-
+      Connections (steps 1 to 4), endorsements (5 to 7), privacy (8 and 9). The tests that catch people: a request
+      the other way, the sender answering, a one-sided connection, endorsers unsorted, a removed skill's endorsements
+      coming back, the owner refused at private, and the connections level after a disconnect.
+
+pictures:
+  - id: map
+    shows: 'The classes, a step at a time; the last is the whole design, with fields and methods'
+    kind: 'class diagram, the growing map'
+    look: sketch
+    where: ['every step', final, recap]
+    stages: [members, requests, answer, both-sides, skills, endorse, remove-skill, who-may-look, at-the-moment]
+    note: >-
+      New boxes: Network, Community and Member (members), Relationships (requests), Profile (skills), Endorsements
+      (endorse), Visibility as an interface with Anyone, ConnectionsOnly and OnlyMe (who-may-look). Steps answer,
+      both-sides, remove-skill and at-the-moment add only members or an edge, so they change a note through `given`.
+  - id: three-members
+    shows: 'Maya, Theo and Iris, what each can do to the others, and the site as an unknown'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: member-lookup
+    shows: 'A call for theo going from Network to Community, then through the name map to his Member'
+    kind: 'numbered flow'
+    look: sketch
+    where: members
+  - id: theo-waiting
+    shows: 'Theo''s waiting list as cells: maya, then iris; then theo to maya tried against it'
+    kind: 'hand-made drawing, a frame at a time'
+    look: sketch
+    where: requests
+  - id: who-answers
+    shows: 'Maya''s and Theo''s waiting lists side by side, and where accept(maya, theo) and accept(theo, maya) look'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: answer
+  - id: two-sides
+    shows: 'The connections map, maya, theo and iris each with a set, written on one side, then on both'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: both-sides
+  - id: maya-skills
+    shows: 'Maya''s Member holding her Profile, its skills in order, and the calls refused'
+    kind: 'hand-made drawing, a frame at a time'
+    look: sketch
+    where: skills
+  - id: endorsement-book
+    shows: 'Theo''s skill list beside his endorsements map: design with maya then iris, figma empty, and the sorted read'
+    kind: 'hand-made drawing, a frame at a time'
+    look: sketch
+    where: endorse
+  - id: sql-removed
+    shows: 'Maya''s sql and its endorsement removed, then added again, with the name only, then with both'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: remove-skill
+  - id: three-levels
+    shows: 'Who may look at Maya at each level: maya, theo, iris and zed against public, connections and private'
+    kind: 'grid, a column at a time'
+    look: sketch
+    where: who-may-look
+  - id: theo-leaves
+    shows: 'Theo looking at Maya before and after he disconnects, with a list kept at set time, then asked each time'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: at-the-moment
+  - id: theo-endorses
+    shows: 'Theo endorses Maya''s sql through every class, from Network to Endorsements'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: theo-looks
+    shows: 'Theo asks for Maya''s skills through Community, her rule and Relationships'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: follow-edge
+    shows: 'A follow beside a connection: one arrow against two, and the classes that change'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: block-check
+    shows: 'Four calls passing one block check in Community before anything else'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: request-clock
+    shows: 'A waiting request with the time it was sent, and a clock handed in'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: in-common
+    shows: 'Maya''s and Iris''s connection sets, and what they share'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: crossing-requests
+    shows: 'A hypothetical no test can reproduce: Maya and Theo each send a request, both checks before either write'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: one-lock
+    shows: 'The same two senders with one lock around Community: the second waits'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
