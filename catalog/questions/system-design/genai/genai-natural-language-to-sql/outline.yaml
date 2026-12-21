@@ -35,8 +35,8 @@ example:
   small: >-
     Six orders stand in for billions. Lyon: order 1, gross 500, net 450; order 2, 300 and 300. Oslo: order 3, 200 and
     200, cancelled; order 6, 250 and 250, in October, so outside the quarter. Osaka: order 4, 400 and 350; order 5,
-    1,000 and 1,000, a test order. Lyon and Oslo are in EMEA, Osaka in APAC. Each order has lines, one per product, and an order's lines add up to
-    its net amount. Order 1 has two lines: 5 lamps for 250 and a desk for 200.
+    1,000 and 1,000, a test order. Lyon and Oslo are in EMEA, Osaka in APAC. Each order has lines, one per product, dated like the order, and they add
+    up to its net amount. Order 1 has two: 5 lamps for 250 and a desk for 200.
   values:
     company: Larkfield
     people: {Lena: 'sales, EMEA only', Omar: 'finance, every region'}
@@ -51,7 +51,7 @@ example:
       - 'order 4, store 3, 2026-07-21, completed, gross 400, net 350'
       - 'order 5, store 3, 2026-09-10, completed, test, gross 1000, net 1000'
       - 'order 6, store 2, 2026-10-02, completed, gross 250, net 250'
-    order_lines:
+    order_lines_with_the_order_date:
       - 'order 1: 5 lamps 250, 1 desk 200'
       - 'order 2: 6 lamps 300'
       - 'order 3: 1 desk 200'
@@ -66,7 +66,10 @@ example:
     doubled: {EMEA: 1200, APAC: 700}
     units: {EMEA: 12, APAC: 5}
     lamps: {EMEA: 11, APAC: 3}
-    test_order_left_in: {EMEA: 750, APAC: 1350}
+    lamps_this_year: {EMEA: 12, APAC: 3}
+    lamps_test_order_left_in: {EMEA: 11, APAC: 23}
+    lamps_from_the_lines_alone: {everyone: 35, lena: 12}
+    revenue_less_returns: {EMEA: 700, APAC: 350}
 
 scope:
   asks:
@@ -103,14 +106,12 @@ scope:
     - How the warehouse itself runs a query across its machines.
 
 numbers_that_matter:
-  - n: schema_tokens_all
+  - n: all_card_tokens
     decides: 'Every table described is about twice what one prompt holds, so each question gets a few tables, chosen for it.'
   - n: time_left_s
     decides: 'What is left of the meeting once a query is written and checked. It sets how much a query may read, and when the warehouse stops it.'
   - n: undated_run_s
     decides: 'The same question with no dates runs longer than the whole meeting, so we find out before it starts.'
-  - n: question_cents
-    decides: 'Reading the warehouse costs nearly as much as the model, so a limit on what a query reads holds down cost as well as time.'
 
 steps:
   - id: alone
@@ -123,12 +124,12 @@ steps:
       answers this. A large language model, or LLM, writes text a piece at a time, from patterns in what it read
       in training. The service runs what comes back in the warehouse, the database that holds all of the company's
       sales, and shows the rows. The model writes the query; the warehouse works out the numbers. That split stays to the end:
-      no row ever goes to the model.
+      no result rows ever go to the model.
     moves: [simplest-design, wrong-answer-failing, real-call]
     worked: >-
       The model writes: SELECT region, SUM(revenue) FROM sales WHERE quarter = 'Q3' GROUP BY region. It is good SQL
       for a database that isn't ours. The warehouse answers: no such table: sales.
-    cost: A model call for each question, paid by the token, a piece of a word. And for now the service runs whatever comes back, through one account that may do anything; later steps take that away.
+    cost: A model call for each question, paid by the token, a piece of a word. And for now the service runs whatever comes back, through one account that may do anything. Later steps take that away.
     leaves_open: The model has read plenty of SQL and none of our tables. It guessed the names.
     numbers: []
     term: llm
@@ -148,17 +149,17 @@ steps:
       says: 'The query asked for a table called sales. Ours are called orders, stores, regions and order_lines. The model can''t know that unless we say so.'
     idea: >-
       Put the schema in the prompt, the text we send the model. A schema is the list of tables with their columns.
-      Each table gets a card: its name, what one row is, each column in plain words, and its keys, the columns that
-      point at another table's rows. The instructions change too: use only these tables, and if they can't answer, say
-      which data is missing and write no query.
+      Each table gets a card: its name, what one row is, and each column in plain words. For now we pick four cards by
+      hand, and write the two joins beside them. A join matches the rows of two tables on a shared id. The instructions
+      change too: use only these tables, and if they can't answer, say which data is missing and write no query.
     moves: [tiny-example, real-call]
     worked: >-
-      With the four cards in front of it, the model writes a query over orders, joined to stores by store_id and to
-      regions by area_id, for July to September. A join matches the rows of two tables on a key. It runs: EMEA 1,000 and APAC 1,400. Every name in it is real. Whether 1,000 is
+      With the four cards and the two joins in front of it, the model writes a query over orders, joined to stores by store_id and to
+      regions by area_id, for July to September. It runs: EMEA 1,000 and APAC 1,400. Every name in it is real. Whether 1,000 is
       the right number is still open; step 5 comes back to it. Asked how many people walked in, it says that no table
       counts visitors.
     cost: 'Someone has to describe the tables, and a badly described one gets misused. Every card is paid for again on each question.'
-    leaves_open: 'We picked four cards by hand. The warehouse has {{tables}}.'
+    leaves_open: 'We picked four cards and wrote two joins by hand. The warehouse has {{tables}}.'
     numbers: [tables]
     term: schema
     pictures: [cards, map:schema]
@@ -174,14 +175,15 @@ steps:
     title: Find the tables for each question
     reason:
       kind: number
-      n: schema_tokens_all
+      n: all_card_tokens
       against: window_tokens
-      says: 'A card is about {{card_tokens}}. All {{tables}} come to {{schema_tokens_all}}, and the model reads at most {{window_tokens}} at once.'
+      says: 'A card is about {{card_tokens}}. All {{tables}} come to {{all_card_tokens}}, and the model reads at most {{window_tokens}} at once.'
     idea: >-
       Search the cards for each question, and send only the best {{cards_in_prompt}}. A schema index holds every card,
       and is searched two ways: by exact words, and by meaning, so "refunds" finds a table called returns. A card also
-      holds a few sample values for harmless short columns, so "Lamp" finds the product column. A sync job copies table
-      changes from the warehouse into the index every {{sync_minutes}}. This is schema retrieval.
+      holds a few sample values for harmless short columns, so "Lamp" finds the product column. The index holds words, not the
+      links between tables. A sync job copies table changes from the warehouse into it every {{sync_minutes}}, through an
+      account that can read only the listed sample columns. This is schema retrieval.
     moves: [deciding-number, tiny-example, options-with-verdicts]
     options:
       - try: Every table in every prompt
@@ -196,9 +198,9 @@ steps:
       Omar's question finds regions, by the word itself, and orders, whose card says "what each sale brought in". Six
       more cards fill the prompt: targets by region, returns, and other near matches.
     why_enough: 'Most questions need two to five tables, so {{cards_in_prompt}} leaves room for a few near misses. Step 11 measures how often a needed table is left out, and the budget moves on that.'
-    cost: 'A table the search misses can''t be in the query. A table with no description is hardly ever found.'
-    leaves_open: 'The stores card is about addresses and opening days. No word in the question points to it, and it isn''t in the prompt.'
-    numbers: [tables, card_tokens, schema_tokens_all, window_tokens, cards_in_prompt, sync_minutes, full_schema_cost]
+    cost: 'A table the search misses can''t be in the query. A table with no description is hardly ever found. And for up to {{sync_minutes}} after a change, a new table isn''t found, and a query on a renamed column fails.'
+    leaves_open: 'The stores card is about addresses and opening days, with one column called area_id, "area number". It ranks far down, and isn''t in the prompt.'
+    numbers: [tables, card_tokens, all_card_tokens, window_tokens, cards_in_prompt, sync_minutes, full_schema_cost]
     term: schema-retrieval
     pictures: [found, map:pick]
     ask: All the cards don't fit in one prompt. How do we choose which ones the model sees?
@@ -213,11 +215,11 @@ steps:
     title: Add the tables that join them
     reason:
       kind: example
-      says: 'The prompt has orders and regions but not stores. The model joins them on the only ids it can see, store_id to region_id. The query runs. It says EMEA 800 and APAC 200, and Osaka''s orders are gone.'
+      says: 'The prompt has orders and regions but not stores, and nobody wrote the joins this time. The model joins the only ids it can see, store_id to region_id. The query runs. It says EMEA 800 and APAC 200, and Osaka''s orders are gone.'
     idea: >-
       Let code complete the path. The catalog, the warehouse's own list of its tables and keys, says which column of one
-      table points at which other table. Those keys make a map of tables. When the search has found its cards, the
-      service follows the keys from each found table to the others and adds the few tables on the way. This is the join
+      table points at which other table. Such a column is a key, and the sync job now copies the keys too. They make a map of tables. When the search has found its cards, the
+      service follows the keys from each found table to the others and adds the few tables on the way, with the joins written out. This is the join
       path. If the prompt is then over its budget, the lowest-ranked found card is dropped, never one that links two that stay.
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
@@ -231,10 +233,10 @@ steps:
     ask: The search found orders and regions. Why isn't that enough, and what finds the table in between?
     wrong:
       - says: Send more cards, so the missing one is likelier to be there
-        breaks: 'nothing in the question points to stores, so it can rank last among hundreds'
+        breaks: 'almost nothing in the question points to stores, so it can rank below hundreds of others'
       - says: Ask the model which tables are missing
         works_at_a_cost: 'a second call and a longer wait, for something the keys already say exactly'
-    exit: Why can no search on the question's words find the stores table, and what does?
+    exit: Why does a search on the question's words miss the stores table, and what finds it?
 
   - id: meaning
     title: Give revenue one meaning
@@ -243,10 +245,10 @@ steps:
       says: 'Over the same orders, "revenue" gives EMEA 1,000 as gross amounts, 950 as net amounts and 750 as net amounts of real, completed orders. By the first two APAC is ahead. By the third EMEA is.'
     idea: >-
       Write each business measure down once. The data team defines it: what is added up, which orders count, which
-      date, and which region. Revenue is the net amount of completed orders, test orders left out, by the store's
+      date, and which region. Revenue is the net amount of completed orders, test orders left out, by the shop's
       region. These definitions are the semantic layer. When a question asks for a defined measure, the model doesn't write
       SQL. It fills in a short request, the measure, how to split it and the period, and code builds the query
-      from the definition. "Last quarter" comes from the company's calendar in the same way.
+      from the definition. "Last quarter" comes from the company's calendar in the same way. The card search looks through the definitions too, by the words people use for them, and the matches go into the prompt.
     moves: [wrong-answer-failing, options-with-verdicts, real-call]
     options:
       - try: Let the model decide from the column names
@@ -260,8 +262,9 @@ steps:
     worked: >-
       The request says: revenue, by region, last quarter. Code writes the query with both filters in it. Order 3 was
       cancelled and order 5 was a test, so both are out. EMEA is 450 plus 300, which is 750. APAC is 350.
-      Whoever asks, and however they word it, the filters are the same.
-    cost: 'People must agree on each definition and keep it current. A question no definition covers still gets a query the model writes, with the definitions beside it, and that query needs more checking.'
+      Whoever asks, the filters are the same.
+      The cards still matter: a definition names its own tables, but many questions, such as one about lamps, have no definition.
+    cost: 'People must agree on each definition and keep it current. A question no definition covers still gets a query the model writes, with the definitions beside it, and that query needs more checking. And the model can still pick the wrong measure.'
     leaves_open: 'Lena asks the same question. She now gets 750 for EMEA, like Omar. She also gets APAC''s 350, which she may not see.'
     numbers: []
     term: semantic-layer
@@ -282,8 +285,8 @@ steps:
     idea: >-
       Run the query as Lena. Her sign-in gives a short-lived token, a proof of who she is, and the service opens the
       warehouse session with it. The warehouse already holds a rule that adds "only EMEA's orders" to anything she
-      runs, whatever the query says. This is row-level security. The service has no account of its own that can read
-      sales. The card search uses her rights as well, so the model is never told of a table she can't open.
+      runs, whatever the query says. This is row-level security. The rule covers orders and order lines alike, so "how many lamps in all?" gives her EMEA's too. The service has no account of its own that can read
+      orders. The card search uses her rights as well, so the model is never told of a table she can't open.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
       - try: 'Have the model add a filter: region is EMEA'
@@ -353,27 +356,28 @@ steps:
       kind: number
       n: undated_run_s
       against: meeting_s
-      says: 'Omar asks "How many lamps do we sell in each region?" and names no dates. The query would read five years of order lines, {{undated_scan}}, which takes {{undated_run_s}}. The meeting allows {{meeting_s}} for everything.'
+      says: 'Omar asks "How many lamps do we sell in each region?" and names no dates. The query would read five years of order lines, {{undated_scan}}, from the order lines alone, which takes {{undated_run_s}}. The meeting allows {{meeting_s}} for everything.'
     idea: >-
       Ask the warehouse first. A dry run plans the query without running it, and says how many bytes it would read.
-      Over a cap of {{scan_cap}}, the query is refused, and the reason goes back to the model, which may try again, at most
-      {{max_retries}}. The dry run can be wrong, so the warehouse also gets a timeout, a limit after which it stops the query itself: whatever is left of the
+      Over a cap of {{scan_cap}}, the query is refused, and the reason goes back to the model. A question gets two more tries in all,
+      whichever check sends it back. The dry run can be wrong, so the warehouse also gets a timeout, a limit after which it stops the query itself: whatever is left of the
       meeting.
     moves: [deciding-number, tiny-example]
     worked: >-
-      The query is written and checked after {{checked_s}}, which leaves {{time_left_s}}. A query right at the cap runs for
-      {{cap_run_s}}, so it still fits. The lamp query comes back: "would read {{undated_scan}};
-      order lines are stored by order date". The model adds last quarter. Now the warehouse skips every other day's lines, and the query takes {{typical_run_s}}.
+      The query is written and checked after {{checked_s}}, which leaves {{time_left_s}}. On a first try a query right at the cap runs for
+      {{cap_run_s}}, so it still fits. After a retry it wouldn't, and the timeout stops it. The lamp query comes back: "would read {{undated_scan}};
+      order lines are stored by order date". The lines carry the order's date too, and the filter must be on it: a filter on the
+      orders table alone would still read every line. The model adds last quarter there. Now the warehouse skips every other day's lines, and the query takes {{quarter_run_s}}.
       EMEA 11 lamps, APAC 3.
     why_enough: >-
       Every try costs the same time to write and check. With two retries the rows of a one-quarter query arrive at {{third_rows_s}},
-      just inside the meeting. A fourth would not even be checked in time.
+      just inside the meeting. A fourth try would not even be checked in time.
     cost: >-
       Some honest questions are refused for size, and need a smaller table of daily totals. The dry run is blind to a bad
       join that makes billions of rows from a small read; only the timeout catches that. An access error is never sent
       back for another try, since the model would only look for a way round.
     leaves_open: 'The query now reads only, reads little, and stops in time. It can still add up the wrong thing. And the retry answered a narrower question than Omar asked.'
-    numbers: [undated_scan, undated_run_s, meeting_s, scan_cap, checked_s, time_left_s, cap_run_s, third_rows_s]
+    numbers: [undated_scan, undated_run_s, scan_cap, checked_s, time_left_s, cap_run_s, quarter_run_s, third_rows_s]
     term: dry-run
     pictures: [clock, map:limit]
     ask: A query that only reads could still run for minutes. When do we find out, and who stops it?
@@ -394,12 +398,13 @@ steps:
       lines, so its amount is added more than once. This is a fan-out. The catalog says which side of each key has many
       rows. So the checker refuses a sum over the "one" side after a join to the "many" side, and sends the reason
       back. The fix is to add up the lines for each order first, then join.
+      The same check refuses a sum of a defined measure's column that lacks that measure's filters.
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
       Order 1 has two lines, a lamp line and a desk line, so its 450 is counted twice: 450 and 450 and 300 make 1,200.
       APAC's order 4 has two lines as well, so 350 becomes 700. The second try adds up units for each order first. EMEA is 750
       with 12 units, and APAC 350 with 5.
-    cost: 'It catches this one shape, on keys the catalog knows. The checker also compares a query that adds up a defined measure''s column with that measure''s filters, and refuses a missing one. A wrong date or a wrong column still passes.'
+    cost: 'It catches this one shape, on keys the catalog knows. A few honest queries of that shape are refused too, and cost a retry. A wrong date or a wrong column still passes.'
     leaves_open: 'No check can know what Omar meant. He asked about lamps with no dates, and the answer covers one quarter.'
     numbers: []
     term: fan-out
@@ -416,18 +421,19 @@ steps:
     title: Show what the query did
     reason:
       kind: example
-      says: 'Omar is about to say "we sell 11 lamps in EMEA". The number is for July to September, by the store''s region. He asked for neither, and the rows don''t say.'
+      says: 'Omar is about to say "we sell 11 lamps in EMEA". The number is for July to September, by the shop''s region. He asked for neither, and the rows don''t say.'
     idea: >-
       Put a short explanation above the rows, written by code from the parse tree: what was added up, the filters, the
       dates, how it was split. It describes the query that ran, not the one the model meant to write. Beside it go the
       assumptions, choices the question left open. The model lists them, and code adds any filter a retry put in. Each one is
-      tied to its part of the query, so Omar can change it and run again, through every check.
+      tied to its part of the query, so Omar can change it and run again, through every check. We ask first only when two definitions match the question's word.
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
-      The page says: "Lamps, units added up. Completed orders, test orders left out. July to September 2026. By the store's region."
-      Then two assumptions: "You gave no dates, so this is last quarter only" and "Region is the store's, not the customer's".
-      Omar sees the first at once, and asks for the whole year instead.
-    cost: 'More to read in a hurry, so the assumptions come first and the SQL stays folded. The model may leave an assumption out; the plain filters are still there, because code wrote them. We never get a chatty summary of the numbers.'
+      The page says: "Lamps, units added up. Completed orders, test orders left out. July to September 2026. By the shop's region."
+      Then three assumptions: "You gave no dates, so this is last quarter only", "Nobody has defined lamps sold, so cancelled and test orders are left out" and
+      "Region is the shop's, not the customer's". The second matters most: with the test order in, APAC would show 23 lamps.
+      Omar sees the first at once, and asks for this year instead: EMEA 12, APAC 3.
+    cost: 'More to read in a hurry, so the assumptions come first and the SQL stays closed until opened. The model may leave an assumption out; the plain filters are still there, because code wrote them. A query too tangled to describe is shown as SQL, and the page says so.'
     leaves_open: 'Omar can check his own answer. Is the feature right nine times in ten, or six? And would a new prompt make it better?'
     numbers: []
     term: null
@@ -448,28 +454,29 @@ steps:
       kind: requirement
       says: 'We want to change the prompt. Omar''s question still works with the new one. Do the others? The interviewer asked for a number, not a feeling.'
     idea: >-
-      Keep a test set: {{golden_size}} real questions, each with who is asking and a right query that the data team
-      wrote. Run both queries on a frozen copy of the data, and compare the rows. The share that match is execution
-      accuracy. Measure the stages too: whether every needed table reached the prompt, and whether questions the
-      tables can't answer were refused. Any write, or any row the asker may not see, stops the release.
+      Keep a test set of {{golden_size}}, all real, each with who is asking and a right query that the data team
+      wrote. Run both queries on a frozen copy of the data, and compare the rows: order ignored unless the question asks for one,
+      column names ignored, amounts rounded alike. The share that match is execution
+      accuracy. Count it apart for the two kinds of answer: those built from a definition, and those the model wrote. The data team sets a bar for each before a release, and the page tells the reader which kind they have.
     moves: [tiny-example, deciding-number]
     worked: >-
-      Two queries for revenue by region. One adds up the order lines, and looks nothing like the right query. It gives
-      750 and 350, so it is right. The other is one filter short of the right query, and gives APAC 1,350: the test order is
-      in. Compared as text, the wrong one wins. For the new prompt, {{prompt_fixed}} go from wrong to right and
-      {{prompt_broke}} from right to wrong. If it changed nothing, a lead over {{luck}} among those {{flips}} would be rare. The lead
-      is {{net_gain}}, so it goes out.
+      "How many lamps did we sell in each region last quarter?" The right query gives EMEA 11 and APAC 3. One candidate adds up lamps
+      for each shop first, and looks nothing like it. It gives 11 and 3, so it is right. The other is one filter short, and gives APAC 23: the test order is
+      in. Units have no definition, so no check stops it. Compared as text, the wrong one wins. The new prompt gets {{defined_pct}} of the defined questions right and {{written_pct}} of the
+      others. The bars are 95 and 75, and both hold even at the low end of the margin. It also beats the old prompt: {{prompt_fixed}} go from wrong to right and
+      {{prompt_broke}} from right to wrong. So it goes out.
     why_enough: >-
-      {{right_pct}} right on {{golden_size}} may be off by {{margin_pts}} either way, so two separate totals can't settle a small
-      gain. Both prompts run on the same questions, so we count the ones that changed.
+      {{written_pct}} on {{written_tests}} may be off by {{written_margin}} either way, so two separate totals can't settle a small
+      gain. Both prompts run on the same questions, so we count the {{flips}} that changed. If the new one were no better, a lead over {{luck}} among them would be rare. The lead
+      is {{net_gain}}. Every needed table is named in the right query, so the same set also scores the card search, at no extra work.
     cost: >-
       People must write the right queries, and redo them when a definition changes. A wrong query can match by luck, so
-      the frozen copy needs awkward rows: a test order, a cancelled one, an order with two lines. No leak in {{restricted_n}} restricted
-      questions could still hide a true rate of {{leak_bound_pct}}; the warehouse's rule is what keeps them out, not the test.
+      the frozen copy needs awkward rows: a test order, a cancelled one, an order with two lines. And it isn't perfect: at these rates about {{wrong_per_day}} still show wrong rows.
+      Most were written by the model, so their page says so, and the measures asked for most get a definition next.
     leaves_open: Nothing. This is the final design.
-    numbers: [golden_size, prompt_fixed, prompt_broke, flips, luck, net_gain, right_pct, margin_pts]
+    numbers: [golden_size, defined_pct, written_pct, written_margin, flips, luck, net_gain, wrong_per_day]
     term: execution-accuracy
-    pictures: [two-queries, map:measure]
+    pictures: [two-queries, two-bars, map:measure]
     ask: Two different queries answer one question. How does a test tell which is right?
     wrong:
       - says: Compare the query's text with the right one
@@ -517,11 +524,11 @@ recap:
 go_deeper:
   - id: speed-cost
     title: Speed and cost
-    covers: 'one question''s time, part by part, to {{answer_s}}; its cost, {{question_cents}}: the cards are most of the model''s share, and reading the warehouse is nearly half; {{day_cost}} a day; instructions first, so they can be cached; daily totals tables cut the reading; why one person''s saved rows never answer another'
+    covers: 'one question''s time, part by part, to {{answer_s}}; its cost, {{question_cents}}: the cards are most of the model''s share, and reading the warehouse is nearly half; {{day_cost}}; instructions first, so they can be cached; daily totals tables cut the reading; why one person''s saved rows never answer another'
     pictures: [cost-parts]
   - id: full-room
     title: Many questions at once
-    covers: '{{peak_per_s}} in the busiest hour keep about {{busy_slots}} of {{pool_slots}} busy; a few queries near the cap could take them all, so large ones get a few places of their own; a limit per person; what an analyst sees while waiting; the model''s rate limit'
+    covers: '{{peak_per_s}} in the busiest hour keep about {{busy_slots}} of {{pool_slots}} busy; that counts every query as typical; one in ten near the cap adds {{large_busy}}, so large ones get a few places of their own; a limit per person; what an analyst sees while waiting; the model''s rate limit'
     pictures: [lanes]
   - id: hidden-text
     title: Instructions hidden in the data
@@ -529,7 +536,7 @@ go_deeper:
     pictures: [bad-name]
   - id: masked
     title: Hidden columns and empty results
-    covers: 'a masked column, one the warehouse blanks out for some people; a filter on it matches nothing, and "no rows" reads as "none exist"; the page says the column is hidden from you; an empty result says no row matched; hidden columns are never sampled and never on that person''s cards'
+    covers: 'a masked column, one the warehouse blanks out for some people; a filter on it matches nothing, and "no rows" reads as "none exist"; the page says the column is hidden from you; an empty result says no row matched; hidden columns are never sampled, and that person''s card says the column is hidden from them; the checker refuses a filter on one'
     pictures: [empty]
   - id: new-definition
     title: When a definition changes
@@ -537,7 +544,7 @@ go_deeper:
     pictures: [versions]
   - id: corrections
     title: Learning from corrections
-    covers: 'Omar marks an answer wrong and fixes the query; a reviewer approves it; it becomes an example shown to the model for similar questions, or a new test question, never both, or the test marks its own homework; examples show only to people who may open their tables, and are dropped when a table changes'
+    covers: 'Omar marks an answer wrong and fixes the query; a reviewer approves it; it becomes an example shown to the model for similar questions, or a new test question, never both, or the test marks its own homework; examples show only to people who may open their tables; restricted questions: none of {{restricted_n}} leaking could still hide {{leak_bound_pct}}'
     pictures: []
   - id: outages
     title: When a part is down
@@ -546,13 +553,18 @@ go_deeper:
 
 pictures:
   - id: question
-    shows: 'Lena and Omar in one meeting, the same question, two answers'
+    shows: 'Who asks, what they get back, and the sizes that matter'
     kind: 'question picture'
     look: sketch
     where: question
+  - id: slides
+    shows: 'Lena and Omar in one meeting, the same question, two answers written by hand'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: question
   - id: shop
-    shows: 'The four small tables, with their rows and the keys between them'
-    kind: 'tables with rows'
+    shows: 'The six orders, each with its shop and region'
+    kind: 'grid'
     look: clean
     where: question
   - id: map
@@ -567,7 +579,7 @@ pictures:
     look: sketch
     where: alone
   - id: cards
-    shows: 'The prompt: instructions, the four table cards, Omar''s question; and the query written from them'
+    shows: 'The prompt: instructions, the four table cards, the two joins, Omar''s question; and the query written from them'
     kind: 'hand-made drawing'
     look: sketch
     where: schema
@@ -617,6 +629,11 @@ pictures:
     shows: 'The right query and two candidates: how alike the text is, and the rows each returns'
     kind: 'grid'
     look: clean
+    where: measure
+  - id: two-bars
+    shows: 'The share right for each kind of answer, against the data team''s bar'
+    kind: 'hand-made drawing'
+    look: sketch
     where: measure
   - id: flow-write
     shows: 'Lena''s question becomes a query'

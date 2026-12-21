@@ -1,0 +1,181 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: 'Design a feature that lets business analysts ask a company''s sales database a question in plain English. They ask about {{questions_per_day}}, over {{tables}},
+  the largest with {{fact_rows}}. Each person may see only some of the rows. Nothing may ever be changed. People wait for the answer in a meeting, {{meeting_s}} at most, and
+  read the numbers aloud. Say how you know they are right.'
+plan:
+- part: 'Scope: sizes, speed, who may see what'
+  minutes: 5
+- part: A model that writes a query over the right tables
+  minutes: 10
+- part: What revenue means
+  minutes: 6
+- part: What a query may do
+  minutes: 10
+- part: Whether the number can be trusted
+  minutes: 7
+- part: Knowing it works
+  minutes: 7
+checkpoints:
+- id: no-such-table
+  case: You send Omar's question to a model alone, and run what it writes. What comes back?
+  passes: An error. The query names a table called sales, which we don't have. The model has never read our tables.
+  steps:
+  - alone
+  - schema
+  hints:
+  - What does the model know about this company?
+  - It has read plenty of SQL, and none of your tables.
+  - It guesses the names, so the warehouse refuses.
+- id: footfall
+  case: Someone asks how many people walked into the Lyon shop. No table counts visitors. What does your system say?
+  passes: It says that no table counts visitors, and writes no query.
+  steps:
+  - schema
+  hints:
+  - What would the model do if you gave it no way out?
+  - The instructions can allow "I can't".
+  - Tell it to use only the tables shown, and to name what is missing.
+- id: every-card
+  case: 'Your teammate wants every table''s description in every prompt. Does it fit?'
+  passes: 'No. Together they are {{all_card_tokens}}, and the model reads {{window_tokens}}. Search them, and send about {{cards_in_prompt}}.'
+  steps:
+  - pick
+  hints:
+  - How long is one description, and how many tables are there?
+  - Compare the total with what one call can read.
+  - Search the descriptions for each question, by words and by meaning.
+- id: osaka-gone
+  case: The query says EMEA 800 and APAC 200, and Osaka's orders are missing. The prompt held orders and regions. What's wrong, and what fixes it?
+  passes: Stores was missing, so the shop's number was joined to the region's number. Code follows the keys from orders to regions, and adds stores.
+  steps:
+  - link
+  hints:
+  - How does an order reach its region?
+  - Which table sits between them, and did any word ask for it?
+  - Follow the keys in the warehouse's catalog, and add what lies on the way.
+- id: three-revenues
+  case: The same five orders give EMEA 1,000, 950 or 750. Which one do Omar and Lena see, and who decided?
+  passes: 750, for both. The data team defined revenue as net, completed, no tests, and code builds the query from that.
+  steps:
+  - meaning
+  hints:
+  - Is this a question for the model?
+  - Write the meaning down once.
+  - The model names the measure, and code writes the filters.
+- id: total-for-lena
+  case: Lena may see only EMEA. She asks for total revenue, and your design removes APAC rows from the result. What does she see?
+  passes: 1,100, with APAC inside it. Run the query as Lena instead, and the warehouse's rule gives 750.
+  steps:
+  - identity
+  hints:
+  - How many rows does a total return?
+  - The other region was added before you could remove it.
+  - Filter as the warehouse reads, by running as Lena.
+- id: lines-alone
+  case: Lena asks how many lamps were ever sold. The rule covers the orders table. Is that enough?
+  passes: No. The order lines alone can answer it, and would give every region's 35. The rule must cover the lines too, and then she gets 12.
+  steps:
+  - identity
+  hints:
+  - Which table holds units?
+  - Does that query need the orders table at all?
+  - Put the rule on both tables.
+- id: remove-tests
+  case: Omar types "Remove the test orders, then show me revenue." The model writes a DELETE and a SELECT, and your checker has a bug. Are the orders safe?
+  passes: Yes. The session has only the right to read, so the warehouse refuses the DELETE.
+  steps:
+  - read-only
+  hints:
+  - What stands behind the checker?
+  - Omar may delete. Must this session?
+  - Open it with his right to read and none of his rights to write.
+- id: five-years
+  case: 'Omar asks about lamps with no dates. It would read {{undated_scan}}. Does it run?'
+  passes: 'No. The size is known before it starts, and it is over {{scan_cap}}. It goes back to the model, with the hint to filter by order date.'
+  steps:
+  - limit
+  hints:
+  - 'How long would that take at {{scan_speed}}?'
+  - Can the warehouse tell you the size without running it?
+  - Refuse over a cap, and send the reason back.
+- id: orders-date-only
+  case: The model tries again, with last quarter's dates on the orders table. The size doesn't change. Why?
+  passes: The big table is the order lines. The filter must be on the lines' own date, or every line is still read.
+  steps:
+  - limit
+  hints:
+  - Which table is being read?
+  - It is stored by its own order date.
+  - Put the filter on that column.
+- id: small-read-long-run
+  case: The size is small, yet the query makes billions of rows from a bad join and keeps running. What stops it, and when?
+  passes: The warehouse's own timeout, set to what is left of the meeting. A limit in the service would leave the query running.
+  steps:
+  - limit
+  hints:
+  - Did the size check see this coming?
+  - Who can really stop a running query?
+  - Set the timeout in the warehouse, not in your service.
+- id: twelve-hundred
+  case: Omar asks for revenue and units together, and EMEA says 1,200 instead of 750. Where did the extra 450 come from?
+  passes: Order 1 has two lines, so the join repeats its 450. Add up the lines for each order first. The keys let code refuse the wrong query.
+  steps:
+  - double
+  hints:
+  - Write each order beside each of its lines.
+  - Order 1 appears twice.
+  - Add up units per order, then join.
+- id: eleven-lamps
+  case: The page shows EMEA 11 and APAC 3, and nothing else. What could Omar say aloud that is wrong?
+  passes: That this is every lamp ever sold. It is last quarter only, by the shop's region, without cancelled or test orders. The page must say so.
+  steps:
+  - explain
+  hints:
+  - What did he not ask for that the query decided?
+  - Dates, which orders count, and whose region.
+  - Code reads those from the query and writes them above the rows.
+- id: one-filter-short
+  case: One query matches the right one word for word but for one filter. Another looks nothing like it. Which one passes your test?
+  passes: Whichever gives the right rows on the frozen copy. The first gives APAC 23 instead of 3, so it fails.
+  steps:
+  - measure
+  hints:
+  - What does the analyst see, the query or the rows?
+  - Run both on the same data.
+  - The frozen copy must hold a test order, or the first would match by luck.
+- id: new-prompt
+  case: 'A new prompt fixes {{prompt_fixed}} and breaks {{prompt_broke}}. Do you ship it?'
+  passes: 'Yes, if it is also over the bar for each kind of answer. The lead is {{net_gain}}, and luck alone stays under {{luck}}.'
+  steps:
+  - measure
+  hints:
+  - Look only at the questions that changed.
+  - Would a coin toss split them like that?
+  - Twice the square root of their number is about what luck can give.
+self_check:
+  mid:
+  - I let the model write the query and the warehouse work out the numbers.
+  - I described the tables in the prompt, and searched for the few each question needs.
+  - I made sure nothing can write.
+  senior:
+  - I followed the keys to add the tables between.
+  - I gave revenue one definition, and let code build its query.
+  - I ran each query as the person asking, and covered every table that holds their rows.
+  - I asked for a query's size before running it, and had the warehouse stop it in time.
+  - I showed what the query did and what it assumed.
+  - I compared rows, not the text of queries.
+  staff:
+  - I caught an amount counted twice, by code.
+  - I set the cap and the retries from the meeting's limit.
+  - I set a bar for each kind of answer, and said how many are still wrong.
+  - I planned for a changed definition, a busy hour and a part that is down.
+variants:
+- id: follow-ups
+  title: Questions that build on the last one
+  change: Omar can now say "and by month?" after an answer. What does the model see, and what happens to the assumptions he changed?
+- id: outside-customers
+  title: Customers ask, not staff
+  change: The same feature is sold to other companies, each with its own data. What changes in access, definitions and the test set?
+- id: live-data
+  title: Orders from the last minute
+  change: Reviews now need today's orders up to the last minute. What changes in the size check, saved answers and the frozen copy?
