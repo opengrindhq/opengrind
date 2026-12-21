@@ -1,0 +1,842 @@
+# Restaurant Management: the story's spine, written before any other file.
+# Every other file names these step ids. map:<step> is the class map (the figure `classes`) at that step;
+# `stage` and `twist` name build.yaml's. A "code:" comment lists the reference methods the step shows with
+# {{code: Class.method}}, each once.
+#
+# Every value below was printed by running the reference, never worked out by hand. The main run is one
+# Restaurant and the 70 calls of example.values, in that order (call 1 is the constructor). Python (python3 -B,
+# 3.13, a scratch copy) and Java (javac 21, a scratch driver) print the same for all 70, and for the 15 practice
+# cases. All 44 tests pass on the scratch copy. No __pycache__ was left in the repo.
+#
+# The people: tables T1 (4 seats), T2 (2), T3 (4), added in that order. Walk-ins: Ben 2, Ana 3, Cara 4, Dev 5,
+# Mo 2, Ivo 4, Jo 2, Kai 4. Reservations: Eve 4 (200 to 260), Finn 3 (220 to 280), Gus 4 (260 to 320), Hana 4
+# (refused). The waitlist: Kim 4, Lou 2, Mo 2. Stations: grill (burger, steak) and fryer (fries). Times are
+# minutes from opening. Calls are written as the tests write them.
+#
+# What is and isn't real in the reference. No lock, no thread, no clock (every time comes on the call), no
+# randomness, nothing saved to disk, nothing blocks. Everything lives in memory: a restart loses tables, parties,
+# reservations, the waitlist, tickets and every accepted key, so a resend after a restart reaches the kitchen again.
+# Costs as they are: seat and reserve walk every table and, for each, every reservation; join, give_up and the
+# party checks walk the waitlist; complete removes the front of a list; the set of keys only grows. A few dozen
+# tables and a few hundred parties (the old dossier's scale), so all of it is fine. The story never says
+# "constant time".
+#
+# Types in one language only. TablePicker is a Java interface (SmallestTable implements it); Python has only
+# SmallestTable, with no base class, so {{code: TablePicker}} can't be built: tell the interface in words, show
+# {{code: SmallestTable.pick}}. In both, Host makes its own SmallestTable; nothing passes a picker in. STAY is a
+# module constant in Python's host.py and Host.STAY in Java: say it in words. Private names: Host._known and
+# Restaurant._table_name (Java known, tableName). Python's Table, Reservation and Waiting are dataclasses
+# (floor.py, booking.py). Reservation.size is stored and never read. Java keeps times in long, STAY in int.
+#
+# Side runs: the Python reference with one change, replayed on the main run or a practice case.
+#  - first free that fits (step smallest): Ben takes T1, Ana T3, Cara is refused at 10 (call 12). Fails 1 test.
+#  - sort the open tables by seats, take the first that fits (step smallest): changes no answer in the 44 tests, the
+#    main run or any practice case (the sort is stable). Works at a cost: a sort on every seat.
+#  - tie to the last added (step smallest): Ana takes T3 at 5. Fails 6 tests.
+#  - no check for a seated party (step one-party): call 10 gives Ana T3 too, table_of(Ana) answers T3 while T1
+#    still shows her, and Cara is refused at 10. Fails 2 tests.
+#  - reserve skips tables someone sits at now (step reserve-ahead): calls 19, 20 and 21 all answer ''. Passes all 44.
+#  - ends that touch count as overlap (step reserve-ahead): Gus is refused at call 21. Fails 3 tests.
+#  - a walk-in may take any free table (step walk-ins): Ivo takes T1 at 120 and Kai T3 at 140; Eve finds Ivo at T1
+#    and seat_reserved(Eve, 200) answers ''. Fails 2 tests. A stay of 60 (any stay from 51 to 80) gives the same
+#    main-run answers as this no-check run, not the reference's, and passes all 44. A stay from 81 to 89 changes no
+#    main-run answer and passes all 44. 50 or less fails 3 tests; 91 fails 1. Practice walk-in-ninety catches 51 to 89.
+#  - leave with its own stay (at + 60 where seat keeps at + STAY): changes no main-run answer and passes all 44, for
+#    any value of 51 or more; 50 or less fails 1 test. Practice freed-before-vic catches every value below 90.
+#  - seat a booked party at its table whoever sits there (step arrive): call 33 tells Finn T3 while Ivo sits there.
+#    Fails 1 test.
+#  - keep the reservation after sitting (step arrive): cancel(Eve) answers true at call 32. Fails 1 test.
+#  - the place from a counter that never goes down (step line): passes all 44; practice after-give-up.
+#  - seat looks at the line first (step line): passes all 44; practice walk-in-while-waiting.
+#  - first in line only (step serve): Lou isn't seated at call 45; T2 stays free. Fails 3 tests.
+#  - the biggest waiting party that fits (step serve): passes all 44 and changes no main-run answer. Side run with
+#    fresh names: add_table(A, 4); seat(Una, 4, 0) A; join_waitlist(Pia, 2) 1; join_waitlist(Raj, 4) 2;
+#    leave(Una, 10) A. The reference seats Pia, waiting [Raj]; this seats Raj, waiting [Pia]. Practice raj-behind-pia.
+#  - serve every free table after a leave (step serve): passes all 44 and changes no main-run answer. Side run:
+#    add_table(A, 2); add_table(B, 4); seat(Una, 2, 0) A; join_waitlist(Raj, 4) 1 (B stands free; joining seats
+#    nobody); leave(Una, 10) A. The reference leaves Raj waiting and B free; this seats Raj at B. Practice
+#    una-leaves-a.
+#  - free_tables sorted by name (step tables): passes all 44, no main-run change (T1, T2, T3 sort the same). Side run:
+#    add_table(Patio, 4); add_table(Bar, 2); free_tables() answers [Bar, Patio], the reference [Patio, Bar].
+#  - the tables kept sorted by seats (step smallest): passes all 44; call 7 answers [T2, T1, T3]. Ties still go to T1,
+#    since the sort is stable; only the free_tables order breaks.
+#  - one reservation per table (step reserve-ahead): Gus is refused at call 21 (T1 has Eve, T3 Finn, T2 is too small).
+#  - serve ignoring reservations (step serve): Kim takes T3 at 225 and Finn is refused at 226. Fails 1 test.
+#  - an item added twice takes the new station (step tickets): call 52 answers true and burger goes to the fryer. Fails 1 test.
+#  - stations sorted by name (step tickets): call 53 answers fryer, grill. Fails 2 tests.
+#  - newest ticket first (step tickets): complete gives T3's fries before T1's. Fails 2 tests.
+#  - keys kept per table (step once): call 63 sends Lou's burger under k1. Passes all 44.
+#  - key used before the checks (step once): call 65 answers [] after the refused call 64. Fails 1 test.
+#  - two seats at once, each scan finishing before either occupies (go deeper two-hosts, a simulated interleaving,
+#    not the reference's own path): Ben and Lou are both told T2; T2 shows Lou; Ben's leave at 30 frees T2, so free_tables
+#    answers [T1, T2, T3] while table_of(Lou) still answers T2. Two sends of k1 interleaved the same way put "T1: burger" twice on
+#    the grill.
+#  - a no-show (go deeper no-show): reserve(Gus, 2, 100, 160); seat_reserved(Gus, 170) ''; seat(Gus, 2, 500) '';
+#    join_waitlist(Gus, 2) 0; reserve(Ana, 2, 120, 180) ''; cancel(Gus) true. The reservation stays until cancelled.
+#  - a reservation made while someone sits there: seat(Ana, 2, 300) T1, then reserve(Hal, 2, 310, 370) T1. Hal waits
+#    for Ana at seat_reserved (step arrive's cost). reserve takes no time, so a reservation in the past is accepted too.
+#
+# Test gaps (each passes all 44; tests/ isn't this stage's to change; each has a practice case that catches it):
+# reserve skipping seated tables (taken-table-reserved), reserve letting a waiting party book (waiting-cannot-book),
+# keys per table (same-key-two-tables), a place counter (after-give-up), seat letting a waiting party sit or
+# turning walk-ins away for the line (walk-in-while-waiting), serving every free table (una-leaves-a),
+# free_tables sorted by name (patio-and-bar), the biggest fitting party (raj-behind-pia), any walk-in stay
+# from 51 to 89 minutes (walk-in-ninety), and leave using its own stay of 51 or more (freed-before-vic).
+# Each mutation was run against its case and answers differently.
+#
+# For a maintainer: where the text says more than the code. The story says what the code does; the story stage
+# may fix question.yaml's task and technique and build.yaml's design.overview and listenFor, text only.
+#  - question.yaml technique, "Per-table seating lock": there is no lock of any kind. A table is kept to one party
+#    because the one caller runs one call at a time and Host offers only tables with no party. Suggested: "Smallest
+#    free table that fits, reservations checked by overlapping times, and each order key accepted once".
+#  - question.yaml task, "never double-seated", "exactly once despite resends": true one call at a time and within
+#    one run, for a resend under the same key. A resend under a new key is a new order; a restart forgets keys.
+#  - design.overview, "A floor ... knows who sits where, so a table can hold only one party": Floor.occupy checks
+#    nothing; Host keeps the rule (seat filters, seat_reserved checks, leave has just emptied it).
+#  - design.overview, "a replaceable rule for choosing the table": an interface in Java only, made inside Host in
+#    both, and pick gets only the open tables and a size.
+#  - twist booths listenFor, "a preference is a new rule beside the usual one": pick has no party wish, Table no
+#    booth mark, and seat, reserve and join take no wish. Either Host narrows the candidates first, or pick gains a
+#    parameter; seat's signature changes either way. Go deeper says so.
+#  - twist no-show listenFor, "the same path as a freed table": that path is inside Host.leave after vacate; it has
+#    to come out as its own method first. merge-tables: Floor.seated holds one table per party, Table one party.
+#  - statement.md (not to change): "classes and interfaces" and "large-party or booth preferences" ask about a
+#    seam; there is no large-party rule. "Reach the kitchen exactly once even if a waiter sends it twice" holds for
+#    the same key only. Nothing else in it says more than the code.
+#  - requirement time, "calls come in time order": the reference trusts it; reserve has no time at all.
+#
+# Words: "table"; "party" (known by its name); "seat" and "leave"; "free" (nobody sits there); "open" (free, and no
+# reservation inside a walk-in's stay); "reservation" (never "booking" as a noun); "the stay" (a walk-in's 90
+# minutes); "the waitlist", "in line", "place"; "item", "station", "ticket", "the key". Never "lock" outside go
+# deeper; "strategy" before step smallest; "idempotency key" before step once. Gloss: map, list, interface, set.
+# No numbers.yaml: the 90 minutes is a given of the task, said in words.
+
+outline: 1
+question: lld-restaurant-management
+
+hard: >-
+  Each rule is short. What's hard is that three kinds of party want the same table: the one walking in now, the one
+  who booked it for later, and the one waiting in line. A table that is free may still not be open, a booked party
+  may find its table taken, and a freed table may go to someone fourth in line. The kitchen then has its own rule:
+  a resent order must not cook twice, and a refused one must not use up its key.
+
+way_in:
+  main: grow-by-requirement
+  also: [follow-one-thing]
+  why: >-
+    One evening in a small dining room with three tables, T1, T2 and T3. Each requirement arrives as a guest the
+    design can't handle yet: a couple who shouldn't take a four-top, a party entered twice, a reservation for
+    later, a walk-in who would sit through it, a booked party whose table is still taken, a queue at the door, a
+    freed table, and two tablets that resend an order. Eve is followed from her reservation to her table and her
+    order, and Finn from his reservation to the walk-in who overstays at his table. Every value fits in a small
+    table of three tables and a time line.
+
+example:
+  story: >-
+    The restaurant opens with T1 (4 seats), T2 (2) and T3 (4). Ben, a couple, gets T2, Ana's three get T1 and
+    Cara's four T3. Eve books T1 from 200, Finn T3 from 220 and Gus T1 from 260. Ivo walks in at 120 and is kept
+    off T1 because Eve's reservation starts within his stay. Eve sits at 200; Finn finds Ivo still at T3 at 220.
+    Kim, Lou and Mo queue; when Jo leaves T2, Lou gets it ahead of Kim. Orders then go to the grill and the fryer,
+    and a resent order cooks once.
+  small: >-
+    The problem to keep in mind. At 140 Kai's four walk in. T1 is free, but Eve has booked it from 200. A walk-in
+    is taken to stay 90 minutes. Step walk-ins decides whether Kai may sit at T1: no, because 140 plus 90 is past
+    200. And step serve decides who gets T2 when Jo leaves at 240 with Kim (4) and Lou (2) in line: Lou.
+  values:
+    tables: >-
+      1 Restaurant(). 2 add_table(T1, 4) true. 3 add_table(T2, 2) true. 4 add_table(T3, 4) true.
+      5 add_table(T2, 6) false. 6 add_table(T4, 0) false. 7 free_tables() [T1, T2, T3].
+    smallest: 8 seat(Ben, 2, 0) T2. 9 seat(Ana, 3, 5) T1.
+    one-party: >-
+      10 seat(Ana, 3, 6) ''. 11 table_of(Ana) T1. 12 seat(Cara, 4, 10) T3. 13 seat(Dev, 5, 12) ''.
+      14 seat(Mo, 2, 20) ''. 15 leave(Ben, 30) T2. 16 leave(Ben, 31) ''. 17 table_of(Ben) ''. 18 free_tables() [T2].
+    reserve-ahead: >-
+      19 reserve(Eve, 4, 200, 260) T1. 20 reserve(Finn, 3, 220, 280) T3. 21 reserve(Gus, 4, 260, 320) T1.
+      22 reserve(Hana, 4, 250, 300) ''. 23 reserve(Ana, 2, 400, 460) ''.
+    walk-ins: >-
+      24 leave(Ana, 100) T1. 25 leave(Cara, 105) T3. 26 seat(Ivo, 4, 120) T3. 27 seat(Jo, 2, 130) T2.
+      28 seat(Kai, 4, 140) ''. 29 free_tables() [T1].
+    arrive: >-
+      30 seat_reserved(Eve, 195) ''. 31 seat_reserved(Eve, 200) T1. 32 cancel(Eve) false.
+      33 seat_reserved(Finn, 220) ''. 34 cancel(Gus) true.
+    line: >-
+      35 join_waitlist(Kim, 4) 1. 36 join_waitlist(Lou, 2) 2. 37 join_waitlist(Mo, 2) 3. 38 join_waitlist(Eve, 4) 0.
+      39 join_waitlist(Finn, 3) 0. 40 give_up(Mo) true. 41 waiting() [Kim, Lou].
+    serve: >-
+      42 leave(Ivo, 225) T3. 43 waiting() [Kim, Lou]. 44 seat_reserved(Finn, 226) T3. 45 leave(Jo, 240) T2.
+      46 table_of(Lou) T2. 47 waiting() [Kim]. 48 free_tables() [].
+    tickets: >-
+      49 add_item(burger, grill) true. 50 add_item(fries, fryer) true. 51 add_item(steak, grill) true.
+      52 add_item(burger, fryer) false. 53 send_order(T1, k1, [burger, fries, steak, burger]) [grill, fryer].
+      54 queue(grill) ["T1: burger, steak, burger"]. 55 queue(fryer) ["T1: fries"]. 56 send_order(T3, k2, [fries])
+      [fryer]. 57 queue(fryer) ["T1: fries", "T3: fries"]. 58 complete(fryer) "T1: fries". 59 complete(fryer)
+      "T3: fries". 60 complete(fryer) ''. 61 queue(pot) [].
+    once: >-
+      62 send_order(T1, k1, [burger, fries, steak, burger]) []. 63 send_order(T2, k1, [burger]) [].
+      64 send_order(T2, k3, [burger, soup]) []. 65 send_order(T2, k3, [burger]) [grill]. 66 leave(Eve, 270) T1.
+      67 table_of(Kim) T1. 68 send_order(T1, k1, [steak]) []. 69 send_order(T1, k4, [steak]) [grill].
+      70 queue(grill) ["T1: burger, steak, burger", "T2: burger", "T1: steak"].
+    side_runs: 'see the header'
+
+scope:
+  asks:
+    - you: What calls does the restaurant take?
+      them: >-
+        add_table, seat, leave, table_of and free_tables for seating; reserve, cancel and seat_reserved for
+        reservations; join_waitlist, waiting and give_up for the line; add_item, send_order, queue and complete for
+        the kitchen. The pages show them in one table, a row a call.
+    - you: Which table does a party get?
+      them: The free table with the fewest seats that still fits the party; on a tie, the one added first.
+    - you: How long does a walk-in stay, and how do reservations affect walk-ins?
+      them: >-
+        A walk-in is taken to stay 90 minutes. A table whose reservation starts inside that stay isn't open to it.
+        A stay that ends exactly when a reservation starts is fine.
+    - you: Who gets a table when one is freed?
+      them: The first party in line that fits it, if the table is open. Bigger parties ahead keep their place.
+    - you: What happens to a call that can't be met?
+      them: Nothing throws. The empty string, false, 0 or an empty list comes back, and nothing changes.
+    - you: What unit is time in, and who says it?
+      them: Whole minutes, carried on the calls, in time order. There is no clock, and nothing happens by itself.
+    - you: What if a waiter sends the same order twice?
+      them: Every order carries a key. A key accepted once is never accepted again, by any table.
+    - you: How big is it, and is anything shared or saved?
+      them: A few dozen tables and a few hundred parties. One call at a time, and nothing is saved.
+  must:
+    - Seat a walk-in at the smallest open table that fits, and free it when the party leaves.
+    - Book a table for a time span, and seat the party at it when it comes.
+    - Keep a waitlist in order, and give a freed table to the first party in line that fits it.
+    - Group an order's items into one ticket per station, and accept each key once.
+  well:
+    - 'A table holds one party, and a party is in one place at most: seated, booked or in line.'
+    - The same calls always give the same answers. Nothing is random and nothing reads a clock.
+    - Times go past what 32 bits hold, so Java keeps them in a long.
+    - A few dozen tables, so walking them all on each call is fine.
+  not_now:
+    - Bills, prices, waiters and courses.
+    - A clock. A party that never comes keeps its reservation until someone cancels it.
+    - Booths, regulars first, tables pushed together and no-shows. Go deeper says what each changes.
+    - Two staff at once. The tests make one call at a time; go deeper shows what goes wrong without that.
+    - Saving to disk. A restart forgets everything, accepted keys too.
+
+steps:
+  # code: Table (whole), Floor.addTable, Floor.freeNames, Restaurant.addTable. A sentence: every other Restaurant
+  # method passes a call on in the same way. Floor's other methods come at one-party, so Floor whole is never shown
+  # before it is finished. Restaurant, Floor and Table arrive on the map.
+  - id: tables
+    stage: seating
+    title: Keep the tables on one floor, in the order added
+    reason:
+      kind: requirement
+      says: >-
+        The restaurant opens with T1 of 4 seats, T2 of 2 and T3 of 4. A second T2 and a T4 with no seats must be
+        refused, and free_tables must answer T1, T2, T3: the order they were added.
+    idea: >-
+      Table holds a name, its seats and the party sitting there, or none. Floor owns every table in a map, a lookup
+      from a key to a value, here from the name to the table, kept in the order tables were added: a Python dict
+      and a Java LinkedHashMap both keep that order. add_table refuses an empty name, a name already used, or fewer
+      than 1 seat. free_tables walks the map and lists the tables nobody sits at. Restaurant exists because the
+      tests call it: a facade, one small front that passes each call on and decides no rule itself.
+    moves: [simplest-design, tiny-example, options-with-verdicts]
+    options:
+      - try: 'A plain list of tables'
+        verdict: 'works at a cost'
+        why: 'the same order, but checking a name is taken, and finding T1 for an order, walk the whole list'
+      - try: 'A map sorted by name'
+        verdict: breaks
+        why: 'side run: Patio is added, then Bar, and free_tables answers Bar, Patio; we were told the order added'
+      - try: 'One map by name, kept in the order added'
+        verdict: 'our pick'
+    worked: >-
+      add_table(T1, 4), (T2, 2) and (T3, 4) answer true. add_table(T2, 6) and add_table(T4, 0) answer false.
+      free_tables answers T1, T2, T3.
+    cost: One more class between the tests and the rules, and every call passes through it.
+    leaves_open: Ben's couple walks in at time 0. T1 and T3 have 4 seats and T2 has 2. Nothing seats anyone yet.
+    numbers: []
+    term: facade
+    pictures: [map:tables, three-tables]
+    ask: Three tables are added, then a second T2 and a table with no seats. What does each add answer, and in what order does free_tables list them?
+    wrong:
+      - says: 'Throw an error for a duplicate name'
+        breaks: 'Breaks: add_table must answer false; we were told nothing throws'
+      - says: 'Sort free_tables by name'
+        breaks: 'Breaks: in a side run Patio is added, then Bar, and free_tables answers Bar, Patio; we were told the order added. T1, T2, T3 sort the same, so the evening hides it'
+    exit: What does a table hold, who owns the tables, and where does free_tables get its order?
+
+  # code: SmallestTable.pick only. Host.seat is told in words here (it gathers the free tables, asks the picker and
+  # records the party with Floor.occupy, next step); it is shown whole once, at walk-ins. TablePicker told in words
+  # (Java only). Host, SmallestTable and TablePicker arrive on the map.
+  - id: smallest
+    stage: seating
+    title: Seat a party at the smallest free table that fits
+    reason:
+      kind: example
+      says: >-
+        Ben's couple walks in at 0, then Ana's three at 5. If Ben takes T1, the first table that fits, Ana takes T3
+        and Cara's four at 10 find nothing. Ben must get T2, and Ana T1.
+    idea: >-
+      Host decides who goes where. It gathers the free tables, in the order added, and hands them to a picker.
+      SmallestTable walks them once and keeps the one with the fewest seats that still fits; it replaces its pick
+      only with strictly fewer seats, so a tie stays with the table added first. The rule lives in its own class,
+      a strategy: one way of choosing, kept in a class of its own. Host makes its own SmallestTable, and pick gets
+      only the open tables and a size, so swapping the rule means editing one line in Host. In Java, SmallestTable
+      implements an interface, TablePicker, a promise of one method, pick; Python has only the class. Host then
+      records the party at the table (Floor.occupy, next step).
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'The first free table that fits'
+        verdict: breaks
+        why: 'side run: Ben takes T1, Ana T3, and Cara is refused at 10'
+      - try: 'Sort the free tables by seats, then take the first that fits'
+        verdict: 'works at a cost'
+        why: 'the same answers in every test and run here, since the sort keeps ties in order; a sort on every seat'
+      - try: 'An if for each table size inside seat'
+        verdict: 'works at a cost'
+        why: 'the same answers, but the rule is tangled with recording who sits where, and a booth rule edits seat'
+      - try: 'One pass over the free tables in a class of its own'
+        verdict: 'our pick'
+    worked: >-
+      seat(Ben, 2, 0): T1, T2 and T3 all fit; T2 has fewest seats, so T2. seat(Ana, 3, 5): T2 is too small, T1
+      and T3 tie at 4, and T1 was added first, so T1.
+    cost: Every seat walks every table, a few dozen at most.
+    leaves_open: At 6 Ana's party is entered again by mistake. T3 is free and fits. Nothing stops a second table.
+    numbers: []
+    term: strategy-pattern
+    pictures: [map:smallest, ben-and-ana]
+    ask: The tables have 4, 2 and 4 seats. Ben's two come first, then Ana's three. Where does each sit, and why?
+    wrong:
+      - says: 'Keep the tables sorted by seats'
+        breaks: 'Breaks: in a side run free_tables answers T2, T1, T3 at the opening, where it must list the order added. Ties still go to T1, since the sort keeps them in order'
+      - says: 'Give the biggest table, so nobody is cramped'
+        breaks: 'Breaks: Ben takes T1 and Ana T3, and Cara has nowhere to sit at 10'
+    exit: Which table does a party get, who keeps that rule, and what breaks a tie?
+
+  # code: Floor.occupy, Floor.vacate, Floor.tableOf, Restaurant.tableName (Python _table_name). A sentence: leave's
+  # waitlist half is step serve's; Host.known is shown at step line. Floor's note changes ({{given.floor_note}}).
+  - id: one-party
+    stage: seating
+    title: Record who is seated where, in one place
+    reason:
+      kind: example
+      says: >-
+        At 6 Ana's party is entered again, and T3 is free and fits. She must be turned away, or she holds two
+        tables and Cara's four, at 10, find none. Ben leaves at 30 and is asked to leave again at 31.
+    idea: >-
+      Floor keeps two records that must agree: each table's party, and a map from each seated party to its table.
+      occupy writes both; vacate clears both and gives back the table. Nothing else writes them. That gives an
+      invariant, a fact that holds after every call: a table has at most one party, a party at most one table, and
+      the two records say the same. Floor checks nothing itself: Host only offers tables nobody sits at, and turns
+      away a party already seated. table_of reads the map; Restaurant turns no table into the empty string.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Only the party on each table, and walk the tables to find a party'
+        verdict: 'works at a cost'
+        why: 'the same answers, but table_of, leave and every check walk all the tables'
+      - try: 'Only the map from party to table'
+        verdict: 'works at a cost'
+        why: 'the same answers, but free_tables and every scan must look each table up in it'
+      - try: 'Both, written only by occupy and vacate'
+        verdict: 'our pick'
+    worked: >-
+      seat(Ana, 3, 6) answers '' and table_of(Ana) T1. seat(Cara, 4, 10) T3. seat(Dev, 5, 12) '': no table has 5
+      seats. seat(Mo, 2, 20) '': none is free. leave(Ben, 30) T2; leave(Ben, 31) ''; free_tables T2.
+    cost: Two records to keep in step, so every way in and out must go through occupy and vacate.
+    leaves_open: Eve calls to book a table for four from 200 to 260. Ana sits at T1 now. Nothing holds a table for later.
+    numbers: []
+    term: invariant
+    pictures: [map:one-party, floor-records]
+    ask: Ana sits at T1 and her party is entered again while T3 is free. What happens, and what must stay true after every call?
+    wrong:
+      - says: 'Let seat move Ana to the new table'
+        breaks: 'Breaks: we were told a second seat is turned away and changes nothing'
+      - says: 'No check; the host knows who is seated'
+        breaks: 'Breaks: side run, Ana is given T3 too, table_of says T3 while T1 still shows her, and Cara is refused at 10'
+    exit: Which two records say who is seated where, who writes them, and what holds after every call?
+
+  # code: Reservation (whole), ReservationBook.clashes, ReservationBook.add, Host.reserve. A sentence: reserve's
+  # party check is a check across places, step line (Host._known). ReservationBook and Reservation arrive on the map.
+  - id: reserve-ahead
+    stage: reservations
+    title: Reserve a table for a span of time
+    reason:
+      kind: example
+      says: >-
+        Eve books four seats from 200 to 260, Finn three from 220 to 280, Gus four from 260 to 320, and Hana four
+        from 250 to 300. Ana's three sit at T1 right now and Cara's at T3. The table for later must not depend on
+        who sits there now.
+    idea: >-
+      A Reservation holds the party, its table and the span from start up to end. ReservationBook keeps one per
+      party, in a map. Two spans clash when each starts before the other ends. That is a half-open interval: the
+      start is inside the span, the end is not, so 200 to 260 and 260 to 320 only touch. reserve picks among the
+      tables with no clash, ignoring who sits there now, with the same SmallestTable as seat. It also refuses a
+      party that sits at a table or already holds a reservation.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Skip tables someone sits at now'
+        verdict: breaks
+        why: 'side run: Eve, Finn and Gus are all refused, though every table is empty by 200'
+      - try: 'Ends that touch count as a clash'
+        verdict: breaks
+        why: 'side run: Gus is refused, though Eve leaves T1 exactly when he arrives'
+      - try: 'A grid of 15-minute slots for each table'
+        verdict: 'works at a cost'
+        why: 'the same answers for times on the grid, but a reservation at 205 no longer fits it'
+      - try: 'A list of spans, and one overlap test'
+        verdict: 'our pick'
+    worked: >-
+      Eve gets T1. Finn gets T3: T1 clashes with Eve and T2 is too small. Gus gets T1, touching Eve's end. Hana
+      gets nothing: T1 clashes with both, T3 with Finn. reserve(Ana, 2, 400, 460) is refused: she is seated.
+    cost: >-
+      Every reserve checks every reservation for every table. And a reservation may start while someone still sits
+      at its table; reserve has no time of its own, so it trusts the caller.
+    leaves_open: Ana and Cara leave at 100 and 105. At 120 Ivo's four walk in. T1 is free, but Eve has it from 200.
+    numbers: []
+    term: half-open-interval
+    pictures: [map:reserve-ahead, evening-spans]
+    ask: Eve has T1 from 200 to 260. Gus wants four seats from 260 to 320, and Hana from 250 to 300. Who gets which table?
+    wrong:
+      - says: 'Refuse a table someone sits at now'
+        breaks: 'Breaks: Eve, Finn and Gus are all refused, though Ana and Cara are gone by 105'
+      - says: 'Keep one reservation per table'
+        breaks: 'Breaks: in a side run Gus is refused, since T1 holds Eve''s and T3 Finn''s, though Eve leaves T1 at 260'
+    exit: When do two reservations clash, why may two touch, and what does reserve ignore?
+
+  # code: Host.seat (whole). STAY told in words. Host's note changes ({{given.host_note}}).
+  - id: walk-ins
+    stage: reservations
+    title: Keep walk-ins off a table reserved inside their stay
+    reason:
+      kind: example
+      says: >-
+        At 120 Ivo's four walk in. T1 is free and first in order, but Eve has it from 200. If Ivo sits there, Eve
+        finds him at her table. Then Kai's four at 140, with only T1 free.
+    idea: >-
+      A walk-in has no end time, so the design gives it one: a walk-in is taken to stay 90 minutes. A table is
+      open to a walk-in at time at when it is free and no reservation on it clashes with at up to at plus 90. Host
+      filters the free tables by that before the picker sees them; the same SmallestTable then chooses. The stay is
+      one constant, said once. It is a guess, not a promise: nothing makes a walk-in leave.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Any free table is open'
+        verdict: breaks
+        why: 'side run: Ivo takes T1 and Kai T3, and Eve finds Ivo at T1 at 200'
+      - try: 'A stay of 60 minutes'
+        verdict: breaks
+        why: 'side run: Ivo takes T1 at 120, since 120 plus 60 ends before 200, and Eve finds him there at 200; a walk-in who stays past 200 keeps her waiting'
+      - try: 'Free, and no reservation inside the next 90 minutes'
+        verdict: 'our pick'
+    worked: >-
+      Ivo at 120: T1 would hold him to 210, past Eve's 200, so it is not open; T3's reservation starts at 220, so
+      he gets T3. Jo's couple at 130 gets T2. Kai at 140 gets nothing, though free_tables still lists T1.
+    cost: A free table can stand empty for most of 90 minutes. And a walk-in who stays longer still blocks the reservation.
+    leaves_open: Eve arrives at 195, then at 200. Finn arrives at 220, and Ivo is still at T3. Nothing seats a party that booked.
+    numbers: []
+    term: null
+    pictures: [map:walk-ins, stays]
+    ask: T1 is free at 140 and booked from 200. A walk-in of four arrives. May they sit there, and what does free_tables say?
+    wrong:
+      - says: 'Ask the walk-in how long they will stay'
+        breaks: 'Breaks: seat takes no end time; we were told a walk-in is taken to stay 90 minutes'
+      - says: 'Leave T1 out of free_tables while it is booked soon'
+        breaks: 'Breaks: free_tables lists tables nobody sits at; T1 must still be listed'
+    exit: When is a free table open to a walk-in, and what does free_tables still list?
+
+  # code: Host.seatReserved, Host.cancel, ReservationBook.get, ReservationBook.remove. Host's note changes.
+  - id: arrive
+    stage: reservations
+    title: Seat a reserved party at its own table, in its span
+    reason:
+      kind: example
+      says: >-
+        Eve arrives at 195, five minutes early, then at 200. Finn arrives at 220, and Ivo, seated at 120, is still
+        at T3. Eve must sit at 200, and her reservation must then be gone. Finn must wait, keeping his.
+    idea: >-
+      seat_reserved looks up the party's reservation. It seats the party only from start up to end, and only when
+      nobody sits at its table. Then it removes the reservation: the party is seated, so it no longer holds a
+      table for later. If it can't seat them, the reservation stays. cancel removes a reservation and says whether
+      there was one. A booked party can't walk in with seat; it uses seat_reserved, or cancels first.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      seat_reserved(Eve, 195) ''. seat_reserved(Eve, 200) T1, and cancel(Eve) then answers false. seat_reserved(Finn,
+      220) '': Ivo is still there. Gus cancels, true.
+    cost: >-
+      A booked party waits for a walk-in who stays too long, and nobody tells the walk-in. A party that never comes
+      keeps its reservation, and its span, until someone cancels it.
+    leaves_open: Kim's four, Lou's two and Mo's two arrive with no table open. Nothing holds them in line.
+    numbers: []
+    term: null
+    pictures: [map:arrive, eve-and-finn]
+    ask: Finn booked T3 from 220. At 220, Ivo still sits there. What does seat_reserved answer, and what happens to Finn's reservation?
+    wrong:
+      - says: 'Seat Finn at T3 anyway'
+        breaks: 'Breaks: side run, Finn is told T3 while Ivo sits there; a table holds one party'
+      - says: 'Keep the reservation after Eve sits'
+        breaks: 'Breaks: side run, cancel(Eve) answers true after she is seated, and her span still blocks the table'
+      - says: 'Move Finn to another free table'
+        breaks: 'Breaks: we were told he sits at his booked table; and T1 and T2 are taken'
+    exit: When does seat_reserved seat a party, what happens to the reservation, and what if the table is taken?
+
+  # code: Waiting (whole), Waitlist.join, Waitlist.contains, Waitlist.remove, Waitlist.parties, Host.join,
+  # Host.known (Python _known). Waitlist and Waiting arrive on the map.
+  - id: line
+    stage: waitlist
+    title: Keep a waitlist in join order
+    reason:
+      kind: requirement
+      says: >-
+        Kim's four, Lou's two and Mo's two join the waitlist in that order, and Mo gives up. Eve, who is seated,
+        and Finn, who has a reservation, try to join too. The places must be 1, 2 and 3, the two must be turned
+        away, and waiting must answer Kim, Lou.
+    idea: >-
+      Waiting holds a party and its size. Waitlist keeps them in a list, in the order they joined: a FIFO queue,
+      first in, first out. join adds at the back and answers the place, the length of the line now. give_up takes
+      a party out, and the rest keep their order. Joining seats nobody. Now a party may be in one of three places,
+      seated, booked or in line, and Host's one check, known, asks all three before seat, reserve or join.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'A counter for places that only goes up'
+        verdict: breaks
+        why: 'side run: after one gives up, the next to join is told one place too many'
+      - try: 'Let seat turn a walk-in away while anyone waits'
+        verdict: breaks
+        why: 'we were told seat never looks at the line; a free table would stand empty'
+      - try: 'One list in join order, and one check across all three places'
+        verdict: 'our pick'
+    worked: >-
+      join_waitlist(Kim, 4) 1, (Lou, 2) 2, (Mo, 2) 3. join_waitlist(Eve, 4) and (Finn, 3) 0. give_up(Mo) true.
+      waiting answers Kim, Lou.
+    cost: Each join, give_up and party check walks the line, a few hundred parties at most.
+    leaves_open: Ivo leaves T3 at 225, and Jo leaves T2 at 240. Kim and Lou are waiting. Nobody is offered a table.
+    numbers: []
+    term: fifo
+    pictures: [map:line, the-line]
+    ask: Kim, Lou and Mo join, Mo gives up, and a seated and a booked party try to join. What are the answers, and what does waiting show?
+    wrong:
+      - says: 'Seat the party at once if a table is open'
+        breaks: 'Breaks: we were told joining seats nobody; the host decides'
+    exit: Who may join the waitlist, what place do they get, and what must a party not already be?
+
+  # code: Host.leave (whole), Waitlist.firstFitting. Point back at Floor.vacate and Host.seat's open rule.
+  # Waitlist's note changes.
+  - id: serve
+    stage: waitlist
+    title: Offer a freed table to the first waiting party that fits
+    reason:
+      kind: example
+      says: >-
+        Ivo leaves T3 at 225, while Finn's reservation there runs from 220. Jo leaves T2, two seats, at 240, with
+        Kim's four first in line and Lou's two behind. Kim must not get T3, and Lou must get T2.
+    idea: >-
+      leave frees the table, then looks at that table only. If it is open to a walk-in, by the same 90-minute rule
+      as seat, Host asks the waitlist for the first party whose size fits the seats. That party leaves the line and
+      sits there. Parties too big for this table keep their place. At most one party moves. leave answers the
+      freed table, even when someone from the line now sits at it.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Offer it to the first in line only'
+        verdict: breaks
+        why: 'side run: Kim doesn''t fit T2, so Lou isn''t seated and T2 stands empty'
+      - try: 'Offer it to the biggest party that fits'
+        verdict: breaks
+        why: 'side run: A (4) is freed with Pia (2) first in line and Raj (4) behind; Raj gets it, though Pia came first and fits'
+      - try: 'Ignore reservations when offering'
+        verdict: breaks
+        why: 'side run: Kim takes T3 at 225, and Finn is refused at 226'
+      - try: 'The first party in line that fits, if the table is open'
+        verdict: 'our pick'
+    worked: >-
+      leave(Ivo, 225) T3; T3 is booked from 220, so nobody moves, and waiting is still Kim, Lou. seat_reserved(Finn,
+      226) T3. leave(Jo, 240) T2: Kim is passed over and Lou sits at T2. waiting is Kim; no table is free.
+    cost: >-
+      A party in line is offered a table only when one is freed. A table freed by a cancel, or a new table, offers
+      nothing, and seat never looks at the line.
+    leaves_open: Eve's table T1 orders a burger, fries, a steak and another burger. Nothing reaches the kitchen.
+    numbers: []
+    term: null
+    pictures: [map:serve, freed-tables]
+    ask: Jo frees T2, two seats, at 240. Kim (4) is first in line, Lou (2) second. Who sits at T2, and where is Kim?
+    wrong:
+      - says: 'Offer every free table, not just the freed one'
+        breaks: 'Breaks: we were told only the freed table is looked at. In a side run Raj (4) joins while B (4) stands free, and Una leaving A (2) moves Raj to B. The evening hides it'
+      - says: 'Make Kim wait; a party never jumps the line'
+        breaks: 'Breaks: we were told the first who fits sits; T2 would stand empty with Lou waiting'
+    exit: Which table does leave offer, to whom, and when does nobody move?
+
+  # code: Kitchen.addItem, Kitchen.queue, Kitchen.complete. Kitchen.send is told in words here (group by station,
+  # one ticket each); it is shown whole once, at once. The menu rule (an item added twice keeps its first station)
+  # is a one-line aside. Kitchen arrives on the map.
+  - id: tickets
+    stage: orders
+    title: Split an order into one ticket per station
+    reason:
+      kind: example
+      says: >-
+        The menu has burger and steak at the grill and fries at the fryer. T1 orders a burger, fries, a steak and a
+        burger. The grill must get one ticket, T1: burger, steak, burger, and the fryer one, T1: fries.
+    idea: >-
+      Kitchen keeps the menu, a map from item to station; an item added twice keeps its first station. send groups
+      the items by station in a map kept in the order each station first appears, so repeats and order stay. Each
+      group becomes one ticket, the table's name and its items, at the back of that station's queue. queue lists a
+      station's tickets oldest first, and complete takes the oldest off. Kitchen asks Floor whether the table has a
+      party; it never asks Host.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'One ticket for the whole order, to every station'
+        verdict: breaks
+        why: 'the fryer would read the grill''s burgers, and both would cook the steak or neither'
+      - try: 'A ticket per item'
+        verdict: 'works at a cost'
+        why: 'the grill gets three tickets for one table, and must put them back together'
+      - try: 'One ticket per station, in the order stations first appear'
+        verdict: 'our pick'
+    worked: >-
+      add_item(burger, fryer) answers false. send_order(T1, k1, ...) answers grill, fryer. T3's fries join the
+      fryer's queue behind T1's. complete(fryer) gives T1: fries, then T3: fries, then ''. queue(pot) is empty.
+    cost: Each station's queue grows until someone completes its tickets.
+    leaves_open: T1's tablet loses the answer and sends k1 again. Nothing stops the grill from cooking it twice.
+    numbers: []
+    term: null
+    pictures: [map:tickets, kitchen-order]
+    ask: T1 orders burger, fries, steak, burger. What does send_order answer, and what does each station's queue hold?
+    wrong:
+      - says: 'Sort the stations by name'
+        breaks: 'Breaks: we were told the order each station first appears; grill comes before fryer here'
+      - says: 'Let an item added twice move to the new station'
+        breaks: 'Breaks: side run, burger goes to the fryer, and T1''s grill ticket holds only the steak'
+    exit: How are the items grouped, in what order do stations come back, and which ticket does complete take?
+
+  # code: Kitchen.send (whole). Kitchen's note changes ({{given.kitchen_note}}).
+  - id: once
+    stage: orders
+    title: Accept each order key once, after every check
+    reason:
+      kind: example
+      says: >-
+        T1's tablet resends k1. Lou's table T2 sends a burger under k1 by mistake. T2 then sends a burger and a soup
+        under k3, but soup isn't on the menu, and resends with the burger only. After Eve leaves, T1 sends k1 again.
+    idea: >-
+      Every order carries a key. The kitchen keeps a set, a collection with no repeats, of every key it has
+      accepted. send checks everything first: a seated table, a key not empty and not in the set, at least one
+      item, every item on the menu. Only then does it add the key and make the tickets. That is an idempotency
+      key: a name for one request, so doing it twice has the effect of doing it once. The set is for the whole
+      restaurant and outlives every party.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Add the key before the checks'
+        verdict: breaks
+        why: 'side run: T2''s fixed order under k3 is refused, and its burger never reaches the grill'
+      - try: 'Keep keys per table'
+        verdict: breaks
+        why: 'side run: Lou''s burger under k1 goes to the grill'
+      - try: 'Compare the items with the last order instead of a key'
+        verdict: breaks
+        why: 'a table that really orders a second burger would be refused'
+      - try: 'One set of keys, added after every check passes'
+        verdict: 'our pick'
+    worked: >-
+      The resend of k1 answers [], and so does T2's k1. T2's k3 with soup answers []; k3 with the burger only
+      answers grill. Eve leaves at 270 and Kim, first in line, sits at T1. k1 from T1 answers [], and k4 grill.
+    cost: >-
+      The set only grows, and lives in memory: a restart forgets it, and a resend after that cooks again. A waiter
+      who sends a new key for the same food gets a second order.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: idempotent
+    pictures: [map:once, seven-calls]
+    ask: An order is refused because soup isn't on the menu. The waiter fixes it and resends under the same key. What happens, and why?
+    wrong:
+      - says: 'Forget a table''s keys when its party leaves'
+        breaks: 'Breaks: we were told a key stays used after the party leaves; T1''s old k1 would cook again for Kim'
+      - says: 'Refuse a second order from the same table'
+        breaks: 'Breaks: a table orders many times in an evening; only the key says it is the same order'
+    exit: When is a key used up, who shares the set, and what does a refused order leave behind?
+
+final:
+  picture: map
+  flows:
+    - id: leave-flow
+      title: Jo leaves T2 at 240
+      lines:
+        - The test calls leave(Jo, 240), and Restaurant passes it to Host.leave.
+        - Host asks Floor to vacate Jo. Floor clears T2's party and drops Jo from the map, and gives back T2.
+        - Host asks ReservationBook whether any reservation on T2 clashes with 240 to 330. None does.
+        - Host asks the waitlist for the first party that fits 2 seats. Kim needs 4; Lou needs 2.
+        - Lou leaves the line, and Floor records Lou at T2.
+        - Restaurant answers T2.
+    - id: order-flow
+      title: T1 sends its first order
+      lines:
+        - The test calls send_order(T1, k1, [burger, fries, steak, burger]), and Restaurant passes it to Kitchen.
+        - Kitchen asks Floor for T1. Eve sits there, k1 is new, and every item is on the menu.
+        - The items are grouped by station, grill first, since burger comes first.
+        - Kitchen adds k1 to its set.
+        - 'The grill gets "T1: burger, steak, burger", and the fryer "T1: fries".'
+        - Restaurant answers grill, fryer.
+
+recap:
+  picture: map
+  check_yourself: from-exits
+
+go_deeper:
+  - id: booths
+    twist: booths
+    title: 'Booths, and parties who ask for one'
+    covers: >-
+      Table gains a booth mark. pick gets only tables and a size, so either Host narrows the candidates to booths
+      first and SmallestTable is unchanged, or pick gains the wish. seat, reserve and join must carry the wish
+      either way, and Waiting keeps it for a freed table. The kitchen is untouched.
+    pictures: [twist-booth]
+  - id: regulars-first
+    twist: priority-waitlist
+    title: 'Regulars ahead of others on the waitlist'
+    covers: >-
+      The order lives in Waitlist: join puts a regular behind the last regular, so first_fitting and waiting need no
+      change, and ties stay in join order. join_waitlist takes one more argument, and Waiting a mark. A regular
+      who doesn't fit is still passed over.
+    pictures: [twist-priority]
+  - id: push-together
+    twist: merge-tables
+    title: 'Pushing two tables together for ten'
+    covers: >-
+      Floor's map holds one table per party and each table one party, so a seating becomes a group of tables.
+      leave frees each, clashes is asked for each, and the picker answers a group. The serve rule then has two
+      freed tables to offer; say which goes first.
+    pictures: [twist-merge]
+  - id: no-show
+    twist: no-show
+    title: 'A party that reserved and never came'
+    covers: >-
+      Today the reservation stays: side run, seat_reserved at 170 is refused, Gus can't walk in or join, and his
+      span still refuses Ana. A new call with the time drops reservations 15 minutes past their start, then offers
+      the table. The offering half of leave must first become its own method, so both call it.
+    pictures: [twist-no-show]
+  - id: two-hosts
+    title: 'Two hosts at once'
+    covers: >-
+      No lock in the reference. Simulated: Ben and Lou are both told T2, and Ben's leave then frees T2 under Lou.
+      Fix: one lock in Host from the party check to occupy, taken by every call that reads or writes Floor, the
+      reservations or the line. A lock per table alone misses the party check. Kitchen needs its own lock from the
+      key check to the add.
+    pictures: [race, race-lock]
+  - id: coding-round
+    formats: [machine-coding]
+    title: 'In a machine coding round'
+    covers: >-
+      A file for each class: Table, Floor, SmallestTable, Host, Reservation, ReservationBook, Waiting, Waitlist,
+      Kitchen, Restaurant. Seating first, then reservations, then the line, then orders. Keep time for a demo of
+      the evening. The reviewer asks where the 90 minutes lives and what a booth rule touches.
+  - id: stage-by-stage
+    formats: [implementation]
+    title: 'In an implementation round'
+    covers: >-
+      Seating (steps 1 to 3), reservations (4 to 6), the waitlist (7 and 8), orders (9 and 10). Tests that catch
+      people: a tie, touching ends, a freed table booked soon, a refused order's key. None has a waiting party
+      reserving, a key reused by another table, or a stay from 51 to 89 minutes.
+    pictures: []
+
+pictures:
+  - id: map
+    shows: 'The classes, a step at a time; the last is the whole design, with fields and methods'
+    kind: 'class diagram, the growing map'
+    look: sketch
+    where: ['every step', final, recap]
+    stages: [tables, smallest, one-party, reserve-ahead, walk-ins, arrive, line, serve, tickets, once]
+    note: >-
+      New boxes: Restaurant, Floor, Table (tables); Host, TablePicker, SmallestTable (smallest); ReservationBook,
+      Reservation (reserve-ahead); Waitlist, Waiting (line); Kitchen (tickets). TablePicker is Java's interface; its note
+      says Python has only the class. Steps one-party, walk-ins, arrive, serve and once change a note through
+      given: floor_note, host_note (walk-ins, arrive, serve), kitchen_note.
+  - id: dining-room
+    shows: 'Three tables, a party at the door, a phone reservation, a line, and a kitchen with two stations, the system as an unknown'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: three-tables
+    shows: 'T1, T2 and T3 with their seats, in the order added, and the two refused tables'
+    kind: 'hand-made row of tables'
+    look: sketch
+    where: tables
+  - id: ben-and-ana
+    shows: 'For Ben and then Ana: each free table, whether it fits, and the one kept'
+    kind: 'hand-made table, a row a party'
+    look: sketch
+    where: smallest
+  - id: floor-records
+    shows: 'Each table pointing to its party and the map pointing back, then Ben leaving T2'
+    kind: 'hand-made boxes, two stages'
+    look: sketch
+    where: one-party
+  - id: evening-spans
+    shows: 'A time line per table: Eve and Gus touching on T1, Finn on T3, Hana''s span hitting both'
+    kind: 'hand-made time line'
+    look: sketch
+    where: reserve-ahead
+  - id: stays
+    shows: 'Ivo''s and Kai''s 90-minute stays laid over T1''s and T3''s reservations'
+    kind: 'hand-made time line'
+    look: sketch
+    where: walk-ins
+  - id: eve-and-finn
+    shows: 'Eve at 195 and 200, cancel after she is seated, Finn at 220 with Ivo still at T3, and Gus cancelling'
+    kind: 'hand-made table, a row a call'
+    look: sketch
+    where: arrive
+  - id: the-line
+    shows: 'Kim, Lou and Mo joining, Mo leaving, Eve and Finn turned away at the door'
+    kind: 'hand-made strip, two stages'
+    look: sketch
+    where: line
+  - id: freed-tables
+    shows: 'T3 freed at 225 with a reservation running, then T2 freed at 240: Kim passed over, Lou seated'
+    kind: 'hand-made table, a row a leave'
+    look: sketch
+    where: serve
+  - id: kitchen-order
+    shows: 'T1''s order split into a grill ticket and a fryer ticket, and the two queues'
+    kind: 'hand-made boxes, two stages'
+    look: sketch
+    where: tickets
+  - id: seven-calls
+    shows: 'The set of keys, and which sends are refused and which accepted'
+    kind: 'hand-made table, a row a send'
+    look: sketch
+    where: once
+  - id: leave-flow
+    shows: 'Jo''s leave at 240, through every class'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: order-flow
+    shows: 'T1''s first order, through every class'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: twist-booth
+    shows: 'Host narrowing the open tables to booths before the same picker'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-priority
+    shows: 'The waitlist with regulars placed behind the last regular'
+    kind: 'hand-made strip'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-merge
+    shows: 'A party pointing at a group of two tables, and leave freeing both'
+    kind: 'hand-made map'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-no-show
+    shows: 'A new call dropping a late reservation, then the offering half of leave'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: race
+    shows: 'Two seats at once with no lock: both scans find T2 before either takes it'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: race-lock
+    shows: 'The same two seats with one lock: the second waits, then finds no table'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
