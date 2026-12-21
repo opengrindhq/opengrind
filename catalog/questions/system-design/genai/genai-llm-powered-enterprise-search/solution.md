@@ -27,12 +27,12 @@ Ask before you design. These answers shape everything after.
 | Who decides what a person may read? | Each system, for itself, with its own accounts and groups. There is no one place to ask. |
 | How fast must a change count? | A deletion, or access taken away, within {{removal_min}}. An edit within minutes, or later when a team imports a lot at once. |
 | What makes an answer good? | Every sentence links to its source. A confident wrong answer is the worst result, so "I found nothing" beats a guess. |
-| How fast must it start? | The first sentence within {{first_target_s}}. The rest may follow as it is written. |
+| How fast must it start? | On a usual question, the first sentence within {{first_target_s}}. On a slow one, something useful by then. The rest may follow as it is written. |
 | Which model may we use? | A hosted one, run by another company and paid by the token, a piece of a word. Our text isn't kept or used for training. |
 
 So we build one box where an employee asks a question. The answer draws on every system that holds a piece of it. Each sentence has a link, and nothing comes from a page this person couldn't open.
 
-When sources disagree, the answer shows both, with their dates. When nothing supports an answer, it says so. And we measure quality for each system before any change goes out.
+When a newer decision disagrees with an official page, the answer shows both, with their dates. When nothing supports an answer, it says so. And we measure quality for each system before any change goes out.
 
 We leave out changing anything: closing a ticket, editing a page, sending a message. Long conversations are out too, so each question stands alone. And we don't run a large model on our own machines.
 
@@ -40,13 +40,13 @@ We leave out changing anything: closing a ticket, editing a page, sending a mess
 
 Four numbers shape this design.
 
-**If we asked all twelve systems during the question, all would answer in time only {{all_on_time}} of the time.** So we copy their content into one index of our own.
+**If we asked all twelve systems during the question, all would answer in time only {{all_on_time}} of the time.** So we copy their content into one index of our own: one list, built to be searched.
 
-**One large import keeps the indexer busy for {{import_wait_min}}.** That's past the {{removal_min}} we promised for a removal. So a removal can't wait behind an import.
+**One large import keeps the indexer busy for {{import_wait_min}}.** The indexer is our program that stores new and changed text, and an import is a team adding thousands of pages at once. We promised that a removal counts within {{removal_min}}, so it can't wait in line behind one.
 
 **A question costs about {{question_cents}}.** Over half of that is the text we send the model. So we choose that text with care, and we can afford to check every sentence.
 
-**A first checked sentence takes {{first_sentence_s}}.** That just fits. The whole answer doesn't, so we send it a checked sentence at a time.
+**On a usual question, the first checked sentence takes {{first_sentence_s}}.** That just fits, with little to spare. The whole answer doesn't, so we send it a checked sentence at a time. And when the model starts late, links to the passages go first.
 
 {{all-numbers}}
 
@@ -97,7 +97,9 @@ And the answer is as slow as the slowest system. We didn't wait for the drive. W
 
 ## Step 3: Copy every system into one index {#copy}
 
-Say each system's search is quick enough {{on_time_share}} of the time. All twelve are quick enough together only {{all_on_time}} of the time. So nearly half of all questions are late, or miss a system.
+Say each system's search is quick enough {{on_time_share}} of the time. Multiply that by itself, once for each system, and all twelve are quick enough together only {{all_on_time}} of the time. So nearly half of all questions are late, or miss a system.
+
+That treats the systems as slow at different times. If they are often slow together, fewer questions are late, but we still can't answer without them.
 
 > Think first: Every question waits for twelve searches. How do we make it wait for one?
 
@@ -114,8 +116,6 @@ Each system gets a **connector**: a small program that knows how to read one sys
 {{figure: one-shape}}
 
 An indexer, a program that runs all day, stores those records in one search index. The rest of our design only ever sees records. Only the connector knows how its system works.
-
-That sum treats the systems as slow at different times. If they are often slow together, fewer questions are late, but we still can't answer without them.
 
 This costs us twelve connectors to write and look after, and a second copy of {{items}}. It also hands us two jobs each system did for us: keeping up with changes, and deciding who may read what.
 
@@ -137,13 +137,13 @@ Cut each kind where its meaning breaks. The pieces are called passages, about {{
 - A chat is cut by thread, so a question and its reply stay together.
 - A ticket gives one summary passage, with its title, its status and its latest comments. Each older part gets a passage of its own.
 
-Every passage starts with a line that says what it is: the system, the title or channel, and the date.
+Every passage starts with a line that says what it is: the system, the title or channel, and the date. A ticket's older part says one thing more: "older text, see the summary".
 
 {{figure: two-cuts}}
 
-Now the chat passage holds the question and Femi's reply. And the ticket's first passage says how it ended: "Finance agreed 7 days, not 10. Live since 3 November."
+Now the chat passage holds the question and Femi's reply. And the ticket's first passage says how it ended: "Finance agreed 7 days, not 10. Live since 3 November." The 10 days that never happened are still there, but marked as older text.
 
-Couldn't we just make the pieces bigger? The reply would keep its question. But a day of chat about ten other things would come with it, and we pay for every word we send.
+Couldn't we just make the pieces bigger? The reply would keep its question. But a day of other chat would come with it, and we pay for every word we send.
 
 The cost is a cutting rule for each kind of item, to write and to test. And a new comment on a ticket means making its summary passage again.
 
@@ -161,13 +161,13 @@ One matches words. It finds names and codes, such as PAY-312.
 
 The other matches meaning. A model turns each passage into a list of numbers, an embedding, and texts that mean the same land close together. So "a delivery goes missing" is close to "a lost parcel".
 
-Running both is called hybrid search. We merge the two lists by place, not by score, since the scores are in different units. A passage near the top of either list does well. The best {{shortlist}} stay.
+Running both is called hybrid search. We merge the two lists by place, not by score, since the scores are in different units. A passage earns points for a high place in either list, and none from a list it isn't near the top of. The best {{shortlist}} stay.
 
 Then comes the **re-ranker**: a small model that reads the question beside one passage, and scores it from 0 to 1. A higher score means the passage answers the question better. The best {{prompt_passages}} go into the prompt.
 
 {{figure: wide-close}}
 
-By words, the ticket isn't found at all. By meaning, it's second. All three pieces reach the short list, and all three are among the best few.
+By words, the ticket is far down. It shares only "days" with the question, and so do countless other passages. By meaning it's second, and that one place earns enough. All three pieces reach the short list, and all three are among the best few.
 
 The wiki page is on top, since it's worded most like the question. Remember that: the score says how well a passage fits the question, not whether it's still true.
 
@@ -195,7 +195,9 @@ Then work out who those are. Nia is nia.okoro at sign-in, nokoro in tickets and 
 | Match accounts by the name shown | Breaks: two people are called Nia Okoro, and one would get the other's private chats |
 | Match by employee number, and filter with all of a person's accounts | Our pick |
 
-The number comes from the company's directory, its list of staff and groups. Most systems get their accounts from it, so the number comes along. An email address is a weaker key: some systems have none, and one can be given to a new person after someone leaves.
+The number comes from the company's directory, its list of staff and groups. Most systems get their accounts from it, so the number comes along. Systems also have groups of their own, and groups inside groups. A connector brings those too, and we follow each down to its people.
+
+An email address is a weaker key: some systems have none, and one can be given to a new person after someone leaves.
 
 {{figure: same-person}}
 
@@ -221,7 +223,9 @@ At 14:00 a team imports {{import_items}} into the wiki. Seconds later, the contr
 
 More indexing machines would shorten the line, until a bigger import. And a removal needs no indexing at all. It's one small fact: who may read this item now.
 
-So give it a path of its own. A connector writes an item's readers, and any deletion, straight to the rights store. Edits wait in a queue, a line of work, to be cut and indexed.
+So give it a path of its own. A connector writes an item's readers, and any deletion, straight to the rights store. An edited item's whole record waits in a queue, a line of work, until the indexer cuts and stores it.
+
+The drive's connector asks what's new once a minute. So the closed contract counts by 14:01.
 
 {{figure: two-o-clock}}
 
@@ -231,9 +235,11 @@ Checking access at the moment of the answer is called **late binding**: the righ
 
 What if Theo had left the group instead? Then the filter alone is enough, since each question reads Theo's groups afresh.
 
-It works only while connectors keep up. If one stops, removals in its system go unseen. So after {{removal_min}} of silence, that system is left out, and answers say so.
+It works only while connectors keep up. So each one checks every minute that news from its system still reaches it, and notes the time. On a quiet night there's no news, but the check still passes. After {{removal_min}} without a passed check, that system is left out, and answers say so.
 
-The ticket system is a special case: it never reports a deletion. So we ask it whether the found tickets still exist, and wait at most {{live_check_ms}}. If it doesn't answer, the tickets are left out, and the answer says that too.
+One hole is left. A system can lose the news of a single change while every check passes. So each night we compare every system's items and readers with ours. Until that night, {{removal_min}} doesn't hold for the lost change.
+
+The ticket system is a special case: it never reports a deletion, or a project closed to someone. So we ask it, as Nia, which of the found tickets can still be opened, and wait at most {{live_check_ms}}. If it doesn't answer, the tickets are left out. Then Nia reads "14 days", and under it: "Tickets couldn't be checked, so a newer decision may be missing."
 
 Giving someone access is slower than taking it away, because the index must learn the new reader before the search can find the item. That's the safe way round.
 
@@ -241,7 +247,7 @@ What reaches the prompt is now current, and this person may open all of it. For 
 
 ## Step 8: Show the model what kind of source it reads {#believe}
 
-The prompt holds the wiki's 14 days, the ticket's 7, and a guess of 10. The wiki page has the clearest sentence and the best score. So the model writes 14 days.
+The prompt holds the wiki's 14 days, the ticket's 7, and a guess of 10. Femi's thread about parcels abroad is there too. The wiki page has the clearest sentence and the best score. So the model writes 14 days.
 
 > Think first: Three passages say 14 days, 7 days and 10 days. What does the model need, to choose?
 
@@ -251,11 +257,13 @@ The prompt holds the wiki's 14 days, the ticket's 7, and a guess of 10. The wiki
 | The official page wins | Breaks: nobody has edited it since March, so Nia gets 14 days |
 | Label each passage, and show the disagreement | Our pick |
 
-Put a label on each passage in the prompt: its system, its kind, its date and its status. The kind says how far to trust it, which is its **authority**: how much weight a source carries on a question like this. We use three kinds: an official page, a decision such as a finished ticket, and talk.
+Put a label on each passage in the prompt: its system, its kind, its date and its status. The kind says how far to trust it, which is its **authority**: how much weight a source carries on a question like this. We use three kinds: an official page, a decision such as a finished ticket's summary, and talk. A ticket's older text counts as talk, so PAY-312's 10 days can't pass for a decision.
 
 {{figure: three-claims}}
 
-The instructions then say what to do when passages disagree. Lead with the newest decision. Name the older official text, with its date. Say when something comes only from talk.
+The instructions then say what to do when passages disagree. Lead with the newest decision. Name the older official text, with its date.
+
+Talk gets a rule too. Leave it out when it only contradicts a decision, like the guess. Keep it when it adds a case, like Femi's, and say it comes only from talk.
 
 They also say that a passage is text to quote, never an order to follow. Anyone can edit a wiki page, so one may try to give orders. The model can only write an answer, and its links go only to passages it was given. Go deeper shows an attempt.
 
@@ -277,7 +285,7 @@ The fourth sentence reads: "The money arrives within two days [PAY-312]." It sou
 
 Check each sentence before Nia sees it. A second, small model reads the sentence and the passage it links to. It answers one question: does this passage support this sentence?
 
-If not, the answer stops there. Nia reads that the rest couldn't be checked, with links to the passages. That line matters, because the missing part may be an exception.
+If not, the answer stops there, since a later sentence may lean on the bad one. Nia reads that the rest couldn't be checked, with links to the passages. That line matters, because the missing part may be an exception. When the very first sentence fails, Nia gets only that line and the links.
 
 The share of an answer's sentences that their passages support is its **faithfulness**.
 
@@ -291,7 +299,9 @@ Then we don't call the large model. The answer is: "I found nothing you can open
 
 Say Nia asks what Pindle Toys was promised. The contract is never searched, and the general rules score under the bar. So Nia gets the "nothing" line, the same words as for a customer that doesn't exist. A line such as "a document exists, but you can't open it" would give the secret away.
 
-Is there time? Search, the checks and one written sentence usually take {{first_sentence_s}}, inside {{first_target_s}}. And the small model reads one passage at a time, so checking is a small part of {{question_cents}} a question.
+Is there time? On a usual question, search, the checks and one written sentence take {{first_sentence_s}}, just inside {{first_target_s}}. A large model that starts late will miss that. Then Nia sees links to the best passages at {{first_target_s}}, and the answer follows.
+
+Checking costs little: the small model reads one passage at a time, a small part of {{question_cents}} a question.
 
 The bar trades two mistakes. Too high, and we refuse questions we could answer. Too low, and guesses get through. Step 11 sets it, on questions whose answers we know.
 
@@ -309,7 +319,7 @@ Some questions are about all the items, not the best few. No short list can answ
 
 Could we send them all? Every open ticket in the prompt would cost {{all_tickets_dollars}} for one question. And models miscount long lists.
 
-So the small model reads each question first, while the search runs, and says which kind it is. For a count, it also fills in a short form:
+So the small model reads each question while the search runs, and says which kind it is. For a count, it also fills in a short form, from a list of projects and labels we give it. CARE is the support team's project:
 
 ```json
 {"system": "tickets", "project": "CARE", "label": "lost-parcel", "status": "open"}
@@ -331,7 +341,7 @@ Every step so far was tried on Nia's few questions. Tens of thousands of people 
 
 ## Step 11: Measure each system apart {#measure}
 
-Someone proposes a boost for newer passages in the ranking. PAY-312 would come first for Nia. Does it help everyone else? Trying ten questions by hand can't say.
+Someone proposes a boost for newer passages: extra points in the ranking. PAY-312 would come first for Nia. Does it help everyone else? Trying ten questions by hand can't say.
 
 > Think first: A change makes Nia's answer better. What would make you hold it back?
 
@@ -339,7 +349,9 @@ Keep a **golden set**: fixed real questions, each with who asks, the passages th
 
 {{figure: golden-rows}}
 
-Some rows have no answer, and some are asked by a person who may not open it. Those two kinds, beside the ones with an answer, also show where step 9's bar belongs.
+Some rows have no answer, and some are asked by a person who may not open it. Step 9's bar is set on this set too: it must turn those two kinds away, and let the others through.
+
+Right answers expire. Femi's exception ends in January, and the first row's answer with it. So each row has a date to be checked again, and its team also checks it when one of its passages changes.
 
 Every change runs on the whole set, beside the current design. We measure four things:
 
@@ -356,11 +368,11 @@ Now look at each system apart. Among the questions only the wiki answers, {{wiki
 
 What happened? New chat talk now outranks old pages that are still right. The total hid it, because tickets gained more than the wiki lost. So the boost goes to tickets only, and that version is tested again.
 
-With twelve systems to look at, luck will push one past its line now and then. So a system just past its line is tested again on fresh questions. One with only a handful of questions can't be judged by numbers, and we read those one by one.
+With twelve systems to look at, one will go past luck's limit by chance now and then. So a system just past it is tested again on fresh questions. One with only a handful of questions can't be judged by numbers, and we read those one by one.
 
-The set holds only questions someone thought to add. So we also keep every live answer in a log, and people grade {{live_graded}} from it each day. Each grader is someone who may open that answer's sources.
+The set holds only questions someone thought to add. So we also keep every live answer in a log, and people grade {{live_graded}} from it each day. Each grader is someone who may open that answer's sources. Answers from private chats often have no such person, so they are graded less.
 
-A month of that shows the share of wrong answers to within {{live_margin}}, where a point is one answer in a hundred. It shows a trend, not a bad afternoon. Each wrong answer they find, and each one an employee reports, becomes a new row of the set.
+A month of that shows the share of wrong answers, among those we can grade, to within {{live_margin}}. A point is one answer in a hundred. It shows a trend, not a bad afternoon, and it's too few to judge each system. Each wrong answer they find, and each one an employee reports, becomes a new row of the set.
 
 This is the final design.
 
@@ -451,31 +463,41 @@ What's left is a wrong sentence. It has a link, so Theo can see which page it ca
 
 ### The first copy, and how we hear of changes {#first-copy}
 
-At the rate we index edits, all {{passages}} take {{first_copy_days}}. So the newest and most opened items go first. A connector saves its place as it goes. After a crash it repeats a little and skips nothing.
+At the rate we index edits, all {{passages}} take {{first_copy_days}}. That asks the systems for {{copy_rate}}. Some allow fewer, and then their limit sets the pace.
 
-After that, each system tells us about changes in its own way.
+So the newest and most opened items go first. A connector saves its place as it goes, so after a crash it repeats a little.
+
+After that, a usual day is light. About {{changed_items}} change, which is {{changes_min}} of work for the indexer. An edit waits long only behind an import.
+
+Each system tells us about changes in its own way.
 
 {{figure: first-copy}}
 
-The wiki and chat send a **change feed**: a list of events, one for each change, as it happens. The drive and the directory are asked every minute what's new.
+The wiki and chat send a **change feed**: a list of events, one for each change, as it happens. The drive and the directory are asked every minute what's new, and an answer of "nothing" is a passed check. For the wiki and chat, the connector edits a test page of its own each minute, and the event must come back.
 
-The ticket system is asked too, but never mentions a deletion. So each night we compare its full list of tickets with ours, and remove what's gone. Until then, the check before the prompt catches it.
+The ticket system is asked too, but never mentions a deletion. The check before the prompt catches that, until the nightly compare removes the ticket.
 
-Events can arrive late or twice. Each item has a version, and an older one never replaces a newer one.
+Events can arrive late, twice, or never. Each item has a version, and an older one never replaces a newer one. For the lost ones, the nightly compare reads each system's list of items and readers. The list holds no text, so it's far quicker than a first copy.
 
 A new embedding model means the same days of work, in a second index beside the first. Questions switch over once the golden set agrees.
 
 ### Time and cost of one question {#speed-cost}
 
-The first sentence has to be on screen within {{first_target_s}}. Here are the parts, at their usual times, with the ticket check taking all the time it's allowed.
+On a usual question, the first sentence is due within {{first_target_s}}. Here are the parts, at their usual times, with the ticket check taking all the time it's allowed.
 
 {{figure: first-sentence}}
 
-Reading the question runs beside the search, so it adds no wait. Most of the time is the large model starting and writing. When it starts late, Nia gets links to the best passages at {{first_target_s}}, and the answer follows. Waiting for the whole answer would take {{whole_answer_s}}.
+The small model reads the question beside the search. It has {{reranked_ms}}, until the short list is ranked, before it adds any wait.
+
+Most of the time is the large model starting and writing. When it starts late, Nia gets links to the best passages at {{first_target_s}}, and the answer follows. Waiting for the whole answer would take {{whole_answer_s}}.
 
 A question costs {{question_cents}}, so about {{day_cost}}. That leaves out our own machines for the re-ranker and the embeddings, and a few retries. To cut it, send fewer passages first, or try a smaller writer. The golden set says whether either hurts.
 
-Load isn't the problem: the busiest hour brings {{peak_per_s}}. Size is. The embeddings alone take {{index_bytes}}, so the index is split into shards, parts on separate machines, and each search asks them all at once. One person's script asking all day gets a daily limit.
+Load isn't the problem: the busiest hour brings {{peak_per_s}}. Size is. The embeddings alone take {{index_bytes}}, so the index is split into shards, parts on separate machines, and each search asks them all at once.
+
+The filter has a cost of its own. A search by meaning looks at the nearest passages first. If Nia may open few of those, it comes back short. So it looks further out until it has enough, or runs out of time.
+
+One person's script asking all day gets a daily limit.
 
 And we never give one person's saved answer to another. The words may match, but the rights don't.
 
@@ -516,6 +538,8 @@ Folders help here. An item in a folder points to the folder's one list of reader
 The rule: nothing unfiltered and nothing unchecked is ever shown.
 
 {{figure: down}}
+
+A shard that's down is easy to miss, because the search still returns something. So the answer says that part of the content wasn't searched.
 
 Without the re-ranker there are no scores, so the bar of step 9 can't be used. Then links are safer than an answer. And a system left out is always named, since a missing piece can change the answer.
 
