@@ -4,7 +4,7 @@ Design an ML system that sets the bid an advertiser places for each ad auction, 
 
 {{figure: question}}
 
-We'll follow one advertiser and two auctions. Tidewell is a small shop that sells running shoes. Its campaign has a daily budget of {{avg_budget}}, and it will pay up to {{target_cost}} for each order an ad brings. It's an ordinary campaign here, with the usual budget and target.
+We'll follow one advertiser and two auctions. Tidewell is a small shop that sells running shoes. Its campaign has a daily budget of {{avg_budget}}, and it pays for results: up to {{target_cost}} for each order an ad brings. It's an ordinary campaign here, with the usual budget and target.
 
 On a Monday at 07:40, Ines reads a running blog on her phone. Yesterday she looked at Tidewell's trail shoes. The blog's ad slot is offered to us, and Tidewell is one of many campaigns that could bid for it.
 
@@ -20,11 +20,11 @@ Ask before you design. These answers shape everything after.
 
 | You ask | They say |
 |---|---|
-| What does the advertiser want? | Spend the whole daily budget, never go over it, and keep the cost of each order the ad led to at or under the campaign's target. Here that's {{target_cost}}. |
+| What does the advertiser want? | Spend the whole daily budget, never go over it by more than a small tolerance, and keep the cost of each order the ad led to at or under the campaign's target. Here that's {{target_cost}}. |
 | How does the auction work? | The exchange offers one ad slot and wants our bid within {{our_ms}}. The rest of its wait is the network. The highest bid wins and pays what it bid. When we win, we also hear the lowest bid that would still have won. When we lose, we hear only that we lost. |
 | How much traffic, and how many campaigns? | About {{auctions_per_day}} are offered to us. We bid for {{campaigns}}, each with its own budget and target. |
 | When do we learn what an impression led to? | A click comes back within minutes. An order counts if it comes within {{attribution_days}} of the click, and only {{first_day_pct}} come within the first day. |
-| How fast do we see what we spent? | Our own count adds each win as its notice arrives, but some notices come late or not at all. The billing count is complete and binds, and it runs about {{spend_lag_s}} behind. Going more than {{overshoot_pct}} over a budget is a breach. |
+| How fast do we see what we spent? | Our own count adds each win as its notice arrives, but some notices come late or not at all. The billing count is complete, so it's the one we trust, and it runs about {{spend_lag_s}} behind. Going more than {{overshoot_pct}} over a budget is a breach. |
 | What bids today? | A fixed bid for each campaign, worth its average impression, until its budget is gone. It needs no model, and a new design must beat it. |
 | Can we test on live money? | Yes, on a share of traffic and budget, as long as what can be lost is bounded. |
 
@@ -62,17 +62,19 @@ The blog's slot is offered with Ines on the page, and the exchange wants a bid w
 
 > Think first: An ad slot is offered and we have no model. What can bid today?
 
-Start with what needs no training. Each campaign bids one fixed price on every auction it fits. That price is its average chance of an order for one impression, times what it pays for one order.
+Start with what needs no training. Each campaign bids one fixed price on every auction it fits.
 
-An impression is one showing of an ad to one person. Tidewell's average impression leads to an order {{avg_chance_pct}} of the time, so it bids {{base_bid}} on everything.
+An impression is one showing of an ad to one person. Its worth to a campaign is its chance of an order, times what the campaign pays for one order. The fixed price is the worth of an average impression.
+
+Tidewell's average impression leads to an order {{avg_chance_pct}} of the time, so it bids {{base_bid}} on everything.
 
 The highest bid wins the slot, and pays what it offered. That's a **first-price auction**: an auction where the highest bid wins and pays exactly what it bid. When Tidewell's budget is gone, it stops for the day.
 
 {{figure: one-price}}
 
-Run the two auctions. Ines's impression is worth {{ines_worth}} to Tidewell, four times its bid. Rivals who know more about her outbid us most of the time, so we usually lose the one slot we should win.
+Run the two auctions. Ines's impression is worth {{ines_worth}} to Tidewell, {{ines_vs_avg}} its bid. Rivals who know more about her outbid us most of the time, so we usually lose the one slot we should win.
 
-The game's slot is worth {{game_worth}} to Tidewell. Our bid is ten times that, so it wins often and pays far more than the slot is worth.
+The game's slot is worth {{game_worth}} to Tidewell. Our bid is far above that, so it wins often and pays far more than the slot is worth.
 
 This bidder stays to the end of the design. It's the fallback when a model is down, and the bar every design must beat. The bidder service reads each campaign's target and budget from a campaign store, and adds each win's price to a spend count.
 
@@ -118,6 +120,8 @@ The **attribution window** is the days after a click in which an order still cou
 | Wait the whole window before using any row | Works at a cost: the whole model is a week old, so it learns a new slot or a new rival a week late |
 | A fresh click part times a settled conversion part | Our pick |
 
+Scaling the next morning's count up by the usual first-day share gets a total right, and step 11 uses it to watch. But it can't say which of tonight's no rows will become a yes, so no row can be trained on it.
+
 So we split the chance into two parts, each its own model. The click part gives the chance an impression is clicked. Clicks settle within the hour, so it trains every night on yesterday's impressions.
 
 The conversion part gives the chance a click leads to an order. It trains only on clicks whose window has closed. The chance of an order is the two multiplied, since a click must come first.
@@ -132,17 +136,19 @@ We now have two parts trained. Nothing yet turns their chance into a bid.
 
 ## Step 4: Price each impression at its chance {#worth}
 
-The two parts give Ines's impression a chance of {{ines_chance_pct}}. That's four times Tidewell's average, and the fixed bid still offers {{base_bid}}.
+Impressions like Ines's lead to an order {{ines_chance_pct}} of the time, {{ines_vs_avg}} Tidewell's average. Say the two parts learn that; step 6 checks whether they really do. The fixed bid still offers {{base_bid}}.
 
 > Think first: The model says what chance an impression has. How does that become cents?
 
-An impression's worth to the advertiser is its chance of an order, times what one order is worth to it: the target.
+Use the worth from step 1: an impression's chance of an order, times what one order is worth to the advertiser, the target.
 
 For Ines, {{ines_click_pct}} times {{ines_conv_pct}} times {{target_cost}} is {{ines_worth}}. The game's slot is worth {{game_worth}}.
 
 {{figure: ines-worth}}
 
-The same formula ranks campaigns. Whichever has the highest worth for this impression bids. And a change of target changes the worth at once, with no new model.
+The same formula ranks campaigns. The exchange takes one bid from us, so only one campaign can bid for each slot. We send the one whose worth is highest, and the rest sit this auction out.
+
+A change of target changes the worth at once, with no new model.
 
 Both parts are **gradient boosted trees**: many small decision trees whose answers add up, each fixing the last ones' mistakes. They suit rows of mixed facts, such as the slot, the hour, the device and what the user has seen lately. And they score in microseconds.
 
@@ -176,19 +182,19 @@ Here's how the {{our_ms}} is spent. The filter takes about {{filter_us}} of a co
 | Keep the campaigns with the best average worth | Breaks: Tidewell is average overall and best for Ines, so it's cut from the one auction it should win |
 | A cheap filter that keeps recent visits, then both parts on the hundred | Our pick |
 
-The short list isn't free either. Scoring a hundred campaigns for every auction we bid on takes {{shortlist_cores}} at peak, with room to spare, and the filter adds {{filter_cores}}. That's a price, a few dozen machines, not a wall.
+The short list isn't free either. Scoring a hundred campaigns for every auction we bid on takes {{shortlist_cores}} at peak, with room to spare, and the filter adds {{filter_cores}}. That's a price paid in machines, not a wall.
 
-The filter can drop a campaign that would have won, and nobody sees it. So we sample a few auctions a day, score their whole fitting set offline, and count how often the winner was cut.
+The filter can drop a campaign that would have won, and nobody sees it. So we sample auctions each day, score their whole fitting set offline, and count how often the winner was cut. A sample of a few would catch only a large cut. It takes thousands a day to see a rate of a point or so, and each costs {{full_scan_s}} of a core, off the bidding path.
 
 Now Tidewell bids Ines the full worth of her impression. A settled week later, its orders cost more than its target.
 
 ## Step 6: Check the chance against settled orders {#check-chance}
 
-Pool every campaign, and a settled week holds {{week_convs}}. Where the model said {{ines_raw_pct}}, as it did for Ines, only {{ines_chance_pct}} of the won impressions converted.
+Pool every campaign, and a settled week holds {{week_convs}}. For impressions like Ines's, the model really said {{ines_raw_pct}}. Only {{ines_chance_pct}} of the ones we won converted.
 
 Bid at the model's word, those orders cost {{won_cost_per_conv}} each, against a target of {{target_cost}}.
 
-> Think first: The model ranks impressions well. Why do Tidewell's orders still cost more than its target?
+> Think first: Suppose the model ranks impressions well. Why do Tidewell's orders still cost more than its target?
 
 Check every new model on settled days it never trained on, where every window has closed. Sort the won impressions into bands by predicted chance, low to high. In each band, compare the chance with the share that converted, as {{fig:bands}} does.
 
@@ -202,11 +208,15 @@ So we fit a correction, from predicted chance to real chance. That's **calibrati
 
 It holds only there. Impressions we lose never get checked, and step 9 comes back to them.
 
+The gap also depends on how high we bid, since the bid decides which rivals we beat. So the correction takes the bid as an input too, and step 9's random bids, spread over every level, are what test it.
+
 How big must a band be? A count of orders is noisy by about its square root. To tell that a band's chance is within {{calib_tol_pct}}, nineteen times in twenty, it needs about {{convs_needed}}.
 
-Tidewell gets {{conv_per_campaign}}, so it would wait {{tidewell_days}}. So we never check one campaign alone. Slices are kinds of slot, kinds of shop and bands of chance, pooled over many campaigns, and a settled week fills hundreds of them.
+Tidewell gets {{conv_per_campaign}}, so it would wait {{tidewell_days}}. So we never check one campaign alone. Slices are kinds of slot, kinds of shop and bands of chance, pooled over many campaigns.
 
-A new model goes live only if it's no worse overall, and its chances are within {{calib_tol_pct}} in every slice large enough to tell. A slice too small to tell is reported as such, not passed. The check needs settled days, so it's always at least a week old.
+A settled week fills up to about {{calib_slices}} of that size. Even a healthy model misses the tolerance in one slice in twenty, by noise alone. That's about {{noise_slices}} misses when nothing is wrong, so "every slice within {{calib_tol_pct}}" would fail every model.
+
+So a new model goes live only if it's no worse overall, and no more slices miss than noise would make. A slice far outside, or misses bunched in one kind of slot, goes to a person. The check needs settled days, so it's always at least a week old.
 
 Now the chance is right, and Tidewell bids Ines the full worth of her impression. When it wins, it pays all of it.
 
@@ -216,7 +226,7 @@ Ines's impression is worth {{ines_worth}}. Bid that, and a win pays {{ines_worth
 
 > Think first: Ines's impression is worth {{ines_worth}} to Tidewell. What should it bid?
 
-In an auction where the winner pays the second price, bidding the worth is right. Here the winner pays its own bid, so we bid less. That's **bid shading**: bidding below an impression's worth, where the winner pays its own bid.
+In an auction where the winner pays the second price, bidding the worth is right. There, bidding less can't lower what you pay; it only loses auctions you'd have gained on. Here the winner pays its own bid, so we bid less. That's **bid shading**: bidding below an impression's worth, where the winner pays its own bid.
 
 How much less? Pick the bid that gains most on average: the worth less the bid, times the chance of winning at that bid. A second model, the price model, gives that chance for each bid level.
 
@@ -234,11 +244,11 @@ A bid of {{shade_bid}} wins {{shade_win}} of the time, and gains {{shade_gain}} 
 | Bid half the worth, always | Works at a cost: right on this slot, where prices are spread evenly from nothing; where they sit lower it pays more than it needs, and where they sit higher it rarely wins |
 | The bid the price model says gains most | Our pick |
 
-Each order now costs Tidewell {{shaded_cost_per_conv}}, half its target. The extra is what Tidewell keeps.
+Each order now costs Tidewell {{shaded_cost_per_conv}}, against a target of {{target_cost}}. The difference is what Tidewell keeps.
 
 The price model is a second model to train and keep honest. A loss tells it only that the price was above our bid. So that row is kept as just that, not dropped, and not filled in with a guess. And it learns only from the bids we chose to make.
 
-Orders now cost half the target, so Tidewell wants far more auctions than its budget can buy.
+Orders now cost well under the target, so Tidewell wants far more auctions than its budget can buy.
 
 ## Step 8: Spread the budget over the day {#pace}
 
@@ -256,15 +266,23 @@ A pacer resets each multiplier every {{pacing_s}}. It compares the spend so far 
 
 The multiplier never goes above one. So an order never costs more than the target just to spend money. A lower multiplier lowers every bid, so Tidewell keeps winning its best auctions, such as Ines's, and stops winning its weakest.
 
-The pacer also never lets spend run faster than {{pace_cap}} an even pace. That's a little above the busiest hour, which runs at {{peak_factor}} the average. Here's why it needs a cap at all.
+Spend also never runs faster than {{pace_cap}} an even pace. That's a little above the busiest hour, which runs at {{peak_factor}} the average.
 
-Some win notices come late or never, so only billing's count is sure, and it's {{spend_lag_s}} behind. Add one pacer period, {{pacing_s}}, before a new multiplier lands. At the fastest pace we allow, {{lag_pct}} of a budget can leave in that time unseen.
+The pacer acts once a minute, so it can't hold that rate itself. A campaign that suddenly wins many auctions would pass the cap within the minute. So the bidder holds it on every bid, reading the campaign's spend over the last minute beside its multiplier.
+
+A campaign at the cap drops out of that auction, and the next one on the short list bids instead. The user simply sees another shop's ad.
+
+The cap's size comes from the lag. Some win notices come late or never, so the bidder's own count can run short. Only billing's count is sure, and it's {{spend_lag_s}} behind.
+
+Add one pacer period, {{pacing_s}}, before a new multiplier lands. At the fastest pace we allow, {{lag_pct}} of a budget can leave in that time unseen.
 
 That's inside the {{overshoot_pct}} tolerance. A faster cap would pass it. So the cap comes from the lag, and the lag is what decides how fast we may ever spend.
 
-Each multiplier lives in a small, fast store beside the spend counts. The bidder reads it on every bid. If the pacer stops, the last multiplier stays, and Go deeper says what happens near the end of a budget.
+Each multiplier lives in a small, fast store beside the spend counts. The bidder reads it on every bid. If the pacer stops, the last multiplier stays, as "When a part is slow or down" in Go deeper says.
 
-The pacer trails the traffic by a minute or two. A budget whose auctions are too few ends the day unspent, and that's fine: the multiplier never rises past one to spend it.
+The pacer trails the traffic by a minute or two. And a budget whose auctions are too few ends the day unspent.
+
+A multiplier above one would spend it, and the extra orders would still average under the target. But past the bid that gains most, the extra wins add less than the higher price costs on every win. So we keep that bid. An advertiser who wants the whole budget spent can raise its target.
 
 Tidewell's bids at the blog have sat near {{shade_bid}} for weeks. The price model knows the prices around that bid, and little elsewhere.
 
@@ -292,13 +310,13 @@ We bid on {{bids_per_day}}, so the draw makes {{explore_bids}}. Those wins come 
 
 At the blog, Tidewell's random bids spread from nothing to {{price_top_cents}}, so the price model sees wins and losses at every level, not only near {{shade_bid}}.
 
-Two chances are saved with each random row: the chance it was drawn, and the chance its random bid would beat the price it met. Together they give the row its weight, one over its chance.
+Two chances are saved with each random row. One is the chance it was drawn, which we know exactly. The other is the chance its random bid would win, which the price model estimates.
 
-The weight says how many auctions one row stands for, at least {{explore_weight}} at this draw. In every check, each random row counts for all of them. Both models learn from these rows, and the settled check uses them to test the impressions the correction never saw.
+A random row stands for about {{explore_weight}} auctions like it, or more if its bid rarely wins. So in training and in every check, it counts that many times. Both models learn from these rows, and the settled check uses them to test the impressions the correction never saw.
 
-Random bids buy worse impressions with real money. A daily limit keeps them to {{explore_euros}} of Tidewell's budget. And the random rows are few, so they correct slowly.
+Random bids buy worse impressions with real money. A daily limit keeps them to {{explore_euros}} of Tidewell's budget. A random bid often costs more than a usual one, so on many campaigns the limit, not the draw, decides how many are made. And the random rows are few, so they correct slowly.
 
-A new bidder, trained with these rows, looks better on old logs. How do we prove it on live money, when campaigns share auctions and budgets?
+A new bidder, trained with these rows, looks better on old logs, which can't prove it. How do we prove it on live money, when campaigns share auctions and budgets?
 
 ## Step 10: Test a new bidder on split budgets {#split-test}
 
@@ -320,13 +338,15 @@ So give each arm its own users and its own money. That's a **budget-split test**
 
 Users are split by a fixed hash of their id, so Ines always meets the same arm. Each campaign's budget is split in the same shares, and each arm paces its own part. Now no auction has both arms in it, and neither can spend the other's money.
 
-The new bidder gets {{treat_pct}} for {{test_days}}. The result is read {{test_wait_days}} after the start, once its orders have settled. It stops early if it overspends or misses the deadline.
+The new bidder gets {{treat_pct}} for {{test_days}}. The result is read {{test_wait_days}} after the start, once its orders have settled. It stops early if it overspends or misses the deadline for a bid.
 
 Is that enough? Tidewell's arm sees {{test_convs_per_campaign}} over the whole test, far too few to judge Tidewell.
 
-Pooled over every campaign, it's {{test_convs}}. Count noise alone then hides only a gap under about {{test_gap_pct}}, and the spread between campaigns decides the rest.
+Pooled over every campaign, it's {{test_convs}}. If one arm's order count were the only noise, the test could see a real gain as small as about {{test_gap_pct}}.
 
-That's for a new design. A routine retrain, with the same parts and the same rules, needs no split: the settled check, a day scoring beside the live bidder without sending, then a slow ramp.
+That's only a floor. The other arm has noise too, we compare orders per euro, and one campaign's orders rise and fall together. So the smallest gain the test can really see comes from the spread between campaigns, measured in the test itself, as Go deeper explains.
+
+That's for a new design. A routine retrain, with the same parts and the same rules, needs no split. It gets the settled check, a shadow day, then a slow ramp. On a shadow day the new model scores every auction beside the live bidder, and its bids are logged, never sent.
 
 Each arm's budget is smaller, so each paces a little worse. And a new design waits {{test_wait_days}} for its answer.
 
@@ -334,29 +354,31 @@ The new bidder is live. One night, the market around the blog changes, and no or
 
 ## Step 11: Notice a changed market within the hour {#watch}
 
-A large rival stops buying the blog's slots overnight. Prices there fall below {{drift_top_cents}}. Tidewell still bids {{shade_bid}}, wins every one, and pays twice what it needs.
+A large rival stops buying the blog's slots overnight. Prices there fall below {{drift_top_cents}}. Tidewell still bids {{shade_bid}}, wins every one, and pays more than it needs.
 
 Its orders still cost less than its target, so nothing seems wrong.
 
-> Think first: Prices at the blog halved last night. What tells us today, before any order does?
+> Think first: Prices at the blog fell last night. What tells us today, before any order does?
 
 The best bid for Ines's slot is now {{drift_bid}}. Until the price model moves, {{drift_overpay_pct}} of what Tidewell pays at the blog buys nothing. Live auctions moving away from the ones the models learned from is **drift**.
 
 Watching the cost per order won't show it. It waits for settled orders, and stays under target while half the money is wasted.
 
-Watch what needs no order instead, every hour, by slot and campaign. The win rate, the lowest winning price each win reports, and spend against its curve all come back within seconds. We also compare predicted orders with first-day ones, scaled by the share that usually comes on the first day.
+Watch what needs no order instead, every hour, by slot and campaign. The win rate, the lowest winning price each win reports, and spend against its curve all come back within seconds. We also compare predicted orders with first-day ones, scaled up by the usual first-day share of {{first_day_pct}}.
 
 {{figure: blog-hours}}
 
 How soon does the win rate show it? We make about {{blog_bids_hour}} an hour at the blog.
 
-So an hour's win rate is known to within about {{win_sd_pts}}, and a jump from {{shade_win}} to nearly all shows within minutes.
+So an hour's win rate is known to within about {{win_sd_pts}}. Win rates move through the day anyway, so we compare each hour with what the price model expected for it, not with the hour before. A jump from {{shade_win}} to nearly all shows within minutes.
 
 A monitor reads the bid log each hour, and raises an alarm. It also moves the price model's overall level for that slot, an hourly correction. That correction may move only so far each hour.
 
 Why not retrain every hour? One noisy hour of our own bids would swing every campaign. And the conversion part has no new labels to learn from anyway.
 
 So the hourly correction moves the level first. The random bids show the lower prices first, since some of them already sit there. The nightly retrain catches up within days.
+
+The scaled first-day count is also our only early read on cost per order. When a slice's orders run under what was predicted, the monitor lowers its chance a step, and its bids fall with it, a week before the settled check.
 
 An alarm says something changed, not why. A holiday sale moves win rates too. So a person looks before a correction goes further than its limit.
 
