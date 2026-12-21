@@ -1,0 +1,268 @@
+# The interviewer's notes for Anomaly Detection, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the system that watches activity on a payments app and tells the operations team
+  about unusual patterns. Say it's 3 a.m. on a Sunday, and failed logins from Portugal on Android jump
+  to 400 a minute. How would your system tell Ines, who leads the night team, and how would it not
+  bother her with everything else?
+clarifications:
+- ask: What counts as an anomaly?
+  answer: 'A pattern ops would act on: a surge of failed logins from one region, a drop in transfers for
+    one product, many transfers far above what their accounts usually send. Not every odd number.'
+  shows: question
+- ask: Who reads the alerts, and how many can they take?
+  answer: The operations team, day and night. About {{ops_capacity}} at most. More than that and they
+    stop reading.
+- ask: How fast must an alert come?
+  answer: Within {{detect_target_min}} of an incident starting.
+- ask: What data do we have?
+  answer: 'A stream of logins, transfers, card top-ups and bill payments, each with account, region, product,
+    app, amount and time. The owners have listed {{series_watched}} worth watching: each kind of event
+    by region, product and app.'
+- ask: How many accounts?
+  answer: About {{accounts}}.
+- ask: What do we learn after an incident?
+  answer: Incident tickets, with a start, an end and the series affected, edited after the incident closes.
+    About {{incidents_per_month}}. And each alert gets a mark from an operator, useful or noise.
+- ask: What runs today?
+  answer: A fixed line on some counts. It is noisy, and it stays as the fallback.
+- ask: How late can events arrive?
+  answer: Nearly all within half a minute of their minute ending.
+- ask: Is fraud on each payment part of this?
+  answer: No. Another system scores each payment. Finding an incident's cause, and the paging tool, are
+    someone else's too.
+path:
+- phase: Scope, who reads the alerts, and how fast
+  minutes: 6
+  steps: []
+- phase: What normal means for a series and an account
+  minutes: 12
+  steps:
+  - fixed-line
+  - same-hour
+  - own-account
+  - same-rarity
+- phase: Keeping alerts within what the team can read
+  minutes: 10
+  steps:
+  - three-in-a-row
+  - one-alert
+  - daily-cap
+- phase: What makes an alert useful, and learning to rank
+  minutes: 9
+  steps:
+  - alert-label
+  - ranker
+- phase: What the alerts don't show, and judging a new detector
+  minutes: 8
+  steps:
+  - audit
+  - replay
+probes:
+- step: fixed-line
+  first: It's day one, and nothing has been trained. What tells Ines about a problem tonight?
+  push:
+  - The line on that count is 600 a minute, set above the busiest evening. What happens at 03:12?
+  good: Counts each series each minute in a stream job and checks a fixed line per count. Sees that a
+    line set above the evening's 550 misses 400 at night, and a line low enough for the night rings
+    every evening. Keeps the lines as the fallback.
+- step: same-hour
+  first: The same 400 a minute arrives at 03:12 on Sunday and at 19:00 on Monday. Which one is unusual?
+  push:
+  - Why not the last hour's average?
+  - An attack sat in one of your past Sundays. Does it change next week's normal?
+  good: 'Keeps a usual and a spread for each series and hour of the week, from the last {{history_weeks}},
+    as medians, and scores the gap in spreads. Sunday 03:12: usual 40, spread 6, so {{sunday_gap}} up.
+    Monday 19:00: usual 380, spread 40, so {{monday_gap}}. Says the last hour''s average flags every
+    morning''s climb and absorbs a long attack. Notes that a median barely moves for one odd night, and
+    that ticketed minutes are left out of the fit.'
+- step: own-account
+  first: From 03:25 the bots move money. Rui's account sends {{rui_transfer}} to a new payee, and Portugal's
+    transfers look ordinary. How do you see it?
+  push:
+  - An account opened yesterday makes its first transfer. What is its usual?
+  good: Keeps a usual amount per account, in a store keyed by account id, and counts per region the transfers
+    far above their own account's usual, as a new series. Rui's is {{rui_ratio}} his usual. A new account
+    borrows the usual of accounts like it, then leans on its own as history grows. Doesn't alert per
+    account, which would be millions of series and is the fraud system's job.
+- step: same-rarity
+  first: Iceland's web failed logins, usually 2 a minute, flag several times a day at five spreads. Portugal's
+    flag every few weeks. What's wrong?
+  push:
+  - How would you know a cut is right?
+  good: 'Sets each series'' cut from its own past so a quiet stretch passes it about once in {{flag_rarity}}.
+    Knows a series has too few such minutes alone, so like series share one fitted shape. Checks on later
+    quiet weeks, by bands of like series, that each band flags about as often as its cuts say.'
+- step: three-in-a-row
+  first: Each series now flags about once a week by chance. There are {{series_watched}}. What does Ines
+    see on a quiet day?
+  push:
+  - Why three minutes, and not five?
+  good: 'Works out {{flags_per_day}} on a quiet day against about {{ops_capacity}} reads. Alerts only after
+    {{run_minutes}} flagged in a row, and counts the runs on a past quiet month rather than multiplying
+    chances, since flags clump. Sizes the delay: three minutes plus the half minute to close is {{earliest_alert_min}},
+    inside the target with {{headroom_s}} spare, so a fourth minute at most.'
+- step: one-alert
+  first: Twelve Portugal series complete runs between 03:12 and 03:28:30. What reaches Ines?
+  push:
+  - A bank in Ireland starts failing at 03:20. Does it join the same alert?
+  good: One alert. Merges runs of related series, from a map the owners keep, while a group is open; the
+    first run sends it and later ones add to it. Doesn't merge by time alone, so the Irish bank is its
+    own alert. Names the cost, two problems in one region sharing an alert.
+- step: daily-cap
+  first: A quiet day still makes about {{groups_per_day}}. The team reads {{ops_capacity}}. What reaches
+    them?
+  push:
+  - Why not the first {{alert_budget}} of the day?
+  good: 'A daily cap below what the team reads, {{alert_budget}}, with {{spare_reads}} spare for an outage.
+    Scores each group, keeps every group in a log, and sends those above a bar set nightly from past scores
+    and spread over the hours. The attack''s group clears the bar on its first series. Knows what is lost:
+    groups under the bar are never read.'
+- step: alert-label
+  first: Ines marks alerts useful or noise. Which alerts count as useful, and when do you know?
+  push:
+  - The ticket's start is moved two days after it closes. Does that change anything?
+  good: Useful if a ticket covers its series and time, or an operator marked it useful; noise if marked
+    noise and no ticket covers it; unmarked and uncovered is left out. Waits a week after the ticket closes,
+    since tickets are edited. Rejects "opened" as a sign. Keeps tickets as incidents to judge a detector.
+- step: ranker
+  first: Every Tuesday a promotional email causes login surges in thirty regions, and the hand-made score
+    sends it first. Ines marks it noise every time. What do you change?
+  push:
+  - Why not a deep network on the raw minutes?
+  good: 'A ranker on the labels, small boosted trees giving each group the chance an operator finds it
+    useful, from a dozen signs including the calendar and past marks. About {{useful_per_year}} useful
+    marks a year is enough for that, too few for a large network. The bar moves onto the chance. Knows
+    it learns the team''s habits and trails changes, and that it learns only from sent alerts.'
+- step: audit
+  first: In June, card top-ups from an Irish bank fail for two days. The alerter flagged them, but the
+    group stayed below the bar. How would your system ever learn that kind matters?
+  push:
+  - Why at random? Why not the ones just under the bar?
+  good: 'Sees that unsent groups never get marks, so more data can''t help. Draws {{audit_per_day}} at
+    random from below the bar, saves each chance (about {{audit_chance_pct}}), and counts each for one
+    over its chance in tests, capped in training. Says it''s slow, {{audit_useful_per_year}} at a guess,
+    so customers'' tickets stay the faster warning.'
+- step: replay
+  first: A retrained ranker and new cuts beat the old ones on held-out marks. Do you switch?
+  push:
+  - How many incidents do you need to tell a two-point gain from chance?
+  - The ranker was trained on all of last year. What goes wrong if you replay last March?
+  good: 'Replays past weeks minute by minute in time order with only what was known then: that night''s
+    cuts, and a ranker trained on months before each replayed month. Counts incidents caught in time,
+    delay, and alerts a day by region; adds copied incidents. Gates on no fewer caught, no more than
+    the cap, worse in no region. Knows a year of {{tickets_per_year}} pins a rate to about {{ticket_margin}},
+    and compares the two incident by incident.'
+- step: keep-out
+  first: Bots hit Portugal every night for a month. What happens to the usual?
+  good: The usual follows the attack up and it stops standing out. Leaves minutes inside tickets, and
+    groups not marked noise, out of each refit; a median ignores one odd night but not a month.
+- step: quiet-feed
+  first: The feed for one bank's top-ups stops. What does the alerter see?
+  good: Zeros that look like a drop. Marks minutes from a silent feed unknown, never zero, scores nothing
+    for them, and alerts on the feed itself from the share of series gone silent. If the alerter is down,
+    the fixed lines answer.
+- step: big-day
+  first: A public holiday flags thousands of series at once. What does Ines see?
+  good: Watches the share of series flagged each hour and sends one alert about the day. Grouping by the
+    service behind the series turns an outage into a few alerts, and the spare reads cover the rest. Adds
+    a holiday sign once a few holidays have passed.
+- step: slow-leak
+  first: Bill payments to one utility fall one in a hundred each day for a month. Which part notices?
+  good: None of the minute parts, since the usual follows the fall down. A daily job compares each day's
+    total with a fixed reference, the same weekday before a set date. Reports the largest falls to the
+    day shift, and resets the reference each quarter.
+- step: new-series
+  first: A new product launches today. What does the alerter say about its series?
+  good: They borrow the weekly shape of a related product in the same region, scaled to their first hours,
+    with a high cut until they have weeks of their own.
+wrong_roads:
+- says: Sets one fixed line per count, or one cut in spreads for every series
+  exposes: The line misses the night, and one cut sends the flags to small, jumpy series.
+  shows: two-series@one-cut
+- says: Compares each minute with the last hour's average
+  exposes: Every morning's climb flags, and a long attack becomes the average.
+- says: Alerts on every flagged minute
+  exposes: A quiet day flags thousands, against a few dozen reads.
+  shows: minute-strip@flags
+- says: Trains a model to find incidents from the tickets
+  exposes: A few hundred tickets a year, all of kinds someone saw, can't teach every kind of incident.
+- says: Takes an operator opening an alert as a sign it was useful
+  exposes: At night operators open nearly everything.
+- says: Treats unsent groups as noise
+  exposes: The ranker is told it was always right, and a missed kind stays missed.
+  shows: unsent@gap
+- says: Tests a new detector on shuffled minutes
+  exposes: One incident lands on both sides, and the test is easy.
+levels:
+  mid: Scores each minute against the same hour in past weeks, not one line. Asks how many alerts the
+    team can read, and cuts noise with runs of flagged minutes and a cap.
+  senior: Makes a flag equally rare in every series and checks it. Groups related series, labels alerts
+    from marks and settled tickets, and ranks groups with a model trained on those labels. Sizes the delay
+    against the target.
+  staff: Sees that unsent groups never get marks and draws a few at random with the chance saved. Replays
+    past weeks in time order before a switch, with copied incidents, and says how few tickets a year can
+    decide. Names what slips past every minute-level check.
+rubric:
+- dimension: framing
+  strong: Defines an anomaly as something ops would act on, counts incidents caught in time against alerts
+    read, and asks how many alerts the team can take.
+  weak: Calls any statistical oddity an anomaly, or never asks who reads the alerts.
+  level:
+    mid: Asks who reads the alerts and how fast they must come.
+    senior: Turns team capacity and the target into a cap and a delay.
+    staff: Says early that the team's reading time is the scarce thing.
+- dimension: dataAndFeatures
+  strong: A usual per series and hour of the week, a usual per account with borrowing for new ones, labels
+    from marks and settled tickets.
+  weak: One global threshold, or tickets taken as a full list of incidents.
+  level:
+    mid: Uses the same hour in past weeks.
+    senior: Adds per-account usuals and waits for tickets to settle before labelling.
+    staff: Keeps incidents out of next week's normal and marks silent feeds unknown.
+- dimension: modelChoice
+  strong: A robust weekly usual and per-series cuts to score everything cheaply, then small boosted trees
+    to rank groups by usefulness.
+  weak: Reaches for a large model on every series, or trains a detector on a few hundred tickets.
+  level:
+    mid: Scores the gap in spreads from a median usual.
+    senior: Sets cuts by rarity and ranks groups with a model on alert labels.
+    staff: Keeps a heavier forecaster only if it wins the replay.
+- dimension: evaluation
+  strong: Replays past weeks in time order with only what was known then, adds copied incidents, gates
+    on caught, delay and alerts a day by region, and knows how few tickets can decide.
+  weak: Quotes accuracy on shuffled minutes, or judges only by held-out marks.
+  level:
+    mid: Counts incidents caught and alerts a day.
+    senior: Replays in time order and checks each region.
+    staff: Weights randomly drawn unsent groups and sizes what a year of tickets can show.
+- dimension: servingAndMonitoring
+  strong: Scores each minute within the target, keeps runs across restarts, treats a silent feed as unknown,
+    falls back to fixed lines, and watches the share of series flagged.
+  weak: Has no answer for a late or silent feed, or for a day when everything flags.
+  level:
+    mid: Explains how a minute closes and is scored in time.
+    senior: Handles silent feeds, holidays and a part that is down.
+    staff: Catches a slow fall with daily totals against a fixed reference.
+- dimension: communication
+  strong: Follows one night through the design, says what each step costs, and takes a push as news.
+  weak: Lists models and parts, with no example and no count of alerts.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads the talk to the alert count and what the alerts can't show.
+notes: 'The attack runs 03:12 to 03:57 on Sunday 15 March: failed logins at 400 a minute against a usual
+  of 40 and a spread of 6 for that hour. The same series at 19:00 on Monday has a usual of 380 and a spread
+  of 40. Give those numbers if the candidate asks.
+
+
+  Rui usually sends {{rui_usual}}; at 03:31 he sends {{rui_transfer}}. Portugal sees about one transfer
+  far above its account''s usual every five minutes on a Sunday night, and about four a minute from 03:25.
+
+
+  Twelve series complete runs that night, the first at 03:15:30 and the last at 03:28:30. A quiet day makes
+  {{quiet_runs_per_day}} and {{groups_per_day}}. These counts come from replaying a past quiet month; the
+  candidate should ask for them, not derive them by multiplying chances.
+
+
+  Both a fixed line and one cut for every series fail; don''t say "either could work". If they never mention
+  groups nobody reads, ask the audit probe with time to spare. It tells levels apart.'
