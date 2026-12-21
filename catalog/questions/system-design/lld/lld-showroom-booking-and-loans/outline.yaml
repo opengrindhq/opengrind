@@ -20,8 +20,9 @@
 #    but it is wrong both ways past 2^53 cents (price 100000000000000005 refuses a legal 80000000000000001). Java's long
 #    overflows both ways. price * 80 above about 1.15e17 cents: price 2e17 with a 1-cent standard loan is L-1 in
 #    Python and '' in Java. amount * 100 above about 9.2e16: on price 1500000 a standard loan of 1e17 or of 9.3e16 is
-#    L-1 in Java and '' in Python. No test reaches either. Go deeper costs names the fix once: a checked multiply
-#    (Math.multiplyExact) that treats overflow as a refusal. Not a practice case.
+#    L-1 in Java and '' in Python. No test reaches either. Go deeper costs: a checked multiply (Math.multiplyExact)
+#    that treats overflow as a refusal fixes only the amount * 100 case; the price * 80 case still differs (Python
+#    accepts, a checked Java refuses) and needs wider sums (BigInteger) or a stated price cap. Not a practice case.
 #  - One flag, Vehicle.held, says a car is taken. Desk.book checks it and sets it in one method; release clears it.
 #    Searching the bookings for an active one on the car instead (book and is_available) changes no answer.
 #  - The move tables say which moves exist; Desk says which call may make which. confirm checks held itself, because
@@ -43,7 +44,7 @@
 #
 # Test gaps (each passes all 40; each has a practice case that catches it):
 #  - available sorted by vin: the tests add V1, V2, V3 in order. Practice order-added.
-#  - set_hold_minutes storing any value: set 30 then 0, and expire(630) must still lapse B-1. Practice limit-zero-after,
+#  - set_hold_minutes storing any value: set 30 then 0, and expire(630) must still lapse B-1. Practice two-limits,
 #    and the main run's expire(730), which then answers 0.
 #  - set_hold_minutes refusing 1 (keeping only 2 or more): expire(601) on a booking from 600 must lapse it. Practice
 #    limit-one.
@@ -80,14 +81,13 @@ way_in:
 
 example:
   story: >-
-    The showroom stocks V1, a hatch at 15,000.00, V2, a sedan at 25,000.00, and V3, an suv at 40,000.00, all kept in
+    The showroom stocks V1, a hatch at 15,000.00, V2, a sedan at 25,000.00, and V3, an SUV at 40,000.00, all kept in
     cents. Ann books V1 at 10:00, Bo books V2 and cancels, and Cy takes V2 and pays cash. Ann asks for a standard loan
     of 12,000.00 over 60 months, exactly 80 percent, and it is verified and approved. Dee books V3; her short loan is
     rejected, and she cancels during her second try. Eve books V3 at 11:40 with a loan and lapses after 30 minutes.
   small: >-
-    The problem to keep in mind. Dee's short loan is rejected. Her booking goes back to held and keeps V3, so the car
-    is still not for sale. Later she cancels, and the car is free. Which object moves which, and what makes sure a move
-    of the loan never leaves the booking behind? Steps linked-moves and release answer.
+    The problem to keep in mind: when a loan is rejected, the booking must go back to held and keep the car. Steps
+    linked-moves and release show how.
   values:
     stock: >-
       1 Showroom(). 2 add_vehicle(V1, hatch, 1500000) true. 3 add_vehicle(V2, sedan, 2500000) true.
@@ -126,14 +126,14 @@ example:
       74 cancel(B-5) false. 75 start_loan(B-5, short, 1000000, 12) ''. 76 book(V3, eve, 735) B-6. 77 available() [].
     practice: >-
       Run in both languages, a new Showroom each; the 15 checkpoints. order-added: add V2 then V1, available
-      [V2, V1]. refused-uses-no-id: V9 and an empty customer get '', V2 still free, Bo gets B-1.
-      many-cars-one-customer: Ann books V1 and V2, B-1 and B-2. cash-then-cancel: confirm true, start_loan '', cancel
-      true, V2 free. confirm-pending: L-1 started, confirm(B-1) false, pending. exactly-80: 1200001 '' and B-1 still
+      [V2, V1]. bo-after-v9: V9 and an empty customer get '', V2 still free, Bo gets B-1.
+      ann-v1-v2: Ann books V1 and V2, B-1 and B-2. cash-then-cancel: confirm true, start_loan '', cancel
+      true, V2 free. confirm-pending: L-1 started, confirm(B-1) false, pending. ann-amounts: 1200001 '' and B-1 still
       held, then 1200000 L-1. refused-loan: 3200001 '', B-1 held, short 4000000 over 24 L-1. approve-early: approve
       false, verify true, approve true, reject false, B-1 confirmed. dee-rejected: reject true, B-1 held, V3 not free,
       a standard loan L-2. verify-again: verify on approved L-1 false, still approved; on rejected L-2 false, still
       rejected. cancel-approved: cancel true, L-1 withdrawn, B-1 cancelled, V1 free. rejected-then-cancel: Dee's short
-      loan rejected, cancel true, L-1 rejected, B-1 cancelled, V3 free. limit-zero-after: book V1 at 600, hold 30 then
+      loan rejected, cancel true, L-1 rejected, B-1 cancelled, V3 free. two-limits: book V1 at 600, hold 30 then
       0, expire(630) 1, B-1 expired. limit-one: book at 600, hold 1, expire(600) 0, expire(601) 1, expired.
       expire-with-approved: Ann's loan approved, hold 30, expire(700) 0, B-1 confirmed, L-1 approved.
 
@@ -153,10 +153,12 @@ scope:
         the empty string and uses no id. One customer may book many cars.
     - you: What happens to a cancelled booking?
       them: >-
-        It stays cancelled for good and frees its car, which a new booking may take.
+        It stays cancelled for good and frees its car, which a new booking may take. A booking may be cancelled
+        until it ends, even after it is confirmed.
     - you: In what order is the free list, and what about an id that isn't there?
       them: >-
-        By vin, in the order the cars were added. An unknown id gets the empty string or false. Nothing throws.
+        A car is free when no active booking holds it. The list keeps the order the cars were added. An unknown id
+        is refused.
     - you: How is time given, and is anything random, saved or shared?
       them: >-
         Whole minutes, on the call, always in order. Nothing is random or saved, and one call comes at a time.
@@ -265,31 +267,32 @@ steps:
         Cy asks for V1 at 10:15, while Ann's B-1 holds it. The sketch of the last step gives Cy B-3. He must get the
         empty string, and V1 must not be on the free list.
     idea: >-
-      Vehicle gains held. Desk.book refuses a car that is held, and sets held only after every check has passed, in the
-      same method. cancel clears it. That keeps one invariant, a rule that is true after every call: a car is held
-      exactly when an active booking holds it. is_available reads the flag, and false for a car not in stock. available
-      walks the stock in order and keeps the cars that aren't held.
+      Vehicle gains a flag, held, that says the car is taken (the word also names a booking's first state, so the
+      pages say the car's flag is set). Desk.book refuses a car whose flag is set, and sets it only after every check
+      has passed, in the same method. cancel clears it. That keeps one invariant, a rule that is true after every call:
+      a car's flag is set exactly when an active booking holds it. is_available reads the flag, and false for a car not
+      in stock. available walks the stock in order and keeps the cars whose flag is clear.
     moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
     options:
       - try: 'Search the bookings for an active one on this car'
         verdict: 'works at a cost'
         why: 'side run: the same answers in every test, the main run and every practice case, but each book walks every booking ever made'
-      - try: 'One held flag on the car, set and read only by Desk'
+      - try: 'One flag on the car, set and read only by Desk'
         verdict: 'our pick'
     worked: >-
-      book(V1, cy, 615) finds V1 held: the empty string. is_available(V1) is false, and so is is_available(V9), which
+      book(V1, cy, 615) finds V1 taken: the empty string. is_available(V1) is false, and so is is_available(V9), which
       isn't in stock. available() is V3 alone.
     cost: Two places must agree, the flag and the booking, so only Desk may change the flag.
     leaves_open: Bo changes his mind about V2. Nothing yet ends a booking or frees its car.
     numbers: []
     term: invariant
-    pictures: [map:one-holder, one-car]
+    pictures: [map:one-holder, cy-at-v1]
     ask: Ann holds V1. What do book(V1, cy, 615), is_available(V1) and available() answer?
     wrong:
       - says: 'Mark the car taken before checking the customer'
-        breaks: 'Breaks: we were told a refusal changes nothing. Side run: book(V2, '''', 606) leaves V2 held, and Bo''s book(V2, bo, 610) answers the empty string; 1 of 40 tests fails'
+        breaks: 'Breaks: we were told a refusal changes nothing. Side run: book(V2, '''', 606) leaves V2''s flag set, and Bo''s book(V2, bo, 610) answers the empty string; 1 of 40 tests fails'
       - says: 'Refuse a customer who already holds a car'
-        breaks: 'Breaks: we were told one customer may book many cars. Side run: in practice many-cars-one-customer, Ann''s booking of V2 after V1 answers the empty string; 3 of 40 tests fail'
+        breaks: 'Breaks: we were told one customer may book many cars. Side run: in practice ann-v1-v2, Ann''s booking of V2 after V1 answers the empty string; 3 of 40 tests fail'
     exit: Where is the one place a car is marked taken, and what is true after every call?
 
   # code: a java and a python block of a first Desk.cancel that sets the booking's state to cancelled and clears
@@ -391,7 +394,7 @@ steps:
     leaves_open: Nothing checks the amount. Dee could ask for more than V3 costs, or for 30 months on a short loan.
     numbers: []
     term: null
-    pictures: [map:loan, two-machines]
+    pictures: [map:loan, ann-loan]
     ask: Ann starts a loan on B-1. What do booking_state(B-1), loan_state(L-1) and a second start_loan answer?
     wrong:
       - says: 'Let a pending booking take a second loan'
@@ -434,7 +437,7 @@ steps:
     leaves_open: Ann's L-1 is verified. Approving it must confirm her booking, and rejecting Dee's must send hers back.
     numbers: []
     term: strategy
-    pictures: [map:loan-kinds, loan-limits]
+    pictures: [map:loan-kinds, dee-tries]
     ask: V3 costs 40,000.00. What do a standard loan of 32,000.01 and a short loan over 30 months answer, and what is B-4 afterwards?
     wrong:
       - says: 'Match the kind name without case'
@@ -464,13 +467,13 @@ steps:
     moves: [tiny-example, wrong-answer-failing, numbered-flow]
     worked: >-
       approve(L-2) while applied: false. approve(L-1): true, and B-1 is confirmed. reject(L-1): false. verify(L-2),
-      then reject(L-2): true, L-2 rejected, B-4 held, V3 not free. reject(L-2) again: false. start_loan(B-4, standard,
+      then reject(L-2): true, L-2 rejected, B-4 held, V3 still taken. reject(L-2) again: false. start_loan(B-4, standard,
       3200000, 84) is L-3.
     cost: Desk grows a method for each move that touches both machines.
     leaves_open: Dee cancels B-4 while L-3 is still applied. The cancel of step cancel frees the car but knows nothing of loans.
     numbers: []
     term: guard
-    pictures: [map:linked-moves, linked-table]
+    pictures: [map:linked-moves, loan-calls]
     ask: Ann's L-1 is verified and Dee's L-2 applied. What do approve(L-2), approve(L-1) and reject(L-1) answer?
     wrong:
       - says: 'Approve the loan, and confirm the booking in a second call'
@@ -567,7 +570,7 @@ steps:
       - says: 'Withdraw the loan first, then try the booking'
         breaks: 'Breaks: a confirmed booking stays, and so must its loan. Side run: expire(730) leaves B-1 confirmed but L-1 withdrawn. No test catches it; practice expire-with-approved does'
       - says: 'Store any limit, 0 included'
-        breaks: 'Breaks: we were told a value below 1 is ignored. Side run: after 30 then 0, expire(730) answers 0 and Eve''s B-5 stays pending. No test catches it; practice limit-zero-after does'
+        breaks: 'Breaks: we were told a value below 1 is ignored. Side run: after 30 then 0, expire(730) answers 0 and Eve''s B-5 stays pending. No test catches it; practice two-limits does'
     exit: Where does the time come from, which bookings lapse, and why does Ann's stay?
 
 final:
@@ -579,7 +582,7 @@ final:
         - The test calls approve(L-1), and Showroom passes it to Desk.
         - Desk finds L-1. Its Lifecycle is at verified, which may move to approved.
         - Desk asks L-1's booking, B-1, whether pending may move to confirmed. It may.
-        - Desk moves L-1 to approved and B-1 to confirmed. V1 stays held.
+        - Desk moves L-1 to approved and B-1 to confirmed. V1's flag stays set.
         - Showroom answers true.
     - id: lapse-flow
       title: Eve's booking lapses at 12:10
@@ -599,11 +602,12 @@ go_deeper:
     twist: two-salespeople
     title: 'Two salespeople at once'
     covers: >-
-      The runner makes one call at a time, so the reference has no lock. Two books of V1 at once can both read held as
-      false and both answer an id. Fix: one lock on Desk, taken once at each public entry, reads too. cancel and expire
+      The runner makes one call at a time, so the reference has no lock. Two books of V1 at once can both read the
+      flag clear and win. Fix: one lock on Desk at each public entry. Reads need it too, so Desk would answer
+      a state itself (Showroom reads it off the booking). cancel and expire
       call release, so a non-reentrant lock inside release as well would wait for itself. The loser gets the empty
       string.
-    pictures: [race, race-lock]
+    pictures: [race, two-calls]
   - id: new-loan-kind
     twist: new-loan-type
     title: 'A new kind of loan'
@@ -631,10 +635,9 @@ go_deeper:
   - id: costs
     title: 'What each call costs'
     covers: >-
-      Calls are one lookup each; available walks the stock, expire every booking ever made. That list only grows:
-      dropping final bookings breaks len + 1 ids, so keep a counter, or an active list expire walks. Java's long
-      overflows past about 1e17 cents both ways; a checked multiply that treats overflow as a refusal fixes it. No
-      test reaches it.
+      Calls are one lookup each; expire walks every booking ever made. Dropping final bookings breaks len + 1 ids, so
+      keep a counter, or an active list. Java's long overflows past about 1e17 cents both ways. A checked multiply
+      fixes only amount times 100; price times 80 needs wider sums (BigInteger) or a price cap. No test reaches it.
     pictures: []
   - id: coding-round
     formats: [machine-coding]
@@ -678,7 +681,7 @@ pictures:
     kind: 'table, a row a call'
     look: sketch
     where: booking
-  - id: one-car
+  - id: cy-at-v1
     shows: 'V1 with its flag, Ann''s booking holding it, and Cy turned away'
     kind: 'hand-made drawing'
     look: sketch
@@ -693,17 +696,17 @@ pictures:
     kind: 'state diagram'
     look: sketch
     where: lifecycle
-  - id: two-machines
+  - id: ann-loan
     shows: 'Ann''s booking and her loan side by side, each with its own state'
     kind: 'two state diagrams'
     look: sketch
     where: loan
-  - id: loan-limits
+  - id: dee-tries
     shows: 'Dee''s five tries on V3: the kind, the amount, the months, and what accepts says'
     kind: 'table, a row a call'
     look: sketch
     where: loan-kinds
-  - id: linked-table
+  - id: loan-calls
     shows: 'Each approve, verify and reject of the step, with the loan''s and the booking''s state after it'
     kind: 'table, a row a call'
     look: sketch
@@ -733,7 +736,7 @@ pictures:
     kind: sequence
     look: sketch
     where: 'go deeper'
-  - id: race-lock
+  - id: two-calls
     shows: 'The same two books with one lock on Desk: the second waits and gets the empty string'
     kind: sequence
     look: sketch
