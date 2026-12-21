@@ -1,0 +1,970 @@
+# Minesweeper: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A picture is an id in figures.yaml;
+# map:<step> is the class map (the figure `classes`) as it stands at that step, and
+# <figure>:<group> is a staged figure shown up to that group.
+# `stage` and `twist` name build.yaml's. A "code:" comment says which of the reference's methods the
+# step puts in with {{code: Class.method}}; each appears once. A method whose last line belongs to a
+# later step is still shown where its idea is taught, and the later step points back at that line.
+# Every call, return value, board, count and side run below was printed by running the Python reference
+# (python3 -B, on a scratch copy) on Mia's board. The Java reference was run on Mia's game, the safe-start
+# click and the wrong-flag chord, and printed the same; jobs/verify/lld_build.py runs both on every test
+# and they agree. The Java stack depth of a recursive spread was not run. Cells are (row, column), both from 0.
+#
+# Where question.yaml, statement.md and build.yaml say more than the reference does:
+# - question.yaml technique, "mine placement": nothing places mines. The constructor takes them as a list
+#   and Board only marks them; the one move is the safe-start rule's. statement.md's "how mines are placed"
+#   has the same answer: they are given, so a game is always the same.
+# - statement.md, "difficulty levels without rewriting the game": sizes are constructor arguments, so any
+#   size works today. Levels with random mines are a twist the reference doesn't build. It has no
+#   randomness and no seed anywhere.
+# - build.yaml design.overview, "the first-click rule only moves a mine inside the board, and the rest of
+#   the game does not change": false. Board gains moveMine, Game gains two fields, one check in reveal and
+#   setSafeStart, and Minesweeper gains safeStart. Only Flood, Cell, flag, unflag and chord are untouched.
+# - design.overview, "keeps every number up to date": it works every number out again, all rows*cols
+#   cells, on a move. There is no update of just the cells near the mine.
+# - twist difficulty-levels, "Placing mines is its own part, so a fixed list and a random choice can sit
+#   side by side": no such part exists; Board's constructor reads the list. "Random choices take a seed":
+#   there is no randomness to seed.
+# - twist neighbour-shapes, "the counts and the spread keep working": true, since countAdjacent, Flood
+#   and chord all ask Board.neighbours. But it is an edit of that one method, not a new class: there is
+#   no neighbour interface to plug a shape into. Say so; don't claim a new shape is "a new class".
+# - twist question-marks, "Only the flag count and the check that blocks opening care which mark it is":
+#   `flagged` is read in Game.flag, Game.unflag, Game.reveal, Game.chord (the count), Game.cellAt and
+#   Flood.spread (the skip), and stored on Cell: five places in game and flood, plus Cell.
+# - twist best-times: the reference has no clock. Fine, the twist says the clock is given.
+# - build.yaml hint 3 (a list, so a large empty board doesn't overflow the stack) is right in Python, but
+#   no test is larger than 5 by 5, so a recursive spread passes every test (see the gaps).
+# - The old dossier.yaml says boards reach "a few hundred cells on a side"; build.yaml states no size.
+# - Threads: question.yaml and build.yaml claim nothing. The reference has no lock, no clock and no
+#   randomness; nothing in it blocks, sleeps or waits. It needs none for one caller.
+# - Interfaces: neither language has one, so nothing is Java-only. Python keeps Cell in board.py; Java
+#   gives it Cell.java. Game's setSafeStart / set_safe_start sits behind the front's safeStart / safe_start.
+# - chord-order's "as soon as the game is won or lost the chord stops": the break in Game.chord is never
+#   needed for the answer, since reveal already returns 0 once the game is over. Deleting it passes every
+#   test and changes no return. The story says the loop stops; it must not say the break is what saves it.
+#
+# Test gaps, found by mutating a scratch copy of the Python reference and running all 48 tests:
+# - Game.chord's refusal of an open 0 can be deleted and every test passes. The case that tells:
+#   Minesweeper(1, 4, [[0, 0]]); flag(0, 3) true; reveal(0, 2) 2; unflag(0, 3) true; chord(0, 2):
+#   the reference returns 0 and stays playing; without the check it returns 1 and the game is won.
+# - Board.moveMine may skip flagged cells and every test passes, though the rule says the first cell
+#   with no mine. The case: Minesweeper(2, 2, [[0, 0]]); flag(0, 1); safe_start(true); reveal(0, 0) 1;
+#   reveal(1, 0): the reference returns 1 (the mine went under the flag at (0, 1)) and then reveal(1, 1)
+#   wins; the mutant puts the mine at (1, 0), so reveal(1, 0) loses.
+# - A recursive spread passes every test. In Python it raises RecursionError on an empty 32 by 32 board
+#   (1,024 cells; 30 by 30 still passes) and leaves the board half open, still playing.
+# - Not gaps, but free choices no test sees: a queue in place of the stack (same count, other order),
+#   safe_left counted by a scan, a number counted on each look. The story may offer them as costs.
+
+outline: 1
+question: lld-minesweeper
+
+hard: >-
+  Not one click: opening a cell is a lookup. What's hard is one click that opens many, a region of
+  empty cells that spreads until it meets numbers, counted exactly once, without running out of stack
+  on a big board. Then every later rule, flags, opening around a number, a safe first click, must reuse
+  that one way of opening instead of copying it, and the numbers saved at the start must stay true when
+  a mine moves.
+
+way_in:
+  main: grow-by-requirement
+  also: [follow-one-thing]
+  why: >-
+    The story follows one small game, Mia's, on a board four cells a side with two mines, from the
+    empty board to the win. Each thing Mia does is the next thing the design can't handle yet: a number
+    to show, a cell to open, an empty corner that should open by itself, the moment she wins, a flag, a
+    number whose flags match it. So each step adds one class or one rule, and the class map grows with
+    it. Every value fits on a grid a reader can draw with a pencil. The safe first click comes last, as
+    the twist, and lands on the planted problem: the numbers saved in step 2 are only true while the
+    mines stay put.
+
+example:
+  story: >-
+    Mia plays on a board of 4 rows and 4 columns, with mines at (0, 1) and (1, 3). She opens (1, 0), a 1.
+    She opens (3, 0), a 0, and ten cells open at once. She flags (0, 1), opens around (1, 0), which opens
+    (0, 0), flags (1, 3), and opens around (1, 2), which opens the last two safe cells and wins. Two
+    other short games on the same board come back: one where her first click is the mine at (0, 1), and
+    one where she flags the wrong cell.
+  small: >-
+    The board as only the board knows it, row by row: 1*21, 112*, 0011, 0000. Mia sees sixteen closed
+    cells. When she opens (3, 0), which cells should open, and what number should the call return?
+    Step 4 answers it: ten, because (1, 0) was open already.
+  values:
+    board: 'Minesweeper(4, 4, [[0, 1], [1, 3]]): mine_count 2, safe_left 14, flags_left 2, state playing; every cell shows #'
+    truth: 'numbers row by row 1*21, 112*, 0011, 0000; neighbours of (1, 0) are (0, 0), (0, 1), (1, 1), (2, 0), (2, 1); of (1, 2) eight'
+    first: 'reveal(1, 0) gives 1, cell_at(1, 0) is 1; reveal(1, 0) again gives 0; reveal(4, 0) gives 0; cell_at(4, 0) is the empty string'
+    spread: 'reveal(3, 0) gives 10 (11 on a fresh board); the board shows ####, 112#, 0011, 0000; safe_left 3'
+    flags: 'flag(0, 1) true, flags_left 1; reveal(0, 1) gives 0'
+    chord: 'chord(1, 0) gives 1, opening (0, 0); chord(1, 2) gives 0 with one flag; flag(1, 3) true; chord(1, 2) gives 2, state won'
+    after_win: 'reveal(3, 3) gives 0; flag(2, 2) false; the board shows 1F21, 112F, 0011, 0000'
+    lost_game: 'fresh board, reveal(0, 1) gives 1, state lost, cell_at(1, 3) still #, reveal(3, 0) gives 0, flag(2, 2) false'
+    wrong_flag: 'fresh board, reveal(3, 0) 11, flag(0, 2) true, chord(1, 1) gives 2: (0, 0) opens, then the mine at (0, 1), lost; (0, 3) stays #'
+    safe_click: 'fresh board, safe_start(true), reveal(0, 1) gives 1: the mine moves to (0, 0), numbers become *111, 111*, 0011, 0000; mine_count 2, safe_left 13'
+
+scope:
+  asks:
+    - you: How is the board given, and what if a mine is listed twice or off the board?
+      them: >-
+        Rows and columns, both counted from 0, and the mines as a list of row and column pairs. A pair
+        off the board, a repeat, or one that isn't two numbers is skipped. With rows or columns below 1
+        there are no cells, and every call is refused.
+    - you: Which cells count as a cell's neighbours?
+      them: Up to eight around it, the diagonals included, never the cell itself.
+    - you: What does opening a cell return, and what does the player see on a cell?
+      them: >-
+        How many cells opened in that call. A cell shows # while closed, its number 0 to 8 once open,
+        * for an open mine, F for a flag, and the empty string off the board.
+    - you: What happens on a call that can't be done?
+      them: It returns 0, false or the empty string, and changes nothing. Nothing throws.
+    - you: When is the game won or lost?
+      them: >-
+        Lost when a mine is opened; the other mines stay closed. Won when the last safe cell opens.
+        After either, nothing changes any more. The words are playing, won and lost.
+    - you: What do flags do?
+      them: >-
+        A flag goes on a closed cell, and a flagged cell can't be opened until the flag comes off.
+        flags_left is the mines minus the flags, and may go below 0.
+    - you: Can the player open everything around a number at once?
+      them: >-
+        Yes, chord: on an open number whose count of flags around it matches it, it opens the other
+        closed neighbours, row by row and left to right, and returns how many opened.
+    - you: Is anything random or timed, and can two calls come at once?
+      them: >-
+        No. The mines are given, there is no clock, and calls come one at a time. Expect a rule about
+        the first click later.
+  must:
+    - Build the board from its size and its list of mines, skipping pairs that don't fit.
+    - Open a cell, and with a 0 the whole region around it, and say how many cells opened.
+    - Say what the player sees on each cell, and how many mines and closed safe cells there are.
+    - Lose on a mine and win on the last safe cell, and refuse every call after either.
+    - Let the player place and remove flags that keep a cell from opening, and open around a number whose flags match it.
+    - Keep the first click off a mine when the player turns that rule on.
+  well:
+    - A refused call returns 0, false or the empty string, never throws, and changes nothing.
+    - The same calls always give the same answers. Nothing is random.
+    - A board with no mines opens in one call, however big it is.
+  not_now:
+    - A screen, a timer, a score or a main program. The tests call one class.
+    - Choosing mines at random, or levels. Go deeper says how they fit.
+    - Undo, restart, or more than one player.
+    - Two calls at once. Go deeper says what would break.
+
+steps:
+  # code: Board's constructor, Board.contains. A sentence says the constructor ends by working out the
+  # numbers, which step 2 explains. No Game yet: the step ends with mine_count.
+  - id: grid
+    stage: reveal
+    title: Keep the board as a grid of cells
+    reason:
+      kind: requirement
+      says: >-
+        Mia's board has 4 rows, 4 columns and mines at (0, 1) and (1, 3). Before she clicks anything,
+        something must hold which cells are mines, which are open, and how many mines there are.
+    idea: >-
+      Start with the noun every rule asks about: the cell. A Cell holds two yes-or-no facts so far, mine
+      and open, and nothing about where it is. Board holds the size and a grid of cells, a list of rows,
+      each a list of cells, found by row and column. Its constructor makes every cell closed, then marks
+      each mine pair. It skips a pair off the board, a pair whose cell is a mine already, and a pair that
+      isn't two numbers, so each cell holds at most one mine. It counts the mines it marked. One method,
+      contains, says whether a row and column is on the board, and every later rule asks it. Rows or
+      columns below 1 make a board with no cells, so contains is always false and every call is refused.
+    moves: [simplest-design, options-with-verdicts]
+    options:
+      - try: 'Keep a set of mine positions, and another set for each later fact'
+        verdict: 'works at a cost'
+        why: 'right for mines, but open, flagged and the number each need a set or a map of their own, all keyed by position and kept in step'
+      - try: 'A grid of numbers, with -1 for a mine'
+        verdict: 'works at a cost'
+        why: 'one number can''t also say open or flagged, so a second and third grid follow'
+      - try: 'A grid of Cell objects, each holding its own facts'
+        verdict: 'our pick'
+    worked: >-
+      Mia's board: 16 cells, mines at (0, 1) and (1, 3), mine_count 2. A board of 3 by 3 given
+      [[1, 1], [1, 1], [9, 9], [-1, 0], [2, 2], [0]] keeps two mines, (1, 1) and (2, 2): the repeat, the
+      two pairs off the board and the pair of one number are skipped. A board of -2 by 4 has no cells
+      and 0 mines.
+    cost: One object for each of the 16 cells, most of which never hold anything but closed.
+    leaves_open: Mia will open (1, 0). It should show 1, but nothing yet counts the mines around a cell.
+    numbers: []
+    term: null
+    pictures: [map:grid, cells]
+    ask: Mia's board is 4 by 4 with mines at (0, 1) and (1, 3). What does each cell need to hold, and who holds the cells?
+    wrong:
+      - says: 'A MineCell class and a SafeCell class'
+        works_at_a_cost: 'Works at a cost: two classes for one yes-or-no fact, and a cell can only stop being a mine by being replaced in the grid'
+      - says: 'Each cell keeps its own row and column'
+        works_at_a_cost: 'Works at a cost: sixteen copies of facts the grid already gives by position, and a cell that is tempted to check the board''s edges itself'
+      - says: 'Throw when a mine pair is off the board'
+        breaks: 'Breaks: the 3 by 3 board given (9, 9) and (-1, 0) must still be made, with 2 mines'
+    exit: What does a cell hold, which mine pairs does the board skip, and what does a board of -2 by 4 hold?
+
+  # code: Cell (the whole class; a sentence says flagged arrives in step 6), Board.neighbours,
+  # Board.countAdjacent (Python's is _count_adjacent).
+  - id: numbers
+    stage: reveal
+    title: Count each cell's mines once, when the board is made
+    reason:
+      kind: example
+      says: >-
+        Mia's first click is (1, 0). It must show 1: its one mine, (0, 1), is up and to the right, a
+        diagonal. Nothing yet knows which cells are around (1, 0).
+    idea: >-
+      Who the neighbours are is one question, so it gets one home: Board.neighbours lists the cells
+      around a cell, row by row and left to right, keeping those on the board. A corner has three, an
+      edge cell five, a middle cell eight. The constructor's last act asks each cell's neighbours and
+      stores how many hold a mine on the cell, as its number. Mia's numbers come out as 1*21, 112*, 0011,
+      0000. A saved answer like this is a cache, a copy of a result kept so it isn't worked out again.
+      It stays right only while the mines it came from stay where they are, and so far nothing moves
+      one.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Count the mines around a cell each time it is shown or opened'
+        verdict: 'works at a cost'
+        why: 'the same answers, but the counting loop then sits in opening, in showing a cell and in every later rule'
+      - try: 'Count every number once, when the board is made, and keep it on the cell'
+        verdict: 'our pick'
+    worked: >-
+      neighbours(1, 0) is (0, 0), (0, 1), (1, 1), (2, 0), (2, 1): one mine, so 1. neighbours(1, 2) is
+      eight cells, two of them mines, so 2. neighbours(3, 3) is (2, 2), (2, 3), (3, 2): no mine, so 0.
+      Working out all 16 numbers looks at 84 neighbours.
+    cost: One more whole number on each cell, and one pass over the board when it is made.
+    leaves_open: Every cell knows its number. But nothing opens a cell, refuses a bad click, or says what Mia sees.
+    numbers: []
+    term: cache
+    pictures: [map:numbers, around, board-numbers]
+    ask: (1, 0) must show 1. Which cells are its neighbours, who knows that, and when is the 1 worked out?
+    wrong:
+      - says: 'The four cells above, below, left and right'
+        breaks: 'Breaks: (1, 0) shows 0, since its mine is a diagonal, and opening it opens 12 cells instead of 1'
+      - says: 'When a mine moves, change only the numbers around it'
+        breaks: 'Not yet needed: no rule moves a mine yet. Step 9 brings one, and weighs this there'
+    exit: Which cells are the neighbours of a corner, an edge cell and a middle cell, and when is each number worked out?
+
+  # code: Minesweeper.reveal (one line), Game.cellAt. A sentence says F arrives in step 6; the status check
+  # in reveal is step 5's. Game.reveal itself is shown in step 9, where its last lines arrive.
+  - id: game
+    stage: reveal
+    title: Open one cell, and refuse what can't be opened
+    reason:
+      kind: example
+      says: >-
+        Mia opens (1, 0), then clicks it again, then clicks (4, 0), off the board. The first must open one
+        cell and say 1; the other two must say 0, change nothing and never throw.
+    idea: >-
+      The board answers where things are. What a click is allowed to do is a different question, so it
+      goes in a class of its own: Game holds the board and the rules. Its reveal checks first, then
+      acts: the cell is on the board, and it is not open yet. Only then does it open the cell and return
+      1. cell_at answers the empty string off the board, # for a closed cell and the number for an open
+      one. The tests call Minesweeper, which only hands each call to the game and holds no rule: a
+      facade, one small front that stays the same while the classes behind it change.
+    moves: [numbered-flow, options-with-verdicts]
+    options:
+      - try: 'One Minesweeper class holding the grid and every rule'
+        verdict: 'works at a cost'
+        why: 'passes these calls, but the grid, the numbers and every rule share one class, and each new rule edits it'
+      - try: 'Put the rules on Board'
+        verdict: 'works at a cost'
+        why: 'the board then knows about the player too, and a change to a rule opens the class that holds the grid'
+      - try: 'A Board for the grid, a Game for the rules, a thin front for the tests'
+        verdict: 'our pick'
+    worked: >-
+      reveal(1, 0) gives 1 and cell_at(1, 0) is 1. reveal(1, 0) again gives 0: it is open. reveal(4, 0)
+      gives 0 and cell_at(4, 0) is the empty string: row 4 isn't on the board. Every other cell still
+      shows #.
+    cost: Each call passes through two more classes, the front and the game.
+    leaves_open: (3, 0) is a 0. Opening it alone would leave Mia clicking every empty cell around it by hand.
+    numbers: []
+    term: facade
+    pictures: [map:game, one-click]
+    ask: Mia clicks (1, 0) twice, then (4, 0). What does each click return, and which class decides?
+    wrong:
+      - says: 'Throw an error for a cell off the board'
+        breaks: 'Breaks: reveal(4, 0) must return 0, and the caller has nothing to catch'
+      - says: 'A lock around every call'
+        breaks: 'Not yet needed: one player makes one call at a time. Go deeper says where one would sit'
+    exit: Which class says where a cell is, which says what a click may do, and what does a second click on (1, 0) return?
+
+  # code: Flood.spread. A sentence says its skip of a flagged cell is step 6's, and that it never asks
+  # whether a cell is a mine. Pays off example.small.
+  - id: spread
+    stage: reveal
+    title: Open an empty region with a list of cells to visit
+    reason:
+      kind: example
+      says: >-
+        Mia opens (3, 0), a 0. None of its neighbours can be a mine, so they should open too, and on
+        through every 0 they reach. One click must open ten cells and say 10.
+    idea: >-
+      The spread gets a class of its own, Flood, which the game hands a cell. It opens the cell and
+      counts 1. If the cell is a 0, it goes on a list of cells still to visit, used as a stack: add to the
+      end, take from the end. While the list has cells, take one and look at each neighbour. Skip one
+      that is open already. Open the rest and count each; a neighbour that is also a 0 joins the list. A
+      number opens but adds nothing, so the spread stops at the edge of the region. This is a flood fill:
+      start at one cell and spread to every connected cell that passes a test. The list, not the call
+      stack, holds the work, so the depth never grows with the board.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Call reveal again from inside reveal for each neighbour of a 0'
+        verdict: 'works at a cost'
+        why: 'the same ten cells on Mia''s board, but the calls go as deep as the region is long; Python stops an empty 32 by 32 board at its limit of 1,000 calls'
+      - try: 'Take from the front of the list instead of the end'
+        verdict: 'works at a cost'
+        why: 'the same count, in rings instead of runs; the order is never seen, and taking from the front of a Python list is slow'
+      - try: 'A list of cells still to visit, taken from the end'
+        verdict: 'our pick'
+    worked: >-
+      Take (3, 0): open (2, 0), (2, 1), (3, 1), all 0s. Take (3, 1): open (2, 2), a 1, and (3, 2), a 0.
+      Take (3, 2): open (2, 3), a 1, and (3, 3), a 0. Take (3, 3): nothing new. Take (2, 1): open (1, 1),
+      a 1, and (1, 2), a 2. Take (2, 0): nothing new; (1, 0) was open. Ten cells opened, and the board
+      shows ####, 112#, 0011, 0000. On a fresh board the same click opens 11.
+    cost: The list holds at most the 0s not yet visited, and each cell opened looks at its eight neighbours at most.
+    leaves_open: Three safe cells are still closed, (0, 0), (0, 2) and (0, 3). Nothing counts them, so nothing will notice when Mia wins.
+    numbers: []
+    term: flood-fill
+    pictures: [map:spread, spread-run]
+    ask: Mia opens (3, 0), a 0, with (1, 0) already open. Which cells open, in what order, and what does the call return?
+    wrong:
+      - says: 'Keep spreading from numbers too'
+        breaks: 'Breaks: reveal(3, 0) opens all 16 cells, both mines included, and the game goes on'
+      - says: 'Count every neighbour the spread looks at'
+        breaks: 'Breaks: reveal(3, 0) returns 30 on a board of 16 cells; a cell next to three 0s is counted three times'
+    exit: Why can't a neighbour of a 0 be a mine, where does the spread stop, and why use a list instead of calling itself?
+
+  # code: Game.state, Game.safeLeft. The status and the count are taught here; Game.reveal is shown in step 9.
+  # The map's Game note changes ({{given.game_note}}).
+  - id: end
+    stage: reveal
+    title: Count the safe cells left to know when Mia wins
+    reason:
+      kind: example
+      says: >-
+        After (3, 0), three safe cells are closed. When the last opens, Mia has won, and nothing records
+        it. And in another game, her first click is (0, 1), a mine: that must end the game at once.
+    idea: >-
+      The game keeps one number, safe_left: the cells minus the mines at the start, 14 on Mia's board.
+      Each reveal takes off exactly what it opened, which step 4's count makes safe. At 0, the status
+      becomes won. A mine opened opens that one cell, returns 1, and the status becomes lost; the other
+      mines stay closed. Every call now checks the status first, and once it isn't playing, reveal
+      returns 0. So the game has three states, playing, won and lost, and only a reveal moves it, once.
+      That is a state machine: a fixed set of states and the only moves between them.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'After each click, scan every cell for a closed safe one'
+        verdict: 'works at a cost'
+        why: 'the same answers, but sixteen looks a click here and every cell on any board, and each path that opens cells must remember to scan'
+      - try: 'A count of safe cells left, lowered by what each reveal opened'
+        verdict: 'our pick'
+    worked: >-
+      Mia's game: safe_left 14, then 13 after (1, 0), then 3 after (3, 0). The other game: reveal(0, 1)
+      gives 1, state lost, cell_at(1, 3) is still #, and reveal(3, 0) then gives 0. A 2 by 2 board of four
+      mines starts with safe_left 0 and stays playing, until reveal(0, 0) gives 1 and loses.
+    cost: One counter, right only as long as every opening reports an exact count.
+    leaves_open: Mia knows (0, 1) holds the mine. She wants to mark it so one slip can't open it.
+    numbers: []
+    term: state-machine
+    pictures: [map:end, phases, lost-game]
+    ask: Three safe cells are left. How does the game know when Mia has won, and what happens to a click after that?
+    wrong:
+      - says: 'Open every mine when the game is lost'
+        breaks: 'Breaks: after Mia opens (0, 1), cell_at(1, 3) must still be #'
+      - says: 'A board with no safe cells is won from the start'
+        breaks: 'Breaks: the 2 by 2 board of four mines must say playing until a click ends it'
+    exit: What does safe_left start at, what lowers it, and which calls still work once the game is won or lost?
+
+  # code: Game.flag, Game.unflag, Game.flagsLeft. A sentence points back at Flood.spread's flagged check and
+  # Game.cellAt's F. The map's Cell note changes ({{given.cell_note}}).
+  - id: flags
+    stage: flags
+    title: Let a flag block opening and stop the spread
+    reason:
+      kind: example
+      says: >-
+        Mia flags (0, 1). A click on it must now do nothing. And had she flagged (2, 1), a safe 0, before
+        opening (3, 0), the spread must leave it closed and not go on through it.
+    idea: >-
+      A cell gains a third fact, flagged. flag puts one on a closed cell that has none, while the game is
+      playing, and counts it; unflag takes one off. Both return false and change nothing otherwise, and
+      after the game ends. flags_left is the mines minus the flags, and may go below 0: the player can be
+      wrong. reveal refuses a flagged cell, cell_at shows F, and the spread skips a flagged cell like an
+      open one, so it never passes through it. A flagged safe cell must be unflagged and opened before
+      Mia can win; a flagged mine stays flagged after a win.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      Mia's game: flag(0, 1) is true, flags_left 1, reveal(0, 1) gives 0. The other run: flag(2, 1) true,
+      then reveal(3, 0) gives 9, not 11; (2, 1) shows F, (1, 2) stays closed, and safe_left is 5.
+      unflag(2, 1) is true, and reveal(2, 1) gives 2. Three flags on (0, 0), (0, 1), (0, 2) give
+      flags_left -1.
+    cost: One more fact on each cell and one counter in the game.
+    leaves_open: Mia's flag at (0, 1) sits beside (1, 0), a 1. Its one mine is found, so (0, 0) is safe, but she must still open it by hand.
+    numbers: []
+    term: null
+    pictures: [map:flags, flag-wall]
+    ask: (2, 1) is flagged, though it is a safe 0. Mia opens (3, 0). Which cells open, and what does the call return?
+    wrong:
+      - says: 'The spread opens a flagged cell, since a neighbour of a 0 is safe'
+        breaks: 'Breaks: reveal(3, 0) gives 11 and opens (2, 1) under its flag, which the rule says must stay closed; the player''s mark is overruled'
+      - says: 'flags_left never goes below 0'
+        breaks: 'Breaks: with three flags and two mines it must say -1, and 0 hides that a flag is wrong'
+      - says: 'Keep the flags in a set in the game'
+        works_at_a_cost: 'Works at a cost: the spread then needs the game''s set as well as the board, where the cell could have said it'
+    exit: Which calls does a flag refuse, what does the spread do at a flag, and when does flags_left go below 0?
+
+  # code: Game.chord. A sentence says the loop's stop isn't needed for the answer, since reveal refuses once
+  # the game is over; it only saves the calls.
+  - id: chord
+    stage: chord
+    title: Open around a number whose flags match it
+    reason:
+      kind: example
+      says: >-
+        (1, 0) shows 1, and (0, 1) beside it is flagged. Mia wants one move that opens the rest around
+        (1, 0). And (1, 2) shows 2 with one flag beside it: the same move there must do nothing.
+    idea: >-
+      chord works only on an open cell with a number above 0, while the game is playing. It counts the
+      flags among the cell's neighbours. If the count equals the number, it calls the game's own reveal
+      on each neighbour, in the board's order, row by row and left to right, and adds up what each
+      opened. Calling reveal brings every rule along: a flagged or open neighbour gives 0, a 0 spreads, a
+      mine loses, the last safe cell wins. Once the game ends it stops. The flags are taken at their
+      word, never checked against the mines.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'A loop of its own that opens each neighbour'
+        verdict: 'works at a cost'
+        why: 'a second copy of opening, which must also remember the spread, the count, the loss and the win'
+      - try: 'Call reveal on each neighbour'
+        verdict: 'our pick'
+    worked: >-
+      chord(1, 0) gives 1: it opens (0, 0). chord(1, 2) gives 0: one flag, number 2. Mia flags (1, 3).
+      chord(1, 2) tries (0, 1), flagged, 0; (0, 2), a 2, 1; (0, 3), a 1, 1, and safe_left is 0, so the
+      game is won and it stops before (1, 1). It returns 2. The wrong-flag game: after reveal(3, 0) and a
+      flag on (0, 2), chord(1, 1) opens (0, 0), then the mine at (0, 1), and returns 2 with the game lost;
+      (0, 3) stays closed.
+    cost: Each chord looks at the neighbours twice, once to count the flags and once to open.
+    leaves_open: Every rule is in. Nobody has yet run Mia's whole game through the classes, call by call.
+    numbers: []
+    term: null
+    pictures: [map:chord, chord-scan, wrong-flag]
+    ask: (1, 2) shows 2, and (0, 1) and (1, 3) are flagged. What does chord(1, 2) open, and when does it stop?
+    wrong:
+      - says: 'Check that each flag is on a mine before opening'
+        breaks: 'Breaks: in the wrong-flag game chord(1, 1) must open the mine and lose; refusing would tell Mia her flag is wrong'
+      - says: 'Open the neighbours whatever the flags say'
+        breaks: 'Breaks: straight after the flag on (0, 1), chord(1, 2) would open (0, 2), (0, 3), then the unflagged mine at (1, 3), and lose'
+    exit: When does chord do nothing, in what order does it open, and why does it call reveal instead of opening cells itself?
+
+  # code: none. stage chord keeps build.yaml's order: the safe first click is the last stage.
+  - id: trace
+    stage: chord
+    title: Play Mia's game call by call
+    reason:
+      kind: requirement
+      says: 'An interviewer will ask you to show it works. Say the state after each call, aloud, before they find the slip for you.'
+    idea: >-
+      Run every call of Mia's game through the classes, and after each say three things: what it
+      returned, safe_left, and the state. Look hardest where code goes wrong: a refused click, which must
+      change nothing; the spread, which must not count (1, 0) again; a chord that doesn't match; and the
+      chord that wins. End on the board as Mia sees it, and one call after the win.
+    moves: [tiny-example, numbered-flow]
+    worked: >-
+      reveal(1, 0) 1, safe 13. reveal(1, 0) 0. reveal(4, 0) 0. reveal(3, 0) 10, safe 3. flag(0, 1) true,
+      flags_left 1. reveal(0, 1) 0. chord(1, 0) 1, safe 2. chord(1, 2) 0. flag(1, 3) true, flags_left 0.
+      chord(1, 2) 2, safe 0, won. reveal(3, 3) 0. flag(2, 2) false. Mia sees 1F21, 112F, 0011, 0000.
+    cost: A few minutes of the round, and it finds slips while they are cheap to fix.
+    leaves_open: Mia's game was kind. In her other game the very first click hit a mine.
+    numbers: []
+    term: null
+    pictures: [trace]
+    ask: 'Mia opens (1, 0), then (3, 0). Why does the second call return 10 and not 11?'
+    wrong:
+      - says: 'After the win, flags can still be taken off'
+        breaks: 'Breaks: flag(2, 2) and unflag(0, 1) both return false once the game is won, and the flags stay'
+    exit: What does safe_left read after each of Mia's reveals and chords, and what does a call after the win return?
+
+  # code: Board.moveMine, Game.reveal (now whole), Game.setSafeStart. Say where the rule lands: Board, Game
+  # and the front change; Flood, Cell, flag and chord don't. The map's Game note changes ({{given.game_note}}).
+  - id: safe-start
+    stage: safe-start
+    twist: safe-start
+    title: Move the mine away from the first click
+    reason:
+      kind: requirement
+      says: >-
+        The first click should never hit a mine, when the player turns that rule on. In Mia's other game
+        her first click, (0, 1), lost before she saw a single number.
+    idea: >-
+      The game keeps two more facts: whether the rule is on, off at the start and set by safe_start at
+      any time, and whether a click has opened anything yet. In reveal, after the refusals and before
+      opening: if the rule is on, nothing has been opened, and the cell is a mine, the board moves the
+      mine. Board.moveMine puts it on the first cell, row by row and left to right, that has no mine and
+      isn't the one clicked, here (0, 0). If there's none, it stays and the click loses. Then it works
+      every number out again. That is cache invalidation: throwing away saved answers when what they came
+      from changes, here the numbers of step 2. Only the first click that isn't refused counts; a rule
+      turned on after it changes nothing.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Work out every number again after the move'
+        verdict: 'our pick'
+        why: 'once a game at most; 84 neighbour looks on Mia''s board, about a millisecond in Python on a board of 16 by 30'
+      - try: 'Work out again only the numbers around the old and new cell'
+        verdict: 'works at a cost'
+        why: 'less work, but two places to get right, for a move that happens once'
+    worked: >-
+      safe_start(true), then reveal(0, 1): the mine moves to (0, 0), the numbers become *111, 111*, 0011,
+      0000, and (0, 1), now a 1, opens alone: the call gives 1, mine_count is still 2, safe_left 13. The
+      next click, reveal(0, 0), gives 1 and loses: only the first is protected. With flag(0, 1) first,
+      reveal(0, 1) and reveal(9, 9) give 0 and don't count, so after unflag(0, 1) the click is still
+      protected. Turned on after reveal(3, 0), the rule does nothing, and reveal(0, 1) loses.
+    cost: One full pass over the board, at most once a game, and two more facts in the game.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: cache-invalidation
+    pictures: [map:safe-start, moved-mine, stale-numbers]
+    ask: The rule is on, and Mia's first click is the mine at (0, 1). Where does the mine go, and what must happen to the numbers?
+    wrong:
+      - says: 'Move the mine and keep the old numbers'
+        breaks: 'Breaks: (0, 1) keeps its old 0, so the click spreads, opens the moved mine at (0, 0) as if safe, returns 6, and the game goes on'
+      - says: 'Move the mine to a cell picked at random'
+        breaks: 'Breaks: the same calls must give the same answers, and a test can''t know where it went; nothing in the design is random'
+      - says: 'Count any call to reveal as the first click'
+        breaks: 'Breaks: after a refused click on the flagged (0, 1), the real first click on it would lose'
+    exit: Which click is protected, where does the mine go, and why must every number be worked out again?
+
+final:
+  picture: map
+  flows:
+    - id: chord-flow
+      title: Mia's chord that wins the game
+      lines:
+        - Mia calls chord(1, 2). Minesweeper passes it to the game.
+        - The game checks the game is playing, (1, 2) is on the board, open, and its number, 2, is above 0.
+        - It asks the board for the neighbours of (1, 2) and counts two flags, (0, 1) and (1, 3). They match.
+        - It calls its own reveal on (0, 1), which is flagged, so 0.
+        - reveal on (0, 2) hands the cell to Flood, which opens it, a 2, and returns 1. safe_left is 1.
+        - reveal on (0, 3) opens a 1. safe_left reaches 0, so the state becomes won.
+        - The game is no longer playing, so the chord stops before (1, 1) and returns 2.
+
+recap:
+  picture: map
+  check_yourself: from-exits
+
+go_deeper:
+  - id: levels
+    twist: difficulty-levels
+    title: 'Levels, with mines chosen at random'
+    covers: >-
+      Change: a Level value (rows, columns, a mine count) and a small part that picks the mine cells with
+      a random generator built from a seed, a starting value that repeats the same choices. It hands
+      Board the list of pairs it takes now, so Board and Game don't change. The reference has neither.
+      If mines are chosen after the first click instead, the choosing moves into Game's first reveal.
+    pictures: [twist-levels]
+  - id: shapes
+    twist: neighbour-shapes
+    title: 'Hexagons, or edges that wrap'
+    covers: >-
+      Change: Board.neighbours, the one method. Hexagons in offset rows have six neighbours that depend
+      on whether the row is odd; wrapped edges take the row and column modulo the size. Same: the
+      numbers, Flood and chord, which only ask neighbours. It is an edit, not a new class: to plug in a
+      shape, pull neighbours out into a part Board is given, and chord's order becomes that part's.
+    pictures: [twist-shapes]
+  - id: question-marks
+    twist: question-marks
+    title: 'A flag, a question mark, then nothing'
+    covers: >-
+      Change: Cell's flagged becomes a mark of three values, and every place that reads it decides what a
+      question mark means. That is five in two files: flag and unflag cycle it, the count of flags takes
+      only flags, reveal and the spread skip only flags if a question mark is to be openable, chord counts
+      only flags, and cell_at shows ?. Same: Board, the numbers, the win.
+    pictures: [twist-question-marks]
+  - id: best-times
+    twist: best-times
+    title: 'The best time for each level'
+    covers: >-
+      The reference has no clock. Change: the game is given the time, as an argument on each call or as a
+      clock object a test can set, and keeps the time of the first click. On a win it reports the seconds
+      to a separate Scores part, keyed by level, which keeps the best. Same: every rule of the board. The
+      game never reads the scores back.
+    pictures: [twist-best-times]
+  - id: two-clicks
+    title: 'Two clicks at once'
+    covers: >-
+      The reference has no lock: one player makes one call at a time. If two reveal(3, 0) calls both
+      pass the check before either opens, both spread; the second counts (3, 0) again, so safe_left says
+      2 with three cells closed, and Mia wins with (0, 3) shut. One lock on the game, taken by every
+      public method and reentrant since chord calls reveal. Board, Flood and Cell need none.
+    pictures: [race, race-locked]
+  - id: coding-round
+    formats: [machine-coding]
+    title: 'In a machine coding round'
+    covers: >-
+      A file for each class: Cell, Board, Flood, Game and Minesweeper. Opening and the spread first, with
+      the count and the win, then flags, chord, and the safe first click last. Keep time for a demo that
+      prints Mia's game call by call. What the reviewer asks: why the neighbours live in one place, why
+      the spread keeps a list, and where a refused click is stopped.
+  - id: stage-by-stage
+    formats: [implementation]
+    title: 'In an implementation round'
+    covers: >-
+      Open cells (steps 1 to 5), flags (6), chord (7 and 8), the safe first click (9). The tests that catch
+      people: a repeated or off-board mine pair, a click twice, a spread that counts a cell again, a board
+      of only mines staying playing; a flag the spread must not cross, flags_left below 0; chord with too
+      few flags, on a 0, through a wrong flag; a refused first click that must not count.
+
+pictures:
+  - id: map
+    shows: 'The classes, a step at a time; the last is the whole design, with fields and methods'
+    kind: 'class diagram, the growing map'
+    look: sketch
+    where: ['every step', final, recap]
+    stages: [grid, numbers, game, spread, end, flags, chord, safe-start]
+  - id: minefield
+    shows: 'Mia''s board as she sees it, sixteen closed cells, beside the board''s own mines, and her click at (3, 0)'
+    kind: 'question picture, two grids'
+    look: sketch
+    where: question
+  - id: cells
+    shows: 'The 3 by 3 board''s list of mine pairs, each one kept or skipped, and the grid of cells it makes'
+    kind: 'hand-made grid, two stages'
+    look: sketch
+    where: grid
+  - id: around
+    shows: 'The neighbours of a corner, an edge cell (1, 0) and a middle cell (1, 2) on Mia''s board'
+    kind: 'hand-made grid, three stages'
+    look: sketch
+    where: numbers
+  - id: board-numbers
+    shows: 'Every number on Mia''s board, worked out once'
+    kind: 'grid of cells'
+    look: sketch
+    where: numbers
+  - id: one-click
+    shows: 'Three clicks through the front, the game and the board: (1, 0), (1, 0) again, (4, 0)'
+    kind: 'numbered sequence'
+    look: sketch
+    where: game
+  - id: spread-run
+    shows: 'The spread from (3, 0): the list of cells to visit and the cells opened, a take at a time'
+    kind: 'hand-made grid beside a list, a frame at a time'
+    look: sketch
+    where: spread
+  - id: phases
+    shows: 'The game''s states, playing, won and lost, and the click that moves it to each'
+    kind: 'state diagram'
+    look: sketch
+    where: end
+  - id: lost-game
+    shows: 'Mia''s other game: the click on (0, 1), the one open mine, and the other mine still closed'
+    kind: 'hand-made grid, two stages'
+    look: sketch
+    where: end
+  - id: flag-wall
+    shows: 'A flag on (2, 1) before the click on (3, 0): what the spread opens, and what it leaves'
+    kind: 'hand-made grid, two stages'
+    look: sketch
+    where: flags
+  - id: chord-scan
+    shows: 'chord(1, 2): the flags counted, then each neighbour tried in order until the game ends'
+    kind: 'hand-made grid, a frame at a time'
+    look: sketch
+    where: chord
+  - id: wrong-flag
+    shows: 'A flag on (0, 2) instead of (0, 1), and what chord(1, 1) opens'
+    kind: 'hand-made grid, two stages'
+    look: sketch
+    where: chord
+  - id: trace
+    shows: 'Mia''s whole game, call by call: what each returns, safe_left and the state'
+    kind: 'hand-made table, a row a call'
+    look: sketch
+    where: trace
+  - id: moved-mine
+    shows: 'The board before and after the first click moves the mine from (0, 1) to (0, 0), with every number'
+    kind: 'side-by-side grids, two stages'
+    look: sketch
+    where: safe-start
+  - id: stale-numbers
+    shows: 'The same move with the old numbers kept: what the click on (0, 1) opens'
+    kind: 'hand-made grid, two stages'
+    look: sketch
+    where: safe-start
+  - id: chord-flow
+    shows: 'Mia''s winning chord through every class'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: twist-levels
+    shows: 'Levels with mines chosen at random: the parts that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-shapes
+    shows: 'Hexagons or wrapped edges: the one method that changes and its three callers'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-question-marks
+    shows: 'A mark of three values: every place that reads it'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-best-times
+    shows: 'Best times: the clock the game is given and the scores it reports to'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: race
+    shows: 'Two clicks on (3, 0) at once, with no lock: both pass the check, both spread'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: race-locked
+    shows: 'The same two clicks with one lock: the second waits, then is refused'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+
+# A draft of interview.yaml and practice.yaml, for the outline's review. Both move into their own files
+# in stage 3, and this block goes then. Held-back terms stay out of everything the interviewer says.
+interview:
+  opening: >-
+    Let's design Minesweeper. A rectangular board of cells, some holding mines, which are given to you.
+    The player opens cells one at a time; an open cell shows how many of the cells around it hold a
+    mine. Say the board is four by four, with mines at (0, 1) and (1, 3). Which classes would you start
+    with?
+  clarifications:
+    - ask: How is the board given, and what about a bad mine pair?
+      answer: Rows and columns from 0, mines as row and column pairs. A pair off the board, repeated or not of two numbers is skipped. A board with no rows or columns has no cells.
+    - ask: Which cells are neighbours?
+      answer: Up to eight around the cell, diagonals included.
+    - ask: What does opening return, and what does the player see?
+      answer: How many cells opened in that call. A cell shows #, a digit, *, F, or the empty string off the board.
+    - ask: What happens on a call that can't be done?
+      answer: It returns 0, false or the empty string and changes nothing. Nothing throws.
+    - ask: When does the game end?
+      answer: Lost when a mine opens, won when the last safe cell opens. Nothing changes after that.
+    - ask: Are there flags, or a way to open around a number?
+      answer: Both come later in the round. Start with opening.
+    - ask: Is anything random or timed, and can calls overlap?
+      answer: No. The mines are given, there is no clock, and calls come one at a time.
+  entities:
+    - {class: Minesweeper, responsibility: 'The class the tests call. It passes each call to the game and holds no rule.'}
+    - {class: Game, responsibility: 'The rules: what a click, a flag and a chord may do, the count of safe cells left, the state, and the first-click rule.'}
+    - {class: Board, responsibility: 'The grid: skips bad mine pairs, knows who the neighbours of a cell are, works every number out, and moves a mine.'}
+    - {class: Flood, responsibility: 'The spread from one cell: opens it, and while a cell is a 0 the cells around it, and says how many opened.'}
+    - {class: Cell, responsibility: 'One square: mine, open, flagged and its number. It knows nothing about where it is.'}
+  path:
+    - {phase: 'Scope: the board, the mines, what is refused', minutes: 5, steps: []}
+    - {phase: 'The board and its numbers', minutes: 8, steps: [grid, numbers]}
+    - {phase: 'Opening a cell, and the spread', minutes: 12, steps: [game, spread]}
+    - {phase: 'Winning and losing', minutes: 5, steps: [end]}
+    - {phase: 'Flags, and opening around a number', minutes: 10, steps: [flags, chord]}
+    - {phase: 'The game by hand', minutes: 4, steps: [trace]}
+    - {phase: 'A safe first click, or another change', minutes: 6, steps: [safe-start]}
+  probes:
+    - step: grid
+      stage: reveal
+      first: The board is four by four with mines at (0, 1) and (1, 3). What do you keep, and in which class?
+      push: ['The list of mines names (1, 1) twice and (9, 9) once. How many mines does your board have?']
+      good: A Board with the size and a grid of Cell objects, each holding mine and open. It skips a repeat, an off-board pair and a pair not of two numbers, so a 3 by 3 board given those has 2 mines.
+    - step: numbers
+      stage: reveal
+      first: The player opens (1, 0). Where does the number it shows come from?
+      push: ['Which cells does your code call the neighbours of (1, 0)?', 'Diagonals stop counting. Which methods do you change?']
+      good: Board.neighbours lists the up-to-eight cells around a cell in one place; (1, 0) has five, and its 1 is the diagonal (0, 1). Every number is worked out once when the board is made and kept on the cell. Diagonals change that one method only.
+    - step: game
+      stage: reveal
+      first: The player clicks (1, 0) twice, then (4, 0). What does each return?
+      push: ['Which class decides that a click is allowed?']
+      good: 1, 0 and 0, and nothing throws. A Game holds the rules and checks before it acts; the board only answers where things are, and the tested class only passes calls on.
+    - step: spread
+      stage: reveal
+      first: With (1, 0) open, the player opens (3, 0), which is a 0. What happens, and what does the call return?
+      push: ['A board 300 by 300 has no mines, and the player opens a corner. What does your code do?', 'Does any cell get counted twice?']
+      good: The region of 0s opens with its border of numbers, ten cells, since (1, 0) is open already. A list of cells still to visit holds the work, so a big empty board can't run out of stack; Python's default limit stops a version that calls itself at an empty 32 by 32 board. An open cell is skipped and never counted again.
+    - step: end
+      stage: reveal
+      first: How does your game know it has been won?
+      push: ['A board holds only mines. What does state say before any click?']
+      good: A count of safe cells left, 14 here, lowered by exactly what each reveal opened; 0 means won. A mine opens alone and loses. The state is playing, won or lost, and only a reveal moves it, so a board of only mines stays playing until a click.
+    - step: flags
+      stage: flags
+      first: The player flags (2, 1), a safe 0, then opens (3, 0). What opens?
+      push: ['The player places three flags on a board of two mines. What does flags_left say?']
+      good: The spread skips the flag and doesn't pass through it, so nine cells open and (1, 2) stays closed; the flag must come off before a win. flags_left is mines minus flags, -1 here, never clamped.
+    - step: chord
+      stage: chord
+      first: (1, 0) shows 1 and (0, 1) beside it is flagged. The player wants to open the rest around (1, 0) in one move. How?
+      push: ['The flag is on (0, 2) instead, and the player does the same around (1, 1). What happens?', 'Your chord opens a neighbour and the game is won. What about the neighbours after it?']
+      good: Count the flags around the number; if they match, call reveal on each neighbour in row order and add what each opened, so every rule comes along. Flags are not checked against mines, so the wrong flag opens (0, 0), then the mine at (0, 1), and the game is lost. Nothing opens after the game ends.
+    - step: trace
+      stage: chord
+      first: Walk me through the whole game you've been using, call by call.
+      push: ['What is safe_left after the chord around (1, 0)?']
+      good: The returns 1, 0, 0, 10, true, 0, 1, 0, true, 2 with safe_left 13, 3, 2 and then 0, won; a click after the win returns 0, and a flag after it false.
+    - step: safe-start
+      twist: safe-start
+      first: The first click should never hit a mine. What changes?
+      push: ['The first click is refused because the cell is flagged. Is the next one still protected?', 'The mine has moved. Which numbers are now wrong?']
+      good: The game remembers whether a click has opened anything and whether the rule is on; on a first click on a mine the board moves it to the first free cell in row order, (0, 0) here, and works every number out again, or the click spreads into the moved mine. A refused click doesn't count. Board, Game and the tested class change; the spread, flags and chord don't.
+    - twist: difficulty-levels
+      first: There should be beginner, intermediate and expert boards, with the mines placed at random. How do you add that?
+      push: ['How does a test get the same game twice?']
+      good: A level is a size and a mine count, a value. A separate part picks the mine cells from a seeded random generator and hands the board the same list it takes today. If mines are placed after the first click, the game changes too.
+    - twist: neighbour-shapes
+      first: A board of hexagons, or a board whose edges wrap around, is wanted. What changes?
+      push: ['Name every caller of the method you change.']
+      good: Only the board's method that lists neighbours; the numbers, the spread and the chord all ask it. In this design it is an edit; a plug-in shape needs that method pulled out into a part the board is given.
+    - twist: question-marks
+      first: A flag should cycle through a flag, a question mark and nothing. Where does that go?
+      push: ['Can a question-marked cell be opened by the spread?']
+      good: The yes-or-no flag becomes a mark of three values, and each reader decides what a question mark means; flag and unflag, the count, reveal, the spread, chord and the cell's text all read it.
+    - twist: best-times
+      first: Keep the best time for each level. What do you add?
+      push: ['How does a test set the time?']
+      good: The game is given the time, by argument or by a clock a test sets, keeps the time of the first click, and reports a win to a separate scores part keyed by level.
+    - step: game
+      stage: reveal
+      first: Two clicks reach the same closed cell at the same moment. What goes wrong?
+      push: ['Which methods would take a lock, and can one of them call another?']
+      good: Both pass the not-open check and both spread, so the second counts a cell again and the game can be won with a cell still closed. One lock on the game for every public method, reentrant because chord calls reveal. The reference has none, since one player makes one call at a time.
+  wrong_roads:
+    - says: Count the mines around a cell each time it is shown
+      exposes: The counting loop is copied into showing, opening and every later rule.
+      case: The number of (1, 0) on the four by four board.
+      ask: Show me every place your code counts mines.
+    - says: The four cells up, down, left and right are the neighbours
+      exposes: A diagonal mine is missed, so a cell shows 0 and opens a region it shouldn't.
+      case: Opening (1, 0), with the mine at (0, 1).
+      ask: What does (1, 0) show, and how many cells open?
+    - says: Open a 0's neighbours by calling the same method on each
+      exposes: The depth of the calls grows with the region; a big empty board overflows the stack.
+      case: A board 300 by 300 with no mines.
+      ask: How deep do your calls go when the player opens a corner?
+    - says: Keep spreading from numbers too
+      exposes: The spread opens mines.
+      case: Opening (3, 0) on the four by four board.
+      ask: Which cells open?
+    - says: Scan the whole board after each click to see whether it is won
+      exposes: Every cell looked at on every click, and a path that forgets the scan never wins.
+      case: A chord that opens the last safe cell.
+      ask: Where does your chord check for the win?
+    - says: Move the first-click mine and keep the old numbers
+      exposes: The clicked cell keeps its old 0 and spreads into the mine that just moved.
+      case: The first click on (0, 1), with the mine moving to (0, 0).
+      ask: What does (0, 1) show after the move?
+  levels:
+    mid: Keeps a board of cells with their numbers, opens a cell and its region, and says won or lost. Refuses bad clicks without throwing with a hint. Adds flags, and traces a few calls.
+    senior: Also keeps the neighbours in one method and the numbers worked out once, spreads with a list of cells to visit and counts each cell once, and builds chord on reveal. Places the safe first click and redoes the numbers unasked.
+    staff: Gets there early and spends the time on costs. Says which classes each twist opens and which it doesn't, without claiming any twist is free, why the safe-cell count is kept rather than scanned, and what a lock would cost with two callers.
+  rubric:
+    - dimension: modelling
+      strong: A board for the grid and the neighbours, a game for the rules and the counts, a cell that holds only facts, the spread as its own part, and a thin tested class.
+      weak: One class that does everything, or cells that know their place and open their own neighbours.
+      level: {mid: Reaches a board of cells and a game., senior: 'Gives the spread its own part, and the neighbours one home.', staff: 'Says what each class hides, and why the board and not the cell knows the neighbours.'}
+    - dimension: extensibility
+      strong: Diagonals, a hexagon board or a question mark each touch named places, and chord and the safe first click reuse reveal and the board's numbers.
+      weak: A copy of the opening rules in chord, or a counting loop in each rule.
+      level: {mid: 'Adds flags once shown where reveal checks.', senior: 'Builds chord on reveal before being asked.', staff: 'Names, for each twist, every place that changes and every one that does not.'}
+    - dimension: correctness
+      strong: Each cell opened and counted once, the spread stops at numbers and at flags, a refused call changes nothing, won and lost only once, and the numbers redone after a move.
+      weak: A cell counted twice, a spread that overflows on a big empty board, flags_left clamped at 0, or stale numbers after a move.
+      level: {mid: 'Refuses a second click and an off-board click.', senior: 'Gets the count after a second spread and the board of only mines.', staff: 'Finds the stack depth and the stale numbers unasked.'}
+    - dimension: codeQuality
+      strong: Short methods that check before they act, one method for the neighbours, and plain names.
+      weak: A long reveal with the counting, the spread and the win inline, and edge checks copied around.
+      level: {mid: Readable methods with sensible names., senior: 'Nothing throws, and each rule lives once.', staff: 'Says what each class trusts its caller for.'}
+    - dimension: testing
+      strong: Traces a game aloud with each return and safe_left, and picks cases that break code.
+      weak: Says it works, or tests only one click.
+      level: {mid: Traces a few calls when asked., senior: 'Picks the second spread, the flag in a region and the wrong-flag chord unasked.', staff: 'Says which tests a recursive spread would still pass, and adds the one that catches it.'}
+    - dimension: communication
+      strong: Follows one game, says what breaks before each change, and keeps to the time.
+      weak: Draws the final classes first and can't say why each is there.
+      level: {mid: Explains a class when asked., senior: Leads with the case that fails., staff: 'Chooses what to leave out, and says so.'}
+  notes: >-
+    Never hand over a fix. When a candidate is stuck, give the next click on the four by four board and
+    ask what it returns. Asked about flags or chord before opening works, say they come later. Two things
+    look alike and are not: a refused click and a click on a number both open no region, but only the
+    second opens a cell and lowers safe_left. And chord and reveal both open cells, but chord trusts the
+    flags: either refusing on a wrong flag or opening whatever the flags say is wrong.
+  practice:
+    brief: >-
+      Design Minesweeper on a rectangular board whose mines are given. The player opens cells; an open
+      cell shows how many of its neighbours hold a mine, and a 0 opens its neighbours too. Opening a mine
+      loses, and opening every safe cell wins. Flags, opening around a number and a safe first click come
+      later.
+    checkpoints:
+      - id: bad-pairs
+        case: 'Minesweeper(3, 3, [[1, 1], [1, 1], [9, 9], [-1, 0], [2, 2], [0]]). What do mine_count() and safe_left() return?'
+        passes: '2 and 7. The repeat, the two pairs off the board and the pair of one number are skipped.'
+        steps: [grid]
+        hints: ['Which pairs can''t be a mine on this board?', 'A pair must be two numbers, on the board, and not a mine already.', 'Skip it in the constructor and count only the mines marked.']
+      - id: no-cells
+        case: 'Minesweeper(-2, 4, [[0, 0]]). What do reveal(0, 0), cell_at(0, 0), mine_count() and state() return?'
+        passes: '0, the empty string, 0 and playing. A board with rows below 1 has no cells, so every cell is off it.'
+        steps: [grid]
+        hints: ['How many cells does this board have?', 'Make the size 0 by 0 when rows or columns are below 1.', 'contains is then always false, and every call is refused.']
+      - id: diagonal
+        case: 'Minesweeper(4, 4, [[0, 1], [1, 3]]); reveal(1, 0). What does it return, and what is cell_at(1, 0)?'
+        passes: '1 and 1. The mine at (0, 1) is a diagonal neighbour, so (1, 0) is a 1 and opens alone.'
+        steps: [numbers]
+        hints: ['Which cells are around (1, 0)?', 'Five cells, (0, 0), (0, 1), (1, 1), (2, 0), (2, 1), diagonals included.', 'Board.neighbours in one place, and each number worked out when the board is made.']
+      - id: second-click
+        case: 'Minesweeper(4, 4, [[0, 1], [1, 3]]); reveal(1, 0); reveal(1, 0); reveal(4, 0). What do the last two return?'
+        passes: '0 and 0, and nothing changes: (1, 0) is open, and row 4 is off the board.'
+        steps: [game]
+        hints: ['What must be true before a cell opens?', 'On the board, and not open yet.', 'Game.reveal checks both first and returns 0, and the front only passes the call on.']
+      - id: second-spread
+        case: 'Minesweeper(4, 4, [[0, 1], [1, 3]]); reveal(1, 0); reveal(3, 0). What does the second return, and what is safe_left()?'
+        passes: '10 and 3. The region opens with its numbers, and (1, 0), already open, is not counted again.'
+        steps: [spread]
+        hints: ['Which cells can a 0''s neighbours be?', 'Open every closed neighbour; go on only from the 0s; skip what is open.', 'A list of cells to visit, taken from the end, and a count of cells opened.']
+      - id: big-empty
+        case: 'Minesweeper(32, 32, []); reveal(0, 0). What does it return, and what is state()?'
+        passes: '1024 and won, in one call. A spread that calls itself stops at Python''s default limit here.'
+        steps: [spread]
+        hints: ['How deep do your calls go on an empty board?', 'As deep as the region, if the spread calls itself.', 'Keep the cells still to visit in a list, so the depth stays flat.']
+      - id: first-mine
+        case: 'Minesweeper(4, 4, [[0, 1], [1, 3]]); reveal(0, 1). What does it return, then state(), cell_at(1, 3) and reveal(3, 0)?'
+        passes: '1, lost, # and 0. The mine opens alone, the other mine stays closed, and every click after is refused.'
+        steps: [end]
+        hints: ['What does opening a mine do to the game?', 'It opens that one cell and the game is lost.', 'A status of playing, won or lost, checked first by every call.']
+      - id: only-mines
+        case: 'Minesweeper(2, 2, [[0, 0], [0, 1], [1, 0], [1, 1]]). What do state() and safe_left() return, and then reveal(0, 0) and state()?'
+        passes: 'playing and 0, then 1 and lost. The board has nothing to win, so it waits for a click to end it.'
+        steps: [end]
+        hints: ['When does the state change?', 'Only a reveal changes it.', 'Check for the win after a reveal opens cells, never when the board is made.']
+      - id: flag-in-region
+        case: 'Minesweeper(4, 4, [[0, 1], [1, 3]]); flag(2, 1); reveal(3, 0). What does reveal return, what is cell_at(2, 1), and safe_left()?'
+        passes: '9, F and 5. The spread skips the flag and doesn''t pass through it, so (1, 2) stays closed too.'
+        steps: [flags]
+        hints: ['What does the spread do at a flag?', 'It treats it like an open cell: skipped, never visited.', 'One check in the spread, and the flag must come off before a win.']
+      - id: too-many-flags
+        case: 'Minesweeper(4, 4, [[0, 1], [1, 3]]); flag(0, 0); flag(0, 1); flag(0, 2); flag(0, 2); unflag(0, 3). What do the last two return, and flags_left()?'
+        passes: 'false, false and -1. A second flag and an unflag of an unflagged cell change nothing, and flags_left may go below 0.'
+        steps: [flags]
+        hints: ['What is flags_left made of?', 'Mines minus flags on the board.', 'Never clamp it: a negative number tells the player a flag is wrong.']
+      - id: chord-mismatch
+        case: 'Minesweeper(4, 4, [[0, 1], [1, 3]]); reveal(3, 0); flag(0, 1); chord(1, 0); chord(1, 2); flag(1, 3); chord(1, 2). What do the three chords return, and state()?'
+        passes: '1, 0, then 2 and won. (1, 0) matches its one flag and opens (0, 0); with one flag the 2 doesn''t match; with two, (0, 2) and (0, 3) open and the game is won.'
+        steps: [chord]
+        hints: ['When may a chord open anything?', 'When the flags around the number equal it.', 'Count the flags, then call reveal on each neighbour in row order.']
+      - id: wrong-flag
+        case: 'Minesweeper(4, 4, [[0, 1], [1, 3]]); reveal(3, 0); flag(0, 2); chord(1, 1). What does it return, state(), and cell_at(0, 3)?'
+        passes: '2, lost and #. The flag is trusted, so (0, 0) opens, then the mine at (0, 1), and the chord stops.'
+        steps: [chord]
+        hints: ['Does the chord check the flags are on mines?', 'No: flags are taken at their word.', 'Each neighbour goes through reveal, so a mine loses and nothing opens after.']
+      - id: zero-chord
+        case: 'Minesweeper(1, 4, [[0, 0]]); flag(0, 3); reveal(0, 2); unflag(0, 3); chord(0, 2). What does the chord return, and state()?'
+        passes: '0 and playing. chord does nothing on an open 0, even though (0, 3) is closed again.'
+        steps: [chord]
+        hints: ['What number is (0, 2)?', 'A 0: chord works only on a number above 0.', 'Refuse a 0 before counting flags.']
+      - id: safe-first
+        case: 'Minesweeper(4, 4, [[0, 1], [1, 3]]); safe_start(true); reveal(0, 1). What does it return, then cell_at(0, 1), mine_count(), safe_left() and reveal(0, 0)?'
+        passes: '1, 1, 2, 13, then 1 and lost. The mine moves to (0, 0), every number is redone, and only the first click is protected.'
+        steps: [safe-start]
+        hints: ['Where may the mine go?', 'The first cell in row order with no mine that isn''t the one clicked.', 'Move it on the board and work every number out again before the cell opens.']
+      - id: refused-first
+        case: 'Minesweeper(4, 4, [[0, 1], [1, 3]]); safe_start(true); flag(0, 1); reveal(0, 1); reveal(9, 9); unflag(0, 1); reveal(0, 1). What does the last return, and state()?'
+        passes: '1 and playing. Refused clicks don''t count as the first, so the mine still moves.'
+        steps: [safe-start]
+        hints: ['Which click is the first?', 'The first reveal that isn''t refused.', 'Set the started fact after the refusals, not at the top of reveal.']
