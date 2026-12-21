@@ -6,9 +6,9 @@ Every claim must lead back to a source the system really read. A wrong or invent
 
 {{figure: question}}
 
-We'll follow one analyst. Ines works at Larkfield, a small advisory firm. She asks: "How has Marenia's home battery market changed since 2020?" Marenia is a small country, so few people have written about it.
+Analysts at many firms will use it. We'll follow one of them. Ines works at Larkfield, a small advisory firm. She asks: "How has Marenia's home battery market changed since 2020?" Marenia is a small country, so few people have written about it.
 
-One fact her report needs is how fast installations grew in 2024. Three pages speak of it.
+One fact she needs is how fast installations grew in 2024. Three pages speak of it.
 
 {{figure: same-fact@pages}}
 
@@ -22,7 +22,7 @@ Ask before you design. These answers shape everything after.
 
 | You ask | They say |
 |---|---|
-| Who asks, and how many reports do we write? | Analysts, during working hours. About {{reports_per_day}}. |
+| Who asks, and how many reports do we write? | Analysts at many firms, during working hours. About {{reports_per_day}} in all. |
 | What may we read? | Public web pages, through a search service we pay by the search. Leave out paid sites and the analysts' own files for now. |
 | How much reading does a good report need? | About {{pages}}. Expect up to {{parts}} to a question, and about {{pages_per_part}} for each. |
 | What must a source link do? | Open the passage it came from. At least {{promise_pct}} of the ones analysts see must be backed by that passage. |
@@ -33,7 +33,7 @@ Ask before you design. These answers shape everything after.
 
 So we build a service that splits a question into parts, and searches and reads for each. It writes a report in which every claim opens the passage behind it. It shows where sources disagree, and says what it couldn't find. Ines sees the plan early, and each section once it is checked.
 
-We leave out how the web search itself works, and running our own models. Paid sites, the analysts' own files, and a chat about the report come later. So does a general platform for other teams' AI programs.
+We leave out how the web search works, running our own models, and a platform for other teams' AI programs. Paid sites, the analysts' own files, and a chat about the report come later.
 
 ## The numbers that matter {#numbers}
 
@@ -67,7 +67,7 @@ The model has seen many source lines in training, so it can write one that looks
 
 Could we tell it to use only real sources? It can't tell a source it remembers from one it is making up.
 
-Could we look up each source afterwards, and delete the ones that don't exist? That removes the made-up ones, and leaves a report with almost no sources. A source that does exist may still not say what the sentence says.
+Could we look up each source afterwards, and delete the ones that don't exist? That leaves a report with almost no sources. And a source that exists may still not say what the sentence says.
 
 The model never opened a page. So no citation, a mark that names the source of a claim, can lead anywhere. It needs a way to look things up.
 
@@ -112,19 +112,23 @@ The report service becomes the coordinator. It is ordinary code, not a model. It
 
 {{figure: windows}}
 
+Ines's question gets {{parts}}: how many batteries were installed, what a fitted one costs, who makes them, what the state pays, who buys them, and what could change next.
+
 Part one asks: "How many were installed each year?" It lists six facts: the number for each year from 2020 to 2024, and the growth in 2024. Its researcher reads about {{pages_per_part}}, or {{part_page_tokens}}. That fits, with room to spare.
 
 Ines sees the plan before any reading ends, and can change a part that is off.
 
 The parts can be read apart because none needs another's answer. How many were installed doesn't depend on what the state pays. When one thing does depend on another, the planner keeps both in one part. And a small question gets a plan of one part, with one researcher.
 
-What about a model with a bigger window? The pages would fit. But every turn reads them all again: about {{one_chat_cost}} a report, even when repeated text is billed at a tenth. A fact deep in a long conversation is also easily missed.
+What about a model with a bigger window? The pages would fit, so this is a trade. Every turn sends them all again, though providers charge only about a tenth for text the model has just read. On the large model, opening a page a turn, that comes to about {{one_chat_cost}} a report. The small model would do it for a tenth of that.
 
-What about several agents, each given the whole question? They would run the same searches and open the same pages. Some facts would get no reader at all, and nobody could tell which.
+So the price needn't stop us. But a fact deep in a long conversation is easily missed. Pages are read in turn, not side by side, so Ines waits longer. And if the conversation goes wrong halfway, the whole report goes with it.
 
-Splitting has its own price. Researchers can't see each other's work, so two may open the same page. A bad plan spoils every part under it, which is one reason to show it to Ines.
+What about several agents, each given the whole question? They would open the same pages. Some facts would get no reader at all, and nobody could tell which.
 
-Each researcher now has its own pile of pages. The report is written by another call, which has seen none of them. What do they hand over?
+Splitting has its own price. Researchers can't see each other's work, so two may open the same page, each for its own facts. A bad plan spoils every part under it, which is one reason to show it to Ines.
+
+Each researcher now has its own pile of pages, and it could write its section straight from them. But then code would have nothing to check the sentences against. So another call writes, and it has seen no page. What do the researchers hand over?
 
 ## Step 4: Bring back notes with exact quotes {#notes}
 
@@ -140,21 +144,23 @@ Part one's researcher hands over a summary: "Installations jumped about 40% in 2
 
 So we hand over notes. The researcher stops reading pages itself. It searches, and picks which results to open. Each page then goes to a reader: a model call of its own, which gets that one page and the part's list of facts.
 
-The reader returns notes. A note holds one claim, the fact it answers, its year and value, and the exact sentence from the page that says it.
+The reader returns notes. A note holds one claim: the fact it answers, its year, its value, and the exact sentence from the page that says it. The fact is one from the list, or the note is marked as an extra. Nothing in a note is in the reader's own words.
 
-Now code can check something. We save each page's text as we read it. For every note, code looks for the quote in that saved text. If the quote isn't there, the note is dropped.
+Now code can check something. We save each page's text as we read it, with a label for its kind of source, such as official or news. For every note, code looks for the quote in that saved text.
+
+Then it looks for the value inside the quote, and for the year in the quote or the sentences beside it. If anything isn't there, the note is dropped.
 
 {{figure: quotes}}
 
-One reader returns "rose 38% in 2024", with the Energy Office's sentence. Code finds the sentence, and keeps the note. Another returns "Battery prices have halved since 2020." Its page never says that, so code drops it.
+One reader returns 38% for 2024, with the Energy Office's sentence. Code finds both, and keeps the note. With 48% beside that same sentence, it would go. Another reader returns "Battery prices have halved since 2020." Its page never says that, so code drops it.
 
 No model was needed for that. Code evens out spaces, quote marks and dashes first, so a copy that differs only in those still matches.
 
-This record of where a claim came from, its page and the exact words, is its **provenance**. The writer cites a note by its number, and code turns the number into a link. Ines opens the page as we read it, with the date, even if the live page has changed.
+This record of where a claim came from, its page and the exact words, is its **provenance**. The writer gets the quote and the fields code has checked. It cites a note by its number, and code turns the number into a link. Ines opens the page as we read it, with the date, even if the live page has changed.
 
-Why not hand over the pages themselves? The writer would get {{all_page_tokens}}, and we would be back to a full window. Notes are far smaller: {{all_notes}}, about {{all_note_tokens}} in all.
+Why not hand the writer the pages themselves? One part's pages would fit in its call. But it would blend 38% and 41% just as the summary did, and leave no exact sentence for code to look for. Notes are also far smaller: {{all_notes}} for the whole report, about {{all_note_tokens}}.
 
-Two costs remain. We lose some true notes, because the reader changed a word in the quote. And a quote can be exact and still mislead when it stands alone. So each note also keeps the sentences on either side of it.
+Two costs remain. We lose some true notes, because the reader changed a word in the quote, or the page never wrote the year out. And a quote can be exact and still mislead when it stands alone. So each note also keeps the sentences on either side of it.
 
 One call can now hold every note. But several of them say the same thing.
 
@@ -166,7 +172,7 @@ Three notes answer "growth in 2024". The Energy Office says 38%, the Courier say
 
 Sort this out before anything is written. Code puts the notes that answer the same fact into one group. Inside a group, notes with the same value are one claim. Notes with different values stay side by side, as a disagreement.
 
-Then code counts sources, not pages. When a page's text nearly matches another's, it is a copy, and a copy adds no source. Backing for a claim from sources that found it separately is called **corroboration**.
+Then code counts sources, not pages. When a page's text nearly matches another's, it is a copy, and a copy adds no source. Backing for a claim from sources that found it separately is called **corroboration**. If a grid company had counted for itself and also got 38%, that value would have two sources.
 
 {{figure: same-fact}}
 
@@ -174,13 +180,13 @@ So 38% has one source, the Office. The 41% has one too, and its own quote says w
 
 How does code know that three notes answer one fact? The plan already lists the facts, and each reader named the one its note answers. So grouping is mostly a match on that name and the year.
 
-A note that answers no listed fact is compared with the others by meaning. It is never joined to one with a different number.
+Extras answer no listed fact: how many homes also have solar panels, for example. A tiny model that only scores how close two texts are in meaning puts them together, for next to nothing. Two extras with different numbers are never joined, since nothing says they answer one fact.
 
 Should we print the number most pages give? Two of these pages are one press release, so the number copied most often would always win. Should we take the average? That makes a number no page says, and hides that the two count different things.
 
-This isn't perfect. A reader may name the wrong fact, and that note lands in the wrong group. And a newspaper that rewrites a release in its own words doesn't look like a copy.
+This isn't perfect. A reader may name the wrong fact. Then its note starts a false disagreement, or makes a missing fact look found. And a newspaper that rewrites a release in its own words doesn't look like a copy.
 
-So readers also note whom a page credits for a figure. That catches most of these, but not a page that credits nobody.
+So readers also note whom a page credits for a figure, in the page's own words. That catches most of these, but not a page that credits nobody.
 
 Each group is ready to be written up. Which of them does the writer get?
 
@@ -196,23 +202,23 @@ No. Let code pick a short list first, up to {{section_notes}}. That is the secti
 
 The picking has an order:
 
-1. Each fact the plan asked for gets its best note, official sources before others.
+1. Each fact the plan asked for gets its best note, official sources before others. The page's label says which is which.
 2. A disagreement goes in as a pair, so the 41% can't be passed over.
 3. The other groups follow, one note each, those with the most sources first, until the budget is used.
 
 {{figure: short-list}}
 
-Part one's notes make 27 groups. Its six listed facts go in first. "Growth in 2024" takes two places, so that is 7 of the 24.
+Part one's notes make 27 groups: six listed facts, and 21 extras. The six go in first. "Growth in 2024" takes two places, so that is 7 of the 24.
 
 Then 17 more groups fill the rest. The last four, with one weak source each, are left out.
 
 A copy never goes in, since each value in a group is shown once. And what we leave out isn't hidden. It is listed under the section, where Ines can open it.
 
-The budget isn't there to save space. A writer cites what it is given, so a weak note on the list becomes a weak sentence in the report.
+The budget isn't there to save space. A weak note on the list becomes a weak sentence in the report.
 
 Couldn't one writer do the whole report, for one voice? It would take {{one_go_s}}, against {{section_s}} when the sections are written side by side. One failed call would lose every section.
 
-The price of splitting is that writers can't see each other's work, so two sections may repeat a point. The plan tells each writer what the others cover. And each fact belongs to one part only, so two sections don't print two numbers for it. A short opening summary is written last, from the finished sections, and cites the same notes.
+The price is that writers can't see each other's work, so two sections may repeat a point. The plan tells each writer what the others cover, and each fact belongs to one part only. A short opening summary is written last, from the finished sections, and cites the same notes.
 
 The writer now has good notes in front of it. It can still write a sentence that its note doesn't back.
 
@@ -224,7 +230,7 @@ The draft says: "Installations grow 38% every year [1]." Note 1 is real, and its
 
 So we check every sentence before Ines sees it, in two passes.
 
-Code goes first, since it is free and exact. Does the sentence cite a note? Is it a note this section was given? Is each number in the sentence also in the quote?
+Code goes first, since it is free and exact. Does the sentence cite a note? Is it a note this section was given? Is each number in the sentence also in the quote, or for a year, beside it?
 
 Then a second model call, the checker, reads the sentence, the quote, and the sentences beside the quote. It answers one question: does the quote say this? That question has a name, **entailment**: whether one text, taken alone, says that another is true.
 
@@ -240,7 +246,9 @@ Here the repair reads: "Growth in 2024 was 38% [1]. The Battery Association, whi
 
 Is that enough to keep our promise? Let's count. A report has about {{citations}}, and people who marked a sample found that {{bad_draft_pct}} of drafted ones aren't backed. That is about {{bad_drafted}}.
 
-The checker misses about {{miss_pct}} of those, so {{bad_shown}} gets through. Of the citations shown, {{backed_pct}} are backed. We promised {{promise_pct}}, so it holds, with little to spare.
+The checker misses about {{miss_pct}} of those, so {{bad_shown}} gets through. Once the failed ones are cut, {{shown}} are left to show, and {{backed_pct}} of them are backed. We promised {{promise_pct}}, so it holds, with little to spare.
+
+This counts every failed sentence as cut. Repaired ones are checked again, so they change little.
 
 Couldn't the writer check its own section? It reads its sentence the way it meant it. And we don't show doubtful sentences with a warning. Marks get lost once a sentence is copied into someone's slides.
 
@@ -248,7 +256,7 @@ The check has limits. It turns down a few good sentences too, and a section can 
 
 A number worked out from two notes is in no quote. Code works those out itself, and Go deeper shows how.
 
-The claim now holds from page to sentence. But we fixed the reading at {{pages_per_part}} a part. Some parts need fewer, and some need more.
+The claim now holds from page to sentence. But each researcher still decides for itself when it is done. We only assumed that it stops at about {{pages_per_part}}.
 
 ## Step 8: Stop when new pages add nothing {#stop}
 
@@ -269,13 +277,13 @@ This is our **stopping rule**, a test in code that decides when a part has read 
 - Every fact on the plan's list has a note.
 - The last wave added fewer than two new groups.
 
-Otherwise code names the facts that are missing, and the researcher writes a new search for them. A part never opens more than {{page_cap}}.
+Otherwise the researcher writes a new search. Code names the facts that are missing. If none is, it searches for a second source, or a different value, for the facts it has. A part never opens more than {{page_cap}}.
 
 {{figure: waves}}
 
 Part one's first wave adds 14 new groups, for 2022 to 2024. The second adds 12, and now 2020 and 2021 are there too. The third adds 1. Every fact has a note and little is new, so the part stops at nine pages.
 
-The part on prices reads to its cap and never finds the price for 2020. That's a gap, and code writes the sentence itself: "We found no public price for 2020." The model never gets a chance to fill it from memory.
+The part on prices reads to its cap and never finds the price for 2020. That's a gap, and code writes the sentence itself: "We found no public price for 2020." The model never gets a chance to fill it from memory. That sentence cites nothing, so it skips the check.
 
 The cap also limits the wait. The slowest part sets it. Reading to the cap takes {{cap_part_s}}, and the whole report {{report_s}}, inside the {{wait_limit_s}} we were given.
 
@@ -297,12 +305,12 @@ So we send each kind of call to the smallest model that does it well enough. Thi
 
 | Call | Model | Why |
 |---|---|---|
-| Read a page | Small | Most of the bill, and code checks every quote |
-| Write the next search | Small | A few words, and a poor search costs one wave |
+| Read a page | Small | Most of the bill, and code checks every note |
+| Write a search, pick results | Small | A few words, and a poor search costs one wave |
 | Check a sentence | Small | One yes or no, and we measure its misses |
 | Plan, write, repair | Large | A bad plan or an unclear section spoils all the rest |
 
-Reading is safe to hand over because code looks for every quote. A careless reader loses notes, but it can't slip in a quote that isn't on the page.
+We can hand reading over because code checks every note. A careless reader loses notes, and now and then names the wrong fact. But it can't slip in a quote or a value that isn't on the page.
 
 {{figure: bill}}
 
@@ -328,21 +336,23 @@ Text in a source that tries to give a model orders is a **prompt injection**. Te
 
 {{figure: guide}}
 
-First, code strips any text a person couldn't see, before a model reads the page. The hidden lines are gone, so there is no note.
+First, code strips the text it can tell is hidden, before a model reads the page. These lines are gone, so there is no note. Some tricks get past it, such as tiny type, and now and then it strips a line people can see.
 
-Second, a fooled reader can do very little. It has no tools. All it can return is a quote from that one page, under that page's name. It can't open a link, send anything out, or touch another page's notes.
+Second, a fooled reader can do very little. It has no tools. All it can return is a quote from that one page, under that page's name, with a value from inside the quote. It can still name the wrong fact. It can't open a link, send anything out, or touch another page's notes.
 
-The writer and the checker have no tools either, and see only short quotes. The researcher is the one with a tool, so it never sees a page or a quote. It sees the titles of search results, and the names of the facts still missing. A planted title can win it a click, and nothing more.
+The writer sees only quotes and checked fields, never a reader's own words. A quote can hold an order too. But the writer has no tools either, and each of its sentences is checked.
 
-Third, each note says what kind of source its page is: official, trade body, news, a company about itself, or unknown. A claim from the last two is written with its speaker.
+The researcher is the one with a tool, so it never sees a page or a quote. It sees the titles of search results, and the names of the facts still missing. A planted title can win a click or steer its next searches, until the cap ends them.
+
+Third, we use the label on each page: official, trade body, news, a company about itself, or unknown. A claim from the last two is written with its speaker.
 
 Suppose Ambervolt puts the same claim in plain sight on its own site. The report then says: "Ambervolt says it sells the most [9]." That's true, and Ines can judge it.
 
-Why not read only approved sites? It's safe, and it misses most of what is published on a small market. We use the list to label sources instead.
+Why not read only approved sites? It's safe, and it misses most of what is published on a small market. So our list of known sites only gives pages their labels, and blocks nothing.
 
 People keep that list, and a new site starts as unknown. One hole stays open. A false claim in plain sight, on a site we list as news, still gets in with that site's name on it.
 
-Every failure so far was one we found by reading Ines's report. Is the system better than last month's, on questions we haven't looked at?
+We found every failure so far by reading Ines's report. Is the system better than last month's, on questions we haven't looked at?
 
 ## Step 11: Score whole reports on known questions {#score}
 
@@ -357,25 +367,31 @@ Then run the change on all of them, and score two things:
 - Coverage: how many of the listed facts are in the report. Higher is better.
 - **Citation precision**: the share of the citations shown that their quote backs. Higher is better.
 
-They guard each other. A report that says almost nothing could score well on precision, and coverage catches it. A report that claims everything covers a lot, and precision catches that.
+They guard each other. Coverage catches a report that says almost nothing. Precision catches one that claims everything.
 
 {{figure: score-sheet}}
 
-With the new model, coverage is higher on {{new_better}} and lower on {{new_worse}}.
+With the new model, coverage is higher on {{new_better}} and lower on {{new_worse}}. Its lead is the first count less the second: {{lead}}.
 
-Could that be luck? If the change did nothing, each of those would be a coin toss. A lead from luck alone stays under {{luck}} 95 times in 100. Ours is {{lead}}, so coverage very likely improved.
+Could that be luck? If the change did nothing, each of those would be a coin toss. A lead from luck alone stays under {{luck}} 95 times in 100. Ours is larger, so coverage very likely improved.
 
 Who judges? For coverage, a model decides whether a report holds a fact, and people check a sample of its answers.
 
-For precision, people judge. They mark a sample of drafted citations before the checker sees them. That gives the share of drafts that is bad, and {{bad_pairs}} to test the checker on. Precision follows from the two: how many drafts are bad, and how many of those the checker misses.
+For precision, people judge. They mark a sample of drafted citations before the checker sees them. Two people mark part of it separately, and settle where they differ.
 
-Today it misses {{miss_pct}}. While {{bad_draft_pct}} of drafts are bad, our promise holds if it misses fewer than {{max_miss_pct}}. The new model is also the checker, so it must stay under that line. It reads the pages too, which can change the drafts, so people mark a fresh sample.
+That gives the share of drafts that is bad, and {{bad_pairs}} to test the checker on. Precision follows from the two: how many drafts are bad, and how many of those the checker misses. The same marks show how many good sentences it turns down, and that share may not rise either.
+
+Today it misses {{miss_pct}}. While {{bad_draft_pct}} of drafts are bad, our promise holds if it misses fewer than {{max_miss_pct}}. The new model is also the checker, so it must stay under that line.
+
+It reads the pages too, which can change the drafts. So people mark a fresh sample, {{pairs_to_label}}. Until they have, the new model waits, however good its coverage looks.
 
 A change goes out only if neither score gets clearly worse, and something gets better: a score, the cost or the wait. A few analysts get it first, then everyone.
 
-One version's run costs about {{run_cost}}. The larger cost is people's time, to write the facts and mark citations.
+One version's run costs about {{run_cost}}, before the judge model's calls. The larger cost is people's time: {{label_hours}} for a fresh sample, and more to write the facts.
 
-The score has blind spots. A page outside the pool can't be found, so it compares versions, and doesn't tell us the live score. The saved pages grow old, so we replace some questions every few months. And no score says whether a report was worth reading, so analysts grade a few by hand.
+The score has blind spots. A small loss can hide in luck, and several can add up, so we also compare with the version of three months ago. A page outside the pool can't be found, so it compares versions, and doesn't tell us the live score. The saved pages grow old, so we replace some questions every few months.
+
+And no score says whether a report was worth reading, so analysts grade a few by hand.
 
 ## The final design {#final}
 
@@ -418,7 +434,7 @@ Most people draw a planner, some search agents and a writer, and say that the wr
 
 Say which steps are code and which are a model. That's what the interviewer listens for: what can be checked without trusting anyone.
 
-Expect a push on a crash in the middle of a report, on many reports at once, or on a number that no page states. Others ask when one agent would do, or what our searches reveal. Go deeper answers each.
+Expect a push on a crash in the middle of a report, many reports at once, or a number that no page states. Go deeper answers each.
 
 What each level should show:
 
@@ -468,25 +484,27 @@ She can also change a part while it is being read. Its notes that still answer a
 
 Some questions need an order. "Who owns the biggest maker?" has two steps, and the second can't start before the first is answered. Two researchers wouldn't make it faster. So the planner keeps both in one part, and that part's facts are found one after the other.
 
-More researchers only help when parts can be read apart. Each one adds a plan that can be wrong, pages opened twice, and results to merge. If a question fits in one window, don't split it.
+More researchers only help when parts can be read apart. Splitting adds a plan that can be wrong, pages opened twice, and results to merge.
 
 ### A crash in the middle of a report {#crash}
 
 The coordinator's machine stops when half the pages are read. What is lost?
 
-Very little, because the plan, pages, notes and sections were saved as they were made. Each report also carries a turn number, held by whoever runs it. A coordinator signs in every few seconds. After half a minute of silence, longer than any of its calls takes, another one takes the report over and raises the number by one.
+Very little, because the plan, pages, notes and sections were saved as they were made. Each report also carries a turn number, held by whoever runs it. A coordinator signs in every few seconds. If it says nothing for half a minute, another one takes the report over and raises the number by one.
 
 {{figure: resume}}
 
 Now suppose the first coordinator was only slow. It wakes up and tries to save a note with the old number. The store compares the number and saves the note in one step, so it refuses. Without that, two coordinators could write one section twice.
 
-Each page is marked as read once per report, in the same step that saves its notes. So a reader that answers late adds no second set. What we do pay twice is the handful of calls that were running when the machine stopped.
+A page's text is saved once per report. But two parts may read it for different facts, so each part keeps its own mark for each page it has read. The mark names the part and its version, since Ines may have changed it. It is saved in the same step as the notes, so a reader that answers late adds no second set.
+
+What we do pay twice is the handful of calls that were running when the machine stopped.
 
 ### Many reports at once {#rush}
 
 One report has up to {{readers_at_once}} being read at the same moment. Over a working day, reading alone takes {{read_tpm}} on average. After lunch it may be several times that.
 
-The model provider sets a limit on tokens a minute. Past it, calls are refused. If every report just tried again, all of them would crawl, and all would miss their time.
+The model provider refuses calls past a limit on tokens a minute. If every report just tried again, all of them would miss their time.
 
 {{figure: line}}
 
@@ -500,7 +518,7 @@ The best line in Ines's report may be: "6.9 times as many as in 2020." No page s
 
 The writer doesn't do sums. It asks for one, and names two notes: 6,000 in 2020 and 41,400 in 2024. Code divides, writes the result, and cites both notes. Ines can open each and check.
 
-Both notes must count the same thing. Here both come from the Energy Office. Mixing in the Association's count, with its shops and farms, would give a growth that never happened. So code only divides values of the same fact, from the same source.
+Both notes must count the same thing. Mixing in the Association's count, with its shops and farms, would give a growth that never happened. So code only divides values of the same kind, from the same source.
 
 ### How sure are we of the promise? {#promise}
 
@@ -510,7 +528,7 @@ So we measure two larger shares instead: how many drafts are bad, and how many o
 
 {{figure: misses}}
 
-The measured misses may be off by {{miss_margin}} either way. Even at the high end, they stay under the most the promise allows. But only just.
+The measured misses may be off by {{miss_margin}} either way. Even at the high end, they stay under the most the promise allows. But only just. The share of bad drafts has a smaller margin of its own. If both were at their worst together, the promise would just break. That is unlikely, but it leaves no room to get worse.
 
 When only the checker changes, the same marks test it again for free. When a change reaches the drafts, such as a new writer or new readers, the old share of bad drafts may be wrong. Then people mark a fresh sample. At today's misses, up to {{max_bad_pct}} of drafts may be bad before the promise breaks.
 
@@ -520,14 +538,14 @@ And if the misses get close to {{max_miss_pct}}? The small checker also says how
 
 A search leaves the building. "Ambervolt takeover price" tells a stranger what Larkfield is working on.
 
-So the planner is told to write searches from public facts. And code blocks any search that holds a client's or a project's name, from a list the firm keeps. The researcher never sees notes, so a page can't put words into a search either.
+So the planner is told to write searches from public facts. And code blocks any search that holds a client's or a project's name, from a list each firm keeps. The researcher never sees pages or notes. A result's title is the one way a page could put words into a search, and the block covers that too.
 
-What changes if we later read the analysts' own files? The right to read a file is checked before it is opened, never after. And notes from a private file never go into a web search, or into another analyst's report.
+What changes if we later read the analysts' own files? The right to read a file is checked before it is opened, never after. And notes from a private file never go into a web search, or into another firm's report.
 
 ### When a source changes later {#later}
 
 A month on, the Energy Office corrects 41,400 to a lower number. Ines's report still says 41,400, and its link still opens the page as we read it. That is right for a dated report, but she should know.
 
-So once a week a job opens the cited pages of recent reports again. If a cited quote is gone, the citation is marked: "this page has changed since". We don't rewrite the sentence, because she may have sent the report on.
+So once a week a job opens again the pages cited in the last month. Each address is opened once, however many reports cite it. If a cited quote is gone, the citation is marked: "this page has changed since". We don't rewrite the sentence, because she may have sent the report on.
 
 Search results may be reused for a day at most, and only for exactly the same search. Saved pages are kept as long as the report that cites them.
