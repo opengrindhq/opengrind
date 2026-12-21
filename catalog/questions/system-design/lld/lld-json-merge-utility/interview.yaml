@@ -1,0 +1,336 @@
+# The interviewer's notes for JSON Merge Utility, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything here. Every value was printed by the Python reference on Nora's
+# calls in order, or by a copy changed in one named part, as a probe says.
+opening: Let's design a small library that merges two JSON documents. A document lives in the library under a name and
+  is built a value at a time. A caller merges a base and an update into a new document, and can say how two values at a
+  path are combined. Say Nora's team keeps defaults, with port 8080, and Jonas keeps berlin, with port 9090; the app reads
+  live, the two merged. Which classes would you start with?
+clarifications:
+- ask: What does a merge return, and what happens to its inputs?
+  answer: true, and a new document under the target's name. The inputs keep their contents, unless the target is one of
+    their names, which replaces that document. A missing input or an empty target answers false. A later change to the
+    result must never reach an input.
+- ask: Who wins when the base and the update both have a key?
+  answer: Two objects are merged key by key, at every depth. Anything else, the update's value wins, whatever the types.
+    null is a value like any other, and a list replaces a list whole. A key only one side has is copied as it is.
+- ask: In what order do keys come out?
+  answer: show writes compact JSON, keys in the order first added; a replaced value keeps its place. A merge gives the
+    base's keys in its order, then the keys only the update has, in the update's order.
+- ask: Do I parse JSON text or read files?
+  answer: No. new_doc makes an empty document by name, put sets a value at a path, push adds a value to a list at a path,
+    and show writes the document as compact JSON. Nothing throws; a refused call answers false or the empty string.
+- ask: Which values are allowed?
+  answer: null, true and false exactly; a whole number with an optional minus and no leading zero, so 0 but not 01 or -0;
+    or a text in double quotes with no quote or backslash inside. A list holds single values only.
+- ask: How is a place written?
+  answer: Keys joined by dots, like db.host. A key is not empty and has no quote or backslash. put makes missing objects
+    on the way; a path through anything that isn't an object is refused, and a refused call changes nothing.
+- ask: How does a caller choose how values combine?
+  answer: set_rule takes a path and a mode, overwrite, append or keep. The empty path sets the default, which starts as
+    overwrite. A rule is for one exact path, counts only where both sides have the key, and only in merges made after
+    it. Rules are shared by every merge.
+- ask: What do Nora's two documents hold?
+  answer: defaults is port 8080, title "Shop", owner "ops", cache false, db with host "main", pool 5 and tags ["ssd"], and
+    tags ["web","eu"]. berlin is port 9090, owner null, cache {"mb":64}, db with pool 20, user "berlin" and tags
+    ["nvme"], tags ["de"], and debug true.
+  shows: two-docs
+- ask: Will many callers use it at once, and how deep can documents get?
+  answer: The tests make one call at a time, a few levels deep. Many callers and very deep documents may come up later.
+entities:
+- class: JsonMerger
+  responsibility: The class the tests call. It passes every call to the Workspace or the Rules and holds the one Merger.
+- class: Workspace
+  responsibility: Keeps documents by name and is the only code that changes one. put and push check everything, then walk
+    and change; merge stores the result under the target at the end.
+- class: Obj
+  responsibility: An object, a map from key to value in the order first added. It writes and copies itself, and walks
+    down keys making missing objects. In Java it implements Value, with Arr and Scalar.
+- class: Scalar
+  responsibility: One single value kept as its JSON text, checked once when parsed. It writes its text, and its copy is
+    itself, since it never changes.
+- class: Arr
+  responsibility: A list of single values in order. It writes and copies itself.
+- class: PathText
+  responsibility: Splits a dotted path into keys, refusing a bad one, and joins a key onto a path.
+- class: Merger
+  responsibility: Builds the result on a copy of the base, walks the update's keys, copies a key only one side has, and
+    asks Rules for a rule for each pair.
+- class: MergeRule
+  responsibility: One way of combining a pair at a path. A Java interface; in Python any object with combine.
+- class: Rules
+  responsibility: Finds the rule for an exact path, else the default; turns a mode name into a rule.
+- class: Overwrite
+  responsibility: Hands two objects back to the Merger to merge one level down; otherwise the update's copy wins.
+- class: Keep
+  responsibility: Gives back the base's value whole.
+- class: Append
+  responsibility: Joins two lists, base first, repeats kept; hands every other pair to the rule it holds.
+path:
+- phase: 'Scope: values, paths, what a merge gives back, and who wins'
+  minutes: 5
+  steps: []
+- phase: Documents by name, checked values, paths, lists
+  minutes: 10
+  steps: [named-docs, literals, dotted-paths, lists]
+- phase: A copy of the base, and objects merged one level down
+  minutes: 10
+  steps: [copy-first, go-down]
+- phase: A rule for each pair, keep, append, the default
+  minutes: 15
+  steps: [pair-rule, keep-one-path, append-lists, default-rule]
+- phase: A change, such as many callers, a deep document or a caller's rule
+  minutes: 5
+  steps: []
+probes:
+- step: named-docs
+  stage: documents
+  first: Nora makes defaults and puts port 80, then title "Shop", then port 8080. What does show write, and what does
+    each class keep?
+  push:
+  - Why is port still first?
+  - Which class do the tests call, and what does it decide?
+  good: '{"port":8080,"title":"Shop"}. A map from name to document; each document a map from key to value that keeps the
+    order first added, so a replaced key keeps its place and show never sorts. In Java a LinkedHashMap, since a plain
+    HashMap keeps its own order; Python''s dict keeps it already. A single value keeps its JSON text. The tested class
+    passes calls on and holds no rule. A second defaults, or the empty name, is refused.'
+- step: literals
+  stage: documents
+  first: A teammate puts port 08080, then -0, then 1.5, then ops without quotes. What does each answer, and where is that
+    decided?
+  push:
+  - Why not turn the text into a number?
+  - Is "" a value? Is nothing at all?
+  good: 'false all four times, and defaults is unchanged. One parse checks the text once, on the way in, before any
+    change, and the value keeps the text as given, so show writes it back exactly; 5000000000 comes out as typed. 0, -1
+    and "" are values; nothing at all, not even quotes, is not. null, true and false must match exactly, so True is
+    refused.'
+- step: dotted-paths
+  stage: documents
+  first: Nora puts db.host "main" where there is no db, then title.en.x where title holds "Shop". What does each do?
+  push:
+  - In what order does your put check things?
+  - Could the refused put leave an empty object behind?
+  good: 'The first makes db and sets host; the second answers false and makes nothing. Split the path into keys first,
+    refusing an empty key; check the document and the value; then walk every key but the last, making missing objects,
+    and stop at anything that isn''t an object. The walk can meet a value only before it has made anything, since below a
+    made object every key is missing. So a refusal leaves nothing behind, one call at a time.'
+- step: lists
+  stage: documents
+  first: Nora pushes tags "web" and "eu", then db.tags "ssd", then port 1. What do they answer, and how does show write
+    the lists?
+  push:
+  - Does show need to ask what kind each value is?
+  - What does push tags.x do?
+  good: 'true, true, true, false: push makes a list where nothing is and refuses a place holding an object or a value.
+    tags.x is refused, since a path never goes into a list. Each kind of value writes itself: a single value gives its
+    text, an object or a list asks each value inside and joins the answers, so show is one call on the top object and
+    only the list knows it is one. A side run of put tags 5 replaced the list.'
+- step: copy-first
+  stage: merge
+  first: The first merge writes berlin's keys into defaults, and defaults now says port 9090. How do you build the result
+    so the inputs keep their contents?
+  push:
+  - A copy of the top level only. Nora then pushes x onto live's tags. What changes?
+  - Must single values be copied?
+  good: 'Start from a copy of the base all the way down, then put in a copy of each value taken from the update. With the
+    top only, in a side run, the push changed berlin''s tags to ["de","x"], since both held one list. A single value never
+    changes once made, so sharing it can''t be seen. The result is stored under the target only at the end; a missing
+    input or an empty target answers false. merge(defaults, berlin, defaults) replaces defaults, as allowed.'
+- step: go-down
+  stage: merge
+  first: defaults has db with host main and pool 5; berlin has db with pool 20 and user berlin. What is live's db, and
+    what is live's owner, where berlin's is null?
+  push:
+  - In what order do db's keys come out?
+  - Two lists at tags. What happens?
+  good: 'db is host "main", pool 20, tags ["nvme"], user "berlin": two objects merge one level down the same way, a copy of
+    the base''s object then the update''s keys, so the merge calls itself. owner is null, since null is a value. Base keys
+    first, then user, which only berlin has. A list replaces a list whole, so tags is ["de"]. Each object on both sides is
+    copied with the base and again when the walk goes in.'
+- step: pair-rule
+  stage: rules
+  first: Nora wants tags joined and owner kept, each at its own path, and more ways will come. Where does that choice
+    live?
+  push:
+  - Does the walk ask anything at debug, which only berlin has?
+  - What does the walk still decide itself?
+  good: 'Out of the walk. The walk visits the update''s keys and builds each key''s full path; for a key on both sides it
+    asks for a one-method object found by that path, which takes the two values and gives back one. The first such object
+    sends two objects back to be merged one level down and otherwise takes the update''s copy. A key only one side has,
+    like debug, db.user and title, is copied without asking. With no rules the walk asks at port, owner, cache, db, db.pool,
+    db.tags and tags.'
+- step: keep-one-path
+  stage: rules
+  first: berlin's owner is null and Nora wants "ops" kept at owner only. Then she sets keep at db. What do owner and db
+    come out as?
+  push:
+  - Does a rule for pool reach db.pool?
+  - What does set_rule owner Keep answer?
+  good: 'owner "ops", and db exactly defaults'' db, host main, pool 5, tags ["ssd"], with no user: keep gives back the
+    base''s value whole and takes nothing from the update at that key. Rules are kept in a map by the exact full path, so a
+    rule for pool is not a rule for db.pool; a rule ending in a key would reach db.tags from tags. A mode is a lower-case
+    name, so Keep, the empty mode and a bad path answer false.'
+- step: append-lists
+  stage: rules
+  first: Nora sets append at tags, and the app merges. Then append at port, where both sides hold a number. What comes
+    out each time?
+  push:
+  - How does append avoid repeating overwrite's code?
+  - berlin's tags are ["de","eu"]. What then?
+  good: 'tags ["web","eu","de"]; port 9090. Append joins two lists, a copy of the base''s items then the update''s,
+    repeats kept, so ["de","eu"] gives ["web","eu","de","eu"]. Any other pair it hands to the overwrite rule it holds,
+    built once with the rules, so two objects still merge. A new rule that gives back a value is one class and one more
+    name in the map of modes.'
+- step: default-rule
+  stage: rules
+  first: Nora sets the empty path to keep, with owner keep, tags append and db.tags append. What does a new merge give at
+    port, db and db.tags, and what happens to the live she merged before?
+  push:
+  - With the default keep, append at port. What is port?
+  - Is berlin's debug in the new result?
+  good: 'port 8080 and db exactly defaults'' db, so db.tags stays ["ssd"]: db gets the default, keep, and the walk never
+    goes in to ask at db.tags. The lookup tries the exact path, then the default, kept beside the map. tags is still
+    ["web","eu","de"]. debug is added, since a key only one side has never asks. live is unchanged; a rule counts only in
+    later merges. Append hands on to the overwrite built with the rules, so port is 9090.'
+- step: two-callers
+  twist: many-threads
+  first: Many services call it at once, sharing rules and documents. What makes that safe?
+  push:
+  - A put into berlin while a merge walks it. What happens?
+  - A set_rule halfway through a merge?
+  good: 'The tests make one call at a time, so the reference has no lock. A merge changes no input but reads maps others
+    change: a side run in Python raised RuntimeError and stored no live, and a default changed mid merge left live half one
+    rule. A read-write lock on the documents: a merge builds under the read lock, lets it go, then takes the write lock to
+    store; upgrading while held deadlocks. The rules swap in a new map and default together, read once per merge.'
+- step: very-deep
+  twist: very-deep
+  first: Documents can be thousands of levels deep. What breaks, and what do you do?
+  good: 'put survives, since its walk is a loop. show, copy and merge call themselves a level a call; in a side run Python,
+    with its limit of {{py_call_limit}} open, wrote a chain {{py_show_depth}} deep and failed one deeper, and Java
+    went some thousands on the machine that ran it. Refuse a path past a stated depth with false, or keep a list of pairs
+    still to merge in place of calls. Test with a chain built by put.'
+- step: copy-cost
+  stage: merge
+  first: Your merge copies the base, then copies db again when it goes in. What does that cost?
+  good: 'Each level of a pair of chains copies what is left of the base, so two chains {{chain_depth}} deep cost
+    {{chain_copies}}, and Java given 256 MB ran out of memory at {{java_merge_heap}}. Nora''s own merge copied an
+    object 4 times and a list 5 times for 3 objects and 2 lists. Copy the base once and merge into that copy in place; the
+    result is the same.'
+- step: null-removes
+  twist: null-removes
+  first: A null in the update should now remove the key instead of replacing the value. What changes?
+  good: 'One new rule that gives back nothing for a null update and otherwise hands on, named in the map of modes, and one
+    line in the walk to leave the key out when a rule gives back nothing. A null under a key only the update has never
+    reaches a rule, so the walk checks that too. The other rules, the documents and show stay as they are.'
+- step: merge-by-key
+  twist: merge-by-key
+  first: Lists of objects should merge by an id field, so two items with the same id become one. How do you add it?
+  good: 'Lists must hold objects first, so a list holds any value and push needs a way to add one. A new list rule carries
+    the field''s name, so set_rule needs a parameter or a mode such as by-id:sku. It matches items by that field and merges
+    each pair through the Merger. The walk stays as it is.'
+- step: custom-rule
+  twist: custom-rule
+  first: Callers want to plug in their own function for a path. What changes?
+  good: 'A rule is one small interface, so a caller''s is one more class, registered under a mode name; the rules and the
+    tested class gain a register method. The contract: change neither value, and give back a value nothing else holds. In
+    a side run, a rule returning berlin''s own db let a put into live''s db.user change berlin. Keep may return its base
+    only because the walk hands it the result''s own copy.'
+wrong_roads:
+- says: Write the update's values into the base document
+  exposes: The merge changes an input, and the next merge starts from the wrong values.
+  case: Merge defaults and berlin, then show defaults.
+  ask: What does show defaults say at port after the merge?
+- says: Copy the base's top level only, then add the update's values
+  exposes: The result shares objects and lists with an input.
+  case: After the merge Nora pushes "x" onto live's tags.
+  ask: What does show berlin say at tags now?
+  shows: three-starts
+- says: Let the update's value win whole at every key
+  exposes: Objects found on both sides lose the base's keys.
+  case: defaults has db with host main; berlin has db with pool 20 and user berlin.
+  ask: Where is host main in live?
+- says: Treat null in the update as missing
+  exposes: null stops being a value, against what was asked.
+  case: defaults has owner "ops"; berlin has owner null.
+  ask: What must live hold at owner?
+- says: Match a rule to every path ending with its key
+  exposes: A rule reaches places nobody named.
+  case: Nora sets append at tags; db.tags also holds a list on both sides.
+  ask: What happens to db.tags?
+- says: Make missing objects as you walk, then check the value
+  exposes: A refused put leaves something behind.
+  case: Nora puts db.x 08080 where there is no db.
+  ask: After it answers false, what does show write?
+levels:
+  mid: Builds documents by name with put, push and show, and a merge on a copy that goes one level down. Adds a rule for a
+    path once asked.
+  senior: Also checks everything before any change, has every value write and copy itself, copies the base all the way
+    down, takes the choice for a pair out of the walk into one-method rules found by exact path, and adds keep, append
+    that hands on, and a default.
+  staff: Gets there early and spends the time on costs and limits. Says when inputs can change, why a single value may be
+    shared, where a very deep document stops, what the copies cost, and what many callers need.
+rubric:
+- dimension: modelling
+  strong: A store of documents by name, three kinds of value that write and copy themselves, a merger that walks, a table
+    of rules by exact path, one small interface for a rule with a class for each way, and a thin tested class.
+  weak: One class that walks, decides and stores, or a class for every noun.
+  level:
+    mid: Reaches documents by name and a merger.
+    senior: Says why each value writes and copies itself, and why the walk never decides a pair.
+    staff: Says what a lock, a depth limit or a caller's rule would change in which class.
+- dimension: extensibility
+  strong: A new way of combining that gives back a value is one class and one name in the rules; append holds another
+    rule; a null that removes needs one line in the walk too.
+  weak: An if on the path inside the walk, or a flag on merge for the whole merge.
+  level:
+    mid: Adds keep once shown overwrite.
+    senior: Has append hand everything but two lists to a rule it holds.
+    staff: Says what null-removes and merge-by-id each change beyond a new rule.
+- dimension: correctness
+  strong: Refused calls change nothing, a replaced key keeps its place, inputs never change unless the target is one of
+    their names, null is a value, objects merge one level down, rules are exact, keep takes nothing, the default doesn't
+    reach below a kept object.
+  weak: A copy of the top only, null treated as missing, rules that reach by key name, or a merge that changes defaults.
+  level:
+    mid: Gets the merge on a copy and the update winning.
+    senior: Gets the order of keys, keep on an object and append on two numbers.
+    staff: Spots the shared list, the target that is an input, and db.tags under a kept db before being shown.
+- dimension: codeQuality
+  strong: put as checks, then walk, then set; a value that writes and copies itself; short one-method rules; nothing that
+    throws.
+  weak: Changes made and undone, type checks spread through show and copy, or exceptions for a missing document.
+  level:
+    mid: Readable methods with sensible names.
+    senior: Writes put so a refusal has nothing to undo, and the walk so a rule decides each pair.
+    staff: Says where the copies are wasted and how to copy the base once.
+- dimension: testing
+  strong: Traces Nora's calls with real values, and picks cases that break things, such as 08080 and -0, a put through a
+    value, a push to live that reaches berlin, null at owner, keep at db, append at port, and the default keep.
+  weak: Says it works, or tests one merge.
+  level:
+    mid: Traces a merge when asked.
+    senior: Tests a change to the result against both inputs, and a refused put against show.
+    staff: Says how to test a very deep document with put, and why the tests can't show two callers at once.
+- dimension: communication
+  strong: Follows Nora's documents, says what breaks before each change, and keeps to the time.
+  weak: Draws every class first and can't say why each is there.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, give Nora's next call and ask what it returns. Don't say the
+  copy must go all the way down; ask what show berlin says after a push to live. Don't say the choice leaves the walk;
+  ask what changes when a third way of combining arrives.
+
+  Asked about many callers, a very deep document or a caller's own rule before their probe, give the clarification and
+  say they may come later. Asked about JSON text, files, fractions or escapes, say they are out.
+
+  Two things look alike and are not. Keep at db gives defaults' db whole, while keep at pool reaches nothing, since a
+  rule is for an exact path. And with the default keep, append at port still gives 9090, since append hands on to the
+  overwrite it holds, not to the default.
+
+  Settled comparisons: writing into the base breaks; a copy of the top only breaks; copying single values too works at a
+  cost. Taking the update whole breaks. An if on the path in the walk breaks; a flag on merge breaks; letting each rule
+  walk works at a cost. Matching by the last key breaks; matching everything below works at a cost. Copying overwrite's
+  code into append, or extending it, works at a cost; holding a rule is the answer. Judge by what they reached alone; a
+  step reached after a nudge counts a level lower."

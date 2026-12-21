@@ -22,9 +22,10 @@
 #    that calls set_rule in the middle of a merge. The API has no way to register a rule; these were test-only hooks;
 #  - chains of one-letter keys built with put (Go deeper very-deep, copy-cost). Python, default limit 1000 calls still
 #    open: show works to 497 levels and fails at 498 (render plus its generator, two frames a level); merge works to
-#    496; Obj.copy alone to 996; put of a 100,000-key path works, since walk is a loop. Java given 256 MB: show
-#    overflowed its stack at between about 5,900 and 9,800 levels on three runs (JIT-dependent: say "some
-#    thousands"); merge ran out of heap from 1,534 levels, before its stack, because of the copies below. Copies of an
+#    496; Obj.copy alone to about 995; put of a 100,000-key path works, since walk is a loop. Java, re-run by the story
+#    stage with 256 MB on the machine that ran it: show overflowed its stack at 8,500 to 9,900 levels on three runs
+#    (JIT-dependent: say "some thousands, on the machine that ran it"); merge ran out of heap at 1,534 levels on all
+#    three, before its stack, because of the copies below. Copies of an
 #    object in one merge of two chains d deep: d(d+1)/2, printed as 55, 5,050 and 80,200 for d = 10, 100 and 400.
 #    Nora's own merge copies an object 4 times and a list 5 times to make a result of 3 objects and 2 lists.
 # Nothing of those runs is kept in the repo. numbers.yaml needs only the go-deeper values: py_call_limit (given,
@@ -67,7 +68,10 @@
 #  - statement.md and twist very-deep: "very deep structures". put survives any depth; show and merge recurse and stop
 #    near 500 levels in Python (above). Go deeper very-deep and copy-cost say so.
 #  - question.yaml knownAs "JSON Patch Merger": the standard JSON merge patch removes a key on null; this question
-#    keeps null as a value until the null-removes twist. The writer may want to drop that alias; never name a standard.
+#    keeps null as a value until the null-removes twist. The story stage dropped that alias; never name a standard.
+#  - build.yaml twists: many-threads listenFor "merges need no lock" is wrong (a put into an input mid merge raised
+#    RuntimeError in Python and stored nothing), and null-removes listenFor "the walk does not change" contradicts Go
+#    deeper null-removes. The story stage fixed both, with design.overview, hint level 2 and merge's about.
 # What the reference has and doesn't, said where it matters:
 #  - Value and MergeRule are Java interfaces only. Python has neither: any object with copy and render, or with
 #    combine, will do. So {{code: Value}} and {{code: MergeRule}} can't be used. Write a java block with the interface
@@ -146,7 +150,7 @@ example:
       {"port":8080,"title":"Shop"}, port still first. show nowhere: the empty string. put on nowhere: false
     literals: >-
       So far: defaults is {"port":8080,"title":"Shop"}. put owner "ops": true. put cache false: true. put port with
-      08080, -0, 1.5, +1, tru, True, "open, "a"b", a text with a backslash, the empty text, - and ops (no quotes): all
+      08080, -0, 1.5, +1, tru, True, "open, "a"b", a text with a backslash, nothing at all, - and ops (no quotes): all
       false. show: {"port":8080,"title":"Shop","owner":"ops","cache":false}. Side run on a fresh document: null, -1,
       0, "" (an empty text), "Nora's shop" and 5000000000 are all accepted and shown as given
     dotted_paths: >-
@@ -255,9 +259,9 @@ scope:
     - Merge two objects key by key at every depth, with the update winning on anything else.
     - Let a caller choose overwrite, append or keep for an exact path, or as the default.
   well:
-    - Nothing throws. A refused call answers false or the empty string, and changes nothing.
+    - Nothing throws, up to a few hundred levels, one call at a time. A refused call answers false or the empty string, and changes nothing.
     - Key order is fixed by the order of adding, so the same calls always show the same text.
-    - A new way of combining a pair is one new class and one more name in the rules; the walk doesn't change.
+    - A new way of combining a pair is one new class and one more name in the rules; a rule that returns a value needs no change to the walk.
     - A merge visits each key of the update once and asks a rule only where both sides have the key.
   not_now:
     - Reading JSON text or files, numbers with fractions, escapes in texts, and lists that hold objects.
@@ -282,8 +286,9 @@ steps:
         Nora makes a document called defaults and puts port 80, then title Shop, then port 8080. show must write
         {"port":8080,"title":"Shop"}, with port still first, and a second defaults must be refused.
     idea: >-
-      A Workspace keeps every document in a map, a lookup from its name to the document. A document is an object: an
-      Obj with its own map from key to value, one that keeps keys in the order they were first added. Writing a key
+      A Workspace keeps every document in a map, a lookup from its name to the document. A document is a set of keys,
+      each with a value; JSON calls such a set an object. Ours is an Obj, with its own map from key to value, one that
+      keeps keys in the order they were first added. Writing a key
       again changes its value and leaves it in place, so show needs no sorting. A single value is a Scalar, which
       keeps the JSON text it was given, like 8080 or "Shop". The tests call one class, JsonMerger, which passes each
       call to the Workspace and decides nothing. That's a facade: a small front that stays put while the classes
@@ -344,7 +349,7 @@ steps:
         verdict: 'our pick'
     worked: >-
       So far: {"port":8080,"title":"Shop"}. put owner "ops": true. put cache false: true. put port with 08080, -0,
-      1.5, +1, tru, True, "open, "a"b", a backslash inside quotes, the empty text, - and ops: all false. show:
+      1.5, +1, tru, True, "open, "a"b", a backslash inside quotes, nothing at all (not even quotes), - and ops: all false. show:
       {"port":8080,"title":"Shop","owner":"ops","cache":false}. Side run: null, -1, 0, "", "Nora's shop" and
       5000000000 all go in and come out as given.
     cost: >-
@@ -450,9 +455,10 @@ steps:
         breaks: 'the requirement refuses a push onto a value; port would quietly become [8080,1]'
     exit: What does push refuse, and how does show write a document without asking what each value is?
 
-  # code: Obj.copy, Arr.copy, Scalar.copy, Workspace.merge, Merger.merge. The walk as a java and a python block
-  # written for the page: copy the base, then for each update key put in the update's copy. Say the next step
-  # changes what happens when both sides hold an object. The map's Merger note is {{given.merger_note}}.
+  # code: Obj.copy, Arr.copy, Scalar.copy, Workspace.merge. The Merger's merge as a java and a python block
+  # written for the page: copy the base, then for each update key put in the update's copy. Merger.merge calls
+  # mergeObjects, so the reference's own is shown at pair-rule. Say the next step changes what happens when both
+  # sides hold an object. The map's Merger note is {{given.merger_note}}.
   - id: copy-first
     stage: merge
     title: Build the result on a deep copy of the base
@@ -485,13 +491,13 @@ steps:
       "user":"berlin","tags":["nvme"]},"tags":["de"],"debug":true}: the base's keys first, debug last. A put into live
       changes neither input. A missing update, or the empty target: false.
     cost: >-
-      Every merge copies the whole base, even keys the update never touches. For a few hundred keys that is nothing;
-      Go deeper says what it costs in a very deep one.
+      Every merge copies the whole base, even keys the update never touches. Go deeper says what that costs in a very
+      deep one.
     leaves_open: >-
       live's db is berlin's db whole: host main is gone, though only defaults has it.
     numbers: []
     term: deep-copy
-    pictures: [map:copy-first, who-shares]
+    pictures: [map:copy-first, three-starts]
     ask: After the merge Nora pushes x onto live's tags. With a copy of the top level only, which documents change?
     wrong:
       - says: 'Copy the result when it is read, not when it is made'
@@ -544,24 +550,27 @@ steps:
         breaks: 'the requirement replaces a list whole; berlin''s ["nvme"] must win'
     exit: When does the walk go one level down, and who wins every other pair?
 
-  # code: Merger.mergeObjects, Overwrite, PathText.join. MergeRule as a java block with a python block whose
-  # comment says duck typing stands in for it. Rules in a sentence: "for now it gives Overwrite for every path";
-  # Rules.ruleFor is shown at keep-one-path. The inline line of go-down is now Overwrite.combine.
+  # code: Merger.merge, Merger.mergeObjects, Overwrite, PathText.join. MergeRule as a java block with a python block
+  # whose comment says duck typing stands in for it. Rules in a sentence: "for now it holds one rule, fallback,
+  # Overwrite, for any path with no entry of its own"; Rules.ruleFor is shown at keep-one-path. The inline line of
+  # go-down is now Overwrite.combine.
   - id: pair-rule
     stage: rules
     title: Take the choice for a pair out of the walk
     reason:
       kind: requirement
       says: >-
-        Nora wants tags joined at tags and owner kept at owner: two new ways to combine a pair, each at its own path.
-        Where does that choice live, so that each new way doesn't edit the walk?
+        The walk's one line decides every pair the same way. Joining two lists and keeping the base's value are two
+        more ways, each wanted at a path of its own. Where does that choice live, so that a new way doesn't edit the
+        walk?
     idea: >-
       The walk does two jobs: visiting keys, which never changes, and deciding a pair, which keeps growing. Split
       them. A rule is an object with one method, combine, that takes the two values and gives back one. Overwrite is
       the first: two objects are handed back to the Merger to merge one level down, and otherwise the update's copy
       wins. The walk builds each key's full path, like db.pool, and asks Rules which rule to use for it. That's the
       Strategy pattern: the part that decides is handed in, and can be swapped without touching the code that uses
-      it. In Java a rule is the MergeRule interface; Python needs no class.
+      it. In Java a rule is the MergeRule interface, a list of methods a class must have; Python needs no class. For
+      now Rules holds one rule, fallback, Overwrite, for any path with no entry of its own.
     moves: [options-with-verdicts, wrong-answer-failing]
     options:
       - try: 'An if on the path inside the walk: if path is tags, join'
@@ -606,8 +615,8 @@ steps:
       Keep is the second rule: it gives back the base's value whole, and takes nothing from the update, even when both
       are objects. Rules keeps a map from a path, written in full from the top, to its rule. set_rule owner keep
       stores Keep under owner, and the walk's lookup by the key's full path finds it. The match is exact: a rule for
-      pool is not a rule for db.pool. A mode is one of three lower-case names; anything else, or a bad path, answers
-      false and changes nothing.
+      pool is not a rule for db.pool. A mode is a lower-case name, so far overwrite or keep; anything else, or a bad
+      path, answers false and changes nothing.
     moves: [tiny-example, wrong-answer-failing]
     options:
       - try: 'Match a rule to every path that ends with its key'
@@ -615,7 +624,7 @@ steps:
         why: 'a rule for tags would also reach db.tags, a place Nora never named'
       - try: 'Match a rule to its path and everything below it'
         verdict: 'works at a cost'
-        why: 'keep at db already holds everything below, but append at tags would need a rule for which match wins'
+        why: 'a rule at db would also reach db.pool and db.tags, and with a second rule at db.pool one more rule must say which wins'
       - try: 'A map from the exact full path to its rule'
         verdict: 'our pick'
     worked: >-
@@ -624,7 +633,7 @@ steps:
       {"host":"main","pool":5,"tags":["ssd"]}, no user; keep at pool leaves db.pool at 20.
     cost: >-
       Nora must name every place in full. A rule for tags at any depth would need another kind of lookup.
-    leaves_open: Nora wants tags joined, ["web","eu","de"]. No rule joins.
+    leaves_open: Keep gives back one side whole. Nothing yet makes one list out of two.
     numbers: []
     term: null
     pictures: [map:keep-one-path, owner-two-ways]
@@ -647,8 +656,7 @@ steps:
     idea: >-
       Append joins two lists: a copy of the base's items, then copies of the update's, repeats kept. For any other
       pair it hands the call to the rule it holds, Overwrite, so two objects are still merged and anything else still
-      takes the update's value. It holds Overwrite, built once in the Rules constructor, not the current default.
-      That's the decorator pattern: a rule that wraps another of the same kind, adds one case, and passes the rest
+      takes the update's value. It holds Overwrite, built once in the Rules constructor. That's the decorator pattern: a rule that wraps another of the same kind, adds one case, and passes the rest
       on. Rules turns the mode names into rules in one map, so a new rule is one class and one line there.
     moves: [tiny-example, options-with-verdicts]
     options:
@@ -657,15 +665,17 @@ steps:
         why: 'the same rule lives in two classes, and a fix to one is missed in the other'
       - try: 'Let Append extend Overwrite'
         verdict: 'works at a cost'
-        why: 'it works for one rule; a list join on top of keep could not be said'
+        why: 'it extends one rule only; holding a rule lets any rule sit underneath, though today only Overwrite does'
       - try: 'Append holds another rule and hands it every pair that isn''t two lists'
         verdict: 'our pick'
     worked: >-
       So far: owner keep. set_rule tags append; merge: tags ["web","eu","de"], db.tags still ["nvme"]. set_rule
       db.tags append; merge: db.tags ["ssd","nvme"]. push live tags "x" and db.tags "y": defaults and berlin unchanged.
-      Side run: append at port, db, cache and owner gives port 9090, db merged, cache {"mb":64}, owner null.
+      Side run: append at port, db, cache and owner gives port 9090, db merged, cache {"mb":64}, owner null. Side
+      run: berlin's tags as ["de","eu"] give ["web","eu","de","eu"].
     cost: >-
-      Append's fallback is fixed when Rules is built. With the default set to keep, append at port still takes 9090.
+      Append can't stand alone: it needs a rule to hand on to, chosen once, when Rules is built. And a join copies
+      every item of both lists.
     leaves_open: >-
       Nora's team owns every value Berlin hasn't been allowed to change. Naming each path is a long list.
     numbers: []
@@ -674,7 +684,7 @@ steps:
     ask: Append is set at port, where both sides hold a number. What comes out, and which class decides?
     wrong:
       - says: 'Join the lists, leaving out repeats'
-        breaks: 'the requirement keeps repeats; base [1,2] and update [2,3] give [1,2,2,3]'
+        breaks: 'the requirement keeps repeats; side run, berlin''s tags ["de","eu"]: ["web","eu","de","eu"]'
       - says: 'Append a single value onto the base''s list'
         breaks: 'the requirement joins only two lists; anything else acts as overwrite'
     exit: What does Append do with two lists, what with anything else, and why does it hold a rule?
@@ -707,7 +717,8 @@ steps:
       at port, owner, cache, db and tags. live unchanged. Empty path, Overwrite: false. Empty path, overwrite: live2 is
       the same as live.
     cost: >-
-      A kept object is never walked, so a rule below it, like db.tags append, is never asked.
+      A kept object is never walked, so a rule below it, like db.tags append, is never asked. And Append holds the
+      Overwrite built with Rules, not the current default: side run, default keep and append at port, port 9090.
     leaves_open: >-
       The three stages are done. What's left are the twists: a null that removes, lists by id, rules of a caller's
       own, many callers, very deep documents.
@@ -717,7 +728,7 @@ steps:
     ask: The default is keep and db.tags has append. Why are db.tags still ["ssd"] in kept?
     wrong:
       - says: 'Let append fall back to the default, not to Overwrite'
-        breaks: 'the requirement says append acts as overwrite on anything else; with the default keep, port must be 9090'
+        breaks: 'the requirement says append acts as overwrite on anything else; with the default keep and append set at port, port must be 9090'
       - says: 'Apply new rules to documents already merged'
         breaks: 'live is a document of its own; it changes only when Nora merges into it again'
     exit: How is a rule found for a path, what does the empty path set, and why is debug added under keep?
@@ -729,11 +740,10 @@ final:
       title: The app merges defaults and berlin into live
       lines:
         - The app calls merge with defaults, berlin and live. JsonMerger passes it to the Workspace, which finds both documents.
-        - The Merger copies defaults all the way down. The copy is the start of the result, so neither input can change.
+        - The Merger copies defaults all the way down. The copy is the start of the result, so, unless the target is one of their names and with one call at a time, neither input changes.
         - It walks berlin's keys in order. port is on both sides; Rules has no rule for port, so the default, Overwrite, gives 9090.
         - owner is on both sides; Rules has Keep for owner, which gives back "ops". cache meets an object, and Overwrite takes it.
-        - db is two objects. Overwrite hands them back to the Merger, which goes one level down with the path db.
-        - Inside db, pool takes 20, tags has Append and gives ["ssd","nvme"], and user, only in berlin, is copied without asking.
+        - db is two objects. Overwrite hands them back to the Merger, which goes one level down with the path db. pool takes 20, tags has Append and gives ["ssd","nvme"], and user, only in berlin, is copied without asking.
         - tags has Append and gives ["web","eu","de"]. debug, only in berlin, is copied.
         - The Workspace stores the result under live. Seven pairs were asked about; title, debug and db.user never were.
 
@@ -746,25 +756,25 @@ go_deeper:
     twist: many-threads
     title: Many callers at once
     covers: >-
-      No lock: one call at a time. Side runs: a put into berlin mid merge, RuntimeError and no live; a set_rule mid
-      merge, live half one rule. Fix: a read-write lock on the Workspace, shows and merges reading together, puts
-      and the store of a merge's target alone; Rules swaps in a new map on each set, read once when a merge starts.
-      A java and a python block (Python has a plain Lock only).
+      No lock: one call at a time. Side runs: a put into berlin mid merge, Python raises RuntimeError, no live; a
+      set_rule mid merge, live half one rule. Fix: a read-write lock; a merge builds under the read lock, lets it go,
+      then takes the write lock to store. Rules swaps in by_path and fallback together, read once per merge.
     pictures: [two-callers]
   - id: very-deep
     twist: very-deep
     title: A document thousands of levels deep
     covers: >-
-      put survives any depth: walk is a loop. show, copy and merge call themselves, one level a call. Side runs:
+      put survives any depth: walk is a loop. show, copy and merge call themselves, a level a call. Side runs:
       Python, with its limit of {{py_call_limit}} open calls, shows to {{py_show_depth}} levels and merges about as
-      deep; Java some thousands. Fix: refuse a path past a stated depth with false, or walk with a list of pairs still
-      to merge in place of calls, and copy and write the same way.
+      deep; Java some thousands, on the machine that ran it. Fix: refuse a path past a stated depth, or keep a list
+      of pairs still to merge in place of calls.
     pictures: [deep-chain]
   - id: copy-cost
     title: Copying the base more than once
     covers: >-
       The walk copies the whole base, then copies each object found on both sides again as it goes in. Two chains
-      {{chain_depth}} deep cost {{chain_copies}} copies; Java, given 256 MB, ran out of memory at {{java_merge_heap}}.
+      {{chain_depth}} deep cost {{chain_copies}} copies; Java, given 256 MB on the machine that ran it, ran out of
+      memory at {{java_merge_heap}}.
       Fix: copy the base once, then merge into that copy in place as the walk goes down. Same result.
   - id: null-removes
     twist: null-removes
@@ -788,14 +798,14 @@ go_deeper:
       gain a register method. The contract: change neither value, and give back a value nothing else holds. Side run:
       a rule that returns berlin's own db lets a put into live change berlin. Keep may return its base only because
       the walk hands it the result's copy.
-    pictures: [custom-alias]
+    pictures: [db-pair]
   - id: coding-round
     formats: [machine-coding]
     title: In a machine coding round
     covers: >-
       A file per class, as the reference has them. Build documents first, with the checks before any change; then
       the copy and the walk, with Overwrite inline; then move it into a rule and add Keep, Append and the default.
-      {{timeplan}} What the reviewer asks: why a deep copy, why the walk never decides a pair, why exact paths.
+      A time plan from the stages' minutes. What the reviewer asks: why a deep copy, why the walk never decides a pair, why exact paths.
   - id: stage-by-stage
     formats: [implementation]
     title: In an implementation round
@@ -817,8 +827,8 @@ pictures:
       Append (append-lists). Steps literals, go-down and default-rule add only members, so they change a class's note
       through `given`.
   - id: two-docs
-    shows: 'Nora''s defaults and Jonas''s berlin side by side as two small trees, and an empty live beside them'
-    kind: 'question picture, two hand-drawn trees'
+    shows: 'Nora''s defaults and Jonas''s berlin side by side as two small trees, and live, the merge, still to be built'
+    kind: 'question picture, a hand-made grid, a path a row'
     look: sketch
     where: question
   - id: first-put
@@ -841,19 +851,19 @@ pictures:
     kind: 'hand-made tree'
     look: sketch
     where: lists
-  - id: who-shares
+  - id: three-starts
     shows: 'Three ways to start the result, with lines from live''s parts to the parts of defaults and berlin it holds'
-    kind: 'hand-made drawing, three stages'
+    kind: 'hand-made grid, a row a way to start'
     look: sketch
     where: copy-first
   - id: two-dbs
     shows: 'The db of defaults and the db of berlin, and live''s db built from them key by key'
-    kind: 'hand-made drawing, a stage a key'
+    kind: 'hand-made grid, a row a key'
     look: sketch
     where: go-down
   - id: walk-and-ask
     shows: 'The walk over berlin''s keys, marking the keys where it asks Rules and the ones it copies'
-    kind: 'numbered flow'
+    kind: 'hand-made grid, a row a key'
     look: sketch
     where: pair-rule
   - id: owner-two-ways
@@ -873,16 +883,16 @@ pictures:
     where: default-rule
   - id: two-callers
     shows: 'A merge walking berlin while another caller puts into it, then the same two calls with a lock'
-    kind: 'hand-made timeline, two lanes, two stages'
+    kind: 'a sequence of two callers, two stages'
     look: sketch
     where: two-callers
   - id: deep-chain
     shows: 'A chain of keys k.k.k, the calls open while show writes it, beside a list of pairs still to do'
-    kind: 'hand-made drawing, two stages'
+    kind: 'hand-made row, two stages'
     look: sketch
     where: very-deep
-  - id: custom-alias
+  - id: db-pair
     shows: 'A caller''s rule giving back berlin''s own db, and the put into live that reaches berlin'
-    kind: 'hand-made drawing, two stages'
+    kind: 'hand-made drawing, three stages'
     look: sketch
     where: custom-rule
