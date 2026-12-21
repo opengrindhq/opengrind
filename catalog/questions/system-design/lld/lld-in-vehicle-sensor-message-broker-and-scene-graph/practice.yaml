@@ -1,0 +1,186 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+# Every value was printed by the Python reference, or by a copy changed in the one part a case names. Each case starts
+# from a fresh VehicleBus(3) unless it says otherwise.
+brief: Design the classes behind a car's VehicleBus. Subscribers name the topics they want; a published reading, a
+  topic, a number and a value, goes into the queue of each, and every queue holds the same number, dropping its oldest
+  when full. A reading whose number isn't above its topic's last is refused with -1. deliver hands out a budget of
+  readings, most urgent subscriber first. A scene keeps each object's newest value by time, and a reader holds one view
+  that later updates never change.
+plan:
+- part: 'Scope: who owns a queue, what a late reading does, one call at a time'
+  minutes: 5
+- part: The fan-out, the limit, the stale check
+  minutes: 12
+- part: The most urgent first, and ties
+  minutes: 6
+- part: Times per object, versions, one view per reader
+  minutes: 12
+- part: Newest only
+  minutes: 5
+- part: Another change, or threads
+  minutes: 5
+checkpoints:
+- id: two-listeners
+  case: Call subscribe Dash camera, subscribe Brake radar, subscribe Brake lidar, subscribe Planner radar, then publish
+    radar 1 40. What does publish answer, and what do poll Brake, poll Brake again and pending Dash give?
+  passes: 2, then radar:1:40, the empty string and 0. Each subscriber has its own queue, and the reading goes only into
+    the queues of those that hear radar.
+  steps: [fan-out]
+  hints:
+  - Where does a reading wait for one listener while another reads it?
+  - Who knows which subscribers hear radar?
+  - Keep subscribers by name in one class, give each its own queue, and walk them on publish.
+- id: unsubscribe-keeps
+  case: Call subscribe Planner camera, publish camera 1 2, unsubscribe Planner camera, then publish camera 2 2. What do
+    the second publish and poll Planner give?
+  passes: 0, then camera:1:2. Unsubscribing stops new readings only; what was queued stays.
+  steps: [fan-out]
+  hints:
+  - Does unsubscribe touch the queue?
+  - Who still hears camera after the unsubscribe?
+  - Remove the topic from the subscriber, and leave its queue alone.
+- id: full-queue
+  case: Call subscribe Dash camera and subscribe Brake radar, then publish camera 1, 2, 3, 4 and 5, each with value 2,
+    then publish radar 1 40. What do dropped Dash, dropped Brake, pending Dash and poll Dash give?
+  passes: 2, 0, 3 and camera:3:2. Dash's full queue drops its own oldest, frames 1 and 2, counted against Dash; Brake's
+    queue is its own and loses nothing.
+  steps: [bounded]
+  hints:
+  - What does a full queue do with a new reading?
+  - Which reading tells the car least about the road now?
+  - Drop the oldest from that subscriber's own queue, and count it against that subscriber.
+- id: zero-capacity
+  case: Make VehicleBus(0). Call subscribe Dash camera, then publish camera 1 2 and publish camera 2 2. What do pending
+    Dash, dropped Dash and poll Dash give?
+  passes: 1, 1 and camera:2:2. A capacity below 1 counts as 1.
+  steps: [bounded]
+  hints:
+  - Can a queue hold nothing at all?
+  - What should the constructor do with 0?
+  - Count any capacity below 1 as 1.
+- id: late-three
+  case: Call subscribe Brake radar, then publish radar 4 34, publish radar 3 36 and publish radar 4 34. What does each
+    answer, and what does pending Brake give?
+  passes: 1, -1 and -1, and pending is 1. A reading must have a higher number than its topic's highest so far, and a
+    refused one changes nothing.
+  steps: [stale]
+  hints:
+  - What must a new radar number beat?
+  - Where is that number kept so every listener shares it?
+  - Keep each topic's highest number in one place, and refuse at or below it before any queue.
+- id: nobody-listens
+  case: Nobody subscribes to sonar. Call publish sonar 5 1, then subscribe Brake sonar, then publish sonar 3 1. What do
+    the two publishes answer?
+  passes: 0, then -1. The number moves even when nobody hears the topic, so the late sonar 3 is refused. A number kept
+    per subscriber, in a copy changed that way, accepts it and answers 1.
+  steps: [stale]
+  hints:
+  - Does a reading nobody hears still count?
+  - Has Brake seen any sonar reading before it subscribes?
+  - Keep the number per topic, not per subscriber, and move it on every accepted publish.
+- id: tie-order
+  case: Call subscribe Dash camera and subscribe Brake radar, then publish camera 1 2 and publish radar 1 40, then
+    deliver with a budget of 1. Nobody calls set_priority, so every level is 0. Whose line comes out?
+  passes: Dash camera:1:2. At equal levels the tie goes to whoever subscribed first, and Dash did.
+  steps: [urgent-first]
+  hints:
+  - Is either subscriber more urgent?
+  - What order do you keep subscribers in?
+  - Keep them in the order they first subscribed, and only a strictly higher level replaces the one found.
+- id: brake-first
+  case: Call subscribe Dash camera, subscribe Brake radar, subscribe Brake lidar, subscribe Planner radar, subscribe
+    Planner camera, subscribe Planner lidar, then set_priority Brake 10 and set_priority Planner 5. Publish radar 5 32,
+    camera 6 4 and lidar 2 31, then deliver 4 and deliver 5.
+  passes: deliver 4 gives Brake radar:5:32, Brake lidar:2:31, Planner radar:5:32, Planner camera:6:4. deliver 5 gives
+    Planner lidar:2:31 and Dash camera:6:4, and stops. The most urgent subscriber with a reading is emptied first.
+  steps: [urgent-first]
+  hints:
+  - Taking turns, when does Brake's lidar reading come out?
+  - What must deliver look at before each reading it takes?
+  - For every reading, scan for the highest level with a reading waiting, and take its oldest.
+- id: late-truck
+  case: Call update_object truck 40 100, update_object truck 38 120, update_object truck 45 110, then update_object bike
+    12 105. What does each answer, and what are scene_version and read_latest truck?
+  passes: true, true, false, true; the version is 3 and the truck reads 38. An update must be newer than the time held
+    for its own object, so the bike isn't blocked by the truck's 120.
+  steps: [scene-time]
+  hints:
+  - What does an update carry that says when it was true?
+  - Is the bike's 105 compared with the truck's time?
+  - Keep a time per object, and accept only a strictly newer one.
+- id: equal-time
+  case: Call update_object truck 38 120, then update_object truck 39 120. What does the second answer, and what does
+    read_latest truck give?
+  passes: false, and 38. Only a strictly newer time counts, so at a tie the one already held stays.
+  steps: [scene-time]
+  hints:
+  - Is 120 newer than 120?
+  - Which value is already held?
+  - Compare with strictly greater, and keep the first at a tie.
+- id: two-reads
+  case: Call update_object truck 40 100, truck 38 120 and bike 12 105. Then open_snapshot Planner, read Planner bike,
+    update_object bike 10 130, update_object truck 36 140, read Planner truck. What do the open and the two reads give?
+  passes: 3, 12 and 38. The view holds version 3; the updates build versions 4 and 5 and never touch it. Reading the live
+    scene would give bike 12 with truck 36, a pair no version held.
+  steps: [versions]
+  hints:
+  - If Planner reads the live scene, what pair does it get?
+  - Can an update change the scene Planner is reading?
+  - Build a new version for each update from a copy, and let the reader keep the one it opened.
+- id: second-open
+  case: Do the calls of two-reads, then open_snapshot Planner again, read Planner bike, close_snapshot Planner twice and
+    open_snapshot Planner. What does each answer?
+  passes: the second open -1, the read 12, the first close true, the second close false, and the last open 5. A reader holds one view; a second open is refused and leaves the first, and after
+    close it opens at the newest version.
+  steps: [one-view]
+  hints:
+  - What would Planner's next read give if the second open moved it?
+  - How many views may one reader hold?
+  - Keep one held version per reader, refuse a second open, and let close free it.
+- id: no-view
+  case: Call update_object truck 36 140, then read Brake truck, objects Brake and read_latest truck, with Brake never
+    opening a view.
+  passes: -1, an empty list, then 36. A read without a view has nothing to read; read_latest reads the scene now.
+  steps: [one-view]
+  hints:
+  - Which version does a reader with no view hold?
+  - Where does a part that wants the scene now read?
+  - Answer -1 and an empty list without a view, and read the current version for the latest.
+- id: newest-only
+  case: Call subscribe Planner radar and subscribe Planner lidar, then publish radar 7 28, radar 8 27, lidar 4 26, then
+    set_latest_only Planner true, then publish radar 9 25 and radar 10 24. What do poll Planner three times and dropped
+    Planner give?
+  passes: lidar:4:26, radar:10:24, the empty string, and dropped 3. radar 9 removes radar 7 and 8, 2, and radar 10
+    removes radar 9, 1. Each new radar reading removes the queued radar ones, each counted, and joins the end.
+  steps: [newest-only]
+  hints:
+  - Once radar 9 arrives, which queued readings are useless?
+  - Where does the new reading go, and what is counted?
+  - With the switch on, remove the queued readings of the same topic, count each, and add the new one at the end.
+- id: four-topics
+  case: Call subscribe Planner on radar, lidar, camera and sonar, then set_latest_only Planner true, then publish radar
+    1 1, lidar 1 1, camera 1 1 and sonar 1 1. What do pending Planner, dropped Planner and the next poll give?
+  passes: 3, 1, and lidar:1:1. The newest-only rule keeps one reading per topic, but the limit of 3 still drops the
+    oldest.
+  steps: [newest-only]
+  hints:
+  - Does the rule raise the limit?
+  - With four topics and room for three, which reading goes?
+  - Remove the same topic's readings first, then drop the oldest if still full.
+self_check:
+  mid:
+  - A queue per subscriber that drops its own oldest, counted.
+  - A number per topic, refused at or below before any queue.
+  senior:
+  - deliver by level, ties by who subscribed first, traced on two delivers.
+  - A time per object, a new version per update, and one view per reader.
+  staff:
+  - Which claims hold only one call at a time, and where locks would go.
+  - What a high level that never empties does to the rest.
+variants:
+- id: message-age
+  title: Readings too old to deliver
+  change: A reading older than a limit is never handed out; the time comes in as an argument.
+- id: range
+  title: Objects within a distance
+  change: Planners ask for every object within 50 metres of the car, not one object by id.
