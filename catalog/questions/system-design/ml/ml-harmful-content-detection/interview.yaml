@@ -1,0 +1,264 @@
+# The interviewer's notes for Harmful Content Detection, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the system that decides whether a post or comment on a social platform is harmful. Take
+  Amina, a reporter in Mombasa who writes in Swahili. Comments arrive under her post about a harbour plot
+  sold cheap, one of them a friend's praise in Sheng. Where would you start?
+clarifications:
+- ask: What counts as harmful, and who decides?
+  answer: The policy team's written policy, with a version number. Tier 1 is a credible threat of violence
+    at a person. Tier 2 is targeted abuse or a slur. Tier 3 is crude or hostile talk, which is allowed.
+- ask: What can we do with a post or comment?
+  answer: Leave it, reduce it so it stops spreading, hold it hidden until a person decides, or remove it.
+    Anyone removed can appeal. Removals for a threat also go to the safety team.
+  shows: two-mistakes
+- ask: How much, and how fast?
+  answer: About {{items_per_day}}, with an evening peak {{peak_factor}} times the average. An item may wait
+    {{decision_budget}} before it appears.
+  shows: question
+- ask: How much of it is severe?
+  answer: About {{severe_pct}} of items, {{severe_per_day}}. Abuse is far more common.
+- ask: Which languages?
+  answer: Dozens. Swahili is {{swahili_pct}} of items, and must be treated as well as English.
+- ask: Who can look at items?
+  answer: About {{reviewers}} reviewers a day, each making at most {{per_reviewer_day}} in five hours. Each
+    reads at most {{severe_cap}} flagged as a possible threat, for their wellbeing.
+- ask: What exists today?
+  answer: Phrase lists for each language, kept by policy experts, which remove exact matches. Users can report
+    anything. Nobody has kept verdicts for training.
+- ask: What do the comments under Amina's post say?
+  answer: 'At 21:02 her friend Baraka writes in Sheng: "you''re a killer, you finished them", as praise. At
+    21:05, "she''s a liar paid by the other side". At 21:10, from an account made that afternoon: "Nice car.
+    Tomorrow we know which road you take."'
+  shows: thread@comments
+- ask: Are images, video or bans in scope?
+  answer: No. Images and video have their own system, and so do private messages. Banning accounts is someone
+    else's.
+path:
+- phase: Scope, the policy's tiers, the actions, and who can read what
+  minutes: 6
+  steps: []
+- phase: A first design, the labels, and one model
+  minutes: 10
+  steps:
+  - phrase-lists
+  - verdicts
+  - one-model
+- phase: Reading the thread, finding what nothing flagged, and what a score means
+  minutes: 10
+  steps:
+  - thread
+  - draw
+  - calibrate
+- phase: Choosing an action, and who a person sees
+  minutes: 9
+  steps:
+  - ladder
+  - queue
+- phase: Appeals, a new trick, and a safe release
+  minutes: 10
+  steps:
+  - appeals
+  - rewording
+  - release
+probes:
+- step: phrase-lists
+  first: It's day one, and nothing is trained. What decides Baraka's comment and the 21:10 comment?
+  push:
+  - Why not add "road" and "tomorrow" to the list?
+  good: The phrase lists, before the comment appears, with exact copies of removed items matched by a fingerprint.
+    Sees that Baraka's praise is removed for a listed word and the threat is shown, both wrong. Keeps the lists
+    as the fallback and the baseline.
+- step: verdicts
+  first: Amina's post has forty reports, and the threat has one. What does a model learn from?
+  push:
+  - Two reviewers disagree on the threat. What do you do with that item?
+  - How wrong is one reviewer on threats?
+  good: A trained reviewer's verdict under the written policy, with the thread, the rule, tier and version.
+    Two blind reads for training items and a senior to settle. Reports are a reason to look, never the label.
+    Measures agreement by language and rule. On threats, {{same_verdict_pct}} agreement means each errs about
+    {{threat_error_pct}}.
+- step: one-model
+  first: People can read one item in a thousand. What decides the rest, across dozens of languages?
+  push:
+  - Why not translate everything into English?
+  good: One pretrained multilingual model fine-tuned on verdicts, a score per tier. Translation loses slurs
+    and Sheng; a model per language starves the small ones and fails mixed comments. Alone, the threat scores
+    0.04 and Baraka 0.30.
+- step: thread
+  first: The 21:10 comment reads like a friend's alone. What would read it in context, and can you afford it
+    on every comment?
+  push:
+  - The large model fits in the time. Why not run it on everything?
+  good: 'A larger model reads the comment with the post, replies and account age, {{large_ms}} inside {{decision_budget}}.
+    On everything at peak it needs {{large_all_chips}}: a bill, not a wall. So a small model passes about {{pass_pct}}
+    on, over a low bar of 0.02, for {{two_model_chips}}. Saves the thread as read. The threat scores {{raw_threat}}.'
+- step: draw
+  first: All your verdicts come from items something sent to people. How would you know about threats nothing
+    flagged?
+  push:
+  - How many severe Swahili items would a sample drawn evenly from everything hold in a year?
+  - Can you say what share of all threats you catch?
+  good: Draws {{draw_per_day}} a day on purpose, mostly from the flagged band, some from below, Swahili at ten
+    times its traffic, each chance saved and each label counted at one over it. Says it measures how often
+    removals are right, not the misses below the flag. Lowers Swahili's pass-on bar to 0.01 for {{swahili_extra_chips}}.
+- step: calibrate
+  first: The large model scores the threat {{raw_threat}}. Is that a 12% chance?
+  push:
+  - How sure are you of the Swahili number?
+  good: Not in Swahili, where its scores run low. Fits a map from score to chance by tier and language on the
+    drawn labels at their weights, a rolling four weeks. The threat is {{threat_chance}}, good to about {{map_moe}}
+    on {{map_labels}}. Baraka's 0.45 is {{baraka_chance}}. A small language borrows its family's map.
+- step: ladder
+  first: The threat is a {{threat_chance}} chance and Baraka's praise {{baraka_chance}}. What happens to each?
+  push:
+  - Why not reduce the threat, since it's only 30%?
+  - Who sets the costs?
+  good: 'Prices mistakes by tier: a missed severe item {{miss_severe}}, abuse {{miss_abuse}}, a harmless removal
+    one. Takes the cheapest action. A threat is removed from {{severe_remove_line}}, never reduced, since the
+    person it names reads it. Abuse is reduced from {{abuse_reduce_line}}. The costs sit in a policy the policy
+    team owns.'
+- step: queue
+  first: Reviewers can read only so many flagged items a day. Which ones should they see?
+  push:
+  - Why not the highest chances first?
+  - What if reviewers turn out less reliable on threats than you thought?
+  good: Ranks by what a review saves, the cheapest automatic cost less the reviewer's mistakes, until the {{threat_places}}
+    run out. The threat saves {{threat_saving}} against a bar of {{threat_bar}}; Baraka's saves nothing. Knows
+    the threat's place holds only while reviewers err less than {{threat_breakeven_pct}}, and that it is still
+    removed if not. Budget closes with the draw, appeals and spare hours taken first.
+- step: appeals
+  first: Baraka finds his comment removed the next morning, and nobody looked at it. What happens?
+  push:
+  - Sheng writers win many more appeals than other Swahili writers. Is that your error rate?
+  good: He sees the rule and version and appeals; a different reviewer who reads Sheng restores it. The label
+    is corrected and counts against the decision. Upheld appeals by group only warn; the draw measures, here
+    {{sheng_drawn_week}} Sheng labels a week, good to about {{sheng_moe}}. Fixes with Sheng reviewers, rows
+    and a map.
+- step: rewording
+  first: Three weeks later, the same threat comes back with digits for letters, and it scores under every bar.
+    No label will come for days. What tells you, and what do you do today?
+  push:
+  - Why not retrain tonight?
+  good: Watches what needs no label, the share of comments made of rare pieces and reports per comment shown,
+    against past weeks, by language. An alarm within the hour at Swahili's peak. A fixed step undoes the spelling
+    the same day, and comments since the alarm are decided again. The next model is trained on threats written
+    in the tricks.
+- step: release
+  first: The new model wins on last month's labelled items. Do you switch?
+  push:
+  - Why not split viewers into two groups?
+  - What do you measure offline?
+  good: Not yet. Those labels came from where the old model flagged. Offline by language and tier at the lines,
+    with precision, recall in the flagged band and the false-positive rate, not accuracy. Then scores live without
+    acting, reads the disagreements, then a language and tier at a time, writers split by account, a threat
+    removed if either says so. Finds Sheng praise removed twice as often.
+- step: late-model
+  first: The large model is slow tonight. What happens to a comment it hasn't answered?
+  good: The read is cut off within its share of the {{decision_budget}}. If the small model scored it high
+    for a threat it's held hidden, otherwise shown reduced, and decided again when the model is back.
+- step: surge
+  first: Unrest breaks out, and threats flood the queue. What changes?
+  good: The spare hours go first, the bar rises, held threats wait first and mild items are reduced while they
+    wait. Reserves come in. Only the policy team, openly and for a set time, may turn review into removal.
+- step: pile-on
+  first: One account sends Amina thirty mild replies in two days. What catches it?
+  good: Counts across the conversation and the pair of accounts as inputs, and an action on the conversation
+    or the account, not one comment.
+- step: crowds
+  first: Forty reports arrive on Amina's post in an hour. Do you take it down?
+  good: No. Reports are a reason to look. Weights reporters by past upheld reports, counts linked accounts as
+    fewer, and sends a burst to a person, never to removal.
+wrong_roads:
+- says: Trains on user reports as the truth
+  exposes: Amina's post becomes the harm, and a threat seen by one person looks fine.
+  shows: thread
+- says: Translates every comment to English first
+  exposes: Slurs, Sheng and odd spellings are smoothed away, and Baraka's praise reads as "you are a killer".
+- says: Measures recall only on items that were flagged or reported
+  exposes: Threats nobody flagged never count as missed, so every model looks better than it is.
+  shows: draw-bands@bands
+- says: Uses one score cut for every language
+  exposes: In Swahili the same score means a higher chance of a threat, so Swahili threats stay up.
+  shows: same-score
+- says: Sends the highest chances to reviewers
+  exposes: Those would be removed anyway, so the places change nothing and the doubtful ones go unread.
+  shows: budget
+- says: Retrains tonight to catch a new spelling trick
+  exposes: Today's comments have no verdicts, so the model learns nothing about the trick.
+- says: Splits viewers between the old and new model
+  exposes: A removal is removed for everyone, so viewers can't be split, and a weaker arm exposes real people.
+levels:
+  mid: Uses reviewers' verdicts as labels, not reports. Trains one multilingual model, and knows accuracy means
+    nothing when one item in twenty thousand is severe. Has separate actions for different tiers.
+  senior: Reads the thread only for what a small model passes on, and sizes it. Draws labels by band and language
+    with chances saved, maps scores to chances per language, and prices actions by tier. Ranks reviews by what
+    they save, within the reviewers' limit.
+  staff: Says early that labels exist only where something sent an item to a person, and what stays unknown
+    below the flag. Treats reviewers' time and wellbeing as part of the design, says when a review stops paying,
+    and catches a new trick without labels. Ships by language, splitting writers.
+rubric:
+- dimension: framing
+  strong: Asks for the policy and its tiers, the actions short of removal, and who can read what. Counts harm
+    left up and harmless comments removed together, by language and group.
+  weak: Calls it harmful or not, one threshold, and aims to catch everything.
+  level:
+    mid: Separates tiers and names both mistakes.
+    senior: Puts a cost on each mistake by tier, in a policy apart from the model.
+    staff: Says early that labels come only from what was sent to people.
+- dimension: dataAndFeatures
+  strong: Labels are reviewers' verdicts with the thread, read twice, with policy version. Draws by band and
+    language with chances saved. Saves the thread as read.
+  weak: Trains on reports, or on whatever reviewers happened to see.
+  level:
+    mid: Uses verdicts, not reports.
+    senior: Draws labels on purpose and weights them by their chance.
+    staff: Says what the draw can and can't measure, and what a small language needs.
+- dimension: modelChoice
+  strong: One multilingual model fine-tuned on verdicts, and a larger model on the thread for the doubtful ones,
+    sized at peak.
+  weak: Translates to English, or runs the largest model on everything without a sum.
+  level:
+    mid: Picks a multilingual model with a score per tier.
+    senior: Splits the work between a small and a large model, with a sum.
+    staff: Lowers the pass-on bar where labels can't measure misses, and says the price.
+- dimension: evaluation
+  strong: Measures on the draw at each tier's lines, by language and group, maps scores to chances, and treats
+    appeals as a warning.
+  weak: Quotes accuracy, or measures only on flagged and reported items.
+  level:
+    mid: Knows why accuracy means nothing here.
+    senior: Calibrates by language, and reads results by group.
+    staff: Gives margins of error, and says what the gaps can't decide.
+- dimension: servingAndMonitoring
+  strong: Decides before the item appears, with a fallback when a model is late. Watches inputs for drift,
+    ships new models by language beside the old one.
+  weak: Watches only measured precision, and swaps models in one go.
+  level:
+    mid: Has an answer for a slow model.
+    senior: Scores a new model live without acting, and splits by writer.
+    staff: Catches a new trick in hours with no labels, and fixes it the same day.
+- dimension: communication
+  strong: Follows the threat and Baraka's praise through every design, and says what each choice costs, people's
+    time included.
+  weak: Lists parts and models with no case and no price.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up, and for whom.
+    staff: Leads to labels and people's time early, and says what stays unknown.
+notes: 'The threat''s chance in Swahili is {{threat_chance}}; Baraka''s comment is {{baraka_chance}}. Give these
+  only after the candidate asks what a score means in Swahili.
+
+
+  Don''t say the threat is a threat until a reviewer has read it with its thread. It is.
+
+
+  The threat queue''s bar on Tuesday evening is {{threat_bar}}, and on threats each reviewer errs about {{threat_error_pct}}.
+  Give these if the candidate ranks by saving and asks.
+
+
+  Both "one model per language" and "translate to English" fail here: the first starves the small languages and
+  fails mixed comments, the second loses the signal. Don''t let either pass as fine.
+
+
+  If they never ask where labels for unflagged items come from, ask the draw probe with time to spare. It tells
+  levels apart.'
