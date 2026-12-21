@@ -6,11 +6,13 @@ Design a system that checks what people upload to a community app: text, images 
 
 We'll follow one video. Quillbay is an app where neighbours post to local groups. On Saturday at 21:40, its busiest hour, Dex Varga posts a 30-second phone video to Riverside Neighbours, a group of 40,000 members.
 
-For eleven seconds it shows a street outside a bar at night. Then two men kick a man who is lying on the pavement. Dex's caption says "this is what happens to his kind round here 😂".
+For twelve seconds it shows a street outside a bar at night. Then two men kick a man who is lying on the pavement. Dex's caption says "this is what happens to his kind round here 😂".
 
 On Sunday morning, Rosa Lindqvist posts the same video with the faces blurred. Rosa edits the local paper, the Riverside Courier. The caption says: "Police are asking for witnesses to Saturday night's attack on Mill Street. Did you see it?"
 
 Dex's post mocks a man being hurt. Rosa's post could help him. The pictures are the same, so whatever we build has to tell the two posts apart.
+
+We'll replay this weekend against each design we try. So the same post can end differently from one step to the next.
 
 ## What we're building {#scope}
 
@@ -23,7 +25,7 @@ Ask before you design. These answers shape everything after.
 | What counts as breaking the rules? | A written policy in five parts: violence, hate, sexual content, harassment and spam. A post is judged as a whole, its media and its words. Real violent footage shared to inform or condemn is allowed. Shared to praise or mock, it breaks the violence policy. |
 | How much breaks a policy? | About {{violating_pct}} of uploads. Many of those are copies of media we removed before. |
 | Who can look at uploads? | A team of {{reviewers}}. Each does about {{items_per_reviewer}} a day. Plan for four fifths of that. |
-| What exists today? | Lists of banned keywords, kept by the policy team. A match is held for a reviewer. Members can report a post too. The record keeps what was done to a post, not why. |
+| What exists today? | Lists of banned keywords, kept by the policy team. A match is held for a reviewer. Members can report a post too, and a reviewer reads it. The record keeps what was done to a post, not why. |
 | Can we test on real traffic? | Yes, split by the account that uploads. |
 
 So we build a service that decides every upload before it appears, and keeps the reviewers' work inside what the team can do. It learns from their verdicts, and from appeals.
@@ -110,6 +112,10 @@ The whole team can do {{review_capacity}}. That's one upload in {{uploads_per_re
 
 Train one small model for words and one for pictures, on the reviewers' verdicts. Neither starts from nothing. Each begins as a model already trained on a great deal of text or images, and we train it further on our labels. That's **transfer learning**, and it means we need far fewer labels of our own.
 
+Which verdicts? All of them: drawn posts, and also those the lists held or members reported. Harm is rare, so the draw alone holds too few examples of it to learn from. Most of our harmful examples come from the other two.
+
+That has a price. Harm is far more common in those posts than on Quillbay, so the scores will run high. Step 6 repairs that, using the draw alone.
+
 Each model gives five scores, one for each part of the policy. A score runs from 0 to 1, and higher means more likely to break that part.
 
 The words model reads a caption or a text post. The picture model reads an image. A video is a run of still pictures, called frames, so for now the picture model reads all of them. For each part of the policy we keep the highest score of any frame.
@@ -118,7 +124,7 @@ The words model reads a caption or a text post. The picture model reads an image
 
 Take Dex's post. The caption alone scores 0.08 for violence and 0.22 for hate. It's unkind, but it could be about anything. The frames are clearer: the attack scores 0.81 at second 13.
 
-For now, a score over one half on any part blocks the post. So Dex's video would be blocked at 21:40, before anybody saw it.
+From here on the models decide, and the lists stop holding posts. That frees most of the team. For now, a score over one half on any part blocks the post. So Dex's video would be blocked at 21:40, before anybody saw it.
 
 It would be, if we could afford to read it. Thirty seconds of video is nine hundred frames, and reading them all takes {{dense_video_s}} of an accelerator's time. An upload may wait {{deadline_s}}.
 
@@ -146,7 +152,7 @@ We keep the highest score, not the average. Harm in one frame is harm in the pos
 
 Now a video costs {{video_cheap_ms}} to read, and all the videos at peak keep {{sampled_accelerators}} busy.
 
-The price is what falls between the frames. A scene shorter than two seconds can slip through. Go deeper has a fix for that.
+The price is what falls between the frames. A scene shorter than two seconds can slip through, and Go deeper has a fix.
 
 Then comes Sunday at 09:10. Rosa posts the same video, asking for witnesses. Its frames score 0.76, and it's blocked too.
 
@@ -158,9 +164,9 @@ Rosa's frames score 0.76, and Dex's 0.79. Of course they do: it's the same foota
 
 Adding the two scores doesn't help. Dex's caption alone is mild, and Rosa's is harmless, so the sums barely differ. The meaning is in the pair.
 
-So one model has to read both at once. We train a large model that takes the frames, the words and the group the post goes to. It learns from the same labels, and gives the same five scores.
+So one model has to read both at once. We train a large model that takes the frames, the words and the group the post goes to. It learns from the same verdicts, and gives the same five scores.
 
-Inside, each word and each patch of a frame is one item in a single list. The model weighs every item against every other. So the word "witnesses" can change what the kick means.
+Inside, each word and each small square of a frame is one item in a single list. The model weighs every item against every other. So the word "witnesses" can change what the kick means.
 
 {{figure: two-posts}}
 
@@ -170,33 +176,31 @@ It's slow, though. It takes {{heavy_ms}} on one upload. On every upload at peak,
 
 So let the small models sort the uploads first. If every score is under a low bar, 0.30, the post is published. Anything else is passed to the large model, whose score decides. That's a **cascade**: cheap models read everything, and a costly one reads only what they pass on.
 
-About {{unsure_pct}} of uploads are passed on. Small and large models together then keep {{both_accelerators}} busy, less than a quarter of the large model alone.
+At that bar, about {{unsure_pct}} of uploads are passed on. A higher bar would save accelerators, and let more harm through unread. Small and large models together keep {{both_accelerators}} busy, less than a quarter of the large model alone.
 
-Does the slowest path fit? A video is decoded, read by the picture model, then read by the large one. That takes {{video_path_ms}}, and leaves {{headroom_ms}} for waiting in line at a busy moment. If the large model is late even so, the post stays hidden until its score comes, and Go deeper shows how.
+Does the slowest path fit? A video is decoded, read by the picture model, then read by the large one. That takes {{video_path_ms}}, and leaves {{headroom_ms}} for waiting in line at a busy moment. If the large model is late even so, the post stays hidden until its score comes.
 
-The cascade has a blind spot. A harmless picture and harmless words can be harmful together, and such a post stays under the bar. The large model never sees it. Go deeper comes back to that as well.
+The cascade has a blind spot. A harmless picture and harmless words can be harmful together, and such a post stays under the bar. The large model never sees it. Go deeper covers this, and the late model too.
 
 So Rosa's post is published, and Dex's is blocked at 0.93. That sounds certain. Is it?
 
 ## Step 6: Make each score a real chance {#real-chance}
 
-Take the posts from our random draw that the large model scored between 0.90 and 0.95 for violence. Only {{dex_chance}} of them broke the policy. The rest were news, witnesses and films, and we would have blocked them with no person looking.
+Take the posts from our random draw that the large model scored between 0.90 and 0.95 for violence. Only about six in ten of them broke the policy. The rest were news, witnesses and films, and we would have blocked them with no person looking.
 
 > Think first: The large model says 0.93. What does that number mean?
 
-It isn't a chance. The large model learned mostly from posts that the lists held or members reported. Harm is far more common there than on Quillbay as a whole. So the model expects more of it, and its scores run high.
+It isn't a chance. This is the price from Step 3. Most of the harmful posts it learned from were held or reported, and harm is far more common there than on Quillbay. So the model expects more of it, and its scores run high.
 
 The random draw comes at real rates, so it can correct this. Group the drawn posts by the large model's score, and count how many in each group really broke the policy.
 
 {{figure: score-buckets}}
 
-That gives a map from score to chance, one for each part of the policy. Making a score match how often the thing really happens is called **calibration**. From here on, every decision reads the chance, never the raw score.
+That gives a map from score to chance, one for each part of the policy. Making a score match how often the thing really happens is called **calibration**. From here on, every action reads the chance, never the raw score. The small models' bar of 0.30 stays a raw score, because it only sorts.
 
 Is the map good enough to act on? Four weeks of draws hold {{map_rows}} with a score like Dex's. That fixes the chance to within {{map_moe}}, either way.
 
-That's enough to say "somewhere near six in ten". One week would be too few.
-
-So Dex's 0.93 becomes a chance of {{dex_chance}}. Rosa's 0.04 becomes 0.01.
+That's enough to say "somewhere near six in ten". One week would be too few. So Dex's 0.93 becomes a chance of {{dex_chance}}. Rosa's 0.04 becomes 0.01.
 
 The map is fitted again every week, on the last four weeks of draws. The model never trains on those weeks, or it would be marking its own homework.
 
@@ -224,33 +228,41 @@ Dex's post has a chance of {{dex_chance}} for violence. That's under the block l
 
 A post has five chances, one for each part of the policy. It gets the strictest action that any of them asks for.
 
-The lines sit in a table apart from the models, and every change makes a new version. Suppose the owner decides to accept fewer mistakes tomorrow. They move a line, and no model is trained again.
+The lines sit in a table apart from the models, and every change makes a new version. To accept fewer mistakes tomorrow, the owner moves a line, and no model is trained again.
 
 The price is a wide band between the lines, above all for violence. Every post in it waits for a person. How many is that on a Saturday night?
 
 ## Step 8: Fit the review band to the team {#review-cap}
 
-Over a whole day, it fits. Posts between the lines, two reviews for each drawn post, and appeals add up to {{review_load}}. We plan for {{review_target}}.
+Over a whole day, it fits. Posts between the lines, posts that members report, two reviews for each drawn post, and appeals add up to {{review_load}}. We plan for {{review_target}}.
 
 The busiest hour doesn't. In that hour, {{peak_band_hour}} land between the lines. Even with twice the usual staff in the evening, there are only {{peak_places_hour}} for them.
 
 > Think first: The team has a fixed number of places, and the evening brings more doubtful posts than that. Which ones get a person?
 
-Holding them all is the easy answer. Then the wait grows until midnight, with thousands of harmless posts hidden in it. Lowering the block line is worse: it makes the work go away by blocking people who did nothing wrong.
+If we hold them all, the wait grows until midnight, with thousands of harmless posts hidden in it. Lowering the block line is worse: it blocks people who did nothing wrong.
 
-So give out the hour's places, and let the review line move. A place should go where a review prevents the most harm. That depends on how likely the harm is, and on how many people would see it.
+So give out the hour's places by rank. A place should go where a review prevents the most harm. That depends on how likely the harm is, how many people would see it, and how much it hurts them.
 
-We rank by chance times reach. Reach is how many people the post can be shown to: the members of the group, plus the poster's followers. We know that before the post appears, even for an account made a minute ago.
+We rank by chance times reach, times a weight for the policy. Reach is how many people the post can be shown to: the members of the group, plus the poster's followers. We know that before the post appears, even for an account made a minute ago.
+
+Each policy's owner sets its weight, and violence weighs far more than spam. A post has five chances, so we work out all five products, and the highest one ranks the post.
 
 {{figure: hour-places}}
 
-Take two posts. Dex's has a chance of {{dex_chance}}, in front of 40,000 people. Another has a chance of 0.85, in a group of twelve. The second is likelier to break the policy, but Dex's could do far more harm, so it goes first.
+Take two posts, both in line for violence, so their weight is the same. Dex's has a chance of {{dex_chance}}, in front of 40,000 people. Another has a chance of 0.85, in a group of twelve. The second is likelier to break the policy, but Dex's could do far more harm, so it goes first.
 
-The posts waiting for a person, in that order, are the **review queue**. The top ones are held until the hour's places are gone. A post below that point is published, and keeps its place in line for a quieter hour. If its views climb, or a member reports it, it's ranked again.
+The posts waiting for a person, in that order, are the **review queue**. But Dex's post can't wait to see who else arrives this hour. So every minute the service sets a cut: how high a post must rank to get a place. It works that out from the last few minutes' posts and the places still free.
+
+A post above the cut takes a place, in one step, so two posts can't both take the last one. A post below it is published, and keeps its place in line for a quieter hour. If its views climb, it's ranked again.
+
+The cut isn't the owner's review line. That line stays at 0.20 and says which posts may be held. The cut moves with the hour, and says which of them are.
+
+Reports have places of their own. We plan for {{reported_per_day}}, ranked in the same way. A hundred reports on one post still ask for one review, so an angry crowd can't fill the team.
 
 At 21:52, twelve minutes after it was posted, a reviewer opens Dex's video. The post is blocked, and nobody but Dex and the reviewer has seen it.
 
-The cost is plain. In a busy hour, some doubtful posts are seen before a person reads them. The random draw counts how many of them broke a policy, so the team's size is a choice made with numbers.
+The cost: in a busy hour, some doubtful posts are seen before a person reads them. The random draw counts how many of them broke a policy, so the team's size is a choice made with numbers.
 
 By Sunday morning, sixty copies of Dex's video have arrived from other accounts. Each one is new to every model.
 
@@ -266,15 +278,17 @@ We need a code that follows what the eye sees. A **perceptual hash** is a short 
 
 {{figure: three-copies}}
 
-When a reviewer blocks a post, we store a code for each frame we read, and one for its mirror image. Together these are the bank. Every new upload is looked up there first.
+When a reviewer blocks a post, they mark the frames that show the harm. We store a code for each frame we read, and one for its mirror image. All the codes from one blocked post make one entry, and the entries together are the bank. Every new upload is looked up there first.
 
-If several of its frames are close to the same entry's, it's blocked, with no model and no reviewer. A single match isn't enough, because one dark street looks like another.
+A video matches when several of its frames are close to the same entry's, and one of those shows the harm. Without that, any clip of the same dark street would match. An image is only one picture, so its code has to be much closer. A match is blocked, with no model and no reviewer.
 
-Fifty-four of the sixty copies match. Six are cropped so hard that they don't, and those go through the models as before. Across Quillbay, copies like these are {{copies_per_day}}, and that work now nearly disappears.
+Fifty-four of the sixty copies match. Six are cropped so hard that they don't, and those go through the models as before. If a copy has its first second cut off, we read it at other moments, but frames so close in time look alike and still match.
+
+Across Quillbay, copies like these are {{copies_per_day}}, and most now skip the models. The team gains less. Most of those, such as copied adverts, were already blocked without a person.
 
 The lookup takes {{hash_ms}}. The {{hash_bank}} take {{bank_bytes}}, and the index that finds close ones takes a few times more. That still fits in memory. We build a new index beside the old one and then swap, so each server needs room for two.
 
-But a match doesn't read the words. On Sunday at 09:10, Rosa's post arrives. Its frames match Dex's, blurred faces or not. It's blocked in milliseconds, and no model or person has read a word of it.
+But a match doesn't read the words. On Sunday at 09:10, Rosa's post arrives. Its frames match Dex's, blurred faces or not. It's blocked, and no model or person has read a word of it.
 
 ## Step 10: Let appeals correct the label and the bank {#appeals}
 
@@ -284,25 +298,27 @@ At 09:25, Rosa appeals. Left alone, the bank would do this to every news post wi
 
 A second reviewer reads the post, one who hasn't seen it before. They restore it at 10:05. If we stop there, the next news post is blocked in the same way. If we delete the bank's entry, the copies that mock the attack come back.
 
-So an upheld appeal changes three things.
+When the second reviewer finds that the poster was right, the appeal is upheld. That changes three things.
 
 {{figure: appeal}}
 
 - The post is published.
-- The label is corrected. The reviewer's verdict, "breaks nothing", becomes the post's label. A post that had a label gets a new version of it, and the old one is kept.
-- The bank's entry changes. Each entry now says where its footage is banned: in every context, or only in some.
+- The post gets a correct label, the reviewer's verdict: "breaks nothing". If it had a label already, this is a new version, and the old one is kept.
+- The bank's entry changes. Each entry now says where its footage is banned: in every context, or only in some. This one becomes "some contexts".
 
 A match on "every context" still blocks at once. A match on "some contexts" goes to the large model, which reads the words.
 
-Matched posts also get a score map of their own. Far more of them break the policy, so the same score should mean a higher chance.
+These matches need a score map of their own. Far more of them break the policy, so the same score means a higher chance. But the random draw holds too few of them to fill a map.
 
-At 10:20 a news account shares the footage. It matches, the chance comes out at 0.02, and it's published. A copy captioned "lol" matches too. Its chance is 0.95, over the block line, so it's blocked.
+So we also draw {{match_draws_per_day}} from the matches on "some contexts", and save their higher chance of being drawn. Four weeks give {{match_rows}}. Until the map has those, a match over the block line is held for a person, not blocked.
+
+Say the map is full by this Sunday. At 10:20 a news account shares the footage. It matches, the chance comes out at 0.02, and it's published. A copy captioned "lol" matches too. Its chance is 0.95, over the block line, so it's blocked.
 
 We also count, for each policy and each entry, the **overturn rate**: of the blocks people appealed, the share a second reviewer reversed. When it jumps, something is wrong with that policy or entry.
 
 It's a warning, though, not a measure. Many people never appeal, and some appeal everything. How often we block by mistake comes from the random draw, which includes blocked posts.
 
-The cost is {{appeals_per_day}}, all out of the same team. And an entry marked "some contexts" sends its copies back through the large model. Most entries are banned in every context, so few do.
+The cost is {{appeals_per_day}}, all out of the same team. The extra draw takes {{match_reads_per_day}} more, from the {{spare_reviews}} the plan leaves over. And an entry marked "some contexts" sends its copies back through the large model. Most entries are banned in every context, so few do.
 
 ## Step 11: Ship the next model through gates {#next-model}
 
@@ -310,31 +326,33 @@ Five weeks later there's a new large model, trained on the copies and on Rosa's 
 
 > Think first: The new model wins on the last four weeks of draws. What could still go wrong when it meets Saturday evening?
 
-Two things. A total can hide one policy that got worse. And nobody has counted how many posts it would hold in a busy hour. So it passes three gates, and each shows what the one before can't.
+Two things. A total can hide one policy that got worse. And past weeks can't show what people will post this Saturday. So it passes three gates, and each shows what the one before can't.
 
 {{figure: gates}}
 
-First, past draws. Neither model trained on these four weeks. For each policy, at that policy's own lines, we count how many breaking posts each model catches, and how many of its blocks are wrong.
+First, past draws. Neither model trained on these four weeks. The new one gets its own score maps, because the lines read chances. Then for each policy, at that policy's own lines, we count how many breaking posts each model catches, and how many of its blocks are wrong.
 
-Is that enough posts? Violence is the rarest part, at {{violence_pct}} of uploads. Four weeks still hold {{gate_breaks}} that broke it.
+The draws come at real rates, and each has its time. So they also tell us how many posts the new model would hold in a usual busy hour. It's about as many as the old one.
 
-So the share a model catches is known to within {{gate_moe}}, either way. A smaller drop won't show. For violence in videos alone there are fewer, so we pool more weeks.
+Are four weeks enough? Violence is the rarest part, at {{violence_pct}} of uploads. They still hold {{gate_breaks}} that broke it.
 
-Second, live posts. The new model scores every live upload, and nothing acts on what it says. That's **shadow scoring**. We run it for three days, a Saturday among them.
+If a model catches nine in ten of them, we know that share to within {{gate_moe}}, either way. Both models read the same posts, so we also look at the ones where they disagree. A smaller drop can show there. For violence in videos alone there are fewer, so we pool more weeks.
 
-This one would put {{new_peak_band}} between the lines in the Saturday evening hour, half as many again as the old model. They would push posts like Dex's out of their places.
+Second, live posts. The new model scores every live upload, and nothing acts on what it says. That's **shadow scoring**. It shows this week's posts, and whether the live inputs and the speed are what we tested. We run it for three days, a Saturday among them.
 
-The owners read some posts where the two models disagree, using the {{spare_reviews}} the plan leaves over. The new model turns out to hold every fight in a football clip. It goes back for more training.
+This Saturday the football season starts, and no week of draws had that in it. In the evening hour the new model would put {{new_peak_band}} between the lines, half as many again as the old one. They would push posts like Dex's out of their places.
 
-Third, a growing share of accounts. The mended model acts for a few accounts, then more. We split by the account that uploads, using a fixed rule on its number. We can't split by viewer, because a post is published or blocked for everyone.
+The owners read some posts where the two models disagree, using the spare reviews. The new model takes hard tackles for attacks. It goes back for more training.
+
+Third, a growing share of accounts. Once the mended model has passed the first two gates, it acts for a few accounts, then more. We split by the account that uploads, using a fixed rule on its number. We can't split by viewer, because a post is published or blocked for everyone.
 
 Each side gets its own share of the review places, or the new model could take them from the old.
 
 We watch three things: upheld appeals, the places used, and the time to publish. The old model stays loaded, so going back takes a moment.
 
-How long does this take? A routine retrain, with the same inputs and lines, needs the past draws and a few days of shadow scoring. A new input or new lines needs two weeks on a tenth of accounts as well.
+How long does this take? A routine retrain, with the same inputs and lines, needs the past draws, a few days of shadow scoring, and a share that grows within a day or two. A new input or new lines stays at a tenth of accounts for two weeks.
 
-In that time the draw finds {{trial_breaks}} that break some policy on the new side. That's enough to compare all policies together. It's too few for violence alone, so violence rests on the first gate.
+In those two weeks the draw finds {{trial_breaks}} that break some policy on the new side. That's enough to compare all policies together. It's too few for violence alone, so violence rests on the first gate.
 
 The cost is a good model that waits, and two models running at once.
 
@@ -391,7 +409,7 @@ We started with lists of words, and let one video break each design in turn.
 5. The same footage, two meanings: a large model reads both together, for the unsure few.
 6. A score that runs high: map it to a real chance, using the draw.
 7. Mistakes that cost differently: two lines for each policy, set by its owner.
-8. A fixed team: rank by chance times reach, and let the review line move.
+8. A fixed team: rank by the harm a review prevents, and let the cut move with the hour.
 9. Sixty copies: recognise what was removed, and don't judge it again.
 10. A match that can't read: an appeal fixes the post, the label and the bank's entry.
 11. A new model: past draws, then scoring beside the old one, then a growing share.
@@ -430,17 +448,17 @@ With the copy lookup added, a video that every model reads has {{full_headroom_m
 
 {{figure: late}}
 
-When {{deadline_s}} have passed with no score, the post is held and the poster sees "in review". It's never published unread. The score arrives a moment later, and the post is decided as usual. We count posts held for time apart from posts held for doubt, and an alarm watches their share.
+When {{deadline_s}} have passed with no score, the post is held and the poster sees "in review". It's never published unread. The score arrives a moment later, and the post is decided as usual. We count these apart, and an alarm watches their share.
 
 To make this rare, we run more accelerators than the peak needs. At {{accelerators_to_run}}, none is over seven tenths busy.
 
-If the large model is down altogether, holding everything passed on would bury the reviewers. So the bank and the small models decide alone, with the keyword lists beside them.
+If the large model is down altogether, holding everything passed on would bury the reviewers. So the bank and the small models decide alone, with the keyword lists beside them. The small models' scores get maps of their own for this.
 
-Very high scores are blocked. The rest compete for the hour's places, and a post that wins none is published and read later. More mistakes get through, so this is for hours, not days.
+Very high chances are blocked. The rest compete for the hour's places, and a post that wins none is published and read later. Both mistakes grow: some harm gets through, and some news footage is blocked, since nothing reads its words with its frames. So this is for hours, not days.
 
 ### What it learns from, and what it's tested on {#train-and-test}
 
-Train on what the model could see at that moment. The record keeps the frames, the scores and the facts about the account as they were. Look the account up a month later, and its count of blocked posts includes this one. The model would learn from the answer.
+Train on what the model could see at that moment. The record keeps the frames and the words as they were. People often edit a caption after a block. Read the post again a month later, and the model would learn from words that came after the answer.
 
 A drawn post is used twice, in order. For four weeks it only tests models and fits the maps. After that, it joins the training rows. If a map and a test share the same weeks, fit the map on three of them and judge on the fourth, in turn.
 
@@ -456,7 +474,7 @@ A riot breaks out in one town, and violent footage pours in from everywhere. It 
 
 So each severe policy keeps a floor: some places in every hour that only its posts can use. Unused ones go back to the rest. Another part of the hour is kept in reserve, and a manager can move it to where the surge is.
 
-The queue also groups the surge. A hundred posts of one clip are one decision, and the bank carries that to the rest. A post that gets no place is published with a warning over it, or held for a few hours, whichever its policy's owner chose beforehand.
+The queue also groups the surge. A hundred posts of one clip take one place, and the bank carries the verdict to the rest. A post that gets no place is published with a warning over it, or held for a few hours, whichever its policy's owner chose beforehand.
 
 ### Counting harmful views {#counting-views}
 
@@ -478,9 +496,11 @@ One bad entry blocks thousands of posts with no person looking. So adding one ta
 
 Only a reviewer's verdict adds an entry, never a model's. An entry that blocks in every context needs two. Blank frames, plain text and common logos get no code, since they would match everything.
 
-Each entry keeps the policy it broke and the verdict behind it. When two appeals against one entry are upheld, it stops blocking and waits for a second look. An entry that belongs to an old version of the policy is read again.
+Each entry keeps the policy it broke and the verdict behind it. One upheld appeal marks it "some contexts", as in Step 10. The large model still reads its copies, so one reviewer's mistake doesn't let them all through. If a second reviewer agrees that the footage itself breaks nothing, the entry comes out.
 
-Some media is banned whatever the words say, such as the sexual abuse of children. Those codes come from lists that trusted bodies keep. A match is always blocked, and is reported as the law asks.
+An entry that belongs to an old version of the policy is read again.
+
+Some media is banned whatever the words say, such as the sexual abuse of children. Those codes come from lists that trusted bodies keep. A match is always blocked, and is reported as the law asks. No appeal changes one of those entries.
 
 ### What drifts first {#drift}
 
@@ -488,7 +508,7 @@ Labels arrive a day after a new trick does, and models learn it weeks later. But
 
 When live posts move away from the ones the model learned from, that's **drift**. Watch three shares each hour, for each kind of media: uploads that match the bank, uploads the small models pass on, and posts between the lines. Compare each with the same hour in past weeks.
 
-An ordinary hour passes on {{passed_per_hour}}. Chance alone moves a count that size by well under one in a hundred. So a real change of a few in a hundred stands out within the hour. A small trick in one group won't show in that total, so we also watch the parts: by language, by app version and by age of account.
+An ordinary hour passes on {{passed_per_hour}}, so luck barely moves its share. Weather, holidays and local news move it more. So the alarm is set from how much that same hour has varied in past weeks. A small trick in one group won't show in the total, so we also watch the parts: by language, by app version and by age of account.
 
 Suppose matches fall while videos rise. Somebody has found a crop that beats the bank. The bank needs a sturdier code for it, and until then the models carry the load.
 
