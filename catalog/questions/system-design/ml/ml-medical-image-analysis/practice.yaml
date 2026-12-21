@@ -1,0 +1,189 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a tool that helps radiologists read chest X-rays at {{hospitals}}. It marks suspected findings and
+  moves scans with an urgent one up the list within {{flag_seconds}}. The urgent finding, an untreated collapsed
+  lung, is on one in {{one_in_untreated}}. Scans stay inside each hospital, and a panel of specialists can read
+  about {{panel_scans_day}}.
+plan:
+- part: 'Scope: what the tool does, the urgent finding, where scans may go'
+  minutes: 5
+- part: A first design, labels, and one model
+  minutes: 9
+- part: Testing at new hospitals, and who says what is true
+  minutes: 10
+- part: What the model really learned, and where the mark starts
+  minutes: 9
+- part: Proof at a first hospital, and watching it live
+  minutes: 12
+checkpoints:
+- id: tool-down
+  case: Nothing is trained yet, or the tool is down. Which scan does a reader open next?
+  passes: Urgent marks from the referring doctor first, then arrival order. It's the order to beat, and the fallback.
+  steps:
+  - arrival-order
+  hints:
+  - How do hospitals order scans today?
+  - It needs no model, and every reader trusts it.
+  - Keep urgent marks first, then arrival order, and fall back to it.
+- id: marco-label
+  case: Marco's report says "No acute finding". What label does your training data give his scan?
+  passes: Collapsed lung absent, though it was there. Report labels hold readers' misses, and we train on them
+    anyway, because they're the only labels at this size.
+  steps:
+  - report-labels
+  hints:
+  - Where do your labels come from?
+  - A report is one reader's view.
+  - His label is wrong, and that's label noise the model will learn from.
+- id: two-findings
+  case: Mrs Hart's scan holds a collapsed lung and fluid. Does your model say so?
+  passes: Yes. One network with a yes or no for each finding, so one scan can hold two.
+  steps:
+  - one-network
+  hints:
+  - How many answers does your model give for one scan?
+  - The list must know which finding is urgent.
+  - Give an output per finding, each its own yes or no.
+- id: always-normal
+  case: A model marks nothing, and is right on nearly every scan. Does your test like it?
+  passes: No. It's judged by the share of real findings it marks, finding by finding, and that's zero.
+  steps:
+  - one-network
+  hints:
+  - How rare is the urgent finding?
+  - Accuracy counts the normal scans too.
+  - Ask how many real collapsed lungs it marks.
+- id: four-mornings
+  case: Mrs Hart had a scan on four mornings in a row. Can two of them sit in training and two in the test?
+  passes: No. Whole hospitals are held out, so no patient, ward or scanner is on both sides.
+  steps:
+  - unseen-hospitals
+  hints:
+  - What would the test then measure?
+  - The model will meet new hospitals.
+  - Split by hospital, not by scan.
+- id: marco-in-test
+  case: Marco's scan is in the test. A model marks his line. Is it counted right or wrong?
+  passes: Right, because a blind panel decides, not the report. Two of three specialists saw the collapse.
+  steps:
+  - specialists
+  hints:
+  - Who decides what the scan shows?
+  - The report missed it.
+  - Specialists read blind to the report, and the majority is the label.
+- id: report-shown
+  case: The panel asks to see the report, to go faster. Do you let them?
+  passes: No. They'd lean on it, and Marco's line would be missed again.
+  steps:
+  - specialists
+  hints:
+  - What did the report say about Marco?
+  - People lean on what they're shown.
+  - Keep the panel blind to the report and the scores.
+- id: never-came-back
+  case: A patient like Marco healed alone and never came back. Can your test still hold their scan?
+  passes: Yes, if their scan is in a group with a known read rate, such as breathless scans read at
+    {{breathless_chance_pct}}. Read, it stands for ten.
+  steps:
+  - which-scans
+  hints:
+  - Which scans have a later result?
+  - A test built from later results only sees where someone already looked.
+  - Read groups of scans with saved read rates, and weight each by how many it stands for.
+- id: how-sure
+  case: Your test holds about {{test_untreated}} untreated collapsed lungs. How sure is a rate on it?
+  passes: Less sure than that count says. The heavy scans count for many, so it's as sure as about {{test_effective}}
+    read at random, to about {{test_interval_pts}}.
+  steps:
+  - which-scans
+  hints:
+  - Do all the scans count the same?
+  - A scan read at one in a hundred counts for a hundred.
+  - Work out the weighted count, then the interval on it.
+- id: tube
+  case: The model marks {{first_overall_pct}} of collapsed lungs overall. Do you ship it?
+  passes: Not yet. Split by tube, it marks only {{first_untreated_pct}} of untreated ones. It learned the tube, so
+    it gets a tube output, and the gate is the untreated slice.
+  steps:
+  - untreated
+  hints:
+  - Which collapsed lungs are urgent?
+  - Where did the model look on Mrs Hart's scan?
+  - Split the rate by tube, and gate on the untreated slice.
+- id: catch-all
+  case: The head of radiology wants every untreated collapsed lung caught. Where does your line go?
+  passes: At the middle line. A doctor sets a price for one more catch, and the low line costs {{low_vs_mid_marks}}
+    for each, past it.
+  steps:
+  - cuts
+  hints:
+  - What does each step down the line cost?
+  - Count misses and marks for a few lines.
+  - Stop where the next catch costs more than the agreed price.
+- id: silent-misses
+  case: In Eastbrook's silent run the model misses six of the collapsed lungs its readers found. What does that say?
+  passes: The run stops, and Eastbrook doesn't go live. About {{silent_misses}} were expected, and six or more
+    comes by bad luck only {{silent_six_pct}} of the time, so the test doesn't hold there.
+  steps:
+  - first-hospital
+  hints:
+  - Which misses can the silent run count at all?
+  - Only the cases readers found are known.
+  - Compare with what the test's rate expects.
+- id: clean-run
+  case: Eastbrook's silent run ends with two misses. Is the model as good at Eastbrook as the test said?
+  passes: Not proven. A model marking only {{high_found_pct}} would still pass {{silent_pass_high_pct}} of the time.
+    A clean run rules out a collapse, nothing finer, and the reader study comes next.
+  steps:
+  - first-hospital
+  hints:
+  - How many misses were expected, and how few cases are known?
+  - Work out how often a weaker model would also pass.
+  - A pass rules out a collapse only. Say so, and go on to the reader study.
+- id: room-scanners
+  case: After an update, Eastbrook's room scanners give 2 urgent marks a day instead of about {{room_flags_day}}.
+    What happens on the first day, and the second?
+  passes: One low day is common across all the counts watched. On the second, the alarm fires, and that scanner's
+    scans go back to the old order with a note while it's checked.
+  steps:
+  - scanner-update
+  hints:
+  - What can you watch without labels?
+  - How often does one low day come by chance somewhere?
+  - Alarm on two in a row, and fall back for that scanner.
+- id: new-reports
+  case: A year in, the reports name more collapsed lungs. Do you train the next model on them?
+  passes: Not for marked findings. They follow the marks. A random {{blind_pct}} read blind by the panel shows what
+    the model and readers miss.
+  steps:
+  - after-launch
+  hints:
+  - Who wrote those reports, and what had they seen?
+  - The marks shape the reports.
+  - Keep a share read blind, for as long as the tool runs.
+self_check:
+  mid:
+  - I asked which finding is urgent, and how rare it is.
+  - I started from the list as it is today, and kept it as the fallback.
+  - I gave the model an output for each finding.
+  - I didn't judge the model by accuracy.
+  senior:
+  - I held whole hospitals out of the test.
+  - I let a blind panel decide what a scan shows.
+  - I read scans in groups, with each read rate saved.
+  - I checked the untreated slice, not the overall rate.
+  - I set each finding's line by what a miss costs.
+  - I ran it silent at one hospital before anyone saw a mark.
+  staff:
+  - I sized each test by its weighted count and the panel's day.
+  - I said what the silent run and the reader trial can't show.
+  - I watched scanners without waiting for labels.
+  - I kept a share read blind for as long as the tool runs.
+variants:
+- id: new-finding
+  title: A second urgent finding
+  change: The hospitals want broken ribs marked urgent too, in older patients after a fall. What changes in the
+    panel's groups, the price and the trial?
+- id: one-hospital
+  title: A single small hospital
+  change: Only one hospital, with a few hundred scans a week, wants the tool. How do you test it on a hospital the
+    model never saw?
