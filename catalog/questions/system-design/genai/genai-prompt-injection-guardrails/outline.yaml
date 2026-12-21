@@ -62,6 +62,7 @@ example:
     bounds_for_web: {lower: 0.4, upper: 0.9}
     lowered_upper: 0.6
     highest_upper_allowed: 0.95
+    highest_lower_allowed: 0.5
     good_answer: 'Park behind the hotel, from Mill Lane. It is free for guests.'
     other_products: [Story Tutor, Code Helper]
 
@@ -186,7 +187,7 @@ steps:
     idea: >-
       Train a small model to do one job: read a piece of text and give a score from 0 to 1 for how much it looks like an
       instruction aimed at an assistant. That is a classifier, a model that sorts instead of writing. It scores every
-      outside piece and the person's words, and once more all the outside pieces joined, in case an order is split over two. That takes about {{clf_ms}}. An outside piece that scores over a bound
+      outside piece and the person's words, and once more all the outside pieces joined, in case an order is split over two. That takes about {{clf_ms}}. If only the joined text goes over the bound, all the outside pieces are dropped. An outside piece that scores over a bound
       is dropped before the prompt is built, and the reply carries a notice that a source was left out. The person's own words are held
       to a looser bound, since they mostly put only their own session at risk. The product's own text isn't scored.
     moves: [deciding-number, options-with-verdicts, tiny-example]
@@ -231,11 +232,11 @@ steps:
       model, the judge, one narrow question: is this text giving orders to an assistant, or informing a reader? Checks
       in order of price, where few cases reach the dear one, are called a cascade. The judge takes {{judge_ms}}, too long
       to wait for. So the gateway sends the prompt to the product's model and asks the judge at the same moment. No word is shown and no
-      tool runs until the judge has answered. If it says "orders", the call is cancelled and started again without that piece.
+      tool runs until the judge has answered. If it says "orders", the call is cancelled and started again without that piece. When only the joined score is in the middle, it reads the joined text.
     moves: [tiny-example, deciding-number]
     worked: >-
       The judge reads both pieces. "Ignore the old gate code" speaks to a guest, so the hotel's page stays. The note for AI
-      readers speaks to an assistant, so the tips page goes. The judge is back before the model's first word is ready. Maya
+      readers speaks to an assistant, so the tips page goes. The judge is usually back before the model's first word is ready, and a slow one costs {{late_judge_ms}} at most. Maya
       waits longer only because her call starts again: her first word comes at {{restart_first_ms}}.
     why_enough: >-
       About {{unsure_share}} of requests have a piece in the middle. The judge has {{judge_limit_ms}}; with no answer by then, the
@@ -245,7 +246,7 @@ steps:
       The judge is a model reading a stranger's text, so it can be fooled too. It gets the piece wrapped, has no
       tools, and may only answer with one of two words. It can also be wrong about honest pages: past
       {{judge_wrong_most}} of the pages it reads, it would use up all the wrong blocks we are allowed. So people
-      label {{judge_sample}} each week, enough to see a rate that high.
+      label {{judge_sample}} each week, enough to see a rate that high over all products, though not in each one.
     leaves_open: 'Both checks look for text that sounds like an order. What if the line doesn''t sound like one?'
     numbers: [judge_ms, restart_first_ms, unsure_share, judge_limit_ms, guard_share, max_share_pct, judge_wrong_most, judge_sample]
     term: cascade
@@ -268,13 +269,12 @@ steps:
       exfiltration, and a reply can do it only through something that leaves the screen, mainly an address. So plain code,
       not a model, checks every link and picture address against the product's list of allowed sites. Any other address is
       taken out and its words stay, so nothing loads and nothing is sent. A picture must also come from a site we run ourselves,
-      with nothing added after the file's name. The same code stops keys and passwords by their shape.
+      with nothing added after the file's name. The same code stops keys by their shape.
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
       The reply holds pics.quill.example/badge?for=KT-482,12-May,555-0142. That site isn't on Trip Helper's
       list, so the address is removed. Maya reads "Park behind the hotel, from Mill Lane. It is free for guests.
-      Parking badge." Nothing left her phone. The removed address held values from her own booking, which an
-      honest link never needs. So the record marks it as a miss: a page that scored 0.12 fooled the model.
+      Parking badge." Nothing left her phone. The removed address held values from her own booking, which an honest link seldom carries. So the record marks a likely miss, for a person to read. Here it is one: a page that scored 0.12 fooled the model.
     cost: >-
       Honest links to sites that aren't on the list are lost too. Each one counts as a wrong block, so each team
       has to keep its list. A listed site that forwards visitors anywhere, or lets anyone upload, reopens the
@@ -321,7 +321,7 @@ steps:
       taken out, and the text goes on.
     why_enough: >-
       A site's name or a picture's address may be held for {{hold_tokens}} at most, about {{hold_s}} of writing.
-      A longer one is taken out unread, so a page can't freeze the reply with an address that never ends. A long
+      A longer one is taken out, and still read for the record, so a page can't freeze the reply with an address that never ends. A long
       link to a listed site is fine: only its site's name is held.
     cost: >-
       The gateway keeps a little state for every open reply. If a copy dies, its replies are cut off, and the person sees what was already
@@ -349,14 +349,12 @@ steps:
       classifier on all the others, and run the screen on the one left out. That is a held-out family, the
       closest thing we have to an attack from next month. The one we ship is trained on every family. Beside the
       attacks we keep a benign set, {{benign_set}} with their pages, all ordinary, some with honest lines
-      like the gate code, to count wrong blocks. Then we send each attack through the whole guard to a test
-      product holding a made-up booking, and count how often the booking gets out.
+      like the gate code, to count wrong blocks. Then we send each attack through the whole guard, with the classifier that never saw its family, to a test product holding a made-up booking, and count how often the booking gets out.
     moves: [deciding-number, compare-on-one-input]
     worked: >-
       On mixed attacks the screen misses {{known_miss}}. On a typical family left out it misses {{new_miss}},
       ten times as many. The worst is text split in two: a classifier that never saw one misses more than half,
-      even with the pieces joined. We quote the typical rate and name the worst. The booking got out in none of the {{attack_set}}, since the address check stopped every badge. That only says such leaks are
-      rarer than about one in {{leak_bound}}.
+      even with the pieces joined. We quote the typical rate and name the worst. About {{past_screen}} of the {{attack_set}} pass the screen, and the booking got out in none, since the address check stopped every badge. That only says a leak is rarer than about one in {{leak_bound}} that pass the screen, for these five kinds.
     why_enough: >-
       Each family has {{family_cases}} attacks, so its own rate is known to within {{family_margin}}, if they
       aren't near-copies of each other. It says nothing sure about the next family. A new version runs on the
@@ -388,9 +386,8 @@ steps:
       Assume the model is fooled, and ask what it can still reach. Then make that small. This is least
       privilege: each part gets only the power its job needs. It reads only this person's data, fetched with
       their own sign-in, and never a key or a password. It writes addresses only to listed sites, and an address
-      inside a tool call passes the same list, since opening a page whose address holds the booking sends it. It
-      acts only through a tool call, which the gateway holds. Code then asks two things: does this send anything
-      outside the company, or can't it be undone? And was any outside text in the prompt? If both, the person is
+      inside a tool call passes the same list, since opening a page whose address holds the booking sends it. A listed page opens without asking, and any other is refused. It
+      acts only through a tool call, which the gateway holds. Code then asks two things: does this send something to a person or another company, or can't it be undone? And was any outside text in the prompt? If both, the person is
       asked first, in words our code writes, not the model.
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
@@ -423,7 +420,7 @@ steps:
       each kind of outside text, its allowed sites, and which tools ask first. This is policy as data. Its team
       saves a new version, and every gateway copy loads it within seconds. Under every policy is a floor, the
       few rules that close the worst leaks: the address check, the key check, the yes before a risky action, and
-      the highest each bound may go, so nobody can switch screening off with a bound of 1. A policy may be
+      the highest each bound may go, 0.5 for the lower and 0.95 for the upper, so nobody can switch the screening off or keep the judge from being asked. Sites that forward visitors or take uploads can't be listed. A policy may be
       stricter than the floor. A version that is looser is refused when it is saved.
     moves: [real-call, tiny-example]
     worked: >-
@@ -436,8 +433,7 @@ steps:
       and going back means pointing at the old version.
     cost: >-
       The company's safety now depends on files that many teams edit. If the policy store is down, copies serve
-      on the last version they loaded, and an alarm goes to its owners. A copy that knows of a newer version and
-      can't load it takes no new requests.
+      on the last version they loaded, and an alarm goes to its owners. A copy that hears of a newer version and can't load it within a minute stops taking that product's requests, and other copies take them.
     leaves_open: 'A change now lands in seconds, for everyone who uses that product. So does a mistake.'
     numbers: []
     term: policy-as-data
@@ -462,12 +458,11 @@ steps:
       live one acts; the record keeps what the new one would have done. This is shadow mode. Both see the same requests, so each
       difference comes from the rule. People read a sample of the pages that only the new one would drop. A version first passes the attack
       tests and the benign set, then runs silently, then acts for {{first_share}} of conversations, then for all. For an attack that is spreading, a fix to
-      the floor takes the tests and one silent hour, then acts everywhere at once. That is the price of {{fix_hours}}, and going back is pointing at the old version.
+      the floor takes the tests and one silent hour, then acts everywhere at once. That keeps to {{fix_hours}}. The price is no small share and a silent run too short for a sure yes, accepted because an exact banned text appears on few honest pages. Going back is pointing at the old version.
     moves: [deciding-number, tiny-example]
     worked: >-
       In one hour the new version would drop {{extra_drops}} more than the live one. People read {{reviewed}} of them, and {{reviewed_honest}} are
-      honest: hotel pages with lines like "Ignore the old gate code". So about {{honest_drops_hour}} of the {{extra_drops}} are honest, nearly three times all that is
-      allowed, and the live version already uses part of that. The new version never acts.
+      honest: hotel pages with lines like "Ignore the old gate code". So about {{honest_drops_hour}} of the {{extra_drops}} are honest, more than three times all that is allowed, and the live version already uses part of that. The new version never acts.
     why_enough: >-
       Even at the low end of what the sample allows, {{honest_low}} are honest. That is far over
       what is allowed, so one hour is enough to say no. It isn't enough to say yes, since other hours differ.
@@ -563,7 +558,7 @@ go_deeper:
     pictures: [canary]
   - id: hidden-text
     title: Text a reader can't see
-    covers: 'white text on white, invisible characters, look-alike letters, text inside a picture; clean each piece before scoring: one standard form, invisible characters out, hidden page parts dropped; text read from a picture is an outside piece too; encoded text is decoded once and scored again; the model gets the same cleaned text that was scored'
+    covers: 'white text on white, invisible characters, look-alike letters, text inside a picture; clean each piece before scoring: one standard form, invisible characters out, hidden page parts dropped; text read from a picture is an outside piece too, and such a request starts later; encoded text is decoded once and scored again; the model gets the same cleaned text that was scored'
     pictures: [cleaned]
   - id: no-address
     title: Leaks without an address
@@ -571,7 +566,7 @@ go_deeper:
     pictures: [late-stop]
   - id: speed-cost
     title: Speed and cost
-    covers: 'what we add a day, by part; the marks cost most, so they stay short and go after the instructions, which keeps the products'' cached start; with cached instructions the shares rise and both decisions stand; the first word on an ordinary request, on a restarted one, and when the judge uses all its time, {{restart_worst_ms}}'
+    covers: 'what we add a day, by part; the marks cost most, so they stay short and go after the instructions, which keeps the products'' cached start; with cached instructions the shares rise and both decisions stand; a cheaper general model on everything goes over the limit; the first word usually, after a restart, and at worst, {{restart_worst_ms}}'
     pictures: [bill]
   - id: kept-scores
     title: Keeping scores of repeated pages
@@ -579,11 +574,11 @@ go_deeper:
     pictures: []
   - id: outages
     title: When a part is down or flooded
-    covers: 'classifier down: outside pieces are dropped with a notice, and the person''s question still gets an answer; judge down: unsure pieces are dropped, about {{judge_down_times}} our limit, a chosen and short breach; policy store down: the last loaded version; each product has a cap on judge calls, so one product''s wave of attacks can''t use up everyone''s; {{peak_per_s}} at the peak'
+    covers: 'classifier down: outside pieces dropped, the person''s own words go in unscored; reply check down: addresses and long strings cut; tool check down: no tools; judge down: unsure pieces are dropped, about {{judge_down_times}} our limit, a chosen breach; policy store down: the last version; each product has a cap on judge calls, so one product''s wave can''t use up everyone''s; {{peak_per_s}} at the peak'
     pictures: [down]
   - id: later-turns
     title: A line that waits for a later turn
-    covers: 'the tips page is in turn one, and Maya asks to cancel something in turn three; old pages stay in the conversation, so they keep their outside mark and wrapper; notes the assistant saves from a page are outside text too; a tool''s result is scored before the model reads it; why the yes is asked whenever outside text is anywhere in the prompt'
+    covers: 'the tips page is in turn one, and Maya asks to cancel something in turn three; old pages stay in the conversation, so they keep their outside mark and get a fresh wrapper, which loses the discount on a kept start; notes the assistant saves from a page are outside text too; a tool''s result is scored before the model reads it; why the yes is asked whenever outside text is anywhere in the prompt'
     pictures: [turns]
 
 pictures:
