@@ -1,0 +1,298 @@
+# The interviewer's notes for LFU Cache, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything here. Every value comes from running the Python reference.
+opening: Let's design a cache that throws out the least used entry. Ada sells tea online, and her checkout asks a slow
+  postage service what a parcel to a town costs, in pence. Her server keeps a few answers in memory, with room for
+  three towns. When it's full and a new town arrives, the town used the fewest times goes. Which classes would you start
+  with?
+clarifications:
+- ask: What are the keys and the values?
+  answer: Keys are text, here a town. Values are whole numbers of 0 or more, here pence. Ely posts free, so 0 is a real
+    price.
+- ask: What does a get return for a key that isn't there?
+  answer: '-1, and it changes nothing. Nothing throws.'
+- ask: Can a value be negative?
+  answer: No. A put with a negative value is refused and changes nothing, whether the key is new or already there.
+- ask: What if the capacity is 0?
+  answer: 0 or less holds nothing, so every put is ignored, get gives -1 and size gives 0.
+- ask: What counts as a use?
+  answer: The put that stores a key, a get that finds it, and a put that replaces its value. A miss and a refused put
+    count nothing.
+- ask: When several entries have the same count, which goes?
+  answer: The one whose last use is oldest. Storing a key counts as its first use.
+- ask: Does a key that leaves keep its count?
+  answer: No. A key that is evicted or removed forgets its count, and comes back as a new key.
+- ask: How many entries, and how often is it called?
+  answer: Up to a few hundred thousand, called all the time. No get or put may read every entry.
+- ask: Will callers want to see inside the cache?
+  answer: Later, yes. A key's count, removing a key, the order the entries would go in, and changing the capacity while it
+    runs.
+- ask: Do several threads call it at once?
+  answer: Design for one call at a time. We may talk about two at the end.
+entities:
+- class: Cache
+  responsibility: Owns the entries by key and the capacity. Stores, replaces and removes, tells the policy about every
+    store, use and removal, and evicts in one method.
+- class: Entry
+  responsibility: One key, its value and its count of uses.
+- class: EvictionPolicy
+  responsibility: What every way of choosing has in common, told about each store, use and removal, and asked for the
+    victim and the order.
+- class: LfuPolicy
+  responsibility: Keeps the entries grouped by count, each group in order of last use, and the lowest count, so the victim
+    is the front of the lowest group.
+- class: LfuCache
+  responsibility: The thin class callers use. Passes each call to Cache.
+  optional: true
+path:
+- phase: 'Scope: keys and values, what counts as a use, ties, what''s left out'
+  minutes: 5
+  steps: []
+- phase: 'Store, count and evict: the map, the counts, the tie'
+  minutes: 10
+  steps: [one-map, make-room, ties]
+- phase: The choosing in a part of its own
+  minutes: 5
+  steps: [rule-apart]
+- phase: 'No scan: groups and the lowest count'
+  minutes: 10
+  steps: [groups, lowest]
+- phase: Looking inside and removing
+  minutes: 5
+  steps: [look-inside, remove]
+- phase: Changing the capacity
+  minutes: 7
+  steps: [shrink, lowest-again]
+- phase: If time allows, one or two changes
+  minutes: 5
+  steps: []
+probes:
+- step: one-map
+  stage: get-put
+  first: Ely posts free. Ely is put at 0, then read. What does your get return, and how does it know Ely is there?
+  push:
+  - Bath is put at -5. What changes?
+  - The cache was made with a capacity of 0. York is put at 350. What does get york give?
+  good: 0, because it asks the map whether the key is there, never whether the value looks empty. A negative value is
+    refused and changes nothing. A capacity of 0 or less ignores every put, so get york gives -1 and size gives 0.
+- step: make-room
+  stage: get-put
+  first: The cache is full. York and Leeds have been used twice, Hull once. Bath is put. Then Bath is put again at a new
+    price. Walk me through both puts.
+  push:
+  - Why does your put choose the victim before it stores Bath?
+  - What counts as a use, and what doesn't?
+  good: The first put evicts Hull, the lowest count, then stores Bath with 1 use. The second replaces Bath's value, adds a
+    use and evicts nothing. Choosing first means the new key, at 1 use, is never its own victim; in a cache of one holding
+    York with 5 uses, storing first would make Bath evict itself. A store, a get that finds and a replace are uses; a miss
+    and a refused put are not.
+- step: ties
+  stage: get-put
+  first: York, Leeds and Bath have 2 uses each, and the cache is full. York went in first, Leeds was last used longest ago.
+    Ely arrives. Which goes?
+  push:
+  - What does your cache keep so it can tell?
+  - Two runs of the same calls. Could they evict different towns?
+  good: Leeds, the oldest last use among the tied; storing is only the first use. The cache keeps the entries in the order
+    of last use, moving a town to the end on each use, so the front is the oldest. Nothing depends on a map's own order,
+    so the same calls always evict the same town.
+- step: rule-apart
+  stage: get-put
+  first: Someone will want a second way of choosing the victim. How do you lay out the classes so it fits?
+  push:
+  - Which class removes the victim from the cache, and why that one?
+  - What does the cache have to tell the part that chooses?
+  good: The choosing is one part behind an interface, told about every store, use and removal and asked who goes next. The
+    cache keeps the map and does the removing in one method, asking for the victim, deleting it and telling the policy,
+    so no policy can leave a key in one place and not the other.
+- step: groups
+  stage: get-put
+  first: The real cache holds a few hundred thousand towns. How does a put to a full cache find its victim without reading
+    them all?
+  push:
+  - York is used again. Where does it go, and who is now first among the towns with 2 uses?
+  - Why does each group stay in order of last use with no extra work?
+  good: Group the entries by count, one insertion-ordered group per count and a map from count to group. A use takes an
+    entry out of its group and puts it at the end of the next group up, and the victim is the front of the lowest group.
+    With Ely at 1 and York then Bath at 2, a read of York leaves Bath leading the towns at 2 and York alone at 3. An entry
+    joins a group at the moment of a use, so each group stays in order of last use.
+- step: lowest
+  stage: get-put
+  first: How do you know which group is the lowest without looking at every count?
+  push:
+  - Ely was alone at 1 use, and it's read. What's the lowest now?
+  - A cache of one gets York put five times in a row. What happens to the lowest?
+  good: Keep the lowest count in one number. A new key sets it to 1. A use that empties the lowest group raises it by one,
+    to where the entry went. So after Ely's read it is 2. York put five times in a cache of one climbs with it to 5. Says
+    what breaks if the use doesn't raise it, a victim looked up in a group that's gone.
+- step: look-inside
+  stage: inspect
+  first: Ada wants a town's count and the whole order of eviction. How do you give her both without changing anything?
+  push:
+  - The groups are Hull at 1, Ely at 2, York at 3. Ely is read. What order comes out?
+  - What does your frequency say for a town that was evicted?
+  good: Neither call is a use, so nothing moves. The count comes from the entry, or 0 for a missing key, evicted ones
+    included. The order reads the groups from the lowest count up, each front first, sorting the counts since the map of
+    groups keeps none; after Ely's read it is hull, york, ely. Says the sort is fine for a look and too slow for every put.
+- step: remove
+  stage: inspect
+  first: Ada stops posting to Hull. How does Hull leave, and what happens at the next put of a new town?
+  push:
+  - Hull was the only town with 1 use. What does your lowest count say after the removal?
+  - Hull comes back later. What count does it start with?
+  good: remove takes the key out of the map and tells the policy, the same two steps as an eviction, and returns true, or
+    false if it wasn't there. The place is free, so the next new key evicts nothing. Hull's count goes with it, so it
+    comes back at 1. Notices that the lowest may now name an empty group, and says what puts it right.
+- step: shrink
+  stage: resize
+  twist: resize
+  first: At night the cache must hold fewer towns while it runs. It holds Leeds with 1 use, and York and Ely with 3. It
+    shrinks to 2. What happens?
+  push:
+  - Then it shrinks to 1. Walk me through that eviction.
+  - What does growing do, and a negative capacity?
+  good: The same single eviction a full put uses, in a loop while the size is above the capacity, returning the keys in the
+    order they went. Leeds goes first; then York, the front of group 3. Growing evicts nothing, a negative capacity changes
+    nothing, and counts and order are kept.
+- step: lowest-again
+  stage: resize
+  first: Your shrink has just evicted Leeds, the only town with 1 use, and nothing new came in. Where does your lowest
+    count point now?
+  push:
+  - Why not set it to one more, as after a use?
+  - Which method should fix it, so that remove is right too?
+  - What does finding it cost?
+  good: After an entry leaves and empties the lowest group, the lowest is found again as the smallest count that still has
+    a group, 3 here, or 0 when empty. Not one more, since the entry left rather than moved up. The fix sits in the
+    policy's removal, so remove, a shrink and a put's eviction all keep it right. It reads every count with a group,
+    usually far fewer than the entries, but as many in the worst case.
+- step: other-rule
+  twist: other-policy
+  first: Some callers want the entry used longest ago to go, whatever its count. How do you offer both?
+  push:
+  - Which classes change besides the new one?
+  - What does frequency say under the new rule?
+  good: A new policy with one order of use, the front the victim. Says honestly that more changes. The thin class picks the
+    policy, and the count, kept on the entry but written only by the old policy, must move into Cache or be kept by each
+    rule, or frequency says 1 for every key.
+- step: out-of-date
+  twist: expiry
+  first: Postage changes. Each entry should expire after a set time. Where does that go?
+  push:
+  - How do you test it so each test has one right answer?
+  good: Time comes in as a whole number on each call, never from a clock. The entry keeps an end time. An expired key is
+    missing to get, and leaves by the same path as a removal, the map and the policy, so no group keeps it. A full put
+    clears expired entries first, which needs an order by end time.
+- step: bigger-towns
+  twist: sized-entries
+  first: Entries now have sizes, and the cache holds a total size. What changes?
+  push:
+  - An entry bigger than the whole cache is put. What happens?
+  good: The single eviction runs in a loop until the new entry fits, as a shrink does. An entry bigger than the whole cache
+    is refused and changes nothing. A bigger new value for a key already there must not evict that key itself. The policy
+    stays as it is.
+- step: two-checkouts
+  twist: many-threads
+  first: Two checkouts call the cache at the same moment. What breaks, and what do you lock?
+  push:
+  - Two puts at a full cache both ask who goes. What happens?
+  - Can get skip the lock, since it only reads?
+  good: Two puts both hear the same victim; the second deletes a key that's gone and throws. A get moves an entry between
+    groups, so it writes and needs the lock too. All the state is in one cache, so one lock round each public call covers
+    it. Says the tests make one call at a time, so the tested code has no lock, and that splitting into shards evicts per
+    shard only.
+wrong_roads:
+- says: A get treats a value of 0 as missing
+  exposes: Ely posts free, so every Ely order goes back to the slow service.
+  case: Ely is put at 0, then read.
+  ask: What does your get return for Ely, and what does the page do next?
+- says: Store the new key first, then evict the lowest
+  exposes: The new key has 1 use, the lowest of all, so it can evict itself.
+  case: A cache of one holds York with 5 uses. Bath is put.
+  ask: Which key is in the cache after that put?
+  shows: one-room@start
+- says: Break ties by the key stored first, or by any of the lowest
+  exposes: The oldest last use is not the oldest store, and a map's own order is promised by nothing.
+  case: York, Leeds and Bath have 2 uses each. York went in first, Leeds was last used longest ago. Ely arrives.
+  ask: Which goes in your design, and which should?
+  shows: three-tied@a
+- says: The policy removes the victim from the cache itself
+  exposes: The policy doesn't own the map, so a key can leave one and stay in the other.
+  case: A new policy forgets to delete the key from the cache's map.
+  ask: After that put, how many keys does the cache hold, and what does the next get of the victim return?
+- says: The lowest count only ever goes down, when a new key comes in
+  exposes: After the only key at the lowest count is used, the next victim is looked up in a group that's gone.
+  case: Ely is alone at 1 use, Bath at 2, York at 3. Ely is read, then Leeds is put.
+  ask: Where does your put look for its victim?
+- says: After a removal, the lowest count is one more, as after a use
+  exposes: The entry left instead of moving up, so the next count up may not exist.
+  case: Leeds alone at 1, York and Ely at 3. The cache shrinks to 2, then to 1.
+  ask: Where does the second eviction look, and what does it find?
+levels:
+  mid: Finds a map of entries with a count, evicts the fewest uses before storing, and gets the tie by the oldest use with
+    a hint. Traces a few calls.
+  senior: Also keeps the choosing in its own part with the cache doing the removing, groups entries by count with the
+    lowest count kept in one number, and says what each call costs. Finds the stale lowest count after a removal with a
+    nudge.
+  staff: Gets there early and spends the time on the paths that change the lowest count, finding the shrink after an
+    emptied group alone. Says honestly what a second rule touches, and what one lock costs.
+rubric:
+- dimension: modelling
+  strong: Cache owns the entries and the capacity, an entry holds its count, and the choosing is a part of its own. The
+    thin class only passes calls on.
+  weak: One class that stores, counts and chooses, or counts kept in a list beside the map.
+  level:
+    mid: Reaches a cache and an entry with a count.
+    senior: Puts the choosing in its own part, told about every store, use and removal.
+    staff: Says who owns each fact, and why the cache does the removing.
+- dimension: extensibility
+  strong: A second rule is a new policy, and says that the thin class and the count change too.
+  weak: An if for each rule inside put, or claims a new rule touches only one class.
+  level:
+    mid: Adds a second rule once shown where the choice lives.
+    senior: Keeps the choice apart before the second rule is asked for.
+    staff: Says where the count should live so a second rule doesn't break frequency.
+- dimension: correctness
+  strong: Ties by the oldest last use, the victim chosen before storing, a replaced value counted as a use, and the lowest
+    count right after a use and after a removal.
+  weak: Ties by the order stored, a new key that can evict itself, or a lowest count that goes stale.
+  level:
+    mid: Evicts the fewest uses and refuses bad input.
+    senior: Gets ties, the lowest after a use, and a value of 0.
+    staff: Finds the stale lowest count after a shrink without a hint.
+- dimension: codeQuality
+  strong: Short methods with plain names, one place that evicts, and a lowest count kept in the calls that change it.
+  weak: Eviction written twice, in put and in the shrink, or a lowest count patched by its callers.
+  level:
+    mid: Readable methods with sensible names.
+    senior: One method that evicts, used by put and the shrink alike.
+    staff: Keeps the repair in the policy so no caller needs to know the order of calls.
+- dimension: testing
+  strong: Traces calls aloud with the groups and the lowest count after each, and picks the cases that break things.
+  weak: Says it works, or tests only puts below the capacity.
+  level:
+    mid: Traces a few calls when asked.
+    senior: Picks a tie, a key used many times in a row and a removal unasked.
+    staff: Picks a shrink that empties the lowest group and goes on evicting.
+- dimension: communication
+  strong: Follows Ada's calls, says what breaks before each change, and keeps to the time.
+  weak: Draws the final classes first, and can't say what each part is for.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, put a call on the board and ask what the cache holds after it.
+  Let their own trace show the mistake: don't say the lowest count goes stale, ask where the next victim is looked for.
+
+  Asked about ties, give the rule and stop. Don't say how the order of use is kept: the tie probe is there to test it.
+
+  Two things look alike and are not. After a use that empties the lowest group, the lowest is one more. After a removal
+  that empties it, the next count up may not exist, and it must be found among the counts that have a group.
+
+  Settled comparisons: a heap ordered by count and last use finds the victim, but every use changes an entry inside it.
+  Recomputing the lowest by looking at every count on each emptied group is right but is the search the design removes.
+  Letting the shrink fix the lowest count mends the shrink and leaves remove broken. A time of last use on each entry
+  works but compares them all.
+
+  The tested code makes one call at a time and holds no lock, no disk and no clock. A candidate who adds a lock in the
+  design is right to; they needn't write it. Judge by what they reached alone; a step reached after a nudge counts a
+  level lower."
