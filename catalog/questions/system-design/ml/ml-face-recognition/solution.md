@@ -59,7 +59,7 @@ Maya walks into lane 3 with nothing in her hands, and the lane must decide. No n
 
 Start with what needs no training. The lane camera finds the face, lines up the eyes, and shrinks it to a small grey picture. A lane unit, a small computer beside each lane, compares it pixel by pixel with each enrolment photo. If the closest photo is close enough, the lane opens.
 
-The pixel distance says how different two pictures are, and 0 means the same picture. Anyone can see why it said yes. The badge reader stays beside the camera to the end, as the way in for anyone the face can't settle.
+The pixel distance says how different two pictures are, and 0 means the same picture. The lane opens under a cut, the threshold the question asks about. Anyone can see why it said yes. The badge reader stays beside the camera to the end, as the way in for anyone the face can't settle.
 
 Try it on two faces from the morning, in {{fig:three-faces}}. Maya at 8:52 has rain on her face and her hood up, lit from one side. She is 0.41 from her enrolment photo. Lina at 8:53 is dry, under lights like the enrolment desk's, and she is 0.27 from Maya's photo.
 
@@ -77,17 +77,23 @@ Maya in the rain is further from her own photo than Lina is. Who it is matters l
 
 > Think first: How can a network recognise Maya if it has never seen her?
 
-A network reads a face and gives {{vector_values}}: a point. That list is an **embedding**, the list of numbers a network gives for a face, a point where one person's faces land together. Two points are compared by the angle between them. The score is 1 for the same direction and 0 for unrelated, so higher means more alike.
+A network reads a face and gives {{vector_values}}: a point. That list is an **embedding**, the list of numbers a network gives for a face, a point where one person's faces land together.
+
+Two points are compared by the angle between them. The score is 1 for the same direction and 0 for unrelated, so higher means more alike. That's the other way round from step 1, where a lower distance meant closer.
 
 How do we train the network? Here are three ways.
 
 | Option | Verdict |
 |---|---|
-| A classifier over everyone enrolled at Alder Street | Breaks: every new hire needs a new model, and Lina has to come out as somebody, most likely Maya |
+| A classifier that names everyone enrolled at Alder Street | Breaks: every new hire needs a new model, and Lina has to come out as somebody, most likely Maya |
 | Train on pairs, same person or not | Works at a cost: nearly every pair drawn from so many people is easy, so most of the training teaches nothing |
-| Sort every training person, with a gap kept between people, then keep the point | Our pick |
+| A classifier over consented training volunteers, kept only for its point | Our pick: nobody at a gate is in it, so a new hire needs no new model |
 
-We train on {{train_people}}, about {{photos_each}} each. The network learns to sort every photo to its person, while keeping a gap between people. Then the sorting layer is thrown away, and the point just before it is kept. Go deeper says why the gap matters.
+Rows 1 and 3 both sort photos into people. The difference is whose. Row 1 sorts into the people at the gates, so its answer is always one of them. Row 3 sorts into volunteers who will never stand at a gate, and keeps only the point.
+
+We train on {{train_people}}, about {{photos_each}} each. The network's last layer, the sorting layer, picks which of those people a photo shows. Training also keeps a gap: a photo must score clearly higher with its own person than with the nearest other one.
+
+After training, the sorting layer is thrown away, and we keep the numbers that fed it: the point. Go deeper says why the gap matters.
 
 The network never needs to have seen Maya. It has learned what makes faces differ, so her faces land near each other too. Enrolment keeps her point, and each new face is compared with it.
 
@@ -117,9 +123,9 @@ Here it does real harm. The network keeps a gap between people, so a wrong photo
 
 {{figure: far-photo}}
 
-So each photo is compared with the centre of its person's other photos, and the far ones go to a person who checks them. The sister sits far from the other 23, and she is taken out.
+So each photo is compared with the centre of its person's other photos, using points from the network trained last time. The far ones go to a person who checks them. Here the sister sits far from the other 23, and she is taken out. A sister is still the hardest photo to catch, since she sits nearer than a stranger would.
 
-A second source teaches the hard cases. A gate refusal that ends in a badge tap is a face the network got wrong: Maya, refused in the rain, then proved by her badge. We keep these only with her consent. A borrowed badge makes one of them wrong, so they are checked the same way.
+A second source teaches the hard cases. A gate refusal that ends in a badge tap is a face the network got wrong, and the badge, not the gate, names it: Maya, refused in the rain. We keep these only with her consent. A borrowed badge makes one of them wrong, so they are checked the same way.
 
 Volunteers cost money and time, and they skew young. So who agrees decides who the network knows well, and step 7 finds out what that does. Checking far photos also drops some real hard cases. And a network trained before someone withdrew keeps what it learned until it is replaced.
 
@@ -160,7 +166,9 @@ A stranger who picks up Maya's phone may get in at most one in {{phone_one_in}}.
 
 Count strangers' scores, not owners'. We keep {{volunteers}} out of training, captured on phones and at gates. They are split off as whole people, with families kept on one side, so nobody's sister trained the network that is tested on her.
 
-Every pair of two different volunteers is a stranger trying someone else's phone. That's {{stranger_pairs}}. We set the cut where strangers beat it at most one in {{phone_one_in}}, and that's 0.55. This share is the **false match rate**: the share of comparisons of two different people that score above the cut.
+Then they are split again, the same way, into two halves. One sets every cut. The other is kept for step 8's release check, so no cut is tuned to it.
+
+Every pair of two different volunteers in the first half is a stranger trying someone else's phone. That's {{stranger_pairs}}. We set the cut where strangers beat it at most one in {{phone_one_in}}, and that's 0.55. This share is the **false match rate**: the share of comparisons of two different people that score above the cut.
 
 {{figure: two-hills}}
 
@@ -199,19 +207,21 @@ How strict? That's a price. Each step stricter keeps out more strangers and refu
 
 The phone's cut costs {{loose_cost}} a day, nearly all of it strangers let in. One in {{mid_one_in}} costs {{mid_cost}}.
 
-A stricter cut, one in {{strict_one_in}}, refuses {{strict_refused_pct}} of staff, and pays {{taps_per_kept_out}} for each stranger it keeps out. That's more than the owner's price, so we take one in {{mid_one_in}}, a cut of 0.62.
+A stricter cut, one in {{strict_one_in}}, refuses {{strict_refused_pct}} of staff. It pays {{taps_per_kept_out}} for each stranger it keeps out. The owner prices a stranger at only {{stranger_price}}, so we take one in {{mid_one_in}}, a cut of 0.62.
 
 At 0.62, Tomas's best match is too low: nobody. Lina's best is Maya at 0.48: nobody. Maya at 0.71 walks through.
 
-Searching every template is cheap here. One search is {{search_mults}}, a few milliseconds on the site controller, so the time limit isn't what's tight. An approximate index could skip Maya's template and refuse her, and Go deeper shows we don't need one.
+Searching every template is cheap: one search is {{search_mults}}, about a millisecond. An approximate index could skip Maya's template, and Go deeper shows we don't need one.
 
-Staff are refused more often: {{mid_taps}} a day here, not {{loose_taps}}. And one comparison now has to keep a far rarer promise, one in {{mid_pair_one_in}}. That takes many more strangers to prove.
+Staff are refused more often: {{mid_taps}} a day here, not {{loose_taps}}. And each comparison must keep a far rarer promise. A stranger gets {{site_people}} chances to match, so for one stranger in {{mid_one_in}}, each chance must be {{site_people}} times rarer: one in {{mid_pair_one_in}}.
 
-The cut was set on all volunteers together. Tomas is 63. Is one in {{mid_one_in}} true for strangers like him?
+Only about {{pairs_above_gate_cut}} of the first half's pairs score that high, and they share people. So the cut is read off a curve fitted to the strangers' tail lower down, where pairs are many.
+
+The cut was set on the first half's volunteers together. Tomas is 63. Is one in {{mid_one_in}} true for strangers like him?
 
 ## Step 7: Read the errors for each group of people {#groups}
 
-Read the volunteers by group at 0.62. Strangers over 60 match somebody {{older_times}} as often as the promise allows: one in {{older_one_in}}, not one in {{mid_one_in}}.
+Read the first half's volunteers by group, starting at the phone's cut, where matches are many. There, strangers over 60 match somebody {{older_loose_seen}} times, {{older_times}} as often as their share. At 0.62 that's one in {{older_one_in}}, not one in {{mid_one_in}}.
 
 The total about kept the promise because most volunteers are young. Tomas, at 63, is in the group it fails.
 
@@ -219,43 +229,47 @@ The total about kept the promise because most volunteers are young. Tomas, at 63
 
 {{figure: group-bars@first}}
 
+Why read the factor at 0.55? At 0.62 the older group matched only {{older_seen}} times, from a handful of people: enough to see a problem, too few to size it. From {{older_loose_seen}} matches, the factor is {{older_times}}, give or take {{older_times_spread}}. Using it higher up assumes the older group's scores tail off as fast as everyone's, and step 8 tests that.
+
 So every rate is reported for each group: age band, sex and skin tone, and each camera and light. An error rate that differs from one group of people to another is a **demographic differential**. The network learned less about faces it saw less. In those groups, strangers look more alike to it, and score higher.
 
-Why not give each group its own cut? That needs a sensitive group stored for everyone enrolled. Worse, the group that matters is the stranger's, and nobody knows it. Tomas would be judged by Gil's group, not his own.
+Why not give each group its own cut? That needs a sensitive group stored for everyone enrolled. Worse, the group that matters is the stranger's, and nobody knows it. The lane compares Tomas with Gil's template, and doesn't know Tomas's group, so it could only use Gil's.
 
-So the gate keeps one cut, set where the worst group keeps the promise. The older group has too few matches to read that cut off directly. So we measure how fast matches fall as the cut rises, on all volunteers, where matches are many. There, 0.64 gives {{raised_drop}} fewer matches than 0.62, which brings the older group to about one in {{older_raised_one_in}}.
+So the gate keeps one cut, set where the worst group keeps the promise. The curve fitted in step 6 gives {{raised_drop}} fewer matches at 0.64 than at 0.62. That brings the older group to about one in {{older_raised_one_in}}.
 
 {{figure: group-bars}}
 
-At 0.64, none of the older group's searches matches anyone. Maya at 0.71 still walks through. Staff are refused {{raised_refused_pct}} of the time instead of {{mid_refused_pct}}, so Alder Street sees {{raise_taps}} more a day.
+Maya at 0.71 still walks through. Staff are refused {{raised_refused_pct}} of the time instead of {{mid_refused_pct}}, so Alder Street sees {{raise_taps}} more a day.
 
-That's the price of one promise for everyone, paid until the cause is fixed. The fix is more older volunteers in training, and the next network checked group by group.
+Step 6 refused a stricter cut as dearer than the owner's price, and this raise costs about as much per stranger kept out. We pay it for another reason: the promise must hold for every group, and no price decides that. It lasts until the cause is fixed, with more older volunteers in training and the next network checked group by group.
 
-But the cut is only as sure as the count behind it. None of the older group's searches matched at 0.64. Is that proof, from {{older_volunteers}}?
+But 0.64 was read off a curve, on the half that set it. Does the older group keep the promise on people the cut has never seen?
 
 ## Step 8: Count enough strangers to trust a rate {#trials}
 
-Each volunteer can be searched against everyone else, about {{searches_per_person}} galleries the size of Alder Street's. So the older group's {{older_volunteers}} give {{older_searches}}, and none matched at 0.64. To show one in {{mid_one_in}}, we need {{searches_needed}} with none.
+Now count the second half, which set no cut. Each volunteer there can be searched against everyone else in the half, about {{searches_per_person}} galleries the size of Alder Street's. Its older group's {{older_volunteers}} give {{older_searches}}, and none matched at 0.64. To show one in {{mid_one_in}}, we need {{searches_needed}} with none.
 
 > Think first: None of the older group's searches matched. Does that prove the promise?
 
 Zero mistakes proves a rate only as small as the count allows. Suppose the true rate were one in {{mid_one_in}}. Then {{searches_needed}} would show at least one match {{sure_pct}} of the time. So zero in that many shows the rate is under the promise, at that confidence.
 
-That shortcut is the **rule of three**: with none seen in n tries, the rate is under three in n, 95 times in 100. Zero in the older group's {{older_searches}} shows only one in {{older_bound_one_in}}. A group right at the promise shows zero that often about one time in {{older_zero_one_in}}, so its zero proves nothing yet.
+That shortcut is the **rule of three**: with none seen in n tries, the rate is under three in n, 95 times in 100. Zero in the older group's {{older_searches}} shows only one in {{older_bound_one_in}}. A group exactly at the promise would show zero in {{older_searches}} about one time in {{older_zero_one_in}}. So this zero proves little yet.
 
 {{figure: enough-searches@count}}
 
-Showing a group is over the promise takes far fewer. At 0.62 the same group matched {{older_seen}} times, plenty to see it fail.
-
-Searches aren't independent tries, either. A person with a double, someone who looks like them, fails in several searches, so the searches count for less than their number. At 0.62, where there are matches to count, each older volunteer with any had {{repeat_matches}}. At 0.64 there is nothing to count, so we carry that figure up, as {{fig:enough-searches}} shows.
+Searches aren't independent tries, either. A person with a double, someone who looks like them, fails in several searches, so the searches count for less than their number. At 0.55, where matches are many, each older volunteer with any had {{repeat_matches}}. We assume doubles repeat as much at 0.64, and divide the searches by {{repeat_matches}}, as {{fig:enough-searches}} shows.
 
 {{figure: enough-searches}}
 
-So the release rule is this: at the cut, every group's bound, counted this way, is under the promise. If not, the launch waits, and that group grows. Here it needs at least {{older_needed}} even if every search were independent, so that's a floor. With doubles counted, it's about {{older_needed_people}}.
+So the release rule is this: on the half that set no cut, every group's bound, counted this way, is under the promise. If not, the launch waits, and that group grows. Here it needs at least {{older_needed}} even if every search were independent, so that's a floor. With doubles counted, it's about {{older_needed_people}}.
 
-All volunteers together give far more searches than the promise needs, and only the older group falls short. Recruiting older volunteers is cheaper than a stricter cut for everyone.
+Both rest on factors read at 0.55, so they're re-read as the group grows. The count itself tests them.
+
+Only the older group falls short, and recruiting it is cheaper than a stricter cut for everyone. But every group needs this many, by age, sex, skin tone, camera and light. So recruiting is planned group by group, which multiplies it.
 
 More photos of each volunteer won't help. More photos of the same two people aren't new strangers, because how sure we are comes from people. Recruiting takes weeks and money, and the launch waits. And no count of volunteers says anything about faces unlike any of them.
+
+Galleries are mostly young, too, while older strangers match older staff, as Tomas matched Gil. So a building with many older staff is tested with galleries of its own age mix.
 
 The counts hold now. But every one of them assumed a real face in front of the camera.
 
@@ -273,15 +287,19 @@ So ask a second question before the match: is a live face in front of the camera
 
 It learns from a red team, people paid to attack, who record every kind of fake in {{fig:fake-kinds}}. Asking everyone to blink helps a little. But a video blinks too, so blinking is one sign among many.
 
-A face it calls fake gets no match at all, and goes to the badge. The lane's record also goes to the guard desk, where a person looks within a minute.
+A face it calls fake never opens the lane, and goes to the badge. It is still compared with the templates, only to learn whom it aims at. The lane's record goes to the guard desk, where a person looks within a minute.
 
-The tablet at 19:40 shows glare and a screen's edge. The check says fake, and the lane stays shut without comparing anything. Maya at 8:52 is wet and lit from one side, but live, so the check passes and the match runs.
+The tablet at 19:40 shows glare and a screen's edge. The check says fake, and the lane stays shut. It aims at Maya, so it is the first fake against her today. Maya at 8:52 is wet and lit from one side, but live, so the check passes and the match runs.
 
-How good must it be? It may let through one in {{attack_pass_one_in}}, a far weaker promise than one in {{mid_one_in}}. That's enough because a stranger walks in without trying, while a fake is a planned attack on one person, on camera. A refused fake is seen at once, so it rarely gets a second try.
+How good must it be? Each kind of fake is tested by the same counting: {{attacks_needed}} with none passing show fewer than one in {{attack_pass_one_in}}. The red team records {{attacks_per_kind}} of each kind, from many fakes of many faces, so one fake tried twice isn't two tests. With none passing, that shows one in {{attack_bound_one_in}}.
 
-Each kind of fake is tested by the same counting: {{attacks_needed}} with none passing show fewer than one in {{attack_pass_one_in}}. The red team records {{attacks_per_kind}} of each kind, from many fakes of many faces, so one fake tried twice isn't two tests. With none passing, that shows one in {{attack_bound_one_in}}.
+An attacker picks the best kind, so every kind must pass. Even so, one in {{attack_pass_one_in}} a try is far weaker than one in {{mid_one_in}}, and an attacker can try again elsewhere until one gets through.
 
-A phone asks for the passcode after {{lockout_tries}}.
+So fakes are counted by whom they aim at, across every lane and building. After {{fake_tries}} in a day, that person's face alone opens nothing until tomorrow, and they tap a badge. An attack on Maya gets {{fake_tries}} tries, at one in {{attack_pass_one_in}} each.
+
+At the owner's price, that attack costs at most {{attack_cost}}, and locking Maya costs her a few badge taps. A far stricter check would refuse real faces in poor light every day. That costs more than attacks that are rare and filmed as they happen.
+
+A phone does the same: after {{lockout_tries}}, fakes included, it asks for the passcode.
 
 The check refuses some real faces too, mostly in poor light, and they join the badge taps. And a new kind of fake is ahead of the recorded set until the red team finds it, so they attack every month.
 
@@ -303,7 +321,9 @@ The new network gets its own cut, set on its worst group with step 8's counts. T
 
 {{figure: two-networks}}
 
-Its answers are written down and compared lane by lane: how often each refuses staff, and where they disagree. Maya's photos were kept with her consent, so her new template is ready before Alder Street switches. While both run, her face scores 0.71 on the old network and 0.76 on the new, and both would open.
+Its answers are written down and compared lane by lane: how often each refuses staff, and where they disagree. Maya's photos were kept with her consent, so her new template is ready before Alder Street switches. While both run, her face scores 0.71 on the old network and 0.76 on the new, above the new network's own cut.
+
+Shadow scoring can't see strangers let in. Their rate comes from step 8's count, and later from step 11's badge checks.
 
 A building switches when the release rule holds. Every group's bound is under the promise, every kind of fake passes its test, and no more staff are refused at its lanes. Both templates are kept until then, so it can switch back.
 
@@ -327,17 +347,23 @@ That's **selection bias**: learning only from the cases our own answers let us s
 | Check only the entries just above the cut | Breaks: a twin or a mask that scores high is never checked, and nobody knows what share the checks stand for |
 | A badge check drawn by chance, more often near the cut, with the chance saved | Our pick |
 
-So now and then the lane asks for a badge even after a match. It's picked by chance, and the chance is saved in the entry log. Mistakes sit just above the cut, where {{near_share_pct}} of entries score within 0.05. Those are drawn {{near_draw_pct}} of the time, and the rest {{far_draw_pct}}.
+So now and then the lane asks for a badge even after a match. It's picked by chance, and the chance is saved in the entry log.
+
+Mistakes sit just above the cut, where the lanes' logs show {{near_share_pct}} of entries within 0.05 of it. Those are drawn {{near_draw_pct}} of the time, and the rest {{far_draw_pct}}.
+
+The draw happens as soon as the face matches, before the lane opens. A drawn entry stays shut until a badge is tapped. For staff that's a tap and a few seconds, about {{site_draws}} a day at Alder Street.
 
 {{figure: badge-draw@draws}}
 
-A badge that names someone else, or no badge, goes to a person at the guard desk, who checks the camera's record. The April stranger had a {{near_draw_pct}} chance, and he was drawn. He has no badge, the lane stays shut, and a guard comes.
+A badge that names someone else, or no badge, goes to a person at the guard desk, who checks the camera's record. The April stranger had a {{near_draw_pct}} chance of being drawn, and this time he was. He has no badge, the lane stays shut, and a guard comes.
 
 Each case found counts for every entry like it that wasn't drawn, as {{fig:badge-draw}} shows. One near the cut counts as {{near_weight}}, and one far above it many times more. Counted once each, the mistakes would seem to sit only where we looked.
 
 {{figure: badge-draw}}
 
-Is it enough? At the promise, at most {{strangers_in_all}} are let in across all buildings. Most sit near the cut, so up to {{found_month}} are found a month, enough to see the rate double. For a rate over every entry, the {{draws}} count like {{draws_count_like}} drawn evenly, since a far draw weighs so much more.
+Is it enough? At the promise, at most {{strangers_in_all}} are let in across all buildings. Most sit near the cut, so up to {{found_month}} are found a month. If the rate doubled, twice as many would be found, far more than chance moves a count that size.
+
+A far draw stands for {{far_weight}} entries and a near one for {{near_weight}}, so a few far finds swing a rate over every entry. The {{draws}} drawn a day are only as steady as {{draws_count_like}} drawn evenly.
 
 One building's month holds only about {{site_found_month}}. So the checks are read across buildings, by camera model and by month.
 
@@ -415,7 +441,7 @@ The lane has {{budget_ms}} from a face coming into view. The camera picks its sh
 
 {{figure: rush}}
 
-One search of Alder Street is {{search_mults}}. Even if a whole day's entries came in one quarter hour, that's {{rush_searches_s}}, a few tens of millions of multiply-adds a second. A small accelerator does that easily, so the search is exact, and never skips Maya's template.
+One search of Alder Street is {{search_mults}}, about a millisecond. Even if a whole day's entries came in one quarter hour, that's {{rush_searches_s}}, a few tens of millions of multiply-adds a second. The site controller's ordinary processor does that easily, so the search is exact, and never skips Maya's template.
 
 A gallery of every building would be {{central_mults}} a search. That's where an approximate index becomes worth its misses, and one more reason the gallery stays one building.
 
@@ -443,7 +469,7 @@ A twin scores like the owner, and no group cut fixes it, because the network can
 
 Sorting {{train_people}} at once pushes each photo toward its own person and away from every other. The gap kept between people puts the line between "same" and "different" at about the same score for everyone, even people never seen. That's what lets one cut work for strangers.
 
-Pairs and triples of photos learn the same thing, but most pairs drawn at random are easy, so the hard ones have to be hunted for. The sorting layer is as wide as the number of people, and it's thrown away after training.
+Pairs and triples of photos learn the same thing, but most pairs drawn at random are easy, so the hard ones have to be hunted for.
 
 ### A thief with Maya's phone {#phone-thief}
 
