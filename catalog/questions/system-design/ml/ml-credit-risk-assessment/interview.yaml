@@ -1,0 +1,255 @@
+# The interviewer's notes for Credit Risk Assessment, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the system that decides on loan applications for a lender, approve at a rate or
+  decline. Take one morning a year ago. Rosa has fifteen years of credit. Ines has a clean twelve-year file,
+  but her card use just tripled and her pay stopped. Kofi moved here two years ago, is paid every two weeks,
+  and his credit file is eight months old. How would you decide on them?
+clarifications:
+- ask: What can the system answer?
+  answer: Approve at a rate, or decline. The rate follows the risk, up to a cap of {{rate_cap_pct}} a year
+    that the law and the lender set.
+  shows: question
+- ask: How many applications, and how fast?
+  answer: About {{applications_per_day}}. The applicant waits at most {{decision_s}}. A credit report costs
+    {{bureau_cost}} and can take {{bureau_s}}.
+- ask: How many are approved, and how many go bad?
+  answer: About {{approval_pct}} are approved. About {{bad_loan_pct}} of approved loans go bad within the year.
+- ask: When do we know a loan went bad?
+  answer: Repayments are seen monthly, and a loan runs a year. What counts as bad is yours to say.
+- ask: What does a bad loan cost?
+  answer: A loan is about {{loan_amount}}. When a borrower stops paying, the lender loses about {{lgd_pct}}
+    of it. Money costs the lender {{cost_funds_pct}} a year, and it wants a margin of {{margin_pct}}.
+- ask: What data can we use?
+  answer: The application form, a paid credit report, bank account data the applicant shares with consent,
+    and our history with returning customers. Protected traits and close stand-ins are banned.
+- ask: Must a decline be explained?
+  answer: Yes. Every decline gets its main reasons in words a customer can read, with a notice. A regulator
+    may ask about any decision years later.
+- ask: Can we test on real applicants?
+  answer: Yes, with a cap on the extra loss a test may cause.
+- ask: Do we have past loans with outcomes?
+  answer: Yes, every loan the lender made, with its monthly repayments. Declined applicants have nothing.
+- ask: What happened to Rosa, Ines and Kofi?
+  answer: Rosa was 35 days late once, then repaid in full. Ines paid once, was 90 days past due by month
+    5, and was written off in month 8. Kofi was declined, so nobody knows.
+path:
+- phase: Scope, costs, and what counts as bad
+  minutes: 6
+  steps:
+  - bad-loan
+- phase: A first scorer and a rate
+  minutes: 8
+  steps:
+  - points-table
+  - price
+- phase: The model, honest rows and reasons
+  minutes: 10
+  steps:
+  - trees
+  - served-values
+  - reasons
+- phase: A real chance, and a label that comes sooner
+  minutes: 9
+  steps:
+  - calibrated
+  - early-flag
+- phase: The people we declined, fairness, and a safe release
+  minutes: 12
+  steps:
+  - declined
+  - equal-risk
+  - release
+probes:
+- step: bad-loan
+  first: Rosa was 35 days late once, then repaid everything. Was her loan bad?
+  push:
+  - Why not wait for a write-off? That's the real loss.
+  good: No. Bad is the loss the lender wants to limit, so 90 days past due or written off, within a year.
+    Rosa cost almost nothing. Knows a write-off is late and moves with collections' rules, and that a declined
+    applicant like Kofi has no label at all.
+- step: points-table
+  first: You have a year of labelled loans and no model. What answers today's applicants?
+  push:
+  - Why keep this table once you have a better model?
+  good: A points table fitted on last year's loans, readable line by line, approving above a cutoff. Keeps
+    it as the bar any model must beat and the fallback when a model is down. Knows it adds signs one at a
+    time and gives everyone one rate.
+- step: price
+  first: Rosa and Ines get the same rate. How would you set a rate per applicant?
+  push:
+  - Money costs the lender more from tomorrow. What do you change?
+  - Why not train the model to predict the rate directly?
+  good: 'Rate is the cost of money plus the chance times the share lost, plus a margin. Rosa at {{rosa_pd}}
+    pays {{rosa_rate}}. Kofi at {{kofi_pd}} would need {{kofi_rate}}, over the cap, so he is declined; the
+    cap replaces the cutoff at {{max_pd}}. Costs sit in a versioned policy table apart from the model, so
+    a dearer cost of money changes the table only.'
+- step: trees
+  first: The table gave Ines {{ines_pd}}, and she went bad. What model would you use instead, and why?
+  push:
+  - Would you let the model learn any direction for every sign?
+  - Why not a neural network over her transactions?
+  good: Boosted trees over the report, the form and consented bank data, since they weigh signs together
+    and score in milliseconds. Holds known directions so more missed payments never lower risk. Ranks Rosa,
+    Kofi, Ines. A network must beat the trees first, and is harder to explain and to turn into a chance.
+- step: served-values
+  first: Your trees catch nearly every bad loan in the test. Are you pleased?
+  push:
+  - Ines's test row shows three missed payments. How many had she missed when she applied?
+  good: Suspicious. The rows were built from today's tables, so they hold payments missed on our own loan.
+    Rebuilds past rows from reports saved that morning with the serving code, and logs the signs used with
+    every decision, under the application id, with missing marks and versions. Doesn't just drop the sign.
+- step: reasons
+  first: Your model declines Ines. She asks why. What does she get?
+  push:
+  - Two applicants who look alike get different top reasons. Why, and what do you do?
+  good: Each sign's push on her score from the average applicant's, the largest towards decline turned into
+    fixed plain sentences, stored with the decision and the model version. Pay that stopped, then card use.
+    Knows a push explains the model, not a cause. Groups signs that move together into one reason.
+- step: calibrated
+  first: The model says {{rosa_tree_pd}} for Rosa. Do you price her on that?
+  push:
+  - The ranking on old loans is excellent. Isn't that enough?
+  good: 'Checks the size on later loans the model never trained on, band by band: Rosa''s band went bad
+    {{seen_pct}}, so each such loan earns {{rosa_short}} a year too little. Fits a rising map from score
+    to the share that went bad, checks it band by band and by group, and prices on that. Order is not size.'
+- step: early-flag
+  first: A loan is two months old and paid so far. Can it train your model?
+  push:
+  - Why not just train on whether it was 90 days late by month six?
+  good: 'Not as a good loan; its outcome is unknown. Splits the label: 90 days past due within six months,
+    final at {{proxy_days}}, then a late part for loans clean at six months. Chains them, early plus the
+    chance of passing times late, never adds them. Leaves a loan too young for a part out of it.'
+- step: declined
+  first: Kofi was declined. Where in next year's training data is his outcome?
+  push:
+  - Finance asks why you lend to people your own model declines. What do you say?
+  - Why at random, and not the safest-looking declines?
+  good: 'Nowhere, and more loans won''t fix it. Approves {{band_draw_pct}} of a band just past the line at
+    random, saves the chance, weights each row by {{band_weight}}. Sizes it: {{band_per_day}}, about {{band_loss_share}}
+    of credit losses, a daily loss limit, never past a hard rule. Says what stays unknown far past the band.'
+- step: equal-risk
+  first: In the band, thin files went bad {{thin_seen_pct}} of the time and the rest {{rest_seen_pct}}, at
+    the same chance. What does that tell you, and what do you do?
+  push:
+  - You never use national origin. Why should this matter?
+  - Why not just make approval rates equal across groups?
+  good: The model overstates thin files, which are common among recent arrivals, so file age stands in for
+    national origin. Tests at equal risk and on approvals, with group data held apart. A gap stops a release.
+    Looks for a fairer model at about the same loss, such as capping file age. Rejects forcing equal approvals.
+- step: release
+  first: The new model wins on old loans. Do you switch everyone today?
+  push:
+  - After two weeks, the new model's losses look lower. Can you say it's better?
+  - Someone applies twice in a month. Which model answers?
+  good: 'No. Old loans held back, by group; a shadow run that changes nothing; then {{test_pct}} of applicants
+    by a hash of applicant id, with a loss cap and guardrails. After {{experiment_days}} it has {{test_loans}},
+    but no early flag is final for months. Then a gap of {{min_gap}} shows. Watches flags by month afterwards.'
+- step: late-report
+  first: The credit report doesn't come back in time. What does the applicant see?
+  good: Pending and a retry, never a decline, since an outage says nothing about the person. A missing sign
+    is marked, never zero. The points table answers if the model is down. A resent application gets the
+    saved answer and buys no second report.
+- step: first-pass
+  first: Reports cost {{bureau_cost}} each. Can you buy fewer?
+  good: A cheap pass on the form declines {{first_pass_pct}} before any report, about {{pull_savings}}. Its
+    declines get reasons and sit in the fairness checks. A small random share still gets a report, to
+    measure its misses.
+- step: downturn
+  first: The economy turns. What do you see first, and what do you change?
+  good: The mix of scores moves first, then early flags by month of approval run above what was said. Refits
+    the map sooner and the late part, and tightens the policy table. Doesn't retrain in a panic. Keeps the
+    band running.
+- step: measures-disagree
+  first: A candidate narrows the approval gap between groups and widens the gap at equal risk. Ship it?
+  good: Reports both. A named owner with legal advice decides, and the choice and its numbers are written
+    down.
+wrong_roads:
+- says: Calls any late payment a bad loan
+  exposes: Rosa repaid every dollar, and a model trained that way declines people like her.
+  shows: two-loans
+- says: Builds training rows from today's report and account tables
+  exposes: The rows hold payments missed after the decision, so the test looks perfect and the model is
+    worse live.
+  shows: ines-row@rebuilt
+- says: Prices on the raw model score
+  exposes: The order is right, but the size is off by band, so loans like Rosa's lose most of their margin.
+  shows: said-seen
+- says: Counts loans with no bad payment yet as good
+  exposes: Young loans look safest, so the model learns that being new means being safe.
+- says: Treats declined applicants as bad loans, or leaves them out and calls it unbiased
+  exposes: The model is told the old line was right, and never learns about people like Kofi.
+  shows: unknowns@gap
+- says: Says the model is fair because it never sees protected traits
+  exposes: File age stands in for national origin, and thin files went bad far less than the model said.
+  shows: same-band
+- says: Reads a two-week test's losses
+  exposes: No loan in it can be 90 days past due yet. The early flags take months.
+levels:
+  mid: Defines a bad loan as 90 days past due or written off within the year, not any late payment. Starts
+    from a readable points table, then trees. Trains on what the decision saw, and gives readable reasons.
+  senior: Builds the rate from the chance, the share lost, the cost of money and a margin, with costs in
+    a table apart from the model. Checks that the chance is the right size, band by band. Splits the label
+    so the model learns sooner. Releases through old loans, a shadow run and a share of applicants.
+  staff: Sees early that declines never get an outcome, and fixes it with random approvals in a band, saved
+    chances and a loss limit. Tests fairness at equal risk and finds the stand-in. Says what a two-week test
+    can and can't show, and what stays unknown.
+rubric:
+- dimension: framing
+  strong: Turns the goal into a chance of going bad within the year, priced into a rate under a cap. Says
+    what counts as bad and why. Keeps the policy apart from the model.
+  weak: Calls it approve or decline, and counts any late payment as bad.
+  level:
+    mid: Defines bad as the loss the lender wants to limit.
+    senior: Builds the rate from the chance, the share lost and the costs.
+    staff: Says early that declines never get an outcome.
+- dimension: dataAndFeatures
+  strong: Trains on the signs the decision saw, logged with each decision. Splits a year-long label into
+    an early and a late part. Keeps group data out of the model and checks stand-ins.
+  weak: Looks signs up later, or counts young loans as good.
+  level:
+    mid: Lists allowed signs and bans protected traits.
+    senior: Logs what the decision saw and chains an early label.
+    staff: Finds the stand-in for a protected trait, and plans how a new sign gets its history.
+- dimension: modelChoice
+  strong: A points table as the bar, then boosted trees with one-way limits, and a map that makes the score
+    a real chance.
+  weak: Reaches for a deep network with no way to explain a decline, or prices on raw scores.
+  level:
+    mid: Picks trees, and explains why over the table.
+    senior: Holds known directions and fixes the score's size.
+    staff: Knows when the map goes stale, and what refits it.
+- dimension: evaluation
+  strong: Checks size band by band and by group on later loans, at equal risk, with the band's rows weighted.
+    Releases through old loans, a shadow run and a share by applicant id.
+  weak: Quotes ranking accuracy on a random mix of old loans, and reads a two-week test's losses.
+  level:
+    mid: Tests on later loans, not the ones trained on.
+    senior: Checks the chance's size, and runs a test by applicant id.
+    staff: Weights random approvals, and says what the test can't show in two weeks.
+- dimension: servingAndMonitoring
+  strong: Answers in seconds, with pending in place of a decline when a source is down. Saves reasons and
+    versions. Watches the score mix and early flags by month.
+  weak: Declines when the report times out, and watches only the default rate.
+  level:
+    mid: Has an answer for a late report.
+    senior: Keeps the points table as a fallback, and watches flags by month.
+    staff: Explains any old decision from its saved versions.
+- dimension: communication
+  strong: Follows Rosa, Ines and Kofi through the design, says what each choice costs, and takes a push as
+    news.
+  weak: Lists models and parts, with no applicant and no price.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads the talk to the risky parts, and says what stays unknown.
+notes: 'Ines went bad; Rosa repaid; Kofi''s outcome is unknown. Don''t say whether Kofi would have repaid.
+  If the candidate asks how often thin files in the band went bad, say it only once they have proposed
+  approving some declines.
+
+
+  If they never mention declined applicants, ask the declined probe with time to spare. It''s the one that
+  tells levels apart.
+
+
+  Treat file age and recent arrival in a plain, neutral way. The point is that the model overstated their
+  risk, not anything about the people.'
