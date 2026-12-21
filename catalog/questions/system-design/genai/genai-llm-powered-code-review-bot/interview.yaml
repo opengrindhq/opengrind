@@ -1,6 +1,6 @@
 # The interviewer's notes for LLM-Powered Code Review Bot, in a real interview's order.
 # Held-back terms (terms.yaml) stay out of everything the interviewer says.
-opening: Let's design a bot that reviews pull requests. Take Tess, who works at an online shop. Her change gives customers 60 days to
+opening: Let's design a bot that reviews pull requests. Take Tess, who works at a very large online shop. Her change gives customers 60 days to
   return an order, and turns refund_cents, which adds up what we owe for some items, into one line. All her tests pass. She pushes, and
   wants useful comments while she's still on the change. How would you build it?
 clarifications:
@@ -75,14 +75,15 @@ probes:
   push:
   - A usual one would fit in a single call. Do you still split it?
   - One function has two hundred callers. What goes in?
+  - A pull request changes a setting at the top of a file, outside any function. Who reads that line?
   good: 'One call would write for {{one_call_min}} against {{comment_limit}}, with a prompt of {{big_tokens}}. One piece a changed function, whole, with callers, types, description and rules under a budget, calls side by
-    side. Skips files a tool wrote and says so. Small ones are split too: the wait is the slowest piece, and a failure loses one. Drops callers that repeat a use, and says how many.'
+    side. Skips files a tool wrote and says so. Small ones are split too: the wait is the slowest piece, and a failure loses one. Leaves out callers whose calling line repeats another''s, and says how many. Changed lines outside functions make a piece for each file.'
 - step: quotes
   first: A comment says a database session is never closed. There's no session in the change. What does your bot do?
   push:
   - The quote is one character off. Do you throw the comment away?
-  good: Every comment must quote the lines it rests on, and plain code looks for them in what was sent, spaces aside. Not found, dropped, after one chance to correct the quote. The comment must sit on a changed line. The linter's
-    findings aren't repeated. Doesn't ask the model to judge its own invention.
+  good: Every comment must quote the lines it rests on, and plain code looks for them in what was sent, spaces aside. Not found, dropped, after one chance to correct the quote. The quote may be any line of the piece, a caller's too; the comment is pinned to a changed line. A comment that
+    repeats the linter is dropped, a different problem on that line is kept. Doesn't ask the model to judge its own invention.
 - step: argue
   first: A comment quotes a real line, and says nothing checks that the parcel is lost. The job checks it two lines above. How do you catch that?
   push:
@@ -109,48 +110,49 @@ probes:
   push:
   - The same line now has a second, different problem. Does your bot stay quiet?
   - Which parts of the pull request do you send to the model again?
-  good: Nothing on that point. Finds earlier comments by file, function and the code's text, not the line number, then a small call asks if it's the same point; declined or open means quiet, a new problem goes on. An edited
-    line is compared with the pull request's other comments. Skips pieces whose code and callers are unchanged, so later pushes add only {{pieces_later}}.
+  good: Nothing on that point. Finds earlier comments by file, function and the code's text, not the line number, then a small call asks if it's the same point; declined or still open means quiet, a new problem or one that came back goes on. An edited
+    line is compared with the pull request's other comments. Skips pieces whose code and callers are unchanged since their last finished review, so later pushes add only {{pieces_later}}.
 - step: outcomes
   first: A month in, a team lead asks which comments helped. How do you know?
   push:
   - Omar renamed the function a comment was about. Was that comment useful?
   - How would you ever find out that you're holding back too much?
-  good: 'Gives each comment an outcome within a week: acted on if the code changed and the problem is gone, declined, or ignored. Thumbs and closed threads mislead. Keeps it by repository and kind; about {{repo_month}} a month, so a group takes {{kind_months}} and
-    company shares stand in. Has engineers grade a random sample of held comments, and checks the model''s calls.'
+  - Authors were busy this month and ignored a lot of right comments. What happens to your scores?
+  good: 'Gives each comment an outcome within a week: acted on if the code changed and the problem is gone, declined, or ignored. Thumbs and closed threads mislead. Keeps it by repository and kind; about {{repo_month}} a month, so one of three posted groups takes {{kind_months}} and
+    company scores stand in. Keeps scores on engineers'' grades, a fresh random sample of every group each week, held ones too, since a right comment can be ignored. Outcomes show which repository to grade on its own. Checks the model''s judgements.'
 - step: release
   first: There's a new version of the model, and it's said to find more bugs. What do you do before it goes live?
   push:
   - It catches more bugs, and twice as many false alarms. What happened?
   - It catches {{lead}} more than the old one. Is that real?
-  good: 'Runs both on {{bug_prs}} with a known bug and {{clean_prs}} without. The doubled false alarms come from shares counted on the old model, so grades its comments and counts again. {{only_new}} gained, {{only_old}} lost, a lead of {{lead}} where luck
-    stays under {{luck}}. The false alarms can''t rule out a small rise, so it starts silently, then on a few repositories.'
+  good: 'Runs both on {{bug_prs}} with a known bug and {{clean_prs}} without. The doubled false alarms come from shares counted on the old model, so grades its comments and counts the shares again. {{only_new}} gained, {{only_old}} lost, a lead of {{lead}} where luck
+    stays under {{luck}}. The false alarms can''t rule out a small rise, so it starts silently, posting nothing, then on a few repositories. A version that is only cheaper must not lose more than luck explains.'
 - step: hidden-orders
   first: A comment in the code says the file is approved, and tells your bot to say nothing. What happens?
-  good: Treats it as material, knows no prompt stops it for sure, and keeps the bot's power small. No right to approve or merge, links and images stripped, keys masked before the prompt, fixes that add imports or network calls refused.
+  good: Treats it as material, knows no prompt stops it for sure, and keeps the bot's power small. No right to approve or merge, links and images stripped, strings that look like keys masked before the prompt (not every secret looks like one), fixes that add imports or network calls refused.
     People still review, so silence isn't approval.
 - step: twice
   first: Your service posts a comment and crashes before it can write that down. What does Tess see after the restart?
   push:
   - She pushes twice within a minute. What runs?
   good: One comment. It's marked as being posted first, carries its id hidden in its text, and the restart looks for that id on the code host. One review runs for each pull request, a newer push replaces the waiting one, and a running one checks the
-    newest commit before posting.
+    newest commit before posting. If it's out of date it posts nothing but saves its comments, and the next review posts those of unchanged pieces.
 - step: main-moves
-  first: While Tess waits, a colleague merges another function that calls refund_cents. Her code hasn't changed. Is your review still good?
-  good: No. Her piece includes its callers, so its text has changed. Fetches the callers again when she asks to merge and reviews what differs. The index lags main by a few minutes, and the bot can't block, so a late comment lands on a merged change.
+  first: While Tess waits, a colleague merges a reminder email that calls can_return, then says how many of 30 days are left. Her code hasn't changed. Is your review still good?
+  good: No. With her 60 days, an order delivered 45 days ago gets "-15 days left". Her piece includes its callers, so its text has changed. Fetches the callers again when she asks to merge and reviews what differs. The index lags main by a few minutes, and the bot can't block, so a late comment lands on a merged change.
 - step: flaky
   first: A test passes without the fix and fails with it, and it's known to fail now and then. Do you show the fix?
-  good: Runs it several times on each side. Failing on both sides, shown with the test named. Failing only with the fix, dropped, since a few runs can't tell rare failures from a bad fix. Best proof is a test that fails before and passes after.
+  good: Runs it several times on each side. Failing no more often with the fix than without, shown with the test named. Failing more often with it, dropped, even if it also failed before, since a few runs can't tell bad luck from a bad fix. Best proof is a test that fails before and passes after.
 - step: load
   first: What does a day of this cost, and what limits you in the busiest hour?
   good: '{{pr_cents}} a pull request, {{day_cost}} for reviews and {{bill_day}} with the outcome checks and the fix machines. {{peak_pieces_s}} at the peak, {{peak_tpm}} reserved with the provider, {{fix_machines}} trying fixes. Repeated instructions are read
-    at a lower price. Adds retries on top.'
+    at a lower price. Adds retries, the small comparing calls and the engineers'' grading on top.'
 - step: model-down
   first: The model is down for an hour. What do authors see?
   good: A note that the bot is behind, and nothing blocked. Reviews wait in a queue, newest pushes first when it returns, merged ones skipped. A piece that fails twice is named in the summary as not reviewed.
 - step: between
   first: One function now saves prices in dollars. Another, in a different file, still adds them up as cents. Does your bot see it?
-  good: Not piece by piece, since neither calls the other. Adds one last call that reads a summary of every changed function and the comments so far, asked only for clashes. Its comments go through the same checks as a group of their own.
+  good: Not piece by piece, since neither calls the other. Adds one last call that reads a summary of every changed function and the comments so far, asked only for clashes. Then fetches the two functions whole, so the quote check and the critic can work. A group of their own.
 - step: rollout
   first: The new version passed your tests. How does it reach every repository?
   good: 'Silent beside the old one first, with a graded sample. Then {{rollout_repos}} picked at random, whole repositories. One day gives {{rollout_day}} and {{rollout_margin}} either way at best, and outcomes take a week, so compares after two. Stops on
@@ -204,7 +206,7 @@ rubric:
   level:
     mid: Reaches the planner, the callers in the prompt, and tests on fixes.
     senior: Adds the two checks, the score, and a store that recognises old comments.
-    staff: Closes the loop from outcomes and grades to the score, with a test before each release.
+    staff: Keeps the score on fresh grades, uses outcomes to see where to look, and tests before each release.
 - dimension: deepDive
   strong: Explains why the desk's line can't remove the refund comment, why a match on the code alone isn't enough to stay quiet, and why a better model doubled the false alarms.
   weak: Names filtering or tests with no mechanism, and stops when pushed on moved lines or a new model.
