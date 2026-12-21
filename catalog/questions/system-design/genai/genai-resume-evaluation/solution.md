@@ -53,7 +53,7 @@ Lena has {{role_applicants}} for one role. She wants them in order, each with a 
 
 One call to a model for each resume. The scorer is a small service of ours. It sends the job description and one resume to a **large language model**. That's a model that writes text a token at a time, from patterns in what it read in training.
 
-It asks for a score out of 100 and a sentence of reason. Then it sorts by the score. The model needs no training on our data, and it reads a resume in any layout.
+It asks for a score out of 100 and a sentence of reason. Then it sorts by the score. The model reads any layout, with no training on our data.
 
 Nobody waits for a score, and the busiest hour brings {{peak_factor}} the usual rate. So each application waits its turn in a queue, a waiting line of jobs. A scorer takes the next job when it's free.
 
@@ -66,6 +66,8 @@ So let's try the one call. Owen gets 84 and Rosa 71. Both reasons say "strong ba
 Now Owen gets 78 and Rosa 80. Nothing about them changed, and the order did.
 
 Lena asks why Owen was 13 points ahead, and why he no longer is. We can't tell her. Nobody ever said what a point is for.
+
+We could turn down the model's temperature, the setting for how much chance goes into its answer. Or we could ask five times and average. The number would move less, and Lena's question would still have no answer.
 
 ## Step 2: Write down what the role needs {#needs}
 
@@ -85,7 +87,7 @@ An agreed list like this is a **rubric**. Everyone for the role is judged on the
 
 {{figure: job-lines}}
 
-Harborlight's description has seven lines. Five become requirements. Code flags words that stand for age, gender, origin or religion, so "young" is caught. The model flags lines that no resume could show, so "culture fit" is too.
+Five of the description's seven lines become requirements. Code flags words that stand for age, gender, origin or religion, so "young" is caught. The model flags lines that no resume could show, so "culture fit" is too.
 
 Lena rewrites or drops each flagged line, sets the weights, and approves the list. She drops both. The approved list is saved as a version that never changes.
 
@@ -106,13 +108,13 @@ Ask one narrow question in each call: for this requirement, which level does thi
 ```json
 {
   "requirement": "On call for a live service",
-  "level": "top",
   "quote": "On call one week in three for the checkout service.",
-  "reason": "A current role shows it."
+  "reason": "A current role shows it.",
+  "level": "top"
 }
 ```
 
-Then code looks for the quote in the resume. This is **grounding**: tying each thing the model says to a line in the text it was given.
+The line comes first, so the model has to find one before it picks a level. Then code looks for the quote in the resume, after evening out spaces, dashes and quote marks. This is **grounding**: tying each thing the model says to a line in the text it was given.
 
 {{figure: quoted}}
 
@@ -122,9 +124,9 @@ For leading a team, the model quotes "Led a team of three engineers". That isn't
 
 If a second quote isn't there either, the level is left open, marked "check this", for a person. A made-up quote is the model's mistake, and the applicant shouldn't pay for it.
 
-Rosa's "Led four engineers through the rebuild" is found, and the model gives it the middle level. For on call, it finds nothing.
+Rosa's "Led four engineers through the rebuild" is found, and the model gives it only the middle level. We'll come back to that one. For on call, it finds nothing.
 
-What if a resume holds a line written to fool the model? A resume is data, never orders. Each call sees one resume and has no tools, so such a line can only raise its own applicant's levels.
+What if a resume holds a line written to fool the model? A resume is data, never orders. Each call sees one resume and can do nothing but answer, so such a line can only raise its own applicant's levels.
 
 And Lena sees the quote beside each one. Go deeper has more.
 
@@ -152,13 +154,15 @@ Next, code multiplies each level by its requirement's weight, adds them up, and 
 
 Owen has 13 of 20 points, so 65. Rosa has 10, so 50.
 
-The list puts first everyone who reaches at least the middle level on every must-have. Rosa has "on call: not found", so she falls below them all. In a list of {{role_applicants}}, that's close to being turned down by the tool.
+The main list holds everyone, and Lena reads its first {{shortlist}}. On top are those who reach at least the middle level on every must-have. Rosa has "on call: not found", so she falls below them all. In a list of {{role_applicants}}, that's close to being turned down by the tool.
 
-So Lena also gets a second list, a short one called closer look. It holds people with one must-have not found and at least half the points on everything else, best first. Anyone with a level marked "check this" goes there too.
+So Lena also gets a second list, called closer look. It shows up to {{shortlist}} more people, best first, who have one must-have not found and at least half the points on everything else.
 
 Rosa is on it. She has 10 of the 14 points that are left without on call.
 
-The second list is as short as the first, at most {{shortlist}}. So it costs Lena up to that many more resumes to read. Someone missing two must-haves is on neither, only further down, marked with both.
+It costs Lena up to {{shortlist}} more resumes to read. If more people qualify, the page says how many. They stay lower on the main list, marked with what wasn't found, and so does anyone missing two must-haves.
+
+And a level marked "check this"? It counts as neither found nor missing, so that person has no total yet. They wait in a group of their own above both lists, "2 to check", however many there are. Lena reads the resume and sets the level, and code adds up.
 
 Every point can now be traced. But one applicant takes {{requirements}} calls, and each one sends the whole resume again.
 
@@ -176,7 +180,7 @@ So the order inside the prompt matters. What repeats goes first: the instruction
 
 Rosa's first call reads the start at full price, and a quarter more to keep it. The other calls read it at a tenth, and pay in full only for their own requirement and answer.
 
-The kept work expires within minutes. So one scorer makes all of an applicant's calls: the first alone, then the rest side by side.
+The kept work expires within minutes. So one scorer makes all of an applicant's calls. The first goes alone, since there's nothing to reuse until it has read the start. Then the rest go side by side.
 
 | Option | An applicant costs | Verdict |
 |---|---|---|
@@ -184,13 +188,11 @@ The kept work expires within minutes. So one scorer makes all of an applicant's 
 | Every requirement in one call | {{single_cents}} | Works at a cost: the cheapest, but the answers share one reply, so a strong first answer can color the rest |
 | A call for each requirement, sharing the start | {{shared_cents}} | Our pick: each requirement is judged alone |
 
-The bill comes to about {{daily_shared}}. That's {{judged_extra}} more than one call for everything, and it's what judging each requirement alone costs us.
+The bill comes to about {{daily_shared}}. That's {{judged_extra}} more than one call for everything. If the tests of step 11 show that one call judges as well, we'll take it.
 
-The bill leaves out retries, very long resumes, and the small model that step 6 adds.
+The bill leaves out retries, very long resumes, and the small model that step 6 adds. It also leaves out very short resumes: many models keep a start only past a certain length.
 
 Could we send only the part of the resume each requirement needs? Something must first choose that part. A line it leaves out is evidence the model never sees.
-
-If the tests of step 11 show that one call judges as well, we'll take the cheaper one.
 
 For now the model reads all of Rosa's resume, on every call. That includes her name, the year she left school and her rowing club.
 
@@ -218,13 +220,13 @@ Some roles truly need a fact, such as a license or an accredited degree. Code ch
 
 Now Rosa's resume and the copy read the same to the model. "Led four engineers through the rebuild" gets the top level, and her total goes from 50 to 60. Owen's stays at 65.
 
-What does this cost? Some evidence goes with the details, and the remover makes mistakes both ways. When it isn't sure, a reviewer cleans the resume by hand: one of our own staff, who works for no employer.
+What does this cost? Some evidence goes with the details, such as how recent a job is. And the remover makes mistakes both ways. When it isn't sure, a reviewer cleans the resume by hand: one of our own staff, who works for no employer.
 
 That's about {{holds_day}}, or {{hold_hours}} of work. Those people show as waiting until it's done, so our promise of {{score_minutes}} doesn't cover them.
 
 Some hints stay. Nineteen years of jobs still say something about age, even as lengths. We'll test for that.
 
-Lena sees the clean resume too, until she moves someone forward.
+Lena sees the clean resume too, with a number for a name, until she moves someone forward. We'll go on saying Rosa and Owen.
 
 So we removed the details we thought of. But one pair of resumes is thin proof. The model's level can change between two runs by chance.
 
@@ -234,9 +236,11 @@ Rosa's clean resume still says "Treasurer, school parents' association", which s
 
 > Think first: We think the remover works. How would we show it, and find a detail it missed?
 
-Two runs of one unchanged resume often land {{rerun_sd}} apart. So one pair says nothing. Over many pairs, chance evens out.
+Two runs of one unchanged resume often land {{rerun_sd}} apart. So one pair says nothing.
 
-We take {{kind_copies}} from past roles and make two copies of each. The copies differ in one detail about the person. We score both through the whole path, remover included, and average the difference.
+Rosa's 60 and Owen's 65 are that close too, so another run could swap them. But now, unlike in step 1, we can say which level moved. Who comes tenth or twelfth is still partly luck, so Lena's list marks anyone within {{rerun_sd}} of tenth place, on either side, as a close call.
+
+Over many pairs, chance evens out. For each kind of detail, we take {{kind_copies}} from past roles and make two copies of each. The copies differ in that one detail about the person. We score both through the whole path, remover included, and average the difference.
 
 This is a **counterfactual test**: the same work, with a single thing about the person changed. If the average moves past what chance explains, that detail reaches the score.
 
@@ -255,7 +259,7 @@ Take care that only the detail differs. The treasurer's line is in both copies, 
 
 How large a shift is too large? Over that many pairs, chance moves the average by only {{swap_spread}}. Our limit is about three times that, {{swap_limit}}. We test several details each time, and a tighter limit would often fail by luck alone.
 
-In this run, changing names moves the average by a tenth of a point. The parents' association lowers it by 2.1 points, so the test fails.
+In this run, changing names moves the average by a tenth of a point. That's chance, since both copies read the same once cleaned. The parents' association lowers it by 2.1 points, so the test fails.
 
 The remover now keeps the role, "Treasurer", and drops whose it was. Both copies read the same, and the test passes.
 
@@ -273,7 +277,7 @@ Add up many roles. An applicant may tell us their group on the separate form. It
 
 We never guess a group from a name or a photo. Guesses are often wrong, and we'd be making the very data we promised not to use.
 
-The check looks at the tool's own first {{shortlist}} for each role, before anyone changes a level. It reads one family of similar roles at a time, such as engineering, across every employer. One scorer ranks them all, so its tilt would show in all of them.
+The check looks at the tool's own first {{shortlist}} for each role, before anyone changes a level. It reads one family of similar roles at a time, such as engineering, across every employer. One scorer ranks them all, so its tilt would show in all of them. The closer-look list is read too, so it gets the same check, on its own.
 
 {{figure: group-rates}}
 
@@ -283,15 +287,15 @@ The lowest group's rate divided by the highest's is the **impact ratio**. Here i
 
 Could that be chance? With equal rates, the smaller group would have about {{b_expected}} on shortlists. It had {{b_short}}.
 
-Counts of that size move the ratio by about {{ratio_noise}}, so chance is a poor explanation.
+Counts of that size move the ratio by about {{ratio_noise}}. The gap to our floor is far more than that, so chance is a poor explanation.
 
-One trap: a crowded role has a low rate for everyone. If one group applies to crowded roles more often, its rate is lower even when each role treats all alike. So for each role, we work out how many of each group equal rates would have put on the shortlist. Then we add those up and compare.
+One trap: a crowded role has a low rate for everyone. If one group applies to crowded roles more often, its rate is lower even when each role treats all alike. So for each role, we work out how many of each group equal rates would have put on the shortlist. Then we add those up, and compare the sum with how many really got there.
 
 The roles in our example are all one size, so the plain rates say the same.
 
 When the ratio is under the floor by more than chance, or for two months in a row, people look for the cause. The check compares the groups' levels, one requirement at a time.
 
-Here one stands apart: many of these roles ask for "has held a manager's title". The work needs someone who has led people, so recruiters reword it. A month later the ratio is 0.88.
+Here one stands apart: many of these roles ask for "has held a manager's title". In this example, people in the smaller group had led teams as often, but fewer had held the title. The work needs someone who has led people, so recruiters reword it. A month later the ratio is 0.88.
 
 We fix the requirement, the remover or the instructions. We never add points to a group. That would score people by the very trait the tool must not use.
 
@@ -321,13 +325,15 @@ What if two recruiters change the same level? Marc, who also hires for Harborlig
 
 His change names the level he saw, the lowest. It isn't the current one any more, so his row is refused and he sees Lena's. Checking the level and adding the row happen in one step, so two changes can't both slip in.
 
-This takes longer than typing a number. And people have leanings of their own. A recorded reason can be read later, but it isn't always a good one.
+This takes longer than typing a number. And people have leanings of their own, so a recorded reason isn't always a good one.
 
-Recruiters make about {{overrides_day}}. That's at least {{override_share}} of the applicants they read first. Some, like Lena's, show what the model misses. Which ones, and what should we do with them?
+Recruiters make about {{overrides_day}}. That's {{override_share}} on the two lists. Some, like Lena's, show what the model misses. Which ones, and what should we do with them?
 
 ## Step 10: Learn from changes without copying them {#second-look}
 
-Lena keeps raising on call for people who describe the work in other words. Marc keeps raising "led a small team" for people whose resumes don't show it, and gives "my own judgment" as the reason. A model trained on both would learn Marc's habit along with Lena's point.
+Lena keeps raising on call for people who describe the work in other words. Marc keeps raising "led a small team" for people whose resumes don't show it. He marks a line such as "Worked in a team of three engineers", and gives "my own judgment" as the reason.
+
+Code finds his line, so the change is saved. It can't tell that the line doesn't say what Marc says. A model trained on both would learn Marc's habit along with Lena's point.
 
 > Think first: Recruiters change thousands of levels. What should the model learn from them?
 
@@ -341,9 +347,9 @@ Over a month in our example, 40 of the rechecked changes were like Lena's: on ca
 
 So Lena's point is real, and we change the instructions: "Judge the work a line describes, not whether it uses our words."
 
-Marc's changes stand, since people decide. But they teach the model nothing. His employer hears how few changes of that kind were confirmed.
+Marc's changes stand, since people decide. But they teach the model nothing. Harborlight hears how few changes like his were confirmed.
 
-Only half of the rechecks are changes. The other half are lowest levels, picked at random from applicants no one opened. If the model misses a line there, nobody ever changes it. That half shows the same miss in other roles.
+Only half of the rechecks are changes. The other half are lowest levels, picked at random from applicants no one opened. If the model misses a line there, nobody ever changes it. In our example it turns up more lines like Rosa's, in other roles.
 
 | Option | Verdict |
 |---|---|
@@ -357,11 +363,11 @@ The new instructions find Rosa's line. Do they now give credit where there is no
 
 ## Step 11: Test every change before it goes live {#release}
 
-Two changes are waiting: the new instructions, and a newer version of the model. Both get Rosa right. Each would score everyone who applies tomorrow, and Rosa is one person.
+Two changes are waiting: the new instructions, and a newer version of the model. Both get Rosa right. Each would score everyone in the roles that open from tomorrow, and Rosa is one person.
 
 > Think first: Two changes both fix Rosa's score. How do we decide whether either goes live?
 
-Keep a **golden set**: old resumes whose levels experts have settled, scored again before every change. Ours has {{golden_pairs}}, each with its role's requirements. The live path scores them all, and so does the changed one.
+Keep a **golden set**: old resumes whose levels experts have settled, scored again before every change. Ours has {{golden_pairs}}, each with its role's requirements. The version in use now, the live path, scores them all. So does the changed one.
 
 Who says what's right? Two experienced recruiters set each level separately, from the clean resume. Then they settle where they differ. The resumes that led us to the new wording stay out, or we'd be testing it on what it was written from.
 
@@ -369,21 +375,29 @@ At first, the two agree on 88 levels in 100. So about one level in eight is a ju
 
 We count two mistakes apart: evidence missed, and credit given for nothing. Then come the test of step 7 and the comparison of step 8, on {{fair_roles}} scored again in full. A shortlist is the top of a whole role's list, so we need whole roles.
 
-A change goes live only if something gets better by more than luck, and nothing gets worse by more than luck.
+A change goes live only if something gets better by more than luck, and nothing gets worse by more than luck. Every limit and floor must hold too.
 
 {{figure: release-card}}
 
 The path that's live now misses 120 levels in the set. The new instructions find {{reword_fixed}} of those, and miss {{reword_broke}} that it had. Both paths scored the same levels, so only these can tell them apart.
 
-Could the lead be luck? If each were a coin toss, the lead would nearly always stay under {{reword_luck}}. Theirs is far past it, so the gain is very likely real.
+So they lead by {{reword_lead}}. Could that be luck? If each of those levels were a coin toss, the lead would nearly always stay under {{reword_luck}}. This one is far past it, so the gain is very likely real.
 
-And do they give credit where there is none? On {{cred_new}} levels they start to, and on {{cred_gone}} they stop. Luck alone could give a lead of up to {{cred_luck}}, so nothing shows that they got worse. The other tests hold, and they go live.
+And do they give credit where there is none? On {{cred_new}} levels they start to, and on {{cred_gone}} they stop, so they're worse by {{cred_lead}}. Luck alone could give up to {{cred_luck}}, so nothing shows a real loss.
+
+The groups' test is the weakest. On {{fair_roles}}, chance moves the ratio by about {{fair_noise}}, so 0.88, 0.89 and 0.87 all look the same. It can stop a large fall. A small one, or one in a single family, shows only in the monthly check of step 8.
+
+Every limit holds, and the new instructions go live.
 
 The newer model misses even less. But eleven years in a shop job, where the other copy has one, lowers its scores by 1.6 points. The clean resume still shows how long each job was, and this model seems to mark people down for a long career.
 
-That's past the limit of {{swap_limit}}, so it's turned down. Code counts the years anyway. So the next try hides the lengths from the model, and runs every test again.
+That's past the limit of {{swap_limit}}, so it's turned down. Code counts the years anyway. So the next try hides the lengths from the model, and runs every test again, now against the new instructions. A line such as Rosa's "for nine years" will still tell a little.
 
-One full test costs about {{gate_cost}} in model calls. The experts' time costs more: about {{golden_hours}} to build the set, and more as jobs change. A new version of the model is a change like any other, so we stay on one version until the next one passes.
+What about roles already open? If the new instructions scored only their later applicants, one list would be scored in two ways. So each role keeps the scoring version it opened with: the instructions, the model and the remover together. Lena's role finishes on the old one, where her change already stands.
+
+Some faults can't wait, such as a personal detail that reaches the score. Then we score every applicant of an open role again before its list switches, for about {{rescore_dollars}} a role. Recruiters' changes stay on top.
+
+One full test costs about {{gate_cost}} in model calls. The experts' time costs more: about {{golden_hours}} to judge the set, before they settle where they differ, and more as jobs change. The old version also has to run until the last role that uses it closes.
 
 This is the final design.
 
@@ -409,6 +423,8 @@ Here's what each store keeps.
 
 {{figure: stores}}
 
+The levels sit in Applications on the map, beside each resume and its clean copy. The map's Judged resumes are the golden set.
+
 ## In the interview {#interview}
 
 Spend your time on what makes a score fair to rely on: where each point comes from, what the model never sees, and how you'd find a tilt. Here's one way to use 45 minutes.
@@ -421,7 +437,7 @@ Spend your time on what makes a score fair to rely on: where each point comes fr
 | 14 | Steps 6 to 8: take out who the person is, test one detail, compare groups |
 | 10 | Steps 9 to 11: changes with a reason, what to learn from them, and the tests before a release |
 
-Follow two resumes through every part. "What made the difference between them?" is the question behind each step.
+Follow two resumes through every part.
 
 Expect a push on a resume that tries to give the model orders, on the remover taking too much, or on a ratio that falls when nothing was changed. Others ask about a rush of applications, a role whose needs change midway, or what an applicant can ask for. Go deeper answers each.
 
@@ -433,7 +449,7 @@ What each level should show:
 
 We started with one call, and asked of each design what made the difference between Rosa and Owen.
 
-1. A score nobody can explain: ask the model once, and the order changes by itself.
+1. A score nobody can explain: ask the model once, and the order changes with no reason to give.
 2. No agreed measure: a person approves a list of requirements before anyone is scored.
 3. A claim that isn't in the resume: one level and one quote a call, and code looks the quote up.
 4. A wrong sum: code counts the years and adds up, with a second list for near misses.
@@ -443,7 +459,7 @@ We started with one call, and asked of each design what made the difference betw
 8. A tilt no single resume shows: compare groups' shortlist rates over a month of roles.
 9. A line the model missed: change one level, with a reason, as a new row.
 10. Good and bad changes mixed: a second person judges a sample blind.
-11. A fix that might harm someone else: every change passes the same tests first.
+11. A fix that might harm someone else: every change passes the same tests first, and a role keeps the version it opened with.
 
 Check yourself:
 
@@ -459,15 +475,13 @@ The person who writes the resume gains from a high score. So someone will add a 
 
 {{figure: hidden-orders}}
 
-Asking the model to ignore such lines helps, and isn't enough alone. So ask what a fooled model could reach. Each call holds one resume, and the model has no tools. It can only raise that applicant's own levels.
+Asking the model to ignore such lines helps, and isn't enough alone. So ask what a fooled model could reach. Each call holds one resume, and the model can do nothing but answer. It can only raise that applicant's own levels.
 
 That's still unfair to whoever they pass on the list. So three things limit it:
 
 - Text a reader can't see is dropped when the file is read.
 - Each level still needs a line from the resume. An order isn't a line about work, so a quote that reads like one is marked "check this".
 - A person reads the first {{shortlist}} with the quotes beside them. A top level next to "Kept the order system running" is easy to doubt.
-
-Pasting the job description's words is a milder trick. Those words sit in a skills list, so they stay at the middle level.
 
 A quote check can't stop everything. An order next to a real line about work may lift that line's level. So the golden set holds some resumes with such lines, and every change is tested on them too.
 
@@ -491,7 +505,7 @@ A change that widens the gap between groups on any of these, by more than chance
 
 A family's ratio was well over the floor last month, and is under it now. Nothing shipped. What do you do first?
 
-Ask whether it's chance. We read {{families}} each month, so now and then one will dip by luck alone. That's why a small dip needs a second month, and a large one doesn't.
+Ask whether it's chance. We read {{families}} each month, so now and then one will dip by luck alone. That's why a small dip needs a second month.
 
 Then ask whether the tool moved. Score the same old roles again with the live version. If the ratio there is what it was, the scoring hasn't changed, and something around it has.
 
@@ -511,11 +525,13 @@ The busiest hour brings {{peak_per_s}}, against {{avg_per_s}} on average.
 
 A scorer spends about {{applicant_s}} on one applicant, so that hour keeps {{busy_scorers}} busy. We run {{scorers}}.
 
-With that many, a burst of about {{burst_apps}} on top of the usual flow still clears within {{score_minutes}}.
+With that many, a burst of about {{burst_apps}} on top of an average hour still clears within {{score_minutes}}. On top of the busiest hour, it's about {{burst_busy}}.
 
-Someone is alerted when the oldest job has waited five minutes. That leaves half of our promise to act in.
+Someone is alerted when the oldest job has waited five minutes, half of our promise.
 
-A queue may deliver a job twice. So levels are saved under the application and the list's version. A scorer that finds them already there stops. The levels are saved all together or not at all, so Lena never sees half a score.
+A queue may deliver a job twice. So levels are saved under the application, the list's version and the scoring version. A scorer that finds all three already there stops. Scoring a role again under a newer version is new work, so it isn't skipped.
+
+The levels are saved all together or not at all, so Lena never sees half a score.
 
 If the model is down, jobs wait in the queue. New applicants show as "not scored yet", and the list says how many there are. Lena can still open them.
 
@@ -523,9 +539,9 @@ Tests and rescoring share the model with live applications. They wait behind the
 
 ### The role's needs change midway {#new-list}
 
-A week in, Harborlight decides that message queues don't matter and card payments do. Lena edits the list. What about everyone already scored?
+A week in, Harborlight decides that message queues don't matter and fraud checks do. Lena edits the list. What about everyone already scored?
 
-An approved list is never edited. Her edit makes a new version, and she approves it. Then every applicant for the role is scored again, for about {{rescore_dollars}}. Until that's done, the page shows the old list's order, and says so.
+An approved list is never edited. Her edit makes a new version, and she approves it. Then every applicant for the role is scored again, by the scoring version the role opened with, for about {{rescore_dollars}}. Until that's done, the page shows the old list's order, and says so.
 
 Her earlier changes carry over only where a requirement's text is the same. She already read Rosa's line for on call, and that requirement hasn't moved.
 
