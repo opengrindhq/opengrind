@@ -1,0 +1,1233 @@
+# Online shopping system: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A picture is an id in figures.yaml;
+# map:<step> is the class map (the figure `classes`) as it stands at that step, and
+# <figure>:<group> is a staged figure shown up to that group.
+# `stage` and `twist` name build.yaml's. A "code:" comment says which of the reference's methods the
+# step puts in with {{code: Class.method}}; each appears once. A method whose later lines belong to a
+# later step is still shown where its idea is taught, and the later step points back at its line.
+#
+# Every call, return and side run below was printed by running the reference, never worked out by hand.
+# The main run is one Shop and the 106 calls of example.values, in that order (call numbers 1 to 106 count
+# them). It was run in Python (solutions/python on a scratch copy, python3 -B, Python 3.13) and in Java
+# (solutions/java, javac, a scratch driver calling Shop by reflection); the two print the same for all 106.
+# The 16 practice checkpoints were run in both languages and agree on all 143 answers. All 44 tests pass on
+# the scratch copy, and jobs/verify/lld_build.py lld-online-shopping-system passes. No __pycache__ was left
+# in the repo.
+#
+# The shop sells two products: mug (1200 cents, one on the shelf) and tea (450 cents, six, then ten). pot
+# and cup are never added; Cy is a shopper with no cart; O-9 is an order nobody made. The shoppers are Ana
+# and Ben. Calls are written as the tests write them, arguments in this order: add_product(sku,
+# price_cents, stock), restock(sku, qty), stock(sku), add_to_cart(shopper, sku, qty),
+# remove_from_cart(shopper, sku), cart_lines(shopper), cart_total(shopper), set_price(sku, price_cents),
+# checkout(shopper), order_total(order), order_status(order), cancel_order(order), set_percent_off(sku,
+# percent), set_buy_get_one(sku, buy), set_spend_off(min_cents, off_cents), hold_cart(shopper, now,
+# hold_minutes), release_expired(now). Money is whole cents; a time is a whole number of minutes that the
+# caller puts on the call. solution.md's scope shows the calls once, in a table of one row a call with its
+# argument types and its answer's type, before any step uses one.
+#
+# Side runs. Each replays the main run up to the call named, with one method of the Python reference
+# replaced for the run (or extra calls after it, said so). Nothing of them is kept:
+#  - restock takes any number but 0 (step shelf): after call 11, restock(tea, -20) answers true and stock(tea)
+#    reads -10. The reference answers false and tea stays 10.
+#  - a cart takes units when they go in (step cart): call 14, Ben's mug, answers false and stock(mug) at 18 reads 0.
+#  - a removed line keeps its place (step cart): remove sets the count to 0; cart_lines(Ana) at 26 reads
+#    mug 1, tea 3 where it must read tea 3, mug 1.
+#  - check and take line by line (step checkout): Ana's checkout at 32 answers '' but stock(tea) at 33 reads 7:
+#    three tea gone with no order.
+#  - buy the lines that can be filled (step checkout): call 32 answers O-2, an order of tea 3 for 1350; Ana's
+#    cart keeps mug 1; stock(tea) 7.
+#  - number from a count of checkout calls (step checkout): Ana's good checkout at 36 answers O-3.
+#  - the order keeps the cart's own lines (step order): cancel_order(O-1) at 42 is true but stock(mug) at 43 reads 0.
+#  - the order's total worked out when asked (step order): order_total(O-1) at 52 answers 1500.
+#  - cancel deletes the order (step order): order_status(O-1) at 44 answers ''; Ana's checkout at 74 answers
+#    O-2, the id of her tea order, which it replaces (order_total(O-2) then 3250).
+#  - the cart keeps the price it was added at (step order; a test gap): cart_total(Ben) at 51 stays 1200; at
+#    89 it reads 2400 and order_total(O-4) at 93 is 2400, where the reference says 3000.
+#  - each unit's discount rounded (step percent): cart_total(Ana) at 58 is 1149.
+#  - floating point (step percent; a test gap): PercentOff as full - floor(full * (percent / 100)). After call
+#    61, set_percent_off(tea, 70): floats give 406, whole cents (the reference) 405.
+#  - keep both rules (step buyget): the percent rule applied to the buy rule's cost: 765 at 63, 1913 at 66.
+#  - free units as qty // buy (step buyget): 900 at 63 (by chance), 1800 at 66.
+#  - set_percent_off(sku, 0) removes only a percent rule (step buyget; a test gap): after call 66,
+#    set_percent_off(tea, 0) then cart_total(Ana) gives 2250; the reference gives 3150.
+#  - the minimum compared before line rules (step spend): 1750 at 69.
+#  - no floor at 0 (step spend): after call 72, set_spend_off(0, 5000) then cart_total(Ana): -1250; reference 0.
+#  - a hold that only marks the cart (step hold): stock(mug) at 84 reads 2; Ana's add at 90 answers true.
+#  - a held cart reserves again at checkout (step hold): checkout(Ben) at 91 answers ''.
+#  - a held cart that may change (step hold): remove_from_cart(Ben, mug) at 86 answers true; cart_lines(Ben)
+#    at 88 is empty; checkout(Ben) at 91 answers ''. Counted at 86: shelf 0, held 0, paid 1, where 3 mugs came in.
+#  - the units in each place, unchanged reference (step hold): mugs on the shelf, in held carts and in paid
+#    orders: at 84, 0, 2 and 1, three in all (1 added, 2 restocked); at 92, 0, 0 and 3; after 94's restock,
+#    four in all at 97 and 100.
+#  - end strictly after the end time (step expiry): release_expired(40) at 99 answers 0; stock(mug) at 100 reads 0.
+#  - the cart emptied when its hold ends (step expiry): cart_lines(Ana) at 101 is empty; checkout(Ana) at 104 ''.
+#  - take as you go, and put back on a failure (step checkout): the same answers as the reference on all 106
+#    calls, and all 44 tests pass.
+#  - give back every cart whose end time has passed, held or not (step expiry): release_expired(40) at 99
+#    answers 2; release_expired(99) at 106 answers 2 and stock(mug) then reads 1 where the reference reads 0.
+#  - a held cart past its end time, unchanged reference (step expiry): replay to 97, skip release_expired,
+#    then checkout(Ana) answers O-5, stock(mug) 0, release_expired(60) 0.
+#  - two checkouts at once (go deeper last-item-race): from the end of call 28, Ben's and Ana's checkouts each
+#    check every line and read the next id before either takes or stores. Both find the mug, both get O-1.
+#    stock(mug) -1, stock(tea) 7, and the map holds one O-1, Ana's (tea 3, mug 1, 2550): Ben's mug is gone
+#    with no order.
+#  - a lock around the shelf only (go deeper last-item-race): from the end of call 28, Ana removes the mug.
+#    Each reserve runs whole, but both read the id first: both O-1, the map keeps Ana's tea order (1350),
+#    stock(mug) 0, stock(tea) 7. Ben's mug is gone with no order.
+#  - a coupon of 10 percent off the whole order (go deeper coupon-codes), worked on Ana's cart at call 72:
+#    lines after line rules tea 2250, mug 1500, subtotal 3750. Coupon then spend-off: 2875. Spend-off then
+#    coupon: 2925. The reference (spend-off alone) says 3250.
+#  - each line's share of the order rule (go deeper returns), O-3: 500 off shared by 2250 and 1500 of 3750,
+#    rounded down, the last line taking the rest: tea 300, mug 200; charged tea 1950, mug 1300, which sum to 3250.
+# Java was run for the main run, the practice checkpoints and the edge calls below only. No side run and no
+# race was run in Java.
+#
+# The story stage deletes chapter.html and dossier.yaml, replaces figures.yaml, adds terms.yaml, solution.md,
+# lesson.yaml, interview.yaml and practice.yaml, and moves the draft interview and practice at the end of
+# this outline into their own files. No numbers.yaml: no decision turns on a size. "A few thousand products,
+# carts and orders" (the old dossier's scale) is said in words, in scope and in the costs.
+#
+# Where question.yaml, statement.md and build.yaml say more than the reference does, with a decision for each.
+# The story says what the code does; the story stage fixes the text of question.yaml and build.yaml (text
+# only; no key, stage or test changes). statement.md is left as it is, and its lines are listed for a maintainer.
+#  - question.yaml task, "stock never goes negative under concurrent purchases": the reference has no lock, and
+#    the tests make one call at a time. Two checkouts at once take the last mug twice (side run: stock -1).
+#    And in Java, restock past the int limit wraps: restock(tea, 2147483647) on 10 gives stock -2147483639 in
+#    Java, 2147483657 in Python. Decision: the story says "one call at a time"; go deeper last-item-race shows
+#    the race and the lock; go deeper java-limits shows the wrap. Suggested task: "...where a checkout takes
+#    every unit or none, stock never goes below zero one call at a time, and totals are exact after discounts."
+#  - question.yaml technique, "Atomic stock reservation at checkout with pluggable discount rule interface":
+#    Catalog.reserve is all or nothing inside one call, not atomic against a second caller (no lock). It is
+#    used by hold_cart too, not only checkout. The interface, DiscountRule, is Java only: Python's PercentOff
+#    and BuyGetOne share no base class, and Pricing calls any object with cost. "Pluggable" holds for a rule
+#    that needs only one line's price and count; the order rule is two numbers on Pricing, not a DiscountRule.
+#    Suggested: "Check every line, then take every unit, in one shelf method; a swappable rule per product
+#    priced in whole cents".
+#  - statement, "Stock must never go negative when two shoppers buy the last item at the same moment": as
+#    above. The tested code is one call at a time; go deeper last-item-race. For a maintainer.
+#  - statement, "which classes and interfaces ... for products, carts, orders and promotions": one interface,
+#    Java only (so {{code: DiscountRule}} has no Python twin: step percent writes a java block of it and a
+#    python block saying any object with cost(price, qty) will do). There is no Promotion class: two line
+#    rules and the order rule's two numbers on Pricing. For a maintainer.
+#  - statement, "where the stock reservation is made and released": made by Catalog.reserve in checkout and
+#    hold_cart; given back by Catalog.release in cancel_order and release_expired. A failed checkout takes
+#    nothing, so there is nothing to release. The story says all four.
+#  - statement, "how a new discount rule such as buy-two-get-one can be added", and design.overview, "A new
+#    discount is a new rule class and one more way to set it": a new class, plus a set_ method on Store and on
+#    Shop, in both languages, and only while cost(price, qty) is all the rule needs. A rule that needs another
+#    product's line, the shopper or a second order rule changes Pricing (go deeper coupon-codes). One rule per
+#    product: a second replaces the first, so rules don't stack. Suggested overview ending: "A new line rule
+#    that needs only a price and a count is a new class and a call to set it; a rule that needs the whole
+#    cart or the shopper changes Pricing."
+#  - statement, "how an order is kept consistent when one of its items sells out during checkout": nothing can
+#    sell out during a checkout, since one call runs at a time. A line that the shelf can't fill when checkout
+#    runs fails the whole checkout and changes nothing. The story says "when checkout runs".
+#  - design.overview, "A store ... is the one place where checks run and balances change": there are no
+#    balances, and Catalog makes its own checks (add, restock, set_price) and is the one place the shelf
+#    changes. Suggested: "A store owns the carts and orders and makes every check that needs both; a catalog
+#    owns the products and is the one place the shelf changes."
+#  - design.overview, "Pricing keeps ... one rule for a whole order": two numbers, spend_min and spend_off, with
+#    no class of their own. Suggested: "...and one minimum and amount off for the whole order".
+#  - twist coupon-codes listenFor, "It is one more order rule next to the existing one, and the cart's total
+#    asks the rules in order": there is no list of order rules and no type for one, so Pricing changes; the
+#    order of the two changes the total (side run: 2875 against 2925); and cart_total calls the same
+#    Pricing.total, so "used once" must be recorded at checkout only. Fixed: "...needs a type for order rules,
+#    a list in a stated order, and who has used it, recorded at checkout, not when the total is read."
+#  - twist last-item-race listenFor, "One lock around the shelf is enough": not enough. The next order id is
+#    read from the size of the orders map, outside the shelf; side run: both checkouts get O-1 and one order is
+#    lost. Fixed: "One lock in the class that owns carts, orders and the shelf, taken by every call, reads too;
+#    a failed checkout leaves nothing to put back."
+#  - requirement hold and stage holds, "sets aside the units ... for a while", "for a few minutes": the
+#    reference has no clock. A hold ends only when release_expired is called with a time at or after its end;
+#    checkout takes no time, so a held cart past its end still buys with its units (side run: O-5). The
+#    requirement hold-expiry says so; the story says it at step expiry.
+#  - order_status "paid": no payment is taken; "paid" is only a word for an order that stands. The story says so.
+#  - money, "exact after every discount": exact in whole cents, with the percent discount rounded down on the
+#    whole line, so the shopper pays the part cent (1350 at 15 percent: 202.5 off becomes 202). In Java a total
+#    is a long and wraps past about 9.2 quintillion cents, and PercentOff multiplies by the percent first, so a
+#    line above about 92 quadrillion cents wraps: price 100000000000000000 at 100 percent gives
+#    184467440737095516 in Java, 0 in Python. price 4000000000000000000 times 3 gives -6446744073709551616 in
+#    Java. No test goes past 20 billion. Decision: go deeper java-limits.
+#  - signature about, "False if nothing was changed", on set_price, set_percent_off, set_buy_get_one and
+#    set_spend_off: wrong. Setting what is already there answers true and changes nothing (run after call 28:
+#    set_spend_off(3000, 500) twice, true twice; set_price(mug, 1200) true; set_percent_off(tea, 0) with no rule
+#    true). Fix each: "False if the arguments are refused." add_to_cart, restock, remove_from_cart, hold_cart
+#    and cancel_order are right as they are.
+#  - signature set_percent_off about, "0 removes the rule": it removes whichever rule the product has, a buy
+#    rule too (requirement buy-get: "a sku has one rule at a time"). Fix: "0 removes the product's rule, of
+#    either kind."
+#  - Words: the statement says "item" for a unit ("the last item", "one of its items"). The story says unit.
+#  - Threads, time, chance, disk: the reference has no lock, no clock (every time comes on the call, and
+#    nothing ends a hold by itself), no randomness, and saves nothing; nothing blocks. The story says "one
+#    call at a time", and go deeper last-item-race shows the race and where a lock goes.
+#  - Constant time: no text claims it, and the story never says it. The costs as they are: reserve walks the
+#    cart's lines twice; a total walks every line; release_expired walks every cart; carts stay in the map
+#    once made, even empty; orders and products only grow. Order ids are O- and the map's size plus one, right
+#    only because no order is ever removed.
+#  - Python refuses a sku or shopper of None (not sku); Java's isEmpty() would throw on null. No test passes null.
+#
+# Test gaps, found by changing a scratch copy of the Python reference and running all 44 tests (tests/ is not
+# this stage's to change; listed for the maintainer). Each has a practice checkpoint that catches it:
+#  - a cart that keeps each line's price from its first add passes all 44: no test changes a price while a
+#    product sits in a cart. The case is practice price-moves (cart_total(Ben) must say 1500), and main 89.
+#  - set_percent_off(sku, 0) that leaves a buy rule in place passes all 44: no test sets a buy rule, then a
+#    percent of 0. The case is practice zero-clears-any (1350, not 900).
+#  - a percent worked in floating point passes all 44: no test has a line where the float drops a cent. The
+#    case is practice half-a-cent (70 percent off three tea: 405, not 406).
+#  - hold_cart on a cart whose lines were all removed passes all 44 when the line check is dropped, and then
+#    locks the empty cart. The case is practice empty-hold (false, and the next add true).
+#  - restock that refuses only 0 passes all 44: no test restocks a negative quantity, which would take the
+#    shelf below 0. The case is practice refused-products (restock(cup, -20) false, stock 0).
+# Mutations the tests do catch, for the record: check and take line by line, an order sharing the cart's
+# lines, a total worked out on read, ids counted from calls or from failures, each unit's discount rounded,
+# the cost rounded down instead of the discount, the minimum before line rules, > for >=, no floor at 0, free
+# units as qty // buy, rules kept side by side, release at < for <=, a held cart reserving again, checkout
+# leaving the hold on, release emptying the cart, a held cart that may change, a line ignored by the shelf check.
+#
+# What the reference has, for {{code:}}. Python keeps Product, Cart and Order in models.py, Catalog in
+# catalog.py, PercentOff, BuyGetOne and Pricing in pricing.py, Store in store.py and Shop in solution.py;
+# Java has a file for each class, and DiscountRule.java. Shop passes every call to Store and turns a missing
+# order into '' or 0; Store passes add_product, restock, set_price and stock straight to Catalog.
+#
+# Words, one for each idea: "product" for what the shop sells, named by its "sku"; "unit" for one of it;
+# "the shelf" for the units not in any order or hold (what stock() answers); "cart"; "line" for a sku and a
+# count in a cart or an order; "checkout"; "order"; "line rule" for a DiscountRule; "the order rule" for the
+# spend-off; "hold" for a held cart, "set aside" for what it does, "give back" for release; "cents";
+# "minutes". Never "item". Never "facade" before shelf, "single source of truth" before cart, "atomic" before
+# checkout, "snapshot" before order, "strategy" before percent, "open-closed" before buyget, "invariant"
+# before hold, "time to live" before expiry, and "lock" only in go deeper and step checkout's not-yet-needed
+# answer, glossed there. Gloss before use: map (a lookup from a key to a value), list (kept in order),
+# interface (at step percent), floating point (at step percent), lock.
+#
+# Length: solution.md held to 4,500-6,300 words: nine steps of about 430 words, seven go deeper sections of
+# about 120 (two of them the format sections, about 90 each). One trace table per step at most.
+
+outline: 1
+question: lld-online-shopping-system
+
+hard: >-
+  Each rule is a line or two. What's hard is who may touch the shelf. A cart only names products, so two
+  shoppers can carry the last mug, and the shelf must change in one method that checks every line before it
+  takes any unit. An order must freeze what it cost while prices and discounts move on. And a held cart's
+  units leave the shelf at once but come back only when a call with a late enough time says so.
+
+way_in:
+  main: grow-by-requirement
+  also: [follow-one-thing, two-people-one-thing]
+  why: >-
+    The story follows one small shop, a mug and some tea, and two shoppers, Ana and Ben, from the first
+    add_product to a hold that runs out. Each call is the next thing the design can't do yet: both carts take
+    the last mug, Ana's checkout fails halfway, the mug's price rises after Ben bought it, tea goes on offer,
+    Ben loses the mug he meant to buy and asks for it to be kept. The two-shopper conflict comes back at three
+    steps (cart, checkout, hold), each time with a different answer. Every value fits in a few lines of a cart
+    and one number on a shelf, so a reader can write each state down.
+
+example:
+  story: >-
+    The shop adds a mug at 1200 cents, one on the shelf, and tea at 450, then restocks tea to ten. Ana and Ben
+    both put the one mug in their carts. Ben checks out first; Ana's checkout fails whole, and she buys her tea
+    alone. Ben cancels, the mug goes back, and its price rises to 1500. Tea goes 15 percent off, then buy two,
+    get one free, and the shop takes 500 off any cart of 3000. Ana buys seven tea and the mug. Ben holds two new
+    mugs and buys them; Ana holds the last mug and walks away, and her hold runs out.
+  small: >-
+    The problem to keep in mind. The shelf has one mug. Ana's cart holds three tea and the mug; Ben's holds the
+    mug. Ben checks out, then Ana. What does her checkout answer, and how much tea is left on the shelf? Step
+    checkout answers it: the empty string, and all ten.
+  values:
+    shelf: >-
+      1 add_product(mug, 1200, 1) true. 2 add_product(tea, 450, 6) true. 3 add_product(mug, 900, 5) false.
+      4 add_product(pot, 0, 3) false. 5 add_product('', 500, 2) false. 6 restock(tea, 4) true. 7 restock(tea, 0)
+      false. 8 restock(pot, 2) false. 9 stock(tea) 10. 10 stock(mug) 1. 11 stock(pot) 0.
+    cart: >-
+      12 add_to_cart(Ana, mug, 1) true. 13 add_to_cart(Ana, tea, 3) true. 14 add_to_cart(Ben, mug, 1) true.
+      15 add_to_cart(Ben, mug, 1) false. 16 add_to_cart(Ana, tea, 8) false. 17 add_to_cart(Ana, pot, 1) false.
+      18 stock(mug) 1. 19 cart_lines(Ana) mug 1, tea 3. 20 cart_total(Ana) 2550. 21 cart_lines(Ben) mug 1.
+      22 cart_total(Ben) 1200. 23 remove_from_cart(Ana, mug) true. 24 add_to_cart(Ana, mug, 1) true.
+      25 remove_from_cart(Ana, pot) false. 26 cart_lines(Ana) tea 3, mug 1. 27 cart_lines(Cy) empty.
+      28 cart_total(Cy) 0.
+    checkout: >-
+      29 checkout(Ben) O-1. 30 stock(mug) 0. 31 cart_lines(Ben) empty. 32 checkout(Ana) ''. 33 stock(tea) 10.
+      34 cart_lines(Ana) tea 3, mug 1. 35 remove_from_cart(Ana, mug) true. 36 checkout(Ana) O-2. 37 stock(tea) 7.
+      38 checkout(Ana) ''.
+    order: >-
+      39 order_total(O-1) 1200. 40 order_status(O-1) paid. 41 order_total(O-2) 1350. 42 cancel_order(O-1) true.
+      43 stock(mug) 1. 44 order_status(O-1) cancelled. 45 cancel_order(O-1) false. 46 stock(mug) 1.
+      47 add_to_cart(Ben, mug, 1) true. 48 cart_total(Ben) 1200. 49 set_price(mug, 1500) true.
+      50 set_price(mug, 0) false. 51 cart_total(Ben) 1500. 52 order_total(O-1) 1200. 53 order_total(O-9) 0.
+      54 order_status(O-9) ''.
+    percent: >-
+      55 add_to_cart(Ana, tea, 3) true. 56 cart_total(Ana) 1350. 57 set_percent_off(tea, 15) true.
+      58 cart_total(Ana) 1148. 59 set_percent_off(tea, 101) false. 60 set_percent_off(cup, 10) false.
+      61 cart_total(Ana) 1148.
+    buyget: >-
+      62 set_buy_get_one(tea, 2) true. 63 cart_total(Ana) 900. 64 add_to_cart(Ana, tea, 4) true.
+      65 cart_lines(Ana) tea 7. 66 cart_total(Ana) 2250. 67 set_buy_get_one(tea, -1) false.
+    spend: >-
+      68 set_spend_off(3000, 500) true. 69 cart_total(Ana) 2250. 70 add_to_cart(Ana, mug, 1) true.
+      71 cart_lines(Ana) tea 7, mug 1. 72 cart_total(Ana) 3250. 73 set_spend_off(-1, 500) false.
+      74 checkout(Ana) O-3. 75 set_spend_off(0, 0) true. 76 order_total(O-3) 3250. 77 stock(tea) 0. 78 stock(mug) 0.
+    hold: >-
+      79 cart_lines(Ben) mug 1. 80 checkout(Ben) ''. 81 restock(mug, 2) true. 82 add_to_cart(Ben, mug, 1) true.
+      83 hold_cart(Ben, 10, 15) true. 84 stock(mug) 0. 85 add_to_cart(Ben, mug, 1) false.
+      86 remove_from_cart(Ben, mug) false. 87 hold_cart(Ben, 12, 15) false. 88 cart_lines(Ben) mug 2.
+      89 cart_total(Ben) 3000. 90 add_to_cart(Ana, mug, 1) false. 91 checkout(Ben) O-4. 92 stock(mug) 0.
+      93 order_total(O-4) 3000.
+    expiry: >-
+      94 restock(mug, 1) true. 95 add_to_cart(Ana, mug, 1) true. 96 hold_cart(Ana, 30, 10) true. 97 stock(mug) 0.
+      98 release_expired(39) 0. 99 release_expired(40) 1. 100 stock(mug) 1. 101 cart_lines(Ana) mug 1.
+      102 add_to_cart(Ben, mug, 1) true. 103 checkout(Ben) O-5. 104 checkout(Ana) ''. 105 cart_lines(Ana) mug 1.
+      106 release_expired(99) 0.
+    side_runs: 'see the header: negative restock, take at add, keep the place, line by line, partial order, ids from calls, shared lines, total on read, cancel deletes, price in the cart, each unit rounded, floating point, both rules, qty // buy, percent 0 leaves buy, minimum before rules, no floor, mark-only hold, reserve again, held cart changes, units by place, put back, strict end, emptied cart, release again, past its end, two checkouts, shelf-only lock, coupon order, refund shares'
+
+scope:
+  asks:
+    - you: What calls does the shop take, and in what order do their arguments come?
+      them: >-
+        Seventeen calls on one class, Shop, such as add_product(sku, price_cents, stock) and add_to_cart(shopper,
+        sku, qty). A sku is a product's id, such as mug. The pages show every call in a table, a row a call, with
+        its argument types and what it answers.
+    - you: What units are money, quantities and time in?
+      them: >-
+        Money is whole cents, up to billions, so a long in Java. A quantity is whole units. A time is a whole number
+        of minutes that the caller puts on the call; there is no clock.
+    - you: What makes a product valid, and can it run out?
+      them: A new sku that isn't empty, a price above 0 and a stock of 0 or more. restock adds more, above 0. Products are never removed.
+    - you: Does a cart keep units for the shopper?
+      them: >-
+        No. A cart may not hold more of a product than the shelf has now, counting what is already in it, but it
+        takes nothing off the shelf. Two shoppers may both carry the last unit. A line removed and added again goes last.
+    - you: What happens at checkout if one product in the cart has run out?
+      them: >-
+        The whole checkout fails and nothing changes, cart and shelf both. Otherwise the cart becomes an order, O-1,
+        O-2 and on, and the cart empties. A failed checkout uses no id.
+    - you: What if a price changes, or a shopper cancels?
+      them: >-
+        A new price reaches carts and later checkouts, never an order already made. Cancelling a paid order puts its
+        units back and marks it cancelled; a second cancel does nothing. No money moves: paid is only a word.
+    - you: What discounts are there, and how do they round?
+      them: >-
+        A percent off one product, rounded down to whole cents on the line; buy some, get one free; and an amount
+        off any cart that reaches a minimum after those. A product has one rule at a time. Keeping a cart while the
+        shopper pays comes later in the round.
+    - you: How big is it, and is anything shared, random or saved?
+      them: A few thousand products, carts and orders. One call at a time, nothing random, nothing saved, and nothing throws.
+  must:
+    - Keep products with a price and a shelf count, refusing a bad product, and top the shelf up.
+    - Fill carts that name products and counts, never more than the shelf has now, taking nothing off it.
+    - Check out a whole cart or nothing, into an order O-1, O-2 and on, that keeps the total it was sold at.
+    - Cancel a paid order once, putting its units back.
+    - Price a cart in whole cents with one rule per product and one order rule after them.
+    - Set a cart's units aside for a number of minutes, and give them back when a call says the time is past.
+  well:
+    - A refused call never throws and changes nothing. It answers false, the empty string, 0 or an empty list.
+    - The same calls always give the same answers. Nothing is random and nothing reads a clock.
+    - Totals are exact in whole cents, with the rounding stated; Java keeps money in a long.
+    - A few thousand carts, so walking every cart or every line is fine.
+    - A new discount should not mean rewriting the code that adds up a cart.
+  not_now:
+    - Payment, tax, delivery, accounts and removing a product. An order's paid status takes no money.
+    - Coupon codes, returns and stock in several warehouses. Go deeper says what each changes.
+    - Two calls at once. The tests make one call at a time; go deeper shows what goes wrong without that.
+    - A clock. Every time comes on a call, and a hold ends only when a call says its time is past.
+    - Saving to disk. A restart loses everything.
+
+steps:
+  # code: Product (whole), Catalog.add, Catalog.restock. A sentence: Shop passes each call to Store, and Store
+  # passes these four (add_product, restock, set_price, stock) straight on to Catalog; Store's own work comes
+  # with carts. Shop, Store, Catalog and Product arrive on the map; Store's note is {{given.store_note}}
+  # "passes calls on".
+  - id: shelf
+    stage: cart
+    title: Keep each product and its shelf count in one place
+    reason:
+      kind: requirement
+      says: >-
+        The shop adds a mug at 1200 cents with one on the shelf, and tea at 450 with six. A second mug, a pot at a
+        price of 0 and a product with no sku must each be refused and change nothing. Then four more tea arrive.
+    idea: >-
+      A Product holds a sku, a price and a count of units on the shelf. It is the only place either number lives.
+      Catalog keeps a map, a lookup from a key to a value, here from each sku to its Product. Its add checks first:
+      a sku that isn't empty and isn't taken, a price above 0, a stock of 0 or more. Only then does it make the
+      Product. restock adds a quantity above 0 to a product that exists, and stock answers 0 for one that doesn't.
+      The tests call Shop, which hands every call to Store; Store hands these straight to Catalog. Shop is a
+      facade: one small front that the tests call, which passes each call on and holds no rule.
+    moves: [simplest-design, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Two maps in Shop, prices and stock by sku'
+        verdict: 'works at a cost'
+        why: 'the same answers, but every class that comes later reaches into two maps and must keep them in step'
+      - try: 'add_product on a sku that exists updates it'
+        verdict: breaks
+        why: 'add_product(mug, 900, 5) must answer false and leave the mug at 1200 with one on the shelf'
+      - try: 'A Product for each sku, in a map, made only once every check passes'
+        verdict: 'our pick'
+    worked: >-
+      add_product(mug, 1200, 1) and add_product(tea, 450, 6): true. add_product(mug, 900, 5), add_product(pot, 0,
+      3) and add_product('', 500, 2): false each. restock(tea, 4): true. restock(tea, 0) and restock(pot, 2):
+      false. stock(tea) 10, stock(mug) 1, stock(pot) 0.
+    cost: One object for each product, kept for good, since no call removes one.
+    leaves_open: Ana and Ben both want the one mug. Nothing holds what a shopper means to buy.
+    numbers: []
+    term: facade
+    pictures: [map:shelf, shelf-cards]
+    ask: The mug and the tea come in, then a second mug, a pot at 0 and a product with no sku, then four tea. What does each call answer, and what is on the shelf?
+    wrong:
+      - says: 'Throw an error for a price of 0'
+        breaks: 'Breaks: we were told nothing throws; add_product(pot, 0, 3) answers false'
+      - says: 'Let restock take a negative number, to take units off'
+        breaks: 'Breaks: restock(tea, -20) would leave tea at -10 on the shelf; restock takes only a quantity above 0'
+    exit: What does a Product hold, which calls are refused, and what does Shop add to Catalog's work?
+
+  # code: Cart (whole), Store.addToCart, Store.removeFromCart, Store.cartLines. A sentence: cart_total asks
+  # Pricing.total, which so far multiplies each line's count by its product's price and adds them up; it is
+  # shown at step percent. Cart and Pricing arrive on the map; Store's note becomes "holds the carts", Pricing's
+  # {{given.pricing_note}} "price times count".
+  - id: cart
+    stage: cart
+    title: Let a cart name products, never hold units
+    reason:
+      kind: example
+      says: >-
+        Ana puts the mug and three tea in her cart; Ben puts the same mug in his. The shelf has one mug. Both adds
+        must pass, the shelf must still say one, and a second mug for Ben must be refused.
+    idea: >-
+      A Cart holds a shopper's lines, a map from sku to count that keeps the order lines were added (Python's dict
+      and Java's LinkedHashMap both do). Store keeps the carts, a map from shopper to Cart, made on the first good
+      add. add_to_cart checks a named shopper, a product that exists and a count above 0, then that the line after
+      the add is no more than the shelf has now. It takes nothing off the shelf: a cart is a wish. A line holds a sku
+      and a count, never a price, so cart_total looks each price up in its Product when asked. That is a single
+      source of truth: each fact stored in one place, and everything else looks it up. remove_from_cart drops the
+      whole line, so a line added again goes last.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Take the units off the shelf when they go in the cart'
+        verdict: breaks
+        why: 'side run: Ben''s add_to_cart(Ben, mug, 1) answers false and stock(mug) reads 0; we were told both may carry the last unit'
+      - try: 'Copy the price into each line'
+        verdict: 'works at a cost'
+        why: 'the same answers today, but two copies of every price that any price change must keep in step'
+      - try: 'A line of sku and count, priced from the Product when asked'
+        verdict: 'our pick'
+    worked: >-
+      add_to_cart(Ana, mug, 1), (Ana, tea, 3), (Ben, mug, 1): true. (Ben, mug, 1) again: false, two with one on the
+      shelf. (Ana, tea, 8): false, 11 with ten. (Ana, pot, 1): false. stock(mug) 1. cart_lines(Ana) mug 1, tea 3;
+      cart_total 2550; Ben 1200. remove_from_cart(Ana, mug), add_to_cart(Ana, mug, 1): cart_lines tea 3, mug 1.
+      remove_from_cart(Ana, pot) false. cart_lines(Cy) empty, cart_total(Cy) 0.
+    cost: A cart stays in the map once made, even when empty. cart_total walks every line on each call.
+    leaves_open: Ben checks out first, then Ana. There is one mug, and both carts name it.
+    numbers: []
+    term: single-source-of-truth
+    pictures: [map:cart, two-carts]
+    ask: The shelf has one mug, and Ana and Ben each put it in their carts. What do the adds answer, and what does stock(mug) say?
+    wrong:
+      - says: 'Let a cart take any count, and check the shelf at checkout'
+        breaks: 'Breaks: Ben''s second add_to_cart(Ben, mug, 1) must answer false; his line would be two with one on the shelf'
+      - says: 'Keep a removed line''s place for when it comes back'
+        breaks: 'Breaks: side run: cart_lines(Ana) reads mug 1, tea 3 after the mug is removed and added again; it must read tea 3, mug 1'
+    exit: What does a cart line hold, what does add_to_cart check, and why does a cart take nothing off the shelf?
+
+  # code: Catalog.reserve, Store.checkout, Shop.checkout. A sentence: checkout's first test, "not held", is step
+  # hold's; until then every cart goes through reserve. Order arrives on the map with {{given.order_note}} "id
+  # and lines"; Catalog's note {{given.catalog_note}} becomes "checks, then takes".
+  - id: checkout
+    stage: checkout
+    title: Check every line, then take every unit
+    reason:
+      kind: example
+      says: >-
+        Ben checks out his mug, the last one. Then Ana checks out tea 3 and mug 1. Her mug is gone, so her whole
+        checkout must fail: her three tea must stay on the shelf, her cart must stay as it was, and no id may be used.
+    idea: >-
+      Catalog.reserve gets a cart's lines and walks them twice. The first walk checks every line against the shelf
+      and stops at the first that can't be filled. Only if all pass does the second walk take every unit. reserve is
+      the one method that takes units off the shelf. Store.checkout needs a cart with a line, asks reserve, and only
+      then makes the order: its id is O- and the size of the orders map plus one, so a failed checkout uses none. It
+      copies the lines, prices them, and empties the cart. So checkout is atomic: all or nothing, every line taken or
+      none. That holds because one call runs at a time; nothing can come between the two walks. Ana's cart is the
+      case: the first walk passes her tea and stops at the mug, so the second never runs, and her tea stays.
+    moves: [wrong-answer-failing, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Check and take line by line'
+        verdict: breaks
+        why: 'side run: Ana''s checkout answers the empty string, but stock(tea) reads 7: three tea gone with no order'
+      - try: 'Buy the lines that can be filled'
+        verdict: breaks
+        why: 'side run: Ana gets O-2 for her tea alone, and her cart keeps the mug; we were told a cart is bought whole or not at all'
+      - try: 'Number orders from a count of checkout calls'
+        verdict: breaks
+        why: 'side run: the failed call uses O-2, so Ana''s good checkout becomes O-3'
+      - try: 'Check every line, take every unit, then number the order'
+        verdict: 'our pick'
+    worked: >-
+      checkout(Ben): O-1; stock(mug) 0; cart_lines(Ben) empty. checkout(Ana): the empty string; stock(tea) 10;
+      cart_lines(Ana) tea 3, mug 1. remove_from_cart(Ana, mug): true. checkout(Ana): O-2, the next id; stock(tea) 7.
+      checkout(Ana) again: the empty string, since her cart is empty.
+    cost: reserve walks the lines twice. The numbering leans on never removing an order.
+    leaves_open: Ben cancels O-1, and the mug's price then rises to 1500. Nothing yet says what an order keeps.
+    numbers: []
+    term: atomic
+    pictures: [map:checkout, check-then-take]
+    ask: Ben checks out the last mug, then Ana checks out three tea and the mug. What does each checkout answer, and how much tea is on the shelf after?
+    wrong:
+      - says: 'Take as you go, and put the tea back when the mug fails'
+        works_at_a_cost: 'Works at a cost: the same answers, but every failure changes the shelf twice, and one missed put-back loses units for good'
+      - says: 'Put a lock around checkout'
+        breaks: 'Not yet needed: a lock is a guard only one caller holds at a time, and the tests make one call at a time. Go deeper says where one goes'
+    exit: What do reserve's two walks do, when is the order id made, and what does a failed checkout change?
+
+  # code: Order (whole), Store.cancelOrder, Catalog.release, Shop.orderTotal. A sentence: Shop.orderStatus does
+  # the same with the empty string. Order's note changes to "keeps what it cost".
+  - id: order
+    stage: checkout
+    title: Freeze what an order cost when it is made
+    reason:
+      kind: example
+      says: >-
+        Ben's order O-1 cost 1200. He cancels it: the mug must go back on the shelf once, however often he asks.
+        Then he puts the mug in his cart again and its price rises to 1500. His cart must say 1500; O-1 must still say 1200.
+    idea: >-
+      An Order holds its id, a copy of the cart's lines, the total worked out at checkout, and a status. The copy
+      matters: checkout empties the cart, and the order must keep its own lines. Nothing ever works the total out
+      again. That makes the order a snapshot: values copied at one moment that never change after. Its status
+      starts at paid and moves one way, to cancelled. cancel_order checks paid, hands the lines to Catalog.release,
+      which puts each unit back, and sets cancelled. The total stays. No money moves; paid only means the order
+      stands. The order stays in the map after a cancel, which also keeps step checkout's numbering right: the map
+      never shrinks, so no id comes round twice. Shop turns an order nobody made into 0 and the empty string.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Let the order hold the cart''s own lines'
+        verdict: breaks
+        why: 'side run: emptying the cart empties the order, so cancel_order(O-1) answers true but stock(mug) stays 0'
+      - try: 'Work the total out when it is asked for'
+        verdict: breaks
+        why: 'side run: order_total(O-1) answers 1500 after the price change, where it must stay 1200'
+      - try: 'Delete an order when it is cancelled'
+        verdict: breaks
+        why: 'side run: order_status(O-1) answers the empty string, and Ana''s next order gets O-2, the id her tea order has, and replaces it'
+      - try: 'Copy the lines and the total at checkout, and change only the status'
+        verdict: 'our pick'
+    worked: >-
+      order_total(O-1) 1200, order_status(O-1) paid, order_total(O-2) 1350. cancel_order(O-1) true; stock(mug) 1;
+      status cancelled. cancel_order(O-1) again false; stock(mug) still 1. add_to_cart(Ben, mug, 1) true;
+      cart_total(Ben) 1200. set_price(mug, 1500) true; set_price(mug, 0) false. cart_total(Ben) 1500;
+      order_total(O-1) 1200. order_total(O-9) 0; order_status(O-9) the empty string.
+    cost: Every order keeps a copy of its lines for good, and orders only grow.
+    leaves_open: The shop wants 15 percent off tea. Pricing only multiplies and adds.
+    numbers: []
+    term: snapshot
+    pictures: [map:order, order-states, price-rises]
+    ask: Ben cancels O-1 twice, then puts the mug in his cart and its price rises to 1500. What do the cancels answer, and what do cart_total(Ben) and order_total(O-1) say?
+    wrong:
+      - says: 'Price a cart from the price each line was added at'
+        breaks: 'Breaks: side run: cart_total(Ben) stays 1200 after set_price(mug, 1500); we were told carts use the price in force'
+      - says: 'A second cancel puts the units back again'
+        breaks: 'Breaks: cancel_order(O-1) the second time must answer false, and stock(mug) must stay 1'
+    exit: What does an order copy at checkout, what can change on it later, and what does cancel give back?
+
+  # code: DiscountRule (a java block of the interface, and a python block saying any object with cost(price,
+  # qty) will do, since Python has none), PercentOff (whole), Pricing.total, Store.setPercentOff. A sentence:
+  # total's last three lines, the order rule, are step spend's. PercentOff and DiscountRule (an interface) arrive
+  # on the map; Pricing's note becomes "a rule per product".
+  - id: percent
+    stage: discounts
+    title: Price a line through a rule, in whole cents
+    reason:
+      kind: example
+      says: >-
+        The shop takes 15 percent off tea. Ana's three tea come to 1350 cents, and 15 percent of that is 202.5. The
+        total must be a whole number of cents, the same every time and in both languages.
+    idea: >-
+      A line rule has one method, cost(price, qty), which answers what a line costs in cents. PercentOff works out
+      price times count, then takes off that times the percent over 100, rounded down by whole-number division. So
+      the shopper pays the part cent: 202.5 off becomes 202, and the line costs 1148. Every sum is in whole numbers,
+      a long in Java. Pricing keeps a map from sku to rule; total uses a product's rule if it has one, or price times
+      count. That's the strategy pattern: one behaviour behind one method, chosen for each product and swapped
+      without touching the code that calls it. In Java the rules share the interface DiscountRule, a list of methods
+      a class promises; in Python any object with cost will do. A percent outside 0 to 100 is refused; 0 removes the rule.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Money in floating point, a number with a fraction that is stored only nearly'
+        verdict: breaks
+        why: 'side run: at 70 percent off the same three tea, floats give 406 where whole cents give 405'
+      - try: 'Round each unit''s discount, then multiply'
+        verdict: breaks
+        why: 'side run: 1149, where the discount rounded on the whole line gives 1148'
+      - try: 'An if on the kind of discount inside Pricing.total'
+        verdict: 'works at a cost'
+        why: 'the same answers, but each new kind of discount edits the method that adds up every cart'
+      - try: 'A rule object per product that prices its line in whole cents'
+        verdict: 'our pick'
+    worked: >-
+      add_to_cart(Ana, tea, 3) true; cart_total(Ana) 1350. set_percent_off(tea, 15) true; cart_total(Ana) 1148.
+      set_percent_off(tea, 101) false; set_percent_off(cup, 10) false; cart_total(Ana) still 1148.
+    cost: >-
+      A map lookup per line. Whole numbers are exact only up to their limit: Java's long wraps far past any real
+      cart (go deeper java-limits).
+    leaves_open: The shop wants buy two, get one free on tea, instead of the percent. Does that need Pricing edited?
+    numbers: []
+    term: strategy-pattern
+    pictures: [map:percent, line-cost]
+    ask: Ana's line is three tea at 450 with 15 percent off. What does it cost, and who keeps the half cent?
+    wrong:
+      - says: 'Store the discounted price on the Product'
+        breaks: 'Breaks: that rounds each unit, so three tea cost 1149, where they must cost 1148'
+      - says: 'Treat 101 percent as free'
+        breaks: 'Breaks: set_percent_off(tea, 101) must answer false and leave the cart at 1148'
+    exit: What does cost take and answer, which way does the percent round, and why whole numbers?
+
+  # code: BuyGetOne (whole), Store.setBuyGetOne, Pricing.setRule. BuyGetOne arrives on the map, implementing
+  # DiscountRule.
+  - id: buyget
+    stage: discounts
+    title: Add buy two, get one free as one more rule
+    reason:
+      kind: requirement
+      says: >-
+        The shop sets buy two, get one free on tea. Ana's three tea must cost 900, and seven must cost 2250. The 15
+        percent must stop: a product has one rule at a time.
+    idea: >-
+      BuyGetOne is a second class with the same cost method. In every whole group of buy plus one units, one is
+      free: free is the count divided by buy plus one, rounded down, and the line costs the price of the rest.
+      Pricing.total doesn't change; set_rule puts the new rule in the product's place in the map, so it replaces the
+      percent. A 0 of either kind removes whichever rule the product has. Store and Shop each gain set_buy_get_one.
+      That's the open-closed principle: open to new rules, closed to edits of the code that uses them. It holds only
+      while a rule needs nothing but one line's price and count. "Buy a pot, get a mug free" needs two lines at once,
+      and cost sees one, so Pricing would change after all.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Keep both rules on tea'
+        verdict: breaks
+        why: 'side run: the percent taken off the buy rule''s cost gives 765 for three tea, where it must be 900'
+      - try: 'Count free units as the count divided by buy'
+        verdict: breaks
+        why: 'side run: seven tea cost 1800, where groups of three give two free and 2250'
+      - try: 'A second rule class, put in the product''s one place'
+        verdict: 'our pick'
+    worked: >-
+      set_buy_get_one(tea, 2) true; cart_total(Ana) 900. add_to_cart(Ana, tea, 4) true; cart_lines(Ana) tea 7;
+      cart_total(Ana) 2250. set_buy_get_one(tea, -1) false.
+    cost: >-
+      Each new kind is a class and a call on Store and Shop, in both languages. A rule that needs another product's
+      line, or the shopper, doesn't fit cost(price, count).
+    leaves_open: The shop wants 500 off any cart of 3000 or more. No line rule sees the whole cart.
+    numbers: []
+    term: open-closed-principle
+    pictures: [map:buyget, tea-groups]
+    ask: Buy two, get one free is on tea, and Ana has seven. How many are free, what does her cart cost, and what happened to the 15 percent?
+    wrong:
+      - says: 'Adding it touches only the new class'
+        breaks: 'Breaks: nothing can reach it; set_buy_get_one is a new call, so Store and Shop gain a method too, in both languages'
+      - says: 'A percent of 0 removes only a percent rule'
+        breaks: 'Breaks: side run: set_percent_off(tea, 0) leaves Ana''s seven tea at 2250; 0 removes the product''s rule, so they must go to 3150'
+    exit: What does BuyGetOne add, what doesn't change, and when does a new rule need more than a new class?
+
+  # code: Pricing.setSpendOff, Store.setSpendOff; point back at the last three lines of Pricing.total. Pricing's
+  # note becomes "then the order rule".
+  - id: spend
+    stage: discounts
+    title: Take money off the whole cart after the line rules
+    reason:
+      kind: example
+      says: >-
+        The shop takes 500 off any cart of 3000 or more. Ana's seven tea list at 3150 but cost 2250 after buy two,
+        get one free. Does she get the 500? Then she adds the mug at 1500.
+    idea: >-
+      The order rule looks at the whole cart, so it is no line rule. Pricing keeps it as two numbers, a minimum and
+      an amount off. total first prices every line through its rule and adds them up; that subtotal is what the
+      minimum is held against. If the amount is above 0 and the subtotal reaches the minimum, the amount comes off,
+      never below 0. set_spend_off replaces the one order rule, and (0, 0) means none. The order of the two passes
+      decides Ana's answer: her seven tea list at 3150, which would reach 3000, but cost 2250, which doesn't. With
+      the mug the subtotal is 3750, and 500 comes off. checkout prices the cart this way once, and the order keeps
+      that total whatever the rules do later.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Hold the minimum against the prices before line rules'
+        verdict: breaks
+        why: 'side run: seven tea at a list price of 3150 get the 500 off, so cart_total(Ana) says 1750 where it must say 2250'
+      - try: 'Make it one more line rule'
+        verdict: breaks
+        why: 'a line rule sees one line; tea at 2250 and the mug at 1500 never reach 3000 alone, so it never applies'
+      - try: 'Two numbers on Pricing, used after every line is priced'
+        verdict: 'our pick'
+    worked: >-
+      set_spend_off(3000, 500) true; cart_total(Ana) 2250. add_to_cart(Ana, mug, 1) true; cart_lines(Ana) tea 7,
+      mug 1; cart_total(Ana) 3250, from 3750. set_spend_off(-1, 500) false. checkout(Ana) O-3. set_spend_off(0, 0)
+      true; order_total(O-3) still 3250. stock(tea) 0, stock(mug) 0.
+    cost: One order rule only. A second, such as a coupon, needs a list and an order between them (go deeper).
+    leaves_open: Ben has had the mug in his cart since step order, and Ana just bought it. His checkout fails. He wants the next mugs kept for him while he pays.
+    numbers: []
+    term: null
+    pictures: [map:spend, two-passes]
+    ask: Ana has seven tea at 2250 after buy two, get one free, and the rule is 500 off at 3000. What does her cart cost, and what after she adds the 1500 mug?
+    wrong:
+      - says: 'Let the amount off take the total below 0'
+        breaks: 'Breaks: side run: set_spend_off(0, 5000) on Ana''s cart gives -1250; it must give 0'
+      - says: 'Remove the rule, and O-3 goes back to 3750'
+        breaks: 'Breaks: order_total(O-3) must stay 3250 after set_spend_off(0, 0)'
+    exit: Which subtotal does the minimum use, what stops a negative total, and why is the order rule no line rule?
+
+  # code: Store.holdCart. Point back at checkout's "not held" test (step checkout) and at the held checks at the
+  # top of addToCart and removeFromCart (step cart). Cart's note {{given.cart_note}} becomes "held until".
+  - id: hold
+    stage: holds
+    twist: holds
+    title: Set a cart's units aside while the shopper pays
+    reason:
+      kind: example
+      says: >-
+        Ben's checkout of his mug fails: Ana bought it first. Two more mugs arrive; he takes both and asks the shop to
+        keep them for 15 minutes from minute 10. Nobody else may have them, his cart may not change, and his checkout
+        must work with the shelf at 0.
+    idea: >-
+      hold_cart asks the same Catalog.reserve that checkout does, so every line or none leaves the shelf at once.
+      The cart is marked held, with an end time: now plus hold_minutes, here 25. While it is held, add_to_cart and
+      remove_from_cart on it answer false, and reads still work. checkout on a held cart skips reserve, since its
+      units are already off the shelf; it prices them at the rules in force then and ends the hold. So every unit is
+      always in exactly one place: on the shelf, in a held cart, or in a paid order. That is an invariant: a fact
+      that holds after every call, whatever the calls were. Each method moves units between places; none makes or
+      loses one.
+    moves: [wrong-answer-failing, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Mark the cart held and take nothing off the shelf'
+        verdict: breaks
+        why: 'side run: stock(mug) reads 2, and Ana''s add_to_cart(Ana, mug, 1) answers true'
+      - try: 'Reserve again at checkout'
+        verdict: breaks
+        why: 'side run: checkout(Ben) answers the empty string, since the shelf is at 0'
+      - try: 'Let a held cart change'
+        verdict: breaks
+        why: 'side run: remove_from_cart(Ben, mug) answers true; two mugs are off the shelf in no cart and no order, and checkout(Ben) answers the empty string'
+      - try: 'Reserve through Catalog, freeze the cart''s lines, and buy what is set aside'
+        verdict: 'our pick'
+    worked: >-
+      cart_lines(Ben) mug 1; checkout(Ben) the empty string. restock(mug, 2) true; add_to_cart(Ben, mug, 1) true.
+      hold_cart(Ben, 10, 15) true; stock(mug) 0. add_to_cart(Ben, mug, 1) and remove_from_cart(Ben, mug) false;
+      hold_cart(Ben, 12, 15) false. cart_lines(Ben) mug 2; cart_total(Ben) 3000. add_to_cart(Ana, mug, 1) false.
+      checkout(Ben) O-4; stock(mug) 0; order_total(O-4) 3000. Counted at the hold: shelf 0, held 2, paid 1, three in all.
+    cost: Held units sit off the shelf until checkout. Nothing gives them back yet if the shopper walks away.
+    leaves_open: Ana holds the last mug at minute 30 for 10 minutes and walks away. The mug never comes back.
+    numbers: []
+    term: invariant
+    pictures: [map:hold, unit-places]
+    ask: Ben holds two mugs with the shelf at two, then Ana tries to add one, Ben tries to change his cart, and Ben checks out. What does each call answer?
+    wrong:
+      - says: 'Hold the cart again to make the hold longer'
+        breaks: 'Breaks: hold_cart(Ben, 12, 15) must answer false while his cart is held'
+      - says: 'Give the units back when a hold ends'
+        breaks: 'Not yet needed: nothing ends a hold yet but Ben''s checkout, which buys the units; step expiry gives them back'
+    exit: Which method takes a hold's units, what may a held cart not do, and where is every unit at every moment?
+
+  # code: Store.releaseExpired. Store's note becomes "gives holds back".
+  - id: expiry
+    stage: holds
+    title: Give a hold's units back when a call says it ran out
+    reason:
+      kind: example
+      says: >-
+        Ana holds the last mug at minute 30 for 10 minutes and leaves. At minute 40 the mug must go back on the shelf,
+        her cart must keep its line, and Ben must be able to buy the mug.
+    idea: >-
+      A time is a whole number of minutes the caller passes in. release_expired(now) walks every cart; each held cart
+      whose end time is at or before now gives its lines back through Catalog.release and stops being held. Its lines
+      stay, and the call answers how many holds ended. The hold's time to live is how long it lasts before its units
+      may be given back. There is no clock and no timer: a hold ends only when release_expired is called with a late
+      enough time. checkout takes no time, so a held cart past its end still buys with the units set aside. Once
+      released, a cart is ordinary, and its checkout must find every unit on the shelf. So after minute 40 Ana and
+      Ben are back where step cart began: both carts name the one mug, and whoever checks out first gets it.
+      Times need not rise from call to call; the shop trusts the time it is given.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'A timer inside the shop that ends each hold on time'
+        verdict: 'works at a cost'
+        why: 'a clock and a thread in the shop; a test can''t say what time it is, so answers change from run to run'
+      - try: 'End a hold only when now is after its end time'
+        verdict: breaks
+        why: 'side run: release_expired(40) answers 0 and the mug stays off the shelf'
+      - try: 'Empty the cart when its hold ends'
+        verdict: breaks
+        why: 'side run: cart_lines(Ana) reads empty where it must read mug 1'
+      - try: 'Give back every hold whose end time is at or before the time on the call'
+        verdict: 'our pick'
+    worked: >-
+      restock(mug, 1) true; add_to_cart(Ana, mug, 1) true; hold_cart(Ana, 30, 10) true; stock(mug) 0.
+      release_expired(39) 0. release_expired(40) 1; stock(mug) 1; cart_lines(Ana) mug 1. add_to_cart(Ben, mug, 1)
+      true; checkout(Ben) O-5. checkout(Ana) the empty string; cart_lines(Ana) mug 1. release_expired(99) 0.
+    cost: release_expired walks every cart, a few thousand. A hold past its end lasts until someone calls it.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: time-to-live
+    pictures: [map:expiry, hold-times]
+    ask: Ana holds the mug at minute 30 for 10. What do release_expired(39) and release_expired(40) answer, and what does her cart hold after?
+    wrong:
+      - says: 'A hold past its end is over, so its checkout fails'
+        breaks: 'Breaks: checkout gets no time, so nothing has said the end is past; side run: with no release_expired, checkout(Ana) answers O-5 with her set-aside mug'
+      - says: 'Give back every cart whose end time has passed, held or not'
+        breaks: 'Breaks: side run: release_expired(40) answers 2, counting the hold Ben''s checkout ended; release_expired(99) then puts Ana''s mug back a second time'
+    exit: What does release_expired give back, what does it leave, and why does nothing end a hold on its own?
+
+final:
+  picture: map
+  flows:
+    - id: checkout-flow
+      title: Ana checks out seven tea and the mug
+      lines:
+        - As at step spend, tea has buy two, get one free, the order rule is 500 off at 3000, and Ana's cart holds tea 7 and mug 1. The test calls checkout(Ana), and Shop passes it to Store.
+        - Store finds Ana's cart. It has lines and isn't held, so Store asks Catalog.reserve.
+        - reserve checks tea 7 against 7 on the shelf and mug 1 against 1. Both pass, so it takes both; the shelf reads 0 and 0.
+        - Store makes the id O-3, since two orders exist.
+        - Pricing prices tea through BuyGetOne at 2250 and the mug at 1500. 3750 reaches 3000, so 500 comes off, 3250.
+        - Store keeps Order(O-3, a copy of tea 7 and mug 1, 3250, paid) and empties the cart. Shop answers O-3.
+    - id: hold-flow
+      title: Ben holds two mugs, then buys them
+      lines:
+        - As at step hold, the shelf has two mugs and Ben's cart holds mug 2. The test calls hold_cart(Ben, 10, 15).
+        - Store finds the cart, with lines and not held, and asks Catalog.reserve, which checks two against two and takes both.
+        - Store marks the cart held until 25. stock(mug) reads 0.
+        - The test calls checkout(Ben). The cart is held, so Store skips reserve.
+        - Store makes O-4, prices it at 3000 with the rules in force, keeps it, empties the cart and ends the hold. Shop answers O-4.
+
+recap:
+  picture: map
+  check_yourself: from-exits
+
+go_deeper:
+  - id: last-item-race
+    twist: last-item-race
+    title: 'Two checkouts for the last mug at once'
+    covers: >-
+      The reference has no lock, a guard one caller holds at a time. Side run: Ben's and Ana's checkouts both check
+      every line and read the next id before either takes: the mug goes to -1, both get O-1, Ben's order is lost.
+      A lock on the shelf alone keeps the count right, but both still read O-1. Fix: one lock in Store, taken by every
+      call, reads too; a plain one, as no Store method calls another.
+    pictures: [race]
+  - id: coupon-codes
+    twist: coupon-codes
+    title: 'A coupon each shopper may use once'
+    covers: >-
+      Pricing holds one order rule as two numbers, so a second needs a type for order rules and a list in a stated
+      order. Side run on Ana's 3750: coupon then 500 off gives 2875; 500 off then coupon gives 2925. Who has used it is
+      kept in Store, recorded at checkout, never when cart_total asks the same total.
+    pictures: [twist-coupon]
+  - id: returns
+    twist: returns
+    title: 'Return one product and get money back'
+    covers: >-
+      An order keeps its lines and one total, so nothing says what a line cost. Keep each line's charge at checkout,
+      the order rule shared by each line's part, rounded down, the last line taking the rest. On O-3 that is tea 1950
+      and mug 1300; returning the mug refunds 1300 and puts it back through Catalog.release.
+    pictures: [twist-returns]
+  - id: warehouses
+    twist: warehouses
+    title: 'Stock in several warehouses'
+    covers: >-
+      A Product's one count becomes a count for each place. reserve keeps its two walks: the check sums every place,
+      and the take draws from places in a fixed order. The order line records where each unit came from, so cancel and
+      release return it there. Cart and Pricing don't change.
+    pictures: [twist-warehouses]
+  - id: java-limits
+    title: 'Where Java''s numbers wrap'
+    covers: >-
+      Python's whole numbers never overflow; Java's do. stock is an int, so restock(tea, 2147483647) on 10 leaves
+      -2147483639 in Java and 2147483657 in Python. A total is a long, and PercentOff multiplies by the percent first:
+      a 100000000000000000-cent line at 100 percent off gives 184467440737095516 in Java. Fix: Math.addExact and
+      multiplyExact, refusing what would wrap.
+  - id: coding-round
+    formats: [machine-coding]
+    title: 'In a machine coding round'
+    covers: >-
+      A file for each class: Product, Cart, Order, Catalog, PercentOff and BuyGetOne (behind DiscountRule in Java),
+      Pricing, Store and Shop. The shelf and carts first, then reserve and checkout, the rules, and holds last. Keep
+      time for a demo of Ana and Ben's last mug. The reviewer asks which method takes units and what a new rule touches.
+  - id: stage-by-stage
+    formats: [implementation]
+    title: 'In an implementation round'
+    covers: >-
+      Products and carts (steps 1 and 2), checkout and orders (3 and 4), discounts (5 to 7), holds (8 and 9). Tests
+      catch a failed checkout that took units, a cancel twice, the minimum before line rules, release at the end time.
+      Untested: a price change while in a cart, percent 0 on a buy rule, float cents, a hold of an emptied cart, a
+      negative restock.
+
+pictures:
+  - id: map
+    shows: 'The classes, a step at a time; the last is the whole design, with fields and methods'
+    kind: 'class diagram, the growing map'
+    look: sketch
+    where: ['every step', final, recap]
+    stages: [shelf, cart, checkout, order, percent, buyget, spend, hold, expiry]
+    note: >-
+      New boxes: Shop, Store, Catalog and Product (shelf); Cart and Pricing (cart); Order (checkout); DiscountRule as
+      a Java interface with PercentOff implementing it (percent); BuyGetOne implementing it (buyget). Steps order,
+      spend, hold and expiry add only members, so they change a note through `given`: store_note, catalog_note,
+      pricing_note, order_note, cart_note.
+  - id: shop
+    shows: 'A shelf with one mug and ten tea, Ana''s and Ben''s carts both naming the mug, the shop as an unknown, orders out'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: shelf-cards
+    shows: 'The mug and tea as product cards with price and shelf count, and the three add_product calls refused'
+    kind: 'hand-made cards, two stages'
+    look: sketch
+    where: shelf
+  - id: two-carts
+    shows: 'Ana''s and Ben''s carts as lists of sku and count, both naming the one mug, the shelf still at one'
+    kind: 'hand-made lists, two stages'
+    look: sketch
+    where: cart
+  - id: check-then-take
+    shows: 'reserve''s two walks over Ana''s lines: tea passes, the mug fails, nothing is taken'
+    kind: 'flowchart'
+    look: sketch
+    where: checkout
+  - id: order-states
+    shows: 'An order''s status: made as paid, cancelled once, a second cancel refused'
+    kind: 'states'
+    look: sketch
+    where: order
+  - id: price-rises
+    shows: 'The mug''s price going from 1200 to 1500: Ben''s cart follows it, O-1 keeps 1200'
+    kind: 'hand-made strip, two stages'
+    look: sketch
+    where: order
+  - id: line-cost
+    shows: 'Three tea at 15 percent: 1350, then 202.5 off rounded down to 202, then 1148; each unit rounded gives 1149'
+    kind: 'hand-made table, a row a way'
+    look: sketch
+    where: percent
+  - id: tea-groups
+    shows: 'Seven tea in groups of three, one free in each whole group, the seventh paid'
+    kind: 'hand-made row of units'
+    look: sketch
+    where: buyget
+  - id: two-passes
+    shows: 'Ana''s cart priced in two passes: line rules to a subtotal, then the 500 off held against 3000'
+    kind: 'hand-made strip, two stages'
+    look: sketch
+    where: spend
+  - id: unit-places
+    shows: 'The three mugs in their places at Ben''s hold: shelf, his held cart, Ana''s paid order'
+    kind: 'hand-made boxes, two stages'
+    look: sketch
+    where: hold
+  - id: hold-times
+    shows: 'Ben''s hold from 10 to 25 and Ana''s from 30 to 40 on a line of minutes, with the release_expired calls'
+    kind: 'bands on a time axis'
+    look: clean
+    where: expiry
+  - id: checkout-flow
+    shows: 'Ana''s checkout of seven tea and the mug through every class'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: hold-flow
+    shows: 'Ben''s hold and checkout through every class'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: race
+    shows: 'Ben''s and Ana''s checkouts at once: both check and read the id before either takes, then with one lock'
+    kind: 'sequence, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-coupon
+    shows: 'Ana''s 3750 through the coupon and the 500 off in each order, and the two totals'
+    kind: 'hand-made strip, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-returns
+    shows: 'O-3''s 500 off shared over tea and the mug, and the mug''s refund'
+    kind: 'hand-made table'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-warehouses
+    shows: 'A Product with a count for each place, and reserve drawing from them in order'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+
+# Draft of interview.yaml and practice.yaml, for the outline review. Moves to its own files at the story stage.
+interview:
+  opening: >-
+    Let's design the core of an online shop. It sells products with a price and a number of units on the shelf.
+    Shoppers fill carts and check out into orders, and the shop runs discounts. Say it sells a mug at 1200 cents,
+    with one on the shelf, and tea at 450, and Ana and Ben both want the mug. Which classes would you start with?
+  clarifications:
+    - ask: What are the calls?
+      answer: add_product(sku, price_cents, stock), restock, stock; add_to_cart(shopper, sku, qty), remove_from_cart, cart_lines, cart_total; checkout(shopper) answers an order id; order_total, order_status, cancel_order; set_price. Discounts and holds come later.
+    - ask: What units are money and time?
+      answer: Whole cents, up to billions. Whole units. A time, when it comes, is a whole number of minutes on the call.
+    - ask: What should a call that can't be done do?
+      answer: Answer false, the empty string, 0 or an empty list, and change nothing. Nothing throws.
+    - ask: Do shoppers have accounts?
+      answer: No. A shopper is only a name on a cart.
+    - ask: How are orders named?
+      answer: O-1, O-2 and so on, in the order they are made.
+    - ask: Can a product be removed?
+      answer: No. Only its price and its shelf count change.
+    - ask: Are there discounts?
+      answer: Later in the round. Start with carts and checkout.
+    - ask: How big is it, and is anything shared, random or saved?
+      answer: A few thousand products, carts and orders. One call at a time, nothing random, nothing saved.
+  entities:
+    - {class: Shop, responsibility: 'The class the tests call. It passes each call to Store and turns a missing order into 0 or the empty string.'}
+    - {class: Store, responsibility: 'Owns the carts and the orders, makes every check that needs both, numbers orders, and holds and releases carts.'}
+    - {class: Catalog, responsibility: 'Owns the products by sku; the one class that changes the shelf, checking every line before it takes any unit.'}
+    - {class: Product, responsibility: 'A sku, a price and a shelf count: the one place either number lives.'}
+    - {class: Cart, responsibility: 'One shopper''s lines, sku to count in the order added, and whether it is held and until when.'}
+    - {class: Order, responsibility: 'An id, a copy of the lines, the total fixed at checkout, and paid or cancelled.'}
+    - {class: Pricing, responsibility: 'Prices a cart in whole cents: a rule per product, then the one order rule.'}
+    - {class: DiscountRule, responsibility: 'The Java interface of a line rule: what a line of a count costs at a price.'}
+    - {class: PercentOff, responsibility: 'Takes a percent off a line, the discount rounded down to whole cents.'}
+    - {class: BuyGetOne, responsibility: 'Makes one unit free in every whole group of buy plus one.'}
+  path:
+    - {phase: 'Scope: the calls, units, what is refused', minutes: 5, steps: []}
+    - {phase: 'Products and carts', minutes: 8, steps: [shelf, cart]}
+    - {phase: 'Checkout and orders', minutes: 12, steps: [checkout, order]}
+    - {phase: 'Discounts', minutes: 12, steps: [percent, buyget, spend]}
+    - {phase: 'Holding a cart', minutes: 8, steps: [hold, expiry]}
+    - {phase: 'A twist, or two checkouts at once', minutes: 5, steps: []}
+  probes:
+    - step: shelf
+      stage: cart
+      first: Before any code, tell me what you'll build in this round and what you'll leave out.
+      push: ['Which of those would you cut first if we ran short of time, and why?']
+      good: Products with a price and a shelf count, carts, an all-or-nothing checkout into orders that keep their total, cancel, then discounts. Leaves out payment, tax, accounts, a clock and two calls at once, and says so. Names the case it will trace, two carts and one mug.
+    - step: shelf
+      stage: cart
+      first: The mug comes in at 1200 with one on the shelf, then a second mug at 900, then a pot at a price of 0. What does each call answer, and what is stored?
+      push: ['Where does the mug''s price live, and how many copies of it are there?']
+      good: A product per sku in a map, made only once its checks pass. The second mug and the pot answer false and change nothing; the mug stays at 1200 with one. The price and the count live once, on the product.
+    - step: cart
+      stage: cart
+      first: Ana and Ben each put the one mug in their carts. What happens to the shelf?
+      push: ['Ben tries to add a second mug. What do you answer, and against what number?']
+      good: Both adds pass and the shelf still says one, since a cart only names a sku and a count. The second mug is refused, as his line would be two against one on the shelf now. A line holds no price, so the total looks it up when asked.
+    - step: checkout
+      stage: checkout
+      first: Ben checks out the mug. Then Ana checks out three tea and the mug. Walk me through Ana's checkout.
+      push: ['Her tea line was fine. Is any of it gone from the shelf afterwards?', 'What id does her next good checkout get?']
+      good: One method checks every line against the shelf before it takes any unit. The mug fails, so nothing is taken, the cart stays, and the answer is empty. The id is made only after the take succeeds, so her next order is O-2.
+    - step: order
+      stage: checkout
+      first: After Ben's order, the mug's price rises from 1200 to 1500. What does his order say it cost, and why?
+      push: ['He cancels twice. What happens each time?', 'His cart now holds a mug. What does its total say?']
+      good: The order copied its lines and fixed its total at checkout, so it still says 1200, and his cart says 1500. A cancel of a paid order puts the units back and marks it cancelled; the second answers false and changes nothing. The order is kept, not deleted, so ids aren't reused.
+    - step: percent
+      stage: discounts
+      first: Tea goes 15 percent off, and Ana has three at 450. What does her cart cost, to the cent?
+      push: ['Where does the half cent go, and would doubles give the same answer for every percent?']
+      good: 1350 less 202, rounded down on the whole line, is 1148; the shopper pays the part cent. All in whole numbers, since floats lose a cent on some lines. The percent is a rule object for the product behind one cost method, so Pricing adds lines without knowing kinds.
+    - step: buyget
+      stage: discounts
+      first: Now buy two, get one free on tea instead. What do you write, and what do you leave alone?
+      push: ['What would a rule like "buy a pot, get a mug free" need that yours doesn''t get?']
+      good: A second class with the same cost method, one free in each whole group of three, so seven tea cost 2250. It replaces the percent, one rule per product. Pricing is unchanged, but Store and Shop gain a call. It works only while a rule needs one line's price and count; a rule across products needs the whole cart.
+    - step: spend
+      stage: discounts
+      first: The shop takes 500 off any cart of 3000 or more. Ana's seven tea list at 3150 and cost 2250. Does she get it?
+      push: ['Could that be one more of your line rules?']
+      good: No, the minimum is held against the subtotal after line rules, 2250. With the mug it is 3750 and costs 3250. It is no line rule, since it sees the whole cart; never below 0; and the order keeps 3250 when the rule changes.
+    - step: hold
+      stage: holds
+      twist: holds
+      first: Ben wants his two mugs kept for 15 minutes while he pays. What changes?
+      push: ['While they are kept, he tries to take one out of his cart. What do you answer?', 'The shelf is now at 0 and he checks out. What happens?']
+      good: The hold takes the units off the shelf through the same all-or-nothing method as checkout and marks the cart held until 25. A held cart can be read but not changed. Its checkout buys what is set aside without asking the shelf, so it works at 0, and ends the hold. Every unit is on the shelf, in a held cart or in a paid order.
+    - step: expiry
+      stage: holds
+      first: Ana holds the last mug at minute 30 for 10 and leaves. How does it get back on the shelf?
+      push: ['There is no call at minute 40. When does it come back?']
+      good: A call with the time gives back every hold whose end is at or before it, keeps the cart's lines, and says how many ended. Minute 40 counts. Nothing reads a clock, so a hold past its end lasts until that call; a checkout before it still buys.
+    - step: expiry
+      stage: holds
+      first: You have ten minutes for tests. Which cases do you write first, and what must each answer?
+      push: ['Which of those would a careless version still pass?']
+      good: A checkout that fails on its second line must leave the first on the shelf; a cancel twice; three tea at 450 with 15 percent off cost 1148; the minimum after line rules; a held cart at a shelf of 0; release at exactly the end. Adds what the tests miss, a price change while in a cart and percent 0 on a buy rule.
+    - step: checkout
+      twist: last-item-race
+      first: Ana and Ben check out for the last mug at the same moment, from two threads. What goes wrong?
+      push: ['You lock the shelf method. Are you safe now?']
+      good: Both check before either takes, so the shelf goes to -1. Locking the shelf alone keeps the count but both still read the same next id, and one order is lost. One lock in the class that owns carts, orders and the shelf, around every call, reads too. The reference has none, since the tests make one call at a time.
+    - step: spend
+      twist: coupon-codes
+      first: A coupon takes 10 percent off a whole order, and each shopper may use it once. What changes?
+      push: ['Ana has both the coupon and the 500 off. Which comes first, and does it matter?']
+      good: A second order rule needs a type for order rules and a list in a stated order; the order changes the total, so it is decided and written down. Who used the code is kept where orders are made and recorded at checkout, not when a total is read.
+    - step: order
+      twist: returns
+      first: A shopper returns one product from an order and wants money back. How much?
+      push: ['The order had 500 off the whole cart. How much of that goes with the returned product?']
+      good: The order must keep what each line was charged, not only a total. The order rule is shared over lines by their part, rounded, with the last cent placed by a stated rule. The units go back on the shelf through the same method cancel uses.
+    - step: shelf
+      twist: warehouses
+      first: Stock now sits in several warehouses, and one order may ship from more than one. What changes?
+      push: ['A cancelled order''s units: where do they go back to?']
+      good: A product keeps a count per place. The all-or-nothing check sums the places, and the take draws from them in a fixed order. The order records where each unit came from, so cancel and release return it there. Carts and pricing stay as they are.
+  wrong_roads:
+    - says: Take units off the shelf when they go in a cart
+      exposes: A wish blocks every other shopper.
+      case: One mug on the shelf, Ana adds it, then Ben adds it.
+      ask: What does Ben's add answer, and what does the shelf say?
+    - says: Check and take line by line at checkout
+      exposes: A failed checkout loses the lines it took before the one that failed.
+      case: Ana's tea 3 and mug 1 after Ben bought the mug.
+      ask: How much tea is on the shelf after her checkout fails?
+    - says: Work an order's total out when it is read
+      exposes: A later price or rule rewrites what was sold.
+      case: Ben's O-1 at 1200, then the mug goes to 1500.
+      ask: What does order_total(O-1) say?
+    - says: Floating-point money
+      exposes: A cent is lost on some lines.
+      case: Three tea at 450 with 70 percent off.
+      ask: What does the line cost, to the cent?
+    - says: Hold the minimum against list prices
+      exposes: A cart gets money off that its discounts already took it below.
+      case: Seven tea at 3150 listed, 2250 after buy two, get one free, rule 500 off at 3000.
+      ask: What does the cart cost?
+    - says: A hold is a flag on the cart
+      exposes: The units stay on the shelf, so someone else can buy them.
+      case: Ben holds two mugs; Ana adds one and checks out first.
+      ask: What does Ben's checkout answer?
+  levels:
+    mid: Keeps a product per sku, carts of sku and count, and orders; refuses bad calls without throwing; checks out a whole cart; prices a percent in whole cents with a hint; traces a few calls.
+    senior: Also checks every line before taking any, numbers orders only on success, copies lines and freezes the total, puts each kind of discount behind one method with the order rule after line rules, and holds through the same shelf method, with the cart frozen.
+    staff: Gets there early and spends the time on costs. Says what a new rule really touches and when it needs the whole cart, where the part cent goes, that nothing ends a hold without a call, where Java's numbers wrap, and why a lock on the shelf alone isn't enough.
+  rubric:
+    - dimension: modelling
+      strong: A product as the one place for price and count, carts of sku and count, orders that copy and freeze, a catalog that alone changes the shelf, pricing with a rule per product, and a thin front.
+      weak: A cart that holds products or prices, or the shelf changed from several classes.
+      level: {mid: 'Reaches products, carts and orders as their own classes.', senior: 'Gives the shelf one owner and each discount kind its own rule.', staff: 'Says what each class may change, and why the cart holds no price.'}
+    - dimension: extensibility
+      strong: A new line rule is a class and a call to set it; names what a coupon, returns and warehouses each change.
+      weak: An if per discount kind in the adding-up code, or claiming any new discount is only a new class.
+      level: {mid: 'Adds buy two, get one free once shown where the percent lives.', senior: 'Says the order rule can''t be a line rule, unasked.', staff: 'Says for each twist what changes and what doesn''t, without calling any free.'}
+    - dimension: correctness
+      strong: Every line checked before any unit is taken, no id used on failure, totals frozen, discounts rounded down on the line, the minimum after line rules, a held cart bought from what is set aside, release at the end time.
+      weak: A failed checkout that took units, a float total, a held cart that can change or that asks the shelf again.
+      level: {mid: 'Gets the whole-or-nothing checkout and the frozen total.', senior: 'Gets the part cent, the minimum after line rules and the held cart at a shelf of 0.', staff: 'Finds the two-checkout race and the id race behind it unasked.'}
+    - dimension: codeQuality
+      strong: Short methods that check before they change anything, one method that takes units, copies handed to orders, whole numbers for money, plain names.
+      weak: Checks after changes, the shelf decremented in several places, money in doubles, exceptions for refusals.
+      level: {mid: 'Readable methods with sensible names.', senior: 'Nothing throws, and each check lives once.', staff: 'Says what each class trusts its caller for, the time on a call first.'}
+    - dimension: testing
+      strong: Traces Ana and Ben's calls aloud with each answer, and picks the cases that break code.
+      weak: Says it works, or tests only a cart that checks out.
+      level: {mid: 'Traces a few calls when asked.', senior: 'Picks the failed second line, the half cent and release at the end time unasked.', staff: 'Names cases the tests leave out: a price change while in a cart, percent 0 on a buy rule, a hold of an emptied cart.'}
+    - dimension: communication
+      strong: Says what it builds and leaves out, follows two shoppers and one mug, says what breaks before each change, and keeps to the time.
+      weak: Draws the final classes first and can't say why each is there.
+      level: {mid: 'Explains a class when asked.', senior: 'Leads with the case that fails.', staff: 'Chooses what to leave out, and says so.'}
+  notes: >-
+    Never hand over a fix. When a candidate is stuck, give the next call in Ana and Ben's run and ask what it
+    answers. Asked about discounts or holds before checkout works, say they come later. Two things look alike and
+    are not: a cart that names the last mug, which takes nothing, and a hold, which takes it off the shelf. And two
+    wrong answers to the failed checkout both fail: taking line by line, and buying the lines that fit. Neither is
+    "either could work". A third, taking as you go and putting back, gives the same answers at a cost.
+  practice:
+    brief: >-
+      Design Shop. add_product(sku, price_cents, stock) and restock keep a shelf; add_to_cart(shopper, sku, qty)
+      fills a cart, never past the shelf, taking nothing; checkout(shopper) buys the whole cart or nothing and answers
+      O-1, O-2 and on; order_total, order_status, cancel_order and set_price follow. Money is whole cents. Refusals
+      answer false, 0, '' or an empty list and change nothing. Discounts and holds come later.
+    plan:
+      - {part: 'Scope: the calls, the units, what is refused', minutes: 5}
+      - {part: 'Products and carts', minutes: 10}
+      - {part: 'Checkout and orders', minutes: 12}
+      - {part: 'Discounts', minutes: 12}
+      - {part: 'Holding a cart', minutes: 8}
+      - {part: 'A twist, or two checkouts at once', minutes: 5}
+    checkpoints:
+      - id: refused-products
+        case: 'Shop(); add_product("mug", 1200, 1); add_product("mug", 900, 5); add_product("pot", 0, 3); add_product("", 500, 2); add_product("cup", 500, -1); add_product("cup", 500, 0); restock("cup", -20); restock("cup", 0); stock("cup"); stock("pot"). What does each return?'
+        passes: 'true, false, false, false, false, true, false, false, 0, 0. A bad product, a negative restock and a restock of 0 change nothing.'
+        steps: [shelf]
+        hints: ['What makes a product valid, and what may restock add?', 'A new sku, a price above 0, a stock of 0 or more; restock only above 0.', 'Check everything first in the catalog, and only then make or change the product.']
+      - id: last-mug-twice
+        case: 'Shop(); add_product("mug", 1200, 1); add_to_cart("Ana", "mug", 1); add_to_cart("Ben", "mug", 1); add_to_cart("Ben", "mug", 1); stock("mug"); cart_total("Ana"); cart_total("Ben"). What do the last six return?'
+        passes: 'true, true, false, 1, 1200, 1200. Both carts name the one mug; a cart takes nothing off the shelf.'
+        steps: [cart]
+        hints: ['Does a cart change the shelf?', 'No. It only names a sku and a count.', 'Check the line after the add against the shelf now, and take nothing.']
+      - id: back-of-the-cart
+        case: 'Shop(); add_product("mug", 1200, 3); add_product("tea", 450, 10); add_to_cart("Ana", "mug", 1); add_to_cart("Ana", "tea", 2); add_to_cart("Ana", "mug", 1); remove_from_cart("Ana", "mug"); add_to_cart("Ana", "mug", 3); remove_from_cart("Ana", "pot"); cart_lines("Ana"); cart_total("Ana"). What do the last three return?'
+        passes: 'false, tea 2 and mug 3, 4500. The same sku adds to its line; removing drops the whole line, and it comes back last.'
+        steps: [cart]
+        hints: ['What does removing a line do to its place?', 'It is gone; adding it again starts a new line at the end.', 'Keep lines in a map that remembers insertion order, and delete the key on remove.']
+      - id: price-moves
+        case: 'Shop(); add_product("mug", 1200, 2); add_to_cart("Ben", "mug", 1); set_price("mug", 1500); cart_total("Ben"); checkout("Ben"); order_total("O-1"); set_price("mug", 900); order_total("O-1"); add_to_cart("Ben", "mug", 1); cart_total("Ben"). What do cart_total, checkout and order_total return?'
+        passes: '1500, O-1, 1500, 1500, then 900. A cart reads the price in force; an order keeps the total it was sold at.'
+        steps: [cart, order]
+        hints: ['Where does a cart line''s price come from?', 'From the product, at the moment the total is asked.', 'Store no price in the cart; copy the total into the order at checkout.']
+      - id: whole-or-nothing
+        case: 'Shop(); add_product("mug", 1200, 1); add_product("tea", 450, 10); add_to_cart("Ana", "tea", 3); add_to_cart("Ana", "mug", 1); add_to_cart("Ben", "mug", 1); checkout("Ben"); checkout("Ana"); stock("tea"); cart_lines("Ana"). What do the last four return?'
+        passes: 'O-1, the empty string, 10, tea 3 and mug 1. Ana''s tea line was fine, but nothing is taken when her mug fails.'
+        steps: [checkout]
+        hints: ['When may the first unit leave the shelf?', 'Only once every line is known to fit.', 'Walk the lines once to check, then once more to take.']
+      - id: no-id-wasted
+        case: 'Shop(); add_product("mug", 1200, 1); add_to_cart("Ana", "mug", 1); add_to_cart("Ben", "mug", 1); checkout("Ana"); checkout("Ben"); checkout("Cy"); restock("mug", 1); checkout("Ben"); order_status("O-2"); order_status("O-3"). What do the last seven return?'
+        passes: 'O-1, the empty string, the empty string, true, O-2, paid, the empty string. A failed checkout uses no id.'
+        steps: [checkout]
+        hints: ['When is the id made?', 'After the units are taken.', 'Number from the orders that exist, never from calls.']
+      - id: cancel-once
+        case: 'Shop(); add_product("mug", 1200, 1); add_to_cart("Ana", "mug", 1); checkout("Ana"); cancel_order("O-1"); cancel_order("O-1"); stock("mug"); order_status("O-1"); order_total("O-1"); add_to_cart("Ben", "mug", 1); checkout("Ben"). What do the last seven return?'
+        passes: 'true, false, 1, cancelled, 1200, true, O-2. A cancel gives the units back once and keeps the order.'
+        steps: [order]
+        hints: ['What may a cancel change, and how often?', 'A paid order to cancelled, once; the total stays.', 'Check paid first, then give the order''s own copy of its lines back.']
+      - id: half-a-cent
+        case: 'Shop(); add_product("tea", 450, 10); set_percent_off("tea", 15); add_to_cart("Ana", "tea", 1); cart_total("Ana"); add_to_cart("Ana", "tea", 2); cart_total("Ana"); set_percent_off("tea", 70); cart_total("Ana"). What do the three cart_total calls return?'
+        passes: '383, 1148, 405. The discount is rounded down on the whole line, in whole numbers.'
+        steps: [percent]
+        hints: ['Is the discount rounded per unit or per line?', 'Per line: 202.5 off three tea becomes 202.', 'Work price times count times percent in whole numbers and divide by 100 last.']
+      - id: zero-clears-any
+        case: 'Shop(); add_product("tea", 450, 10); set_buy_get_one("tea", 2); add_to_cart("Ana", "tea", 3); cart_total("Ana"); set_percent_off("tea", 0); cart_total("Ana"). What do the two cart_total calls return?'
+        passes: '900, then 1350. A product has one rule, and a percent of 0 removes it whatever kind it is.'
+        steps: [buyget]
+        hints: ['How many rules can tea have?', 'One; setting either kind replaces it.', 'Keep one rule per sku, and let 0 of either kind remove that sku''s rule.']
+      - id: whole-groups
+        case: 'Shop(); add_product("tea", 450, 20); set_buy_get_one("tea", 2); add_to_cart("Ana", "tea", 2); cart_total("Ana"); add_to_cart("Ana", "tea", 1); cart_total("Ana"); add_to_cart("Ana", "tea", 5); cart_total("Ana"); set_buy_get_one("tea", 0); cart_total("Ana"). What do the cart_total calls return?'
+        passes: '900, 900, 2700, 3600. One free in each whole group of three; eight tea have two.'
+        steps: [buyget]
+        hints: ['How big is a group?', 'buy plus one: three.', 'Free units are the count divided by buy plus one, rounded down.']
+      - id: after-line-rules
+        case: 'Shop(); add_product("tea", 450, 10); add_product("mug", 1500, 1); set_buy_get_one("tea", 2); set_spend_off(3000, 500); add_to_cart("Ana", "tea", 7); cart_total("Ana"); add_to_cart("Ana", "mug", 1); cart_total("Ana"); set_spend_off(0, 5000); cart_total("Ana"). What do the cart_total calls return?'
+        passes: '2250, 3250, 0. The minimum is held against the subtotal after line rules, and the total never goes below 0.'
+        steps: [spend]
+        hints: ['Which subtotal does the minimum see?', 'The one after buy two, get one free: 2250.', 'Price every line through its rule first, then apply the order rule, floored at 0.']
+      - id: order-keeps-total
+        case: 'Shop(); add_product("tea", 450, 10); set_percent_off("tea", 15); add_to_cart("Ana", "tea", 3); checkout("Ana"); set_percent_off("tea", 0); set_spend_off(0, 1000); order_total("O-1"); add_to_cart("Ben", "tea", 3); cart_total("Ben"). What do order_total and cart_total return?'
+        passes: '1148, then 350. Rules set after an order never change it; Ben''s cart gets them.'
+        steps: [spend, order]
+        hints: ['When is an order''s total worked out?', 'Once, at checkout.', 'Price the cart at checkout and keep that number in the order.']
+      - id: held-at-zero
+        case: 'Shop(); add_product("mug", 1500, 2); add_to_cart("Ben", "mug", 2); hold_cart("Ben", 10, 15); stock("mug"); add_to_cart("Ana", "mug", 1); remove_from_cart("Ben", "mug"); hold_cart("Ben", 12, 15); checkout("Ben"); stock("mug"); release_expired(99). What do the last eight return?'
+        passes: 'true, 0, false, false, false, O-1, 0, 0. The hold takes the units at once; the held cart can''t change and buys what was set aside.'
+        steps: [hold]
+        hints: ['When do held units leave the shelf?', 'At the hold, through the same check as checkout.', 'Mark the cart held, refuse changes to it, and skip the shelf at its checkout.']
+      - id: empty-hold
+        case: 'Shop(); add_product("mug", 1500, 2); add_to_cart("Ana", "mug", 1); remove_from_cart("Ana", "mug"); hold_cart("Ana", 0, 10); add_to_cart("Ana", "mug", 1); cart_lines("Ana"). What do the last three return?'
+        passes: 'false, true, mug 1. A cart with no lines can''t be held, so it stays free to change.'
+        steps: [hold]
+        hints: ['What does Ana''s cart hold when she asks?', 'Nothing: she removed her only line.', 'Refuse a hold on a cart with no lines before reserving.']
+      - id: on-the-minute
+        case: 'Shop(); add_product("mug", 1500, 1); add_to_cart("Ana", "mug", 1); hold_cart("Ana", 30, 10); release_expired(39); release_expired(40); release_expired(40); stock("mug"); cart_lines("Ana"); add_to_cart("Ben", "mug", 1); checkout("Ben"); checkout("Ana"). What do the last eight return?'
+        passes: '0, 1, 0, 1, mug 1, true, O-1, the empty string. A hold ends at its end time; the cart keeps its line but must find the shelf again.'
+        steps: [expiry]
+        hints: ['When does a hold from 30 for 10 end?', 'At 40, on a call at 40 or later.', 'Give back holds whose end is at or before now; leave the lines.']
+      - id: past-its-end
+        case: 'Shop(); add_product("mug", 1500, 1); add_to_cart("Ana", "mug", 1); hold_cart("Ana", 30, 10); checkout("Ana"); release_expired(60); stock("mug"); order_total("O-1"). What do the last four return?'
+        passes: 'O-1, 0, 0, 1500. Nothing reads a clock: until release_expired runs, the hold stands, and checkout buys with it.'
+        steps: [expiry]
+        hints: ['What time does checkout know?', 'None; it takes no time.', 'Only release_expired ends a hold; checkout ends one by buying it.']
+    self_check:
+      mid:
+        - A product per sku, the one place for its price and count, refusing bad products without throwing.
+        - Carts of sku and count that never pass the shelf and take nothing from it.
+        - A checkout that buys the whole cart or changes nothing, numbered O-1 and on.
+      senior:
+        - One method takes units, and it checks every line before it takes any.
+        - An order copies its lines and its total, and a cancel gives units back once.
+        - Each kind of line discount behind one method, rounded down in whole cents, and the order rule after them.
+        - A hold takes units through the same method, freezes the cart, and its checkout skips the shelf.
+      staff:
+        - Says when a new rule is more than a new class, and that the coupon's order against the 500 off changes the total.
+        - Says nothing ends a hold without a call, and that a held cart past its end still buys.
+        - Says why a lock on the shelf alone loses an order, and where Java's numbers wrap.
