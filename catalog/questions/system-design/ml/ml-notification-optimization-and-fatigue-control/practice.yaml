@@ -1,0 +1,182 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a system that decides, for each person, whether to send a push notification, which one, and
+  when. {{reachable_users}} have pushes on, teams post about {{candidates_per_user}} for each, and only {{send_share}}
+  of candidates can go. Bring people back without wearing them down until they turn pushes off.
+plan:
+- part: 'Scope: what should go up, what we see after a push, today''s rule'
+  minutes: 5
+- part: A first design, what a good push is, and the values to train on
+  minutes: 10
+- part: What a push causes, and the rows that can say
+  minutes: 10
+- part: What a push costs, and when it goes
+  minutes: 8
+- part: Judging a new version, the live test, and a launch
+  minutes: 12
+checkpoints:
+- id: day-one
+  case: Nothing has been learned yet, and five candidates arrive for Ines on Tuesday. Which go?
+  passes: The first three, under a limit per person of {{sends_allowed_now}}. The meetup and Kofi's comment
+    are dropped, which shows that arrival order decides.
+  steps:
+  - first-come
+  hints:
+  - What can decide with no data at all?
+  - Keep a count for each person and day.
+  - Send in order of arrival while the count is under the limit, and drop the rest.
+- id: tap-then-off
+  case: A person taps the digest, leaves in three seconds, and turns digest pushes off. Does your label call
+    that push good?
+  passes: No. A visit within the hour is good, and a push-off within a day is harm, so this push is harm.
+  steps:
+  - good-send
+  hints:
+  - What happened right after the tap?
+  - A tap isn't the goal.
+  - Label by a visit within the hour, and by a push-off within a day as harm.
+- id: icon-visit
+  case: Someone reads a push on the lock screen, never taps, and opens the app from its icon five minutes
+    later. Did the push count?
+  passes: Yes. A visit within {{visit_window_min}} counts, from the push or the icon.
+  steps:
+  - good-send
+  hints:
+  - Did the person come back?
+  - Does the way they opened the app matter?
+  - Count any visit that starts within the window.
+- id: visits-today
+  case: Your first model finds that visits today predicts a visit almost perfectly. What's wrong?
+  passes: The values were looked up after the day, so they count the visit being predicted. Train on values
+    saved at the decision.
+  steps:
+  - as-decided
+  hints:
+  - When were those counts read?
+  - At 07:05, visits today was zero for nearly everyone.
+  - Save the values with each decision, and join the labels by push id.
+- id: coming-anyway
+  case: Ines visits {{ines_sent}} of the time if pushed and {{ines_held}} if not. Theo visits {{theo_sent}}
+    and {{theo_held}}. Who gets the push?
+  passes: Theo. His push adds {{theo_gain}}, Ines's only {{ines_gain}}.
+  steps:
+  - would-anyway
+  hints:
+  - What happens if you send nothing?
+  - Compare the two worlds for each person.
+  - Value a push by the chance sent, less the chance held.
+- id: no-held-rows
+  case: Every one of Theo's past candidates was sent. Where does your held chance for him come from?
+  passes: From rows a random draw held, with the chance saved, never from the old rule's late-day holds.
+  steps:
+  - coin-flip
+  hints:
+  - Which held rows look like Theo?
+  - The old rule only held when the limit was used.
+  - Leave a small share of decisions to a draw, and save its chance.
+- id: right-order
+  case: The send head puts every push in the right order, but says {{ines_sent_raw}} where random rows show
+    {{ines_sent}}. Does it matter?
+  passes: Yes. Ines's gain then reads {{raw_gain}}, {{gain_overstated}} the real one. Correct each head on
+    random rows.
+  steps:
+  - true-gain
+  hints:
+  - What decides whether a push goes?
+  - The gain is a small difference of two large chances.
+  - Fit a correction for each head on random rows, bucket by bucket.
+- id: digest-gain
+  case: The digest gains {{digest_gain}}, above zero. Does your design send it?
+  passes: No. Its push-off chance costs {{digest_harm}}, more than it gains.
+  steps:
+  - wear
+  hints:
+  - What else can a push do besides bring a visit?
+  - Put a price on a push-off, in visits.
+  - Charge each push its own push-off chance times that price.
+- id: third-push
+  case: Kofi's comment gains 3 points, and would be Ines's third push of the day. Does it go?
+  passes: No. Harm of about 2 and a third push's wear of 3.5 cost more. It waits for her own visit at nine.
+  steps:
+  - wear
+  hints:
+  - Does the third push cost the same as the first?
+  - Wear grows with each push today and this week.
+  - Compare the gain with harm plus wear.
+- id: two-at-once
+  case: Ines has one place left under the ceiling, and two candidates arrive in the same second. Can she get
+    both?
+  passes: No. The check and the count are one atomic step keyed by person, so the second waits or drops.
+  steps:
+  - wear
+  hints:
+  - What do two servers see if both read first?
+  - The read and the write must not come apart.
+  - Make "add one if under the ceiling" a single step.
+- id: meetup-hour
+  case: The meetup arrives at 17:45 and expires at 07:00. Ines opens the app most at nine. When does it go?
+  passes: At 19:00, when the push adds most. At nine she comes anyway.
+  steps:
+  - best-hour
+  hints:
+  - Which hour does the push change most?
+  - Score sending now and at each later slot.
+  - Let it wait in her queue for the best slot, and score it again there.
+- id: replay
+  case: A version that sends more beats the live one on last week's pushes. Do you trust it?
+  passes: No. Replay it on random rows, counting only those where it agrees with the draw, at one over the
+    chance.
+  steps:
+  - old-draws
+  hints:
+  - Who chose last week's pushes?
+  - Pushes the live policy held have no outcome.
+  - Judge it on random rows where it matches the draw.
+- id: two-weeks
+  case: Two weeks in, visits are up {{week2_seen_pct}}, and push-offs are up {{extra_pushoff_pct}} a week.
+    Ship it?
+  passes: No. Priced as they happen, the push-offs cost {{weekly_harm}} a week against a gain of {{weekly_gain}}.
+  steps:
+  - slow-test
+  hints:
+  - How long does a push-off cost visits?
+  - Use step 7's price.
+  - Price each push-off as it happens, in a test split by person.
+- id: launch-hour
+  case: A new kind launches at 18:00. How do you know by 19:00 that it's hurting people?
+  passes: It started on a trial share. Push-offs within the hour of a push, against the same hour in past weeks,
+    pass the alarm line of {{alarm_line}}, and the kind is paused.
+  steps:
+  - new-kind
+  hints:
+  - Which outcome do you know within minutes?
+  - Compare with the same hour in past weeks.
+  - Start new kinds small, and alarm on push-offs by kind each hour.
+self_check:
+  mid:
+  - I asked what should go up, and didn't settle for taps.
+  - I started with a rule that needs no training.
+  - I labelled pushes by visits within the hour and push-offs within a day.
+  - I trained on values saved at the decision.
+  senior:
+  - I valued a push by its chance sent, less its chance held.
+  - I got held rows from a random draw, with the chance saved.
+  - I priced push-offs and wear, and kept a ceiling no model can pass.
+  - I chose the hour a push helps most.
+  staff:
+  - I said early that we only see what happens after pushes we sent.
+  - I corrected the chances on random rows before reading a gain.
+  - I judged new versions on random rows, then in a test split by person, with push-offs priced.
+  - I watched each new kind within the hour.
+variants:
+- id: email-too
+  title: Email joins the pushes
+  change: The same candidates can now go as an email or a push. What changes in the actions, the labels and
+    the cost of each?
+- id: no-random
+  title: No random holds allowed
+  change: The product team won't hold a friend's comment at random. Where do held rows for that kind come from
+    now, and what can't you learn?
+- id: quiet-hours
+  title: Quiet hours by law
+  change: One country forbids pushes between ten at night and eight in the morning. What changes in the slots
+    and the ceiling?
