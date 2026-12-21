@@ -1,0 +1,244 @@
+# The interviewer's notes for Multimodal Post Understanding, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the system that gives each new post on a photo app its topics, for feed and search. Take
+  Inés in Madrid. At 19:40 on a Sunday she posts one photo of four players on a blue court with glass walls, a
+  caption about her first tournament with a tennis emoji, and the hashtags Sunday and friends. What topics does
+  it get, and how?
+clarifications:
+- ask: Who reads the topics, and how?
+  answer: Feed reads a chance for each topic. Search filters and topic pages need a yes or nothing.
+  shows: question
+- ask: How many posts and topics?
+  answer: About {{posts_per_day}}, {{peak_factor}} the average rate at the evening peak. The list holds {{topics}},
+    and a post fits about {{topics_per_post}}.
+- ask: How fast must a post get its topics?
+  answer: Before it appears anywhere, within {{upload_budget_ms}} of the upload.
+- ask: What is in a post?
+  answer: Photos, about {{images_per_post}} on average, a caption in any language, hashtags, and context such as
+    a place tag and the author's account. {{no_text_pct}} have no caption and no hashtags.
+- ask: Do we have labels?
+  answer: Hashtag and keyword rules, and their history. Raters can make {{checks_per_day}}; a check is one post and
+    one topic, yes or no, by two raters.
+- ask: How does the topic list change?
+  answer: A topic team adds about {{new_topics_per_week}}, each with a description and a few examples. A new
+    topic's page should be full on its first day, last month's posts included.
+- ask: Is there a padel topic?
+  answer: Not yet. The topic team adds Padel eight days after her post.
+- ask: Can we test on real users?
+  answer: Yes, on a share of users, for as long as you need.
+- ask: Do we handle video, or safety?
+  answer: No. Photos and text only, and safety is another team's.
+path:
+- phase: Scope, the readers of topics, and the rater budget
+  minutes: 6
+  steps: []
+- phase: A first design, what a label is, and which rows to train on
+  minutes: 10
+  steps:
+  - hashtags
+  - raters
+  - judged-only
+- phase: The model, serving in time, and a new topic
+  minutes: 11
+  steps:
+  - together
+  - in-time
+  - new-topic
+- phase: Judging each topic, and what a score means
+  minutes: 10
+  steps:
+  - audit
+  - true-chance
+  - search-cut
+- phase: Shifts in language, and a new encoder
+  minutes: 8
+  steps:
+  - language
+  - new-encoder
+probes:
+- step: hashtags
+  first: It's day one and nobody has judged a post. What gives Inés's post its topics?
+  push:
+  - What happens to a post with no caption and no hashtags?
+  good: A table of hashtags and keywords to topics, run at upload in milliseconds. Her post comes out Tennis from
+    the emoji and Friendship from amigas, never Racket sports. A quarter of posts get nothing. Keeps the rules as
+    the fallback and the baseline.
+- step: raters
+  first: Three people say three different things about her post. Who's right?
+  push:
+  - How do you know a topic's guide is clear enough?
+  good: One yes-or-no question per topic, from a guide that says what's in and out; the Tennis guide says padel
+    isn't tennis. Two raters per check, a third on a split. Her post is Racket sports yes, Tennis no, Friendship
+    no after the third rater. Counts agreement per topic, and keeps unclear topics out of search.
+- step: judged-only
+  first: The rules have labelled every post for years. Why not train on that?
+  push:
+  - A topic is added next month. What does a row judged today say about it?
+  - Why not have raters judge the posts the rules found?
+  good: 'The history copies the rules, emoji mistake included, and has no posts without words. Trains only on
+    a random draw judged by raters, {{random_posts_day}}, with each chance saved. A topic added later is unknown
+    on old rows, not no, and is left out of that row''s training.'
+- step: together
+  first: Her photo looks like tennis and her words name no sport. How does a model see padel?
+  push:
+  - What happens to a post with no caption?
+  - Why not one big model over pixels and words?
+  good: An encoder per part, photo, words in many languages, and context, joined into one vector, with a yes-or-no
+    score per topic. The club tag and clubs she follows carry padel. Hides whole parts in training so a missing
+    caption is familiar. Knows one big model costs several times more per post.
+- step: in-time
+  first: At the Sunday peak, {{peak_qps}} arrive, each needing topics within {{upload_budget_ms}}. Where does the
+    time go?
+  push:
+  - The GPU pool loses a third of its machines at peak. What does a user see?
+  good: Photos are {{image_gpu_pct}} of the GPU time, so the image encoder sizes the fleet, about {{gpus_needed}}
+    kept half busy. Posts wait up to {{queue_ms}} in one shared queue; at peak batches are a post or two, and grow
+    in a burst. The path takes {{path_ms}} at worst. When behind,
+    the rules answer in time, the answer is marked, and the post is read again within minutes.
+- step: new-topic
+  first: The topic team adds Padel on Monday. How does last month's padel post, Inés's, get it today?
+  push:
+  - What would retraining the whole model cost?
+  - What do you save for each post at upload?
+  good: Saves each post's joined vector and each part's vector at upload, with the encoder version. One small layer
+    per topic on the saved vector. Finds first examples near the team's examples, {{seed_positives}} yes from about
+    {{seed_checks}}, trains Padel's layer, scores the month in {{backfill_minutes}}. Retraining everything reads
+    every photo again, about {{reencode_days}} of spare GPUs.
+- step: audit
+  first: Padel is rare. How do you find out how often its yes is right?
+  push:
+  - Why not use the random stream?
+  - How sure are you of a topic's number?
+  good: Draws each topic's own checks by its score, {{audit_per_topic_week}}, half from its top band, the rest at
+    smaller chances, each saved and weighted back. The random stream finds about {{tail_pos_week}} for Padel. Over
+    {{audit_weeks}}, the top band's share right is known within {{moe_pooled}}. Reports the worst tenth of topics,
+    not only the average, and gates new layers on the average and the worst tenth, allowing the few drops chance
+    makes. Knows a check drawn at one in a thousand stands for a thousand posts.
+- step: true-chance
+  first: Padel scores a post 0.9. Feed will treat that as a chance. Is it one?
+  push:
+  - Why not one correction for every topic?
+  good: No. Of 60 checks scored 0.85 to 0.95, 36 were padel. Its first examples were richer in padel than real
+    traffic, likely why it's too sure. Fits a curve per topic on its weighted checks, never its first examples, and checks
+    it on later weeks. Inés's 0.98 comes out at 0.86. Each topic is off by its own amount.
+- step: search-cut
+  first: Search's Padel filter must show a post or not. Where's the line?
+  push:
+  - A health topic. Same line?
+  good: Prices the mistakes. A wrong post is {{wrong_to_missed}} than a missed one, so show above a chance of
+    {{cut_chance}}. With real chances, one line serves every topic. Inés stays in. A topic that costs more when
+    wrong gets its own price. The search team owns it.
+- step: language
+  first: Posts mixing Tagalog and English grow from 2% to {{mixed_pct}} of uploads over five weeks, and the text
+    encoder barely knows the mix. When do you find out?
+  push:
+  - Why don't the per-topic checks show it?
+  - The alarm fires. What do you do next?
+  good: Within days, from a monitor that needs no raters, by language and kind of post, against the weeks the model
+    was trained on. The slice's share of uploads climbs, and its no-topic share, 19% against 8%. Per-topic checks
+    come half from each topic's top band, so posts that score low on every topic sit in tiny-chance bands. Confirms on the random stream's {{mixed_judged_day}} in the mix, then adds a quota. Knows the
+    layers alone can't fix it.
+- step: new-encoder
+  first: A new text encoder reads the mix much better. How do you ship it?
+  push:
+  - Why not switch the vectors as they're made?
+  - What does it cost to run both?
+  good: As a new version of everything that reads its vectors. Versions on vectors, layers, curves and lines. Reads
+    the month's words again, {{text_reencode_hours}}, retrains all layers, refits curves, passes the checks, runs
+    beside the live version with answers saved only, then a two-week split by user id, then switches all at once.
+    About {{shadow_extra_pct}} more GPU work, the photos read once.
+- step: behind
+  first: A burst well past the peak, and batches can't start in time. What does Inés see?
+  good: Her post appears on time with the rules' topics, marked as such. It goes to a queue that survives a restart,
+    and is read again within minutes, its answer replaced.
+- step: split-topic
+  first: After Padel is added, Tennis still says yes to padel posts. Why, and what do you do?
+  good: Tennis's layer saw few padel posts. Checks Tennis on the posts Padel says yes to, and retrains Tennis on them.
+- step: hashtag-stuffing
+  first: Creators start tagging unrelated posts with a busy topic's hashtags. What happens?
+  good: If hashtags can carry a topic alone, the model learns the stuffing. Hides hashtags at random in training.
+    The topic's checks show what slips through, about a week behind.
+wrong_roads:
+- says: Trains on the rules' history, or on hashtags as labels
+  exposes: The model copies the rules, the tennis emoji included, and never meets a post without words.
+  shows: old-rows@rules
+- says: Counts a topic that didn't exist yet as a no on old rows
+  exposes: A new topic is taught that its own posts aren't about it.
+- says: Retrains the whole model to add a topic
+  exposes: Every photo is read again, and every other topic's scores move.
+- says: Judges a rare topic on the random stream alone, or on its first examples
+  exposes: The random stream finds a few a week, and the first examples sit near the team's examples.
+- says: Treats a new topic's score as a chance
+  exposes: Six in ten of the posts it scores around 0.9 are padel.
+  shows: score-vs-found@raw
+- says: Waits for per-topic checks to show a language slipping
+  exposes: Posts missed everywhere sit in tiny-chance bands, so no topic's numbers move.
+- says: Swaps the encoder and keeps the old layers
+  exposes: Every layer was trained on the old vectors.
+  shows: two-versions@mixed
+levels:
+  mid: Turns topics into one yes-or-no per topic, reads the photo and the words together, and meets the upload
+    deadline with batching. Knows hashtags aren't the truth.
+  senior: Trains only on judged rows from a random draw, with unknown topics left out. Saves vectors so a new topic
+    is one small layer. Checks each topic by its own score, and makes scores real chances before setting the line.
+  staff: Says early that labels and the rater budget are the hard part. Sizes the rare topic's checks, sees the
+    language slip with no raters, and releases a new encoder with everything that reads its vectors.
+rubric:
+- dimension: framing
+  strong: Asks who reads the topics and how. Turns the goal into one yes-or-no per topic, a chance for feed and a
+    line for search. Counts people finding posts, not hashtags matched.
+  weak: Calls it one label per post, or aims to match hashtags.
+  level:
+    mid: One yes-or-no per topic, for feed and search.
+    senior: A chance for feed, and a line priced for search.
+    staff: Says early that the topic list grows and old rows don't know new topics.
+- dimension: dataAndFeatures
+  strong: Raters with guides, a random draw with chances saved, unknown not no, and the rules' history only as a
+    baseline. Reads the context, not only photo and text.
+  weak: Trains on hashtags or the rules' history, or counts silence as no.
+  level:
+    mid: Uses raters, and one question per topic.
+    senior: Draws at random, saves the chance, leaves unknown topics out.
+    staff: Plans the rater budget across the random stream, checks and new topics.
+- dimension: modelChoice
+  strong: An encoder per part joined into one vector, a small layer per topic on saved vectors, parts hidden in
+    training.
+  weak: One model per topic, or one huge model with no reason.
+  level:
+    mid: Reads the photo and words together.
+    senior: Saves vectors so a new topic is one layer.
+    staff: Keeps part vectors so one encoder can change alone.
+- dimension: evaluation
+  strong: Draws each topic's checks by its own score, weights them back, gives the margin, reports the worst tenth,
+    and fits a curve per topic.
+  weak: Quotes one average score, or judges a rare topic on its first examples.
+  level:
+    mid: Measures per topic, not one average.
+    senior: Draws checks by score and makes scores real chances.
+    staff: Sizes how sure each topic's number is, and what stays rough.
+- dimension: servingAndMonitoring
+  strong: Batches on GPUs inside the deadline with headroom, falls back to rules, watches answers by language with
+    no raters, and versions vectors and layers together.
+  weak: Labels posts in a nightly job, or switches an encoder piece by piece.
+  level:
+    mid: Meets the deadline, with a fallback.
+    senior: Watches no-topic shares by slice, and ships layers behind a gate.
+    staff: Releases a new encoder whole, with a background run and a user split.
+- dimension: communication
+  strong: Follows Inés's post through the design, prices each choice, and takes a push as news.
+  weak: Lists models and parts, with no post and no price.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads the talk to labels and the rater budget.
+notes: 'Inés''s post: the rules say Tennis and Friendship. Raters say Racket sports yes, Tennis no, Friendship no
+  after a third rater. Read together: Racket sports 0.92, Tennis 0.3, Friendship 0.1. Padel''s raw score 0.98,
+  0.86 after its curve, above search''s line of {{cut_chance}}.
+
+
+  The random draw happens to pick her post, one in {{rated_one_in}}. If asked how we know her raters'' answers,
+  say so.
+
+
+  If they propose an image model before any labels, ask what it learns from. If they never mention new topics,
+  ask the Padel probe; it separates levels.'

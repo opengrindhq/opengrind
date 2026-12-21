@@ -1,0 +1,175 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the system that gives each new post on a photo app its topics, from its photos, caption, hashtags
+  and context, within {{upload_budget_ms}} of the upload. There are {{posts_per_day}}, a list of {{topics}} that
+  grows each week, and raters who can make {{checks_per_day}}.
+plan:
+- part: 'Scope: who reads the topics, how fast, and what raters can do'
+  minutes: 6
+- part: A first design, what a label is, and which rows to train on
+  minutes: 10
+- part: The model, serving in time, and a new topic
+  minutes: 11
+- part: Judging each topic, and what a score means
+  minutes: 10
+- part: Shifts in language, and a new encoder
+  minutes: 8
+checkpoints:
+- id: day-one
+  case: Nobody has judged a post yet. What topics does Inés's post get, and what does a post with no words get?
+  passes: Tennis and Friendship from the hashtag rules, never Racket sports. A post with no words gets nothing.
+  steps:
+  - hashtags
+  hints:
+  - What does the topic team already know?
+  - Look up each hashtag and caption word.
+  - A table of words to topics answers in milliseconds, with no training.
+- id: three-answers
+  case: One person says her post is about friends, another about tennis, a third about padel. What exactly do
+    your raters answer?
+  passes: One yes or no per topic, from that topic's guide. Racket sports yes, Tennis no, Friendship no after a
+    third rater.
+  steps:
+  - raters
+  hints:
+  - Is it one question or many?
+  - Each topic has a guide saying what's in and out.
+  - Ask per topic whether a follower would want the post, two raters and a third on a split.
+- id: old-history
+  case: The rules' history has billions of labelled posts. Does your model train on it?
+  passes: No. It would copy the rules and never meet posts without words. Train on a random draw judged by
+    raters, chances saved.
+  steps:
+  - judged-only
+  hints:
+  - Who chose those labels?
+  - Which posts are missing from that history?
+  - Draw posts at random for raters, and keep the rules as a baseline.
+- id: padel-on-old-row
+  case: Inés's row was judged a week before Padel existed. What does your training table say about Padel on it?
+  passes: Unknown, and training leaves Padel out of that row, not a no.
+  steps:
+  - judged-only
+  hints:
+  - Did the rater ever see Padel in the list?
+  - A no would teach Padel its own posts aren't padel.
+  - Mark topics added later as unknown on old rows.
+- id: no-sport-named
+  case: Her photo alone scores Tennis 0.7, and her words name no sport. What makes your model see padel?
+  passes: Reading the photo, the words and the context together; her club tag says padel. Racket sports 0.92.
+  steps:
+  - together
+  hints:
+  - What else does the post carry besides the photo and caption?
+  - Each part can be read by its own network.
+  - Read each part with its own encoder and join the vectors.
+- id: sunday-peak
+  case: At the Sunday peak, {{peak_qps}} arrive. What sets the size of your fleet, and what answers if it falls
+    behind?
+  passes: The image encoder, {{image_gpu_pct}} of GPU time, in small batches from a shared queue, about {{gpus_needed}} half busy. The rules
+    answer when behind, and the post is read again.
+  steps:
+  - in-time
+  hints:
+  - Which part of a post is most expensive to read?
+  - A GPU reads a few posts at once faster than one by one, and batches grow in a burst.
+  - Size by the photos, keep headroom, and fall back to the rules.
+- id: padel-monday
+  case: Padel is added on Monday. Is Inés's post in its search filter that day?
+  passes: Yes. Padel's small layer scores the month's saved vectors in {{backfill_minutes}}; her 0.98 is above
+    the cautious first cut of 0.85.
+  steps:
+  - new-topic
+  hints:
+  - What did you save for each post at upload?
+  - A new topic shouldn't read any photo again.
+  - Train one small layer on the saved vectors and score the last month.
+- id: rare-topic-check
+  case: Padel fits a tenth as many posts as an average topic. How many weeks until you know its share right in
+    the filter?
+  passes: About {{audit_weeks}}, from its own checks drawn by score, {{top_pool}} in its top band; the random
+    stream alone would take {{tail_random_weeks}}.
+  steps:
+  - audit
+  hints:
+  - How many padel posts does a random draw find a week?
+  - Draw where the topic's own score says to look.
+  - Draw each topic's checks by its score and weight each by its chance.
+- id: ninety-means
+  case: Padel scores a post 0.9. Feed reads it as a chance. What do your checks say?
+  passes: Of 60 checked in that band, 36 were padel. A curve per topic, fitted on its weighted checks, makes it
+    about six in ten.
+  steps:
+  - true-chance
+  hints:
+  - Of the posts at that score, how many were padel?
+  - Its first examples were far richer in padel than real traffic.
+  - Fit a curve per topic that turns a score into a real chance.
+- id: filter-line
+  case: Inés's post comes out at 0.86. A wrong post in a filter is three times worse than a missed one. Is it in
+    the filter?
+  passes: Yes. Showing wins above a chance of {{cut_chance}}, and one line serves every topic.
+  steps:
+  - search-cut
+  hints:
+  - What does each mistake cost?
+  - Showing costs the chance it's wrong, times three.
+  - Set the line where showing and hiding cost the same.
+- id: quiet-checks
+  case: A language mix loses topics, yet every topic's weekly checks look fine. Why, and what notices?
+  passes: Posts missed everywhere score low on every topic, so they sit in tiny-chance bands. A monitor on each
+    language's share of uploads and its no-topic share notices within days.
+  steps:
+  - language
+  hints:
+  - Where does a post sit that the model misses for every topic?
+  - Some signs need no rater at all.
+  - Watch each language's share of uploads, and its share with no topic, against the weeks the model was trained on.
+- id: half-switched
+  case: Halfway through making the month's text vectors again, cooking posts land in Racket sports. What went
+    wrong?
+  passes: A layer trained on new vectors read an old one. Version vectors, layers, curves and lines, and switch
+    them together.
+  steps:
+  - new-encoder
+  hints:
+  - Which encoder made the vector that layer read?
+  - A layer means something only on vectors like the ones it trained on.
+  - Release a new encoder as one version with everything that reads it.
+- id: encoder-cost
+  case: Only the text encoder changes. What do you read again, and what does running both cost?
+  passes: The words only, joined with the saved photo and context vectors, {{text_reencode_hours}}. About
+    {{shadow_extra_pct}} more GPU work while both run.
+  steps:
+  - new-topic
+  - new-encoder
+  hints:
+  - Which part's vectors did you save?
+  - The photos haven't changed.
+  - Read only the words again, and join with the saved part vectors.
+self_check:
+  mid:
+  - I asked who reads the topics and how fast.
+  - I made each topic its own yes or no.
+  - I read the photo, the words and the context together.
+  - I met the upload deadline, with a fallback.
+  senior:
+  - I trained only on judged rows from a random draw.
+  - I treated a topic added later as unknown on old rows.
+  - I saved vectors so a new topic is one small layer.
+  - I drew each topic's checks by its own score.
+  - I made scores real chances before setting a line.
+  staff:
+  - I planned where the raters' time goes.
+  - I said how sure each topic's number is.
+  - I watched what needs no rater, by language.
+  - I released a new encoder with everything that reads its vectors.
+variants:
+- id: video-posts
+  title: Video posts
+  change: Posts can now be short videos. What changes in the reading, the GPU fleet and the deadline?
+- id: fewer-raters
+  title: Half the raters
+  change: The rater budget is cut in half. Which checks do you keep, and what gets rougher?
+- id: user-topics
+  title: Topics people follow
+  change: People can follow topics and mute them. How would mutes help or mislead your labels?
