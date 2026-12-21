@@ -8,7 +8,7 @@ We'll follow one person through one week.
 
 Ayla moved to Port Arlen three weeks ago. She lives in Saltmarsh, has no car and takes the tram. At signup she picked indie music and board games. She has been to one event through the app, a board-game night on her street.
 
-On Monday at 10:00 the Tallow Birds, an indie band that has never played the city, list a gig at the Granary. It's on Saturday at 20:00, with 300 seats. On Tuesday at 12:30 her colleague Rafe buys a ticket.
+On Monday at 10:00 the Tallow Birds, an indie band that has never played the city, list a gig at the Granary. It's on Saturday at 20:00, with 300 seats. On Tuesday at 12:30 Rafe buys a ticket. He's her colleague, a friend she has linked in the app, and he shares his plans.
 
 Ayla opens the app on the tram home on Tuesday at 19:05. By then 180 seats are left. We'll build her 19:05 list with each design, and watch the gig move.
 
@@ -103,6 +103,8 @@ That yes or no is the **label**: the answer a past showing gets, for a model to 
 
 The app already logs taps and buys. We add the list's id to each, and credit a buy to the last list that showed the event. Then we join the door scans by ticket.
 
+So an earlier showing of the same event stays a no. A buy more than {{buy_window_h}} after every showing credits none of them. Her chance to buy always means within {{buy_window_h}} of this showing.
+
 About {{buy_pct}} of showings end in a buy, and {{go_pct}} of buyers go. So the yes is rare, {{buys_day}} across the app, and fewer still reach the door.
 
 And it's slow. The door answer comes only after the night. Ayla's row from Tuesday at 19:05 gets its answer on Sunday. What does a model learn from until then?
@@ -176,7 +178,7 @@ This is a rule, not a model, so it's never wrong about taste. A model could lear
 
 It has a cost. An event worth a long trip, say a favourite band an hour away, is never shown. And the table is a night old, so a closed tram line shows up the next day.
 
-Her reach holds {{reach_events}}, and most are as new as the gig was on Monday morning. Which few hundred are worth ranking?
+Her reach holds {{reach_events}}, and most have sold little. Which few hundred are worth ranking?
 
 ## Step 5: Find a few hundred by what describes them {#shortlist}
 
@@ -205,7 +207,7 @@ Why not something simpler?
 | Option | Verdict |
 |---|---|
 | A vector learned for each event id | Breaks: a handful of buys over a life teach it nothing, and a new event has none |
-| Rank by sales so far | Breaks: a new event shown its first hundred times at the average chance sells nothing {{new_none_first100_pct}} of the time, so most sink before good can be told from bad |
+| Rank by sales so far | Breaks: it feeds itself. A new event starts at zero, behind every event that has sold, with {{reach_per_slot}} for each slot. So it's barely shown, and stays at zero however good it is |
 | Rank every event in reach | Works at a cost |
 | Nearest by description, plus friends and popular nearby, then rank the shortlist | Our pick |
 
@@ -243,13 +245,13 @@ Both read the same inputs when the list is built:
 - about the event: its vector, price, free or paid, hours to start, seats left, sales in the last hour
 - about the pair: travel minutes at that hour, how close the vectors are, friends going
 
-An event store, held in memory and updated within seconds by each sale, keeps seats and sales. A small store keeps each person's friends' shared plans. The list service reads both in one batch for the whole shortlist.
+The event index lists events, with seats a few minutes old. So an event store, held in memory and updated within seconds by each sale, keeps seats and sales. A small store keeps each person's friends' shared plans. The list service reads both in one batch for the whole shortlist.
 
 The cost is two models on two schedules, and one more read on every list. And the values the ranker read at 19:05 change all week. By Friday the gig has no seats and three friends going.
 
 ## Step 7: Keep what the list read at 19:05 {#as-shown}
 
-On Friday the buy model trains on Ayla's row. Look the gig up then, and it has no seats left, three friends going and no sales. At 19:05 on Tuesday it had 180 seats, one friend and 12 sales in the last hour.
+On Friday the buy model trains on Ayla's row. Look the gig up then, and it has no seats left, three friends going and no sales in the last hour, since it's sold out. At 19:05 on Tuesday it had 180 seats, one friend and 12 sales in the last hour.
 
 Trained on Friday's values, the model learns that sold-out events get bought.
 
@@ -265,11 +267,11 @@ So save the inputs as the ranker read them, and train on those. The list service
 
 {{figure: two-rows}}
 
-The way a value is counted can change too. Suppose someone changes what "sales in the last hour" means in the event store. So a daily job rebuilds a sample of rows from raw sales and scans, and compares them with the log.
+The way a value is counted can change too. Suppose someone changes what "sales in the last hour" means in the event store. That is skew too. So a daily job rebuilds a sample of rows from raw sales and scans, and compares them with the log.
 
 The reads cost {{short_reads_peak}} at the busiest moment. They come in batches, from memory, so a few memory servers carry them. The log keeps every value.
 
-And a new input starts with no past. It must be logged for {{full_rows_oldest_wait_days}} before both models can learn from it.
+And a new input starts with no past. The buy part can learn it within days, but the door part waits up to {{full_rows_oldest_wait_days}} for its first rows.
 
 Now the rows are honest. But the buy model trains on rows where only {{buy_pct}} end in a buy, so nearly the whole table is one more no.
 
@@ -277,7 +279,7 @@ Now the rows are honest. But the buy model trains on rows where only {{buy_pct}}
 
 Nearly every row is a no, and after the first pile they teach little. So the buy model's table keeps every buy and {{keep_pct}} of the rest, drawn at random.
 
-Now the buy model says Ayla buys the gig {{gig_raw_buy_pct}} of the time. Multiply by her chance to go, and the Sunday pottery class jumps above the gig. She rarely pays for a class, but nearly everyone who pays comes.
+In that table a buy is no longer rare, so every buy chance it learns comes out too high. Now the buy model says Ayla buys the gig {{gig_raw_buy_pct}} of the time. Multiply by her chance to go, and the Sunday pottery class jumps above the gig. She rarely pays for a class, but nearly everyone who pays comes.
 
 > Think first: The buy model says Ayla buys the gig {{gig_raw_buy_pct}} of the time. Should we believe it?
 
@@ -293,7 +295,11 @@ So put the no's back, on paper. Each kept no stands for {{odds_factor}}. Count e
 
 {{figure: kept-table}}
 
-On the odds, a yes against a no, it's one division, and it runs on every score. The order of the events doesn't change, only what each score means.
+The odds are buys against no's. In the table they're {{gig_example_buys}} to {{gig_example_kept_no}}.
+
+Divide the odds by the weight, and the same buys stand against {{gig_example_real_no}}. That's the gig's real chance, {{gig_buy_pct}}.
+
+It's one division, and it runs on every score. The order of the events doesn't change, only what each score means.
 
 But the product's order does change. Raw, the class scores {{class_raw_both_pct}} against the gig's {{gig_raw_both_pct}}. Undone, the class is back to {{class_both_pct}}, behind the gig. Sampling squashed every high buy chance together, so the class's high chance to go won.
 
@@ -321,17 +327,17 @@ Now every kind of event lands in every slot. So the drop in buys from slot to sl
 
 {{figure: slot-pull@logs}}
 
-Training reads the slot as one more input. Serving scores every event as if it were in the first slot, so the order compares events, not where they sat before.
+Training reads the slot as one more input. Serving scores every event as if it were in the first slot, so the order compares events, not where they sat.
 
 Over a month, drawn events at small venues in slot 2 are bought about as often as drawn events at big venues in slot 2. Their low rate in the old logs was mostly their slots.
 
 {{figure: slot-pull}}
 
-Is that enough to know? Each slot gets {{slot_buys_week}} of drawn events, so its pull is known within {{slot_noise_week_pct}} after a week, and within {{slot_noise_4wk_pct}} after four.
+Is that enough to know? Each slot gets {{slot_buys_week}} of drawn events, so its pull is known within {{slot_noise_week_pct}} after a week at best, and within {{slot_noise_4wk_pct}} after four.
 
 One given event is drawn for one person only once in {{draw_one_in}}. So the draw teaches about kinds of events, never one event.
 
-The draw must be chance alone. If we drew the events the ranker likes best, every drawn row would be the kind it already likes. The drawn rows are the only ones no ranker chose, so they also become the test set for kinds of events the ranker buries.
+The draw must be chance alone. If we drew the events the ranker likes best, every drawn row would be the kind it already likes. The drawn rows are the only ones no ranker chose, so they also become the test set for kinds of events the ranker buries. They all come from below the top, so they say nothing about the chances at the top.
 
 Those lists are a little worse. About {{random_goes_lost_day}} fewer get to the door each day, {{random_lost_pct}} of buys. And an event outside the shortlist still never gets a row.
 
@@ -339,15 +345,15 @@ A retrained ranker is ready now, with some rows that no ranker chose. Is it bett
 
 ## Step 10: Judge a new ranker on events it never saw {#next-week}
 
-A retrained ranker is ready. People must not be its test. It has to show that it's better on events it never trained on.
+People must not be a new ranker's first test. It has to show offline that it's better on events it never trained on.
 
 > Think first: The new ranker scores better on a shuffled fifth of last month's rows. Is it better?
 
-Not yet proven. A shuffled fifth puts rows of the same event on both sides, so the test rewards remembering it.
+Not yet proven. A shuffle puts rows of one event on both sides.
 
 | Option | Verdict |
 |---|---|
-| Shuffle all rows and hold out a fifth | Breaks: rows of the same event land on both sides, so the test rewards remembering it |
+| Shuffle all rows and hold out a fifth | Breaks: the test rewards remembering an event, not judging a new one |
 | Replay old lists only | Works at a cost: plenty of rows, but it can only reorder what the old ranker chose |
 | The week after, whole events, on old lists and drawn rows | Our pick |
 
@@ -357,27 +363,38 @@ So split by time and by event. Train on rows shown before a cut day. Test on eve
 
 For each test list where someone went, the new ranker reorders the {{shown_per_list}} that list showed. We score how high the event they went to lands, counting a place near the top for more. That score is **NDCG**: a score for a ranked list that counts a good item near the top for more. We do the same for the live ranker.
 
+On old lists this is only a screen. The old ranker chose those ten, and each one's slot still pulled on what was bought. The drawn rows add what no ranker chose: does the new ranker score the drawn events people went to above those they passed over?
+
 Judging by the buy chance alone would mislead: a ranker can raise buys with free RSVPs nobody turns up to.
 
-Then the drawn rows. Are the chances right for each kind of event, each city, and people with no history?
+Then the chances. Are they right for each kind of event, each city, and people with no history? The drawn rows come from below the top {{shown_per_list}}, so they check low scores only.
 
-The gate is short. Better than the noise overall, no slice worse, chances still right, and lists within {{list_ms}}.
+The chances near the top set the order, so they're checked on the shown rows, as in step 8. Each row's chance, times its slot's pull, should match how often it was bought, score band by score band.
 
-Is there enough to decide? A test week holds {{test_week_goes}}, so the overall gap is clear. The drawn rows are thinner. Four weeks hold {{drawn_buys_4wk}}, and cut into {{slices}}, each holds about {{drawn_buys_slice}}.
+Each part of the gate reads its own rows:
 
-So a slice's rate is known within {{drawn_slice_noise_pct}}, enough to see a chance that is off by a tenth. A small city holds far fewer, and is read over months.
+- Better than the noise overall: NDCG on old lists, and the drawn rows.
+- No slice worse by more than twice its noise. Of {{slices}}, one can cross that by chance, so it's read again on fresh weeks.
+- Chances still right: shown rows for the top scores, drawn rows for the kinds the ranker buries.
+- Lists within {{list_ms}}.
+
+Is there enough to decide? A test week holds {{test_week_goes}}, so the overall gap is clear. Shown rows are thick too: a slice holds about {{shown_buys_slice_week}} in one week.
+
+The drawn rows are thinner. Four weeks hold {{drawn_buys_4wk}}, and cut into {{slices}}, each holds about {{drawn_buys_slice}}.
+
+So a slice's rate is known within {{drawn_slice_noise_pct}}, enough to see a chance that is off by a tenth of itself. A small city holds far fewer, and is read over months.
 
 A ranker trained today is judged on a week whose last answers take up to {{full_rows_oldest_wait_days}}. And no test on old rows can show what people do when their list changes.
 
 ## Step 11: Test on people, until their nights are over {#live-test}
 
-The new ranker passes offline. Only real people can show that it gets more of them to the door, without more hides, refunds, or lists with nothing in reach.
+The new ranker passes offline. Only real people can show that it gets more of them to the door, without more hides (a tap that takes an event off your list), refunds, or lists with nothing in reach.
 
 > Think first: The new ranker wins offline. What must happen before everyone gets it, and how long does it take?
 
 Split people, not lists. Split by list, and one person meets both rankers in an evening, and a ticket can't be credited to either.
 
-A stable hash of the person's id puts {{arm_pct}} on the new ranker, and as many on the old. Each person meets the same ranker every time. This is an **A/B test**: a live test that splits people at random between the old version and the new one.
+A stable hash of the person's id and the test's name puts {{arm_pct}} on the new ranker, and as many on the old. Each person meets the same ranker every time, and the name changes the split from one test to the next. This is an **A/B test**: a live test that splits people at random between the old version and the new one.
 
 The main measure is the share of people who go to at least one event they found in the app. Guardrails, measures that must not get worse, sit beside it: hides, refunds, taps on sold-out events, lists with nothing in reach, and time to answer.
 
@@ -385,11 +402,11 @@ The main measure is the share of people who go to at least one event they found 
 
 The test shows lists for {{test_days}}, then waits. Tickets bought on its last day are for nights still to come. So the main read comes {{read_day}} after the start.
 
-Read it on the last day of lists, and going is undercounted most in the arm that sold later. A guardrail can stop it sooner.
+Read it on the last day of lists, and tickets for nights still to come count as no-shows. An arm whose people buy further ahead has more of those, so it looks worse than it is. A guardrail can stop the test sooner.
 
 Is that enough people? Each arm holds at least {{arm_people}}. If {{went_share_pct}} of them go, the test sees a lift of {{min_lift_rel_pct}}.
 
-People with no history see a lift of {{no_history_min_lift_rel_pct}}. A small city sees only {{small_city_min_lift_rel_pct}}, so it is pooled with cities like it, or read over longer.
+For people with no history, the smallest lift it sees is {{no_history_min_lift_rel_pct}}, and larger in truth, since fewer of them go. A small city sees only {{small_city_min_lift_rel_pct}}, so it is pooled with cities like it, or read over longer.
 
 The cost is weeks from start to read. Seats are shared, so an arm that sends its people to one gig can sell it out for the other.
 
@@ -429,7 +446,7 @@ Spend your time on what bends the usual recommender: going rather than tapping, 
 | 9 | Steps 7 and 8: what the list read, and the sampled no's |
 | 11 | Steps 9 to 11: the random slot, the offline gate, the live test |
 
-Say early that a buy is not the goal, even if you fix the door part later.
+Say early that a buy is not the goal; going is.
 
 Expect a push on a part that is slow, on a venue whose scanners were off, on a person with nothing yet, or on friends in two arms. Go deeper answers each.
 
