@@ -1,0 +1,266 @@
+# The interviewer's notes for Churn Prediction, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the system behind a weekly list of subscribers who are about to cancel a streaming
+  service. Take Hana. She's paid for two years, and her viewing fell after the series she watched all winter
+  ended. Marketing wants to send people like her a free month. How would you decide who goes on Monday's list?
+clarifications:
+- ask: Who acts on the output, and how often?
+  answer: The marketing team, once a week. The list must be ready on Monday morning. They can contact {{list_capacity}}.
+  shows: question
+- ask: What can they offer, and what does it cost?
+  answer: A free month. Most people ignore it, so each offer sent costs about {{offer_cost}} on average.
+- ask: What is a kept subscriber worth?
+  answer: About {{save_value}}, the payments of the months they would have lost.
+- ask: How many subscribers are there, and how many leave?
+  answer: About {{subscribers}} pay, and about {{monthly_churn_pct}} ask to cancel in a month.
+- ask: What counts as leaving?
+  answer: Ending the subscription by their own choice. A card that fails to pay is another team's job.
+- ask: Does a cancel take effect at once?
+  answer: No. Most people press cancel and keep watching to the end of the month they paid for. On any Monday
+    about {{pending_pct}} of subscribers are in that state.
+- ask: Do you need a live score?
+  answer: No. A weekly score is enough, as long as the list lands on time.
+- ask: May we hold the offer back from some people?
+  answer: Yes, a small random share.
+- ask: Do we have past data to learn from?
+  answer: Cancel requests and viewing events are kept. Nobody kept what each subscriber looked like on a
+    past Monday.
+- ask: What about winning back people who already pressed cancel?
+  answer: A separate rule does that. Not your problem.
+path:
+- phase: Scope, the list's size, and what an offer is worth
+  minutes: 6
+  steps: []
+- phase: A first list, what counts as leaving, and honest rows
+  minutes: 10
+  steps:
+  - falling-hours
+  - cancel-window
+  - as-of-monday
+- phase: A model, and judging the top of the list
+  minutes: 8
+  steps:
+  - trees
+  - list-size
+- phase: What the offers do, and what the next model learns from
+  minutes: 10
+  steps:
+  - no-offer-group
+  - offered-rows
+  - real-chance
+- phase: Who to offer, a shift with no labels, and a safe change
+  minutes: 11
+  steps:
+  - who-it-changes
+  - price-rise
+  - new-policy
+probes:
+- step: falling-hours
+  first: It's the first Monday, and nothing has been trained. What makes the list?
+  push:
+  - Why compare a person with their own past, and not just list the lightest watchers?
+  good: A rule that ranks the biggest drop in viewing against each person's own usual week, capped at the
+    list's size, dropping anyone offered in the last month. Knows it reads one signal and lists people who
+    already pressed cancel. Keeps it as the bar a model must beat and as the fallback.
+- step: cancel-window
+  first: Hana opens the cancel page on day 8, presses cancel on day 9, and her plan ends on day 24. What
+    does your training row call her, and when do you know?
+  push:
+  - Last week's rows. Are they stays?
+  - Tove pressed cancel on Saturday. What is her row on Monday?
+  good: 'A row is one subscriber on one Monday, and the yes is a cancel request within {{window_days}} of
+    it. The request counts, not the plan''s end. A yes is known on the day; a no only when the window closes,
+    so open Mondays stay out of training whole. People who already pressed cancel, {{pending_cancels}}, get
+    no row.'
+- step: as-of-monday
+  first: You build training rows in April for Mondays in February. Where do the values come from?
+  push:
+  - Is a visit to the cancel page before the Monday allowed in the row?
+  good: From a row stored on the Monday, every value cut at Sunday midnight, used for scoring and later
+    for training. Rebuilding from today's tables holds the visit on day 8 and the cancelled status. A look
+    before Sunday stays. Checks a weekly sample against raw events. Knows a new signal must be logged for
+    months or rebuilt with the same cut.
+- step: trees
+  first: What model, and on which rows?
+  push:
+  - Why not keep every leaver and a few stayers, as fraud models do?
+  - Do you need stages to score everyone?
+  good: Boosted trees on stored rows. Samples {{sample_pct}} of people by a stable hash, every Monday of theirs
+    for a year, {{training_rows}} with {{positives_in_training}} leavers. Leavers aren't rare, so no downsampling.
+    Scoring everyone is about {{scoring_core_min}} of one core, so no stages.
+- step: list-size
+  first: A teammate says the model is right nearly every time. Are you pleased?
+  push:
+  - Why not a random split of rows?
+  - How many rows does your test hold, and is a one-point gap real?
+  good: 'No: saying stays for everyone gets {{always_stay_accuracy}}. Judges the top slice the size of the
+    list, on later Mondays and people outside the sample: the rule {{rule_precision_pct}}, the trees
+    {{top_list_churn_pct}}. {{test_rows}} decide a point. Slices by plan, country, tenure. Notes listed people
+    got offers, so labels are bent.'
+- step: no-offer-group
+  first: Of the people offered, {{offered_churn_pct}} left. The test said {{top_list_churn_pct}}. What happened?
+  push:
+  - How many people do you need to keep from the offer, and for how long?
+  - Why not draw a fresh random share each week?
+  good: 'Can''t tell without a group that got nothing. A stable hash puts {{holdout_pct}} of everyone in a
+    withheld group, once; listed members get no offer, {{holdout_per_week}} a week. The offer keeps
+    {{offer_effect}}, against break-even {{breakeven_effect}}. Needs about {{holdout_needed}}, read
+    {{read_days}} after the first list. Knows a free month may only delay some cancels.'
+- step: offered-rows
+  first: Hana was offered and stayed. What does the next model learn from her row?
+  push:
+  - A sampled person is listed two weeks after this Monday and offered. What happens to this Monday's row?
+  good: That people like her stay, which is false without the offer. Learns only from rows no offer touched,
+    people no list touched from the sample at {{sample_weight}}, and listed people who were withheld at
+    {{withheld_weight}}. The weights keep people whose risk was rising. Reruns the test on these rows and says
+    a slice can only show a gap of about {{slice_gap}}.
+- step: real-chance
+  first: The model says {{hana_raw}} for Hana. Of people like her with no offer recently, {{hana_risk}} left.
+    Which do you use?
+  push:
+  - Why not fit that on every row, offered ones too?
+  good: The recent share. Trees match the year they learned from, winter included. Fits a mapping from score
+    to chance on the newest labelled Mondays with no offer, keeping the order, checked band by band. With
+    real chances, stops where an offer stops paying, above {{stop_chance}} if it keeps {{kept_share}} of leavers.
+- step: who-it-changes
+  first: Cal's chance of leaving is higher than Hana's. Who gets the offer?
+  push:
+  - Cal is off the list now. How would you notice if offers start working for people like him?
+  - Why not random offers everywhere off the list?
+  good: 'Hana. Reads each band''s saves from random groups: in Cal''s half the offer keeps {{top_saves}} and
+    each loses {{top_loss}}; in Hana''s each earns {{low_value}}. Ranks bands by value, {{risk_list_net}} to
+    {{saves_list_net}}. Random offers in the bands beside the list, Cal''s included, with the chance saved;
+    none far below.'
+- step: price-rise
+  first: The standard plan's price rises on Thursday for a third of subscribers. What tells you on Monday?
+  push:
+  - Your precision at the list's size is flat. Good news?
+  good: The inputs, needing no labels. A monitor compares values and the list's mix with the last eight Mondays;
+    the recent price rise value jumps for a third of rows at once. An alarm to an owner, and a person decides
+    whether to cap one plan's share. Labels and a retrain follow a month later.
+- step: new-policy
+  first: Ranking by value earns far more on paper. Do you switch everyone on Monday?
+  push:
+  - Why not split each week's list in two?
+  - Will eight weeks show the gain?
+  good: 'Matches the gate to the change: a routine retrain gets the test and a shadow list for two Mondays,
+    with a way back. A new policy gets a split by stable hash, once, each half with its own list and withheld
+    group for {{experiment_weeks}}. Expects about {{extra_kept}} more kept against noise of {{experiment_noise}}.
+    Guardrails on complaints, opt-outs, rejoins.'
+- step: late-snapshot
+  first: It's early on Monday, and the snapshot job hasn't finished. What does marketing get?
+  good: A list on time from the rule, straight from viewing history, dropping anyone offered in the last
+    month, marked as made by the rule. The owner is paged. Stored rows and the offer log survive a restart,
+    and a rerun replaces that Monday's list rather than adding one.
+- step: delayed-leaving
+  first: Your offer keeps people for the window. What if they just leave a month later?
+  good: Follows both groups for two more months, counts a save only for the months it lasted, and prices
+    each band again. Bands near the line may drop below zero.
+- step: effect-model
+  first: Why read bands, and not train a model of each person's effect?
+  good: That model is finer but needs far more random rows, since the effect is a small gap between two noisy
+    chances. Two models, or one with the offer as an input, checked only on random rows.
+- step: offline-numbers
+  first: Why not judge by how many of the month's leavers the list catches?
+  good: One list holds only {{list_coverage}} of a month's cancels at best, and marketing can't contact more.
+    Precision at the list's size decides; the area under the curve is a rough first check.
+- step: come-back
+  first: People start pressing cancel just to get a free month. What do you change?
+  good: Counts rejoins apart and watches the rejoin rate as a guardrail. Gives no offer to someone who left
+    and came back recently. Keeps the label as asked.
+- step: plans
+  first: Some subscribers pay yearly. Does your window still work for them?
+  good: They can only leave at renewal, so their window and list tie to the renewal date. Few labels, so
+    they're judged as their own slice with coarse readings.
+- step: fair-use
+  first: What may your rows hold, and who may be listed?
+  good: No sensitive traits, nobody who opted out of marketing, rows deleted after an end date. Checks who
+    gets offers by country and account age, so offers aren't a hidden price cut for some.
+wrong_roads:
+- says: Calls everyone who hasn't cancelled yet a stay, up to last week
+  exposes: The newest leavers are taught as stays.
+  shows: hana-days
+- says: Builds training rows from today's account tables
+  exposes: Hana's row holds her cancel-page visit and her cancelled status.
+  shows: two-rows@rebuilt
+- says: Judges the model by accuracy or a random split
+  exposes: Saying stays for everyone is right {{always_stay_accuracy}} of the time, and Hana's weeks land
+    on both sides.
+- says: Measures the offer by comparing offered people with everyone else
+  exposes: Those people were never as likely to leave, so the gap shows the ranking.
+- says: Trains the next model on every row, offered ones included
+  exposes: People like Hana look like stayers and drop off the list.
+  shows: which-rows
+- says: Offers the people likeliest to leave
+  exposes: Cal leaves whatever we send; the offer keeps almost nobody in his half.
+  shows: band-gaps
+- says: Waits for precision to show a price rise
+  exposes: It needs labels, so it stays flat for a month.
+  shows: score-spread
+levels:
+  mid: Defines a yes as a cancel request in a window from a date, keeps open windows out, judges the list
+    at its size on later weeks, and starts from a rule.
+  senior: Stores rows as they stood, samples people, keeps a random group from the offer and reads the offer's
+    effect against break-even. Keeps offered rows out of training, and turns scores into real chances.
+  staff: Sees early that the offers rewrite the labels. Ranks by what an offer changes, read band by band
+    from random groups on both sides of the list, and matches each change to its gate.
+rubric:
+- dimension: framing
+  strong: Turns the goal into subscribers kept less offer spend, asks the offer's cost and a kept subscriber's
+    value, and defines a yes as a cancel request in a window from a Monday.
+  weak: Predicts churn with no date and aims to find as many leavers as possible.
+  level:
+    mid: Defines the yes and its window.
+    senior: Prices an offer against a kept subscriber.
+    staff: Says early that the offer changes who leaves, and what we learn.
+- dimension: dataAndFeatures
+  strong: Stores each Monday's rows cut at Sunday, keeps open windows and people who already pressed cancel
+    out, and checks stored values against raw events.
+  weak: Rebuilds rows from today's tables, or counts open windows as stays.
+  level:
+    mid: Cuts values at the Monday.
+    senior: Keeps one stored row for scoring and training.
+    staff: Plans how a new signal gets its past, and keeps offered rows out with weights.
+- dimension: modelChoice
+  strong: Starts with a rule, then boosted trees on a sample of people, and maps scores to real chances on
+    recent rows with no offer.
+  weak: Reaches for a large network, or reads raw scores as chances.
+  level:
+    mid: Picks a model that weighs signs together.
+    senior: Explains why scores drift from chances, and maps them.
+    staff: Ranks by what an offer changes, not by risk.
+- dimension: evaluation
+  strong: Judges precision at the list's size on later Mondays and other people, by slice, and reads the offer
+    from a withheld group drawn once, with sizes that can decide.
+  weak: Quotes accuracy or the area under the curve on a random split.
+  level:
+    mid: Judges at the list's size, forward in time.
+    senior: Sizes the withheld group against break-even.
+    staff: Says what a slice can't decide, and tests a new policy by subscriber.
+- dimension: servingAndMonitoring
+  strong: Lands the list on time with a fallback, watches inputs and the list's mix every Monday, and swaps
+    models behind a shadow list.
+  weak: Watches only precision, which needs labels, and switches in one go.
+  level:
+    mid: Has a fallback for a late snapshot.
+    senior: Watches inputs with an owner for each alarm.
+    staff: Matches each change to its gate, and keeps a way back.
+- dimension: communication
+  strong: Follows Hana from her Monday row to her label and the next model, says what each choice costs, and
+    takes a push as news.
+  weak: Lists models and metrics with no person and no price.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads to the hard parts, the labels and the offers, and says what stays unknown.
+notes: 'Hana stays if she gets a free month on Tuesday. Without it, she opens the cancel page on day 8 and
+  cancels on day 9. Cal leaves on day 15 whatever we do. Don''t say either until the candidate asks what an
+  offer changes.
+
+
+  If the candidate never asks what an offer changes, ask the probe on Cal and Hana with time to spare. It''s
+  the one that tells levels apart.
+
+
+  Ranking by risk alone and ranking by value both work as a first list. Only the random groups can tell which
+  earns more, so neither is wrong until the candidate claims the offer saves everyone it reaches.'
