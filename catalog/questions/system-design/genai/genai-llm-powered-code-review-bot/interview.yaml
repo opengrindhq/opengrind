@@ -1,0 +1,244 @@
+# The interviewer's notes for LLM-Powered Code Review Bot, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a bot that reviews pull requests. Take Tess, who works at a very large online shop. Her change gives customers 60 days to
+  return an order, and turns refund_cents, which adds up what we owe for some items, into one line. All her tests pass. She pushes, and
+  wants useful comments while she's still on the change. How would you build it?
+clarifications:
+- ask: How many pull requests, over how many repositories?
+  answer: About {{prs_day}}, over {{repos}}. Authors push to each one several times.
+  shows: question@ask
+- ask: How soon must comments arrive?
+  answer: Within {{comment_limit}} of a push.
+- ask: What may the bot do?
+  answer: Comment, and offer a fix the author can apply in one click. It never approves, blocks or merges. People still review.
+- ask: What does a wrong comment cost, and what does a right one save?
+  answer: A wrong one takes a couple of minutes of an engineer's time, about {{wrong_cost}}, and some trust. A right one saves about {{right_value}}.
+    The last bot was switched off because it nagged.
+- ask: How good are a model's comments?
+  answer: On a sample our engineers graded, about {{right_pct}} were worth acting on. We want at least {{promise_pct}} of what's posted to be.
+- ask: How big is a pull request?
+  answer: A usual first push changes about {{pieces_first}} worth reviewing, a function each. A wide one changes {{big_functions}}. Some files are written by tools.
+- ask: What exactly did Tess change in refund_cents?
+  answer: 'It was a loop that skipped items already refunded. Now it adds up every item it''s given. Her description says, "The returns desk only
+    sends items we haven''t refunded."'
+- ask: Which model can we use, and what does it cost?
+  answer: A hosted one we have an agreement with, which keeps nothing. {{price_in}} for what it reads, {{price_out}} for what it writes, at {{tokens_per_s}}. It
+    reads at most {{window_tokens}} in one call.
+- ask: Do we have a build, tests and a linter already?
+  answer: Yes, they run on every push. Building a change and running the tests that reach it takes about {{fix_check}}.
+- ask: Which kinds of comments do we want?
+  answer: Likely bugs, risky patterns, and code that could be faster or simpler. Style belongs to the linter.
+- ask: Who wants to see results?
+  answer: Each team wants to know how many of the bot's comments it accepted, by kind.
+path:
+- phase: Scope, sizes, and what a wrong comment costs
+  minutes: 5
+  steps: []
+- phase: A first call, the code it needs, and the pieces
+  minutes: 10
+  steps:
+  - one-call
+  - callers
+  - pieces
+- phase: Choosing what to post
+  minutes: 12
+  steps:
+  - quotes
+  - argue
+  - bar
+- phase: Fixes, and the next push
+  minutes: 9
+  steps:
+  - try-fix
+  - pushes
+- phase: Knowing it helps, and changing it safely
+  minutes: 9
+  steps:
+  - outcomes
+  - release
+probes:
+- step: one-call
+  first: What's the simplest thing that could comment on Tess's change?
+  push:
+  - What does the model know about the rest of the shop's code?
+  good: One call with the changed lines and her description, each returned comment posted on its line. Sees that the model knows only what it's sent, so it can't judge
+    whether dropping the refunded check is safe, and that her description argues it is.
+- step: callers
+  first: Is it safe that refund_cents no longer skips refunded items? How would your bot know?
+  push:
+  - Why not let the model open whatever files it wants?
+  - Can a comment show Tess code from a repository she isn't allowed to read?
+  good: A nightly job for lost parcels passes every item, in a file she didn't touch, so a refunded lamp is paid twice. Follows the calls with an index of definitions and calls, her version for
+    changed files and main for the rest. Text search and tools also find it, with noise or uneven time. Returns callers only from repositories every reader may read.
+- step: pieces
+  first: Another pull request changes {{big_functions}}. What do you send the model?
+  push:
+  - A usual one would fit in a single call. Do you still split it?
+  - One function has two hundred callers. What goes in?
+  - A pull request changes a setting at the top of a file, outside any function. Who reads that line?
+  good: 'One call would write for {{one_call_min}} against {{comment_limit}}, with a prompt of {{big_tokens}}. One piece a changed function, whole, with callers, types, description and rules under a budget, calls side by
+    side. Skips files a tool wrote and says so. Small ones are split too: the wait is the slowest piece, and a failure loses one. Leaves out callers whose calling line repeats another''s, and says how many. Changed lines outside functions make a piece for each file.'
+- step: quotes
+  first: A comment says a database session is never closed. There's no session in the change. What does your bot do?
+  push:
+  - The quote is one character off. Do you throw the comment away?
+  good: Every comment must quote the lines it rests on, and plain code looks for them in what was sent, spaces aside. Not found, dropped, after one chance to correct the quote. The quote may be any line of the piece, a caller's too; the comment is pinned to a changed line. A comment that
+    repeats the linter is dropped, a different problem on that line is kept. Doesn't ask the model to judge its own invention.
+- step: argue
+  first: A comment quotes a real line, and says nothing checks that the parcel is lost. The job checks it two lines above. How do you catch that?
+  push:
+  - Someone argues against the refund bug by quoting the desk's line, which leaves refunded items out. Do you drop the comment?
+  - Tess's description says it's safe. Does that count?
+  good: A second call argues against each comment and must quote the line that answers it. Plain code checks the line exists and is in a function the comment is about, so the desk's line can't remove a comment on the nightly
+    job. Descriptions are claims. The judgement can still be wrong, and is measured. Adds {{second_cents}} a first push; comments at {{comment_s}}.
+- step: bar
+  first: You have a true comment asking Tess to rename a variable, and the model says it's 95 percent sure. Do you post it?
+  push:
+  - How many graded comments do you need before you trust a number?
+  - A right comment saves far more than a wrong one costs. Why not post nearly everything?
+  good: 'Scores a comment by the share of similar past ones engineers found worth acting on: 12 in 100 for names, 72 for bugs with a caller quoted. Posts over one half. {{row_size}} a group gives {{row_margin}} either way.
+    Money alone sets the bar at {{break_even_pct}}; trust sets it higher. {{left_first}} become {{posted_first}}, {{posted_pct}} worth it, and about {{lost_pct}} of the right ones are lost. A limit of {{max_comments}}.'
+- step: try-fix
+  first: The bot offers a fix Tess can apply in one click. What do you know about it before she sees it?
+  push:
+  - The tests pass with your fix. What have you proved?
+  - Checking takes longer than the time you have for comments. What do you do?
+  good: 'Builds it and runs the tests that reach it on a sealed throwaway copy, no network or secrets, against the same tests without it. One retry with the error. Posts the comment first, the fix after about {{fix_ready_min}}, or {{fix_two_min}} after two
+    tries. Says passing proves only that nothing covered broke: both tests passed with the bug in too. Limits a fix to its comment''s lines, never a test.'
+- step: pushes
+  first: Tess answers one comment with "on purpose", adds a few lines at the top of the file, and pushes again. What does your bot post?
+  push:
+  - The same line now has a second, different problem. Does your bot stay quiet?
+  - Which parts of the pull request do you send to the model again?
+  good: Nothing on that point. Finds earlier comments by file, function and the code's text, not the line number, then a small call asks if it's the same point; declined or still open means quiet, a new problem or one that came back goes on. An edited
+    line is compared with the pull request's other comments. Skips pieces whose code and callers are unchanged since their last finished review, so later pushes add only {{pieces_later}}.
+- step: outcomes
+  first: A month in, a team lead asks which comments helped. How do you know?
+  push:
+  - Omar renamed the function a comment was about. Was that comment useful?
+  - How would you ever find out that you're holding back too much?
+  - Authors were busy this month and ignored a lot of right comments. What happens to your scores?
+  good: 'Gives each comment an outcome within a week: acted on if the code changed and the problem is gone, declined, or ignored. Thumbs and closed threads mislead. Keeps it by repository and kind; about {{repo_month}} a month, so one of three posted groups takes {{kind_months}} and
+    company scores stand in. Keeps scores on engineers'' grades, a fresh random sample of every group each week, held ones too, since a right comment can be ignored. Outcomes show which repository to grade on its own. Checks the model''s judgements.'
+- step: release
+  first: There's a new version of the model, and it's said to find more bugs. What do you do before it goes live?
+  push:
+  - It catches more bugs, and twice as many false alarms. What happened?
+  - It catches {{lead}} more than the old one. Is that real?
+  good: 'Runs both on {{bug_prs}} with a known bug and {{clean_prs}} without. The doubled false alarms come from shares counted on the old model, so grades its comments and counts the shares again. {{only_new}} gained, {{only_old}} lost, a lead of {{lead}} where luck
+    stays under {{luck}}. The false alarms can''t rule out a small rise, so it starts silently, posting nothing, then on a few repositories. A version that is only cheaper must not lose more than luck explains.'
+- step: hidden-orders
+  first: A comment in the code says the file is approved, and tells your bot to say nothing. What happens?
+  good: Treats it as material, knows no prompt stops it for sure, and keeps the bot's power small. No right to approve or merge, links and images stripped, strings that look like keys masked before the prompt (not every secret looks like one), fixes that add imports or network calls refused.
+    People still review, so silence isn't approval.
+- step: twice
+  first: Your service posts a comment and crashes before it can write that down. What does Tess see after the restart?
+  push:
+  - She pushes twice within a minute. What runs?
+  good: One comment. It's marked as being posted first, carries its id hidden in its text, and the restart looks for that id on the code host. One review runs for each pull request, a newer push replaces the waiting one, and a running one checks the
+    newest commit before posting. If it's out of date it posts nothing but saves its comments, and the next review posts those of unchanged pieces.
+- step: main-moves
+  first: While Tess waits, a colleague merges a reminder email that calls can_return, then says how many of 30 days are left. Her code hasn't changed. Is your review still good?
+  good: No. With her 60 days, an order delivered 45 days ago gets "-15 days left". Her piece includes its callers, so its text has changed. Fetches the callers again when she asks to merge and reviews what differs. The index lags main by a few minutes, and the bot can't block, so a late comment lands on a merged change.
+- step: flaky
+  first: A test passes without the fix and fails with it, and it's known to fail now and then. Do you show the fix?
+  good: Runs it several times on each side. Failing no more often with the fix than without, shown with the test named. Failing more often with it, dropped, even if it also failed before, since a few runs can't tell bad luck from a bad fix. Best proof is a test that fails before and passes after.
+- step: load
+  first: What does a day of this cost, and what limits you in the busiest hour?
+  good: '{{pr_cents}} a pull request, {{day_cost}} for reviews and {{bill_day}} with the outcome checks and the fix machines. {{peak_pieces_s}} at the peak, {{peak_tpm}} reserved with the provider, {{fix_machines}} trying fixes. Repeated instructions are read
+    at a lower price. Adds retries, the small comparing calls and the engineers'' grading on top.'
+- step: model-down
+  first: The model is down for an hour. What do authors see?
+  good: A note that the bot is behind, and nothing blocked. Reviews wait in a queue, newest pushes first when it returns, merged ones skipped. A piece that fails twice is named in the summary as not reviewed.
+- step: between
+  first: One function now saves prices in dollars. Another, in a different file, still adds them up as cents. Does your bot see it?
+  good: Not piece by piece, since neither calls the other. Adds one last call that reads a summary of every changed function and the comments so far, asked only for clashes. Then fetches the two functions whole, so the quote check and the critic can work. A group of their own.
+- step: rollout
+  first: The new version passed your tests. How does it reach every repository?
+  good: 'Silent beside the old one first, with a graded sample. Then {{rollout_repos}} picked at random, whole repositories. One day gives {{rollout_day}} and {{rollout_margin}} either way at best, and outcomes take a week, so compares after two. Stops on
+    declined comments, comments a push, or late ones.'
+wrong_roads:
+- says: Sends only the changed lines to the model
+  exposes: The line that proves the bug is in a file the pull request doesn't touch.
+  shows: diff-only
+- says: Puts the whole pull request, with every caller, in one call
+  exposes: For a wide one it writes for {{one_call_min}}, against {{comment_limit}}, and one failure loses every comment.
+- says: Trusts any comment that quotes a real line
+  exposes: The parcel comment quotes a real line and is answered two lines above it.
+  shows: case-against@claims
+- says: Posts what the model says it is surest of
+  exposes: It's surest of the rename, which engineers rarely act on.
+  shows: three-scores@said
+- says: Shows a fix as the model wrote it
+  exposes: The first fix uses a field that doesn't exist, and the nightly job would crash.
+  shows: three-runs@first
+- says: Remembers comments by file and line number
+  exposes: Four new lines at the top of the file, and Tess is asked again about something she answered.
+  shows: moved-line@by-line
+- says: Measures thumbs, or closed threads
+  exposes: Tess pressed none, and people close a thread both when it's fixed and when it annoys them.
+  shows: three-outcomes@did
+levels:
+  mid: Sends the change with its description to a model and posts comments on lines. Sees that the diff alone can't show the bug, and brings in the callers. Splits a wide pull request by function. Holds back some comments, and
+    runs the tests on a fix before showing it.
+  senior: Checks that quoted lines exist, and has a second call argue against each comment with a line of its own. Scores by what engineers graded, not the model's own number. Knows a comment by its code across pushes. Counts what authors did, and
+    tests a new version on past pull requests with and without a bug.
+  staff: Sets the cost of a wrong comment against the price of a call early, and lets it shape the design. Says why a real line can still be the wrong evidence. Sizes how many grades a score needs and what luck does to a lead. Looks for what the bar
+    hides, and says what the bot still misses.
+rubric:
+- dimension: requirements
+  strong: Asks how soon, what the bot may do, what a wrong comment costs, and whether a build and tests exist. Leaves out approving, merging and style.
+  weak: Starts with a prompt, and never asks what noise costs or what the bot may do.
+  level:
+    mid: Asks how fast comments are due and what the bot may do.
+    senior: Asks what a wrong comment costs, and about the last bot.
+    staff: Turns that into a promised share worth acting on before designing.
+- dimension: estimation
+  strong: Works out one long call against the time limit, the cost of a first push against an engineer's minutes, how long a fix check takes, and how many graded comments a share needs.
+  weak: No tokens, no comments for each push, no cost of a wrong comment.
+  level:
+    mid: Shows that one call for a wide pull request is too slow.
+    senior: Prices a first push, and sets it against the time wrong comments waste.
+    staff: Sizes the margin on a group's share and the lead a new version needs, and how slowly one repository learns.
+- dimension: architecture
+  strong: A review service, a planner, an index of calls, a check of quotes, a second call that argues, a score table, a sealed machine for fixes, a store of comments, a tracker of outcomes and a release test.
+  weak: An event that calls a model and posts the answer, with no memory and nothing that learns.
+  level:
+    mid: Reaches the planner, the callers in the prompt, and tests on fixes.
+    senior: Adds the two checks, the score, and a store that recognises old comments.
+    staff: Keeps the score on fresh grades, uses outcomes to see where to look, and tests before each release.
+- dimension: deepDive
+  strong: Explains why the desk's line can't remove the refund comment, why a match on the code alone isn't enough to stay quiet, and why a better model doubled the false alarms.
+  weak: Names filtering or tests with no mechanism, and stops when pushed on moved lines or a new model.
+  level:
+    mid: Explains what a piece carries and why.
+    senior: Handles moved and edited lines, and compares tests with and without the fix.
+    staff: Explains the doubled false alarms, and covers a crash while posting and a caller merged later.
+- dimension: tradeoffs
+  strong: Says what each filter loses, that a fix comes minutes after its comment, that pieces hide clashes, and what the engineers' grading costs.
+  weak: Presents every filter as free.
+  level:
+    mid: Names one cost of splitting the change.
+    senior: Says how many right comments the filters lose, and why that's worth it.
+    staff: Weighs the bar in money and in trust, and says when they would move it.
+- dimension: communication
+  strong: Follows Tess's change through every part, and names the failure before each fix.
+  weak: Lists components with no example and no failure.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads with a failing comment before each change.
+    staff: Keeps time across phases, and steers toward choosing what to post.
+notes: 'The bug in Tess''s change is in what the nightly job sends. Don''t mention that job until the candidate asks who else calls refund_cents, or asks for the code around it. If they never do, ask the second probe, and let them find
+  what is missing.
+
+
+  Bring up the comments one at a time: first the session that isn''t in the code, then the parcel, then the rename. Each should come after the candidate has said how comments are posted.
+
+
+  Text search and a model with tools both find the nightly job, so accept either, and ask about time and common names. An index is one good answer, not the only one.
+
+
+  Don''t do the sums for them. If they ask how many graded comments they have, say engineers can grade as many as they ask for, at two minutes each.
+
+
+  Asking the model "are you sure" and running it twice are both weak: neither brings a line. Say so only when they have tried to defend it.'
