@@ -1,0 +1,308 @@
+# The interviewer's notes for Car Showroom Booking and Loans, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything here. Every value was printed by running the Python reference.
+opening: Let's design the booking and loan side of a car showroom. The showroom has three cars, V1, a hatch at
+  1,500,000 cents, V2, a sedan at 2,500,000, and V3, an suv at 4,000,000. A salesperson books one car for a customer,
+  and may start a loan for that booking. Say Ann books V1 at minute 600. Which classes would you start with?
+clarifications:
+- ask: Is a car a model, or a single car on the floor?
+  answer: A single car. Each has its own vin, a model and a price in whole cents. Two hatches of one model are two cars.
+  shows: showroom-floor
+- ask: Who calls the system, and how?
+  answer: The tests call one class, Showroom, one call at a time, and compare the answers. Its calls are add_vehicle,
+    book, cancel, booking_state, is_available and available for now. More come later.
+- ask: Do we handle payments, interest or credit checks?
+  answer: No. A loan is its kind, its amount, its months and its state. Nothing works out an instalment.
+- ask: Are there roles, such as a manager who approves loans?
+  answer: No. Any caller may make any call. You decide which call makes which move.
+- ask: How is time given?
+  answer: Whole minutes, on the call, always in order. 600 is ten in the morning.
+- ask: Is anything saved to disk, or random?
+  answer: Neither. Everything is in memory, and the same calls must always give the same answers.
+- ask: What should a request that can't be met do?
+  answer: Never throw. Answer the empty string, false or the empty list, and change nothing.
+- ask: Can two salespeople call at the same moment?
+  answer: Design for one call at a time first. We'll talk about two at the end.
+- ask: Will more kinds of loan come?
+  answer: Yes, expect another kind with its own limits later in the round.
+entities:
+- class: Showroom
+  responsibility: The thin class the tests call. Passes each call to Desk and turns nothing into the empty string.
+- class: Desk
+  responsibility: Owns the stock, the bookings and the loans. Makes every move of a booking or a loan, and moves both
+    together when a call touches both.
+- class: Stock
+  responsibility: Keeps each car once by its vin, in the order added, and lists the free ones.
+- class: Vehicle
+  responsibility: One real car, with its vin, model, price in cents and a flag that says a booking holds it.
+- class: Booking
+  responsibility: One car held for one customer, with the minute it was made, its states, and its latest loan.
+- class: Lifecycle
+  responsibility: One current state and a table of the moves allowed from each state.
+- class: Loan
+  responsibility: One application for a booking, with its kind, amount, months and its own states.
+- class: LoanKind
+  responsibility: What every kind of loan has, one accepts method. Java only; Python needs no such type.
+- class: StandardLoan
+  responsibility: Up to 80 percent of the price, over 12 to 84 months.
+- class: ShortLoan
+  responsibility: Up to the whole price, over 3 to 24 months.
+  optional: true
+path:
+- phase: 'Scope: what''s refused, how ids count, what''s left out'
+  minutes: 5
+  steps: []
+- phase: The stock, the booking, the flag, the cancel
+  minutes: 10
+  steps: [stock, booking, one-holder, cancel]
+- phase: The table of moves, and the loan's own
+  minutes: 8
+  steps: [lifecycle, loan]
+- phase: The kinds of loan
+  minutes: 6
+  steps: [loan-kinds]
+- phase: Moving both together, and one way to end
+  minutes: 8
+  steps: [linked-moves, release]
+- phase: Bookings that lapse
+  minutes: 4
+  steps: [expiry]
+- phase: If time allows, two salespeople at once or a new kind
+  minutes: 4
+  steps: []
+probes:
+- step: stock
+  first: V1, V2 and V3 are in stock. Someone adds V1 again as a coupe at 900,000 cents, and a van at 0. What do they
+    answer?
+  push:
+  - How does your stock find out that V1 is already there?
+  - In what order does the free list come out, and what decides it?
+  good: Both false, and nothing changes. A car is known by its vin, kept in a map from vin to car, so a repeat is found
+    at once. Every value is checked before anything is stored. The free list keeps the order the cars were added, not
+    vin order.
+- step: booking
+  first: Ann books V1 at 600 and gets B-1. Then a booking for V9, which isn't in stock, and one with no customer come
+    in. Then Bo books V2. What does Bo get?
+  push:
+  - Where does the next id come from?
+  - What does the class the tests call decide on its own?
+  good: B-2. A booking is its own object, holding the car, the customer and the minute, kept by one owner in a map by
+    id. The id is the count of bookings plus one, so the two refusals used none. The class in front only passes calls
+    on, and turns a missing booking into the empty string.
+- step: one-holder
+  first: Ann holds V1 with B-1, and Bo holds V2 with B-2. Cy asks for V1 at 615. What does he get, and what do
+    is_available(V1) and available() answer?
+  push:
+  - Where in your code is a car marked taken, and how many places can do it?
+  - Ann asks for V3 as well. What does she get?
+  good: The empty string, false, and V3 alone. One flag on the car, checked and set in the same method only after
+    every check passes, so a refusal changes nothing. A car is held exactly when an active booking holds it. Ann gets
+    B-3 for V3, since one customer may book many cars.
+- step: cancel
+  first: Bo holds B-2 on V2. He cancels, then cancels again, and Cy books V2. What do the four calls answer, and what
+    does booking_state(B-2) say?
+  push:
+  - Where does the cancelled booking go?
+  good: True, false, and Cy gets B-3. B-2 says cancelled for good. The booking stays where it was kept, so its state
+    still answers and the next id still counts it. The car's flag is cleared, so V2 is free at once.
+- step: lifecycle
+  stage: loans
+  first: Cy pays cash, and confirm moves his held B-3 to confirmed. What do a second confirm, a confirm of Bo's
+    cancelled B-2, and a cancel of B-3 answer?
+  push:
+  - Where is it written which moves a booking may make?
+  - Who decides which call makes which move?
+  good: False, false and true. One table from each state to the states it may move to, in a small class every booking
+    holds, so a move happens only if the table has it. The table says which moves exist, and the owner of the bookings
+    says which call makes which. confirm checks for held itself.
+- step: loan
+  stage: loans
+  first: Ann starts a standard loan on her held B-1, for 1,200,000 cents over 60 months, and gets L-1. What do
+    booking_state(B-1) and loan_state(L-1) say, and what does a second start_loan on B-1 answer?
+  push:
+  - Could one state field answer both?
+  - Can B-1 now be confirmed for cash?
+  good: Pending and applied, and the empty string. The loan has its own states and table, starting at applied, and
+    start_loan moves the booking from held to pending. One field can't say pending and applied at once. confirm(B-1)
+    answers false, since confirm needs held. The loan knows its booking and the booking its latest loan.
+- step: loan-kinds
+  stage: loans
+  first: Dee books V3 at 4,000,000 cents and gets B-4. She asks for a standard loan of 3,200,001 over 60 months, then a
+    short loan of 4,000,000 over 30. What do they answer?
+  push:
+  - How do you check 80 percent without fractions?
+  - What would a third kind of loan make you edit?
+  - After those two refusals, what state is B-4 in?
+  good: The empty string both times, and B-4 is still held. Each kind is a small object with accepts, taking the amount,
+    the months and the price, picked by name. Standard compares the amount times 100 with the price times 80. Short
+    for 4,000,000 over 24 months is L-2. A new kind is a class and a name in the lookup.
+- step: linked-moves
+  stage: loans
+  first: Ann's L-1 is verified and B-1 pending. Dee's L-2 is applied and B-4 pending. Call approve(L-2), then
+    approve(L-1), then reject(L-1). What happens?
+  push:
+  - Then L-2 is verified and rejected. What is B-4, and is V3 free?
+  - The loan may move but the booking may not. What should the call do?
+  good: False, true with B-1 confirmed, false. The owner of both makes these moves, asking both whether the move is
+    allowed before moving either. After verify and reject, L-2 is rejected, B-4 is held and V3 is not free. Dee's next
+    start_loan is L-3.
+- step: release
+  stage: loans
+  first: Dee's B-4 is held. Its latest loan is L-3, applied, and her older L-2 is rejected. She cancels B-4. What
+    happens to V3, L-3 and L-2?
+  push:
+  - A booking with an approved loan is cancelled. What happens to the loan?
+  - What if her only loan had been the rejected one?
+  good: V3 is free, L-3 is withdrawn, and L-2 stays rejected. One path ends every booking. It moves the booking to its
+    final state, clears the flag, and asks the latest loan to move to withdrawn, which the table allows from applied,
+    verified and approved but not from rejected. An approved loan becomes withdrawn.
+- step: expiry
+  stage: expiry
+  twist: expiry
+  first: A booking that nobody confirms should lapse after a while. Eve books V3 at 700 with a loan, L-4. The limit is
+    set to 30, then to 0. What do expire(729) and expire(730) answer?
+  push:
+  - Ann's confirmed B-1 is well past 30 minutes. What happens to it and to her loan?
+  - Where does the time come from?
+  good: 0, then 1. A value below 1 is ignored, so 30 stays, and an age equal to the limit lapses. B-5 is expired, L-4
+    withdrawn, V3 free. The time is an argument, never a clock. Lapsing uses the same path as a cancel, and the table
+    lets only held and pending move to expired, so B-1 stays confirmed and L-1 approved.
+- step: two-salespeople
+  twist: two-salespeople
+  first: Two salespeople try to book V1 at the same moment. What stops both from winning?
+  push:
+  - Where does the lock go, and which calls take it?
+  - cancel holds the lock and calls the shared path that ends a booking. What happens if that path takes it too?
+  good: Reading the flag and setting it must be one step. One lock on the owner of the bookings, taken once at each
+    public call, reads too. The loser waits, finds V1 held and gets the empty string. A lock that one thread can't take
+    twice, taken again inside the shared path, would wait for ever; Java's synchronized may be taken again.
+- step: new-loan-kind
+  twist: new-loan-type
+  first: A dealer loan arrives, at most 90 percent over 12 to 60 months. How do you add it?
+  push:
+  - What changes in Python, and what in Java?
+  good: A new class with accepts and one name in the lookup. In Python an entry in the map in loans.py, in Java a class
+    that implements LoanKind and a branch in the desk's lookup. The states, the booking link and the other kinds don't
+    change. On V3, 3,600,001 is refused and 3,600,000 accepted.
+- step: electric-cars
+  twist: new-vehicle-type
+  first: Electric cars come with a grant, so a loan should be judged on a lower price. Where does that go?
+  push:
+  - How does an electric car get into the stock?
+  good: The car answers the price a loan sees, so an electric car is a new class whose loan price is the price less its
+    grant, and start_loan asks for it. add_vehicle can't say a car is electric, so the front and the stock need a new
+    call. The kinds and the states don't change.
+- step: reject-frees
+  twist: reject-releases-car
+  first: After a rejected loan the car should go back on sale instead of staying held. What changes?
+  push:
+  - In what order do the two moves go?
+  good: No table changes. The rejection's check asks whether the booking may be cancelled, and its move becomes the
+    shared path with cancelled. Move the loan to rejected first, then end the booking; the other way round withdraws
+    the loan before it can be rejected.
+wrong_roads:
+- says: One class for a car and its booking, with the customer and the time on the car
+  exposes: booking_state must search the cars for an id, and the car can't keep a cancelled booking while a new one holds
+    it.
+  case: Bo cancels B-2 on V2, and Cy books V2 as B-3. booking_state(B-2) must still answer cancelled.
+  ask: Where is B-2 kept once Cy holds V2?
+- says: Number bookings by every call to book
+  exposes: A refused booking uses an id, so the next good booking gets the wrong one.
+  case: Ann gets B-1, then V9 and an empty customer are refused, then Bo books V2.
+  ask: What id does Bo get in your design?
+  shows: booking-ids
+- says: Mark the car taken, then check the customer
+  exposes: A refused booking leaves the car taken, so the next customer is turned away.
+  case: A booking of V2 with no customer is refused, then Bo books V2.
+  ask: After the refusal, is V2 free in your design?
+- says: One state field shared by the booking and its loan
+  exposes: The booking must say pending while the loan says applied, and later held while the loan says rejected.
+  case: Ann starts a loan on B-1. booking_state(B-1) and loan_state(L-1) are asked at once.
+  ask: What does each call answer from your one field?
+- says: Move the booking to pending, then check the loan's limits
+  exposes: A refused loan leaves the booking pending, so a good loan is then refused.
+  case: Dee asks for 3,200,001 cents on V3, then for a short loan of 4,000,000 over 24 months.
+  ask: What does the second call find when it looks at B-4?
+- says: Free the car when a loan is rejected
+  exposes: The booking still holds the car, so another customer can book it while Dee tries again.
+  case: Dee's L-2 is rejected, and another customer asks for V3.
+  ask: Who holds V3 after the rejection, and what does the other customer get?
+- says: Set the loan to withdrawn whenever its booking ends
+  exposes: A rejected loan turns withdrawn, though it was decided.
+  case: Dee's only loan is rejected, then she cancels her booking.
+  ask: What does loan_state answer for her loan after the cancel?
+- says: Withdraw the loan, then try to end the booking
+  exposes: A confirmed booking refuses to lapse, but its approved loan is already withdrawn.
+  case: Ann's L-1 is approved and B-1 confirmed. The limit is 30, and expire(730) runs.
+  ask: What does loan_state(L-1) answer after the expire?
+levels:
+  mid: Finds the car, the booking and an owner for both, refuses without using ids, and gets the states right with a
+    hint. Traces Ann's booking and loan.
+  senior: Also keeps each machine's moves in a table, moves loan and booking together after checking both, and ends
+    every booking by one path. Says what a new kind of loan touches, in both languages.
+  staff: Gets there early, traces Dee's rejection and cancel unprompted, and spends the time on two salespeople at
+    once, where the lock sits and why the shared path must not take it again.
+rubric:
+- dimension: modelling
+  strong: A car and a booking are different objects. One owner keeps the stock, the bookings and the loans, and each
+    booking and loan has its own states.
+  weak: The booking lives on the car, or one state field serves the booking and its loan.
+  level:
+    mid: Finds Vehicle, Booking and an owner.
+    senior: Gives the loan its own states and links it both ways.
+    staff: Says who owns each fact, and why, without being asked.
+- dimension: extensibility
+  strong: A new kind of loan is a class and a name in the lookup. Names what changes and what doesn't for each change
+    asked.
+  weak: An if on the kind name inside start_loan, or a new kind of car squeezed into the loan rule.
+  level:
+    mid: Adds a kind once shown where the rule lives.
+    senior: Keeps each kind apart before a new one is asked for.
+    staff: Says that an electric car needs a new call to add it, and why.
+- dimension: correctness
+  strong: Refusals use no id and change nothing. Approve needs verified, a rejection keeps the car, a cancel withdraws a
+    loan in play but never a rejected one, and an age equal to the limit lapses.
+  weak: Ids used by refusals, a car freed on rejection, or a rejected loan withdrawn by a cancel.
+  level:
+    mid: Gets the booking states and refusals right.
+    senior: Gets the linked moves and the cancel of a booking with a loan.
+    staff: Finds the order inside the shared ending path unprompted.
+- dimension: codeQuality
+  strong: Short methods with one job, every check before any change, money in whole cents and no fractions.
+  weak: Long methods that set states by hand, or 80 percent checked with floating point.
+  level:
+    mid: Readable methods with plain names.
+    senior: One table per machine, and one path to end a booking.
+    staff: Says what each class trusts its caller for.
+- dimension: testing
+  strong: Traces the morning aloud with the answer and every state after each call, and picks cases that break things.
+  weak: Says it works, or traces only the happy path.
+  level:
+    mid: Traces Ann's booking and loan when asked.
+    senior: Picks exactly 80 percent, approve before verify, and a cancel after a rejection unasked.
+    staff: Names the cases no test may catch, such as a stored limit of 0.
+- dimension: communication
+  strong: Follows the customers, says what breaks before each change, and keeps to the time.
+  weak: Draws the final picture first, and can't say what each part is for.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, bring in the next customer and ask what each call answers.
+  Let their own trace show the mistake.
+
+  Rules a push tests, in case they ask: the kind is standard or short in lower case. Both ends of each limit count.
+  Standard is up to 80 percent over 12 to 84 months; short up to the whole price over 3 to 24. A loan starts only on a
+  held booking, and confirm needs held too. verify works only on applied. reject works on applied or verified. A
+  rejected loan stays rejected, and a cancel withdraws an applied, verified or approved loan. set_hold_minutes ignores
+  a value below 1. The free list keeps the order added.
+
+  Two things look alike and are not. A rejection sends the booking back to held and keeps the car; a cancel frees the
+  car. And the booking knows only its latest loan, so an older rejected loan is never touched.
+
+  Settled comparisons: searching the bookings for an active one on a car gives the same answers as a flag, at the cost
+  of walking every booking. Searching every loan at a cancel gives the same answers too. Both are fair; the flag and
+  the latest-loan link are cheaper. Checking only the loan, not the booking, in approve and reject changes no answer
+  today. Reading a clock fails: a test can't choose the time.
+
+  Good for a first round: the linked moves and the shared ending path are worth more than the kinds of loan. Judge by
+  what they reached alone; a step reached after a nudge counts a level lower."

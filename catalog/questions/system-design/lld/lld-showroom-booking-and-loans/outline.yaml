@@ -3,8 +3,8 @@
 # shows: {{code: Class.method}} from the reference where its lines are all taught by then, or a java and a python block.
 #
 # Every call and answer below was printed by running the reference on a scratch copy (Python with python3 -B, Java with
-# a scratch driver). The main run (example.values, 78 calls on one Showroom(); call 1 is the constructor) and the 17
-# practice cases print the same in both languages, except practice huge-price (below). All 40 tests pass. A side run
+# a scratch driver). The main run (example.values, 77 calls on one Showroom(); call 1 is the constructor) and the 15
+# practice cases print the same in both languages; the overflow cases under "Money" differ. All 40 tests pass. A side run
 # replays them with one change to a scratch copy of the Python reference; "n of 40" counts the tests that then fail.
 #
 # The people: Ann (V1 hatch, 1500000 cents, a standard loan approved), Bo (V2 sedan 2500000, cancels), Cy (V2 after Bo,
@@ -18,17 +18,20 @@
 #    total: the only sums are the kind checks, amount * 100 <= price * 80 (standard) and amount <= price (short). No
 #    floating point and no rounding anywhere. Side run with amount <= price * 0.8: 0 of 40 and the main run the same,
 #    but it is wrong both ways past 2^53 cents (price 100000000000000005 refuses a legal 80000000000000001). Java's long
-#    overflows in price * 80 above about 1.15e17 cents: practice huge-price (price 2e17, a 1-cent standard loan) is
-#    L-1 in Python and '' in Java. Not a practice case; say it once in go deeper costs.
+#    overflows both ways. price * 80 above about 1.15e17 cents: price 2e17 with a 1-cent standard loan is L-1 in
+#    Python and '' in Java. amount * 100 above about 9.2e16: on price 1500000 a standard loan of 1e17 or of 9.3e16 is
+#    L-1 in Java and '' in Python. No test reaches either. Go deeper costs names the fix once: a checked multiply
+#    (Math.multiplyExact) that treats overflow as a refusal. Not a practice case.
 #  - One flag, Vehicle.held, says a car is taken. Desk.book checks it and sets it in one method; release clears it.
 #    Searching the bookings for an active one on the car instead (book and is_available) changes no answer.
 #  - The move tables say which moves exist; Desk says which call may make which. confirm checks held itself, because
 #    pending -> confirmed is in the table for approve. start_loan's held check could ask the table (can_move_to
-#    pending) and gives the same answers. approve's and reject's booking checks change no answer alone: a loan that is
-#    applied or verified always has a pending booking. (Adding approved -> rejected to the loan table also changes no
+#    pending) and gives the same answers. approve's and reject's booking checks change no answer alone (side runs: 0 of
+#    40 and the main run the same): a loan that is applied or verified always has a pending booking. (Adding approved -> rejected to the loan table also changes no
 #    answer, because reject's booking check still refuses a confirmed booking.)
 #  - A booking points at its latest loan only (booking.loan). release withdraws that one; an older rejected loan is
-#    never touched. The rejected loan stays rejected because the table has no rejected -> withdrawn.
+#    never touched, which is why L-2 stays rejected in the main run. When the latest loan is the rejected one
+#    (practice rejected-then-cancel), it stays rejected because the table has no rejected -> withdrawn.
 #  - Ids count every booking or loan ever made (len + 1), so refusals use no id and cancelled ones keep theirs.
 #  - expire walks every booking ever made, final ones included; release refuses the final and confirmed ones.
 #  - Types in one language only. LoanKind is a Java interface; Python has none (any object with accepts). The lookup
@@ -40,19 +43,22 @@
 #
 # Test gaps (each passes all 40; each has a practice case that catches it):
 #  - available sorted by vin: the tests add V1, V2, V3 in order. Practice order-added.
-#  - set_hold_minutes storing any value: set 30 then 0, and expire(630) must still lapse B-1. Practice limit-zero-after.
+#  - set_hold_minutes storing any value: set 30 then 0, and expire(630) must still lapse B-1. Practice limit-zero-after,
+#    and the main run's expire(730), which then answers 0.
+#  - set_hold_minutes refusing 1 (keeping only 2 or more): expire(601) on a booking from 600 must lapse it. Practice
+#    limit-one.
+#  - verify moving a decided loan: approved to verified, or a rejected loan revived. verify on an approved or a
+#    rejected loan must answer false. Practice verify-again.
 #  - release withdrawing the loan before it tries the booking: a confirmed booking's approved loan becomes withdrawn on
-#    expire. Main run call 73 and practice approved-survives-expire.
+#    expire. Main run call 72 and practice expire-with-approved.
 #
 # For a maintainer:
 #  - statement.md asks "who may move them": the reference has no roles; any caller may make any call. The story says
 #    which call makes which move. It asks how to add "a new type of vehicle": the reference has one Vehicle class.
-#  - question.yaml task: "extensible ... vehicle types" overclaims for the same reason.
-#  - build.yaml twist new-vehicle-type: "a new kind of car is a new class" leaves out that add_vehicle has no way to
-#    say which kind, so Showroom and Stock need a new call or parameter (side run below).
-#  - design.overview: "one more name where loans start" is Desk.kindNamed in Java but loans.py's KINDS in Python.
-#  - build.yaml twist reject-releases-car: "the move table changes in one place, and the link is one line". The side
-#    run changes no table and two lines of Desk.reject (its booking check and its move).
+#  - question.yaml task said "extensible ... vehicle types"; now it says how a new kind of car comes in.
+#  - build.yaml's new-vehicle-type, design.overview and reject-releases-car texts overclaimed (a new class alone; one
+#    lookup place; a table change and one line). They now say: a new Showroom call, the lookup in each language, and
+#    two lines of Desk.reject with no table change.
 
 outline: 1
 question: lld-showroom-booking-and-loans
@@ -114,23 +120,22 @@ example:
       58 is_available(V3) true. 59 verify(L-3) false. 60 cancel(B-4) false.
     expiry: >-
       61 book(V3, eve, 700) B-5. 62 start_loan(B-5, standard, 2000000, 48) L-4. 63 expire(710) 0.
-      64 set_hold_minutes(0). 65 expire(720) 0. 66 set_hold_minutes(30). 67 expire(729) 0. 68 expire(730) 1.
-      69 booking_state(B-5) expired. 70 loan_state(L-4) withdrawn. 71 is_available(V3) true.
-      72 booking_state(B-1) confirmed. 73 loan_state(L-1) approved. 74 booking_state(B-3) confirmed.
-      75 cancel(B-5) false. 76 start_loan(B-5, short, 1000000, 12) ''. 77 book(V3, eve, 735) B-6. 78 available() [].
+      64 set_hold_minutes(30). 65 set_hold_minutes(0). 66 expire(729) 0. 67 expire(730) 1.
+      68 booking_state(B-5) expired. 69 loan_state(L-4) withdrawn. 70 is_available(V3) true.
+      71 booking_state(B-1) confirmed. 72 loan_state(L-1) approved. 73 booking_state(B-3) confirmed.
+      74 cancel(B-5) false. 75 start_loan(B-5, short, 1000000, 12) ''. 76 book(V3, eve, 735) B-6. 77 available() [].
     practice: >-
-      Run in both languages, a new Showroom each. order-added: add V2 then V1, available [V2, V1].
-      limit-zero-after: book V1 at 600, hold 30 then 0, expire(630) 1, B-1 expired. approved-survives-expire: Ann's
-      loan approved, hold 30, expire(700) 0, B-1 confirmed, L-1 approved. rejected-then-cancel: Dee's short loan
-      rejected, cancel true, L-1 rejected, B-1 cancelled, V3 free. exactly-80: 1200001 '' and B-1 still held, then
-      1200000 L-1. refused-uses-no-id: V9 and an empty customer '', V2 still free, Bo gets B-1. many-cars-one-customer:
-      Ann books V1 and V2, B-1 and B-2. confirm-pending: confirm(B-1) false, pending. approve-early: approve false,
-      verify true, approve true, reject false, B-1 confirmed. cancel-approved: cancel true, L-1 withdrawn, B-1
-      cancelled, V1 free. cash-then-cancel: confirm true, start_loan '', cancel true, V2 free. cancelled-stays: Bo's
-      B-1 cancelled, Cy's B-2 held. refused-loan-leaves-held: 3200001 '', B-1 held, short 4000000 over 24 L-1.
-      at-the-limit: booked 700, hold 30, expire(729) 0, expire(730) 1. expired-final: cancel false, confirm false,
-      start_loan '', book(V3, eve, 735) B-2. reject-keeps-car: reject true, B-1 held, V3 not free, a standard loan
-      L-2. huge-price: Python L-1, Java '' (Java's long overflows; not a checkpoint).
+      Run in both languages, a new Showroom each; the 15 checkpoints. order-added: add V2 then V1, available
+      [V2, V1]. refused-uses-no-id: V9 and an empty customer get '', V2 still free, Bo gets B-1.
+      many-cars-one-customer: Ann books V1 and V2, B-1 and B-2. cash-then-cancel: confirm true, start_loan '', cancel
+      true, V2 free. confirm-pending: L-1 started, confirm(B-1) false, pending. exactly-80: 1200001 '' and B-1 still
+      held, then 1200000 L-1. refused-loan: 3200001 '', B-1 held, short 4000000 over 24 L-1. approve-early: approve
+      false, verify true, approve true, reject false, B-1 confirmed. dee-rejected: reject true, B-1 held, V3 not free,
+      a standard loan L-2. verify-again: verify on approved L-1 false, still approved; on rejected L-2 false, still
+      rejected. cancel-approved: cancel true, L-1 withdrawn, B-1 cancelled, V1 free. rejected-then-cancel: Dee's short
+      loan rejected, cancel true, L-1 rejected, B-1 cancelled, V3 free. limit-zero-after: book V1 at 600, hold 30 then
+      0, expire(630) 1, B-1 expired. limit-one: book at 600, hold 1, expire(600) 0, expire(601) 1, expired.
+      expire-with-approved: Ann's loan approved, hold 30, expire(700) 0, B-1 confirmed, L-1 approved.
 
 scope:
   asks:
@@ -175,9 +180,9 @@ scope:
     - Kinds of vehicle, and a rejection that frees the car. Go deeper says what each changes.
 
 steps:
-  # code: Stock.add, Stock.find; a java and a python block of a first Vehicle (vin, model, price) and a first
-  # Showroom.addVehicle that calls a Stock directly, both labelled a sketch of the first version (Desk arrives in step
-  # booking). Showroom, Stock and Vehicle arrive on the map.
+  # code: Stock.add, Stock.find; a java and a python block of a first Vehicle (vin, model, price), labelled a sketch
+  # (the whole class comes in step one-holder). Stock and Vehicle arrive on the map; Showroom and Desk come in step
+  # booking, so the map never draws an edge it later takes away.
   - id: stock
     stage: bookings
     title: Keep each car once, by its vin
@@ -189,8 +194,7 @@ steps:
     idea: >-
       A Vehicle is one real car: its vin, its model and its price in whole cents. Stock keeps vehicles in a map from vin
       to car that remembers the order they were added, so a used vin is found at once and the free list comes out in
-      order. Stock.add checks every value before it stores anything. Showroom is a facade, a thin front that passes each
-      call to the class that does the work.
+      order. Stock.add checks every value before it stores anything.
     moves: [simplest-design, tiny-example, wrong-answer-failing]
     options:
       - try: 'A plain list of cars, searched for a used vin'
@@ -204,17 +208,17 @@ steps:
     cost: Each car is kept once, with its vin twice, as the key and in the car.
     leaves_open: Ann wants V1. Nothing records that a customer has picked a car.
     numbers: []
-    term: facade
+    term: null
     pictures: [map:stock, stock-adds]
     ask: V1, V2 and V3 are in stock. What do a second V1 and a van priced at 0 answer, and why?
     wrong:
       - says: 'Let a used vin replace the old car'
         breaks: 'Breaks: we were told a vin already in stock is turned away. Side run: add_vehicle(V1, coupe, 900000) answers true and the hatch is gone; 1 of 40 tests fails'
-    exit: What does a Vehicle hold, which adds are turned away, and what does Showroom decide itself?
+    exit: What does a Vehicle hold, which adds are turned away, and why is the vin the key?
 
   # code: Showroom.book; a java and a python block of a first Booking (id, vehicle, customer, at, and a state of
   # held) and a first Desk.book that checks the car and the customer but has no held flag, both labelled a sketch.
-  # Desk and Booking arrive on the map.
+  # Showroom, Desk and Booking arrive on the map.
   - id: booking
     stage: bookings
     title: Make a booking its own object
@@ -227,8 +231,8 @@ steps:
       A Booking is one car held for one customer: its id, the Vehicle, the customer and the minute it was made. The car
       stays in the stock; the booking comes and goes. Desk owns the stock and the bookings, a map from id to booking in
       the order made, and every booking goes through it. book checks the car and the customer first and makes nothing
-      when either fails. The id is the number of bookings so far plus one, so a refusal uses none. Showroom turns
-      Desk's nothing into the empty string.
+      when either fails. The id is the number of bookings so far plus one, so a refusal uses none. Showroom is a
+      facade, a thin front that passes each call on and turns Desk's nothing into the empty string.
     moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
     options:
       - try: 'Put the customer and the time on the car'
@@ -242,16 +246,16 @@ steps:
     cost: One more object for every booking, kept for good.
     leaves_open: Cy asks for V1 at 10:15. Nothing yet says that Ann already holds it.
     numbers: []
-    term: null
+    term: facade
     pictures: [map:booking, booking-ids]
     ask: After two refused bookings, Bo books V2. What id does he get, and why?
     wrong:
       - says: 'Number bookings by every call to book'
         breaks: 'Breaks: we were told a refusal uses no id. Side run: Bo''s booking is B-4; 1 of 40 tests fails'
-    exit: What does a Booking hold, who keeps the bookings, and where does the next id come from?
+    exit: What does a Booking hold, who keeps the bookings, where does the next id come from, and what does Showroom decide itself?
 
-  # code: Vehicle (whole), Desk.book (whole), Stock (whole), Desk.isAvailable. A sentence: Showroom.isAvailable and
-  # available pass on. Vehicle's note changes.
+  # code: Vehicle (whole), Desk.book (whole), Stock.available, Desk.isAvailable. A sentence: Showroom.isAvailable
+  # and available pass on. Vehicle's note changes.
   - id: one-holder
     stage: bookings
     title: Let one flag on the car say it is taken
@@ -262,7 +266,7 @@ steps:
         empty string, and V1 must not be on the free list.
     idea: >-
       Vehicle gains held. Desk.book refuses a car that is held, and sets held only after every check has passed, in the
-      same method. Release clears it. That keeps one invariant, a rule that is true after every call: a car is held
+      same method. cancel clears it. That keeps one invariant, a rule that is true after every call: a car is held
       exactly when an active booking holds it. is_available reads the flag, and false for a car not in stock. available
       walks the stock in order and keeps the cars that aren't held.
     moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
@@ -285,7 +289,7 @@ steps:
       - says: 'Mark the car taken before checking the customer'
         breaks: 'Breaks: we were told a refusal changes nothing. Side run: book(V2, '''', 606) leaves V2 held, and Bo''s book(V2, bo, 610) answers the empty string; 1 of 40 tests fails'
       - says: 'Refuse a customer who already holds a car'
-        breaks: 'Breaks: we were told one customer may book many cars. Side run: Ann''s booking of V2 after V1 answers the empty string; 3 of 40 tests fail'
+        breaks: 'Breaks: we were told one customer may book many cars. Side run: in practice many-cars-one-customer, Ann''s booking of V2 after V1 answers the empty string; 3 of 40 tests fail'
     exit: Where is the one place a car is marked taken, and what is true after every call?
 
   # code: a java and a python block of a first Desk.cancel that sets the booking's state to cancelled and clears
@@ -310,7 +314,7 @@ steps:
     leaves_open: Cy pays cash, so his booking must move to confirmed, and cancel must work on that too. A state set by hand in each method is getting hard to follow.
     numbers: []
     term: null
-    pictures: [map:cancel, cancel-frees]
+    pictures: [map:cancel, v2-morning]
     ask: Bo cancels B-2. What do a second cancel, booking_state(B-2) and Cy's booking of V2 answer?
     wrong:
       - says: 'Delete the booking when it is cancelled'
@@ -353,7 +357,7 @@ steps:
     ask: Cy's B-3 is held. What do two confirms answer, and may a confirmed booking still be cancelled?
     wrong:
       - says: 'Make confirmed final'
-        breaks: 'Breaks: we were told cancel works on a confirmed booking. Side run: cancel after a cash confirm answers false; 2 of 40 tests fail'
+        breaks: 'Breaks: we were told cancel works on a confirmed booking. Side run: in practice cash-then-cancel, cancel after a cash confirm answers false; 2 of 40 tests fail'
     exit: What does Lifecycle hold, what does move_to answer, and who decides which call makes which move?
 
   # code: Desk.verify, Showroom.loanState. A java and a python block of a first Desk.startLoan that takes any kind
@@ -370,7 +374,7 @@ steps:
     idea: >-
       A Loan is one application: its id, its Booking, its kind, the amount, the months, and a Lifecycle of its own that
       starts at applied. start_loan works only on a held booking. It makes the loan, gives the booking a link to it,
-      and moves the booking from held to pending. Each knows the other: the loan its booking, the booking its latest
+      and moves the booking from held to pending, so the booking's table grows a move, held to pending. Each knows the other: the loan its booking, the booking its latest
       loan. verify moves a loan from applied to verified. Loan ids are counted like booking ids.
     moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
     options:
@@ -409,8 +413,9 @@ steps:
     idea: >-
       Each kind is a small object with one method, accepts, that takes the amount, the months and the car's price. That
       is the strategy pattern: the rule is an object picked by name, so start_loan stays the same for every kind. Java
-      writes the shape as an interface, LoanKind; Python has none. The 80 percent is whole numbers: the amount times 100
-      against the price times 80. start_loan checks the booking, the kind and the limits before it changes anything.
+      writes the shape as an interface, LoanKind; Python has none. start_loan checks the booking, the kind and the
+      limits before it changes anything. (An aside: the 80 percent is checked in whole numbers, the amount times 100
+      against the price times 80.)
     moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
     options:
       - try: 'An if on the kind name inside start_loan'
@@ -425,7 +430,7 @@ steps:
       3200001 times 100 is above 4000000 times 80: refused. Short over 30 months: refused. balloon and Short: no kind.
       Each leaves B-4 held. Short for 4000000 over 24 months is L-2, and B-4 is pending. Ann's 1200000 on 1500000 was
       exactly 80 percent, and passes.
-    cost: A class for each kind, however small its rule, and a line in the lookup.
+    cost: A class for each kind, however small its rule, and a line in the lookup. The whole-number check needs no rounding, and at about 1e17 cents Java's long overflows (go deeper, costs).
     leaves_open: Ann's L-1 is verified. Approving it must confirm her booking, and rejecting Dee's must send hers back.
     numbers: []
     term: strategy
@@ -453,7 +458,8 @@ steps:
     idea: >-
       approve and reject are Desk's, because each moves two machines. Each is a guard first: it asks both machines
       whether the move is allowed, and moves neither unless both say yes. Then it moves the loan and the booking in
-      the same call. Rejection moves the booking back to held and leaves the car's flag alone. The rejected loan stays
+      the same call. The booking half of the check changes no answer today, since an applied or verified loan always
+      has a pending booking; it keeps the rule true if that ever changes. Rejection moves the booking back to held and leaves the car's flag alone. The rejected loan stays
       rejected, and a new start_loan gets a new id.
     moves: [tiny-example, wrong-answer-failing, numbered-flow]
     worked: >-
@@ -477,8 +483,9 @@ steps:
         breaks: 'Breaks: we were told a cash confirm needs a held booking. Side run: confirm(B-1) while pending answers true, and approve(L-1) then answers false; 1 of 40 tests fails'
     exit: Why are approve and reject on Desk, and what does each check before it moves anything?
 
-  # code: Desk.release (Python _release), Desk.cancel (whole), Loan (whole). A python block of LOAN_MOVES copied from
-  # models.py (Java shows it in Loan). A sentence: the booking's table gains pending to cancelled.
+  # code: Desk.release (Python _release), Desk.cancel (whole). The loan's whole table as a java block (Loan.MOVES) and
+  # a python block (LOAN_MOVES in models.py), both copied. Loan's fields and methods in words; its class is on the
+  # map. A sentence: the booking's table gains pending to cancelled.
   - id: release
     stage: loans
     title: End a booking by one path
@@ -490,8 +497,9 @@ steps:
     idea: >-
       release ends a booking: it moves the booking to its final state, clears the car's flag, and asks the booking's
       latest loan to move to withdrawn. cancel is release with cancelled. The loan's table allows withdrawn from applied,
-      verified and approved, and not from rejected, so a rejected loan simply refuses and stays. Nothing else ends a
-      booking, so the car and the loan are always handled the same way.
+      verified and approved, and not from rejected. Dee's L-2 stays rejected for two reasons: her booking points at
+      L-3, so release never asks L-2; and when the latest loan is the rejected one, the table refuses the move. Nothing
+      else ends a booking, so the car and the loan are always handled the same way.
     moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
     options:
       - try: 'Each call that ends a booking frees the car and withdraws the loan in its own lines'
@@ -509,14 +517,14 @@ steps:
     pictures: [map:release, dee-cancels]
     ask: Dee cancels B-4 while L-3 is applied. What happens to the car, to L-3 and to her rejected L-2?
     wrong:
-      - says: 'Let only the loan know its booking'
-        breaks: 'Breaks: the cancel can''t find the loan. Side run: L-3 stays applied and verify(L-3) answers true; 4 of 40 tests fail'
+      - says: 'Search every loan for the ones on this booking'
+        breaks: 'Works at a cost: the same answers in every test, the main run and every practice case, but each cancel walks every loan ever made'
       - says: 'Set the loan to withdrawn, whatever its state'
-        breaks: 'Breaks: we were told a rejected loan stays rejected. Side run: a booking cancelled after its only loan was rejected turns that loan withdrawn; 2 of 40 tests fail'
+        breaks: 'Breaks: we were told a rejected loan stays rejected. Side run: in practice rejected-then-cancel, the cancel turns Dee''s rejected L-1 withdrawn; 2 of 40 tests fail'
     exit: What does release do, in what order, and why does a rejected loan stay rejected?
 
-  # code: Desk.setHoldMinutes, Desk.expire, Booking (whole). A python block of BOOKING_MOVES copied from models.py
-  # (Java shows it in Booking). A sentence: the table gains held and pending to expired.
+  # code: Desk.setHoldMinutes, Desk.expire. The booking's whole table as a java block (Booking.MOVES) and a python
+  # block (BOOKING_MOVES in models.py), both copied. A sentence: the table gains held and pending to expired.
   - id: expiry
     stage: expiry
     twist: expiry
@@ -542,8 +550,8 @@ steps:
       - try: 'The time on the call, and release with expired'
         verdict: 'our pick'
     worked: >-
-      expire(710) with no limit: 0. set_hold_minutes(0) is ignored, so expire(720) is 0. With 30, expire(729): B-5 is
-      29 minutes old, 0. expire(730): exactly 30, 1. B-5 expired, L-4 withdrawn, V3 free. B-1 is confirmed and L-1
+      expire(710) with no limit: 0. The limit is set to 30, then to 0, which is ignored, so 30 stays. expire(729): B-5
+      is 29 minutes old, 0. expire(730): exactly 30, 1. B-5 expired, L-4 withdrawn, V3 free. B-1 is confirmed and L-1
       still approved. start_loan on B-5: the empty string. book(V3, eve, 735) is B-6.
     cost: Each expire walks every booking ever made, the final ones too.
     leaves_open: Nothing. This is the final design.
@@ -557,9 +565,9 @@ steps:
       - says: 'Count every booking that is old enough'
         breaks: 'Breaks: we were told expire counts the ones that lapsed. Side run: expire(729) answers 4 and expire(730) 5; 3 of 40 tests fail'
       - says: 'Withdraw the loan first, then try the booking'
-        breaks: 'Breaks: a confirmed booking stays, and so must its loan. Side run: expire(730) leaves B-1 confirmed but L-1 withdrawn. No test catches it'
+        breaks: 'Breaks: a confirmed booking stays, and so must its loan. Side run: expire(730) leaves B-1 confirmed but L-1 withdrawn. No test catches it; practice expire-with-approved does'
       - says: 'Store any limit, 0 included'
-        breaks: 'Breaks: we were told a value below 1 is ignored. Side run: after 30 then 0, expire(630) on a booking from 600 answers 0. No test catches it'
+        breaks: 'Breaks: we were told a value below 1 is ignored. Side run: after 30 then 0, expire(730) answers 0 and Eve''s B-5 stays pending. No test catches it; practice limit-zero-after does'
     exit: Where does the time come from, which bookings lapse, and why does Ann's stay?
 
 final:
@@ -591,9 +599,10 @@ go_deeper:
     twist: two-salespeople
     title: 'Two salespeople at once'
     covers: >-
-      The runner makes one call at a time, so the reference has no lock. Desk.book reads held, then sets it: two books
-      of V1 at once can both read false and both answer an id. Fix: one lock in Desk around every method that reads or
-      changes a flag or a state; the loser waits, finds held, and gets the empty string like any refusal.
+      The runner makes one call at a time, so the reference has no lock. Two books of V1 at once can both read held as
+      false and both answer an id. Fix: one lock on Desk, taken once at each public entry, reads too. cancel and expire
+      call release, so a non-reentrant lock inside release as well would wait for itself. The loser gets the empty
+      string.
     pictures: [race, race-lock]
   - id: new-loan-kind
     twist: new-loan-type
@@ -622,9 +631,10 @@ go_deeper:
   - id: costs
     title: 'What each call costs'
     covers: >-
-      add, book, cancel and the moves are one lookup each. available walks the stock; expire walks every booking ever
-      made, which only grows. Java's long overflows in price times 80 above about 1.15e17 cents: a 1-cent standard
-      loan on such a car is refused in Java and accepted in Python.
+      Calls are one lookup each; available walks the stock, expire every booking ever made. That list only grows:
+      dropping final bookings breaks len + 1 ids, so keep a counter, or an active list expire walks. Java's long
+      overflows past about 1e17 cents both ways; a checked multiply that treats overflow as a refusal fixes it. No
+      test reaches it.
     pictures: []
   - id: coding-round
     formats: [machine-coding]
@@ -639,7 +649,7 @@ go_deeper:
     covers: >-
       Bookings (steps 1 to 4), loans (5 to 9), expiry (10). Tests that catch people: refusals that use an id, exactly
       80 percent, approve before verify, a rejected loan withdrawn by a cancel. None catches a sorted free list, a
-      limit of 0 stored, or an approved loan withdrawn by expire.
+      stored limit of 0, a refused limit of 1, verify on a decided loan, or an approved loan withdrawn by expire.
     pictures: []
 
 pictures:
@@ -673,7 +683,7 @@ pictures:
     kind: 'hand-made drawing'
     look: sketch
     where: one-holder
-  - id: cancel-frees
+  - id: v2-morning
     shows: 'V2 over the morning: Bo''s booking, his cancel, Cy''s booking'
     kind: 'timeline'
     look: sketch
