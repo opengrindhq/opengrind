@@ -265,22 +265,25 @@ steps:
       n: peak_qps
       says: 'At 19:40 on a Sunday, {{peak_qps}} arrive. Each needs {{gpu_ms_per_post}} of graphics chip time, and each must have its topics within {{upload_budget_ms}}.'
     idea: >-
-      Read each post once, on graphics chips (GPUs), in batches: a GPU reads many posts at once far faster than one at
-      a time, so a post waits up to {{queue_ms}} for others to join it. Photos are {{image_gpu_pct}} of the work, so
-      the image encoder sets the fleet: {{gpus_needed}}, kept half busy at peak so a burst or a lost machine still
-      fits. The upload service fetches the photos, waits for a batch, encodes, scores every topic and saves the
+      Read each post once, on graphics chips (GPUs). Photos are {{image_gpu_pct}} of the work, so the image encoder
+      sets the fleet, the GPU machines that run the encoders: {{gpus_needed}}, kept half busy at peak so a burst or a
+      lost machine still fits. Upload servers put posts in one shared queue, and each free GPU takes what is waiting,
+      a few posts at most; a post waits at most {{queue_ms}}. At peak each GPU takes about {{posts_per_gpu}}, so about
+      {{posts_in_wait}} reach it in the longest wait: batches are small, and the time per post is the time at that
+      size. Batching pays in a burst, when batches grow and the queue drains faster. The upload service fetches the
+      photos, waits for a GPU, encodes, scores every topic and saves the
       answer, about {{path_ms}} in all, then lets the post appear. The {{latency_headroom}} left covers retries and slow
       cases. When the readers fall behind, the rules give topics in time, the saved answer says so, and the post is read
       again within minutes.
     moves: [deciding-number, cost-split]
     worked: >-
-      Inés's post has one photo, so it needs less than the average post. It waits for a batch, is read with others, and
+      Inés's post has one photo, so it needs less than the average post. It waits for a free GPU, is read, and
       its topics are saved well inside the limit. Scoring every topic takes a few milliseconds of ordinary
       processor time: the topics are cheap, the photos are not.
     cost: >-
       {{gpus_needed}}, most of them idle at night. A post answered by the rules has worse topics for a few minutes.
     leaves_open: 'Every post is read once. Eight days later the topic team adds Padel. Inés''s post has been read, and nothing reads it again.'
-    numbers: [peak_qps, gpu_ms_per_post, upload_budget_ms, queue_ms, image_gpu_pct, gpus_needed, path_ms, latency_headroom]
+    numbers: [peak_qps, gpu_ms_per_post, queue_ms, image_gpu_pct, gpus_needed, posts_per_gpu, path_ms, latency_headroom]
     term: dynamic-batching
     pictures: [time-split, map:in-time]
     ask: '{{peak_qps}} posts a second, each needing its topics within {{upload_budget_ms}}. Where does the time go?'
@@ -288,7 +291,7 @@ steps:
       - says: Give posts their topics in a job every night
         breaks: 'a post gets most of its views in its first hours, and it would spend them with no topics'
       - says: Read every photo of a post, however many
-        works_at_a_cost: 'a post with twenty photos costs ten times the average; the first few carry nearly every topic'
+        works_at_a_cost: 'a post with {{many_photos}} costs {{many_photo_cost}} the average, and its photos alone take {{many_photo_ms}} of GPU time; the first few carry nearly every topic'
     exit: Which part of reading a post sets the size of the fleet, and what answers when the fleet falls behind?
 
   - id: new-topic
@@ -300,7 +303,7 @@ steps:
       Keep each post's vector, and give each topic its own small layer. The post's joined vector is its embedding:
       similar posts get nearby vectors. We save it at upload, with each part's own vector beside it and the version of
       the encoders that made them. The encoders and the join stay fixed. Each topic's score is one small layer on the
-      embedding, trained alone. For Padel: find the saved posts nearest the team's examples, and raters check them
+      embedding, trained alone. For Padel: find the saved posts whose embeddings lie nearest the team's examples, through an index kept for that search, and raters check them
       until {{seed_positives}} say yes, about {{seed_checks}}. Train Padel's layer on those, and on random-stream rows
       judged since Monday. Then score the last {{backfill_days}} of saved embeddings: {{backfill_machines}} reading the
       store do it in {{backfill_minutes}}. Until Padel has two weeks of checks, feed leaves it out and search shows
@@ -340,20 +343,23 @@ steps:
     reason:
       kind: number
       n: tail_pos_week
-      says: 'Padel fits a tenth as many posts as an average topic. The random stream finds about {{tail_pos_week}} padel posts a week, and about as few above Padel''s line. Judging Padel on {{top_pool}} judged posts above its line would take {{tail_random_weeks}} of the random stream.'
+      says: 'Padel fits a tenth as many posts as an average topic. The random stream finds about {{tail_pos_week}} padel posts a week, and about as few above Padel''s line. To know Padel''s precision to a few points, raters must make about {{top_pool}} on posts above its line; the random stream would take {{tail_random_weeks}} to find that many.'
     idea: >-
       For each topic, draw its own checks by its own score. Each week {{audit_per_topic_week}} checks per topic: half
       from its top band, the posts it would show in search, the rest from lower bands at smaller chances, each chance
-      saved. Weighted, these rows train the layers too. Counting each
+      saved. A check drawn at one in a thousand stands for a thousand posts like it, so if it is padel, about a
+      thousand padel posts sit unshown in its band. Weighted, these rows train the layers too. Counting each
       check as one over its chance gives two numbers at any cut: precision, the share of posts above the cut that are
       about the topic, and recall, the share of the topic's posts that land above it. A topic is judged on its last
       {{audit_weeks}} of checks, and we report the average over topics and the worst tenth. New layers go live only if,
-      on the same checks, no topic falls by more than its noise.
+      on the same checks, the average and the worst tenth don't fall; among thousands of topics a few drop by more
+      than their noise by chance alone, so a release may have about as many as chance makes, and a person reads each.
     moves: [deciding-number, wrong-answer-failing]
     why_enough: >-
       {{audit_weeks}} give a topic {{top_pool}} checks of its top band, so its precision there is known within
-      {{moe_pooled}} at worst. Recall is rougher for a rare topic: its misses lie far down, among posts drawn at tiny
-      chances, so the random stream's few padel posts count them too. Comparing two models on the same checks is
+      {{moe_pooled}} at worst. Recall is rougher for a rare topic: it needs the padel posts we did not show, which sit
+      in the low bands, where few checks are drawn and each found one stands for thousands. The random stream's few
+      padel posts add to it. Comparing two models on the same checks is
       tighter, since only posts where they differ count.
     cost: >-
       The checks take {{audit_pct}} of rater time, whatever the topic's size. A rare topic's recall stays rough.
@@ -375,8 +381,9 @@ steps:
       kind: example
       says: 'In its first two weeks, Padel''s filter showed posts above a raw 0.85. Raters checked 60 that scored between 0.85 and 0.95, and 36 were padel. If the scores were chances, about nine in ten would be. Four in ten posts in the filter at those scores aren''t padel, and feed, which reads a score as a chance, can''t use Padel at all.'
     idea: >-
-      Fit a curve for each topic that turns its score into a real chance. Padel's layer was trained on first examples
-      that were often padel, far more often than in real traffic, so it is too sure. The curve is fitted on all the
+      Fit a curve for each topic that turns its score into a real chance. Padel's checks show its layer is too sure;
+      one likely reason is that its first examples were padel far more often than real traffic is. Each topic's layer
+      is off by its own amount. The curve is fitted on all the
       topic's weighted checks, every band, never on its first examples, which have no chance to weight by. It never
       changes which post scores higher, only what the score means. It is checked on the next weeks' checks. A topic
       with few checks borrows its shape from similar topics.
@@ -395,7 +402,7 @@ steps:
       - says: 'Yes, it was trained on judged posts'
         breaks: 'on posts picked near its examples, far richer in padel than real traffic'
       - says: Fit one curve for all topics
-        breaks: 'each topic''s layer is too sure by a different amount'
+        breaks: 'each topic''s layer is off by a different amount, some too sure and some not sure enough'
     exit: Why is a new topic's layer too sure, and what does the curve change?
 
   - id: search-cut
@@ -408,8 +415,10 @@ steps:
       padel, times {{wrong_to_missed}}. Hiding risks a missed one: the chance it is, times one. Showing wins above a
       chance of {{cut_chance}}. Because every topic's score is now a chance, that one line serves every topic, and in
       raw scores it is a different line for each. A topic the team says costs more when wrong, such as one about health,
-      gets its own price and a higher line. The checks then confirm that the posts above the line are right at least
-      that often.
+      gets its own price and a higher line. If the curve is right, posts above the line are right at least that often;
+      the top band's checks test that to within {{moe_pooled}}, so they show a topic well off the line, not a point or
+      two. Padel's first two weeks at a raw 0.85 were wrong more often than this line allows: the price of showing a
+      topic before its checks.
     moves: [tiny-example, options-with-verdicts]
     options:
       - try: 'Show at a raw score above a half, for every topic'
@@ -441,13 +450,15 @@ steps:
     title: Notice a language the model reads badly
     reason:
       kind: example
-      says: 'Over five weeks, posts mixing Tagalog and English grow from 2% to 6% of uploads. The text encoder read little of that mix, and its posts start missing topics. The weekly checks are drawn topic by topic, by score: a post missed for every topic scores low everywhere, so it sits in the bands drawn at tiny chances. No topic''s numbers move.'
+      says: 'Over five weeks, posts mixing Tagalog and English grow from 2% to 6% of uploads. The text encoder read little of that mix, and its posts start missing topics. Half of each topic''s checks come from its top band. A post missed for every topic scores low on every topic, so it lands in low bands drawn at tiny chances. No topic''s numbers move.'
     idea: >-
       Watch what needs no rater, slice by slice. A monitor reads every saved answer and compares each language and
-      kind of post (photo only, with words) with the same weekday over the last four weeks: the share of posts with no
-      topic above any line, the spread of top scores, how many topics a post gets, and how often the rules answered.
-      The mix has {{mixed_posts_day}}, so a day's share is exact to a sliver of a point, and the alarm fires the first
-      day the gap passes its line. A person looks. The random stream already judges about {{mixed_judged_day}} of these
+      kind of post (photo only, with words) with the weeks the live model was trained on, weekday for weekday, a
+      baseline fixed until the next release so a slow creep can't become normal: each slice's share of uploads, the
+      share of posts with no topic above any line, the spread of top scores, how many topics a post gets, and how often
+      the rules answered. The mix has {{mixed_posts_day}}, so chance moves a day's share by at most
+      {{mixed_share_noise}}. Each alarm's line sits a few times above that slice's usual swing from day to day; the
+      mix's share of uploads crosses it within days, and its no-topic share soon after. A person looks. The random stream already judges about {{mixed_judged_day}} of these
       posts a day; sliced by language, a few days of them show whether the misses are real or posts about nothing in
       our list. Then the mix gets a quota in the random stream, its chance saved. Its rows serve the text encoder,
       which every topic shares: per topic they stay few, about {{mixed_pos_topic_day}}.
@@ -460,11 +471,11 @@ steps:
       An alarm says that something moved, not that it is wrong: a holiday moves topics too, so a person decides. A
       quota takes rater time from elsewhere. Raters' notes of "no topic fits" are counted the same way, and a word that
       keeps coming up goes to the topic team.
-    leaves_open: 'A new text encoder reads the mix far better. It also changes every saved vector.'
-    numbers: [mixed_posts_day, mixed_judged_day, mixed_pos_topic_day]
+    leaves_open: 'A new text encoder, trained on more of the mix''s text, reads it far better. It also changes every saved vector.'
+    numbers: [mixed_posts_day, mixed_share_noise, mixed_judged_day, mixed_pos_topic_day]
     term: drift
     pictures: [no-topic-share, map:language]
-    ask: Posts in one growing mix of languages lose topics. What could tell us the same day?
+    ask: Posts in one growing mix of languages lose topics. What could tell us within days?
     wrong:
       - says: Wait for the weekly checks
         breaks: 'they are drawn topic by topic, by score, so a post missed for every topic sits in bands drawn at tiny chances, and no topic''s numbers move'
@@ -482,11 +493,13 @@ steps:
     idea: >-
       Treat a new encoder as a new release of everything that reads its vectors. Every saved vector carries its
       encoder version, and every layer, curve and line carries the version it was made for; a layer refuses a vector of
-      another version. The new version reads the month's words again on spare time, all {{topics}} layers are retrained
+      another version. The new version reads the month's words again on spare time, and the judged posts' words, kept
+      past the month, a few thousand a day. All {{topics}} layers are retrained
       and their curves refitted, and it must pass the gate of step 7. Then it runs in shadow: it reads every live
       post's words beside the live version, and its answers are only saved. Topic shares are compared, topic by topic
       and language by language, before anyone sees one. Then users are split by a fixed rule on their user id, and each
-      sees one version's topics in feed and search for two weeks. Everything switches together.
+      sees one version's topics in feed and search for two weeks; each version keeps its own topic pages and filters,
+      so each user's search reads their own arm's. Everything switches together.
     moves: [wrong-answer-failing, numbered-flow]
     worked: >-
       A routine retrain of the layers, on the same vectors, needs the gate and a shadow run only. A new encoder needs
@@ -543,11 +556,11 @@ recap:
 go_deeper:
   - id: behind
     title: When the readers fall behind
-    covers: 'a lost GPU pool or a burst beyond the peak; the queue wait has a limit inside {{upload_budget_ms}}; past it the rules answer and the saved answer says so; the post is read again within minutes; what the user sees; how the fleet grows back'
+    covers: 'a lost GPU pool or a burst beyond the peak; the wait for a GPU has a limit, the {{latency_headroom}} the path leaves free; past it the rules answer and the saved answer says so; the post is read again within minutes, newest first when the queue passes an hour; what the user sees; how the fleet grows back'
     pictures: [fallback]
   - id: many-photos
     title: Reposts and posts with many photos
-    covers: 'a photo seen before, found by its fingerprint, reuses its saved vector; only the first few photos are read, and a topic in a later one is missed; the slice of many-photo posts in the checks'
+    covers: 'a photo seen before, found by its fingerprint, reuses its saved vector; a post with {{many_photos}} costs {{many_photo_cost}} an average one and blows the encode time; only the first few photos are read, and a topic in a later one is missed; the slice of many-photo posts in the checks'
   - id: split-topic
     title: When a new topic splits an old one
     covers: 'Padel is added, and Tennis still says yes to padel posts; the Tennis guide already said no, but its layer learned from few padel posts; checks of Tennis on posts Padel says yes to; both topics'' lines'
