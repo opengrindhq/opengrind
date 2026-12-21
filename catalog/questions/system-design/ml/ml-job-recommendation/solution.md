@@ -70,6 +70,8 @@ Ruth opens the app at 08:10. The home screen needs {{shown_per_list}}, all open,
 
 Start with what runs today. A list service takes the candidate's area and field from their profile. It asks the postings database, which holds every posting and its status, for the open ones there. Then it orders them by applications in the last week, and returns the top of that order.
 
+The first five fit on the phone without scrolling: that's the first screen.
+
 {{figure: monday-lists}}
 
 Ruth and Owen are both shift managers in Kelbridge, so they get the same list. Brightway's Operations Manager is first, with 380 applications and one opening. Every shift manager in town sees it first too.
@@ -86,11 +88,11 @@ And it says nothing about whether those applications led anywhere. Brightway got
 
 ## Step 2: Count a match only when both sides say yes {#both-yes}
 
-Take three postings from last week, each shown 10,000 times. QuickStaff, an agency, posted "Join Our Amazing Team!", and it was opened 900 times.
+Take three postings from a month ago, each shown 10,000 times. Their wait is over, so every reply is in. QuickStaff, an agency, posted "Join Our Amazing Team!", and it was opened 900 times.
 
-Brightway's posting had one opening, and got {{bright_week_apps}}. A small firm's had {{small_openings}}, and got {{small_week_apps}}. Which one did the list help?
+Brightway's posting then was an earlier one, for a similar job. It had one opening, got {{bright_week_apps}}, and closed on a hire. A small firm's had {{small_openings}}, and got {{small_week_apps}}. Which one did the list help?
 
-> Think first: Brightway got the most applications last week. Did the list do well by it?
+> Think first: Brightway's posting got the most applications a month ago. Did the list do well by it?
 
 Count them three ways, as {{fig:three-postings}} shows.
 
@@ -98,7 +100,7 @@ Count them three ways, as {{fig:three-postings}} shows.
 
 By opens, QuickStaff wins, and its posting invited nobody. A catchy title wins opens. By applications, Brightway wins, two to one.
 
-By both sides saying yes, the small firm wins: {{small_week_invites}}, against {{bright_week_invites}} for Brightway.
+By both sides saying yes, the small firm wins: {{small_week_invites}}, against {{bright_week_invites}} for Brightway. It made more matches from half the applications, so far fewer people spent one for nothing.
 
 An employer invites its first {{early_n}} for an opening at its usual rate, and later ones far less often. Step 5 measures how much. So most of Brightway's applicants heard nothing, and each spent an application on it.
 
@@ -139,6 +141,8 @@ That's an **embedding**: a short list of numbers for a profile or a posting, clo
 
 An index holds the vectors of open postings, by area. It finds the {{shortlist}} nearest a candidate's vector in a few milliseconds. The ranker of the next step sees only those.
 
+A new posting joins the index as it goes up. Every {{rebuild_min}}, the index is rebuilt from the open postings. When the towers are retrained, every vector changes, so a new index is built from the new posting tower. It goes live together with the new candidate tower, never one without the other.
+
 {{figure: funnel}}
 
 Ruth's profile, and her opens last week, put her vector near postings that run a warehouse. She opened two operations jobs and a stock planner job.
@@ -157,7 +161,9 @@ Ranking everything is a price, not a wall. At the busiest moment it takes {{area
 
 A shortlist loses little for that saving, because the ranker rarely puts a far posting on top.
 
-The vector has limits. It knows text and past matches. It doesn't know how crowded a posting is, or whether Ruth would apply today. And a ranker that sees only the shortlist never judges what the index left out.
+The vector has limits. It knows text and past matches. It doesn't know how crowded a posting is, or whether Ruth would apply today.
+
+A ranker that sees only the shortlist never judges what the index left out. And the towers learn only from postings old lists chose to show, a fault step 9 takes up.
 
 So Ruth has a shortlist, and room for {{shown_per_list}}. Which come first?
 
@@ -169,30 +175,36 @@ Fernlea and Brightway are both in Ruth's shortlist, and her vector sits a little
 
 One model of the yes would work, at a cost. Every row would wait two weeks, and Ruth's fast choice would be learned as slowly as the employer's.
 
-So predict each decision on its own, and multiply. The ranker is a set of boosted trees: many small decision trees whose answers add up. It has two outputs.
+So predict each decision on its own, and multiply. The ranker is two models, one per decision, read together. Each is a set of boosted trees: many small decision trees whose answers add up. We call their answers the ranker's two outputs.
 
 - The apply output gives the chance Ruth applies if she's shown the posting. It trains daily, on showings.
 - The invite output gives the chance the employer invites her if she applies. It trains weekly, on applications to replying employers, once their wait is over.
 
 Their product is the chance both say yes. Adding the two with weights fails: a posting she'd never apply to could win on the invite alone.
 
+What about employers who never reply through the board? The invite output never trains on their rows. For their postings, it gives the chance a replying employer like them would invite her.
+
+We don't mark them down for silence. Silence is a gap in our records, not a no, and small firms may use the board's tools less. Scoring silent employers lower would bury the small employers we promised a fair look. Step 8's audit and step 11's live test watch them on applications, since their invites never reach us.
+
 What does the ranker read? Every input is read when the list is built, and logged with it.
 
 - The candidate: the profile vector, field, a seniority band, the pay they asked for, their opens and applications this week.
-- The posting: its vector, pay, seniority, age in hours, and the employer's reply rate.
+- The posting: its vector, pay, seniority and age in hours.
 - The pair: the distance between the vectors, the distance to travel, pay fit and seniority fit.
 
 Never an input: a name, a photo, age, gender, or anything from the table of shared traits. And a posting the candidate applied to or hid is never shown to them again.
 
 A product needs real chances, and that's where it can go wrong. Applications are rare. So the apply output trains on every application, but only {{keep_no_pct}} of the showings with none. That keeps the table small, and it pushes the output's scores far up.
 
+Take a thousand showings of Fernlea's posting to people like Ruth. {{fern_example_apps}} end in an application, and training keeps all of them. Of the rest, it keeps only {{fern_example_no}}. So the output sees an application in most of its rows, and learns {{fern_raw_apply_pct}}.
+
 {{figure: two-chances@sampled}}
 
-Ruth is twice as keen on Fernlea as on Brightway. But the sampled output says {{fern_raw_apply_pct}} for Fernlea and {{bright_raw_apply_pct}} for Brightway, less than one and a half times.
+Ruth is twice as keen on Fernlea as on Brightway. Brightway's thousand showings bring half the applications, but about as many kept no rows, since nearly every showing of either is a no. So its score is {{bright_raw_apply_pct}}. Doubling the applications can't double a share that's already near half, so twice as keen shows as less than one and a half times.
 
 Multiply by the invite chances. Brightway gets {{bright_raw_both_pct}}, Fernlea gets {{fern_raw_both_pct}}, and Brightway wrongly comes first.
 
-We caused this, so we can undo it. Each kept no stands for {{odds_factor}}, so we count it that way when the score is turned back into a chance.
+We caused this, so we can undo it. Each kept no stands for {{odds_factor}} with no application. So we count it that many times when the score is turned back into a chance.
 
 {{figure: two-chances}}
 
@@ -200,7 +212,9 @@ With real chances, Fernlea's product is {{fern_both_pct}}, and Brightway's {{bri
 
 That's **calibration**: making a score match how often the thing really happens. We check each output against later rows nobody sampled. Among showings given the same score, the share that got an application should match that score. If not, the correction is refitted.
 
-The cost is two outputs on two schedules, each checked against later rows. Rows exist only for postings a list showed, so neither output learns about the rest. And the invite output is always a fortnight behind.
+The cost is two outputs on two schedules, each checked against later rows. Rows exist only for postings a list showed, so neither output learns about the rest.
+
+The invite output learns only from people who applied. For a pair nobody like them applied to, it guesses, though a low apply chance keeps the product low. And the invite output is always a fortnight behind.
 
 Fernlea is first for Ruth now, and Brightway second. But Brightway is near the top for most shift managers in Kelbridge this morning, and it already has 380 applications for one opening.
 
@@ -222,11 +236,11 @@ So Ruth's invite chance there falls from {{bright_invite_pct}} to {{bright_crowd
 
 Her apply chance stays {{bright_apply_pct}}. So both together come to {{bright_crowd_both_pct}}.
 
-Brightway drops off her first screen, the five postings she sees before scrolling. At 09:25 it closes, and a list built at 09:26 leaves it out.
+Brightway drops off her first screen. At 09:25 it closes, and a list built at 09:26 leaves it out.
 
 Why not a fixed line, such as hiding a posting past a few hundred applications? One employer reads 50 and another 500. The chance should fall with the crowd, not stop at one line.
 
-Why not let the index say what's open? A new posting joins it as it goes up. But closed ones leave only when it's rebuilt, every {{rebuild_min}}, and about {{closes_per_rebuild}} close in between. So the store, not the index, says what's open.
+Why not let the index say what's open? Closed postings leave it only when it's rebuilt, and about {{closes_per_rebuild}} close between two rebuilds. So the store, not the index, says what's open.
 
 Now think about training. Look Brightway's record up a week later, and it says 400 applications, closed.
 
@@ -238,21 +252,21 @@ Training on values that differ from what the live system saw is called **trainin
 
 {{figure: brightway-row}}
 
-The cost is one more read on every list. That's {{reads_peak}} at the busiest moment, in batches of {{shortlist}}, from memory. It's a price of a few copies of the store. And each list's log now holds every value the ranker read.
+The cost is one more read on every list. That's {{reads_peak}} at the busiest moment, in batches of {{shortlist}}, from memory. That costs a few more memory servers, each holding a copy of the store. And each list's log now holds every value the ranker read.
 
 Fernlea is first for Ruth. But for most of the people who would suit it, it's somewhere past their first screen.
 
 ## Step 6: Give every new posting a first look {#first-look}
 
-Left alone, Fernlea's posting is shown about 40 times on its first day. An average open posting is shown {{showings_per_posting_day}}. It has no applications and no history, and in the old logs that looked like a posting nobody wanted.
+Left alone, Fernlea's posting is shown about 40 times on its first day. It reaches only the few lists where its vector is among the nearest, and the ranker still lets it into the twenty. An average open posting is shown {{showings_per_posting_day}}. It has no applications and no history, and in the old logs that looked like a posting nobody wanted.
 
 > Think first: A small employer posts its first job. What makes sure anyone sees it?
 
 Putting every new posting at the top for a while fails. It goes to everyone, suited or not, which is the popular list's fault again. Waiting for the ranker to learn fails too: it learns only from showings, and this posting gets few.
 
-So promise each new posting a first look. The posting store's record gains one more count, showings so far, written on every list. That's {{showing_writes_peak}} at the busiest moment.
+So promise each new posting a first look. The posting store's record gains one more count, showings so far, written on every list. That's {{showing_writes_peak}} at the busiest moment. Each write adds one in the store itself, so two lists built at once both count.
 
-After the ranker, a last pass over the list looks for new postings short of {{first_day_showings}} on their first day. Say one is in this candidate's shortlist, and this candidate is among the people nearest it by vector. Then the pass moves it into the first screen.
+After the ranker, a last pass over the list looks for new postings short of {{first_day_showings}} on their first day. Say one is in this candidate's shortlist. And say this candidate is among the people nearest it by vector. Then the pass moves it into the first screen.
 
 So a new posting's first showings go to the people it suits best. That minimum is an **exposure floor**: a minimum number of showings promised to each new posting. It ends after the first day, and the posting then lives on what those showings taught.
 
@@ -262,13 +276,13 @@ Is it enough? Shown to its best matches, a good posting gets an application abou
 
 About one good posting in {{first_day_none_one_in}} still gets none, by bad luck. It then lives on its vector, as every posting does.
 
-Does it crowd out other postings? The floor is below what an average posting gets anyway, so only postings that fall short take places. Even if no new posting reached it alone, the floor would take {{first_day_upper_pct}} of showings.
+Does it crowd out other postings? The floor is below the average, but a few busy postings pull the average up. Most new postings fall short alone, so the real cost is near its bound: floor places take at most {{first_day_upper_pct}} of all showings. Lists built at the same moment can each see a posting short, so it may pass the floor by a few.
 
 Fernlea's posting reaches the first screens of the shift managers and stock planners nearest it. By the end of Monday it has its first applications. The ranker now reads a crowd of a few, not a blank.
 
 The cost: a floor place may hold a weaker match than the one it replaced, so a few yes are lost, and the live test counts them. And a poor posting gets its first look too.
 
-Ruth's and Owen's lists differ now. Northgate Distribution posted a Site Manager job on Thursday. It's third for Owen, and seventeenth for Ruth, who has 20 more years of the same work.
+Ruth's and Owen's lists differ now. Northgate Distribution posted a Site Manager job on Thursday. It's third for Owen, and seventeenth for Ruth, who has 20 more years of the same work. The next step finds why.
 
 ## Step 7: Take out what stands in for age {#stand-ins}
 
@@ -286,15 +300,15 @@ So we drop the dates, cap years of experience at "10 or more", and leave gaps ou
 
 {{figure: two-profiles}}
 
-Then we test what's left. On the {{shared_traits_pct}} who shared their age, a small model tries to tell over-50s from the rest, using only the ranker's inputs.
+Then we test what's left. On the {{shared_traits_pct}} who shared their age, a small model tries to tell over-50s from the rest. It reads the ranker's fields, the ones we can drop or cap. It leaves out the profile vector, which is made from free text and has no field to take out.
 
-We score it on pairs, one older and one younger, drawn at random: how often does it pick the older one? A plain count of right answers would mislead. Over-50s are few, so a model that always says "younger" would look good.
+We score it on pairs, one older and one younger, drawn at random: how often does it pick the older one? That pair score is known as AUC. A plain count of right answers would mislead. Over-50s are few, so a model that always says "younger" would look good.
 
 Before the change, it picked right in 9 pairs out of 10. Now it must be close to 5, a coin. Gender gets the same test.
 
 After the change, the ranker sees two shift managers with the same skills, one with "10 or more" years and one with 6. Northgate climbs from seventeenth to eleventh for Ruth, and stays third for Owen. The gap is smaller, and it's still there.
 
-The cost: some real signal goes, since past ten years, experience still matters for some jobs. And the test only reads the inputs we gave it.
+The cost: some real signal goes, since past ten years, experience still matters for some jobs. And the test reads the fields only, not the vector.
 
 The test passes. A month later, older candidates with senior profiles still see fewer senior postings than younger ones.
 
@@ -310,15 +324,15 @@ Of those over 50, it's 22 in 100. The input test passes.
 
 Check the lists, not only the inputs. Every day a job compares what each group of sharing candidates is shown and gets, matched on seniority and field. It counts senior postings in the top five, applications and invites, by age band and by gender.
 
-That's a **fairness audit**: a regular check of what each group is shown and gets, side by side. It does the same for employers: showings and applications per posting, small employers against large, new postings against old. That's how "a fair look for every employer" is measured, and how a fault in the floor would show.
+That's a **fairness audit**: a regular check of what each group is shown and gets, side by side. It does the same for employers: showings and applications per posting, small employers against large, new postings against old, and silent employers against those who reply. That's how "a fair look for every employer" is measured, and how a fault in the floor would show.
 
 It runs daily from the logs, as a report. It's also a gate for every release, with a largest gap the policy team sets.
 
-Is a day enough? {{older_senior_day}} older candidates with senior profiles share their age. So a day's gap is known within {{older_noise_pts}}. One city holds far fewer, and is read over weeks.
+Is a day enough? {{older_senior_day}} older candidates with senior profiles share their age. So a day's gap is known within {{older_noise_pts}}. That's for the whole group: one city or one field holds far fewer, and is read over weeks.
 
 Here the audit points at the cause. The ranker also reads the profile vector from step 3, and that comes from the profile's free text. Old dates, and the names of tools nobody uses now, give age away there.
 
-The input test never read the vector. So dates are stripped from the text before it becomes a vector, and the input test reads the vector too.
+The input test left the vector out, so it never saw this. Now dates are stripped from the text before it becomes a vector, and the input test reads the vector too.
 
 {{figure: by-group}}
 
@@ -328,23 +342,27 @@ Moving older candidates' senior postings up by hand isn't the fix. We don't know
 
 The cost is one more daily job over the logs. The sharing candidates chose to share, so they may differ from the rest, and the report says so. The audit finds a gap, but doesn't fix one. And the invite output learns from employers' own choices: if they invite older people less, Go deeper says what we do.
 
-Every model so far learned from postings that old lists chose to show, in the slots they chose.
+Every model so far learned from postings that old lists chose to show, in the places on the list they chose.
 
 ## Step 9: Show one drawn posting in a random slot {#drawn-slot}
 
-In the old lists, small employers' postings sat low or off the screen. The logs hold no row for a posting never shown, and few for the bottom slots. So the ranker learned that small employers get few applications, partly because of where they sat.
+In the old lists, small employers' postings sat low or off the screen. The logs hold no row for a posting never shown, and few for the bottom slots, the last places on a list. So the ranker learned that small employers get few applications, partly because of where they sat.
 
 > Think first: The logs say small employers get few applications. How much is the posting, and how much is where it sat?
 
 More of the same logs won't help. They hold the same postings in the same slots, so more rows repeat the same mistake. Learning only from what our own lists chose to show, in the slots they chose, is **selection bias**.
 
-So let chance pick a little. In {{draw_pct}} of lists, one slot chosen at random holds a posting drawn at random from the rest of the shortlist, below the twenty. The slot and the chance are logged with the row.
+So let chance pick a little. In {{draw_pct}} of lists, one slot, first to twentieth, is chosen at random. It holds a posting drawn at random from the rest of the shortlist, below the twenty. The slot and the chance are logged with the row.
 
 {{figure: drawn-slot@list}}
 
-Both must be chance. Draw the postings the ranker likes best among the rest, and nobody knows the chance of what was drawn. The buried kinds stay buried.
+Both must be chance. Draw the best-scored of the rest instead, and every drawn row is the kind the ranker already likes. The buried kinds stay buried. Put the drawn posting always last, and we learn only about the last slot.
 
-Now every kind of posting lands in every slot. So the fall in applications from the first slot to the last is the slot's own pull, as {{fig:drawn-slot}} shows. Training gives every row that pull as a fixed part, and serving scores every posting as if it were in the first slot.
+Now every kind of posting lands in every slot. So the fall in applications from the first slot to the last belongs to the slot, not the posting, as {{fig:drawn-slot}} shows. That fall is the slot's pull.
+
+Training then reads the slot as one more input. Say Ruth saw a small firm's posting fourteenth last month, and didn't apply. The ranker knows how few people apply that far down, so it blames most of that no on the slot.
+
+At serving, a posting has no slot yet, since the order is what we're choosing. So every posting is scored with its slot set to first. One setting for all means the order compares postings, never where they sat before.
 
 {{figure: drawn-slot}}
 
@@ -377,19 +395,23 @@ Split by time. Train up to a cutoff day, and test on the week after it, once its
 
 {{figure: weeks}}
 
-For each test list that had a yes, the new ranker reorders the {{shown_per_list}} that list showed. We score how high the yes lands, counting a hit near the top for more.
+For each test list that had a yes, the new ranker reorders the {{shown_per_list}} that list showed. A list with no yes has no order to get right, so it's left out. We score how high the yes lands, counting a hit near the top for more.
 
 That score is **NDCG**: a score for an order, higher when the yes sit near the top. We work it out for the live ranker too, on the same lists.
 
-A replay favours the ranker that made those lists, since it holds only what that ranker chose. So we also check the drawn rows of the last four weeks, {{drawn_yes_4wk}}, which no ranker ordered. Are the chances right for each kind of posting?
+A replay favours the ranker that made those lists, since it holds only what that ranker chose. So we also check drawn rows, which no ranker ordered.
 
-The gate has four parts. The new ranker is better than the noise overall, and no slice is worse: new postings, small employers, each age group among sharers. The audit's gap is no wider. And lists still come inside {{list_ms}}.
+We take the four weeks that end with the test week, once their wait is over, and keep them out of training. They hold {{drawn_yes_4wk}}. Are the chances right for each kind of posting?
+
+The gate has four parts. The new ranker is better than the noise overall, and no slice is worse. A slice is one part of the rows: new postings, small employers, each age group among sharers.
+
+The audit's gap is no wider. And lists still come inside {{list_ms}}.
 
 {{figure: goal}}
 
-Is a week enough? It holds {{test_week_yes}}, so the overall gap is clear. Older senior sharers hold about {{older_test_yes}}, if they get a yes as often as others. That's enough to see a gap of a point.
+Is a week enough? It holds {{test_week_yes}}, so the overall gap is clear. If older senior sharers get a yes as often as others, they hold about {{older_test_yes}}. That's enough to see a gap of a point.
 
-The drawn rows are thinner. Cut into a dozen slices, each holds a couple of hundred yes, so a slice shows only a large error.
+The drawn rows are thinner. Cut into a dozen slices, each holds about {{drawn_slice_yes}}, so a slice shows only a large error. That's enough for broad kinds: new postings against old, small employers against large, the main fields. Older senior sharers hold only a few dozen drawn yes, far too few, so they're judged on the replay and the audit.
 
 The split by time keeps the test week's yes out of training. It doesn't keep the same candidates and postings out: many sit on both sides. So the test is a little easier than a truly new week.
 
@@ -403,13 +425,15 @@ The new ranker passes every offline gate. It also sends more applications to sma
 
 > Think first: The new ranker wins offline. What could still go wrong with real candidates and employers, and how would we see it?
 
-Let real candidates decide, in an **A/B test**: two groups of real people, each on one version, compared on the same measure. A stable hash of the candidate's id puts {{arm_pct}} on the new ranker, and as many on the old. It runs for four weeks, plus the wait.
+Let real candidates decide, in an **A/B test**: two groups of real people, each on one version, compared on the same measure. A stable hash of the candidate's id puts {{arm_pct}} on the new ranker, and as many on the old. Each test adds its own name to the id before hashing, so the same candidates aren't the new group every time. It runs for four weeks, plus the wait.
 
 So one person always meets one ranker. Split lists instead, and Ruth meets both rankers in one morning. Her invite then can't be given to either.
 
 {{figure: two-arms@groups}}
 
-The main measure is the share of candidates with an invite. Guardrails watch the rest, each with a limit set before the test. They count postings that close with no application, small employers' reply rate, and applications to closed postings. They also watch the audit's gap and the slowest lists.
+The main measure is the share of candidates with an invite. Guardrails watch the rest, each with a limit set before the test. They count postings that close with no application, small employers' reply rate, and applications to closed postings.
+
+They watch the share of applications to silent employers, since a ranker could lift invites by quietly moving away from them. They also watch the audit's gap and the slowest lists.
 
 Is it enough? Each group holds at least {{arm_candidates}}, so a change of {{min_lift_pts}} in the invited share shows.
 
@@ -419,7 +443,7 @@ The two groups reach for the same postings, as {{fig:two-arms}} shows. A posting
 
 {{figure: two-arms}}
 
-Put half of all candidates on the new ranker, and each half fights the other for postings. Each looks better or worse than it would alone. So a change meant to move applications between employers is tested on whole cities instead, and Go deeper says how.
+Suppose instead we put half of all candidates on the new ranker. Then each half fights the other for postings. Each looks better or worse than it would alone. So a change meant to move applications between employers is tested on whole cities instead, and Go deeper says how.
 
 Ruth's id hashes into the new group. Every list she sees for the four weeks comes from the new ranker, Fernlea's included. Her invite on Thursday counts once, for that group.
 
@@ -513,7 +537,9 @@ Some employers forget to close a posting once they've hired. Silence shows it: n
 
 Applications to employers who never reply through the board teach only the apply output. We can't call them no, since we don't know.
 
-Silence may differ by employer: small firms may use the board's tools less. Then the invite output learns mostly from large employers, and the audit reads small employers' invites on the few who reply.
+Their postings are still scored as apply times invite. The invite chance is the one a replying employer like them would give, read from the posting and the pair. Adding a third factor, the chance the employer replies through the board, would rank them below every replying employer. That's a fact about our records, not about the job, and it falls hardest on small firms.
+
+Silence may differ by employer: small firms may use the board's tools less. Then the invite output learns mostly from large employers, and the audit reads small employers' invites on the few who reply. So for silent employers, the audit and the live test read showings and applications, the part we can see.
 
 A tool that stops sending replies looks like a fall in invites. So each employer's reply count is watched against its usual. When a tool goes quiet, that tool's employers are held out of the invite output until it's fixed.
 
@@ -527,7 +553,7 @@ That's a policy choice, and the policy team makes it, with the audit to show wha
 
 ### Gender's stand-ins {#gender}
 
-Gender has its own proxies: first names, titles such as Mrs, a gap for a child, and clubs and schools in the text. The same input test and the same audit cover them.
+Gender has its own proxies: first names, titles such as Mrs, a gap for a child, and clubs and schools in the text. The pay a candidate asks for and the distance they'll travel can stand in for gender too. They stay, since they decide fit, so the input test names them and reports how much they give away. The same input test and the same audit cover the rest.
 
 Fewer candidates share gender than age, and some groups are small. So its slices are read over longer, and the report says how sure each one is.
 
