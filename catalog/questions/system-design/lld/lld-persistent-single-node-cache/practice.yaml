@@ -1,0 +1,171 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+# Every case's answer was printed by running the Python reference on the calls written in it, and Java agrees.
+brief: "put(key, value, now), put_with_ttl(key, value, ttl, now): replace, true; empty key or value, ttl below 1:
+  false. Gone at now plus ttl minutes. remove (false if expired), size (live), ttl_left (or -1), purge (drops, counts
+  the expired). Reads and refusals change nothing. log_size(): changes kept. restart(now): rebuild, drop the expired,
+  count the live. compact(now): log to one put per live entry, answers its size. tear_next_write(): one tear,
+  kept by refused calls; the next real write or compact answers false or -1, stores nothing, and the cache is down
+  (all empty but log_size) until restart."
+plan:
+- part: 'Scope: the calls, the empty answers, time in minutes'
+  minutes: 5
+- part: Store and read, with the checks
+  minutes: 5
+- part: Time limits and purge
+  minutes: 5
+- part: The log, the restart and a write cut short
+  minutes: 15
+- part: A new backend
+  minutes: 5
+- part: Rewriting the log
+  minutes: 5
+- part: A twist, or two calls at once
+  minutes: 5
+checkpoints:
+- id: two-puts
+  case: 'PersistentCache(); put("a", "1", 0); put("a", "2", 1); get("a", 2); size(2). What do the four calls after
+    the constructor return?'
+  passes: true, true, "2", 1. A second put replaces the first, and the key counts once.
+  steps: [front]
+  hints:
+  - What does a key lead to after two puts?
+  - One entry, the newest.
+  - Keep a map from key to entry, and replace on put.
+- id: empty-parts
+  case: 'PersistentCache(); put("", "v", 0); put("k", "", 0); remove("k", 1); size(1). What do the four return?'
+  passes: false, false, false, 0. Nothing was stored, so nothing can be removed.
+  steps: [checks]
+  hints:
+  - What must a key and a value be?
+  - Non-empty.
+  - Check both at the top of put, before the map is touched.
+- id: second-limit
+  case: 'PersistentCache(); put_with_ttl("a", "1", 10, 0); put_with_ttl("a", "1", 10, 8); ttl_left("a", 9); get("a",
+    12). What do the four return?'
+  passes: true, true, 9, "1". The second put starts a new limit from minute 8, so a lasts until 18.
+  steps: [expiry-minute]
+  hints:
+  - Which put decides the limit?
+  - The newest one.
+  - Store the expiry minute, now plus ttl, on every put.
+- id: plain-after-limit
+  case: 'PersistentCache(); put_with_ttl("a", "1", 10, 0); put("a", "1", 5); ttl_left("a", 5); get("a", 20). What do
+    the four return?'
+  passes: true, true, -1, "1". A plain put leaves an entry with no limit.
+  steps: [expiry-minute]
+  hints:
+  - Does a plain put keep the old limit?
+  - No; it replaces the whole entry.
+  - A plain put stores the entry with no expiry minute.
+- id: remove-late
+  case: 'PersistentCache(); put_with_ttl("a", "1", 5, 0); put_with_ttl("b", "2", 5, 0); remove("a", 6); purge(6);
+    log_size(). What do the five return?'
+  passes: true, true, false, 2, 2. The refused remove changed nothing, so purge still drops both, and nothing was
+    written for it.
+  steps: [hide-expired]
+  hints:
+  - Is a still there for remove at 6?
+  - It has expired, so remove refuses it.
+  - A refused remove deletes nothing and writes nothing; only purge deletes.
+- id: same-put
+  case: 'PersistentCache(); put("a", "1", 0); put("a", "1", 1); log_size(). What do the three return?'
+  passes: true, true, 2. Every put that answers true writes one change, even one that changes nothing in memory.
+  steps: [log-first]
+  hints:
+  - Did the second put answer true?
+  - Yes, it did.
+  - One change goes to the log for each call that answers true.
+- id: purge-restart
+  case: 'PersistentCache(); put_with_ttl("a", "1", 5, 0); purge(6); log_size(); restart(7). What do the four return?'
+  passes: true, 1, 1, 0. purge writes nothing, and the restart drops the expired entry again.
+  steps: [log-first, replay]
+  hints:
+  - Does purge write to the log?
+  - No; it only drops from memory.
+  - The restart replays the put, then drops what has expired.
+- id: old-then-short
+  case: 'PersistentCache(); put("k", "old", 0); put_with_ttl("k", "new", 5, 1); restart(10); get("k", 10); size(10).
+    What do the five return?'
+  passes: true, true, 0, "", 0. The newer put replaced old, and it has expired; old must not come back.
+  steps: [replay]
+  hints:
+  - Which change to k is the newest?
+  - The put of new, expired at 6.
+  - Apply every change in order, then drop the expired; never skip a change.
+- id: restart-at-expiry
+  case: 'PersistentCache(); put_with_ttl("a", "1", 10, 0); restart(6); ttl_left("a", 6); restart(10); get("a", 10).
+    What do the five return?'
+  passes: true, 1, 4, 0, "". The restart keeps minute 10, so a has 4 minutes left at 6 and is gone at 10.
+  steps: [replay]
+  hints:
+  - Does a restart give a a new limit?
+  - No; it keeps the minute it expires.
+  - Write the expiry minute in the change, not the limit.
+- id: fresh-restart
+  case: 'PersistentCache(); restart(0); log_size(); size(0). What do the three return?'
+  passes: 0, 0, 0. A cache never written to rebuilds to nothing.
+  steps: [replay]
+  hints:
+  - What is in the log?
+  - Nothing.
+  - Replaying no changes leaves an empty map.
+- id: empty-then-armed
+  case: 'PersistentCache(); put("a", "1", 0); tear_next_write(); put("", "v", 1); put_with_ttl("b", "2", 0, 1); get("a",
+    2); put("a", "2", 3); get("a", 4); restart(5); get("a", 5). What do the puts, gets and restart return?'
+  passes: true, false, false, "1", false, "", 1, "1". The refused calls leave the tear armed, so the put at 3 uses it.
+  steps: [torn-write]
+  hints:
+  - Which call would really write?
+  - Only one that passes its checks.
+  - Refuse first; only a call that reaches the write uses the tear.
+- id: down-reads
+  case: 'PersistentCache(); put_with_ttl("a", "1", 5, 0); tear_next_write(); put("b", "2", 1); ttl_left("a", 2);
+    purge(9); log_size(); restart(9); size(9). What do the calls after tear_next_write return?'
+  passes: false, -1, 0, 1, 0, 0. While down, ttl_left and purge give empty answers; log_size still reads the log.
+  steps: [torn-write]
+  hints:
+  - What state is the cache in after the torn put?
+  - Down, until restart.
+  - Check down at the top of every call but restart and log_size.
+- id: arm-twice
+  case: 'PersistentCache(); put("a", "1", 0); tear_next_write(); tear_next_write(); put("b", "2", 1); restart(2);
+    put("c", "3", 3); log_size(); get("c", 3). What do the puts, restart, log_size and get return?'
+  passes: true, false, 1, true, 2, "3". Arming twice is one tear, and restart drops none left over.
+  steps: [torn-write]
+  hints:
+  - How many writes does the double arm cut?
+  - Only one.
+  - Keep one flag, set by tear_next_write and cleared when used or on restart.
+- id: compact-then-restart
+  case: 'PersistentCache(); put("a", "1", 0); put("a", "2", 1); remove("a", 2); put_with_ttl("b", "3", 10, 3);
+    log_size(); compact(4); log_size(); restart(5); ttl_left("b", 5); get("a", 5). What do log_size, compact,
+    log_size, restart, ttl_left and get return?'
+  passes: 4, 1, 1, 1, 8, "". Only b is live, so one put with its minute, 13, is left.
+  steps: [compact]
+  hints:
+  - What does a restart need to rebuild b?
+  - One put of b with its expiry minute.
+  - Drop the expired, then write one put per live entry, keeping its minute.
+- id: armed-compact
+  case: 'PersistentCache(); put("a", "1", 0); put("a", "2", 1); tear_next_write(); compact(2); log_size(); restart(3);
+    get("a", 3); compact(4); log_size(). What do the calls after tear_next_write return?'
+  passes: -1, 2, 1, "2", 1, 1. The cut rewrite leaves both changes; the next one works.
+  steps: [swap]
+  hints:
+  - What must a cut rewrite leave?
+  - The old log, whole.
+  - Build the new list apart, and use the tear before touching the store.
+self_check:
+  mid:
+  - A thin front, and a map from key to entry with checks before any change.
+  - Each entry keeps the minute it expires, gone at exactly that minute.
+  - Every change that answers true goes to a log, and a restart rebuilds from it.
+  senior:
+  - Reads change nothing; only purge deletes.
+  - The log is written before memory, and replay applies in order, then drops the expired.
+  - A torn write stores nothing and takes the cache down until restart.
+  - The rewrite keeps one put per live entry and swaps in whole.
+  staff:
+  - Names the log's growth, a flush per write, and what load must promise after a crash.
+  - 'Says what each twist changes: a new backend, a capacity limit, a damaged record, a second process.'
+  - Names the cases the given tests leave out, and where a lock would go with two callers.
