@@ -1,0 +1,261 @@
+# The interviewer's notes for the streaming home page, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the home page of a streaming app, the grid of rows a viewer sees when they open it.
+  Take Leena, who watches crime dramas and cooking-travel shows on her TV. She opens the app at 20:40 on
+  a Tuesday. How would you decide what goes on her page?
+clarifications:
+- ask: What should go up if this works?
+  answer: Viewing people value. They start something and watch a good part of it, and they come back within
+    a week. A page of near-copies is a failure.
+  shows: question
+- ask: Which rows are on the page?
+  answer: Continue watching and My list are filled by rule. Genre rows, "Because you watched", Trending and
+    New releases are filled for each viewer. Any row may go anywhere.
+- ask: How many viewers and titles?
+  answer: About {{dau}}, each opening the home page about {{pages_per_viewer}}. The catalogue holds {{catalogue}},
+    and a few are added each day.
+- ask: How fast must the page come back?
+  answer: The top {{first_screen_rows}} within {{page_budget}} of server time. Rows below load as the viewer
+    scrolls.
+- ask: What does one screen show?
+  answer: On a TV, about three rows, with {{visible_titles}} in view in each until the viewer scrolls sideways.
+    Phones and browsers show a little more.
+- ask: What runs today, and what is logged?
+  answer: Everyone in a region sees the same rows in a fixed order. We log plays, stops, adds to My list
+    and thumbs, but not which page or row a play came from.
+- ask: How often are titles in view played?
+  answer: About {{plays_pct}} become a play that lasts.
+- ask: Can rows be prepared ahead of time?
+  answer: Yes. Jobs can run on a schedule you choose.
+- ask: Can we test on real viewers?
+  answer: Yes, on a share of them, for as long as you need.
+- ask: What about licences and age ratings?
+  answer: Another service marks what may be shown. Drop what it marks. Search, playback, billing and artwork
+    are someone else's.
+path:
+- phase: Scope, the goal, and the page's deadline
+  minutes: 5
+  steps: []
+- phase: A first page, what counts as a play, and the signals to train on
+  minutes: 10
+  steps:
+  - regional
+  - qualified-play
+  - history
+- phase: Finding titles for each row, and a fresh top of the page
+  minutes: 10
+  steps:
+  - rows-ahead
+  - fresh-top
+- phase: Ordering rows and building the whole page
+  minutes: 10
+  steps:
+  - row-value
+  - real-chance
+  - page-builder
+- phase: Learning past the old page's order, and proving a change helps
+  minutes: 10
+  steps:
+  - shuffle
+  - offline-gate
+  - live-test
+probes:
+- step: regional
+  first: It's day one, and nothing is trained. What goes on Leena's page?
+  push:
+  - Which parts of this first page are still there at the end?
+  good: The region's rows from hourly counts of last week's plays, in a fixed order, after her own Continue
+    watching and My list, minus what she finished. Keeps it as the bar to beat, the fallback when a part is
+    down, and the new viewer's page. Knows it can't tell two people apart.
+- step: qualified-play
+  first: A preview runs, she leaves one show after three minutes, and watches another for fifty. What does
+    your model learn from each?
+  push:
+  - A TV is left on overnight and autoplay runs through three episodes. What does it learn from that?
+  - A title was on the page, but she never scrolled to it. Is that a no?
+  good: 'Only a play she started and watched {{qualified_minutes}}, or to the end of something shorter, is
+    a yes, credited to its row and column by page id. The preview and the short start are no. Autoplay
+    never counts. A title never in view gets no row. Coming back within a week is kept for judging designs,
+    since it can''t be pinned on one title.'
+- step: history
+  first: You build the training row for "Salt Road" the next morning. Where do its signals come from?
+  push:
+  - Her cooking minutes were 120 at the page and 170 the next morning. Which goes in the row?
+  - You add a new signal tomorrow. When can a model use it?
+  good: 'From what the page read, saved under the page id, with the label joined to it. The morning''s 170
+    already holds the fifty minutes being predicted. A daily check reworks a sample from raw events. Keeps
+    every qualified play and {{negatives_per_positive}} for each, drawn at random. Names the ranker: boosted
+    trees, chance of a qualified play, log loss, nightly. A new signal is saved for weeks first.'
+- step: rows-ahead
+  first: Any of {{row_themes}} could be on her page, and any of {{catalogue}} in each. How much is worked
+    out when she opens the app?
+  push:
+  - Why not just score everything at request time?
+  - Why not use your best model to build the rows?
+  good: 'Works out {{naive_scores}} for one page, {{naive_core_s}} against {{page_budget}}. Each theme gets
+    a source with a few hundred titles. A builder runs every {{refresh_hours}} with a light model, two vectors
+    that line up, and stores her best {{stored_rows}} by viewer id. At most {{light_cores}}, against {{naive_peak_cores}}
+    for scoring everything. The full ranker in the builder is a price, about {{full_batch_cores}}.'
+- step: fresh-top
+  first: Her rows were built at 18:00. She finished a series at 20:10, and a new season arrived at 19:00.
+    What does she see at 20:40?
+  push:
+  - The ranker needs each title's recent plays. Where do they come from, at {{peak_page_qps}}?
+  - How do you get "people who finished this also finished that" to the page in time?
+  good: 'Reads her stored rows and her last plays from a store updated within seconds. Drops what she finished,
+    adds new titles to rows whose sources take them, and rescores the first {{rerank_titles}} of the top {{first_screen_rows}}:
+    {{serve_scores}}, {{serve_peak_cores}} at peak. Title signals sit in each server''s memory. For the pair
+    signal, each title keeps its {{co_titles}} most co-finished, joined with her last titles at request:
+    {{title_cache_bytes}} a server.'
+- step: row-value
+  first: Every row is in a good order inside. Which row goes first?
+  push:
+  - Continue watching holds one show she abandoned in March. Where does it go?
+  good: Values each row by the plays it should bring, the sum of the chances of the {{visible_titles}} she
+    sees before scrolling sideways. Rule rows are valued the same way. Knows the sum only works if each chance
+    is a real one.
+- step: real-chance
+  first: 'Your sums say the crime row brings {{crime_raw_sum}}. A whole page brings about {{plays_per_page}}.
+    What''s going on?'
+  push:
+  - Why not divide every row's sum by the same number?
+  good: 'The table kept every play and only some unplayed titles, so chances are far too high. Each kept unplayed
+    row stands for {{neg_weight}}; turns each chance into odds, divides by that, and turns it back. "Salt Road" goes to {{salt_real}}, a crime title
+    to {{crime_real}}. Cooking {{cooking_real_sum}} beats Crime {{crime_real_sum}}. A high chance shrinks
+    less than a low one, so the order of rows flips, but never the order inside a row. Checks on later
+    pages and refits by device.'
+- step: page-builder
+  first: Three of her top four rows are crime, and each puts the same title first. What should notice?
+  push:
+  - Why not just remove repeats once the rows are ordered?
+  good: A builder that places rows one at a time, removes placed titles from rows below and values them again,
+    and caps a genre at two in the top {{first_screen_rows}}. The rules sit apart from the model, so they
+    are tested without retraining. Knows the page gives up some value for variety.
+- step: shuffle
+  first: The Documentaries row sat sixth on every page for a year, and few played from it. What do you conclude?
+  push:
+  - Just add the row's place as a signal to the model. Is that enough?
+  - How many pages would you need?
+  good: 'Nothing yet: it was never anywhere else, and every row at sixth gets few plays. Puts the top rows
+    in a random order on {{shuffle_pct}} of pages, drawn by a hash of the page id, and saves that it was a
+    draw. Learns what a place is worth from those pages first, then the rest with that held fixed, and scores every title at the first place. {{sixth_plays}}
+    at the sixth place pin its rate within {{sixth_margin}} a day. Says a shuffled page is a worse page.'
+- step: offline-gate
+  first: A new ranker beats today's on yesterday's pages. Do you trust it?
+  push:
+  - Weight each old play by how likely its order was. Does that fix it?
+  - How sure can you be for new viewers?
+  good: 'No: yesterday''s rows sat where today''s ranker put them. Judges on shuffled pages, counting first-row
+    plays where chance picked the row the new ranker would. Ordinary pages have no drawn chance to weight
+    by. A week gives {{gate_plays}}, a margin of {{gate_margin}}; new viewers only {{gate_new_margin}}. Wider
+    margins per slice. Knows titles inside a row are still judged on ordinary pages.'
+- step: live-test
+  first: The new ranker passes your offline check. How do you show it's better for viewers?
+  push:
+  - Why not split by page, so you get twice the data?
+  - Can this test see harm to new viewers?
+  good: 'Splits viewers by a fixed hash of the viewer id, {{arm_pct}} an arm, for {{test_days}}. Judges hours
+    and coming back within a week, with guardrails on speed, thumbs-down and genres. Each arm''s {{arm_viewers}}
+    see a change of {{return_mde}}; new viewers only {{new_mde}}, so they get their own test.'
+- step: slow-part
+  first: The ranker stops answering at the busiest hour. What does Leena see?
+  good: Never an empty page. The stored order without the ranker, the region's rows without the row store,
+    stored rows without repair when the feature store is late, with the app hiding what she just finished.
+    The page record says which fallback ran.
+- step: launch-night
+  first: A big season is added at noon, and millions open the app within minutes. Their rows were built that
+    morning. Where does the season come from?
+  good: From the repair at request, into the rows whose sources take it. Title signals in memory refresh every
+    minute. The ranker's load follows pages, not titles. Can rebuild ahead for likely viewers.
+- step: narrowing
+  first: Over months Leena only plays crime. Is your page doing that to her?
+  good: Partly. Rows she plays from fill the next page. Watches genres per viewer as a guardrail, and gives
+    one place in a row to a title drawn by lot on a small share of pages, saving its chance of being drawn.
+wrong_roads:
+- says: Counts any play, or minutes watched, as liking a title
+  exposes: Previews and a TV left on overnight count as wins.
+  shows: evening@plays
+- says: Builds training rows from signals looked up later
+  exposes: The row holds the minutes it is meant to predict.
+  shows: next-morning@looked-up
+- says: Scores the whole catalogue for every row at request time
+  exposes: Millions of scores a page, hundreds of times the cost of building ahead.
+  shows: funnel@everything
+- says: Adds the ranker's raw chances to value rows
+  exposes: The sampled table makes every chance too high, and low ones most of all, so the wrong row wins.
+  shows: two-sums@table
+- says: Ranks each row alone
+  exposes: The same title leads three rows.
+  shows: top-four@alone
+- says: Concludes that a row placed low all year is unwanted
+  exposes: The logs can't tell the row from its place.
+  shows: sixth-row@ordinary
+- says: Judges a new ranker on ordinary old pages
+  exposes: It rewards agreeing with today's ranker.
+  shows: which-pages@ordinary
+levels:
+  mid: Starts from the region's rows, defines a play that lasts, and builds rows ahead with a cheap model
+    and a fresh top. Tests changes on real viewers.
+  senior: Saves the signals the page saw, values rows by summed chances made real, and builds the page with
+    no repeats and a genre cap. Splits viewers, not pages, for two weeks.
+  staff: Sees early that a row's place drives its plays, shuffles a few pages and judges rankers on them,
+    sizes every gate, and knows which groups each test can't see.
+rubric:
+- dimension: framing
+  strong: Judges the whole page and coming back within a week, not one row's accuracy. Says what is built
+    ahead and what at request, from the deadline and the catalogue's size.
+  weak: Treats it as one ranked list, and aims at clicks.
+  level:
+    mid: Names a play that lasts as the thing to predict.
+    senior: Ties the deadline to what must be built ahead.
+    staff: Says early that the old page's order shapes every log.
+- dimension: dataAndFeatures
+  strong: A qualified play credited to its row and place by page id. Signals saved as the page read them.
+    A random sample of unplayed titles.
+  weak: Counts any play, or looks signals up later.
+  level:
+    mid: Lists useful signals for the viewer and the title.
+    senior: Saves what the page saw, and joins labels by page id.
+    staff: Reworks a daily sample to catch a change in counting, and plans a new signal's history.
+- dimension: modelChoice
+  strong: Sources and a light two-vector model build rows ahead; boosted trees rescore the top; chances are
+    made real before rows are valued; a builder places rows with plain rules.
+  weak: One large model over everything at request, or raw scores added up.
+  level:
+    mid: Separates finding titles from ranking them.
+    senior: Undoes the sampling before adding chances.
+    staff: Keeps page rules apart from the model, and knows when a row model would have to beat the sum.
+- dimension: evaluation
+  strong: Shuffled pages for the order of rows, a sized gate on them, then a two-week test split by viewer,
+    with guardrails and new viewers judged apart.
+  weak: Trusts a win on ordinary old pages, or splits by page.
+  level:
+    mid: Runs a test on real viewers.
+    senior: Splits by viewer for whole weeks, with guardrails.
+    staff: Sizes each gate and says which groups it can't see.
+- dimension: servingAndMonitoring
+  strong: One read for her rows, one for recent plays, title signals in memory, a costed rescoring of the
+    top, and a fallback for each part.
+  weak: Reads every title's signals from a store per page, or has no fallback.
+  level:
+    mid: Has an answer when a part is down.
+    senior: Sizes the request path and keeps shared signals in memory.
+    staff: Swaps the light model and its rows together, and watches what needs no label.
+- dimension: communication
+  strong: Follows Leena's page through each design, says what each choice costs, and takes a push as news.
+  weak: Lists rows and models, with no viewer and no price.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads the talk to the place of a row and what the logs can't say.
+notes: 'At 20:40 her rows were built at 18:00, "Salt Road" season three arrived at 19:00, and she finished
+  "The Harbour Files" at 20:10. Give these only when the candidate asks what changed since the rows were built.
+
+
+  The ranker''s chances for the two rows are "Salt Road" {{salt_raw}}, five cooking titles at {{weak_raw}},
+  six crime titles at {{crime_raw}}. Give them when the candidate values rows, and let them find that the sum
+  is larger than a whole page.
+
+
+  If the candidate never asks why Documentaries is low, ask the shuffle probe with time to spare. It''s the
+  one that tells levels apart. Both "it''s unwanted" and "add place as a signal" fail; don''t accept either.'
