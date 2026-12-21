@@ -31,6 +31,8 @@ So we build the service that fills each viewer's home page: which rows, in what 
 
 What does doing well mean? Not one row's accuracy. We judge the whole page, and whether viewers come back, as {{fig:goal}} shows.
 
+Hours count when the viewer chose the title and watched a good part of it. Step 2 makes that exact.
+
 {{figure: goal@viewers}}
 
 Two promises sit beside that. The top of the page arrives in time at the busiest hour. And the page is never empty, even when a part is down.
@@ -132,7 +134,9 @@ The way we count can drift apart too. So a daily check takes a sample of pages, 
 
 On these rows we train the ranker, the model that orders titles. It's boosted trees: many small decision trees whose answers add up. It guesses the chance of a qualified play for one title in one row, higher meaning more likely. It learns with log loss, which punishes a confident wrong guess most, and it's trained again each night.
 
-The cost is a record for every title in view: {{in_view_per_day}}. Most are no, and after the first pile they teach little. So we keep every qualified play and {{negatives_per_positive}} for each one, drawn at random.
+The cost is a record for every title in view: {{in_view_per_day}}. Most are no, and after enough of them, more no's add almost nothing new. So we keep every qualified play and {{negatives_per_positive}} for each one, drawn at random.
+
+That makes the table {{full_table_ratio}} smaller, so each night's training is that much quicker and cheaper. It's a cheap choice, not a need. But it bends the ranker's chances, and step 7 undoes it.
 
 And a new signal starts with no history. It must be saved for weeks before a model can learn from it.
 
@@ -150,7 +154,9 @@ First, each row theme gets a source that finds its own few hundred titles. That'
 
 A genre row takes titles of that genre. "Because you watched The Harbour Files" takes titles that people often finish after it. Trending reads the hour's counts, and New releases the month's arrivals.
 
-Then, every {{refresh_hours}}, a row builder runs for each viewer with new activity. It orders each source's titles for her with a light model: one vector for her and one for each title, learned from which titles people finish. A title scores high when its vector lines up with hers.
+Then, every {{refresh_hours}}, a row builder runs for each viewer with new activity. It orders each source's titles for her with a light model.
+
+The model keeps a vector for her: a short list of numbers that sums up her taste. It keeps one for each title too, summing up who finishes it. A title scores high when its list points the same way as hers. The light model is trained each night on the same table as the ranker: the qualified plays, and the sampled titles nobody played.
 
 The builder keeps her best {{stored_rows}}, {{stored_titles}} each, in a row store keyed by viewer id. When she opens the app, that's one read.
 
@@ -184,6 +190,8 @@ Decide the top at request time, with what is true now. A stream of her plays kee
 
 The page service reads her stored rows and her record in the feature store. It drops what she has finished. It adds titles that arrived since the rebuild to the rows whose sources take them. Then the ranker scores the first {{rerank_titles}} of each of the top {{first_screen_rows}} again, with signals as of now.
 
+Added titles go in among those first {{rerank_titles}}, so they're scored too. The top is {{first_screen_rows}}, not the three a TV shows. So a viewer who scrolls down a little, or a phone that shows more, never waits.
+
 {{figure: since-rebuild}}
 
 So her rows from 18:00 lose "The Harbour Files". "Salt Road" joins New releases and Cooking. The ranker reads that she finished both earlier seasons, and that the new one has been played thousands of times in its first hour. It puts it first in Cooking.
@@ -194,7 +202,7 @@ That includes the pair signal. For each title, memory holds the {{co_titles}} mo
 
 This costs {{serve_scores}} a page, or {{serve_peak_cores}} at the busiest hour. With room to spare, that's a handful of machines: a price, and a small one.
 
-Reading every title's signals from a shared store instead would be {{peak_signal_reads}}. In memory, the lists take {{title_cache_bytes}} on each server, and a title's own counts add little.
+Reading every title's signals from a shared store instead would be {{peak_signal_reads}}. In memory, the lists take {{title_cache_bytes}} on each server. Each title's own counts are a few numbers, tiny beside its list.
 
 Rows below the top keep their stored order. Rebuilding every viewer every few minutes would also catch up, but the builder's cost would grow with every rebuild, and the page would still be minutes behind her.
 
@@ -236,11 +244,13 @@ The crime row is said to bring {{crime_raw_sum}}, more than the {{plays_per_page
 
 We did it ourselves, in step 3. The table we trained on kept every play, but only some of the titles nobody played. So the ranker sees plays far more often than they happen, and believes what it's shown.
 
-Each unplayed row in the table stands for {{neg_weight}}. Put them back on paper. The real odds of a play are the table's odds shared out over that many.
+Each unplayed row in the table stands for {{neg_weight}}. So real pages hold that many times more no-plays than the table did. The fix works on odds: plays against no-plays, where a chance is plays against everything.
+
+The rule has three moves. Turn the chance into odds. Divide the odds by that weight. Turn the odds back into a chance.
 
 That's **calibration**: making a score match how often the thing really happens. It's one fixed correction, and it runs on every score.
 
-"Salt Road" goes from {{salt_raw}} to {{salt_real}}.
+"Salt Road" shows how. The table gives it {{salt_raw}}, which is odds of {{salt_raw_odds}}. Divided by the weight, that's {{salt_real_odds}}. Turned back into a chance, it's {{salt_real}}.
 
 The five weaker cooking titles go from {{weak_raw}} to {{weak_real}} each, and each crime title from {{crime_raw}} to {{crime_real}}.
 
@@ -279,7 +289,7 @@ A title appears once, in the row where it's worth most. A row that loses its bes
 
 Cooking goes first. "Because you watched The Harbour Files" goes second, with "Black Pier" first. Crime dramas loses "Black Pier" and two more titles it shared, so its value falls.
 
-New releases, without "Salt Road", still passes it, and comes third. Crime dramas is fourth and Trending fifth. Gripping detective series would be the third crime row, so it drops below the top. Documentaries is sixth.
+New releases, without "Salt Road", still passes it, and comes third. Crime dramas is fourth and Trending fifth. Gripping detective series would be the third crime row, so it drops out of the top {{first_screen_rows}}. Documentaries is sixth.
 
 Removing repeats only after the rows are ordered would show no title twice. But a crime row stripped of its best titles would keep its high place, holding titles worth far less.
 
@@ -291,7 +301,9 @@ Sixth on her page sits Documentaries, as it has on most pages for a year. Few pe
 
 ## Step 9: Let chance order a few pages {#shuffle}
 
-Documentaries sat sixth on every regional page for a year. Three rows fit on a TV, and only {{deep_view_pct}} of pages reach the sixth. Its titles were seldom played, so the ranker learned that documentaries are unwanted. Now the builder puts them sixth or lower on most pages again.
+Documentaries sat sixth on every regional page for a year. Three rows fit on a TV, and only {{deep_view_pct}} of pages reach the sixth. The regional counts showed few plays from it.
+
+The first weeks of logs with a page id say the same, so the ranker learned that documentaries are unwanted. Now the builder puts them sixth or lower on most pages again.
 
 {{figure: sixth-row@ordinary}}
 
@@ -301,7 +313,7 @@ The logs can't say. Every row at sixth is seldom played, and this row was never 
 
 Giving the place to the ranker as a signal isn't enough by itself. On ordinary pages a row moves up only when the ranker already likes it, so a good place and a liked row always come together.
 
-So let chance pick the order on a few pages. On {{shuffle_pct}} of pages, drawn by a hash of the page id, the builder's top {{first_screen_rows}} go into a random order. Every place is equally likely, and the page record saves that it was a draw.
+So let chance pick the order on a few pages. On {{shuffle_pct}} of pages, drawn by a hash of the page id, the builder's top {{first_screen_rows}} go into a random order. Each of those {{first_screen_rows}} places is equally likely, and the page record saves that it was a draw. Rows below the top are never shuffled, so what those places are worth stays unmeasured.
 
 On those pages, a row's place has nothing to do with how good it is. So the same rows, seen at different places, show what the place alone does to plays.
 
@@ -309,7 +321,9 @@ On those pages, a row's place has nothing to do with how good it is. So the same
 
 When chance puts Documentaries first, its titles are played about as often as crime titles there. At sixth, every row gets about what Documentaries always got. The row was fine. The place was poor.
 
-The ranker then gets the row and column as signals in training. What a place is worth is learned from the shuffled pages alone, then held fixed on the rest. When it scores, every title is given the first row and first column, so no title is blamed for where it used to sit.
+When the ranker scores a page, we want each title's chance as if it sat in the best place. Every title gets the same place, so none is blamed for where it used to sit.
+
+So the ranker is trained in two phases, with the row and column as signals. First, it learns what each place is worth, from the shuffled pages alone. Then it learns everything else, from all pages, with each place's worth held fixed. When it scores, every title is given the first row and first column.
 
 Is a small share enough? It's {{shuffled_pages}}. On them, the sixth place alone collects {{sixth_plays}}. That pins its play rate to within {{sixth_margin}} of itself, up or down, in one day.
 
@@ -327,7 +341,7 @@ The new ranker adds one signal: the share of a series she finished. Run over yes
 
 > Think first: The new ranker wins on yesterday's pages. Why might that win belong to today's ranker?
 
-On ordinary pages, a ranker that agrees with today's scores well, because today's put the rows where the plays happened. Weighting each play by how likely its order was won't help either. An ordinary page's order wasn't drawn, so there's no chance to weight by.
+On ordinary pages, a ranker that agrees with today's scores well, because today's put the rows where the plays happened. And those pages can't be corrected. Their order wasn't drawn by chance, so there's no known chance to correct by.
 
 So judge the order of rows on the shuffled pages, where chance set it. That's **off-policy evaluation**: judging a new ranker on pages another one ordered.
 
@@ -339,7 +353,9 @@ The gate is plain: no worse beyond the margin, in total and in each slice with e
 
 Is a week enough? A held-out week gives {{gate_pages}} and {{gate_plays}}.
 
-So a gap wider than {{gate_margin}} of the play rate itself is real 95 times in 100.
+So a gap wider than {{gate_margin}} of the play rate itself would show up by luck alone in at most 5 weeks in 100. A smaller gap is too close to call, and the gate lets it through for the live test to judge.
+
+That sum treats every play as separate. But one viewer opens many pages in a week, and their plays move together. So the true margin is somewhat wider.
 
 New viewers bring a fiftieth of those plays. For them, only a gap wider than {{gate_new_margin}} shows. The gate catches large harm to them, and the test on real viewers watches the rest.
 
@@ -355,7 +371,7 @@ The gate says the new ranker orders rows no worse, one page at a time. But the g
 
 > Think first: What would convince you that the new design is better for Leena over a week?
 
-Run an **A/B test**: a fair test on real viewers, split at random into two arms. Split viewers, not pages, by a fixed hash of the viewer id, so Leena meets one version all the way through. One arm gets the new design, and an equal arm keeps today's, {{arm_pct}} of viewers each.
+Run an **A/B test**: a fair test on real viewers, split at random into two arms. Split viewers, not pages, by a fixed hash of the viewer id, so Leena meets one version all the way through. One arm gets the new design, and an equal arm keeps today's, {{arm_pct}} of viewers each. Each test mixes its own name into the hash, so the same viewers aren't in every test.
 
 Split by page, and whether she comes back on Friday can't be credited to Monday's page or Tuesday's. Switching everyone and comparing with last month is worse: a big new season or a holiday moves viewing more than any ranker.
 
@@ -367,9 +383,13 @@ Beside them stand the things that must not get worse: how fast the page arrives,
 
 Is it big enough? Each arm holds about {{arm_viewers}}. With {{return_pct}} coming back within a week, the smallest change we'd notice is {{return_mde}}.
 
+Hours per viewer spread far wider, since a few viewers watch all day. So a change in hours must be larger, in proportion, to show.
+
 {{figure: two-arms}}
 
-New viewers are only {{new_viewer_pct}}, {{new_arm_viewers}} an arm. For them it's {{new_mde}}, so a design that costs new viewers a point can pass unseen. A change aimed at them gets arms of its own, sized for them.
+New viewers are only {{new_viewer_pct}}, {{new_arm_viewers}} an arm. For them it's {{new_mde}}, if they came back as often as everyone else. They come back less often, which makes it wider still. So a design that costs new viewers a point can pass unseen.
+
+A change aimed at them gets arms of its own, sized for them.
 
 The cost is two weeks for each idea, and most ideas don't win. That's why the cheaper gate comes first.
 
@@ -466,7 +486,7 @@ The ranker's load follows pages, not titles, so it grows with the rush but not w
 
 ### A viewer with no history {#first-visit}
 
-A new viewer starts on the regional rows, spread over many genres. A few tastes picked at sign-up choose which genre rows lead. Their first plays reach the feature store within the visit, so their second page already differs from the first.
+A new viewer starts on the regional rows, spread over many genres. A few tastes picked at sign-up choose which genre rows lead. They have no stored rows yet, so their first plays reach the feature store and start a row builder run for them. That run is quick, so their second page already differs from the first.
 
 Every test judges new viewers apart, since a change that helps the rest can quietly hurt them.
 
@@ -478,7 +498,9 @@ Rows she plays from fill her next page, and rows she doesn't sink. Over months, 
 
 Most of the {{stored_entries}} stored for her never come into view, so they never get a row in training either. Genres played per viewer is already a guardrail in every test.
 
-To learn about titles she never sees, give one column place to a randomly drawn title on a small share of pages, and save its chance. Like the shuffle, the chance gives each row its weight. It costs a slightly worse row on those pages, and the share stays small and owned.
+To learn about titles she never sees, draw one by lot on a small share of pages. It takes one place in a row, from among her stored titles. The page record saves the chance that title had of being drawn. Training weights its row by one over that chance, so a title seldom drawn still counts in full.
+
+It costs a slightly worse row on those pages, and the share stays small and owned.
 
 ### More than one guess per title {#more-than-plays}
 
