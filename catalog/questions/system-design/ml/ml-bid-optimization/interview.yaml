@@ -1,0 +1,242 @@
+# The interviewer's notes for Bid Optimization, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the system that bids for advertisers in ad auctions. Take Tidewell, a small running
+  shoe shop with a daily budget of {{avg_budget}}, that pays up to {{target_cost}} for each order an ad brings.
+  At 07:40 on a Monday, Ines reads a running blog, and its ad slot is offered to us. What should Tidewell bid?
+clarifications:
+- ask: How does the auction work?
+  answer: The highest bid wins and pays what it bid. When we win, we hear the lowest bid that would still
+    have won. When we lose, we hear only that we lost. We must answer within {{our_ms}}.
+  shows: question
+- ask: What does the advertiser want?
+  answer: Spend the whole daily budget, never go over it, and keep each order at or under the target.
+- ask: How much traffic, and how many campaigns?
+  answer: About {{auctions_per_day}} offered, and {{campaigns}} campaigns, each with its own budget and
+    target.
+- ask: When do we learn what an impression led to?
+  answer: A click within minutes. An order counts within {{attribution_days}} of the click, and only
+    {{first_day_pct}} come within the first day.
+- ask: How fast do we see what we spent?
+  answer: Our own count adds each win as its notice arrives, but some notices come late or never. Billing
+    is complete and binds, about {{spend_lag_s}} behind. More than {{overshoot_pct}} over a budget is a breach.
+- ask: What bids today?
+  answer: A fixed bid per campaign, worth its average impression, until its budget is gone.
+- ask: Can we test on live money?
+  answer: Yes, on a share of traffic and budget, as long as what can be lost is bounded.
+- ask: Do we pay for clicks or for impressions?
+  answer: For impressions we win, at our bid. The advertiser cares about orders.
+path:
+- phase: Scope, the auction's rules, and when results come back
+  minutes: 6
+  steps: []
+- phase: A first bid, the label, and late orders
+  minutes: 9
+  steps:
+  - fixed-bid
+  - conversions
+  - late-conversions
+- phase: Worth, a short list in time, and a chance you can trust
+  minutes: 10
+  steps:
+  - worth
+  - short-list
+  - check-chance
+- phase: What to pay, and how fast to spend
+  minutes: 9
+  steps:
+  - shade
+  - pace
+- phase: Lost auctions, a fair test, and a changed market
+  minutes: 11
+  steps:
+  - random-bids
+  - split-test
+  - watch
+probes:
+- step: fixed-bid
+  first: There's no model yet. What does Tidewell bid on Ines's slot, and on a puzzle game's slot?
+  push:
+  - Which part of this is still there once you have a model?
+  good: One fixed price per campaign, its average chance of an order per impression times its target,
+    {{base_bid}} for Tidewell. Stops when the budget is gone. Sees that it loses Ines, worth {{ines_worth}},
+    and overpays for the game, worth {{game_worth}}. Keeps it as the fallback and the bar.
+- step: conversions
+  first: What should the model learn from?
+  push:
+  - The game's slot has the best click rate you've seen. Do you bid more there?
+  - Where do the facts in a training row come from?
+  good: Orders, since that's what the advertiser pays for. The game's taps are mostly accidents, {{game_click_pct}}
+    tapped and {{game_chance_pct}} ordering. Logs each bid's facts as the bidder saw them, under the auction
+    id, and joins wins, clicks and orders to it later.
+- step: late-conversions
+  first: Ines clicked on Monday and hasn't ordered by Tuesday. What does tonight's training say about her?
+  push:
+  - Why not wait a week for every row?
+  good: 'Not a no yet: only {{first_day_pct}} of orders come on the first day. Splits the chance into a
+    click part trained daily and a conversion part trained on closed windows, multiplied. Knows the
+    conversion part is a week behind.'
+- step: worth
+  first: The model gives Ines's impression a chance. How does that become a bid?
+  push:
+  - The advertiser raises its target tomorrow. What do you retrain?
+  - Why not have a model predict the bid directly?
+  good: Worth is chance times target, {{ines_worth}} for Ines. A new target changes the worth with no
+    new model. Boosted trees for mixed facts and microsecond scoring. The same worth ranks campaigns.
+- step: short-list
+  first: Any of {{campaigns}} could bid for this slot. How many can you score in time?
+  push:
+  - How would you know the filter is dropping winners?
+  - What does this cost at peak?
+  good: A cheap filter on targeting and budget, ranked by rough worth, keeps about {{shortlist}}, and always
+    keeps campaigns the user visited lately. Both parts score the hundred in {{score_ms}}. Costs about
+    {{shortlist_cores}} at peak with headroom, plus {{filter_cores}} for the filter. Samples auctions to
+    score in full offline.
+- step: check-chance
+  first: A settled week later, orders where the model said {{ines_raw_pct}} cost {{won_cost_per_conv}},
+    against a target of {{target_cost}}. Why?
+  push:
+  - Can you fix this campaign by campaign?
+  - Why isn't the model simply wrong everywhere?
+  good: The chance runs high on what we win. Rivals who know more leave us the impressions that are worse
+    than our facts say. Checks bands of chance against settled orders, and fits a correction on won impressions.
+    A slice needs about {{convs_needed}}, so it pools campaigns; Tidewell alone has {{conv_per_campaign}}.
+- step: shade
+  first: Ines's impression is worth {{ines_worth}}. What does Tidewell bid?
+  push:
+  - Rival prices here are spread evenly up to {{price_top_cents}}. Which bid gains most?
+  - What does a lost auction tell you about prices?
+  good: Less than the worth, since the winner pays its bid. Maximises the worth less the bid, times the
+    chance to win. A price model gives that chance, from wins' lowest winning prices and losses kept as
+    "above our bid". {{shade_bid}} wins {{shade_win}} and gains {{shade_gain}}.
+- step: pace
+  first: At these bids, Tidewell's auctions would cost {{full_speed_x}} its budget. What happens?
+  push:
+  - How far can a budget go over while billing is late?
+  - Why not skip auctions at random?
+  good: One multiplier per campaign, set every {{pacing_s}} against a curve shaped like traffic, never above
+    one, so the weakest auctions go first. Sizes the overshoot with the billing lag plus one period, which
+    sets a pace cap of {{pace_cap}} and keeps it to {{lag_pct}}, inside {{overshoot_pct}}.
+- step: random-bids
+  first: The model rates a slot low, so we bid low and lose there. How would we ever find out it was wrong?
+  push:
+  - Why must the extra bids be random?
+  - How much does one random row count?
+  good: Bids a random amount on {{explore_pct}} of auctions, ignoring the model, and saves the chance it
+    was drawn and the chance its bid beat the price. Counts each row at one over its chance, at least
+    {{explore_weight}}. A daily limit bounds the money. Feeds both models.
+- step: split-test
+  first: You have a new bidder. How do you prove it's better on live money?
+  push:
+  - You split users in half. Whose money does each half spend?
+  - Per campaign, the new arm sees under one order a day. How do you read the result?
+  good: Splits users by a fixed hash and every budget in the same shares, each arm pacing its own part.
+    Gives {{treat_pct}} for {{test_days}} and reads at {{test_wait_days}}. Pools campaigns, {{test_convs}},
+    and measures the spread between campaigns. A routine retrain gets the settled check, a shadow day and
+    a ramp instead.
+- step: watch
+  first: A large rival leaves the blog overnight, and prices there fall by half. What tells you today?
+  push:
+  - Your cost per order looks fine. Is it?
+  - Why not retrain every hour?
+  good: Win rate and lowest winning price by slot, hourly, which need no orders. With {{blog_bids_hour}}
+    an hour, a jump shows within minutes. An hourly correction moves the price level a limited step, random
+    bids see the lower prices first, and the nightly retrain follows. A person looks before going further.
+- step: slow-parts
+  first: The chance model doesn't answer in time. What does Ines's auction get?
+  good: The fixed bid, with the multiplier still applied, so pacing holds. Late facts are marked missing.
+    With no multiplier, the last one, never above one. With nothing, no bid.
+- step: last-euros
+  first: Billing slows to twice its lag at the evening peak. What happens to a campaign near its end?
+  good: Open bids count as spent. The unseen spend rises to {{slow_lag_pct}}, past the tolerance, so the
+    fastest pace allowed falls as a budget nears its end, and further when billing is slow.
+- step: sale-week
+  first: A holiday sale starts, and buyers order faster than usual. What happens to your bids?
+  good: The first-day share rises, so first-day counts scaled by the usual share run high, and bids rise.
+    Compares each week's first-day share with settled weeks, and limits the hourly correction.
+- step: new-campaign
+  first: A campaign starts today with no orders. What does it bid?
+  good: Chances from its kind of shop and slots, a low multiplier that rises in small steps, and its own
+    orders taking over as they settle.
+wrong_roads:
+- says: Trains on clicks
+  exposes: The game's accidental taps look like the best slots.
+  shows: clicks-or-orders
+- says: Labels a row the next morning
+  exposes: Late orders count as no, and the newest traffic is bid down.
+  shows: ines-week@click
+- says: Bids the full worth
+  exposes: The winner pays its own bid, so every win gains nothing.
+  shows: three-bids
+- says: Bids until the budget is gone
+  exposes: The money is gone by morning, and late billing lets it run over.
+  shows: spend-by-hour@until-gone
+- says: Splits users but shares one budget
+  exposes: The arm that bids higher takes the money, and the other looks worse than it is.
+  shows: two-splits@users
+- says: Watches only the cost per order
+  exposes: It waits for settled orders, and stays under target while money is wasted.
+levels:
+  mid: Learns orders, not clicks, and turns a chance into a worth with the target. Knows the order label
+    is late, and logs what the bidder saw.
+  senior: Splits a fresh click part from a settled conversion part, checks chances on settled days, bids
+    below the worth from a price model, and paces with one multiplier sized by the billing lag.
+  staff: Sees that winning is bad news and that lost auctions teach nothing, and fixes both with corrections
+    on wins and random bids with saved chances. Splits users and budgets in a test, and watches prices hourly.
+rubric:
+- dimension: framing
+  strong: Asks how the auction prices a win, when orders and spend come back, and turns the goal into orders
+    for the budget at target.
+  weak: Optimises clicks or wins, and treats the bid as the model's output.
+  level:
+    mid: Names orders, the budget and the target.
+    senior: Says the winner pays its bid and spend is late, early.
+    staff: Says early that we learn only from what we win.
+- dimension: dataAndFeatures
+  strong: Orders joined by auction id to facts logged at bid time, a click part trained daily and a conversion
+    part on closed windows.
+  weak: Labels rows the next morning, or looks facts up later.
+  level:
+    mid: Uses orders, and logs the bidder's facts.
+    senior: Handles the attribution window with two parts.
+    staff: Weighs random rows by their saved chances in training and checks.
+- dimension: modelChoice
+  strong: Boosted trees for the chance, a separate price model for the chance to win, a cheap filter before
+    both.
+  weak: One model that outputs the bid, or a heavy model on every campaign.
+  level:
+    mid: Picks a quick model, and multiplies chance by target.
+    senior: Adds a price model and bids where the gain is highest.
+    staff: Knows what each model learns from, lost auctions included.
+- dimension: evaluation
+  strong: Checks chances in bands on settled days, pooled over campaigns with sized slices, and tests on
+    split users and budgets.
+  weak: Replays old logs, or judges one campaign.
+  level:
+    mid: Checks against settled orders.
+    senior: Sizes each check, and pools campaigns.
+    staff: Splits budgets in a test, and keeps a separate gate for routine retrains.
+- dimension: servingAndMonitoring
+  strong: Bids within the deadline with a fallback, paces with a cap sized by the billing lag, and watches
+    win rates and prices hourly.
+  weak: Stops at the budget, or watches only the cost per order.
+  level:
+    mid: Has a fallback bid.
+    senior: Sizes overshoot from the lag and the pacer's period.
+    staff: Corrects the price level hourly with a limit, and says what an alarm can't tell.
+- dimension: communication
+  strong: Follows Ines's auction in cents through each idea, and says what each choice costs.
+  weak: Lists models and parts with no auction and no money.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads the talk to the risky parts, and says what stays unknown.
+notes: 'The prices for Ines''s slot are spread evenly up to {{price_top_cents}}. Give that only when the
+  candidate asks about rivals'' prices or reaches the price model.
+
+
+  Don''t say that the winner pays its own bid unless they ask how the auction works. Let them find that bidding
+  the worth gains nothing.
+
+
+  If they never ask about the auctions they lose, ask the random-bids probe with time to spare. It''s the one
+  that tells levels apart.'

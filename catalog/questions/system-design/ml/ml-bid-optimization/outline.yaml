@@ -32,7 +32,7 @@ example:
     Tidewell is a small shop that sells running shoes. Its campaign has a daily budget of 240 euros and will pay up to 40
     euros for each order an ad brings. On a Monday at 07:40, Ines reads a running blog on her phone. Yesterday she looked
     at Tidewell's trail shoes. The blog's ad slot is offered to us, and Tidewell's campaign is one of a hundred thousand
-    that could bid for it. Tidewell is an ordinary campaign here, with the usual budget and target. Ines clicks the ad, and orders the shoes on Thursday, day 3. Beside her stands a slot in a
+    that could bid for it. Tidewell is an ordinary campaign here, with the usual budget and target. Ines clicks the ad, and orders the shoes on Thursday, day 3, counting Monday as day 0. Beside her stands a slot in a
     puzzle game, where most taps on an ad are by accident. We follow Tidewell's day and these two auctions through
     every design.
   small: >-
@@ -54,15 +54,15 @@ example:
 scope:
   asks:
     - you: What does the advertiser want?
-      them: 'Spend the whole daily budget, never go over it, and keep the cost of each conversion, an order the ad led to, at or under the campaign''s target. Here that is an average of {{avg_cost_per_conv}}.'
+      them: 'Spend the whole daily budget, never go over it, and keep the cost of each conversion, an order the ad led to, at or under the campaign''s target. Here that is {{target_cost}} for an ordinary campaign.'
     - you: How does the auction work?
-      them: 'The exchange offers one ad slot and waits {{exchange_ms}}. The highest bid wins and pays what it bid. When we win, we also hear the lowest bid that would still have won. When we lose, we hear only that we lost.'
+      them: 'The exchange offers one ad slot and wants our bid within {{our_ms}}, the rest of its wait being the network. The highest bid wins and pays what it bid. When we win, we also hear the lowest bid that would still have won. When we lose, we hear only that we lost.'
     - you: How much traffic, and how many campaigns?
       them: 'About {{auctions_per_day}} are offered to us. We bid for {{campaigns}}, each with its own budget and target.'
     - you: When do we learn what an impression led to?
       them: 'A click comes back within minutes. A conversion counts if it comes within {{attribution_days}} of the click, and only {{first_day_pct}} come within the first day.'
     - you: How fast do we see what we spent?
-      them: 'Our own count of wins is live. The billing count, which is the one that binds, is about {{spend_lag_s}} behind. Going more than {{overshoot_pct}} over a budget is a breach.'
+      them: 'Our own count adds each win as its notice arrives, but some notices come late or not at all. The billing count is complete and binds, and it is about {{spend_lag_s}} behind. Going more than {{overshoot_pct}} over a budget is a breach.'
     - you: What bids today?
       them: 'A fixed bid for each campaign, worth its average impression, until its budget is gone. It needs no model, and a new design must beat it.'
     - you: Can we test on live money?
@@ -132,11 +132,12 @@ steps:
       so training sees what the bidder saw.
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
-      Per hundred thousand impressions, slots like Ines's get {{ines_clicks}} clicks and {{ines_convs}} orders. The
-      game's get {{game_clicks}} clicks and {{game_convs}} orders. A model of clicks would bid more for the game.
+      Of impressions like Ines's, {{ines_click_pct}} are clicked and {{ines_chance_pct}} lead to an order. Of the
+      game's, {{game_click_pct}} are clicked and {{game_chance_pct}} lead to an order. A model of clicks would bid more
+      for the game.
     cost: Conversions are rare, so most rows are a no. And only won impressions have a row with an outcome at all.
     leaves_open: Ines clicked on Monday and ordered on Thursday. On Tuesday her row still says no.
-    numbers: [ines_clicks, ines_convs, game_clicks, game_convs]
+    numbers: [ines_click_pct, ines_chance_pct, game_click_pct, game_chance_pct]
     term: label
     pictures: [clicks-or-orders, map:conversions]
     ask: What should a row learn from, a click or an order?
@@ -221,23 +222,26 @@ steps:
     idea: >-
       Cut first, then score. A cheap filter keeps the campaigns whose targeting fits Ines and that still have budget,
       ranks them by a rough worth, the campaign's average chance times its target, and passes the top {{shortlist}}.
-      Campaigns the user visited lately are always kept, which is how Tidewell survives the cut. The two parts score
-      only those, in {{score_ms}}.
+      Campaigns the user visited lately are always kept, which is how Tidewell survives the cut. The filter is an
+      index lookup, about {{filter_us}} of a core per auction. The two parts score only the hundred, at {{score_us}}
+      each, so {{score_ms}} for both parts together. The rest of the {{our_ms}} goes to reading features, the price
+      model and the pace, with slack left over.
     moves: [deciding-number, tiny-example]
     worked: >-
       For Ines's slot: every campaign, then the few thousand that fit her and have budget, then {{shortlist}}, then
       one bid. Tidewell's average worth alone would not make the hundred. Her visit yesterday does.
     cost: >-
       The filter can drop a campaign that would have won, and nobody sees it. Scoring a hundred for every auction we bid
-      on still takes {{shortlist_cores}} at peak: a price, a few dozen machines.
+      on takes {{shortlist_cores}} at peak with room to spare, and the filter adds {{filter_cores}}: a price, a few dozen
+      machines.
     leaves_open: Tidewell bids Ines its worth. A settled week later, its orders cost more than its target.
-    numbers: [campaigns, full_scan_s, our_ms, shortlist, score_ms, shortlist_cores, full_scan_cores]
+    numbers: [campaigns, full_scan_s, our_ms, shortlist, score_ms, shortlist_cores, filter_cores, full_scan_cores]
     term: candidate-generation
     pictures: [funnel, map:short-list]
     ask: 'How many campaigns can we score for one auction within {{our_ms}}?'
     wrong:
       - says: Score every campaign, spread over many cores
-        works_at_a_cost: 'it fits in time only on hundreds of cores per auction, {{full_scan_cores}} at peak, against about a thousand for a short list'
+        works_at_a_cost: 'it fits in time only on hundreds of cores per auction, {{full_scan_cores}} at peak, against about two thousand for a short list'
       - says: Keep the campaigns with the best average worth
         breaks: 'Tidewell is average overall and best for Ines, so it is cut from the one auction it should win'
     exit: What keeps Tidewell on Ines's short list, and what does the list cost?
@@ -248,30 +252,35 @@ steps:
       kind: number
       n: won_cost_per_conv
       against: target_cost
-      says: 'Over a settled week, Tidewell paid {{won_cost_per_conv}} for each order, against a target of {{target_cost}}. On impressions like Ines''s the model said {{ines_raw_pct}}, and {{ines_chance_pct}} converted.'
+      says: 'Pooled over every campaign, a settled week holds {{week_convs}} orders. Where the model said {{ines_raw_pct}}, as it did for Ines, only {{ines_chance_pct}} of the won impressions converted. Those orders cost {{won_cost_per_conv}} each, against a target of {{target_cost}}.'
     idea: >-
-      Check every new model on settled days it never trained on: impressions whose window has closed. Group the won
-      impressions by predicted chance, and in each group compare the chance with the share that converted. The gap
-      here has a cause. Each chance is a guess, a little high or a little low. We win where our bid is highest, so we
-      win most where the guess was too high. Fit a correction from predicted to real, on won impressions, since only
-      those cost money and have outcomes. A new model goes live only if it is no worse overall and its chances are
-      within {{calib_tol_pct}} in every slice large enough to tell.
+      Check every new model on settled days it never trained on: impressions whose window has closed. Sort the won
+      impressions into bands of predicted chance, low to high, and in each band compare the chance with the share that
+      converted. The gap has a cause. The model learned from what the fixed bid won. Now bids follow the model, so we
+      win where it rates an impression above what rivals think. Rivals who know more about a user bid low exactly where
+      the impression is worse than our facts say. Winning is itself bad news. Fit a
+      correction from predicted to real chance on won impressions, since only those cost money and have outcomes. It
+      holds only there, and the random bids of step 9 later cover the rest. A new model goes live only if it is no
+      worse overall and its chances are within {{calib_tol_pct}} in every slice large enough to tell.
     moves: [deciding-number, tiny-example]
     why_enough: >-
       A count of conversions is noisy by about its square root. To tell a slice is within {{calib_tol_pct}}, about 95
       times in 100, it needs {{convs_needed}}. Tidewell gets {{conv_per_campaign}}, so it would wait {{tidewell_days}}.
-      Slices are kinds of slot, kinds of shop and bands of chance, pooled over many campaigns.
+      Slices are kinds of slot, kinds of shop and bands of chance, pooled over many campaigns, and a settled week fills
+      hundreds of them.
     cost: The check needs settled days, so it is at least a week old. A slice too small to tell is reported as such, not passed.
     leaves_open: The chance is right now, and Tidewell bids Ines the full worth of her impression. When it wins, it pays all of it.
-    numbers: [won_cost_per_conv, target_cost, ines_raw_pct, ines_chance_pct, calib_tol_pct, convs_needed, conv_per_campaign, tidewell_days]
+    numbers: [won_cost_per_conv, ines_raw_pct, ines_chance_pct, week_convs, calib_tol_pct, convs_needed, conv_per_campaign, tidewell_days]
     term: calibration
     pictures: [bands, map:check-chance]
     ask: The model ranks impressions well. Why do Tidewell's orders still cost more than its target?
     wrong:
       - says: Check it on all the auctions we scored
-        breaks: 'only won impressions have outcomes, and those are where the chance runs high'
+        breaks: 'a lost auction has no impression and no outcome, so there is nothing to compare its chance with'
       - says: Correct each campaign on its own orders
         breaks: 'a campaign sees {{conv_per_campaign}}, far too few to tell a chance from noise'
+      - says: The model is just badly trained
+        breaks: 'it is right on the rows it learned from, which the fixed bid won; now bids follow it, and rivals leave us the impressions it rates too high'
     exit: Why are chances too high on exactly the impressions we win, and how big must a slice be to check one?
 
   - id: shade
@@ -281,28 +290,29 @@ steps:
       says: 'Ines''s impression is worth {{ines_worth}}. Bid that, and a win pays {{ines_worth}} for {{ines_worth}} of worth. Every win gains nothing.'
     idea: >-
       Pick the bid that gains most on average: the worth less the bid, times the chance of winning at that bid. A
-      second model, the price model, gives that chance for each bid level. It learns from every bid we make. A win
-      tells it the lowest bid that would have won. A loss tells it only that the price was above our bid, so it is kept
-      as that, not dropped and not guessed.
+      second model, the price model, gives that chance for each bid level. Its labels come from every bid we make: a
+      win tells it the lowest bid that would have won.
     moves: [options-with-verdicts, tiny-example]
     options:
       - try: 'Bid the full worth'
         verdict: breaks
         why: 'it wins {{full_win}} of these auctions and gains nothing on any of them'
       - try: 'Bid half the worth, always'
-        verdict: breaks
-        why: 'right only where rivals'' prices are spread like this slot''s; elsewhere it wins too little or pays too much'
+        verdict: works at a cost
+        why: 'right on this slot, where rival prices are spread evenly up to {{price_top_cents}}; where they sit lower it pays more than it needs, and where they sit higher it rarely wins'
       - try: 'The bid the price model says gains most'
         verdict: our pick
     worked: >-
       Rival prices for Ines's slot are spread evenly up to {{price_top_cents}}. A bid of {{shade_bid}} wins
       {{shade_win}} of the time and gains {{shade_gain}} on average, more than any other bid. Each order now costs
       Tidewell {{shaded_cost_per_conv}}, half its target.
-    cost: A second model to train and keep honest. It learns only from the bids we chose to make.
+    cost: >-
+      A second model to train and keep honest. A loss tells it only that the price was above our bid, so that row is
+      kept as that, not dropped and not guessed. And it learns only from the bids we chose to make.
     leaves_open: Orders now cost half the target, so Tidewell wants far more auctions than its budget can buy.
     numbers: [ines_worth, full_win, price_top_cents, shade_bid, shade_win, shade_gain, shaded_cost_per_conv]
     term: bid-shading
-    pictures: [four-bids, map:shade]
+    pictures: [three-bids, map:shade]
     ask: 'Ines''s impression is worth {{ines_worth}} to Tidewell. What should it bid?'
     wrong:
       - says: 'Its worth, as you would in an auction where the winner pays the second price'
@@ -314,22 +324,23 @@ steps:
     reason:
       kind: number
       n: full_speed_share
-      says: 'At these bids, Tidewell''s auctions would cost {{full_speed_x}} its budget. Bidding until the money is gone spends it in the first {{full_speed_share}} of the day''s auctions, and the evening''s buyers never see an ad.'
+      says: 'Orders now cost half the target, so far more auctions are worth buying. At these bids, the auctions Tidewell would win cost about {{full_speed_x}} its budget. Bidding until the money is gone spends it in the first {{full_speed_share}} of the day''s auctions, and the evening''s buyers never see an ad.'
     idea: >-
       Scale every worth by one multiplier per campaign, then bid. A controller resets it every
       {{pacing_s}}: it compares the spend so far with a target curve shaped like the day's traffic, and lowers the
       multiplier when spend runs ahead, raising it when spend falls behind. It never goes above one, so a conversion
-      never costs more than the target just to spend money. A lower multiplier lowers every bid, so Tidewell keeps
-      winning its best auctions, such as Ines's, and stops winning its weakest.
+      never costs more than the target just to spend money. And it never lets spend run faster than {{pace_cap}} an
+      even pace, a little above the busiest hour's {{peak_factor}}. A lower multiplier lowers every bid, so Tidewell
+      keeps winning its best auctions, such as Ines's, and stops winning its weakest.
     moves: [deciding-number, tiny-example]
     worked: >-
-      Billing is {{spend_lag_s}} behind. At the fastest spend we ever allow, {{pace_cap}} an even pace, that lag lets
-      {{lag_pct}} of a budget out before we see it, inside the {{overshoot_pct}} tolerance. Near the end of a budget,
-      bids already sent count as spent until their result is known.
+      Some win notices come late or never, so only billing's count is sure, and it is {{spend_lag_s}} behind. Add one
+      controller period, {{pacing_s}}, before a new multiplier lands. At the fastest pace we allow, {{lag_pct}} of a
+      budget can leave in that time unseen, inside the {{overshoot_pct}} tolerance. A faster cap would pass it.
     cost: The controller trails the traffic by a minute or two, and a budget whose auctions are too few ends the day unspent.
     leaves_open: 'Tidewell''s bids at the blog have sat near {{shade_bid}} for weeks. The price model knows the prices around that bid, and little elsewhere.'
-    numbers: [full_speed_x, full_speed_share, pacing_s, spend_lag_s, pace_cap, lag_pct, overshoot_pct, shade_bid]
-    term: pacing
+    numbers: [full_speed_x, full_speed_share, pacing_s, spend_lag_s, pace_cap, peak_factor, lag_pct, overshoot_pct]
+    term: budget-pacing
     pictures: [spend-by-hour, map:pace]
     ask: 'Tidewell''s auctions would cost {{full_speed_x}} its budget. How do we choose which to buy?'
     wrong:
@@ -345,11 +356,12 @@ steps:
       kind: example
       says: 'Every row with an outcome is an auction our bid won. Slots the model rates low get low bids, lose, and never get a row that could prove it wrong. At the blog, bids far from {{shade_bid}} are never tried.'
     idea: >-
-      On {{explore_pct}} of auctions, bid an amount drawn at random between nothing and a ceiling set for the slot,
-      ignoring the model. Save the draw and its chance with the row. Those wins come from every kind of impression,
-      not only the ones the model liked, and those bids test every price. The random rows teach both models, and
-      count {{explore_weight}} normal rows each in every check, since each stands for that many auctions. A daily limit keeps the
-      random bids to {{explore_euros}} of Tidewell's budget.
+      On {{explore_pct}} of the auctions we bid on, picked by a random draw, bid an amount drawn at random between
+      nothing and a ceiling set for the slot, ignoring the model. Save two chances with the row: that it was drawn, and
+      that its random bid would beat the price it met. Those wins come from every kind of impression, not only the ones
+      the model liked, and those bids test every price. The random rows teach both models. In every check each counts
+      one over its chance, at least {{explore_weight}} normal rows, since it stands for that many auctions. A daily
+      limit keeps the random bids to {{explore_euros}} of Tidewell's budget.
     moves: [options-with-verdicts]
     options:
       - try: Train only on what we won
@@ -360,9 +372,13 @@ steps:
         why: 'it learns about the slots near the line and nothing about the ones far below it, and nobody knows what share they stand for'
       - try: A small random share, with its chance saved
         verdict: our pick
+    worked: >-
+      We bid on {{bids_per_day}}, so the draw makes {{explore_bids}} random bids a day. At the blog, Tidewell's random
+      bids spread from nothing to {{price_top_cents}}, so the price model sees wins and losses at every level, not only
+      near {{shade_bid}}.
     cost: Random bids buy worse impressions with real money. The limit bounds that, and the random rows are few, so they correct slowly.
     leaves_open: A new bidder, trained with these rows, looks better on old logs. How do we prove it on live money when campaigns share auctions and budgets?
-    numbers: [shade_bid, explore_pct, explore_weight, explore_euros]
+    numbers: [shade_bid, explore_pct, explore_weight, explore_euros, bids_per_day, explore_bids]
     term: selection-bias
     pictures: [blog-prices, map:random-bids]
     ask: Which row in our data could show that a slot the model rates low is good?
@@ -380,9 +396,9 @@ steps:
       Give each arm its own money and its own users. Users are split by a fixed hash of their id, so Ines always meets
       the same arm. Each campaign's budget is split in the same shares, and each arm paces its own part. Now no
       auction has both arms in it, and neither can spend the other's money. The new bidder gets {{treat_pct}} for
-      {{test_days}}, and the result is read {{test_wait_days}} after the start, once its conversions have settled.
-      Stop early if it overspends, its win rate jumps, or it misses the deadline. A routine retrain needs none of this:
-      the settled-day check, a day of scoring beside the live bidder without sending, and a slow ramp.
+      {{test_days}}, and the result is read {{test_wait_days}} after the start, once its conversions have settled. It
+      stops early if it overspends or misses the deadline. A routine retrain needs no split: the settled-day check, a
+      day scoring beside the live bidder, then a slow ramp.
     moves: [options-with-verdicts, wrong-answer-failing]
     options:
       - try: Split the campaigns
@@ -394,11 +410,12 @@ steps:
       - try: Split the users and every budget
         verdict: our pick
     worked: >-
-      Tidewell's new-bidder share sees {{test_convs_per_campaign}} conversions over the whole test, far too few to judge
-      Tidewell. Pooled over every campaign, it is {{test_convs}}, and the spread between campaigns says how sure we are.
+      Tidewell's new-bidder share sees {{test_convs_per_campaign}} over the whole test, far too few to judge Tidewell.
+      Pooled over every campaign, it is {{test_convs}}. Count noise alone then hides only a gap under about
+      {{test_gap_pct}}, and the spread between campaigns decides the rest.
     cost: Each arm's budget is smaller, so each paces a little worse, and a new design waits {{test_wait_days}} for its answer.
     leaves_open: The new bidder is live. One night, the market around the blog changes, and no order will say so for days.
-    numbers: [treat_pct, test_days, test_wait_days, test_convs_per_campaign, test_convs]
+    numbers: [treat_pct, test_days, test_wait_days, test_convs_per_campaign, test_convs, test_gap_pct]
     term: budget-split
     pictures: [two-splits, map:split-test]
     ask: Both bidders work for Tidewell, with one budget. How do we compare them fairly?
@@ -411,7 +428,7 @@ steps:
     title: Notice a changed market within the hour
     reason:
       kind: example
-      says: 'A large rival stops buying the blog''s slots overnight. Prices there fall below {{drift_top_cents}}. Tidewell still bids {{shade_bid}}, wins every one, and pays twice what it needs. Its orders still cost less than 40, so nothing seems wrong.'
+      says: 'A large rival stops buying the blog''s slots overnight. Prices there fall below {{drift_top_cents}}. Tidewell still bids {{shade_bid}}, wins every one, and pays twice what it needs. Its orders still cost less than its target, so nothing seems wrong.'
     idea: >-
       Watch what needs no conversion, every hour, by slot and campaign: the win rate, the lowest winning price that
       each win reports, spend against its curve, and predicted conversions against first-day ones, scaled by the share
@@ -421,12 +438,14 @@ steps:
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
       With prices now spread below {{drift_top_cents}}, the best bid for Ines's slot is {{drift_bid}}. Until the price
-      model moves, {{drift_overpay_pct}} of what Tidewell pays at the blog buys nothing.
+      model moves, {{drift_overpay_pct}} of what Tidewell pays at the blog buys nothing. We bid on about
+      {{blog_bids_hour}} of the blog's auctions, so an hour's win rate is known to within about {{win_sd_pts}}, and a jump
+      from {{shade_win}} to nearly all shows within minutes.
     cost: >-
       An alarm says something changed, not why. A holiday sale moves win rates too, so a person looks before a
       correction goes further than its limit.
     leaves_open: Nothing. This is the final design.
-    numbers: [drift_top_cents, shade_bid, drift_bid, drift_overpay_pct]
+    numbers: [drift_top_cents, shade_bid, drift_bid, drift_overpay_pct, blog_bids_hour, win_sd_pts]
     term: drift
     pictures: [blog-hours, map:watch]
     ask: Prices at the blog halved last night. What tells us today, before any order does?
@@ -443,7 +462,7 @@ final:
     - id: flow-bid
       title: Ines's auction at 07:40
       lines:
-        - 'The exchange offers the blog''s slot, with Ines''s device and the page, and waits {{exchange_ms}}.'
+        - 'The exchange offers the blog''s slot, with Ines''s device and the page, and wants a bid within {{our_ms}}.'
         - The filter keeps a hundred campaigns that fit her and have budget. Tidewell is kept, since she visited yesterday.
         - The click part and the conversion part score each one, and the correction makes each chance real.
         - Each worth is the chance times the target times the campaign's multiplier. Tidewell's is highest.
@@ -477,7 +496,7 @@ go_deeper:
     pictures: [fallback]
   - id: last-euros
     title: The last euros of a budget
-    covers: 'open bids counted as spent; the lowest pace near the end; billing slowing to twice its lag lets out {{slow_lag_pct}}, past the tolerance, so the fastest pace allowed falls as the budget nears its end'
+    covers: 'open bids counted as spent; billing slowing to twice its lag lets out {{slow_lag_pct}} at the fastest pace, past the tolerance, so the fastest pace allowed falls as the budget nears its end'
     pictures: [last-euros]
   - id: sale-week
     title: When buyers order faster
@@ -554,10 +573,10 @@ pictures:
     look: clean
     where: check-chance
     stages: [said, settled]
-  - id: four-bids
-    shows: 'Four bids for Ines''s slot: the chance each wins, and what each gains on average'
-    kind: 'bar chart, two stages'
-    look: clean
+  - id: three-bids
+    shows: 'Three bids for Ines''s slot: the fixed bid, half the worth, the full worth; the chance each wins, and what each gains on average'
+    kind: 'hand-drawn bars, two stages'
+    look: sketch
     where: shade
     stages: [win, gain]
   - id: spend-by-hour
@@ -579,9 +598,9 @@ pictures:
     where: split-test
     stages: [users, budgets]
   - id: blog-hours
-    shows: 'Tidewell''s win rate and the lowest winning price at the blog, hour by hour across the night the rival leaves'
-    kind: 'bar chart, two stages'
-    look: clean
+    shows: 'Our win rate and the lowest winning price at the blog, hour by hour across the night the rival leaves'
+    kind: 'hand-drawn bars, two stages'
+    look: sketch
     where: watch
     stages: [win-rate, price]
   - id: flow-bid
