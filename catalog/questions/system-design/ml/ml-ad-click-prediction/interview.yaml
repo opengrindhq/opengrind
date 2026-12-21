@@ -1,0 +1,225 @@
+# The interviewer's notes for Ad Click Prediction, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the part of an ad system that predicts clicks. Ilse opens an article about balcony gardens in a news app, and the page has one ad slot. Some ads pay when someone clicks, and one bank pays for every view. How would you help the auction choose?
+clarifications:
+- ask: Which part is mine?
+  answer: The chance of a click. Finding the ads that may run is done, and so is the auction. It ranks ads by what a view is worth, the bid times your chance.
+  shows: question
+- ask: How do advertisers pay?
+  answer: Most pay by the click. The winner pays the lowest price that still beats the next ad, worked out from your chance. Some pay by the view, for the same slots.
+- ask: How many slots are there to fill?
+  answer: About {{auctions_per_day}}, and {{seen_pct}} of the ads shown are really seen on screen.
+- ask: How often do people click?
+  answer: About one view in {{views_per_click}}.
+- ask: How many ads for one slot, and how long do I have?
+  answer: About {{candidates}}, and your part has {{rank_ms}}.
+- ask: Do we know what was seen, and which clicks are real?
+  answer: The app reports whether an ad was on screen long enough to see. A separate service marks clicks from bots and slips of the thumb. Trust both.
+- ask: How often do ads change?
+  answer: Thousands start every hour, and any of them may stop at any moment.
+- ask: What ranks the ads today?
+  answer: The bid times each ad's past click rate. Every view and click is logged with an id, and you may log more.
+- ask: Do we learn about sales after the click?
+  answer: From some advertisers, days late. Start with clicks.
+- ask: Can I use what readers do elsewhere in the app?
+  answer: Only what they agreed to share. The request says what that is.
+- ask: Can we run experiments?
+  answer: Yes, on some of the readers, for as long as you need.
+path:
+- phase: Scope, and what the auction does with the chance
+  minutes: 6
+  steps: []
+- phase: A first price, what a row is, and what it holds
+  minutes: 10
+  steps:
+  - past-rate
+  - seen-ads
+  - at-the-time
+- phase: A model that weighs signs, and where its weights live
+  minutes: 9
+  steps:
+  - weigh-signs
+  - one-table
+- phase: Which rows to train on, a fair test, and fresh weights
+  minutes: 9
+  steps:
+  - keep-some
+  - later-hours
+  - every-hour
+- phase: Groups of ads, ads that never win, and a launch
+  minutes: 11
+  steps:
+  - by-group
+  - drawn-ads
+  - few-people
+probes:
+- step: past-rate
+  first: It's day one, and you have no model. Tallybrook pays {{bank_cents}} for a view, and Claywick pays {{clay_bid}} for a click. Who gets the slot?
+  push:
+  - An ad started ten minutes ago. It has five views and one click. What's a view of it worth?
+  - Does this part survive once you have a model?
+  good: Multiplies the bid by the ad's past click rate, and compares cents for a view. Steadies a new ad's rate with pretend views at the usual rate, so Mossbed gets about {{moss_steady_pct}} and not one in five. Keeps it as the fallback when a model is late, and as the bar to beat.
+- step: seen-ads
+  first: You want to train a model on the logs. What exactly is one row?
+  push:
+  - An ad was shown at the bottom of a long article, and nobody clicked. What does that tell you?
+  - How long do you wait for the click, and how did you choose that?
+  good: One ad that was really on screen. A yes if a real click comes within about {{click_window_min}}, a no if that time passes. Ads never on screen, and ads that lost, make no row. Chooses the wait by watching some views for a day and seeing when their clicks come. Counts the late clicks.
+- step: at-the-time
+  first: Femi sees Mossbed's ad at 08:06 and clicks. You build the row that night. Where do its facts come from?
+  push:
+  - The ad's table says one click. Would you put that in the row?
+  - You think of a new sign today. When can a model use it?
+  good: From what the ad server knew at 08:06, saved with the showing. The one click in the table is Femi's own, so the row would hold its answer, and the test would look far better than live. Marks missing signs. A new sign is saved for some weeks first, or rebuilt as of each showing's time with care.
+- step: weigh-signs
+  first: Mossbed's ad is ten minutes old, with almost no past. How do you give it a chance?
+  push:
+  - Why not a large neural network for every ad?
+  - How does your model know that garden ads do well on garden pages?
+  good: Learns what each sign does to the odds, so a new ad borrows from ads like it. Gives the garden ad and garden page pair a sign of its own. Scores {{candidates}} in {{scoring_ms}} on one core, against {{rank_ms}}. A network finds pairs by itself but costs about ten times the work, so it may take the best hundred later. Knows the slot is a sign too.
+- step: one-table
+  first: You see {{distinct_values}} in a month, and new ones every second. Where does each one's weight live?
+  push:
+  - Two values land in the same place. How bad is that?
+  - You double the table, and the test hardly moves. What does that tell you?
+  good: 'In one table of fixed size, at a place found by hashing the name. No list of names, and a new id needs no setup. Most values share a place, and that''s fine, since nearly all were seen once or twice. Meeting a common one is what hurts, about {{meet_common_pct}} of the time. If doubling changes nothing, the table isn''t the limit, and better pairs are.'
+- step: keep-some
+  first: A month of views is {{rows_history}}, and 99 in 100 say no click. Do you train on all of them?
+  push:
+  - You keep one no in ten. What does the model now say about Claywick, and does it matter?
+  - Every ad is too high by about the same. Isn't the winner the same?
+  good: Keeps every click and one no in {{keep_one_in}}, picked by a hash. The odds come out ten times too high, so Claywick reads {{clay_raw_pct}}, not {{clay_model_pct}}. Divides the odds by {{keep_one_in}} before the auction. Without that, ads that pay by the view would never win. Saves the number with the weights. In tests, a kept no counts as ten.
+- step: later-hours
+  first: You have two models. How do you tell which one is better before going live?
+  push:
+  - One model says exactly twice what the other says. Does your test see that?
+  - A teammate mixes a week of rows and holds some back. What's wrong with that?
+  good: Trains up to one night and scores the next day, on the same rows for both. Uses log loss, against always saying the average, so a doubled chance scores {{loss_double}} and loses to the guesser although the order is the same. Mixed rows share ads and hours. Measures doubt by drawing whole advertisers, not single views.
+- step: every-hour
+  first: Thousands of ads start every hour. How do your weights keep up?
+  push:
+  - Why not learn from every click as it comes?
+  - A broken report loses a third of one hour's clicks. What happens next?
+  good: Moves the live weights each hour with settled rows, live within about two hours of a view. Learning at once sees clicks before their no's. Checks each hour's click rate and missing signs against the same hour in past weeks, and holds a bad one. A person looks. Keeps the last versions to go back to, and rebuilds weekly.
+- step: by-group
+  first: Over a day you expect {{clicks_per_day}}, and that's how many come. Are you done?
+  push:
+  - Ads seen under a thousand times come out a quarter too high. Why those?
+  - Mossbed wins either way. So who's hurt?
+  - How soon would you know that the live model has gone wrong?
+  good: No. Compares expected with seen by group, each ad in one group. The auction picks young ads that were guessed too high. One correction per group, with at least {{slice_clicks_needed}}, or it borrows a larger group's. Mossbed pays {{moss_price_model}}, not {{moss_price}}, so the slot goes cheaply. Watches the ratio before correcting, and calls people within about two and a half hours.
+- step: drawn-ads
+  first: Trowelby sells hand tools. Your model says 1 in 100 on garden pages, and it never wins. The truth is 2.4. How do you find out?
+  push:
+  - Won't more data sort it out?
+  - Finance asks why you give slots away. What do you say?
+  good: No row ever says so, since it's never seen. In about {{explore_pct}} of auctions, draws the winner from the top {{explore_top}}, and saves that chance. In a week {{trowel_clicks_week}} come where {{trowel_said_clicks_week}} were expected. Costs at most that share of revenue. Uses the rows as a fairer test too. Says that ads below the top few stay unknown.
+- step: few-people
+  first: A new model passes every test on old rows. Do you give it all the slots?
+  push:
+  - After two weeks, revenue is up 4 in 100. Do you launch?
+  - Both groups spend from the same budgets. Is that a problem?
+  good: Scores live auctions unused for a day, then serves one group of people, drawn once by a hash, with its own share of each budget. If clicks are flat and each costs more, the chances are too low, so it stops. Guardrails are expected against seen, sales for each dollar, ads hidden, late answers. Knows the smallest change it can see, about {{arm_change_pct}}.
+- step: late-part
+  first: Your predictor doesn't answer within {{rank_ms}}. What does the reader see?
+  good: An ad, on time. The auction uses each ad's steadied past rate, from counts the ad server already holds. The ad fits a little less well. A count that comes late is marked missing, not zero. Bad weights already live are fixed by going back a version, then learning the good hours again.
+- step: top-slot
+  first: Ads in the first slot get more clicks than ads in the last. What does your model make of that?
+  push:
+  - Which slot do you use when you score ads against each other?
+  good: The place earns some of those clicks. Makes the slot a sign, so it takes its own credit, or ads that won the top slot look better and win again. Scores every ad for the same slot. Counts an ad's past clicks against what its slots usually get.
+- step: bigger-model
+  first: You have the machines for a neural network now. Where would you put it?
+  good: After the simple model, on the best hundred. A tenth of the ads at ten times the work adds about as much again. It must beat the simple model on later hours, and needs its own corrections by group. Checks now and then, away from live pages, how often the simple model cut the network's winner.
+- step: lucky-guesses
+  first: Your chances are right on average over all the ads. Why do the winners still come out too high?
+  good: The auction picks the highest guess, so it picks luck as well as quality. Rougher guesses make a larger gap, which is why young ads are worst. A correction worked out on winners changes who wins next hour. Moves each one part of the way, and checks on the ads drawn by chance.
+- step: false-clicks
+  first: The service marks a click as a bot's, six hours after you learned from it. What do you do?
+  good: Turns the row into a no, puts the ad's counts right, and refunds the advertiser. The live weights learned only a little from it, and the weekly rebuild clears that. A flood on one ad shows as a jump in its own click rate, and its rows are held. Watches hidden ads and sales for ads that trick people.
+- step: sale-price
+  first: Some advertisers want to pay only when someone buys. What changes?
+  good: Adds a second chance, of a sale after a click, and multiplies the two, so both must be right as numbers. Sales come days late, so it learns only from settled clicks. Only some advertisers report, so it doesn't price by it where nobody does. The click model stays.
+- step: no-consent
+  first: A reader shares nothing about what they follow. What happens to your chance?
+  good: Interests are marked missing and never guessed. The page, the ad and the hour still speak. Compares expected with seen for these readers alone, to see if the model leans on a sign they don't have. When someone withdraws, the next request carries nothing, and saved history is deleted.
+wrong_roads:
+- says: Treats it as sorting, and cares only about the order
+  exposes: Ads that pay by the view are compared in real cents, so a chance that's too high beats them all.
+- says: Counts every showing without a click as a no
+  exposes: Ads low on a page look bad because nobody scrolled to them.
+  shows: claywick-showings
+- says: Looks the ad's counts up when the click arrives
+  exposes: The count already holds the click the row is about.
+  shows: femi-row@looked-up
+- says: Drops most no's and uses the chance as it comes
+  exposes: Clicks look about ten times too common, and the auction spends by it.
+  shows: five-thousand@kept
+- says: Tests on a random share of the same week
+  exposes: The same ads and hours sit on both sides, and live the model always meets the next hour.
+- says: Trusts the total, since expected and seen agree
+  exposes: Young ads are a quarter too high, and too few to show in the total.
+  shows: said-and-seen
+- says: Expects more data to fix an ad that never wins
+  exposes: More data holds more of the ads that win, and nothing about the others.
+  shows: too-low@stuck
+- says: Launches because revenue rose
+  exposes: Every click got dearer, and nobody clicked more.
+  shows: dearer-clicks
+levels:
+  mid: Turns a bid for a click into cents for a view. Counts only ads that were seen, and waits before calling a no. Trains a quick model on sensible signs, and knows why being right 99 times in 100 means nothing here.
+  senior: Says why the number itself must be right, and undoes the dropped rows. Saves the signs when the ad is shown, tests on later hours, learns each hour after a check, and compares clicks expected with clicks seen by group.
+  staff: Sees early that the logs hold only ads that won, and draws a few winners by chance. Shows how a chance that's wrong moves a price, and how revenue can rise for a bad reason. Puts times on the loop, and says what stays unknown.
+rubric:
+- dimension: framing
+  strong: Asks what the auction does with the chance and who pays for what. Says the number has to be right, not only the order.
+  weak: Calls it ranking or yes and no, and never asks how the number is used.
+  level:
+    mid: Predicts the chance of a click, and multiplies it by the bid.
+    senior: Explains why ads that pay by the view make order alone fail.
+    staff: Ties a wrong chance to a wrong price, in cents.
+- dimension: dataAndFeatures
+  strong: One row is a seen ad, settled after a wait, with the signs saved as the ad was shown and gaps marked.
+  weak: Counts every showing, or looks facts up later.
+  level:
+    mid: Waits for the click, and lists useful signs.
+    senior: Saves what the ad server knew, and drops ads nobody saw.
+    staff: Chooses the wait by measuring it, and plans how a new sign gets its past.
+- dimension: modelChoice
+  strong: Starts with past rates, then a cheap model that weighs signs, with weights in a table of fixed size. Drops most no's and undoes it exactly.
+  weak: Reaches for a large network with no reason, or uses the raw chance after dropping rows.
+  level:
+    mid: Picks a model that fits the time allowed.
+    senior: Works out what dropping rows does to the odds, and undoes it.
+    staff: Says where a larger model would go, and what it must beat.
+- dimension: evaluation
+  strong: Tests on later hours with a score that sees a wrong number, then by group, on drawn ads, and on people with guardrails.
+  weak: Quotes how often the model is right, or a random share of the same rows.
+  level:
+    mid: Knows why being right most of the time means nothing.
+    senior: Tests forward in time, and compares expected with seen by group.
+    staff: Says how large a change each test can see, and reads what's behind a rise in revenue.
+- dimension: servingAndMonitoring
+  strong: Answers in time with a fallback. Learns each settled hour after a check, watches groups before correcting them, and can go back.
+  weak: Retrains now and then, and watches only revenue.
+  level:
+    mid: Has an answer when the model is late.
+    senior: Holds back a broken hour, and keeps old versions.
+    staff: Says who is called, how soon, and what they do.
+- dimension: communication
+  strong: Follows one page through the design, says what each choice costs, and takes a push as news.
+  weak: Lists parts and models, with no ad and no price.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads the talk to the risky parts, and says what stays unknown.
+notes: 'If the candidate treats the task as sorting, bring up Tallybrook''s offer for a view and let them find out why order isn''t enough. Don''t explain it.
+
+
+  On garden pages the real chances are 2 in 100 for Claywick, 2.5 for Mossbed and 2.4 for Trowelby. Say them only when a probe needs one. Give Mossbed''s 2.5 only after they have asked how good the model''s {{moss_model_pct}} is.
+
+
+  Two roads that both fail for Trowelby are more data and free views for new ads: it''s an old ad that never wins on these pages.
+
+
+  If they never mention ads that lost, keep the probe on Trowelby for the end, with time to spare. It''s the one that tells levels apart.'
