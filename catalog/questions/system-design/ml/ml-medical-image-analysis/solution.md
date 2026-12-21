@@ -25,14 +25,14 @@ Ask before you design. These answers shape everything after.
 | What does the tool do for the radiologist? | It marks suspected findings on the scan, and moves scans that may hold an urgent one up the list of scans waiting to be read. A radiologist, the reader, still reads every scan and writes the report. It never diagnoses. |
 | Which findings? | A short fixed list: a collapsed lung, fluid round the lung, pneumonia, a nodule, an enlarged heart and a broken rib. A collapsed lung that nobody has treated yet is the urgent one. |
 | How many scans, and how fast? | {{hospitals}}, each taking about {{scans_per_site_day}}. A mark must be on the list within {{flag_seconds}} of the scan arriving. |
-| Where may scans go? | Scans stay inside each hospital. De-identified copies of chosen scans may leave for labelling, under an agreement with each hospital. |
+| Where may scans go? | Scans stay inside each hospital. De-identified copies, with the name and every identifying field taken off, may leave for labelling and training. They go to one store the group runs, under an agreement with each hospital. |
 | What labels exist? | Every scan has the report its reader wrote. A panel of chest specialists can read about {{panel_scans_day}}, counting two specialists on each and a third where they disagree. A later result, such as a CT or a second X-ray, exists for a few scans. |
 | How are scans read today? | In arrival order, with scans the referring doctor marked urgent first. |
 | Can we try it on patients? | The hospitals' review board approves any change to care. Running it without showing anything, a trial with readers, and starting one hospital at a time are allowed. |
 
 So we build a tool that marks suspected findings on every chest X-ray, and moves scans with an urgent one up the list before anyone reads them. It learns from labels that specialists have checked, not only from reports.
 
-It must work at hospitals it never trained on, with every scanner make among them, before readers rely on it. Scans stay inside each hospital, and we must notice when the tool stops working.
+It must work at hospitals it never trained on, with every scanner make among them, before readers rely on it. Scans stay inside each hospital, and only de-identified copies leave. And we must notice when the tool stops working.
 
 What does doing well mean? Fewer untreated collapsed lungs read late or missed, at a load of wrong marks that readers accept. {{fig:goal}} splits that into what we measure.
 
@@ -40,7 +40,7 @@ What does doing well mean? Fewer untreated collapsed lungs read late or missed, 
 
 Accuracy is no measure here. Marking nothing is right for every scan but one in {{one_in_untreated}}.
 
-Two promises sit beside the goal. A mark arrives within {{flag_seconds}}, and the old order comes back whenever the tool is down. And results are given for each finding, each hospital and each scanner make, never as one average.
+Two promises sit beside the goal. A mark arrives within {{flag_seconds}}, and the old order comes back whenever the tool is down. And results are given for each finding, each hospital and each scanner make, each with how sure it is, never as one average.
 
 We leave out diagnosis, treatment advice and writing the report. The scanners, the hospital's image archive and billing are someone else's. So are other kinds of scan, such as CT.
 
@@ -98,6 +98,8 @@ A model learns from scans whose findings are known. The hospitals' archives hold
 
 A small text model reads each report, and marks every finding present, absent or unsure. That gives a label, the answer a model learns from, for every scan in the archive. It's free, and it's there at once.
 
+The text model runs inside each hospital, so no report leaves. An unsure finding is left out of training for that finding.
+
 {{figure: two-reports@text}}
 
 Mrs Hart's report gives collapsed lung present, fluid present, and the other four absent. Marco's says "No acute finding", so every finding comes out absent. Yet his lung had started to collapse.
@@ -118,19 +120,23 @@ The labels exist. Something must now read Mrs Hart's image and Marco's, and say 
 
 > Think first: Mrs Hart's scan holds a collapsed lung and fluid. What should the model output, and how do we score it?
 
-We train one convolutional network, a kind of model built to read images. It starts from one already trained on everyday photos, and is fine-tuned on the report labels.
+We train one convolutional network, a kind of model built to read images. It starts from one already trained on everyday photos, and is fine-tuned on the report labels: trained a little further, so it learns chest X-rays.
 
-It has an output for each finding, each its own yes or no, because one scan can hold several. Mrs Hart's holds two. A single "normal or not" won't do: the list must know which finding is urgent.
+It has an output for each finding, a score from 0 to 1, high for yes. Each is its own yes or no, because one scan can hold several. Mrs Hart's holds two. A single "normal or not" won't do: the list must know which finding is urgent.
 
 {{figure: six-scores@network}}
 
-The network also gives a map of the parts of the image that drove each score. The reading screen draws it as an outline. A box inside each hospital runs the network once for every scan.
+The network also gives a map: how much each part of the image drove each score. The reading screen draws it as an outline. A box inside each hospital runs the network once for every scan.
 
 {{figure: six-scores}}
 
 Mrs Hart scores 0.93 for a collapsed lung, and 0.81 for fluid.
 
 Marco's collapsed lung scores 0.04.
+
+Where does training run? It needs millions of scans and far more computing than a scoring box. So each training hospital sends de-identified copies of its archived scans, with their labels, to one training store the group runs. Only the trained model comes back.
+
+The price is millions of chest X-rays in one place. Access to the store is tight and logged, and a hospital that won't sign can only be tested on. Training inside every hospital is the other road, and Go deeper weighs it.
 
 How do we judge it? Not by accuracy over all scans. A model that never marks a collapsed lung is wrong on one scan in {{one_in_untreated}}, and useless. We ask for its **sensitivity**: of the scans that really hold a finding, the share it marks.
 
@@ -161,7 +167,7 @@ So we split by hospital. Of the {{hospitals}}, {{held_out_sites}} give no scan t
 
 Their scans are the test, and every result is given hospital by hospital. That's **external validation**: a test on hospitals the model never trained on, which is how it will meet the next one.
 
-The same first model, on the held-out hospitals with their report labels, marks {{first_report_pct}} of collapsed lungs, not {{first_random_pct}}. The gap is what the random split hid.
+The same first model, on the held-out hospitals with their report labels, marks {{first_report_pct}} of collapsed lungs, not {{first_random_pct}}. Most of the gap is what the random split hid. Some is the new hospitals' own mix of patients and report styles.
 
 The held-out hospitals teach the model nothing until they rotate into training. And the test's labels are still reports.
 
@@ -173,21 +179,21 @@ Score the test against reports, and a model that marks Marco's line is wrong. A 
 
 > Think first: Marco's report says clear, and his X-ray two days later shows a collapse. What does the test count his first scan as, and who decides?
 
-A panel of chest specialists reads de-identified copies of the test scans: copies with the name and every identifying field taken off. Each specialist reads alone, without the report, the model's scores or another's call. Each marks every finding and draws its outline.
+A panel of chest specialists reads de-identified copies of the test scans. Each specialist reads blind: alone, without the report, the model's scores or another's call. Each marks every finding and draws its outline.
 
 {{figure: three-readers@two}}
 
-Two read every scan. On Marco's, reader A draws a line at the top of the right lung, and reader B sees nothing. A third settles any finding they disagree on.
+Two read every scan. On Marco's, specialist A draws a line at the top of the right lung, and specialist B sees nothing. A third settles any finding they disagree on.
 
 {{figure: three-readers}}
 
-Reader C agrees with A. So the collapsed lung is present, two of three. On Mrs Hart's scan, all agree.
+Specialist C agrees with A. So the collapsed lung is present, two of three. On Mrs Hart's scan, all agree.
 
 The label is the majority, and the split is kept: two of three is a harder case than three of three. This is the **reference standard**: the answer we agree to score against. Reports still train the model.
 
-Why not one specialist per scan? It halves the time, but on Marco's scan reader B alone would have said clear. And the panel never sees the report. Specialists lean on it, and Marco's line would be missed a second time.
+Why not one specialist per scan? It halves the time, but on Marco's scan specialist B alone would have said clear. And the panel never sees the report. Specialists lean on it, and Marco's line would be missed a second time.
 
-Specialist time is the price. The panel reads about {{panel_scans_day}}, counting both readers and the third. Specialists share blind spots too, and a later result checks them where one exists.
+Specialist time is the price. The panel reads about {{panel_scans_day}}, counting both specialists and the third. Specialists share blind spots too, and a later result checks them where one exists.
 
 An untreated collapsed lung is in one of every {{one_in_untreated}}, and the panel reads a few hundred scans a day. Which ones should it read?
 
@@ -202,35 +208,41 @@ Drawn at random, the panel's {{panel_scans_day}} hold an untreated collapsed lun
 | Read scans at random | Breaks: the test would take {{random_days}} |
 | Read only scans with a later result | Breaks: they exist where someone already suspected, or where the patient came back worse, like Marco |
 | Read every scan that the report or the model calls positive | Breaks: what readers and the model both missed is never read, and that's what the tool is for |
-| Three groups, each with its chance saved | Our pick |
+| Three groups, each with its read rate saved | Our pick |
 
 The second option's trap has a name, **verification bias**: answers that exist only where the old process already looked. A patient like Marco who never came back has no later result. A test built from later results never holds them.
 
-So the test is {{window_days}} of the held-out hospitals' scans, read in three groups, as {{fig:three-groups}} shows. Each group has its own chance of being read, saved with the scan.
+So the test is {{window_days}} of the held-out hospitals' scans, read in three groups, as {{fig:three-groups}} shows. Each group has its own read rate: the share of its scans the panel reads. The rate is saved with each scan read.
 
 {{figure: three-groups@groups}}
 
-1. Every scan whose report or a later result names a collapsed lung, with chance one.
-2. Scans whose order says breathless, chest pain or after a procedure, with chance {{breathless_chance_pct}}.
-3. Every other scan, with chance {{random_chance_pct}}.
+1. Every scan whose report or a later result names a collapsed lung. Every one is read.
+2. Scans whose order says breathless, chest pain or after a procedure, read at {{breathless_chance_pct}}.
+3. Every other scan, read at {{random_chance_pct}}.
 
-Each scan read counts for one over its chance. So the test counts as if every held-out scan were read.
+A scan read from the second group stands for ten: itself, and nine like it that nobody read. One read from the third group stands for a hundred. Counting each scan read this way is called weighting, and the test then counts as if every held-out scan were read.
 
 {{figure: three-groups}}
 
-Marco's scan is in the first group: his later X-ray exists because he came back. Now take a patient like him whose small collapse healed alone, and who never came back. Their order said breathless, so their scan is in the second group. It's read once in ten such scans, and each one read counts for ten.
+Marco's scan is in the first group: his later X-ray exists because he came back. Now take a patient like him whose small collapse healed alone, and who never came back. Their order said breathless, so their scan is in the second group. It's read once in ten such scans, and if read it counts for ten.
 
-Is the test big enough? It holds about {{test_untreated}} untreated collapsed lungs. But the few read at one in ten or one in a hundred each count for many.
+Is the test big enough? It holds about {{test_untreated}} untreated collapsed lungs. But the few read at one in ten or one in a hundred each count for many, so one of them moves a rate as much as many light ones.
 
 So the test is only as sure as {{test_effective}} read at random. A rate on it is sure to about {{test_interval_pts}}.
 
-About {{test_missed}} of those cases are readers' misses, most of them patients who came back. So the test says only roughly how the model does on misses that healed alone. Step 9 measures what readers do with the tool.
+"Sure to about" means this from here on: the true rate lies within that many points of the one we measure, 95 times in 100.
+
+The cases the tool is for are readers' misses, and the test holds about {{test_missed}}. Most are patients who came back, like Marco.
+
+A miss that healed alone is read only at one in ten or one in a hundred, so only a handful are in the test. So the test says only roughly how the model does on them. Step 9 measures what readers do with the tool.
 
 Reading the whole test takes the panel {{panel_days}}, spread over the weeks the window's scans arrive.
 
-Why not pick as many positives as we can, and count each once? Then the test holds far more collapsed lungs than any hospital does, and every rate it gives is for that mix.
+Why not fill the test with as many positives as we can, and count each once? Most positives we can find come from reports, so they are cases readers found, the easy ones. Sensitivity on them looks better than on the misses the tool is for.
 
-The weights have a cost. A scan that counts for a hundred can swing a rate alone. And the first group is the old process's own picks, which is fair only because its chance is saved.
+And counted once, the test holds far more collapsed lungs than any hospital. Sensitivity doesn't depend on that mix. But marks a day, and the share of marks that are real, do: they need every clear scan counted at its weight.
+
+The weights have a cost. A scan that counts for a hundred can swing a rate alone. And the first group is the old process's own picks. That's fair only because every group's read rate is saved, so the test knows what each scan stands for.
 
 The test is ready. On it, the first model scores Marco's scan 0.04 and Mrs Hart's 0.93. Why so far apart?
 
@@ -248,7 +260,9 @@ Look at where it looked, in {{fig:where-it-looks}}. On Mrs Hart's scan, the firs
 
 The model learned the tube. Most collapsed lungs in the reports are on scans like Mrs Hart's, taken after a tube went in, and a tube is easy to see. That's **shortcut learning**: a model using a sign that comes with the label in training, but isn't the finding.
 
-The reports say when a tube is in, so the network gets one more output: tube present. An urgent mark now means a collapsed lung with no tube. And untreated cases weigh more in training.
+The reports say when a tube is in, so the network gets one more output: tube present. The tube now has an output of its own, and an urgent mark means a collapsed lung with no tube.
+
+So we can score the collapse output on scans with no tube, and weigh those untreated cases more in training. On them there is no tube to lean on, so the output has to learn the line itself.
 
 {{figure: where-it-looks}}
 
@@ -256,9 +270,9 @@ The new model's map on Marco's scan lights the top of the right lung, and scores
 
 Could we drop every tube scan from training instead? Then the model meets tube scans every day without ever having seen one. And it still has to mark their fluid.
 
-So the gate for a new model is the untreated slice, never the overall rate. The overall rate hid the only number that mattered.
+So the gate for a new model is the untreated slice, never the overall rate. A slice is the part of the test that shares one trait, here no tube yet. The overall rate hid the only number that mattered.
 
-A slice has to be named before it can be checked, or it stays hidden in the average. So we name them before the test is read: hospital, scanner make, ward or clinic, age and sex, and treated or not. Marco, young, tall and thin, is a classic untreated case.
+A slice has to be named before it can be checked, or it stays hidden in the average. So we name them before the test is read: hospital, scanner make, portable or room, ward or clinic, age, sex, body size where it's recorded, and treated or not. Marco, young, tall and thin, is a classic untreated case.
 
 The untreated slice is small, too. And to give the new output real outlines to learn from, the panel also reads the training hospitals' reported untreated cases, about {{load_train_day}}.
 
@@ -276,17 +290,17 @@ So for each finding, we try a few lines on the weighted test and count both side
 
 {{figure: three-lines@misses}}
 
-The high line misses {{high_misses_month}}, the middle one {{mid_misses_month}}. Each step down catches more, and marks more.
+{{fig:three-lines}} gives each line's place on the score. The high line misses {{high_misses_month}}, the middle one {{mid_misses_month}}. Each step down catches more, and marks more.
 
 {{figure: three-lines}}
 
-The clinical lead, the senior doctor who owns how the tool is used, sets a price. One more untreated collapsed lung caught is worth up to {{accept_marks}} extra. We lower the line while the next step down buys a catch for less than that.
+The clinical lead, the senior doctor who owns how the tool is used, sets a price in extra urgent marks. One more untreated collapsed lung caught is worth up to {{accept_marks}}. We lower the line while the next step down buys a catch for less than that.
 
 From the high line to the middle, each extra catch costs {{mid_vs_high_marks}}. From the middle to the low line, it costs {{low_vs_mid_marks}}, past the price. So the line stops at the middle. That's the **operating point**: the line on the score where a scan gets a mark.
 
 The pick holds for any price between those two, so the exact price matters little. And the low line's gain is inside the test's error, so its own price is rough anyway.
 
-The middle line sits at 0.12, and Marco's 0.31 is above it. His scan goes to the top, with an outline on the line.
+Marco's 0.31 is above the middle line, 0.12. His scan goes to the top, with an outline on the line. The high line would have left it unmarked.
 
 A hospital gets about {{mid_flags_site_day}} on average, and only {{mid_real_share_pct}} of them are real.
 
@@ -296,7 +310,7 @@ Each finding has its own price, and only urgent ones move a scan up. A nodule ge
 
 The reader sees the finding's name and its outline, never a score. A percentage would look like a chance, and it isn't one: training weighted untreated cases up, and every hospital's mix differs. Readers anchor on a number, too.
 
-The line is then checked hospital by hospital. But one hospital's share of the test is sure only to about {{site_interval_pts}}. So that check catches a collapse at one hospital, and nothing finer.
+The line is then checked hospital by hospital. But one hospital's share of the test is sure only to about {{site_interval_pts}}. So each hospital's result is given with that margin, and the check catches a collapse at one hospital, nothing finer.
 
 Most urgent marks are wrong, a few seconds of a reader's time each. The price is a judgement, and the clinical lead looks at it again every few months.
 
@@ -308,7 +322,7 @@ The test says what the model marks on old, panel-read scans. It can't say whethe
 
 > Think first: The model passes the test. What must still happen before Eastbrook's readers see a mark?
 
-Switching it on everywhere skips both questions. Showing marks for half the patients, chosen at random, works at a cost. Misses are known only where the panel reads, so both halves need panel reads. And the same readers see both halves, and learn from the marks.
+Switching it on everywhere skips both questions. Showing marks for half the patients, chosen at random, works at a cost. To count misses in each half, the panel would have to read both halves, far past its day. And the same readers see both halves, so what they learn from the marks spills into the other half.
 
 So we prove it in three stages, as {{fig:eastbrook-weeks}} shows.
 
@@ -316,17 +330,25 @@ So we prove it in three stages, as {{fig:eastbrook-weeks}} shows.
 
 First, a silent run. For {{silent_days}}, the model scores every Eastbrook scan and shows nothing. Its marks are compared with the reports. An urgent mark on a scan reported clear gets a specialist's look that same day.
 
-In the run, Eastbrook has about {{silent_untreated}} untreated collapsed lungs. Only the {{silent_found}} its readers found are known, because nobody reads the rest.
+In the run, Eastbrook's readers find about {{silent_found}} untreated collapsed lungs. Nobody reads the rest, so those are the only ones known.
 
-At the test's rate, the model should miss about {{silent_misses}} of those.
+The middle line marks {{mid_found_pct}} on the test, so the model should miss about {{silent_misses}} of those. But the line was picked on that same test, so the rate may be a little high. The silent run is the first look at scans the line never saw.
 
-Six or more misses would come by chance only {{silent_six_pct}} of the time. So six would say the test doesn't hold at Eastbrook. The same-day look adds the other side: readers' misses that the model did mark.
+The rule: six or more misses stop the run, and Eastbrook doesn't go live until we know why. If the model is as good as the test says, that happens by bad luck only {{silent_six_pct}} of the time.
+
+A pass shows less than it seems. A model that really marked only {{high_found_pct}}, the high line's share, would still pass {{silent_pass_high_pct}} of the time.
+
+One as poor as the first model, at {{first_untreated_pct}}, would be stopped {{silent_catch_first_pct}} of the time. So a clean run rules out a collapse, such as a scanner the model can't read, and nothing finer. The same-day look adds readers' misses that the model did mark.
 
 {{figure: eastbrook-weeks@readers}}
 
-Then a **reader study**: the same readers on the same scans, once with the tool and once without. A few of Eastbrook's readers each read a few hundred scans from the panel's test twice, weeks apart, in shuffled order. The difference is the tool's.
+Then a **reader study**: the same readers on the same scans, once with the tool and once without. A few of Eastbrook's readers each read a few hundred scans from the panel's test twice, weeks apart, in shuffled order. A change between the two reads comes from the marks, at least in a study room.
 
-How much can it show? The study holds {{trial_untreated}} untreated collapsed lungs, the same for every reader, so the cases set its size. A change in the share readers find is sure only to about {{trial_interval_pts}}. It can show a large change, not a few points.
+The scans are picked so the study can speak to misses. It holds {{trial_untreated}} untreated collapsed lungs. All the readers' misses the test holds are among them, about {{test_missed}}, and the rest are cases readers found.
+
+Every reader reads the same cases, so the cases set the study's size. A change in the share readers find is sure only to about {{trial_interval_pts}}. On misses alone, only a very large change would show.
+
+The rule: Eastbrook goes live if readers with marks find at least as many as without. A pass rules out the marks costing readers more than that margin. It can't prove a small gain.
 
 Its scans also hold far more collapsed lungs than a real day, and that makes readers more alert than at work. And counting how often readers agree with the marks proves nothing. Readers who see a mark agree with it more, right or wrong.
 
@@ -356,9 +378,13 @@ On a usual day, Eastbrook's room scanners give about {{room_flags_day}}. A day a
 
 Hundreds of such counts are watched, so some count has a day like that most days.
 
-So the alarm waits for a second low day. Two in a row come by chance once in {{room_two_every_years}} for one count.
+So the alarm waits for a second low day. Two in a row come by chance once in {{room_two_every_years}} for one count. Across hundreds of counts, that's still a false alarm every few weeks, each a short check.
+
+A count near one a day can't show a drop, so a rare finding's marks are pooled across a hospital's scanners.
 
 When it fires, that scanner's scans go back to the old order, with a note on the list that checks are off for that scanner. A short silent run and the panel then check the line again.
+
+Readers had two days of fewer marks before the alarm, unwarned. So that scanner's breathless and chest-pain scans from those days get a second read.
 
 The alarm says the scans changed, not that the model is wrong. The update may only have removed wrong marks. Someone checks, and that scanner's scans wait in the old order meanwhile.
 
@@ -366,7 +392,7 @@ The tool now meets the scans it knows, every day. But the readers change too.
 
 ## Step 11: Keep a share of scans read without the marks {#after-launch}
 
-Months after launch, Eastbrook's reports name a collapsed lung more often on marked scans, a few that the panel says are clear. On unmarked scans, readers move faster. Every report is now written by someone who saw the marks.
+A year after launch, Eastbrook's readers write "collapsed lung" more often on scans where a mark was shown. Where no mark was shown, they read faster. That could be the tool catching more, or readers following it. Every report is now written by someone who saw the marks, so the reports can't tell which.
 
 > Think first: Every report is now written by a reader who saw the marks. What can still tell us what the model and the readers miss?
 
@@ -374,7 +400,7 @@ Training on the new reports would be a mistake. They follow the marks, so the ne
 
 {{figure: blind-share@loop}}
 
-So we keep a random {{blind_pct}} of every scan read by the panel, at every live hospital. The panel reads blind to the marks and the report, as before. It's the one yardstick the marks can't touch: it counts the model's misses, and the readers' misses where the model was silent.
+So the panel reads a random {{blind_pct}} of all live scans, at every live hospital. It reads them blind to the marks and the report, as before. It's the one yardstick the marks can't touch: it counts the model's misses, and the readers' misses where the model was silent.
 
 {{figure: blind-share}}
 
@@ -384,9 +410,11 @@ Readers who trust the tool and look less where it's silent show **automation bia
 
 So we watch every finding the model left unmarked, all kinds together. A quarter's draw holds about {{blind_unmarked_quarter}}.
 
-Against the first quarter after launch, the share readers find is sure to about {{blind_quarter_diff_pts}}. A year against a year is sure to about {{blind_year_diff_pts}}.
+Against the first quarter after launch, the share readers find is sure to about {{blind_quarter_diff_pts}}. A year against a year, with four times the findings, is sure to about half that.
 
-Why not draw more? The panel's day is full. On a busy day, the next test, the draw, the training reads and a silent run come to {{load_total_day}} of the panel's {{panel_scans_day}}. Twice the draw wouldn't fit.
+Why not draw more? The panel's day is full. On a busy day, the next test, the draw, the training reads and a silent run come to {{load_total_day}} of the panel's {{panel_scans_day}}.
+
+That leaves about {{load_spare_day}} for a scanner alarm's checks or a new finding's reads. So the day is tight, and twice the draw wouldn't fit.
 
 The cost is panel time for as long as the tool runs. For the rare finding the answer is slow, and other findings are a stand-in, not proof. A bias present from the first day shows only in the reader study.
 
@@ -396,11 +424,11 @@ Here's the whole system.
 
 {{figure: map}}
 
-Two flows run through it. First, Marco's scan, if it came today.
+Two flows run through it. First, a normal case: Mrs Hart's next daily scan.
 
 {{figure: flow-scan}}
 
-Then, how that scan helps to teach the next model.
+Then, how Marco's scan helps to teach the next model.
 
 {{figure: flow-learn}}
 
@@ -422,7 +450,7 @@ Spend your time on who says what is true, and on proof at new hospitals, not on 
 
 Say early that a report is one reader's view, even if you only fix it later.
 
-Expect a push on what leaves the hospital, on a scanner make that is rare in training, or on specialists who disagree. Go deeper answers each.
+Expect a push on what leaves the hospital and where training runs, on a scanner make that is rare in training, or on specialists who disagree. Go deeper answers each.
 
 What each level should show:
 
@@ -437,10 +465,10 @@ We started from the list as it is, and asked of each design: would it move Marco
 3. Six findings on one image: one network with an output for each, judged by what it finds.
 4. A test that remembers: hold whole hospitals out.
 5. Reports that missed Marco: a panel reads blind, and the majority is the answer.
-6. A rare finding and a small panel: three groups, each with its chance saved.
+6. A rare finding and a small panel: three groups, each with its read rate saved, and each scan weighted.
 7. A model that learned the tube: a tube output, and a gate on the untreated slice.
 8. Every line trades misses for marks: a price set by the clinical lead.
-9. A test can't show live scans or readers: a silent run, then readers with and without marks.
+9. A test can't show live scans or readers: a silent run, then readers with and without marks, each with a rule to pass.
 10. A scanner that changes: watch marks a day, and fall back to the old order.
 11. Reports written beside the marks: a small share read blind, for as long as the tool runs.
 
@@ -456,15 +484,19 @@ These go past most interviews. Read them once the core makes sense.
 
 The box is sized by the morning ward round, not by the day. After the round, {{round_scans}} come in together from the portable units.
 
-The box scores one in {{gpu_seconds}}, so the last is marked after {{round_last_seconds}}, inside the limit.
+The box fetches, prepares and scores one in {{gpu_seconds}}, so the last is marked after {{round_last_seconds}}, inside the limit.
 
 {{figure: round}}
 
-Over a whole day, the box is busy {{gpu_busy_day_pct}} of the time. An idle card in every hospital is the price of keeping scans in.
+Over a whole day, the box sits idle almost all the time. An idle card in every hospital is the price of keeping scans in.
 
 A copy that leaves loses its header fields, and any text burned into the pixels is found and blanked. A scanner update can stamp text in a new corner, so a hospital's copies stop after one until a checked sample passes. A rare case can still be recognised from the image itself, so copies go only to the panel, under the agreement.
 
 Models arrive signed, and the box loads only a signed one. Only counts leave the hospital for watching, never an image.
+
+Training copies leave only from the training hospitals, each with its labels and never its report. The training store is the group's own, and every access is logged.
+
+Training inside each hospital, called federated training, sends out only what each hospital's copy of the model learned. It keeps even de-identified copies in. But it needs training hardware at every hospital, it's slow to debug, and nobody can look at a scan whose label seems wrong. We'd use it for a hospital that won't let copies leave.
 
 ### When the tool is down or late {#tool-down}
 
@@ -501,3 +533,7 @@ It could be fitted into one, hospital by hospital, on the panel's weighted reads
 A new finding gets its own groups of panel reads, its own price and line, and the full trial. A new hospital starts with a silent run, like Eastbrook.
 
 A new scanner make that is rare in training stays on the old order at that hospital until its own slice passes. A few cases from it prove nothing, so the pooled result never stands in for it.
+
+In most places the tool is a regulated medical device. So each approved model is locked. A new version passes the same gates, and a written change plan says which changes need approval again.
+
+Readers often compare a scan with the patient's last one. A later model could take the earlier scan as a second input, but it needs the two lined up, and its own test.
