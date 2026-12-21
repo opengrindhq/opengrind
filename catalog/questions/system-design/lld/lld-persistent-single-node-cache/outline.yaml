@@ -10,7 +10,8 @@
 # The main run is one PersistentCache() and the 61 calls of example.values, in that order (call numbers 1 to 62
 # count them; call 1 is the constructor). It was run in Python (solutions/python on a scratch copy, python3 -B,
 # Python 3.13) and in Java (solutions/java, javac 21, a scratch driver calling PersistentCache by reflection); the
-# two print the same for all 62, and for the 14 practice cases below. All 55 tests pass on the scratch copy. No
+# two print the same for all 62, and for the 14 practice cases below (practice.yaml keeps 13 of them, adds
+# two-puts and empty-parts, and leaves armed-replace out: 15 checkpoints, rerun in Python after the review fixes). All 55 tests pass on the scratch copy. No
 # __pycache__ was left in the repo.
 #
 # The site: Ola runs a small recipe website, and its one server keeps page parts in the cache. The keys the story
@@ -58,7 +59,7 @@
 #    (call 34) answers 4, ttl_left(menu, 60) (call 37) 60, get(deal, 60) (call 38) 'half price'. Re-run in the story
 #    stage (the change holds ttl, apply adds the minute of the call or the restart, compact writes the minutes left):
 #    six tests fail.
-#  - replay newest first, so the first write wins (step replay): get(home, 60) 'v1', get(menu, 60) 'soup',
+#  - replay newest first, applying each change in turn (step replay): get(home, 60) 'v1', get(menu, 60) 'soup',
 #    ttl_left(menu, 60) -1. Four tests fail.
 #  - restart does not drop the expired (step replay): restart(60) answers 4, restart(63) 4. Three tests fail.
 #  - restart skips each expired record instead of applying it and then dropping the expired (step replay): the main
@@ -324,7 +325,7 @@ scope:
     - Store, read and remove string values by key, and refuse a bad request without changing anything.
     - Give an entry a time limit, and never return it once its minute has come, even before anything cleans it up.
     - Keep every change that answered true in a log, in order, so a restart rebuilds the same live entries with the same expiry minutes.
-    - Treat a write cut short as never made, and refuse everything but restart until then.
+    - Treat a write cut short as never made, and until a restart give every call but restart and log_size its empty answer.
     - Rewrite the log to one change per live entry, whole or not at all.
   well:
     - A refused call never throws and changes nothing, in memory or in the log.
@@ -589,7 +590,7 @@ steps:
       - try: 'The change keeps the time limit, counted again from the restart'
         verdict: breaks
         why: 'side run: restart(60) answers 4, the menu has 60 minutes left, and the deal comes back'
-      - try: 'Replay newest first, so the first change found wins'
+      - try: 'Replay newest first, applying each change in turn'
         verdict: breaks
         why: 'side run: home comes back as v1 and the menu as soup'
       - try: 'Skip each expired change while replaying'
@@ -607,7 +608,7 @@ steps:
     leaves_open: At 61 the process dies in the middle of writing home as v4. Nothing says what a half-written change means.
     numbers: []
     term: replay
-    pictures: [map:replay, replay-table]
+    pictures: [map:replay, ten-then-memory]
     ask: The log holds ten changes and the restart comes at 60. What comes back, with what limits, and what does restart answer?
     wrong:
       - says: 'Load the expired entries too, and let lazy expiry hide them'
@@ -699,7 +700,7 @@ steps:
     leaves_open: By 64 the log holds eleven changes for two live entries, and it only grows. A restart replays all of them.
     numbers: []
     term: interface
-    pictures: [map:store-seam, one-seam]
+    pictures: [map:store-seam, four-calls]
     ask: An embedded database must replace the log. Which classes change, and which don't?
     wrong:
       - says: 'A subclass of Cache for each backend'
@@ -793,7 +794,7 @@ steps:
       - says: 'Rewrite the log in place, change by change'
         breaks: 'Breaks: a crash halfway leaves part old, part new; side run: the menu is gone after the restart'
       - says: 'A lock around compact'
-        works_at_a_cost: 'Works at a cost: it keeps two calls apart, but a crash ignores locks; the swap is what keeps the old log'
+        breaks: 'Breaks the ask: a crash ignores locks, so a rewrite cut short halfway still loses the menu (side run: emptied, then appended one by one under an RLock, cut at the second put: log_size 1, restart(75) 1)'
     exit: Where is the new log built, what does one replace guarantee, and what does a torn compact leave?
 
 final:
@@ -867,7 +868,7 @@ go_deeper:
       No lock in the reference: the runner makes one call at a time, and nothing waits. Side run: two puts on home,
       v6 and v7, append in one order and apply in the other. get answers v6, and after a restart v7. Fix: one lock in
       Cache, held from the checks through append and apply, and taken by every read, restart and compact too.
-    pictures: [race, race-lock]
+    pictures: [race, one-at-a-time]
   - id: coding-round
     formats: [machine-coding]
     title: 'In a machine coding round'
@@ -879,10 +880,10 @@ go_deeper:
     formats: [implementation]
     title: 'In an implementation round'
     covers: >-
-      Store and read (steps 1 and 2), time limits (3 and 4), surviving a restart (5 to 8), compaction (9 and 10).
+      Store and read (steps 1 and 2), time limits (3 and 4), surviving a restart (5 to 7), compaction (9 and 10).
       Get right: gone at exactly the minute, reads that clean nothing, the expiry minute kept through a restart,
-      an expired put over a live one, a refused call that leaves the tear armed, a torn write that stores nothing,
-      a torn compact that leaves the old log. Test gaps: the header.
+      a torn write that stores nothing, a torn compact that leaves the old log. Traps the tests miss: a newer
+      expired put over an older live one, and a refused call that keeps the tear armed.
     pictures: []
 
 pictures:
@@ -931,12 +932,12 @@ pictures:
     kind: 'hand-made table, a row a change'
     look: sketch
     where: log-first
-  - id: one-seam
+  - id: four-calls
     shows: 'Cache calling four methods on Store, with LogStore behind it and a second backend drawn dashed'
     kind: 'hand-made map, two stages'
     look: sketch
     where: store-seam
-  - id: replay-table
+  - id: ten-then-memory
     shows: 'The ten changes applied in order at 60, the map after each, then the expired dropped'
     kind: 'hand-made table, a row a change'
     look: sketch
@@ -986,7 +987,7 @@ pictures:
     kind: sequence
     look: sketch
     where: 'go deeper'
-  - id: race-lock
+  - id: one-at-a-time
     shows: 'The same two puts with one lock: the second waits, and memory and the log agree'
     kind: sequence
     look: sketch
