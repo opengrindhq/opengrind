@@ -1,0 +1,290 @@
+# The interviewer's notes for LinkedIn, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything here. Every value was printed by the Python reference on Maya's,
+# Theo's and Iris's calls in order, or by a copy changed in one named part, as a probe says.
+opening: Let's design the classes behind a professional networking site. Members ask each other to connect, connected
+  members endorse each other's skills, and each member chooses who may look at their profile. The tests call one class,
+  Network. Which classes would you start with?
+clarifications:
+- ask: What is a member? Do they have passwords, photos or a feed?
+  answer: Only a non-empty name, and capitals matter, so maya and Maya are two members. Members are never removed.
+    Logins, photos, messages, feeds and notifications are out of scope.
+- ask: What calls does Network have?
+  answer: join(name); send_request(sender, receiver); pending(member); accept(member, sender) and decline(member, sender);
+    are_connected, connections and disconnect; add_skill, skills and remove_skill; endorse(endorser, member, skill),
+    endorsement_count and endorsers; set_visibility(member, level), can_view(viewer, member) and visible_skills(viewer,
+    member).
+- ask: What does a call that can't be carried out do?
+  answer: Nothing throws. It returns false, 0 or an empty list, and changes nothing.
+- ask: In what order do lists come back?
+  answer: pending lists the senders oldest first. skills come in the order added. connections and endorsers come in
+    plain character order, capitals first.
+- ask: What is a skill?
+  answer: A non-empty name, once per member, and capitals matter, so python and Python are two skills.
+- ask: What privacy choices are there?
+  answer: public, connections or private, in lower case; any other word is refused. New members are public, and the
+    owner may always look at their own profile.
+- ask: Who are Maya, Theo and Iris?
+  answer: Three members at a small design studio, the running case. Maya ends with python and sql, Theo with design and
+    figma, Iris with none. zed never joins.
+  shows: three-members
+- ask: How big does it get, and is it one thread?
+  answer: A few thousand members, a few hundred connections each at most. Everything is in memory. The tests call one
+    method at a time; threads may come up later.
+entities:
+- class: Network
+  responsibility: The class the tests call. It keeps nothing and passes every call to Community.
+- class: Community
+  responsibility: Keeps members by name and checks the rules that need the member list, join, send_request, endorse and
+    can_view; hands accept, decline and disconnect straight to Relationships.
+- class: Member
+  responsibility: One member, a name, the profile it owns and the rule for who may look.
+- class: Relationships
+  responsibility: Waiting requests as a list of senders per receiver, oldest first, and connections as a set per member,
+    both sides written by connect and disconnect only.
+- class: Profile
+  responsibility: A member's skills in the order added, refusing empty names and repeats; owns Endorsements and clears a
+    skill's endorsements when the skill goes.
+- class: Endorsements
+  responsibility: Who endorsed each skill, each name once; counts them and lists them sorted.
+- class: Visibility
+  responsibility: A Java interface, allows, and named, which turns a level word into its rule; in Python any object with
+    allows will do.
+- class: Anyone
+  responsibility: The public level. Every member may look.
+- class: ConnectionsOnly
+  responsibility: The connections level. Asks Relationships whether the two are connected at the moment of looking.
+- class: OnlyMe
+  responsibility: The private level. Nobody but the owner may look.
+path:
+- phase: 'Scope: members, requests, answers, skills, levels, and what a bad call does'
+  minutes: 5
+  steps: []
+- phase: Members, requests and who answers
+  minutes: 12
+  steps: [members, requests, answer]
+- phase: Connections from both sides
+  minutes: 6
+  steps: [both-sides]
+- phase: Skills, endorsements, a removed skill
+  minutes: 12
+  steps: [skills, endorse, remove-skill]
+- phase: Who may look
+  minutes: 8
+  steps: [who-may-look, at-the-moment]
+- phase: 'A change: follow, block, expiry, in common or two threads'
+  minutes: 7
+  steps: []
+probes:
+- step: members
+  stage: connections
+  first: Which class do the tests call, and where does a rule that needs two members live?
+  push:
+  - Maya joins twice and someone joins with an empty name. What does each join answer?
+  good: 'Network, which keeps nothing and passes every call on. Community keeps a map from name to Member and checks the
+    rules that need the member list: join, send_request, endorse, can_view. Relationships keeps requests and connections
+    and decides accept, decline and disconnect from its own maps. join maya true, again false, the empty name false;
+    join Maya would be a second member.'
+- step: requests
+  stage: connections
+  first: Maya asks Theo, then Iris asks Theo. What does pending(theo) return?
+  push:
+  - Maya asks Theo, and Theo asks Maya before he answers. What happens?
+  - Why not file each request under its sender?
+  good: 'maya, iris: a list of senders per receiver, in arrival order. send_request(theo, maya) answers false: no request
+    may wait between the two in either direction. Checking only the same direction, a side run answered true, and after
+    Theo accepted, Maya''s list still held theo between two connected members. Filed under the sender, pending(theo)
+    must search every list.'
+- step: requests
+  stage: connections
+  first: A call can't be carried out, say send_request(maya, zed) where zed never joined. What does it change?
+  good: 'Nothing. It answers false, 0 or an empty list, as its method says, and never throws. Every check comes first,
+    at the top of the method, before anything is written: both members, different, not connected, nothing waiting either
+    way. No change is made and then undone.'
+- step: answer
+  stage: connections
+  first: Maya calls accept(maya, theo) on her own request. What should happen, and what in your code stops it?
+  push:
+  - What is left of a request once it is answered?
+  good: 'false. The request is filed under Theo, and accept looks only in the answering member''s own list, so Maya
+    finds nothing; no line asks who is calling. accept(theo, maya) answers true. An answered request is gone, accepted or
+    declined, so a declined pair may ask again. A status on a Request object works but keeps answered ones that every
+    check must skip.'
+- step: both-sides
+  stage: connections
+  first: Theo accepts. Show me the data that changes, and how the two lists stay in agreement.
+  push:
+  - Two requests arrive at the same moment. What can go wrong?
+  good: 'theo goes into Maya''s set and maya into Theo''s, both written by Relationships.connect; disconnect takes both
+    out; nothing else writes them, so one is there exactly when the other is. That holds one call at a time. With two
+    threads, crossing requests can both pass the check and wait in each other''s list, and a reader can see half a
+    connect; one lock at Network, or a reentrant one in Community.'
+- step: skills
+  stage: endorsements
+  first: Maya lists sql, then python, then sql again. Where do skills live, and what does skills(maya) return?
+  good: 'In a Profile that each Member makes and owns, as a list in the order added. true, true, false; skills(maya) is
+    sql, python. Not straight on Member, which would then hold a name, a list and more; not a subclass, which would make
+    one person two objects. python and Python are two skills.'
+- step: endorse
+  stage: endorsements
+  first: Where do endorsements live, and what does Theo's second endorsement of Maya's sql answer?
+  push:
+  - Iris endorsed Theo's design and then disconnected. Does it still count?
+  good: 'A map from skill to endorser names inside the profile, apart from the skill list, refusing a repeat; false.
+    Community checks both are members, different, connected now, and the skill is on the profile. Iris''s still counts:
+    design is 2, endorsers iris, maya, sorted. She may not endorse figma now.'
+- step: remove-skill
+  stage: endorsements
+  first: Theo endorsed Maya's sql. She removes it and adds it back. What is its count, and may Theo endorse it?
+  good: '0, and yes. Profile removes the name and clears that skill''s endorsements in the same method; sql returns
+    after python. Removing only the name, a side run counted 1 at once and Theo''s endorse answered false.'
+- step: who-may-look
+  twist: privacy
+  first: Members want to choose who may look at their profile. What changes?
+  push:
+  - Where would a fourth level go?
+  good: 'A small rule object per level, held by the member, with allows; can_view checks both are members, lets the
+    owner in and asks it. A new level is a class and one line where the words become rules, as long as it needs only who
+    is connected; Java also needs a branch in Visibility.named. A level needing a member''s own data changes allows and
+    all three rules. Requests and endorsements are untouched.'
+- step: at-the-moment
+  stage: privacy
+  first: Maya is at the connections level and Theo disconnects. What does can_view(theo, maya) answer, and why?
+  good: 'false. The rule asks Relationships at the moment of looking and keeps no list of its own. A list taken when the
+    level was set, a side run, still answered true, and refused Iris when she connected later.'
+- step: at-the-moment
+  stage: privacy
+  first: 'Test your design: Maya, Theo and Iris join. Maya asks Theo, Maya tries to accept, Theo accepts. What does each
+    call return?'
+  push:
+  - Then connections(maya) and connections(theo)?
+  good: 'true for each join, true for send_request(maya, theo), false for accept(maya, theo), true for accept(theo,
+    maya), then theo for connections(maya) and maya for connections(theo). A strong candidate picks the breaking calls
+    unasked: the request the other way, the sender answering, a removed and re-added skill, Theo after he disconnects.'
+- step: follow
+  twist: follow
+  first: Members can also follow someone without being connected. How do you add it?
+  good: 'A one-way map in Relationships, from follower to the members followed, with no request and no answer; Community
+    gains its rules and Network its methods. Says honestly that today there is one kind and no hook for a second; a kind
+    object pays once a third comes.'
+- step: block
+  twist: block
+  first: A member can block another. What does a block change?
+  good: 'One check in Community, asked first by send_request, accept, endorse and can_view. It also disconnects the two
+    and takes waiting requests between them out of both lists; whether given endorsements stay is a choice to say.'
+- step: expiry
+  twist: expiry
+  first: A request should lapse after 30 days. Where does that go?
+  good: 'A time on each waiting request, from a clock passed in as an argument, never read inside a rule; pending, accept,
+    decline and the either-way check treat an old one as never sent.'
+- step: in-common
+  twist: mutual-connections
+  first: Show how many connections two members have in common.
+  good: 'The intersection of their two sets, at most the size of the smaller one if you loop over it. Both sides agree
+    because one class writes both. Maya and Iris share theo once Iris reconnects with Theo.'
+wrong_roads:
+- says: Look for a request in either member's list
+  exposes: The sender can say yes to her own request.
+  case: Maya asked Theo.
+  ask: What does accept(maya, theo) answer?
+  shows: who-answers@either
+- says: Write a connection on the accepter's side only
+  exposes: The two members disagree on whether they are connected.
+  case: Theo accepts Maya.
+  ask: What does connections(maya) return, and may Maya ask Theo again?
+  shows: two-sides@one
+- says: Refuse only the same request again
+  exposes: Two requests wait for one pair, and one is left between connected members.
+  case: Maya's request to Theo waits.
+  ask: What does send_request(theo, maya) answer, and what is left in Maya's list after Theo accepts?
+- says: Remove a skill's name only
+  exposes: Old endorsements come back with the skill.
+  case: Theo endorsed Maya's sql; she removes it and adds it back.
+  ask: What is its count, and may Theo endorse it?
+  shows: sql-removed@name
+- says: Take a list of viewers when the level is set
+  exposes: The level stops following the connection.
+  case: Maya at the connections level; Theo disconnects.
+  ask: May Theo look?
+  shows: theo-leaves@list
+- says: A level word and a switch in can_view
+  exposes: Works at a cost; every new level edits can_view, beside the membership checks.
+  case: A fourth level arrives.
+  ask: Which methods change?
+levels:
+  mid: Members by name, requests filed under the receiver, connections that read the same both ways, skills and
+    endorsements. Adds levels once asked.
+  senior: Also files a request so only the receiver can reach it, writes both sides in one class, keeps endorsements
+    apart and clears them with the skill, and a rule object per level asked at the moment of looking; a new level is a
+    class and one line, as long as it needs only who is connected.
+  staff: Gets there early and spends the time on limits. Says what a second kind of relationship really touches today,
+    where the lock goes for crossing requests, what a block must undo, and what a level needing more data changes in
+    allows.
+rubric:
+- dimension: modelling
+  strong: A thin Network; a Community that checks the rules that need the member list; Relationships with requests by
+    receiver and connections both ways, deciding accept, decline and disconnect; a Profile owning skills and
+    Endorsements; a rule per level.
+  weak: One class with every map, or a class per noun that holds no rule.
+  level:
+    mid: Reaches members by name and a request list.
+    senior: Says why a request lives under its receiver and who writes both sides.
+    staff: Says what a follow, a block or a lock would change in which class.
+- dimension: extensibility
+  strong: A new level is a class and one line where the words become rules, as long as it needs only who is connected;
+    says what a follow or a level needing more data changes.
+  weak: A switch on the level word, or claims a new relationship kind is free.
+  level:
+    mid: Adds levels once asked.
+    senior: Adds a level as one class and one line.
+    staff: Says what a level needing a member's own data touches.
+- dimension: correctness
+  strong: Either-way check, receiver-only answers, both sides written, endorsers sorted, removal clears, owner always
+    looks, the connections level follows the connection.
+  weak: A one-sided connection, a sender who can accept, or endorsements that come back.
+  level:
+    mid: Gets the request rules.
+    senior: Gets both sides, the removal and the level after a disconnect.
+    staff: Spots that two crossing requests both pass the check with two threads.
+- dimension: codeQuality
+  strong: Guard clauses first, nothing changed before a check, nothing throws, no rule repeated.
+  weak: Changes made then undone, checks copied into every method.
+  level:
+    mid: Readable methods with sensible names.
+    senior: Puts every check at the top and writes once.
+    staff: Says which guards a test can't see, and why they stay.
+- dimension: testing
+  strong: Traces Maya, Theo and Iris with real values and picks breaking cases, such as theo to maya while hers waits,
+    accept(maya, theo), a removed and re-added skill, Theo after he disconnects.
+  weak: Only the happy path.
+  level:
+    mid: Traces a request when asked.
+    senior: Picks the request the other way and the sender's own accept unasked.
+    staff: Says why the tests can't show two callers.
+- dimension: communication
+  strong: Follows the three members, says what breaks before each change, keeps to the time.
+  weak: Draws every class first and can't say why each is there.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, give the next call and ask what it returns. Don't say a request
+  is filed under its receiver; ask what accept(maya, theo) answers. Don't say both sides are written; ask what
+  connections(maya) returns after Theo accepts.
+
+  Rules the pushes test, not given in clarifications: no request may wait between a pair in either direction; only the
+  receiver answers, and an answered request is gone; a connection is both ways and a disconnect ends it for both;
+  endorsements stay after a disconnect; a removed skill takes its endorsements, and comes back after the others at 0;
+  the connections level follows the connection as it changes; a level changes only can_view and visible_skills, so a
+  private member still gets and accepts requests. Asked, give the rule plainly.
+
+  Two designs look right until the trace: a removed skill whose endorsements were kept, and a viewer list taken when the
+  level was set. Both pass a happy path.
+
+  Communication has no probe of its own: listen for the failing case named before the fix, such as Maya's own accept,
+  and for what the candidate leaves out, such as threads or disk.
+
+  Settled comparisons: either list breaks; a status object works at a cost. One side written breaks; a member's own
+  set, a set of pairs or reading both sides works at a cost. A set of senders breaks; filing under the sender works at
+  a cost. A number per skill breaks; a Skill object works at a cost. The name only breaks. A kept viewer list breaks; a
+  level word with a switch, two flags, or editing rules on each connect works at a cost. Judge by what they reached
+  alone; a step reached after a nudge counts a level lower."
