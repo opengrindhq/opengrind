@@ -68,6 +68,19 @@ def tag_pairs(db):
     return {(c, r) for c, r in db.execute("SELECT cid, rid FROM qc WHERE tag = 1")}
 
 
+def lost_tags(new, live):
+    """The tag rows live has and new does not. A tag on a question that was merged into another (its id is now one of the
+    kept question's formerIds) has not disappeared when the kept question carries it: it moved with the question."""
+    lost = tag_pairs(live) - tag_pairs(new)
+    if not lost:
+        return lost
+    old_ids = dict(live.execute("SELECT rid, id FROM question"))
+    rid_of = {q: r for r, q in new.execute("SELECT rid, id FROM question")}
+    kept = dict(new.execute("SELECT old_id, qid FROM question_former"))
+    now = tag_pairs(new)
+    return {(c, r) for c, r in lost if (c, rid_of.get(kept.get(old_ids.get(r)))) not in now}
+
+
 def validate(new, live, accept=()):
     """new, live: sqlite connections to the published file and to the live state (None on a first publish).
     Returns what `accept` let through, as sentences, so the run can record it."""
@@ -80,7 +93,7 @@ def validate(new, live, accept=()):
     if live is None:
         return let_through
     before, after = guarded_counts(live), guarded_counts(new)
-    lost = tag_pairs(live) - tag_pairs(new)
+    lost = lost_tags(new, live)
     if lost:
         message = f"{len(lost)} tag rows would disappear (qc tags {len(tag_pairs(live))} to {len(tag_pairs(new))}): a tag is never removed"
         if "tags" not in accept:
