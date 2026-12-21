@@ -7,12 +7,9 @@ opening: Let's design a small library that merges two JSON documents. A document
   live, the two merged. Which classes would you start with?
 clarifications:
 - ask: What does a merge return, and what happens to its inputs?
-  answer: true, and a new document under the target's name. The inputs keep their contents, unless the target is one of
-    their names, which replaces that document. A missing input or an empty target answers false. A later change to the
-    result must never reach an input.
+  answer: true, and a new document under the target's name; false for a missing input or an empty target.
 - ask: Who wins when the base and the update both have a key?
-  answer: Two objects are merged key by key, at every depth. Anything else, the update's value wins, whatever the types.
-    null is a value like any other, and a list replaces a list whole. A key only one side has is copied as it is.
+  answer: The update wins where they disagree.
 - ask: In what order do keys come out?
   answer: show writes compact JSON, keys in the order first added; a replaced value keeps its place. A merge gives the
     base's keys in its order, then the keys only the update has, in the update's order.
@@ -24,18 +21,17 @@ clarifications:
     or a text in double quotes with no quote or backslash inside. A list holds single values only.
 - ask: How is a place written?
   answer: Keys joined by dots, like db.host. A key is not empty and has no quote or backslash. put makes missing objects
-    on the way; a path through anything that isn't an object is refused, and a refused call changes nothing.
+    on the way; a path through anything that isn't an object is refused.
 - ask: How does a caller choose how values combine?
   answer: set_rule takes a path and a mode, overwrite, append or keep. The empty path sets the default, which starts as
-    overwrite. A rule is for one exact path, counts only where both sides have the key, and only in merges made after
-    it. Rules are shared by every merge.
+    overwrite. Rules are shared by every merge.
 - ask: What do Nora's two documents hold?
   answer: defaults is port 8080, title "Shop", owner "ops", cache false, db with host "main", pool 5 and tags ["ssd"], and
     tags ["web","eu"]. berlin is port 9090, owner null, cache {"mb":64}, db with pool 20, user "berlin" and tags
     ["nvme"], tags ["de"], and debug true.
   shows: two-docs
 - ask: Will many callers use it at once, and how deep can documents get?
-  answer: The tests make one call at a time, a few levels deep. Many callers and very deep documents may come up later.
+  answer: The tests make one call at a time, ten levels deep at most. Many callers and very deep documents may come up later.
 entities:
 - class: JsonMerger
   responsibility: The class the tests call. It passes every call to the Workspace or the Rules and holds the one Merger.
@@ -135,7 +131,8 @@ probes:
   good: 'Start from a copy of the base all the way down, then put in a copy of each value taken from the update. With the
     top only, in a side run, the push changed berlin''s tags to ["de","x"], since both held one list. A single value never
     changes once made, so sharing it can''t be seen. The result is stored under the target only at the end; a missing
-    input or an empty target answers false. merge(defaults, berlin, defaults) replaces defaults, as allowed.'
+    input or an empty target answers false, and a later change to live reaches neither input. merge defaults berlin
+    defaults replaces defaults, as allowed.'
 - step: go-down
   stage: merge
   first: defaults has db with host main and pool 5; berlin has db with pool 20 and user berlin. What is live's db, and
@@ -206,9 +203,10 @@ probes:
   twist: very-deep
   first: Documents can be thousands of levels deep. What breaks, and what do you do?
   good: 'put survives, since its walk is a loop. show, copy and merge call themselves a level a call; in a side run Python,
-    with its limit of {{py_call_limit}} open, wrote a chain {{py_show_depth}} deep and failed one deeper, and Java
-    went some thousands on the machine that ran it. Refuse a path past a stated depth with false, or keep a list of pairs
-    still to merge in place of calls. Test with a chain built by put.'
+    with its limit of {{py_call_limit}} open, wrote a chain {{py_show_depth}} deep and failed one deeper. Java''s show
+    went some thousands; its merge ran out of memory at {{java_merge_heap}}, from the copies. Refuse a path past a stated
+    depth with false, in put and PathText, or walk with a list of pairs still to do in place of calls, in Merger, copy and
+    render. Test with a chain built by put.'
 - step: copy-cost
   stage: merge
   first: Your merge copies the base, then copies db again when it goes in. What does that cost?
@@ -330,7 +328,7 @@ notes: "Never hand over a fix. When a candidate is stuck, give Nora's next call 
   overwrite it holds, not to the default.
 
   Settled comparisons: writing into the base breaks; a copy of the top only breaks; copying single values too works at a
-  cost. Taking the update whole breaks. An if on the path in the walk breaks; a flag on merge breaks; letting each rule
+  cost. Taking the update whole breaks. An if on the path in the walk works at a cost; a flag on merge breaks; letting each rule
   walk works at a cost. Matching by the last key breaks; matching everything below works at a cost. Copying overwrite's
   code into append, or extending it, works at a cost; holding a rule is the answer. Judge by what they reached alone; a
   step reached after a nudge counts a level lower."
