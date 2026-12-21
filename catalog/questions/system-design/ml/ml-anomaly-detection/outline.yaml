@@ -28,7 +28,8 @@
 # audit_weight = below_bar/audit_per_day; audited_per_year = audit_per_day*365;
 # audit_useful_per_year = audited_per_year*below_useful_pct/100; tickets_per_year = incidents_per_month*12;
 # marks_per_year = alert_budget*365*mark_pct/100; useful_per_year = marks_per_year*useful_pct/100;
-# ticket_margin = 196*sqrt(p(1-p)/tickets_per_year) with p = catch_pct/100; injected_margin, the same on injected_cases;
+# ticket_margin = 196*sqrt(p(1-p)/tickets_per_year) with p = catch_pct/100; odd_gap = odd_attack/1 (the smallest spread);
+# below_useful_day = below_bar*below_useful_pct/100;
 # leak_after = 100*(1-(1-leak_pct_per_day/100)**leak_days).
 outline: 1
 question: ml-anomaly-detection
@@ -76,7 +77,7 @@ example:
     attack: 'Sunday 15 March 2026, 03:12 to 03:57; failed logins at 400 a minute; 80 accounts entered'
     old_news: 'with only the line, Ines hears at 08:50, from customers'
     rui: 'usually sends about 50 euros; at 03:31 sends 2,000 to a new payee'
-    odd_transfers: 'Portugal''s transfers far above their own account''s usual: about one every five minutes on a Sunday night, about four a minute from 03:25'
+    odd_transfers: 'Portugal''s transfers far above their own account''s usual: about one every five minutes on a Sunday night, so a usual of zero and a spread at its floor of one; about ten a minute from 03:25'
     flagged_series: 'twelve Portugal series: failed logins, password resets, logins from new devices, new payees, transfers to new payees, transfers far above their usual; each on Android and the web'
     alert: '03:15:30, after flagged minutes 03:12, 03:13 and 03:14; the other eleven series join by 03:28:30'
     ticket: 'Ines marks the alert useful at 03:21 and opens a ticket at 03:22; it closes Monday 16 March at 11:00; on Tuesday its start moves to 03:12 and the two transfers-far-above-usual series are added; the label is final Monday 23 March'
@@ -198,11 +199,12 @@ steps:
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
       Rui's usual is 50 euros, so his 2,000 is {{rui_ratio}} times it. Portugal's count of transfers far above
-      their own usual is about one every five minutes on a Sunday night. From 03:25 it is about four a minute, and
-      the scorer flags it like the failed logins.
+      their own usual is about one every five minutes on a Sunday night, so its usual is zero and its spread sits at
+      its floor. From 03:25 the bots send about {{odd_attack}}, {{odd_gap}} up, and the scorer flags it like the
+      failed logins.
     cost: 'A store of {{accounts}} usuals, updated as transfers arrive. A person who makes one large payment a year, a deposit on a flat, is counted too, but one transfer moves no count far.'
     leaves_open: Series now come in every size, and one cut in spreads treats a count of 2 like a count of 400.
-    numbers: [rui_ratio, accounts]
+    numbers: [rui_ratio, odd_gap, accounts]
     term: partial-pooling
     pictures: [own-usual, map:own-account]
     ask: Is a transfer of 2,000 euros unusual?
@@ -223,14 +225,15 @@ steps:
     idea: >-
       Make a flag mean the same in every series: a gap that rare. For each series, the nightly job looks at how its
       gaps fell over its past weeks, and sets the cut that a quiet stretch passes only once in {{flag_rarity}}.
-      A small, jumpy series gets a high cut, and a smooth one a lower cut. Series of a like size and kind
-      share one fitted shape for their largest gaps, since each has few such minutes alone. Then we check it on later
+      A small, jumpy series gets a high cut, and a smooth one a lower cut. Each series has few such minutes
+      alone, so we pool: in series of a like size and kind the largest gaps thin out the same way, and the fitter
+      fits that thinning once on the whole band's past weeks, and reads each series' cut from it. Then we check it on later
       quiet weeks. One series flags too rarely to check alone, so we check bands of like series together: each band
       should flag about as often as its cuts say. The cut is read as a chance, so it has to come true.
     moves: [breaking-number, tiny-example]
     why_enough: >-
       Each series' past weeks hold {{history_minutes}} minutes, so a cut at one in {{flag_rarity}} rests on
-      about {{tail_minutes}} minutes past it. That is too few for one series alone, which is why like series share
+      about {{tail_minutes}} minutes past it. That is too few for one series alone, which is why like series pool
       their fit.
     worked: >-
       Iceland's cut lands well above five spreads, and Portugal's a little below it. The attack's gap at 03:12
@@ -262,10 +265,11 @@ steps:
       scorer: {{quiet_runs_per_day}}.
     moves: [breaking-number, wrong-answer-failing, tiny-example]
     worked: >-
-      The attack's minutes 03:12, 03:13 and 03:14 are flagged. The third ends at 03:15, its count is final half a
-      minute later, and the run is complete at 03:15:30, {{earliest_alert_min}} after the start.
-    cost: 'Every alert waits {{run_minutes}} minutes, and a burst shorter than that never alerts. It fits the target with {{headroom_s}} to spare: room for a fourth minute at most.'
-    leaves_open: '{{quiet_runs_per_day}} runs a day is still far more than the team reads, and the attack alone starts twelve.'
+      The attack's minutes 03:12, 03:13 and 03:14 are flagged, and so is every minute after them. The third ends at
+      03:15, its count is final half a minute later, once late events have arrived, and the run is complete at
+      03:15:30, {{earliest_alert_min}} after the start.
+    cost: 'Every alert waits {{run_minutes}} minutes, and a burst shorter than that never alerts. It fits the target with {{headroom_s}} to spare; scoring, grouping, ranking and paging take a few seconds of that, which leaves room for a fourth minute at most.'
+    leaves_open: '{{quiet_runs_per_day}} runs a day is still far more than the team reads, and the attack alone starts many.'
     numbers: [series_minutes, flags_per_day, ops_capacity, run_minutes, quiet_runs_per_day, earliest_alert_min, headroom_s]
     term: persistence
     pictures: [minute-strip, map:three-in-a-row]
@@ -286,7 +290,7 @@ steps:
       Merge series that flag together. The owners keep a map of which series are related: the same region, the same
       product, the same service behind them. A run that starts while a related series' run is still open joins its
       group, and a group is one alert. The first run sends it; later runs add their series and start times to it. A
-      group closes once none of its series has flagged for a few minutes.
+      group closes once none of its series has flagged for ten minutes.
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
       At 03:15:30 the alert goes out with Android failed logins. By 03:28:30 eleven more series have joined it, and Ines
@@ -313,16 +317,18 @@ steps:
       against: ops_capacity
       says: 'A quiet day still makes {{groups_per_day}} groups. The team reads at most {{ops_capacity}}, and needs room for the day something big breaks.'
     idea: >-
-      Set a daily cap from what the team can read: {{alert_budget}}, with {{spare_reads}} kept spare for an outage.
-      Give each group a score, a hand-made one for now: how rare its rarest series is, and how many series it holds.
-      A bar, set each night from the last weeks' scores, lets about {{alert_budget}} a day through, spread over the
-      hours. A group under the bar is kept in the log with its score, and sent to no one.
+      Fix how many alerts a day the detector may send from what the team can read: {{alert_budget}}, with
+      {{spare_reads}} kept spare for an outage. Give each group a score, a hand-made one for now: the rarity of its
+      rarest series plus a bonus for each series it holds. One bar, set each night from the last weeks' scores where
+      about {{alert_budget}} would have cleared it, sends a group the moment it clears, whatever the hour. A
+      group under the bar is kept in the log with its score, and sent to no one. It is a bar, not a hard cap: a day
+      with real incidents sends more, and the spare reads take them.
     moves: [breaking-number, tiny-example]
     worked: >-
       At 03:15:30 the attack's group holds one series, far past its cut. It clears the bar on that alone and goes at
       once, and its score rises as the other series join. A lone run
       in Iceland's web logins scores below it and stays in the log. About one group in {{groups_per_place}} is sent.
-    cost: 'Groups under the bar are never read. A day with several real incidents and a noisy morning can push one under the bar; the spare reads are for that day.'
+    cost: 'Groups under the bar are never read, and a real problem that scores low stays there; step 10 comes back to it.'
     leaves_open: 'The hand-made score likes size. A promotional email on Tuesday brings login surges in thirty regions, tops the score every week, and Ines marks it noise every time.'
     numbers: [groups_per_day, ops_capacity, alert_budget, spare_reads, groups_per_place]
     term: alert-budget
@@ -333,7 +339,7 @@ steps:
         breaks: 'a team that skims hundreds of alerts misses the one that matters, and soon stops reading'
       - says: 'Send the first {{alert_budget}} each day'
         breaks: 'the morning''s noise takes the places, and an evening incident finds none left'
-    exit: Where does the cap come from, and what happens to a group under the bar?
+    exit: Where does the budget come from, and what happens to a group under the bar?
 
   - id: alert-label
     title: Label each alert by what followed it
@@ -343,7 +349,7 @@ steps:
     idea: >-
       Label each sent alert by what followed it. It is useful if a ticket covers its series and its time, or an
       operator marked it useful. It is noise if it was marked noise and no ticket covers it. An alert with neither is
-      left out. Tickets are edited after an incident closes, a start moved earlier or a series added, so a label is
+      left out. Useful is wider than an incident: any alert someone acted on. Tickets are edited after an incident closes, a start moved earlier or a series added, so a label is
       final a week after its ticket closes. Each ticket is kept on its own too, as an incident with its series, start
       and end, for judging a detector later.
     moves: [tiny-example, wrong-answer-failing]
@@ -376,7 +382,9 @@ steps:
       operator finds it useful. They read what the group shows: how rare its series are, how many, which kinds, how
       much money they carry, the hour, whether a campaign or an app release is on the calendar, and how often these
       series were marked noise before. The bar stays, now on the learned chance. Ines sees the chance on each alert,
-      so it is checked against later marks, band by band, as each cut was.
+      so it is checked against later marks, band by band, as each cut was. A new ranker and its bar go live
+      together: before a swap, it scores the last weeks' logged groups again, and the bar is set from those scores.
+      A group with a series far past its cut is always sent, so an attack timed for a campaign still goes out.
     moves: [tiny-example, wrong-answer-failing]
     why_enough: >-
       A year brings {{marks_per_year}} marks, about {{useful_per_year}} of them useful: enough for small trees on a
@@ -420,10 +428,11 @@ steps:
         verdict: our pick
     why_enough: >-
       That is {{audited_per_year}} audited groups a year. If one in fifty below the bar is useful, they find about
-      {{audit_useful_per_year}}: enough to see a kind being missed within months, not within a week.
+      {{audit_useful_per_year}}: enough to see a kind being missed within months, not within a week. At that guess
+      about {{below_useful_day}} go unread, mostly small faults; the draws say whether the guess holds.
     cost: 'It takes {{audit_per_day}} of the spare reads every day. And it is slow: a kind that is rare below the bar is drawn only a few times a year, so customers'' tickets stay the faster warning.'
     leaves_open: 'A new ranker, trained with the audited groups, scores better on held-out marks. Is it better at catching incidents?'
-    numbers: [audit_per_day, below_bar, audit_chance_pct, audit_weight, audited_per_year, audit_useful_per_year]
+    numbers: [audit_per_day, below_bar, audit_chance_pct, audit_weight, audited_per_year, audit_useful_per_year, below_useful_day]
     term: selection-bias
     pictures: [unsent, map:audit]
     ask: A kind of problem the ranker always scores low is never sent. How would we ever learn that it matters?
@@ -438,27 +447,29 @@ steps:
     title: Replay past weeks before switching
     reason:
       kind: example
-      says: 'A retrained ranker and new cuts are ready, and the ranker scores better on held-out marks. Marks say which alerts helped. They can''t say whether it catches the attack as fast, or keeps to {{alert_budget}} a day.'
+      says: 'A retrained ranker and new cuts are ready, and the ranker scores better on held-out marks. Marks say which alerts helped. They can''t say whether it catches the attack as fast, or keeps to {{alert_budget}}.'
     idea: >-
       Run past weeks through the whole detector, minute by minute, in time order. Each minute is scored with only
       what was known before it: the usuals and cuts as they stood that night, and for each replayed month a ranker
       trained only on the months before it. Count what ops cares about: ticketed incidents alerted within the target, how long
       each took, and alerts a day, by region and kind. Tickets cover only what someone saw, so we add injected
-      incidents too: the shapes of past ones, copied into quiet stretches of other series. The gate: the new detector
-      catches no fewer, sends no more than the cap, and loses in no region.
+      incidents too: the shapes of past ones, copied into quiet stretches of other series. The gate is what a replay
+      measures well: the new detector catches no fewer, in total and among the copies, and no region gets more alerts
+      a day. A catch rate in one region rests on tens of tickets, so a region that looks worse goes to a person.
     moves: [wrong-answer-failing, deciding-number]
     why_enough: >-
       Even a whole year's {{tickets_per_year}} pin a catch rate down only to within about {{ticket_margin}}, and a
       replay of a few months does worse. Two detectors run on the same incidents, so we compare them incident by
-      incident, which is tighter, but a small gain still can't be told from chance. {{injected_cases}} injected
-      incidents narrow it to about {{injected_margin}}, for the kinds they copy.
+      incident, which is tighter, but a small gain still can't be told from chance. The {{injected_cases}} don't
+      fix that: they copy a few hundred past shapes, of kinds someone ticketed, so they show how catching varies with
+      size and series, not the true catch rate.
     worked: >-
       Replayed, the new detector alerts on the 15 March attack at 03:15:30, as the old one did. In October, card
-      top-ups from a Dutch bank fail. By then the audit had taught that kind, and the new ranker, trained through
+      top-ups from a Dutch bank fail. By then the Irish ticket and a few drawn groups had taught that kind, and the new ranker, trained through
       September, sends them in their first hour. The old one left them below the bar.
-    cost: 'A replay judges a ranker only on groups somebody marked. A group the new one would send that nobody read counts as unknown, and the audit''s weights stand in for those.'
+    cost: 'A replay judges a ranker only on groups somebody marked. A group the new one would send that nobody read has no label and counts as unknown; the drawn groups, with their weights, estimate how many of those were useful.'
     leaves_open: Nothing. This is the final design.
-    numbers: [alert_budget, tickets_per_year, ticket_margin, injected_cases, injected_margin]
+    numbers: [alert_budget, tickets_per_year, ticket_margin, injected_cases]
     term: backtesting
     pictures: [past-weeks, map:replay]
     ask: A new ranker scores better on held-out marks. What would show it catches incidents as fast without sending more?
@@ -499,11 +510,11 @@ recap:
 go_deeper:
   - id: keep-out
     title: Keeping incidents out of next week's normal
-    covers: 'a median ignores one odd night among the weeks, a mean doesn''t; an attack that returns every night for a month becomes the usual; minutes inside a ticket, or in a group not marked noise, are left out of the refit'
+    covers: 'a median ignores one odd night among the weeks, a mean more than doubles and its spread grows more; an attack that returns every night for a month sits in four of the eight weeks, so the median creeps up and the spread and cut climb; minutes inside a ticket, or in a group not marked noise, are left out of the refit'
     pictures: [eight-sundays]
   - id: quiet-feed
     title: When a feed is late or goes quiet
-    covers: 'a minute closes {{lag_s}} after it ends, and later events correct the stored count without scoring it again; a minute with no events from a broken feed is unknown, never zero; the share of series silent each hour is watched; when the scorer or the ranker is down, the fixed lines from step 1 answer'
+    covers: 'a minute closes {{lag_s}} after it ends, and later events correct the stored count without scoring it again; a minute with no events from a broken feed is unknown, never zero; the share of series silent each hour is watched; when only the ranker is down, the hand-made score of step 7 ranks; when the scorer or the table of usuals is down, the fixed lines from step 1 answer'
     pictures: [silent-feed]
   - id: big-day
     title: A day when everything flags
@@ -513,15 +524,15 @@ go_deeper:
     title: A new product with no history
     covers: 'a launch''s series borrow the weekly shape of a related product in the same region, scaled to their first hours, with a high cut until they have weeks of their own'
   - id: better-usual
-    title: When a learned forecast beats the weekly median
-    covers: 'trends, moving holidays and several cycles at once; a forecast model for each kind of series; isolation forests and autoencoders find odd mixes but can''t say which count moved; any of them is kept only if it wins the replay'
+    title: Where the weekly median falls short
+    covers: 'clocks change on 29 March, so the table is kept by local time and the hour skipped or repeated is left out; a minute near an hour''s edge gets a usual blended from the two nearest hours; trends, moving holidays and several cycles at once; a forecast model per kind of series; isolation forests and autoencoders can''t say which count moved; any is kept only if it wins the replay'
   - id: switch-on
     title: Switching on a new detector
     covers: 'a shadow run beside the live one, sending nothing, compared by region and kind; then a few regions at a time, with alerts a day as the guardrail; the old detector stays loaded, to switch back'
     pictures: [shadow]
   - id: slow-leak
     title: A slow fall that never flags
-    covers: 'from 1 September bill payments to one Spanish utility fall 1% a day, {{leak_after}} in four weeks, and no minute flags because the usual follows it down; a daily job compares each series'' daily total with the same weekday before a fixed date; a day''s total has far less noise than a minute; a daily report for the day shift, not an alert; the reference is reset each quarter'
+    covers: 'from 1 September bill payments to one Spanish utility fall 1% a day, {{leak_after}} in four weeks, and no minute flags: the gap stays inside the spread, and later the usual follows the fall; a daily job compares each daily total with the same weekday before a fixed date, with far less noise than a minute; a daily report, not an alert; the reference is reset each quarter'
     pictures: [slow-fall]
   - id: marks-disagree
     title: When operators disagree
@@ -618,7 +629,7 @@ pictures:
     where: replay
     stages: [replay, gate]
   - id: slow-fall
-    shows: 'The utility''s minutes with the usual following them down; its daily total against a fixed reference'
+    shows: 'The utility''s minutes, with the usual flat for weeks and then following them down; its daily total against a fixed reference'
     kind: 'hand-made drawing, two stages'
     look: sketch
     where: slow-leak

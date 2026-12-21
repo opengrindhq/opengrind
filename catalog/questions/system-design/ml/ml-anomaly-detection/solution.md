@@ -85,19 +85,21 @@ To a line, the attack's 400 and a Monday evening's 400 look the same. They diffe
 
 A count rises and falls with the hour of the day and the day of the week. That regular pattern is called **seasonality**. So learn normal for each series and each hour of the week.
 
-Every night a job we call the fitter reads the last {{history_weeks}} of each series from the table of past counts. For each hour of the week it keeps two numbers. The usual is the median of those hours' minutes. The spread is how far a minute usually sits from it.
+Every night a job we call the fitter reads the last {{history_weeks}} of each series from the table of past counts. For each hour of the week it keeps two numbers. The usual is the median count of that hour's minutes, across all those weeks. The spread is the median distance of those minutes from the usual.
 
 Both are medians, so they ignore the few largest minutes. One odd night in those weeks barely moves them. A spread never falls below one event a minute, so a series that is usually near zero can't divide by nothing.
 
-Each new minute gets a gap: how many spreads it sits above or below its hour's usual. A fall counts as much as a rise, since a drop in transfers matters too. A minute is flagged when its gap passes a cut, for now five spreads in every series.
+Each new minute gets a gap: how many spreads it sits above or below its hour's usual. A minute at 03:12 is compared with the whole 03:00 hour's usual. A minute is flagged when its gap passes a cut, for now five spreads in every series.
+
+A fall counts as much as a rise, since a drop in transfers matters too. But a series that usually sees a few events a minute can't fall five spreads. Its drops show in larger counts, such as its region's total, or in its daily total, as Go deeper shows.
 
 The alerter reads the usual and the spread from a small table, kept by series and hour of the week.
 
 {{figure: two-minutes@counts}}
 
-On Sunday at 03:12, that hour's usual is 40 and its spread is 6. The attack sits {{sunday_gap}} above the usual.
+On Sunday at 03:12, that hour's usual is {{sunday_usual}} and its spread {{sunday_spread}}. The attack's {{attack_count}} sits {{sunday_gap}} above the usual.
 
-On Monday at 19:00, the usual is 380 and the spread is 40. The same count is only {{monday_gap}} up. The attack stands out, and the evening doesn't, as {{fig:two-minutes}} shows.
+On Monday at 19:00, the usual is {{monday_usual}} and the spread {{monday_spread}}. The same count is only {{monday_gap}} up. The attack stands out, and the evening doesn't, as {{fig:two-minutes}} shows.
 
 {{figure: two-minutes}}
 
@@ -119,7 +121,7 @@ The counter reads that usual as each transfer goes by, and works out the transfe
 
 {{figure: own-usual@rui}}
 
-Rui's usual is {{rui_usual}}, so his transfer is {{rui_ratio}} his usual. On a Sunday night, Portugal sees about one transfer far above its account's usual every five minutes. From 03:25 it sees about four a minute, and the alerter flags it like the failed logins.
+Rui's usual is {{rui_usual}}, so his transfer is {{rui_ratio}} his usual. On a Sunday night, Portugal sees about one transfer far above its account's usual every five minutes. Most minutes have none, so the usual is zero and the spread sits at its floor. From 03:25 the bots send about {{odd_attack}}, {{odd_gap}} up, and the alerter flags it like the failed logins.
 
 A new account has too few transfers for a usual of its own. So it borrows the usual of accounts like it, of the same country and kind, and leans more on its own as transfers come in. That's **partial pooling**: an estimate for one that leans on its group until it has history of its own.
 
@@ -147,7 +149,9 @@ For each series, the fitter looks at how its gaps fell over its past weeks. It s
 
 {{figure: two-series}}
 
-Is there enough history to set that? Each series' past weeks hold {{history_minutes}}, so a cut that rare rests on only about {{tail_minutes}} past it. That's too few for one series alone. So series of a like size and kind share one fitted shape for their largest gaps.
+Is there enough history to set that? Each series' past weeks hold {{history_minutes}}, so a cut that rare rests on only about {{tail_minutes}} past it. That's too few for one series alone.
+
+So we pool like series. In series of a like size and kind, the largest gaps thin out the same way: the further out a gap, the fewer minutes reach it. The fitter fits that thinning once, on the whole band's past weeks together, and reads each series' cut from it.
 
 Iceland's cut lands well above five spreads, and Portugal's a little below it. The attack's gap at 03:12 is far past Portugal's cut. When nothing is wrong, each series now flags about once in {{flag_every_days}}.
 
@@ -165,13 +169,13 @@ Scored every minute, the series make {{series_minutes}}. At one flag in ten thou
 
 > Think first: A quiet day flags thousands of minutes. Which of them should reach Ines?
 
-A single odd minute is mostly noise, and nobody can act on one minute anyway. So a series alerts only after {{run_minutes}} flagged minutes in a row. That's a **persistence rule**: alert only when a series stays odd for several minutes in a row. The alerter keeps each series' recent flags in a small store of open runs, which survives a restart.
+A single odd minute is mostly noise, and nobody can act on one minute anyway. So a series alerts only once {{run_minutes}} in a row are flagged. That's a **persistence rule**: alert only when a series stays odd for several minutes in a row. The alerter keeps each series' recent flags in a small store of open runs, which survives a restart.
 
 How many runs does that leave? Don't multiply the chances, one in ten thousand three times over. An odd minute often has odd neighbours, so runs are far more common than that. Count them instead, on a past quiet month run through the alerter: {{quiet_runs_per_day}}.
 
 {{figure: minute-strip@flags}}
 
-The attack's minutes 03:12, 03:13 and 03:14 are flagged. The third ends at 03:15, and its count is final half a minute later.
+The attack's minutes 03:12, 03:13 and 03:14 are flagged, and so is every minute after them. The third ends at 03:15. Its count is final half a minute later, once late events have had time to arrive.
 
 So the run is complete at 03:15:30, {{earliest_alert_min}} after the start. A lone flag earlier that night never made a run, as {{fig:minute-strip}} shows.
 
@@ -179,9 +183,9 @@ So the run is complete at 03:15:30, {{earliest_alert_min}} after the start. A lo
 
 Why not raise every cut until the flags fit? It works, but only once the cuts are so rare that smaller attacks pass under them. A run cuts noise without raising the cut.
 
-The cost is time. Every alert waits {{run_minutes}}, and a burst shorter than that never alerts. It fits the target with {{headroom_s}} to spare: room for a fourth minute at most.
+The cost is time. Every alert waits {{run_minutes}}, and a burst shorter than that never alerts. It fits the target with {{headroom_s}} to spare. Scoring, grouping, ranking and paging take a few seconds of that, so there's room for a fourth minute at most.
 
-{{quiet_runs_per_day}} is still far more than the team reads. And the attack alone starts twelve.
+{{quiet_runs_per_day}} is still far more than the team reads. And the attack alone starts many.
 
 ## Step 6: Merge series that flag together into one alert {#one-alert}
 
@@ -195,7 +199,7 @@ So twelve alerts reach Ines for one night's problem, as {{fig:twelve-runs}} show
 
 One. Merge series that flag together. The owners keep a map of which series are related: the same region, the same product, the same service behind them.
 
-A run that starts while a related series' run is still open joins its group, and a group is one alert. The first run sends it, and later runs add their series and start times to it. A group closes once none of its series has flagged for a few minutes. That's **alert grouping**: merging the alerts of related series that fire together into one.
+A run that starts while a related series' run is still open joins its group, and a group is one alert. The first run sends it, and later runs add their series and start times to it. A group closes once none of its series has flagged for ten minutes. That's **alert grouping**: merging the alerts of related series that fire together into one.
 
 {{figure: twelve-runs}}
 
@@ -215,21 +219,23 @@ A quiet day still makes {{groups_per_day}}. The team reads at most {{ops_capacit
 
 > Think first: Hundreds of groups a day, and a few dozen reads. Which groups reach the team?
 
-Set a daily cap from what the team can read: {{alert_budget}}, with {{spare_reads}} kept spare for an outage. That cap is an **alert budget**: how many alerts a day the team can read, fixed in advance.
+Start from what the team can read. The detector may send {{alert_budget}}, with {{spare_reads}} kept spare for an outage. That's an **alert budget**: how many alerts a day the team can read, fixed in advance.
 
-Give each group a score, a hand-made one for now: the higher, the more worth reading. It adds up how rare its rarest series is, and how many series it holds. Each night the fitter reads the last weeks' scores from the alert log, and sets a bar that lets about {{alert_budget}} through, spread over the hours.
+Give each group a score, a hand-made one for now: the higher, the more worth reading. It adds the rarity of its rarest series to a bonus for each series it holds. Every group goes into the alert log, a log of every group with its score.
 
 {{figure: ranked-day@scores}}
 
-Every group goes into the alert log with its score. A group under the bar stays there, and is sent to no one, as {{fig:ranked-day}} shows.
+Each night the fitter reads the last weeks' scores from the alert log. It sets one bar for the next day, where about {{alert_budget}} would have cleared it. A group is sent the moment it clears the bar, whatever the hour. One under it stays in the log, sent to no one, as {{fig:ranked-day}} shows.
 
 {{figure: ranked-day}}
 
 At 03:15:30 the attack's group holds one series, far past its cut. It clears the bar on that alone and goes at once, and its score rises as the other series join. A lone run in Iceland's web logins scores below it and stays in the log. About one group in {{groups_per_place}} is sent.
 
+It's a bar, not a hard cap. A day with real incidents sends more than {{alert_budget}}, and the spare reads take them. A day with hundreds, such as a holiday, gets one alert about the day, as Go deeper shows.
+
 Why not send the first {{alert_budget}} each day? The morning's noise takes the places, and an evening incident finds none left. And sending them all fails too: a team that skims hundreds of alerts misses the one that matters, and soon stops reading.
 
-The price: groups under the bar are never read. A day with several real incidents and a noisy morning can push one under it. The spare reads are for that day.
+The price: groups under the bar are never read, and a real problem that scores low stays there. Step 10 comes back to that.
 
 And the hand-made score likes size. A promotional email on Tuesdays at 10:00 brings login surges in thirty regions. It tops the score every week, and Ines marks it noise every time.
 
@@ -240,6 +246,8 @@ Ines marks the email surge noise, again, and the attack useful. To rank groups b
 > Think first: Which alerts count as useful, and when do we know for sure?
 
 Give each sent alert a **label**: the answer we give a past alert, useful or noise, for a model to learn from. It's useful if a ticket covers its series and its time, or an operator marked it useful. It's noise if it was marked noise and no ticket covers it. An alert with neither is left out.
+
+Useful is wider than an incident. It covers any alert someone acted on, such as a smaller fault passed to the team that owns it.
 
 {{figure: alert-life@sent}}
 
@@ -255,7 +263,7 @@ The wait matters for a case like this. Suppose a lone alert on Portugal's card t
 
 Each ticket is also kept on its own, as an incident with its series, its start and its end. We'll use those to judge a whole detector later.
 
-Why not count an alert useful if the operator opened it? At night operators open nearly everything, and opening says nothing about what they found. And why not mark every minute inside a ticket as an anomaly, and train a detector on those? About {{incidents_per_month}} is a few hundred a year, all of kinds someone already saw.
+Why not count an alert useful if the operator opened it? At night operators open nearly everything, and opening says nothing about what they found. And why not mark every minute inside a ticket as an anomaly, and train a detector on those? Tickets come at about {{incidents_per_month}}: a few hundred a year, all of kinds someone already saw.
 
 The cost: marks are quick, sometimes wrong, and two operators may mark one alert differently. Go deeper says what we do about that. And only alerts we sent have marks.
 
@@ -281,7 +289,11 @@ With the email on the calendar at 10:00, the surge's chance falls low. The Spani
 
 The bar stays, now on the learned chance. Ines sees the chance on each alert, so we check it against later marks, band by band, as we checked each cut.
 
+A new ranker and its bar go live together. Before a swap, the new ranker scores the last weeks' logged groups again, and the bar is set from those scores.
+
 Why not add a rule that drops campaign surges? It fixes this one, and every new harmless surge needs another rule.
+
+The calendar sign has a price. An attack launched during a campaign would rank lower too. So a group with a series far past its cut is always sent, whatever its chance.
 
 The cost: the ranker learns the team's habits along with its judgement. It's trained again each week on final labels, so it trails a change in what the team cares about by weeks.
 
@@ -311,9 +323,13 @@ Why save the chance? It gives the group its weight. A drawn group stands for one
 
 That's {{audited_per_year}}. If one in fifty below the bar is useful, they find about {{audit_useful_per_year}}. That's enough to see a kind being missed within months, not within a week.
 
+At that guess, about {{below_useful_day}} go unread, about as many as the sent alerts that prove useful. Most are small faults with one or two series, since an incident's many series score it high. The draws are how we learn whether the guess holds.
+
 The cost is {{audit_per_day}} of the spare reads every day. And it's slow: a kind that is rare below the bar is drawn only a few times a year. So customers' tickets stay the faster warning.
 
-Trained with the drawn groups, a new ranker scores better on held-out marks. Is it better at catching incidents?
+A ticket labels the unsent groups it covers too, so the Irish top-ups still teach the next ranker.
+
+Trained with the drawn groups, a new ranker scores better on held-out marks, ones kept back from its training. Is it better at catching incidents?
 
 ## Step 11: Replay past weeks before switching {#replay}
 
@@ -327,23 +343,29 @@ Each minute is scored with only what was known before it. The usuals and cuts ar
 
 {{figure: past-weeks@replay}}
 
-Count what ops cares about: ticketed incidents alerted within the target, how long each took, and alerts a day, by region and kind. A ticket that customers opened counts as a miss.
+Count what ops cares about: ticketed incidents alerted within the target, how long each took, and alerts a day, by region and kind. An incident whose ticket was opened because customers wrote in, before any alert, counts as a miss.
 
 Tickets cover only what someone saw. So we add incidents of our own: the shapes of past ones, copied into quiet stretches of other series.
 
-Replayed, the new detector alerts on the 15 March attack at 03:15:30, as the old one did. In October, card top-ups from a Dutch bank fail. By then the drawn groups had taught that kind, and the new ranker, trained through September, sends them in their first hour. The old one left them below the bar.
+Replayed, the new detector alerts on the 15 March attack at 03:15:30, as the old one did. In October, card top-ups from a Dutch bank fail. By then the Irish ticket, and a few drawn groups, had taught that kind. The new ranker, trained through September, sends them in their first hour. The old one left them below the bar.
 
 {{figure: past-weeks}}
 
-The gate is three checks. The new detector catches no fewer incidents, sends no more than the cap, and is worse in no region.
+The gate is two checks, both measured well. The new detector catches no fewer incidents, in total and among the copies. And no region gets more alerts a day, which the replay counts on every minute.
+
+A catch rate in one region rests on tens of tickets, too few to gate on. A region that looks worse is shown to a person, with the count behind it.
 
 How sure can a replay be? Even a whole year's {{tickets_per_year}} pin a catch rate down only to within about {{ticket_margin}}, and a few months do worse.
 
-Two detectors run on the same incidents, so we compare them incident by incident, which is tighter. But a small gain still can't be told from chance. The {{injected_cases}} narrow it to about {{injected_margin}}, for the kinds they copy.
+Two detectors run on the same incidents, so we compare them incident by incident, which is tighter. But a small gain still can't be told from chance.
+
+The {{injected_cases}} don't fix that. They are copies of a few hundred past shapes, all of kinds someone ticketed. They show how catching changes with an incident's size and series, not the true catch rate.
 
 Why not shuffle past minutes into a training part and a test part? One incident lands on both sides, and the test is easy. And switching the new detector on for a week to see fails too: a week holds a handful of incidents, and a bad week of alerts lands on everyone.
 
-A replay judges a ranker only on groups somebody marked. A group the new one would send that nobody read counts as unknown, and the drawn groups' weights stand in for those. Go deeper shows how a detector that passes is switched on.
+A replay judges a ranker only on groups somebody marked. The new ranker may send a group nobody read at the time. That group has no label, so the replay counts it as unknown. The drawn groups, with their weights, estimate how many of those were useful.
+
+Go deeper shows how a detector that passes is switched on.
 
 ## The final design {#final}
 
@@ -371,7 +393,7 @@ Spend your time on what normal means and on the alert count, not on the model. H
 |---|---|
 | 6 | Scope: what counts as an anomaly, who reads alerts and how many, how fast |
 | 12 | Steps 1 to 4: a fixed line, the same hour in past weeks, each account's usual, a cut of the same rarity |
-| 10 | Steps 5 to 7: runs, groups, and a daily cap |
+| 10 | Steps 5 to 7: runs, groups, and a daily budget |
 | 9 | Steps 8 and 9: what makes an alert useful, and a ranker |
 | 8 | Steps 10 and 11: the groups nobody read, and replaying past weeks |
 
@@ -393,7 +415,7 @@ We started with a fixed line, and let one Sunday night break each design in turn
 4. Small series that flag all day: a cut of the same rarity in every series.
 5. Thousands of flagged minutes: alert on three in a row.
 6. Twelve alerts for one attack: merge related series into one group.
-7. Hundreds of groups: a daily cap, and a bar.
+7. Hundreds of groups: a daily budget, and a bar.
 8. Marks and tickets that change: a label, final a week after the ticket closes.
 9. A score that likes size: a ranker trained on the labels.
 10. Groups nobody reads: draw a few at random, and save the chance.
@@ -413,9 +435,9 @@ The usual is a median, and that's on purpose. Take eight past Sundays at 03:00, 
 
 {{figure: eight-sundays}}
 
-The median barely moves. The mean nearly doubles, and next Sunday's attack would look half as odd.
+The median barely moves. The mean more than doubles, and a spread taken around the mean grows far more. Next Sunday's attack would hardly stand out.
 
-One odd night is easy. An attack that returns every night for a month becomes the usual, and then the cut follows it up. So when the fitter refits, it leaves out minutes inside a ticket, and minutes in any group that wasn't marked noise.
+One odd night is easy. An attack that returns every night for a month sits in four of the eight past weeks. The median creeps up, and the spread and the cut climb with it. So when the fitter refits, it leaves out minutes inside a ticket, and minutes in any group that wasn't marked noise.
 
 ### When a feed is late or goes quiet {#quiet-feed}
 
@@ -427,7 +449,7 @@ A broken feed is worse. Card top-ups from one bank stop arriving, and the counts
 
 So a minute with no events from a feed that has gone silent is unknown, never zero. The alerter scores nothing for it. We watch the share of series that are silent each hour, and alert on the feed itself.
 
-When the alerter or the ranker is down, the fixed lines from step 1 answer. They're crude, but they catch the largest problems.
+When only the ranker is down, groups are ranked by step 7's hand-made score. When the alerter or the table of usuals is down, the fixed lines from step 1 answer. They're crude, but they catch the largest problems.
 
 ### A day when everything flags {#big-day}
 
@@ -443,9 +465,13 @@ Grouping by the service behind the series turns an outage into a few alerts. The
 
 A launch's series have no past weeks. They borrow the weekly shape of a related product in the same region, scaled to their first hours. Their cut starts high, so they flag only for something large, until they have weeks of their own.
 
-### When a learned forecast beats the weekly median {#better-usual}
+### Where the weekly median falls short {#better-usual}
 
-The weekly median misses trends, holidays that move, and several cycles at once. A forecast model for each kind of series can do better. Models that find odd mixes of many counts at once, such as isolation forests or autoencoders, find things too. But they can't say which count moved, or by how much.
+Most of Europe moves its clocks forward on Sunday 29 March, two weeks after the attack. A table kept by the server's clock would put every usual an hour off for the next eight weeks. So the table is kept by each region's local time, the time people live by, and the past weeks line up across the change. The one hour skipped or repeated on those nights is left out of the fit.
+
+Hours are steps too. A minute at 03:59 is compared with the 03:00 hour's usual, and the next minute with 04:00's. On a steep morning climb, the last minutes of each hour sit high against their own hour. So each minute's usual is blended from the two nearest hours, by how far into the hour it is.
+
+The weekly median also misses trends, holidays that move, and several cycles at once. A forecast model for each kind of series can do better. Models that find odd mixes of many counts at once, such as isolation forests or autoencoders, find things too. But they can't say which count moved, or by how much.
 
 Any of them is kept only if it wins the replay of step 11, by the same gate.
 
@@ -463,7 +489,9 @@ From Tuesday 1 September, bill payments to one Spanish utility fail a little mor
 
 {{figure: slow-fall}}
 
-Each minute sat a little below the last, always inside its spread. As the weeks passed, the usual followed it down. That slow change, which the usual follows without noticing, is **drift**.
+Each minute sat a little below the last. For weeks the usual barely moved. Each day's step was small, so the gap grew slowly and stayed inside the spread.
+
+Later, as more of its eight past weeks held the fall, the usual began to follow it down. That slow change, which the usual follows without noticing, is **drift**.
 
 So once a day a job compares each series' daily total with a reference that doesn't move: the same weekday in the weeks before a fixed date. A day's total adds up every minute, so its noise is far smaller than one minute's. A fall of a few in a hundred shows within the first week.
 
