@@ -27,7 +27,7 @@ Ask before you design. These answers shape everything after.
 | What does a team send us, and what can a person turn off? | A candidate with a kind, the team, a priority and an expiry. People can turn pushes off for the app or for one kind, and that is final. Security alerts and receipts always go. |
 | What happens today? | A fixed rule. A person gets at most {{sends_allowed_now}}, each sent when it arrives if its team's priority clears a line. Assume nothing better exists. |
 | What do we see after a push? | A delivery receipt, a tap, the visits that follow, and whether pushes were turned off. Only for pushes that were sent and reached a phone. |
-| How fast must we decide? | A friend's comment should go within seconds. Anything else may wait for a better hour, until it expires. |
+| How fast must we decide? | A friend's comment must be decided within seconds: pushed then, or not at all. Anything else may wait for a better hour, until it expires. |
 | Can we experiment? | Yes, on a share of people and a small share of decisions, inside a limit someone owns. |
 
 So we build a decision service. For each candidate it decides: send now, wait for a better hour, or drop.
@@ -103,13 +103,15 @@ So first, keep every decision. Each push joins, by its id, to the delivery recei
 
 So each push gets two labels. It's good if a visit starts within {{visit_window_min}} of it: a session of more than a few seconds, begun from the push or from the app's icon. Counting only visits from a tapped push would lose people who read the lock screen and open the app themselves.
 
-It does harm if the person turns pushes off, for the app or for that kind, within {{harm_window_hours}}. Both labels are known within a day.
+It does harm if the person turns pushes off, for the app or for that kind, within {{harm_window_hours}}. A whole day of pushes may come before one push-off, so we charge it once, to the last push before it. Both labels are known within a day.
 
 {{figure: four-pushes}}
 
 A push with no delivery receipt never reached a phone. It gets no label, and its row is kept apart, never counted as a push with no visit.
 
-The labels have a cost. A visit within the hour isn't proof that the push caused it: the third person opens the app around 07:30 most days. And a day only catches quick push-offs, not slow wear over weeks. {{fig:goal}} now shows where the labels sit under the aim.
+The labels have a cost. A visit within the hour isn't proof that the push caused it: the third person opens the app around 07:30 most days. And a day only catches quick push-offs, not slow wear over weeks.
+
+The harm label also misses people who silence the app in the phone's settings, or delete it. A deleted app shows only as pushes that never arrive (Go deeper). {{fig:goal}} now shows where the labels sit under the aim.
 
 {{figure: goal@push}}
 
@@ -154,7 +156,7 @@ At 20:40 Kofi comments on Ines's photo, and Ana comments on Theo's. The model gi
 
 > Think first: Ines and Theo each get a comment at 20:40. Which of them should get a push?
 
-A push is worth what it changes. Picture two worlds: one where we send it, and one where we hold it. Take the chances these pushes really give; step 6 shows how we measure them. {{fig:two-people}} puts them side by side.
+A push is worth what it changes. Picture two worlds: one where we send it, and one where we hold it. For now, take the true chances as known; step 6 shows how we measure them. {{fig:two-people}} puts them side by side.
 
 {{figure: two-people@sent}}
 
@@ -176,15 +178,15 @@ That difference is the **uplift**: what a push changes, the chance of a visit if
 | Send only to people away for a week | Breaks: a rule on one sign, so it never sends Ines the meetup, which she would miss |
 | Send when the gain, sent less held, is high | Our pick |
 
-So the model gets two heads, one for each action. A head is one output of the model, with its own training rows. The send head learns from pushes we sent, the held head from candidates we held, both with the visit label. A policy reads the two and sends where the gain is high.
+So the model gets two heads, one for each action. A head is one output of the model, with its own training rows. The send head learns from pushes we sent. The held head learns from candidates we held, where the label is a visit with no push.
 
-A third head learns the chance of a push-off, from the harm label. Step 7 puts it to use.
+A policy reads the two and sends where the gain is high. A third head learns the chance of a push-off, from the harm label. Step 7 puts it to use.
 
 The cost is in the held head. It needs rows where a push like Theo's was held, and a sent push can't say what silence would have done. Where do such rows come from?
 
 ## Step 5: Hold or send a few at random {#coin-flip}
 
-The held head has no rows like Theo's. The old rule held a push only once a person hit the limit of {{sends_allowed_now}}, so its held rows are busy people, late in the day. Theo gets about two candidates a day, and every one was sent.
+The held head has no rows like Theo's. The old rule held a push when a person hit the limit of {{sends_allowed_now}}, or when its team's priority fell short. So its held rows are people who reached the limit, late in the day, and low-priority kinds. Theo gets about two candidates a day, from teams whose priority clears the line, and every one was sent.
 
 > Think first: What would Theo have done if Ana's comment had not been pushed? Which rows can say?
 
@@ -192,13 +194,13 @@ The held head has no rows like Theo's. The old rule held a push only once a pers
 
 {{figure: draws@old}}
 
-Learning the held chance from them fails. They're busy people after a full day of pushes, and Theo is neither. Counting every unsent candidate as a failure is worse. It never had a chance to work, so the model learns that whatever the old rule held was worthless.
+Learning the held chance from them fails. They're people who reached the limit after a full day of pushes, or kinds that rarely matter, and Theo's comment is neither. Counting every unsent candidate as a failure is worse. It never had a chance to work, so the model learns that whatever the old rule held was worthless.
 
 So let chance decide a few. For {{random_pct}} of decisions, a random draw picks send or hold, at {{draw_chance_pct}} each. The chance is saved with the decision.
 
 {{figure: draws}}
 
-Those rows look like any other decision, in people and in hours, so the held head learns from them. Every later check can count such a row at one over its chance. The send head still learns from every push, with each row's chance saved beside it.
+Those rows look like any other decision, in people and in hours, so the held head learns from them. Every later check can count such a row at one over its chance, so at a half, one row stands for two. The send head still learns from every push, with each row's chance saved beside it.
 
 This is a **contextual bandit**: a policy that picks an action for each person and moment, tries another by a saved chance, and learns from what follows. The draw never passes an off switch or the ceiling, and alerts never enter it.
 
@@ -220,9 +222,9 @@ So her gain reads {{raw_gain}}, which is {{gain_overstated}} the real one.
 
 The gain is a small difference between two large chances. So each must be right to within a point or so. A head can put every push in the right order and still be off by that much.
 
-Why is this one off? Under the old rule, evening pushes to busy people like Ines were rarely sent: the limit was used by then. So the send head saw few rows like hers, and guessed high.
+Why is this one off? Under the old rule, evening pushes to people like Ines were rarely sent: her limit was used by then. The evening pushes the head did see went to people who still had room under the limit. They differ from Ines, so its guess for her is off, here too high.
 
-What we need is **calibration**: making a score match how often the thing really happens. Of the pushes a head gives six in ten, about six in ten should lead to a visit.
+What we need is **calibration**: making a score match how often the thing really happens. Of the pushes a head gives six in ten, about six in ten should lead to a visit. We check it by bucket, a band of similar scores, such as all the pushes scored near six in ten.
 
 Each week we fit a correction for each head, bucket by bucket, on recent random rows. Only there are both actions judged on the same kind of decision. Then we check the correction on the next week's random rows. {{fig:buckets}} compares what the send head says with what random rows show.
 
@@ -248,35 +250,37 @@ Every push with a gain above zero goes, so Ines gets the digest and every other 
 
 A gain counts only the good a push does. So give every push a cost too, in the same points, in two parts. The policy takes candidates best first, and sends while the gain beats the cost.
 
-The first part is harm. People with pushes off visit {{pushoff_drop_pct}} less. Priced over {{horizon_weeks}}, a year, one push-off costs about {{pushoff_cost}}. A visit counts the same in a gain and in a cost.
+The first part is harm. People with pushes off visit {{pushoff_drop_pct}} less. For a usual person, priced over {{horizon_weeks}}, a year, one push-off costs about {{pushoff_cost}}. A visit counts the same in a gain and in a cost.
 
-A push's harm is its own push-off chance, from the third head, times that price. For most of Ines's pushes, it's about {{avg_push_harm}}.
+Harm follows step 4's rule: the push-off chance a push adds, sent less held. Each push-off is charged to the last push before it, so a held candidate carries none. A push's harm is then the third head's chance, times that price.
+
+A usual push's chance is the week's push-offs spread over the week's pushes: {{avg_pushoff_pct}}. Times the price, per 100 pushes, that's {{avg_push_harm}}. Most of Ines's pushes are near it.
 
 The digest's push-off chance is higher, {{digest_harm_pct}}, so its harm is {{digest_harm}}. That's more than it gains, by {{digest_loss}}, so the digest is held.
 
-The second part is **fatigue**: the wear that many pushes cause, which no single push's outcome shows. We charge it as a cost that grows with each push a person got today and this week. It's scaled by their tolerance: how fast their taps fell after busy weeks before. The trainer learns each person's tolerance from their own history.
+The second part is **fatigue**: the wear that many pushes cause, which no single push's outcome shows. We charge it as a wear price that grows with each push a person got today and this week. It's scaled by their tolerance: how fast their taps fell after busy weeks before. The trainer learns each person's tolerance from their own history.
 
 {{fig:ines-day}} weighs Ines's Tuesday.
 
 {{figure: ines-day@gains}}
 
-The seller's reply gains 5, against harm of about 2 and a first push's wear of 1.2. It goes. The memory gains 1, less than its harm alone, so it's held.
+The seller's reply gains 5, against harm of {{avg_push_harm}} and a first push's wear of 1.2. It goes. The memory gains 1, less than its harm alone, so it's held.
 
 {{figure: ines-day@cost}}
 
-The meetup, decided at 17:45, gains 4 against harm 2 and a second push's wear of 2. It only just clears.
+The meetup, decided at 17:45, gains 4. Its harm and a second push's wear of 1.5 come to less, so it goes, though not by much.
 
-Kofi's comment gains 3. But as a third push its wear is 3.5, so it waits for her own 21:00 visit.
+Kofi's comment gains 3. As a third push its wear is 3.5, so harm and wear cost more, and it isn't pushed. She sees it when she opens the app around 21:00.
 
 {{figure: ines-day}}
 
 Theo's comment gains {{theo_gain}}, far above a first push's cost, so it goes.
 
-Why not let the model learn how many is too many, with no limit? A gain gone wrong would flood the people the model likes most, and nothing would stop it. One limit for everyone fails the other way: Ines and Theo put up with different numbers.
+Letting the model learn how many is too many, with no limit, fails: a gain gone wrong would flood the people it likes most. One limit for everyone fails the other way: Ines and Theo put up with different numbers.
 
-The wear's size has to be measured over weeks, on people, and step 10 shows how. A price set too high gives up visits, and one set too low wears people down. So a ceiling of {{ceiling_per_day}} holds whatever the price says. It's checked and counted in one step, so a wrong price can't flood anyone.
+The wear price has to be measured over weeks, on people, as step 10 shows. Until then it may be wrong either way, so a ceiling of {{ceiling_per_day}} holds whatever it says. It's checked and counted in one step, so a wrong price can't flood anyone.
 
-One case is still wrong. The meetup arrives at 17:45, when Ines is at work and rarely looks, so it only just clears. By 07:00 tomorrow the event has begun.
+One case is still wrong. The meetup arrives at 17:45, when Ines is at work and rarely looks, so its gain is small. By 07:00 tomorrow the event has begun.
 
 ## Step 8: Wait for the hour a push helps most {#best-hour}
 
@@ -298,9 +302,13 @@ At 19:00 it's scored again, still 7, and goes as her second push. She taps a few
 
 Why isn't 21:00 best? It's when she's most likely to open the app, push or no push. The best hour is the one the push changes most.
 
-A friend's comment is the urgent kind. It's decided the moment it arrives, within seconds, even at the peak, and it nearly always wins "now". The random draw sometimes picks the hour too, so every hour has rows.
+A gain within the hour can also count a visit the push only moved earlier, say from 21:00 to 19:04, which adds none that day. Step 10's visits per person over weeks catch that.
 
-The cost is scoring. Each candidate the rules pass is scored at {{rescore_slots}}, and one millisecond covers all three heads. That takes about {{rescore_cores}} on average: a price, a few machines, with room for the peak in Go deeper.
+A friend's comment is the urgent kind. It's scored for now only, within seconds of arriving, even at the peak. So it's pushed then, or not at all, like Kofi's: a third push, minutes before her usual visit.
+
+A candidate in the random draw gets a draw at each slot: send then, or hold until the next. So every hour has sent and held rows.
+
+The cost is scoring. Each candidate the rules pass is scored at {{rescore_slots}}, and one millisecond covers all three heads. That keeps about {{rescore_cores}} busy on average, a core being one of a machine's processors. It's a price, a few machines, with room for the peak in Go deeper.
 
 And a waiting push can be overtaken. If Ines opens the app at 18:30 and sees the meetup there, its 19:00 gain falls, and it's dropped.
 
@@ -338,7 +346,7 @@ A change to the policy itself, like this one, needs more. The replay sees one de
 
 Nor can it rebuild a person's wear. The new version would have sent more earlier that day, so its counts differ from those saved with each row.
 
-The new version passes. Its change is more pushes per person, and only weeks of real people can show what that does.
+The new version passes the replay, but the replay can't settle this change. Its change is more pushes per person, and only weeks of real people can show what that does.
 
 ## Step 10: Test on people for weeks, and keep some back {#slow-test}
 
@@ -360,9 +368,11 @@ Running the test for a year and counting every visit would also find this, a yea
 
 The push-off rate is a guardrail: a measure the test must not hurt. It must catch a rise of {{guard_pp}} a week, half the rise that would cancel the gain.
 
-Seeing that rise takes about {{needed_per_arm}} in each arm, so overall it's easy. New people are a slice of {{new_per_arm}} per arm, too few in one week. So the test runs {{slice_weeks}} before it can speak for them.
+Seeing that rise takes about {{needed_per_arm}} in each arm, the group of people on one version. Overall that's easy. New people are a slice of {{new_per_arm}} per arm, too few in one week. So the test runs {{slice_weeks}} before it can speak for them.
 
-The price of a push-off is itself an estimate. So a **holdout** checks it: a small share of people kept on the current version for a long time, to measure slow effects. Ours runs a quarter, beside a few people with no optional pushes at all. Do people who turn pushes off really visit less, and do they come back?
+The price of a push-off is itself an estimate. People losing interest turn pushes off more, and would visit less anyway, so part of the drop is who they are.
+
+A **holdout** checks the price: a small share of people kept on the current version for a long time, to measure slow effects. Ours runs a quarter, and the rest of the year is extended from it. A few more get no optional pushes at all, to show what pushes add.
 
 It costs weeks for each change, and a holdout that misses every improvement for a quarter. But a wrong price would steer every decision the policy makes.
 
@@ -380,11 +390,13 @@ Watch what settles fast. A monitor takes each decision as it's made, and what ph
 
 When live inputs and outcomes move away from what the model learned from, that's **drift**. It shows here first.
 
-Each count is set against pushes at the same hour in past weeks, counted the same way. {{fig:launch-hour}} shows the launch.
+Each count is set against pushes at the same hour in past weeks, counted the same way. A new kind has no past weeks, so it's set against all kinds at that hour. {{fig:launch-hour}} shows the launch.
 
 {{figure: launch-hour@usual}}
 
-From {{new_kind_sends_hour}}, an ordinary hour brings about {{usual_pushoffs_hour}}. The alarm sits at {{alarm_line}}, far past what chance alone moves that count.
+From {{new_kind_sends_hour}}, an ordinary hour brings about {{usual_pushoffs_hour}}. Most push-offs come minutes after a push, as the 07:07 one did, so a usual push's chance is counted within the hour. The alarm sits at {{alarm_line}}, far past what chance alone moves that count.
+
+The monitor's owner sets each line from how much that count moved in past weeks, never below chance alone. Many counts are checked each hour, so a lower line would ring by chance most days.
 
 At 18:00 the kind launches. By 19:00 its push-offs are {{launch_factor}} the usual, past the line. The alarm fires, the kind is paused, and a person on the groups team looks.
 
@@ -394,7 +406,7 @@ The trial share bounds how many people a bad kind reaches, and the alarm is the 
 
 An alarm says that something changed, not why. A big news night looks much the same, so a person decides.
 
-That's the last piece. The design is whole.
+The design is whole.
 
 ## The final design {#final}
 
@@ -402,11 +414,11 @@ Here's the whole system. Teams post candidates to the decision service. Its serv
 
 {{figure: map}}
 
-Two flows run through it. First, the meetup, from 17:45 to 19:04.
+Two flows run through it. First, the seller's reply, from 12:30 to 12:34.
 
-{{figure: flow-meetup}}
+{{figure: flow-reply}}
 
-Then the meetup helps to teach the next model.
+Then the reply helps to teach the next model.
 
 {{figure: flow-learn}}
 
@@ -482,7 +494,7 @@ So after a burst of alerts, a friend's comment may find no room left. Whether al
 
 A push with no delivery receipt never reached a phone. If its row counted as "sent, no visit", the send head would learn that pushes to some phones are useless, when nobody saw them. So the row is kept apart, and left out of every head.
 
-Delivery failures are watched like any kind: by device, app version and country. A jump in pushes with no receipt points to a broken provider or an old app version, not to people losing interest.
+Delivery failures are watched like any kind: by device, app version and country. A jump in pushes with no receipt points to a broken provider or an old app version, not to people losing interest. One phone whose pushes stop arriving for good is usually a deleted app. It's counted apart from push-offs, not as harm.
 
 ### A person with no history {#new-person}
 
@@ -500,6 +512,8 @@ Scoring every candidate at every slot would take {{all_cores}}, against {{rescor
 
 We run at half load, keeping a spare half for a bad day, so we keep twice the peak. That's a price, a few dozen machines, not a wall. A team that floods us with candidates costs scoring, not pushes: the ceiling holds whatever arrives.
 
+Scoring isn't the largest cost. Each scoring reads saved values, {{peak_reads_s}} at the busiest hour, and writes a record, {{records_per_day}}. Records are kept in full for a few weeks, then only random rows and pushes sent.
+
 ### What the random draw costs {#random-price}
 
 The draw sends half its picks, and the policy would have held some of them. That adds about {{random_extra_share}} to the pushes sent, and holds back a few the policy would have sent.
@@ -512,7 +526,7 @@ The draw never passes an off switch or the ceiling. A limit on the visits it may
 
 We could train one model with the action as an input, and ask it twice, sent and held. It shares what it learns across both, which helps thin slices. But most rows were sent, so it may learn to ignore the action, and then every gain reads near zero. Two heads keep the held rows from being drowned.
 
-Why boosted trees first? They take mixed values, train fast on billions of rows, and score in a millisecond. A network over a person's whole history of taps and visits might find more. It has to beat the trees on the random-row replay, in the time a decision has.
+Boosted trees come first: they take mixed values, train fast and score in a millisecond. A network over a person's whole history might find more, if it beats the trees on the random-row replay, in the time a decision has.
 
 ### Many teams, one lock screen {#many-teams}
 
