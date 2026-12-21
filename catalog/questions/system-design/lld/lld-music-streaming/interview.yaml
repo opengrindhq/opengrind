@@ -7,21 +7,21 @@ opening: Let's design the core of a music streaming app. There's a catalog of so
   would you start with?
 clarifications:
 - ask: What is a song, and what if an id comes twice?
-  answer: An id, an artist and an album, all non-empty text, and capitals matter. A repeated id or an empty field is
-    refused, and the call returns false.
+  answer: An id, an artist and an album, all non-empty text, and capitals matter. An id is unique.
 - ask: What does the queue hold?
-  answer: Catalog song ids, the same one as often as you like. A song not in the catalog is refused.
+  answer: Catalog song ids, the same one as often as you like. A song not in the catalog is refused. Played songs stay
+    in the queue after they play.
 - ask: What do play_next, current and upcoming answer?
-  answer: play_next starts the next song and returns its id, or the empty string. current is the song playing. upcoming is
+  answer: play_next starts the next song and returns its id. current is the song playing. upcoming is
     what comes after it, in order.
 - ask: When does a song go in the history?
-  answer: When it starts, once. A song that starts twice is there twice.
+  answer: When it starts.
 - ask: How are positions counted when the listener reorders?
   answer: Positions are whole numbers starting at 0. The calls are move_upcoming(from_pos, to_pos) and
     remove_upcoming(pos).
 - ask: How is the shuffle decided?
-  answer: By a seed of 0 or more and a formula you'll be given, so the order is the same on every run and in both
-    languages.
+  answer: 'By a seed of 0 or more and this formula. The state starts as the seed. For i from the last position down to
+    1, state = (state * 1103515245 + 12345) mod 2147483648, j = state mod (i + 1), and positions i and j swap.'
 - ask: Are there repeat modes?
   answer: Later in the round. Start with the queue.
 - ask: Is there a clock, anything random, anything saved, more than one caller?
@@ -29,7 +29,7 @@ clarifications:
     call at a time. Nothing throws.
 entities:
 - class: MusicPlayer
-  responsibility: The class the tests call. It passes each call on and turns no song into the empty string.
+  responsibility: The class the tests call. It passes each call on and turns a missing song into the empty string.
 - class: Library
   responsibility: Holds the catalog and the playlists, checks the catalog before a playlist add, and keeps both in step on
     a removal.
@@ -90,24 +90,25 @@ probes:
   stage: play-queue
   first: The listener queues tide and glow and presses next three times. What does each press return?
   push:
-  - They now queue dusk and press next. What plays?
+  - What does your queue hold once a song has played?
   - What does upcoming show after the first press?
   good: tide, glow, then the empty string with nothing changed. A list and a place that only moves to a real entry; played
     songs stay, so dusk lands after glow and plays next. upcoming is what follows the place, glow after the first press.
-    The front turns no song into the empty string.
+    The front turns a missing song into the empty string. The queue holds ids, not songs, since an id is all it needs, and a
+    song's details live once, in the catalog. The queue trusts the player to move it to a real index.
 - step: history
   stage: play-queue
   first: The listener reads current and upcoming ten times between presses. What is in the history?
   push:
-  - Where in your code does a line get added, and how many places is that?
+  - How do you know no call adds a line twice?
   good: One line per start, from one method that moves the place and records; reads and a press that finds nothing add
     none. A song started twice is there twice. The history is its own list, not read off the queue, which would go wrong
-    once the place goes back.
+    once the place goes back. The queue and the history only grow; nothing trims them, and each read copies a list.
 - step: albums
   stage: library
   first: How do you answer the songs on Harbor, and in what order?
   push:
-  - The catalog is a plain hash map in Java. What order comes back?
+  - Does the order of the songs matter for your catalog?
   good: Look through the catalog in the order added and keep exact matches, tide then dusk; harbor in lower case gives
     nothing. A plain HashMap promises no order; in a side run North came back echo, glow. A second map by album is faster
     but one more thing to keep in step, and a few thousand songs are one quick pass in memory.
@@ -144,7 +145,8 @@ probes:
   good: The given formula inside a walk from the end that swaps each song with one at or before it, as its own part that
     takes ids and a seed and returns a list. tide, glow, echo, dusk becomes glow, dusk, tide, echo. Only upcoming is
     replaced; the song playing and the played ones stay. A language's own shuffle gives a different order in Python and
-    in Java for the same seed.
+    in Java for the same seed. The formula is weak; seeds 0, 4 and 12 give one order on four songs, and only 12 of
+    the 24 orders can come out.
 - step: modes
   stage: modes
   twist: repeat-modes
@@ -192,10 +194,10 @@ probes:
   twist: two-listeners
   first: Two listeners share the catalog, each with their own queue, history and mode. What changes?
   push:
-  - Which of your classes does the front build itself?
-  good: The library is shared and there is one player per listener; the player already takes the library. The front
-    builds its own library and its calls name no listener, so it changes too. Whose playlists are whose is a choice to
-    say.
+  - Which parts would each listener need a copy of?
+  good: The catalog is shared, and the playlists too, or not; say which. There is one player per listener, and the
+    player already takes the library. The front builds its own library and its calls name no listener, so it changes
+    too.
 - step: gone-songs
   twist: gone-songs
   first: A removed song should be skipped when its turn comes. Where does the check go?
@@ -203,11 +205,12 @@ probes:
   - Every song in the queue has been removed and repeat all is on. What does a press do?
   good: In the one method that starts songs, which asks the catalog and asks the rule again with ended false, with a
     bound of one try per entry. Without the bound, repeat all over removed songs never returns; a side run was still
-    looping after 1,001 tries. Only songs that start are recorded.
+    looping after 1,001 tries. With the bound and every queued song removed, the press answers the empty string, records
+    nothing and moves the place nowhere. Only songs that start are recorded.
 - step: two-taps
   first: The listener taps next twice at the same moment, from two threads. What can go wrong?
   push:
-  - Which calls would you have to change to make that safe, and does any of them call another?
+  - What would you add, and where?
   good: Both taps read the same place before either moves it, so in a side run glow was recorded twice where the second
     tap should have started dusk. One lock in the front, taken by every call including reads; a plain one is enough, since
     no front method calls another. It also stops a playlist add racing a removal. The reference has none, since the tests
@@ -276,7 +279,8 @@ rubric:
     re-added song back on its playlist.
   level:
     mid: Gets the end of the queue and a refused song right.
-    senior: Gets the re-added song, the move to its own place and repeat one before anything plays.
+    senior: Traces by hand that a re-added song is on no playlist (no test reads it), and gets the move to its own place
+      and repeat one before anything plays.
     staff: Finds the two-press race and the missing bound on skipping unasked.
 - dimension: codeQuality
   strong: Short methods that check before they act, copies handed out, one method that starts songs, plain names.
@@ -302,7 +306,9 @@ rubric:
 notes: "Never hand over a fix. When a candidate is stuck, give the next call on Nora's queue and ask what it returns.
   Asked about repeat before the queue works, say it comes later.
 
-  Rules the pushes test, not given in clarifications: played songs stay in the queue; a press at the end changes nothing;
+  Rules the pushes test, not given in clarifications: a repeated id or an empty field is refused and the call returns
+  false; a song that starts twice is in the history twice; play_next answers the empty string when nothing starts; a
+  press at the end changes nothing;
   a removed song leaves every playlist but stays in the queue and still plays; an id added again is a new song on no
   playlist; positions count along the upcoming songs, and the song playing can't be moved or removed; only the upcoming
   songs are shuffled; repeat one repeats only a song that ended, and next on the last entry in mode one answers the
