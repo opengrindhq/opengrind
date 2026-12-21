@@ -1,0 +1,262 @@
+# The interviewer's notes for Dynamic Pricing, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the system that sets hotel room prices. Take the Quayside, a hotel with {{rooms}}, and its
+  Saturday 13 June, on sale {{days_on_sale}} ahead. Some day a concert in town will be announced for that night.
+  How would you decide what to charge, every hour, for every hotel and night?
+clarifications:
+- ask: How many hotels, and how often does a price change?
+  answer: '{{hotels}} in {{cities}}. Each hotel and night gets a price, refreshed each hour: about {{hotel_nights}}
+    to price.'
+  shows: question
+- ask: Can two guests see different prices?
+  answer: No. One price for each hotel and night, the same for every guest looking at the same time.
+- ask: How long is a price good for once a guest sees it?
+  answer: The guest holds it for {{hold_minutes}}, to the cent. Checkout charges what was quoted.
+- ask: What counts as success?
+  answer: Room revenue from guests who stay, with guests still booking and coming back.
+  shows: goal
+- ask: How many guests look at a night?
+  answer: About {{views_day}} in all. A usual night is seen about {{views_before}}. A busy one, many more.
+- ask: What do we know after a price is shown?
+  answer: Whether the guest booked within the hold, at once. Whether they stayed, only on the night.
+- ask: What do the hotels price by today?
+  answer: A rate table from the revenue team, by season and weekday, stepped up as the hotel fills. Nobody kept
+    what a guest saw beside what they did.
+- ask: Do we see other hotels' prices?
+  answer: A feed of the market's price nearby, a few hours old.
+- ask: Are there limits on price?
+  answer: The revenue team will set them. Ask them when you need them.
+- ask: Are we also pricing rides, seats or flights?
+  answer: No, only hotel rooms.
+path:
+- phase: Scope, the goal, and what we see after a price
+  minutes: 6
+  steps: []
+- phase: A first design, a row for every view, and prices set by chance
+  minutes: 9
+  steps:
+  - table
+  - one-view
+  - nudges
+- phase: One curve, the rooms left, and a chance that's true
+  minutes: 10
+  steps:
+  - slope
+  - rooms-left
+  - true-chance
+- phase: The cap, and checks before a price is written
+  minutes: 9
+  steps:
+  - cap
+  - checks
+- phase: Judging a new curve, a test by city, and the first hours of a change
+  minutes: 11
+  steps:
+  - new-curve
+  - city-test
+  - first-hours
+probes:
+- step: table
+  first: It's day one, and nothing has been learned. What sets the Quayside's price?
+  push:
+  - The concert is announced {{news_day}} out. What does the table do?
+  good: The hotel's rate table, read by an hourly job that writes one price a night. Judges by revenue per
+    available room, not by how full the hotel is. Sees the table fill the Quayside within {{sell_out_after}}
+    at near 140, while the market goes to 290.
+- step: one-view
+  first: You want to learn what guests do at a price. What does one row of your data stand for?
+  push:
+  - A guest books at 13:02 and cancels on day 20. What does the row say?
+  - Two services round the price on their own. What goes wrong?
+  good: One row for every price shown, with what the job knew then. Two answers joined by its id, booked in
+    the hold and stayed on the night. Knows the guests who left are the ones who say a price was too high.
+    Rounds once, to the cent, and checkout charges the quote.
+- step: nudges
+  first: On the table's logs, views at 168 booked more often than views at 140. What does that tell you?
+  push:
+  - What if you add rooms booked as an input?
+  - Why not give each guest a random price?
+  good: That busy nights had both high prices and many bookings. The price was set by demand, so the logs read
+    it backwards. Nudges the planned price at random for each block, the same for every guest, and saves the
+    nudge and its chance.
+- step: slope
+  first: The concert night gets a few dozen views a block. How do you learn its curve?
+  push:
+  - Why give the curve the planned price as well as the nudge?
+  - What stops the chance rising with the price?
+  good: One curve pooled over all hotels and nights, from boosted trees over the night's facts, the planned
+    price and the nudge. Forces the chance to fall as the price rises. Says how many percent of bookings a 1%
+    rise loses, and that it's twice as steep on the concert night.
+- step: rooms-left
+  first: Per view, {{concert_best}} earns most on the concert night. Do you charge it?
+  push:
+  - What about a usual Saturday?
+  - A night sells slower than forecast. What happens?
+  good: No. At {{concert_best}} the rooms are gone in about a week. Counts the stays still needed and the views
+    to come, and picks the best revenue from both. Gets {{clear_price}} for the concert night, about 140 for a
+    usual one. Re-runs each hour.
+- step: true-chance
+  first: The optimizer now asks prices the table never charged. Can it trust the curve's chance at those prices?
+  push:
+  - How would you know the chance is off?
+  - How many bookings does a price band need?
+  good: Not without checking. Compares the chance with bookings each week, by price against the market, and fits
+    a correction. Knows the band well above the market is thin, so it can run high. Knows when a band has
+    too few bookings and pools weeks.
+- step: cap
+  first: Fans would pay {{clear_price}}. Do you charge it?
+  push:
+  - Who decides the cap, and how do they know what it costs?
+  - Can loyal guests pay less?
+  good: Not on revenue alone. A guest who feels taken advantage of comes back less, and no row sees it. People set
+    a cap from the table's price, kept apart from the model, and see its cost in money each week. No price by
+    who is looking.
+- step: checks
+  first: A broken views job writes zeros for a whole city at 14:00. Every price drops to the floor. What stops it?
+  push:
+  - Why not just check the inputs?
+  - A real jump bigger than your limit happens. What does your check cost then?
+  good: A check apart from the model, before a price is written. A price moves at most {{step_limit}} a run,
+    a bigger move is cut to the limit, and a city with more than 1 in 10 clamped is held with its last good
+    prices. Knows the cost is lag on a real jump.
+- step: new-curve
+  first: A new curve predicts bookings better on last month's views. Does it go live?
+  push:
+  - Would you check every hotel? Every city?
+  - Why not replay last month's prices?
+  good: Judges it on what the optimizer uses, the fall in bookings between nudge levels, on the newest week. This
+    one says 9% against {{nudge_fall}}, so it fails. Checks cities with a wider margin so luck rarely fails
+    a good curve. Knows a hotel's week is too thin.
+- step: city-test
+  first: A new optimizer changes what everyone pays. How do you test it?
+  push:
+  - Why not split guests at random?
+  - Which nights do you judge, and when?
+  good: By pairs of cities, since guests in one city share rooms. Judges the nights that spent the most of their
+    sale under the test, once they have passed. Knows the {{pairs}} detect about {{lift_on_new}} on what was
+    sold at the new prices.
+- step: first-hours
+  first: The concert is announced at 10:00, and the forecast says one view an hour. What tells you within minutes?
+  push:
+  - Why not alarm at three times the forecast?
+  - Should the alarm lift the step limit?
+  good: Views against the forecast, with a floor on the count so luck doesn't fire it. The alarm reprices every
+    10 minutes, still clamped and capped. Sells about {{alarm_at_table}} at 140, not {{burst_sold}}. Keeps the
+    limit, since a broken counter looks like a crowd.
+- step: market-prices
+  first: Should you follow the hotels across the street?
+  good: Uses their price as an input, with its age, never as a target. Sees that two followers chase each other,
+    and that the limit, cap and floor stop it.
+- step: nudge-cost
+  first: What do the nudges cost the business?
+  good: At most {{nudge_cost_bound}} of revenue if every cheap room were a loss, far less in practice. Counts a
+    nudge near the cap by its own chance.
+- step: rooms-come-back
+  first: A guest cancels on day 20. What happens to the room, and to the price?
+  good: The room is back to sell, so the stays still needed allow for expected cancellations. A late cancel or a
+    no-show is a room lost, which selling a few extra rooms covers at a price.
+- step: stays-not-in
+  first: A booking for a night still ahead hasn't cancelled. Is it a stay?
+  good: Not yet. The stay chance trains only on nights that have passed, or recent bookings look loyal.
+- step: serving
+  first: Every search reads a price. Where does it come from, and what if the job is down?
+  good: A cache written each hour, read in milliseconds. The last good prices stay for six hours, then the table.
+    Quotes keep their cents in their own store.
+- step: new-hotel
+  first: A hotel joins today. What's its price?
+  good: Its table, with nudges. The curve pools it with hotels like it. A night unlike any other moves only as
+    guests show up.
+- step: two-nights
+  first: A guest books Friday and Saturday. How is that priced?
+  good: Night by night. Each night is a view. Other room types keep the hotel's gap from the standard room.
+- step: slow-trust
+  first: How would you know the cap is right a year on?
+  good: Watches return visits and complaints by how far a price sat over its reference, without reading them as
+    cause. The revenue team reviews the cap each season with its cost.
+wrong_roads:
+- says: Trains a model on past bookings alone
+  exposes: The guests who saw a price and left have no row, and they're the ones who say it was too high.
+- says: Fits bookings against price on the table's logs
+  exposes: Busy nights had high prices and many bookings, so a higher price seems to sell more.
+  shows: two-kinds@logs
+- says: Charges the price that earns most per view
+  exposes: The concert night sells out in about a week, and thousands of later views find nothing.
+  shows: three-prices
+- says: Trusts the curve's chance at prices it rarely saw
+  exposes: The chance runs high well above the market, so the optimizer counts on guests who aren't there.
+  shows: said-and-booked@raw
+- says: Relies on the floor and the cap to stop a bad price
+  exposes: A broken input drops every price in a city to the floor without crossing either.
+  shows: before-publish@usual
+- says: Ships a curve because it predicts bookings better
+  exposes: The slope that sets the price can be wrong while the overall fit improves.
+- says: Splits guests at random for a test of new prices
+  exposes: The arms share rooms, so one arm's bookings take the other's.
+  shows: two-splits@guests
+- says: Waits for the nightly forecast to see a change
+  exposes: The concert night sells {{burst_sold}} at 140 before the forecast moves.
+  shows: pace@views
+levels:
+  mid: Logs every price shown with what the guest did, and knows the table's logs tangle price with demand.
+    Picks one pooled curve and a price that earns the most, and notices the rooms run out.
+  senior: Nudges prices at random, prices against the stays still needed, and checks the chance by price band.
+    Puts a cap with people, checks prices before they're written, and judges a curve on its slope.
+  staff: Says early that the prices decide what can be learned. Tests by pairs of cities and says what the
+    test can detect, catches a change in minutes from views, and keeps every limit in force during an alarm.
+rubric:
+- dimension: framing
+  strong: Asks what success is and when each answer arrives. Judges by revenue per available room from stays,
+    one price for everyone, and limits set by people.
+  weak: Aims for a full hotel, or the most revenue per booking.
+  level:
+    mid: Names revenue from stays as the goal.
+    senior: Separates the curve, the optimizer and the rules people own.
+    staff: Says early that the price it sets limits what it can learn.
+- dimension: dataAndFeatures
+  strong: A row for every view with what the job knew then, two answers joined later, and random nudges with
+    their chance saved.
+  weak: Trains on bookings, or looks facts up at training time.
+  level:
+    mid: Logs every price shown, not just bookings.
+    senior: Sees that the table's prices follow demand, and nudges them.
+    staff: Counts a nudge by its chance, and plans how a new input gets its history.
+- dimension: modelChoice
+  strong: One pooled curve from boosted trees, given the planned price and the nudge, forced to fall with price,
+    and an optimizer that counts rooms.
+  weak: A curve per hotel, or a price that maximises revenue per view.
+  level:
+    mid: Picks a pooled model and says why.
+    senior: Prices against the stays still needed and the views to come.
+    staff: Knows where the curve is guessing, and makes the chance true there.
+- dimension: evaluation
+  strong: Judges a curve on its fall between nudge levels on the newest week, overall and by city, and tests
+    changes on pairs of cities, judged on the nights the test priced.
+  weak: Quotes how well it predicts bookings, or splits guests at random.
+  level:
+    mid: Knows a better fit can price worse.
+    senior: Sets margins by slice, and knows a hotel is too thin.
+    staff: Says what the test can detect, and on which nights.
+- dimension: servingAndMonitoring
+  strong: Prices written to a cache each hour, quotes held to the cent, checks before every write, and an alarm
+    on views that reprices within the limits.
+  weak: Watches revenue only, or lifts limits in a rush.
+  level:
+    mid: Has a fallback when the pricing job is down.
+    senior: Clamps big moves and holds a run that clamps too many.
+    staff: Catches a change from views in minutes, and keeps the limits on.
+- dimension: communication
+  strong: Follows the Quayside's concert night through the design, and says what each choice costs.
+  weak: Lists models and parts with no night and no price.
+  level:
+    mid: Explains each part clearly.
+    senior: Says what each choice gives up.
+    staff: Leads the talk to the risky parts, and says what stays unknown.
+notes: 'Hold back the concert until the candidate has a first design. Then announce it, and let them see the table
+  sell out at 140.
+
+
+  Hand out the cap only when they ask about limits, or when they reach {{clear_price}}. Before that, let revenue
+  alone set the price.
+
+
+  If they never ask how a broken input is caught, ask the checks probe with time to spare. It tells levels apart.'
