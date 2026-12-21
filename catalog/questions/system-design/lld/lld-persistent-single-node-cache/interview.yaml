@@ -1,0 +1,287 @@
+# The interviewer's notes for Persistent Single-Node Cache, in a real interview's order.
+# Every value comes from running the Python reference on the calls named.
+opening: Let's design the classes behind a cache for one server that is still warm after a restart. Keys and values
+  are strings, and some entries have a time limit. Say a recipe site puts its home page as v1 at minute 0, and its menu
+  as soup at minute 1. Which classes would you start with?
+clarifications:
+- ask: What are the calls?
+  answer: put(key, value, now), get(key, now), remove(key, now) and size(now) first. Then put_with_ttl(key, value, ttl,
+    now), ttl_left(key, now) and purge(now) for time limits. Later restart(now), tear_next_write(), log_size() and
+    compact(now) for the disk.
+- ask: What does each call answer when it can't be done?
+  answer: Nothing throws. put, put_with_ttl and remove answer false, get the empty string, ttl_left -1, and size and
+    purge 0. A refused call changes nothing.
+- ask: How is time given?
+  answer: Whole minutes, carried on each call as now, and calls come in time order. There is no clock, so nothing runs
+    out or gets cleaned by itself.
+- ask: Is the disk real?
+  answer: No. It is simulated inside the program, and restart and tear_next_write stand in for a restart and a crash.
+    We'll get to those after store and read work.
+- ask: How big is it, and is anything random or shared?
+  answer: A few thousand entries at most. Nothing random, one process. Design for one call at a time; we'll talk about
+    two at the end.
+- ask: Can a key be put again?
+  answer: Yes, a put on a key that exists replaces its entry. An empty key or an empty value is refused.
+entities:
+- class: PersistentCache
+  responsibility: The class the tests call. It passes each call to Cache and decides no rule itself.
+- class: Cache
+  responsibility: Owns the map of entries, runs every check, and changes the map only through commit, which logs first.
+    Rebuilds memory on restart, and rewrites the log on compact.
+- class: Entry
+  responsibility: One value and the minute it expires, or never; says whether it is live at a given minute.
+- class: Change
+  responsibility: 'One record of the log: put or remove, the key, the value and the expiry minute.'
+- class: Store
+  responsibility: The calls Cache makes on whatever keeps the log, a Java interface; Python takes any object with them.
+- class: LogStore
+  responsibility: Keeps the log as a list; appends, loads a copy, swaps in a new list, and stores nothing for a torn
+    write.
+path:
+- phase: 'Scope: the calls, the empty answers, time in minutes'
+  minutes: 5
+  steps: []
+- phase: Store and read, with the checks
+  minutes: 5
+  steps: [front, checks]
+- phase: Time limits and purge
+  minutes: 8
+  steps: [expiry-minute, hide-expired]
+- phase: The log, the restart and a write cut short
+  minutes: 15
+  steps: [log-first, replay, torn-write]
+- phase: A new backend
+  minutes: 4
+  steps: [store-seam]
+- phase: Rewriting the log
+  minutes: 6
+  steps: [compact, swap]
+- phase: A twist, or two calls at once
+  minutes: 5
+  steps: []
+probes:
+- step: front
+  stage: store
+  first: The site puts home as v1 at 0, the menu as soup at 1, and home again as v2 at 3. What does your design hold,
+    and what do get(home, 4) and size(4) answer?
+  push:
+  - Where would a rule about a bad request go, in your classes?
+  good: One entry per key in a map owned by one class, home v2 and menu soup. get answers v2 and size 2. The class the
+    tests call only passes each call on, so every rule lives in the class that owns the map.
+- step: checks
+  stage: store
+  first: Someone puts an empty key, then a key with an empty value, then removes the menu twice. What does each answer?
+  push:
+  - What has your put changed by the time it says no?
+  good: False, false, true, false, and size is then 1. Every check runs at the top of the method and returns before the
+    map is touched, so a refused call changes nothing. Nothing throws.
+- step: expiry-minute
+  stage: expiry
+  first: An offer goes up at minute 10 for 30 minutes. What does your entry keep, and does get find it at 39 and at 40?
+  push:
+  - At minute 22, home, which had a 20-minute limit from minute 21, is put again with a plain put. What does ttl_left
+    answer?
+  good: The minute it expires, 40, worked out once. It is live while the minute asked is below 40, so get finds it at
+    39 and not at 40, and ttl_left at 20 is 20. A put replaces the whole entry, limit and all, so after the plain put
+    ttl_left answers -1.
+- step: hide-expired
+  stage: expiry
+  first: The offer expired at 40 and a sign-in code at 46. get read the offer at 40. At 50, purge drops the expired.
+    What does it answer?
+  push:
+  - What do size and remove make of the offer at 41?
+  good: 2. Every call hides an expired entry, and only purge deletes it, so a read changes nothing and purge counts both.
+    size at 40 skips the offer, answering 2 with three entries in memory, and remove at 41 answers false and changes
+    nothing.
+- step: log-first
+  stage: restart
+  first: The server may restart at any time, and every change that answered true must come back. When is a change kept,
+    and in what order do the two copies change?
+  push:
+  - Nine calls changed the cache, five were refused, and purge ran twice. How many records does your disk hold?
+  - What goes wrong if memory changes first?
+  good: Each successful put, put_with_ttl or remove appends one record, holding the expiry minute, before memory changes.
+    Refused calls and purge write nothing, so 9 records. Memory first gives the same answers in this model. But an
+    append that fails while the program runs leaves memory with a value the disk lacks, and another caller can read
+    it.
+- step: replay
+  stage: restart
+  first: At 60 the server restarts. The menu was put as stew at 50 for 60 minutes, and the offer expired at 40. What
+    comes back?
+  push:
+  - How long does the menu have left at 60?
+  - Home was put four times. Which value wins?
+  good: Apply every record oldest first with the same code a put uses, so the last record to a key wins and home is v3.
+    Then drop the expired, the offer and the code, and answer 2. The menu keeps minute 110, so it has 50 minutes left,
+    not 60.
+- step: torn-write
+  stage: restart
+  first: At 61 a crash is armed for the next write. An empty put comes first, then home as v4. What does each answer,
+    and what can the cache do until it restarts?
+  push:
+  - After the restart at 63, what is home?
+  good: The empty put is refused and doesn't use the crash. The v4 put answers false, stores nothing, and the cache goes
+    down. get gives the empty string, size 0, puts false, until restart. Restart drops any armed crash and rebuilds
+    from the whole records, so home is v3 and it answers 2.
+- step: store-seam
+  stage: restart
+  first: The task asks how a new storage backend could be plugged in. Where is the line between your cache and its
+    storage?
+  push:
+  - What does the cache call on storage, and which class picks the backend?
+  good: The cache calls four things, append, append a torn record, load and length, and a fifth, replace, for the
+    rewrite. They form a small interface handed to the cache when it is made; only the front names the log class.
+    Python needs no class for it. No interface can promise what load gives back after a crash.
+- step: compact
+  stage: compact
+  first: At 70 the disk holds 11 records for 2 live entries. How do you shrink it, and what does your rewrite answer?
+  push:
+  - After the rewrite and a restart at 71, how long does the menu have left?
+  good: Drop the expired first, then one put per live entry with its expiry minute, so 2 records, home v3 and menu stew
+    110. It answers 2, the records now held. A restart at 71 brings both back, and the menu has 39 minutes left.
+- step: swap
+  stage: compact
+  twist: compaction
+  first: The disk file only grows, even when entries are replaced or removed. How do you shrink it safely?
+  push:
+  - At 73 the process dies in the middle of the rewrite, with 3 records on disk. What does the disk hold after the
+    restart?
+  good: Build the new records whole beside the old ones and swap them in as one step. A crash before the swap leaves
+    the old 3 records, so home is still v5 after the restart. The rewrite answers -1 and the cache is down until
+    restart. On a real file, write a new file, flush, and rename it over the old.
+- step: swap
+  stage: compact
+  first: Say your own tests all pass now. Which calls would you still add that a first version could get wrong?
+  good: An older live value under a newer expired one must stay gone after a restart. A remove of an expired entry must
+    leave purge's count alone. An empty put after a crash is armed must not use it. A put of the same value must still
+    write a record. A cache that is down must answer -1 from ttl_left and 0 from purge.
+- step: new-backend
+  twist: new-backend
+  first: We want to keep entries in an embedded database instead of a log file. What changes?
+  push:
+  - Who decides what is left after a crash?
+  good: A new class that answers the same calls, and one line in the front's constructor. The cache doesn't change, as
+    long as the database can answer those calls. The new class decides what a crash leaves, so load gives back only
+    whole records; a database does that with a transaction.
+- step: capacity
+  twist: capacity
+  first: Memory is limited. Keep at most 1000 entries and drop the least recently used one. Where does that go?
+  push:
+  - After a restart, which entry is the oldest?
+  good: An order of keys beside the map, moved on every get or put, with the front one dropped when full. A read now
+    changes the cache. The dropped entry must go to the disk as a remove, or a restart brings it back. Reads aren't
+    written, so a restart loses the order of use.
+- step: damaged-middle
+  twist: damaged-middle
+  first: A record in the middle of the log is damaged, not only the last one. What do you do?
+  good: Give each record a check, so damage is found. Then stop there and lose every later record, or skip it and
+    perhaps replay a put without the remove that followed. Either way the restart tells the caller what was lost.
+- step: two-processes
+  twist: two-processes
+  first: A second process on the same machine opens the same files. What breaks?
+  good: Each process keeps its own memory copy, so they drift apart, and two writers can mix records in one file. This
+    is a single-node design, so the first process locks the file and a second is refused.
+- step: two-callers
+  first: Two puts on home, v6 and v7, arrive at once from two threads. What can go wrong?
+  push:
+  - The disk got v6 then v7, but memory changed v7 then v6. What does get answer, and after a restart?
+  good: get answers v6 while the disk ends with v7, so a restart changes the answer to v7. One lock in the cache, held
+    from the checks through the disk write and the memory change, and taken by every read, restart and rewrite too. In
+    Python it must be one the same caller can take again, since a timed put calls the plain one. The reference has
+    none, since calls come one at a time.
+wrong_roads:
+- says: Clean up an expired entry when get finds it
+  exposes: purge answers 1 at 50 where it must answer 2, because the read deleted the offer.
+  case: An offer that expired at 40, read at 40, and a code that expired at 46.
+  ask: What does purge(50) answer?
+- says: Keep the time limit on the record and count it from the restart
+  exposes: The menu gets 60 minutes again at 60, and the expired offer comes back.
+  case: The menu put at 50 for 60 minutes, and a restart at 60.
+  ask: How long does the menu have left after the restart?
+- says: Skip expired records while rebuilding
+  exposes: An older live value comes back from under a newer expired one.
+  case: put(k, old, 0), then put_with_ttl(k, new, 5, 1), then restart(10).
+  ask: What does get(k, 10) answer?
+- says: Store the torn write anyway
+  exposes: A value the caller was told failed comes back after the restart.
+  case: A crash armed, then home put as v4, then a restart.
+  ask: What is home after the restart?
+- says: Rewrite the disk in place, record by record
+  exposes: A crash halfway loses the menu.
+  case: Three records, a rewrite cut short halfway, then a restart.
+  ask: What does the restart answer?
+levels:
+  mid: Keeps a map of entries behind a thin front, refuses bad puts without throwing, and stores an expiry minute. Writes
+    changes to a log and rebuilds from it with hints.
+  senior: Also hides expired entries without deleting on read, writes the log before memory, replays in order then drops
+    the expired, and makes a torn write store nothing and take the cache down.
+  staff: 'Gets there early and spends the time on costs: a log that only grows, a flush per write, what load must promise
+    after a crash, and where a lock goes. Builds the rewrite whole and swaps it, and names the cases the tests miss.'
+rubric:
+- dimension: modelling
+  strong: A thin front, a cache that owns entries, an entry with its expiry minute, a record class, and storage behind a
+    small interface.
+  weak: One class with every rule, or an entry that keeps how long it lasts.
+  level:
+    mid: Reaches a map of entries and a log of records.
+    senior: Keeps storage behind an interface that Cache alone calls.
+    staff: Says what each class trusts its caller for, time order first.
+- dimension: extensibility
+  strong: A new backend is a new class and one line; says what a capacity limit, a damaged record and a second process
+    each change.
+  weak: Claims a new backend or a capacity limit is free.
+  level:
+    mid: Adds a backend once shown the interface.
+    senior: Says a capacity limit makes reads change the cache and must log its removes.
+    staff: Says for each twist what changes and what doesn't, without calling any free.
+- dimension: correctness
+  strong: Gone at exactly the minute, reads that change nothing, the log before memory, replay in order then purge, a
+    torn write that stores nothing, a rewrite swapped in whole.
+  weak: Live at the expiry minute, deleting on read, a limit that restarts, a torn write kept.
+  level:
+    mid: Gets the expiry minute and the refused calls right.
+    senior: Gets the restart's limits and the torn write right.
+    staff: Finds the expired-over-live case and the two-caller race unasked.
+- dimension: codeQuality
+  strong: Checks at the top of each method, one commit and one apply for every change, plain names, no throwing.
+  weak: Map changes scattered over methods, exceptions for refusals.
+  level:
+    mid: Readable methods with sensible names.
+    senior: Every change goes through one commit, and restart reuses apply.
+    staff: Says why the rewrite checks the crash before it touches the store.
+- dimension: testing
+  strong: Traces the hour's calls aloud with each answer, and picks the cases that break code.
+  weak: Says it works, or tests only the happy path.
+  level:
+    mid: Traces a few calls when asked.
+    senior: Picks the expiry minute, the restart's limits and the torn write unasked.
+    staff: Names cases the tests leave out, such as an older live value under a newer expired one.
+- dimension: communication
+  strong: Follows one hour of calls, says what breaks before each change, and keeps to the time.
+  weak: Draws the final classes first and can't say why each is there.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, give the next call of the hour and ask what it answers.
+  Asked about the disk before store and read work, say it comes later.
+
+  The rules a push tests, given on request and only then. An entry with a limit is live while the minute asked is below
+  put time plus the limit, and gone at exactly that minute; a limit below 1 is refused. A put replaces the whole entry,
+  limit and all. get, size, ttl_left and a refused remove change nothing, so purge counts the same whether or not an
+  entry was read. Every put, put_with_ttl and remove that answers true is kept on the disk before it answers; refused
+  calls and purge keep nothing. restart rebuilds in order, keeps each entry's original expiry minute, leaves out the
+  expired, and answers the live count. tear_next_write arms one crash, used by the next call that would really write;
+  a call refused for another reason does not use it. That call answers false, stores nothing, and the cache is down
+  until restart, giving empty answers. compact keeps one put per live entry with its minute and answers how many; cut
+  short, it answers -1, leaves the disk untouched and goes down.
+
+  Two things look alike and are not. A refused put and a put cut short both answer false, but only the second takes the
+  cache down. And two wrong answers to the restart both fail: counting the limit again from the restart, and skipping
+  expired records. Neither is 'either could work'.
+
+  Communication has no probe of its own: judge it over the whole session.
+
+  The tested code makes one call at a time and holds no lock, no clock, no real disk and no randomness. Its disk is a
+  list in the program: it outlives restart, not the program. A candidate who adds a lock is right to; they needn't
+  write it. Judge by what they reached alone; a step reached after a nudge counts a level lower."
