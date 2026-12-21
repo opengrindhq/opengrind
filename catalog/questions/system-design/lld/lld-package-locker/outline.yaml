@@ -68,7 +68,15 @@
 #    the end of held.
 #  - reissue restarts the wait (step reissue): pickup(1007, 96) (call 46) answers shoes; collect at 101 answers pen.
 #  - reissue keeps the old code (step reissue): pickup(1005, 91) (call 44) answers shoes.
-#  - reissue of an unclaimed parcel (step reissue): reissue(1007, 96) (call 47) answers 1008.
+#  - reissue of an unclaimed parcel (step reissue): reissue(1007, 96) (call 47) answers 1008 and uses a number;
+#    where_is(1007) (call 48) answers '' where it must say M-2; an added pickup(1008, 97) answers '', since pickup
+#    checks unclaimed itself, so the new code opens nothing. Two reissue tests fail.
+#  - a sticky unclaimed flag (step hold): the first call that finds a ticket late marks it, and it stays late. After
+#    call 31, pickup(1001, 61) '' marks the book; set_hold(100) at 62, then pickup(1001, 63) answers '' where the
+#    reference gives book. All 41 tests pass (a test gap).
+#  - pickup(1002, 41), added after call 30 (step pickup): answers '' in the reference; the pen opens only with 1006.
+#  - a small parcel two sizes up (go deeper choosing): Locker(1, 0, 1); deposit(a, small, 0) 1001; deposit(b, small,
+#    1) 1002 into L-1; pickup(1001, 2) a; deposit(c, large, 3) ''; where_is(1002) L-1; deposit(d, small, 4) 1003, S-1.
 #  - reissue from its own count from 5001 (step reissue): call 43 answers 5001 where it must answer 1007.
 #  - pickup keeps the ticket in held (step pickup): Locker(1, 0, 0), deposit(a, small, 0) 1001, pickup(1001, 1) a,
 #    then deposit(a, small, 2) answers '' where the reference answers 1002 (practice same-parcel-again).
@@ -144,6 +152,12 @@
 #    collects two parcels after a new code. The case is practice collect-after-reissue and main call 49.
 #  - a fit rule that allows at most one size up passes all 41: no test puts a small parcel in a large compartment.
 #    The case is practice two-sizes-up. The main run doesn't show it.
+#  - a sticky unclaimed flag (set by the first call that finds a parcel late) passes all 41: the longer-hold test
+#    makes no call between the two set_hold calls. The case is practice longer-hold-later.
+#  - a pool kept in the order S-1, M-1, L-1, S-2, M-2 (walked by number, not size first) passes all 41: no test
+#    deposits a small parcel while S-1 is taken and both S-2 and M-1 are free. Only the main run catches it: the mug
+#    (call 7) takes M-1 and the tea L-1, so the lamp (call 9) answers '' and where_is answers M-1, L-1, '' at
+#    calls 19 to 21.
 # Mutations the tests do catch, for the record: the duplicate check gone, set_hold taking 0, unclaimed at exactly
 # the hold, reissue restarting the wait or allowed when unclaimed or keeping the old code, the size check gone
 # (Python raises), free_compartments counting what fits, the highest number first, pickup keeping the code, a
@@ -329,8 +343,9 @@ steps:
       Compartment holds a name and a size. The name is the size's letter, a hyphen and a number from 1 within that
       size. Pool makes all of them once, in one list, kept in order: smallest size first, then lowest number, so S-1,
       S-2, M-1, M-2, L-1. A compartment is free while nothing is in it. free_count counts the free ones of exactly
-      that size; huge matches none, so it answers 0. The tests call Locker, which passes each call to Depot, which
-      passes this one to Pool. Locker is a facade: one small front that passes each call on and decides nothing.
+      that size; huge matches none, so it answers 0. Locker exists because the tests call it. It passes each call to
+      Depot, which does nothing yet but pass this one to Pool; from the next step Depot keeps the parcels held. Locker
+      is a facade: one small front that passes each call on and decides no rule itself.
     moves: [simplest-design, tiny-example, options-with-verdicts]
     options:
       - try: 'A class for each size: Small, Medium, Large'
@@ -372,8 +387,9 @@ steps:
       A Ticket is the record of one stay: the parcel's name, its compartment and the time it came, the deposit time.
       The compartment holds its ticket, and a compartment with no ticket is free. Depot keeps held, a map, a lookup
       from a key to a value, here from each parcel's name to its ticket. A deposit makes the ticket, puts it in the
-      compartment and adds it to held. For now a parcel takes the first free compartment of its own size; the next
-      step widens that.
+      compartment and adds it to held. deposit answers the parcel's code, 1001 for the book and 1002 for the mug;
+      step codes gives the rule for codes. For now a parcel takes the first free compartment of its own size; the
+      next step widens that.
     moves: [tiny-example, options-with-verdicts]
     options:
       - try: 'Write the parcel''s name on the compartment'
@@ -494,7 +510,7 @@ steps:
       - says: 'Throw an error for the huge vase'
         breaks: 'Breaks: deposit must answer the empty string; we were told nothing throws'
       - says: 'Check the size only when no compartment is found'
-        breaks: 'Breaks: in Java the huge vase fits the first free compartment and takes it'
+        breaks: 'Breaks: in Java the huge vase fits every compartment, so it takes M-2 and gets 1005; in Python the fit test raises ValueError, so the call throws'
     exit: Which checks run on every deposit, where do they run, and what has a refused deposit changed?
 
   # code: CodeBook.issue, CodeBook.lookup, Depot.ticketFor, Locker.whereIs, Locker.deposit with Locker.codeOf (Python
@@ -529,7 +545,7 @@ steps:
         verdict: 'our pick'
     worked: >-
       The book got 1001, the mug 1002, the tea 1003 and the lamp 1004. where_is answers S-1, S-2, M-1 and L-1 for
-      them, and the empty string for 1005: the rug was refused, so 1005 was never given out.
+      them, and the empty string for 1005: the rug used no number, so 1005 is still the next to give out.
     cost: >-
       One map entry for each working code. And the codes are short numbers in order, so anyone could guess the next
       one. A real locker would use random codes, which no test can check.
@@ -542,7 +558,7 @@ steps:
       - says: 'Store the code on the compartment'
         breaks: 'Breaks: where_is must find a compartment from a code; with the code on the compartment, every lookup walks the list'
       - says: 'A lock around the count, so no number is used twice'
-        breaks: 'Not yet needed: nothing fails yet, since the tests make one call at a time. Go deeper says where one would go'
+        works_at_a_cost: 'Works at a cost: the same answers, since the tests make one call at a time, and a lock costs a little on every call. Go deeper says where one would go'
     exit: When is a code taken from the count, what does a code lead to, and why did the rug use no number?
 
   # code: Depot.pickup (a sentence: its unclaimed check is step hold's), Depot.release (Python _release),
@@ -574,8 +590,9 @@ steps:
         verdict: 'our pick'
     worked: >-
       pickup(1002, 30) gives mug. pickup(1002, 31) and pickup(9999, 31) give the empty string, and where_is(1002)
-      too. free_compartments(small) is 1. deposit(shoes, medium, 35) gives 1005, into M-2: S-2 is free but too small.
-      deposit(pen, small, 40) gives 1006, into S-2.
+      too. free_compartments(small) is 1. deposit(shoes, medium, 35) gives 1005, into M-2.
+      deposit(pen, small, 40) gives 1006, into S-2. In a side run that adds pickup(1002, 41) after call 30, it
+      answers the empty string: the pen opens only with 1006.
     cost: Three things change on every pickup, and any later way out must use the same release.
     leaves_open: Ana's book has been in S-1 since time 0. A parcel may wait only so long, and nothing knows how long it has waited.
     numbers: []
@@ -599,11 +616,11 @@ steps:
         At this point a hold of 60 minutes is set, with five parcels already in. Ana comes for the book at 61, and the
         lamp's recipient at 75. The book came at 0 and the lamp at 15. The book must not open; the lamp must.
     idea: >-
-      Depot keeps one hold, 0 until set_hold gives 1 or more, and 0 means no limit. A parcel is unclaimed when the
-      time now minus its deposit time is more than the hold. Nothing is stored as unclaimed: each call works it out
-      from the time it carries, the ticket's deposit time and the hold in force now. That is lazy expiry: deciding a
-      thing has run out when it is next looked at, not with a timer. So a hold set after a deposit applies to it.
-      pickup refuses an unclaimed parcel and changes nothing; the book still fills S-1.
+      Depot keeps one hold, 0 until set_hold gives 1 or more; 0 means no limit, and a hold below 1 changes nothing.
+      A parcel is unclaimed when the time now minus its deposit time is more than the hold. Nothing is stored as
+      unclaimed: each call works it out from the time it carries, the ticket's deposit time and the hold in force
+      now. That is lazy expiry: deciding a thing has run out when it is next looked at, not with a timer. pickup
+      refuses an unclaimed parcel and changes nothing.
     moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
     options:
       - try: 'Copy the hold onto each ticket at its deposit'
@@ -618,12 +635,12 @@ steps:
       - try: 'Work it out on each call from the deposit time and the hold now'
         verdict: 'our pick'
     worked: >-
-      set_hold(60). pickup(1001, 61) gives the empty string: 61 minus 0 is more than 60. where_is(1001) still answers
-      S-1, deposit(book, small, 62) is refused, and free_compartments(small) is 0. pickup(1004, 75) gives lamp: 75
-      minus 15 is 60, not more.
+      set_hold(60). The hold was set after both came, and it applies to them. pickup(1001, 61) gives the empty
+      string: 61 minus 0 is more than 60. pickup(1004, 75) gives lamp: 75 minus 15 is 60, not more.
     cost: >-
-      An unclaimed parcel fills its compartment until someone collects it. pickup answers the empty string for "too
-      late" and "no such code" alike. And the locker trusts the time it is given.
+      An unclaimed parcel still fills its compartment until someone collects it: where_is(1001) still answers S-1,
+      deposit(book, small, 62) is refused, and free_compartments(small) is 0. pickup answers the empty string for
+      "too late" and "no such code" alike. And the locker trusts the time it is given.
     leaves_open: Kai comes at 80 to clear out every unclaimed parcel. Which come out, in what order, and what is freed?
     numbers: []
     term: lazy-expiry
@@ -633,7 +650,7 @@ steps:
       - says: 'A timer that marks parcels unclaimed when their time is up'
         breaks: 'Breaks: there is no clock; the time comes on each call, so the same calls must give the same answers'
       - says: 'Store unclaimed as a flag on the ticket'
-        breaks: 'Breaks: nothing would set it at 61 without a timer, and a longer hold set later could not undo it'
+        breaks: 'Breaks: with no timer, only a call can set it. Side run: pickup(1001, 61) sets it, set_hold(100) follows at 62, and pickup(1001, 63) answers the empty string where it must give the book'
       - says: 'A late parcel frees its compartment when its code is tried'
         breaks: 'Breaks: deposit(book, small, 62) gives 1007, where the book must be refused while it is still in'
     exit: When is a parcel unclaimed, who stores that, and why does the lamp still open at 75?
@@ -651,7 +668,8 @@ steps:
       held is a map kept in the order names were added: a Python dict and a Java LinkedHashMap both do this. So
       walking it gives deposit order with no sort. collect walks held once and gathers every unclaimed ticket into a
       list. Then it releases each with the same release as pickup, and answers their names. It gathers first because
-      releasing drops a name from held, and a map must not change while it is being walked.
+      releasing drops a name from held, and a map must not change while it is being walked. With no hold set, or
+      nobody unclaimed, it answers an empty list.
     moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
     options:
       - try: 'Release each parcel as the walk finds it'
@@ -691,8 +709,9 @@ steps:
     idea: >-
       Depot.reissue looks the code up and refuses an unknown or unclaimed one. Then CodeBook ends the old code and
       issues the next number on the same ticket. The ticket keeps its compartment, its deposit time and its place in
-      held, so nothing else moves. This is where step codes' indirection pays: a code leads to a ticket, so changing
-      the code touches only CodeBook. The new code comes from the one count, so it is the next number after the pen's.
+      held. This is where step codes' indirection pays: a code leads to a ticket, so a new code touches no
+      compartment, nothing in held and no deposit time. It reuses CodeBook's revoke and issue as they are; Depot and
+      Locker each gain one method. The new code comes from the one count, so it is the next number after the pen's.
     moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
     options:
       - try: 'Start the wait again from the new code'
@@ -719,12 +738,12 @@ steps:
     ask: Ben's shoes came at 35 with 1005, and the hold is 60. He gets a new code at 90. What is it, does 1005 still open, and do the shoes open at 96?
     wrong:
       - says: 'A new ticket for the new code'
-        breaks: 'Breaks: the new ticket would need the old deposit time and the old place in held copied over, or collect puts the shoes after the pen'
+        works_at_a_cost: 'Works at a cost: the same answers if the deposit time is copied and the new ticket takes the old one''s place in held and in M-2. Put it at the end of held, and collect_expired(101) gives pen, then shoes'
       - says: 'Sort the collect by code'
         breaks: 'Breaks: collect_expired(101) gives pen, then shoes, where the shoes came first'
       - says: 'Let an unclaimed parcel have a new code too'
-        breaks: 'Breaks: reissue(1007, 96) gives 1008, but an unclaimed parcel may not open, and a new code would open it'
-    exit: What does a new code change, what does it keep, and why does collect still put the shoes before the pen?
+        breaks: 'Breaks: reissue(1007, 96) gives 1008 and uses a number, and where_is(1007) goes blank. 1008 opens nothing, since pickup checks unclaimed itself'
+    exit: What does a new code touch, what does it keep, and why does collect still put the shoes before the pen?
 
 final:
   picture: map
@@ -785,6 +804,13 @@ go_deeper:
       CodeBook above both, so codes never repeat, or a count per bank and the bank's name in the code. Each bank's pool
       and holds stay its own.
     pictures: [twist-banks]
+  - id: choosing
+    title: 'A small parcel in a large compartment, and a faster search'
+    covers: >-
+      Side run Locker(1, 0, 1): the second small parcel goes into L-1 and stays there when S-1 frees, so a large
+      parcel is refused. We don't move it: where_is promised L-1, and moving is a courier's job and a new call. The walk
+      over every compartment is fine at a few hundred; with thousands, keep a list of free compartments per size.
+    pictures: []
   - id: two-couriers
     title: 'Two couriers at once'
     covers: >-
@@ -803,9 +829,10 @@ go_deeper:
     formats: [implementation]
     title: 'In an implementation round'
     covers: >-
-      Deposit and pickup (steps 1 to 6), unclaimed parcels (7 and 8), new codes (9). The tests that catch people: a
-      medium parcel skipping small, a large one with only medium free, a refused deposit's number, a pickup exactly
-      at the hold, a hold set after the deposit, a new code's wait. None has an empty name with room free.
+      Deposit and pickup (steps 1 to 6), unclaimed parcels (7 and 8), new codes (9). Tests that catch people: a
+      medium parcel skipping small, a refused deposit's number, a pickup at the hold, a hold set after a deposit, a
+      new code's wait. None has an empty name with room free, a small parcel two sizes up, a collect after a new
+      code, or a longer hold after a late pickup.
     pictures: []
 
 pictures:
