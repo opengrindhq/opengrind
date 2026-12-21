@@ -21,7 +21,7 @@ Ask before you design. These answers shape everything after.
 | You ask | They say |
 |---|---|
 | What counts as a fake account? | One not run by the person it claims to be: it impersonates someone, software runs it, or it is one of many one operator made to spam or scam. A real person who posts too much or annoys people is never fake. |
-| What can we do to an account? | Leave it alone; challenge it, the lightest limit, to confirm a phone number no other account holds; limit it, with few friend requests and no messages to strangers; or send it to a reviewer, who may disable it. Only a reviewer or a hard rule locks an account. |
+| What can we do to an account? | Leave it alone; challenge it, the lightest limit, to confirm a phone number no other account holds; limit it, with few friend requests and no messages to strangers; or send it to a reviewer, who may disable it. Only a reviewer, or a fixed rule for phones known to be bad, locks an account. |
 | How many sign-ups, and how many fakes? | About {{signups_per_day}}, up to {{peak_signups_s}} in the evening peak. When new accounts are checked at random, about {{fake_pct}} are fake. |
 | How fast must we answer? | The sign-up screen waits {{signup_ms}}. Everything after sign-up can run in the background. |
 | Who can look at an account? | Reviewers close about {{review_capacity}}. They see what users can't: sign-up details, phones, logins and who the account talks to. Appeals go to them too. |
@@ -63,7 +63,7 @@ About {{signups_per_day}} people sign up a day, and the sign-up screen waits {{s
 
 > Think first: Two sign-ups arrive a minute apart from the same network address, and nothing is trained. What can decide them today?
 
-Start with what the team already knows: the sign-up service runs a short list of rules. Has this phone made many accounts today? Is the email from a throwaway service? Have many sign-ups come from this network address in the last hour?
+Start with what the team already knows: the sign-up service runs a short list of rules. Has this phone made more than a few accounts today? Is the email from a throwaway service? Have many sign-ups come from this network address in the last hour?
 
 After sign-up, one more rule watches what an account does. An account that sends a burst of friend requests is limited. A match blocks or limits; anything else is allowed.
 
@@ -71,7 +71,7 @@ After sign-up, one more rule watches what an account does. An account that sends
 
 Run Rosa and Kai past them. The address rule would block both, since they share an address. But the carrier puts thousands of phones behind it, so it would also block every new customer of that carrier. We drop that rule.
 
-Then Kai passes everything: a phone new to us, a new number, one sign-up. Rosa passes at sign-up too. At 20:30 she sends thirty friend requests in twenty minutes, and the burst rule limits her.
+Then Kai passes everything: his phone has made no other account today, his number is new, and he signs up once. Rosa passes at sign-up too. At 20:30 she sends thirty friend requests in twenty minutes, and the burst rule limits her.
 
 {{figure: two-signups}}
 
@@ -129,7 +129,7 @@ The model is boosted trees: many small decision trees whose answers add up to on
 
 {{figure: first-days@signup}}
 
-At 20:50, after her burst, Rosa has sent thirty requests, four are accepted so far, and three people reported her. She scores {{raw_rosa}}. For now, an account scored above a cut is limited, as the rules did, so she is limited.
+At 20:50, after her burst, Rosa has sent thirty requests, four are accepted so far, and three people reported her. She scores {{raw_rosa}}. For now, one value decides, called the cut: an account scored above it is limited, as the rules did. Rosa is above it, so she is limited.
 
 By the end of day 1, nineteen of Rosa's thirty have accepted. Kai has followed three hundred accounts, and three followed back. By day 3 Kai has twelve friends, all accepted, and two photos.
 
@@ -139,7 +139,7 @@ Now the training rows. Each checkpoint saves the values it used, under the accou
 
 That rule is **point-in-time correctness**: building each training row only from what was known at the moment it was scored. Rows built from the account tables at the month's end would hold day 30. A day-1 row would then learn from what came later, and the model would look better tested than it is live.
 
-A limited account's later rows show the limit, not the account: few requests, no messages. So training uses an account's rows up to its first limit, and no further.
+A second rule. A limited account's later rows show the limit, not the account, with few requests and no messages. So training uses an account's rows up to its first limit, and no further.
 
 The cost is a saved row for every checkpoint. And at sign-up the scorer has almost nothing to go on, so most of what it catches comes days later.
 
@@ -177,7 +177,7 @@ There are costs. The scorer reads a cluster up to a day old, and a farm that sha
 
 And real people share phones too, such as a family on one tablet. Go deeper covers them.
 
-The trees learn from verdicts on cases that rules and reports sent, and every one of those was loud. Kai's farm is quiet. No case has ever come from it.
+The trees learn from verdicts on cases that rules and reports sent: every one was reported or caught by a rule. Nobody reports Kai's farm, and no rule fires on it. No case has ever come from it.
 
 ## Step 5: Send some new accounts to reviewers at random {#audit}
 
@@ -201,15 +201,17 @@ These are the only rows nobody chose. They show the real share of fakes, and the
 
 {{figure: which-get-verdicts}}
 
-One drawn account stands for all those like it that weren't drawn. So in every test it counts as {{audit_weight}}: its weight.
+One drawn account stands for all those like it that weren't drawn. So whenever we count or test with drawn accounts, each one counts as {{audit_weight}}. That number is its weight.
 
-A reviewer judges an account from its details and links, not from the harm it did. So a limited account can still be judged. That's also why no score ever refuses a sign-up: a refused sign-up leaves no account to judge. Only the hard rules refuse, and what they refuse stays unknown.
+A drawn account may already be limited when its turn comes. That's fine. A reviewer judges an account from its details and links, such as its phones and who it talks to, not from the harm it did. So a limit doesn't hide the answer.
+
+One reader isn't enough here. The draw is mostly real people, so a reviewer's {{reviewer_error_pct}} error would put many wrong fakes beside the few true ones. So each drawn account is read twice, and a third reader settles any disagreement. A settled verdict is wrong about {{settled_error_pct}} of the time.
 
 Is it enough? The draw finds about {{audit_fakes_per_day}}. That's too few to train on alone, so the sent cases stay in, each marked by where it came from. It is enough to measure with, once weeks are pooled, as step 10 does.
 
 The draw will most likely miss Kai's farm itself. A farm of forty has a {{farm_drawn_pct}} chance that it reaches even one of its accounts. But it reaches farms like it, a few accounts at a time, and over a month the rows hold quiet fakes that no rule sent.
 
-It takes {{audits_per_day}} of the reviewers' places, and nearly all of them find a real person.
+It takes {{audits_per_day}} of the reviewers' places, and their second reads take more. Nearly all of them find a real person.
 
 So the rows now hold quiet fakes and fair counts. But the trees still learn mostly from sent cases, where fakes are far more common than among sign-ups. What does Rosa's {{raw_rosa}} mean?
 
@@ -225,11 +227,15 @@ Picture a thousand training rows that score like Rosa. Half are fake. But each r
 
 {{figure: undo-mix@rows}}
 
-So the score's odds are divided by {{odds_factor}}: the odds of a fake in the rows, over the odds among sign-ups. Rosa's score is even odds, and divided down, it is {{rosa_risk}}.
+Odds are a chance counted as fakes for each real account. Half fake is even odds: one fake for each real one. Odds make the fix one division, since each real row stands for the same number of sign-ups.
+
+Here is that division on the thousand rows. Their 500 fakes and 500 real are even odds. Among sign-ups, those 500 real rows stand for {{mix_real}}. So the odds are 500 fakes to {{mix_real}}, and {{rosa_risk}} are fake.
 
 {{figure: undo-mix}}
 
-That's **calibration**: making a score match how often the thing really happens. The division is only a first correction. The sent cases were also chosen by how they looked, not only by their verdict.
+For any score, we divide its odds by {{odds_factor}}: the odds of a fake in the rows, over the odds among sign-ups.
+
+That's **calibration**: making a score match how often the thing really happens. The division is only a first correction. The sent cases were the loud ones, so even among fakes the rows hold mostly loud ones.
 
 So the fit that counts is made on drawn accounts kept out of training, each at its weight. Of drawn accounts given a risk of one in ten, about one in ten must be fake. From now on, an account's risk is this chance. The order of accounts doesn't change, only what the number means.
 
@@ -237,7 +243,7 @@ Kai's day 3 score, with his cluster's columns, becomes {{kai_risk}}.
 
 On day 1, with three hundred follows and no cluster yet, he was at {{kai1_risk}}.
 
-The fit has a price. It needs drawn accounts whose first month has ended, so it lags. And a chance that is right over all sign-ups can be wrong in one country, so it is checked by country too.
+The fit has a price. It needs drawn accounts whose first month has ended, so it lags. And a chance that is right over all sign-ups can be wrong in one country, so it is checked in each large country. A small country has too few drawn fakes for that. There, the count of real people limited, which step 8 builds, holds its lines.
 
 The risk is now a real chance. But the only answers are still allow and limit, and on day 1 Kai was at {{kai1_risk}}. Which does he get?
 
@@ -257,7 +263,11 @@ Costs here are in points. 100 points is the harm a fake does in its first month 
 - Challenge, the lightest limit: it asks for a phone number no other account holds. A real person loses a minute, and a few give up. A farm buys a number, so it stops only some fakes.
 - Limit: few friend requests and no messages to strangers. It cuts most of a fake's harm, and costs a real person {{limit_honest}}, those who leave included.
 
-So the challenge pays above {{challenge_line}}, and the limit only above {{limit_line}}. Locking an account is left to a person.
+The risk where an action starts to pay is its line. A challenge stops {{challenge_saves}} of a fake's harm, and costs a real person {{challenge_honest}}, the few who give up.
+
+Its line is where the two weigh the same: {{challenge_honest}} over {{challenge_honest}} plus {{challenge_saves}}, which is {{challenge_line}}. The limit's line comes the same way, from what a limit adds over a challenge: more harm stopped, and more cost to real people. It is {{limit_line}}.
+
+Locking an account is left to a person, since a lock by mistake costs a real person the most. And no action refuses a sign-up. Step 5's draw picks from accounts, so a refused sign-up could never be drawn, and its mistakes would stay unknown. Only step 1's rules refuse, for phones known to be bad.
 
 {{figure: risk-line@costs}}
 
@@ -273,7 +283,7 @@ On day 3 Kai is at {{kai_risk}}. Now a limit is the cheapest, at {{kai_limit}}, 
 
 The part that holds the costs is the policy, and it's kept apart from the model. People change the costs, and the model stays as it is. A challenge, like a limit, is saved with the row.
 
-The costs are estimates, and a wrong one moves every line. So somebody owns them, and checks them against the count of real people limited. Some real people give up at the code, too.
+The costs are estimates, and a wrong one moves every line. So somebody owns them, and checks them against the count of real people limited.
 
 Rosa passed her code. But some accounts above the limit line are real, and few of them will tell us. How many real people did we limit today?
 
@@ -291,9 +301,13 @@ The share of limits that land on fakes is the limit's **precision**: of the acco
 
 Appeals help, but they can't count it. A limited account may ask for a person, and {{appeals_per_day}} do, real and fake alike. Most real people never appeal, so upheld appeals are a floor.
 
-Take step 1, when the burst rule limited Rosa. She didn't appeal: she thought the app was broken. Only a draw from that day's limited accounts would have found her, and the real people limited today are like her.
+Go back to step 1's rules, which limited Rosa at her burst. She didn't appeal: she thought the app was broken. Only a draw from that day's limited accounts would have found her. The real people above today's limit line are like that Rosa.
 
-Is a week enough? At the cap a week of draws finds about {{harm_found_week}}, and the count is known within about {{harm_margin_pct}}. When its high side passes the cap, the limit line moves up until it doesn't. The cost line is a floor; the cap is a ceiling.
+The harm draws are read twice too, with a third reader on disagreement. Here it matters most: nearly every drawn account is fake, so one reader's errors would call fakes real. That would overstate the count of real people by about {{one_read_overcount_pct}}. Settled verdicts overstate it by about {{settled_overcount_pct}}, well inside the margin.
+
+Is a week enough? At the cap a week of draws finds about {{harm_found_week}}. That's few, so the count is known only within about {{harm_margin_pct}}, either way.
+
+When the count's high side passes the cap, the limit line moves up until it doesn't. The cost line is a floor; the cap is a ceiling.
 
 A plain draw has one gap. It would find about {{country_plain_week}} in a small country, too few to read. So the country gets its own share of the draws, weighted back in the total. That's **stratified sampling**: drawing from groups apart, each with its own share, and weighting them back.
 
@@ -309,11 +323,11 @@ Reviewers plan for {{review_places}}, and {{fakes_per_place}} sign up for each p
 
 > Think first: Reviewers have far fewer places than there are fakes. Which cases get one, and does the day add up?
 
-Fill the day, and no more. Places go first to what measures or can't wait: the random draw, the harm draws, and the appeals. What is left, {{model_places}}, goes to the cases where a person saves the most.
+Fill the day, and no more. Places go first to what measures or can't wait: the random draw, the harm draws, and the appeals. The two draws are read twice, and their second and third reads take {{second_reads}}. What is left, {{model_places}}, goes to the cases where a person saves the most.
 
 {{figure: review-day@fixed}}
 
-What a person saves is the cheapest automatic answer's cost, less the cost with a review. A review isn't perfect. A reviewer errs about {{reviewer_error_pct}} of the time, so a review costs that share of a missed fake, or of a real person locked out.
+What a person saves is the cheapest automatic answer's cost, less the cost with a review. A review isn't perfect. These cases get one read, and a reviewer errs about {{reviewer_error_pct}} of the time. So a review costs that share of a missed fake, or of a real person locked out.
 
 These cases wait in the **review queue**: cases waiting for a reviewer, in the order of what a look saves. A cluster is one case. One reviewer looks at its accounts together, and one verdict covers them all.
 
@@ -325,11 +339,11 @@ These cases wait in the **review queue**: cases waiting for a reviewer, in the o
 | Each account as its own case | Works at a cost: the farm takes forty places in place of one, and each reviewer sees one account's share of the evidence |
 | Cases ranked by what a review saves, a cluster as one case | Our pick |
 
-A person saves {{kai_saving}} on Kai, so {{farm_saving}} on the farm's forty as one case.
+Take Kai on day 3. His cheapest automatic answer is the limit, at {{kai_limit}}. A review costs only its rare mistakes, a fake missed or a real person disabled. Take those off, and a person saves {{kai_saving}} on Kai alone. The farm's forty together save {{farm_saving}}, as one case.
 
 A review of Rosa at her burst would save only {{rosa_saving}}. The farm wins a place. On day 4 a reviewer disables all forty, six days before their scam messages.
 
-The plan leaves room for a busy day. If appeals jump, they eat the model's places, and the saving needed to win one rises. Below that bar, an account keeps its automatic action. A bar that stays high says to hire, or to answer a cluster's appeals once.
+The plan leaves room for a busy day. If appeals jump, they eat the model's places, and the saving needed to win one rises. Below that bar, an account keeps its automatic action. A bar that stays high says to hire, or to answer a cluster's appeals once. The gold set of Go deeper comes out of the model's places too.
 
 The cost: most fakes are only ever limited, and still do some harm. A limited real person may wait for a place that never comes, so the way out must not need one.
 
@@ -349,17 +363,19 @@ So test where the model can't have seen the answer. Train on accounts that signe
 
 {{figure: farm-split}}
 
-Grade on drawn accounts at their weight, never on the sent cases, which the live model chose. Set the new model's lines so it limits as many accounts as the live one, then compare the fakes each catches.
+Grade on drawn accounts at their weight, never on the sent cases, which the live model chose. Set the new model's lines so it limits as many accounts as the live one, so neither wins by limiting more people. Then compare the fakes each catches.
 
 That share is **recall**: of all the fakes there were, the share we limited. The gate: ship only if the new model's recall is higher by more than the margin, and it limits no more real people beyond its margin.
 
-Is there enough to decide? Four weeks of draws hold {{gate_fakes}}, so recall is known within about {{gate_margin_pts}}.
+Is there enough to decide? Four weeks of draws hold {{gate_fakes}}, so recall is known within about {{gate_margin_pts}}. Their verdicts are settled ones, and both models are graded on the same verdicts.
 
 A country with {{slice_pct}} of sign-ups has {{slice_fakes}}, known within about {{slice_margin_pts}}. That catches a large drop only, and the result says so.
 
-Harm is looser. About {{gate_harmed}} are limited at the cap in those draws, known within about {{gate_harm_margin_pct}}. So the live harm draws of step 8 read it closely once the model runs.
+Harm is looser. Few real people limited at the cap are in those draws, so their count is known only within about {{gate_harm_margin_pct}}. So the live harm draws of step 8 read it closely once the model runs.
 
-Live, the new model first scores beside the live one and only writes. Then it takes a share of clusters, chosen by a fixed hash of the cluster, so a farm meets one model. Split by account instead, and the farm lands on both sides, sees which side limits it, and moves its work there.
+Live, the new model first scores beside the live one and only writes. Then it takes a share of sign-ups, chosen by a fixed hash of the phone each signed up on. At sign-up there is no cluster yet. Once the daily run links one, all its accounts follow its oldest account's side, and so does a merged cluster.
+
+So from its first daily run, a farm meets one model. Split by account instead, and the farm lands on both sides, sees which side limits it, and moves its work there.
 
 The newest test rows are a month old, so a new habit shows late. And two models run during the test.
 
@@ -379,11 +395,11 @@ So watch what needs no label. A monitor compares each day with past weeks, by co
 
 The farm's move shows as fewer clusters found while sign-ups hold steady, and as quiet old accounts that start messaging. An alarm goes to the team, and a reviewer traces a few. An alarm says what changed, not who. A holiday moves the same counts, so a person decides.
 
-The fix is triggers. An account past its first month gets a checkpoint when it does something new: a first message to strangers, a login from a new phone, or a new name. A triggered account rejoins the daily run, with message text as a key.
+The fix is triggers. An account past its first month gets a checkpoint when it does something new: a first message to strangers, a login from a new phone, or a new name. A triggered account rejoins the daily run, with a new kind of key: the same message text sent from many accounts. A farm picks its own text, so unlike a phone, a text shared by more than {{key_cap}} isn't dropped. It goes to the monitor as an alarm.
 
 {{figure: past-month}}
 
-Triggers reach about {{triggers_per_day}} older accounts. That takes {{trigger_cores}} on average, and {{trigger_peak_cores}} in the evening peak with room to spare.
+Triggers reach about {{triggers_per_day}} older accounts. That takes {{trigger_peak_cores}} in the evening peak, with room to spare. Their limits join step 8's harm draws, so a real person of long standing limited by mistake is counted too.
 
 Rescoring every account instead costs {{all_cores}}, mostly on accounts that changed nothing.
 
