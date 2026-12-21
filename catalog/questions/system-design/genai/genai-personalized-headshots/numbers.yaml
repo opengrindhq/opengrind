@@ -50,10 +50,10 @@ given:
     label: The shorter training someone proposes
     value: 6
     unit: minutes
-  - id: save_min
-    label: Time between saves while a face is learned
-    value: 1
-    unit: minutes
+  - id: load_s
+    label: Loading the shared model into a new process, from the worker's own disk
+    value: 10
+    unit: seconds
   - id: image_s
     label: Drawing and checking one picture, on one GPU
     value: 2.45
@@ -75,7 +75,7 @@ given:
     value: 15
     unit: minutes
   - id: gpu_start_min
-    label: Starting a GPU machine and loading the shared model
+    label: Starting a GPU machine and fetching the shared model to its disk
     value: 10
     unit: minutes
   - id: set_gpus
@@ -149,37 +149,44 @@ sums:
     unit: seconds
     aside: true
     how: every picture drawn and checked, and every chosen one enlarged
-  - id: set_s
-    label: GPU time in one set, in seconds
-    formula: train_min * 60 + drawing_s
+  - id: one_gpu_s
+    label: One GPU making a whole set, in seconds
+    formula: train_min * 60 + drawing_s + load_s
     unit: seconds
     aside: true
-    how: learning the face, then drawing, checking and enlarging
+    how: loading the shared model once, learning the face, then drawing, checking and enlarging
+  - id: set_s
+    label: GPU time in one set shared by several GPUs, in seconds
+    formula: train_min * 60 + drawing_s + (set_gpus + 1) * load_s
+    unit: seconds
+    aside: true
+    how: learning the face, then drawing, checking and enlarging, with the shared model loaded once for each job
   - id: drawing_min
     label: Drawing, checking and enlarging one set, on one GPU
     formula: round(drawing_s / 6) / 10
     unit: minutes
     how: every picture drawn and checked, and every chosen one enlarged, to a tenth of a minute
   - id: set_gpu_min
-    label: GPU time in one set
+    label: One GPU making a whole set
+    formula: round(one_gpu_s / 6) / 10
+    unit: minutes
+    how: loading the shared model once, learning the face, then drawing, checking and enlarging
+  - id: split_gpu_min
+    label: GPU time in one set, with the drawing shared
     formula: round(set_s / 6) / 10
     unit: minutes
-    how: learning the face, then drawing, checking and enlarging
+    how: 'the same work, but each of the set''s jobs loads the shared model for itself: one to learn, the rest to draw'
   - id: train_share_pct
     label: The share of that time spent learning the face
     formula: round(100 * train_min * 60 / set_s)
     unit: '%'
     how: learning the face, against the whole set
-  - id: set_cost
-    label: GPU cost of one set
-    formula: round(100 * set_s / 3600 * gpu_hour_price)
-    unit: cents
-    how: the set's GPU time, at the price of a GPU
+  
   - id: guide_set_min
     label: GPU time to fill a set with the photos as a guide
-    formula: round((set_candidates * pass_pct / guide_pass_pct * image_s + set_keep * upscale_s) / 6) / 10
+    formula: round((set_candidates * pass_pct / guide_pass_pct * image_s + set_keep * upscale_s + set_gpus * load_s) / 6) / 10
     unit: minutes
-    how: 'no learning, but enough more pictures that as many pass'
+    how: 'no learning, but enough more pictures that as many pass, on the same number of GPUs'
   # how many pictures
   - id: mean_passes
     label: Pictures of one style that pass, on average
@@ -198,9 +205,9 @@ sums:
     how: the ones that fail a check, and the spare ones that pass
   - id: extra_round_min
     label: One more round for every style, on the GPUs that share a set
-    formula: round(set_candidates * image_s / set_gpus / 6) / 10
+    formula: round((load_s + set_candidates * image_s / set_gpus) / 6) / 10
     unit: minutes
-    how: a set's pictures drawn once more, shared by the same number of GPUs
+    how: loading the shared model, then a set's pictures drawn once more, shared by the same number of GPUs
   # chance lookalikes
   - id: retained
     label: Customers whose photos we hold at once
@@ -208,21 +215,27 @@ sums:
     unit: customers
     how: a day's sets, times the days their photos are kept
   - id: lookalike_pct
-    label: Customers with at least one such stranger
+    label: Customers with at least one such stranger, if strangers match evenly
     formula: round(100 * (1 - (((1 - 1 / stranger_one_in) ** 64) ** 64) ** (retained / 4096)))
     unit: '%'
     how: the chance that at least one of the customers we hold is over the line
   # a set against its promise
   - id: drawing_wall_min
     label: The same drawing, shared by several GPUs
-    formula: round(drawing_s / set_gpus / 6) / 10
+    formula: round((load_s + drawing_s / set_gpus) / 6) / 10
     unit: minutes
-    how: the drawing's GPU time, divided by the GPUs that share it
+    how: loading the shared model, then the drawing's GPU time divided by the GPUs that share it
+  - id: learned_min
+    label: From paying to a saved adapter
+    formula: round((load_s + train_min * 60) / 6) / 10
+    unit: minutes
+    aside: true
+    how: loading the shared model, then learning the face
   - id: split_min
     label: From paying to a finished set, with the drawing shared
-    formula: round((train_min * 60 + drawing_s / set_gpus) / 6) / 10
+    formula: round((2 * load_s + train_min * 60 + drawing_s / set_gpus) / 6) / 10
     unit: minutes
-    how: learning the face on one GPU, then the shared drawing
+    how: 'loading the shared model and learning the face on one GPU, then loading it again on each of the others for the shared drawing'
   - id: idle_gpu_min
     label: GPU time wasted if all of them were held from the start
     formula: (set_gpus - 1) * train_min
@@ -230,7 +243,7 @@ sums:
     how: every GPU but one, idle while the face is learned
   - id: spare_min
     label: Time left before the promise, with no line
-    formula: round((set_target_min * 60 - train_min * 60 - drawing_s / set_gpus) / 6) / 10
+    formula: round((set_target_min * 60 - 2 * load_s - train_min * 60 - drawing_s / set_gpus) / 6) / 10
     unit: minutes
     how: the promise, less a finished set's time
   # the evening
@@ -251,10 +264,10 @@ sums:
     unit: GPUs
     how: 'the average hour''s, times {{peak_factor}}'
   - id: average_wait_h
-    label: The line after the busiest hour, with GPUs for the average hour
+    label: Shortest line after the busiest hour, with GPUs for the average hour
     formula: peak_factor - 1
     unit: hours
-    how: 'that hour brings {{peak_factor}} the work the GPUs can do in it, so what is left over takes this long'
+    how: 'that hour brings {{peak_factor}} the work the GPUs can do in it, so the rest takes this long; busy hours before it add more'
   - id: fleet
     label: GPUs we run in the busiest hour
     formula: ceil(peak_gpus / (busy_share_pct / 100))
@@ -264,12 +277,12 @@ sums:
     label: GPU cost of a day's sets
     formula: sets_day * set_s / 3600 * gpu_hour_price
     unit: dollars a day
-    how: a day's sets, times one set's cost
+    how: a day's sets, times one set's GPU time, at the price of a GPU
   - id: follow_day
     label: Paying for GPUs that follow the day's curve
     formula: work_day / (busy_share_pct / 100)
     unit: dollars a day
-    how: 'the day''s work, on GPUs kept {{busy_share_pct}} busy'
+    how: 'the day''s work, on GPUs kept {{busy_share_pct}} busy, without the fee for reserving them'
   - id: always_on_day
     label: Paying for the busiest hour's GPUs all day
     formula: fleet * 24 * gpu_hour_price
