@@ -14,7 +14,7 @@ Both type "dark checkout with saved cards".
 
 Lena should find two screens. One is Frame 12, which she drew, in the file Checkout v3. The other is Gold checkout, from a plan that nobody has announced.
 
-Noa should find Frame 4, in the file Handoff. And Noa should see no sign that the other two exist. A design is judged on both pages.
+Noa should find Frame 4, in the file Handoff. It's an early draft of that checkout, and the best match Noa may open. And Noa should see no sign that the other two exist. A design is judged on both pages.
 
 ## What we're building {#scope}
 
@@ -29,7 +29,7 @@ Ask before you design. These answers shape everything after.
 | How different are the people? | A guest may open {{guest_files}}. Someone in design operations sits in {{omar_groups}}, and may open almost everything. |
 | How fast must a page be? | Within {{budget_ms}} for nineteen searches in twenty, for heavy users too. |
 | Where may the models run? | On our own machines only, since these are customers' unreleased designs. Search is free to them, so say what it costs us. |
-| What exists already? | The access service. It keeps the grants and groups, answers whether a person may open a file, and sends an event on every change. Each change raises that company's version number by one. |
+| What exists already? | The access service. It keeps the grants and groups. It answers whether a person may open a file, lists the grants above a file, and sends an event on every change, a new or moved file included. Each change raises that company's version number by one. |
 
 So we build a search that finds a screen from a description, even a screen nobody named. Each person sees only what they may open, in results, thumbnails and lines of text. It follows edits and access changes as they happen. And we must be able to show, with evidence, that nothing leaks.
 
@@ -43,7 +43,7 @@ Four numbers shape this design.
 
 **{{post_fetch}} to fill one guest's page.** That's what we'd fetch if we searched everything first, and removed what Noa can't open after. So the search itself must look only at what a person may open.
 
-**{{acl_frame_rows_per_s}} to keep readers on every frame.** Edits bring only {{saves_per_s}}. So the list of who may open a file is kept once, for the whole file.
+**{{acl_frame_rows_per_s}} to write who may open it on every frame.** That's far more than the edits themselves, at {{saves_per_s}}. So the list of who may open a file is kept once, for the whole file.
 
 **{{exact_all_ms}} to compare the words with everything on one machine.** A page has {{budget_ms}}. So how we search depends on how much a person may open.
 
@@ -61,13 +61,13 @@ We search by the picture. An image-text model is trained on pictures and the phr
 
 Two parts use that model. The indexer is a job that runs at each save. It draws the frame as a small picture, a thumbnail, and stores its numbers in the frame index.
 
-The search service answers people. It turns the typed words into numbers, compares them with every frame of the company, and shows the nearest.
+The search service answers people. It turns the typed words into numbers, compares them with every frame of the company, and shows the nearest. A frame that's too far from the words isn't shown.
 
 {{figure: one-search}}
 
 Lena's words land near three dark payment screens. Gold checkout comes first and Frame 12 second, though neither name says "dark" or "saved".
 
-Couldn't a large model look at the screens and pick? Brightfern has {{org_frames}}, far too many to look through for one search. Asking designers to name their frames helps where they do it. Most don't.
+Couldn't a large model look at the screens and pick? Brightfern has {{org_frames}}, far too many to look through for one search.
 
 This costs one pass of a small model for each saved frame and each search. For now, every search is compared with every frame.
 
@@ -113,7 +113,7 @@ Look at the file Gold plan. Nothing on it says who may open it. That was decided
 
 > Think first: Access is given on teams, projects and folders. What do we store so a search can tell which files Noa may open?
 
-Couldn't we ask the access service during the search? It answers for one file at a time, and there are {{org_files}}.
+Couldn't we ask the access service during the search? It decides each file separately. A page's worth fits in one call, but there are {{org_files}}.
 
 We could ask it for a person's whole list instead. That's {{guest_files}} for Noa. For someone who may open almost everything, it's millions, fetched again for each search.
 
@@ -131,7 +131,7 @@ Why not? With people in the rows, one designer joining the group design would re
 
 Who belongs to a group is kept apart, as a list for each person. Groups inside groups are already worked out in it. Noa's list is plumwick. Lena's is design, checkout-team and launch-crew.
 
-A file is open to Noa when its row and Noa's list share a name. Only Handoff does. For Lena, all three do. A file with no row yet is open to nobody in search.
+A file is open to Noa when its row and Noa's list share a name. Of these three, only Handoff does. For Lena, all three do. A file with no row yet is open to nobody in search.
 
 The cost is two copies of what the access service knows: the files' rows and the people's lists. For now, a job works both out once a night. They were right when it ran. Access changes all day.
 
@@ -141,7 +141,7 @@ At 10:00 an admin shares the project Checkout with Plumwick. Our rows are worked
 
 > Think first: An admin shares a whole project with Plumwick. What has to be written before Noa can find its files?
 
-We follow the changes. The access service sends an event for each one, a short message that says what changed. A worker, a job that waits for these messages, takes it. It finds the files below the place that changed, asks who may open each one now, and writes their rows.
+We follow the changes. The access service sends an event for each one, a short message that says what changed. A worker, a job that waits for these messages, takes it. It finds the files below the place that changed, asks for the grants above each one as they are now, and writes their rows.
 
 One change becoming many writes is called **fan-out**.
 
@@ -153,7 +153,9 @@ About {{lag_s}} later, Noa's search finds Frame 12 as well as Frame 4.
 
 Messages can arrive late, twice, or in the wrong order. So each row is stamped with the company's version, the number that goes up with every change. A write compares versions and stores the row in one step, and an older version never replaces a newer one. A late message then does no harm.
 
-A person joining a group changes only that person's list. No file is touched.
+A new file, or a moved one, sends an event too, and a worker writes its row the same way. For those few seconds nobody finds it by searching, not even its author.
+
+A person joining a group changes only that person's list. Putting one group inside another changes the list of every member. No file is touched.
 
 How much writing is this? Access changes write {{acl_rows_per_s}} on average. With the readers copied onto each frame, it would be {{acl_frame_rows_per_s}}. One row for a file is what keeps it cheap.
 
@@ -193,7 +195,7 @@ For Noa, the answer is no for Checkout v3 and yes for Handoff. So the page start
 
 A thumbnail link works for one person and for one minute. So a page that's already open can go on loading its pictures that long. What Noa saw at 13:59 can't be unseen.
 
-The check adds {{recheck_ms}} to each search. In the busiest hour, the pages ask about {{recheck_per_s}}. With what the workers ask too, the access service must be ready for {{access_asks}}.
+The check adds {{recheck_ms}} to each search. In the busiest hour, the pages ask about {{recheck_per_s}}. With what the workers and the daily job ask too, the access service must be ready for {{access_asks}}.
 
 And when it can't answer, search shows an error. So search is only up when the access service is.
 
@@ -203,11 +205,15 @@ Both pages are now right, for Lena and for Noa. Then Omar types the same words, 
 
 Omar runs design operations. Omar is in {{omar_groups}}, and may open almost everything.
 
-The frames are spread over many machines, and each holds {{shard_frames}}. Each compares the words with every frame Omar may open, one by one. That takes {{exact_all_ms}}, and a page has {{budget_ms}}.
+One machine can't hold all the frames, so they're spread over many. Each machine searches its own {{shard_frames}}, and the best from all of them are put together.
+
+A machine compares the words with every frame Omar may open, one by one. That takes {{exact_all_ms}}, and a page has {{budget_ms}}.
 
 > Think first: Omar may open almost everything, Noa a handful. How do we make the same search quick for both?
 
-Many people guess that the groups are the slow part. Let's see. Each machine keeps, for every group, which of its own files the group opens. For Omar, it merges those lists into one set.
+Many people guess that the groups are the slow part. Let's see.
+
+Each machine holds the rows of its own files. It also keeps the same rows turned round: for each group, a list of the files it opens. Both change in one write. For Omar, it merges the lists of all those groups into one set.
 
 The lists name {{omar_postings}} on one machine, counting repeats. Merging them takes {{union_ms}}. It's that quick because a file is listed once, not once for each of its frames.
 
@@ -217,17 +223,15 @@ So the comparing is the slow part. And the size of the set tells us what to do a
 
 A small set is easy. Noa's is a few files, so the search compares the words with every frame in them. Nothing is missed.
 
-A large set needs a shortcut. An **approximate nearest neighbour index**, such as HNSW, keeps links between frames that look alike. A search starts somewhere and follows the links, always toward frames nearer to the words. It steps over any frame the person may not open.
+A large set needs a shortcut. An **approximate nearest neighbour index**, such as HNSW, keeps links between frames that look alike. A search starts somewhere and follows the links, always toward frames nearer to the words. It passes through a frame the person may not open, but never keeps it.
 
 {{figure: two-sizes}}
 
 Following links looks at thousands of frames, not millions, and takes about {{walk_ms}}.
 
-Why not follow links for everyone? For Noa, nearly every frame on the way is closed. The search wanders, and comes back with nothing.
+Why not follow links for everyone? For Noa, nearly every frame on the way is closed. The search wanders until it gives up, with nothing kept.
 
 Where's the cut-off between the two? In the time that following links takes, a machine can compare {{scan_limit}}. Below about that many, comparing them all is as fast, and it misses nothing. We start there, then time both and set the real one.
-
-Could we save heavy users' pages and show them again? The words differ each time, so a saved page is rarely the one asked for.
 
 The shortcut has a cost. It's approximate: it can miss a near frame, and more often when most of the neighbours are closed. We measure what it misses.
 
@@ -241,7 +245,7 @@ Lena remembers a button, and types "pay in parts". To the image-text model, ever
 
 > Think first: Lena remembers the words on a button. Why does the picture search miss them, and what finds them?
 
-So we keep each frame's words as well: the text drawn on it, and the names of its file, page and frame. They go into a keyword index, which lists the frames that hold each word.
+So we keep each frame's words as well: the text drawn on it, and the names of its file, page and frame. They go into a keyword index, which lists the frames that hold each word. It returns only frames that hold all the typed words.
 
 Both searches run side by side, and their two lists are merged. This is **hybrid search**: searching by picture and by exact words at once, and merging the two lists.
 
@@ -249,13 +253,13 @@ Both searches run side by side, and their two lists are merged. This is **hybrid
 
 How do we merge? The two scores are on different scales, so adding them would let one search always decide. Places need no scale.
 
-A frame gets points for how high it stands in each list, and the points are added. The usual rule is reciprocal rank fusion, `1 / (60 + its place)`.
+A frame gets points for how high it stands in each list, and the points are added. The usual rule is reciprocal rank fusion, `1 / (60 + its place)`. The 60 keeps first place from counting far more than second.
 
 {{figure: button}}
 
-Frame 12 is third by picture and first by words. That beats first in one list and missing from the other. For "dark checkout with saved cards", the pictures still lead, since few frames hold those words.
+Frame 12 is third by picture and first by words. That beats first in one list and missing from the other. For "dark checkout with saved cards", no frame holds all those words. That list is empty, and the order by picture stands.
 
-Words alone wouldn't do. "Dark checkout" is written nowhere on the screen.
+Words alone wouldn't do. "Dark" is written nowhere on the screen.
 
 The keyword search takes the same set of files as the picture search. If it didn't, its list would bring Noa the page names and words of files Noa can't open.
 
@@ -313,13 +317,13 @@ So the caption waits until a frame has had no edit for ten minutes, or for half 
 
 Lena's last edit to Frame 15 is at 10:20. At 10:30 the model writes: "Dark checkout where the saved card was declined, asking for another card." Now "declined" finds it.
 
-The caption was written from this frame's own picture, so the file's row covers it too. But a caption can be wrong. So a match in one counts for less than a match in the frame's own words.
+The caption was written from this frame's own picture, so the file's row covers it too. But a caption can be wrong. So matches in captions form a list of their own, and a place in it earns fewer points.
 
 A caption is also never shown. The line under Frame 15 is still "Try another card".
 
-What does it cost us? After a busy hour, the captions that piled up take about {{caption_wait_min}} to work off. Until then, a frame keeps its old one.
+What does it cost us? After a busy hour, the captions that piled up take about {{caption_wait_min}} to work off, since new ones keep coming. Until then, a frame keeps its old one.
 
-Describing every frame we already hold would cost {{backfill_cost}}. So we describe new and changed frames now. The old ones wait for quiet nights, most recently opened files first.
+Describing every frame we already hold would cost {{backfill_cost}}. So we describe new and changed frames now. The old ones get the quiet hours, most recently opened files first. Most will have none for a long time, and are found by picture and words.
 
 Couldn't a sentence replace the picture search? It leaves out most of a picture. What it doesn't mention could no longer be found.
 
@@ -327,7 +331,7 @@ We have added pictures, words and captions, each because one search got better. 
 
 ## Step 10: Measure with searches that have a person {#measure}
 
-Someone proposes a re-ranker. That's a small model that reads the typed words beside each of the best {{shortlist}}, and orders them again. It needs {{rerank_gpus}}.
+Someone proposes a re-ranker. That's a small model that orders the best {{shortlist}} again. It reads the typed words beside each one's own words, caption and picture numbers. It needs {{rerank_gpus}}.
 
 Lena's searches already work, so is it worth it? Trying a few by hand can't say.
 
@@ -335,11 +339,13 @@ Lena's searches already work, so is it worth it? Trying a few by hand can't say.
 
 Keep a **golden set**: fixed real searches, each with a person and the frames that are right for that person. Ours has {{golden_searches}}, from companies that agreed to it.
 
-Why a person? "Dark checkout with saved cards" is two rows. For Lena, Gold checkout and Frame 12 are right. For Noa, Frame 4 is right, and Lena's answers would be leaks.
+Why a person? "Dark checkout with saved cards" is two rows. For Lena, Gold checkout and Frame 12 are right. She may open Frame 4 too, but the early draft fits less well.
+
+For Noa it's the best there is, so it's right, and Lena's answers would be leaks.
 
 {{figure: two-rows@rows}}
 
-A designer from that person's team marks the right frames. They choose among those that either version found, and those a full comparison found. All of it runs on a frozen copy of the files and their access.
+A designer from that person's team marks the best frames that person may open. They choose among those that either version found, and those a full comparison found. All of it runs on a frozen copy of the files and their access.
 
 A search counts as found when a right frame is in the first five. Every change runs beside the current design, on the same rows. It must also show no frame the person can't open, and stay within the time.
 
@@ -347,11 +353,13 @@ The re-ranker finds {{fixed}} that were missed, and loses {{broke}} that were fo
 
 {{figure: two-rows}}
 
-Could that be luck? If the re-ranker changed nothing, each search that changed would be a coin toss. Luck alone then gives a lead under {{luck}}, nineteen times in twenty. Ours is {{net_gain}}, so it goes in.
+Could that be luck? If the re-ranker were no better, each search it changed would be as likely won as lost. Luck alone then gives a lead under {{luck}}, nineteen times in twenty. Ours is {{net_gain}}, so the gain is real.
+
+Is it worth the money? It adds {{rerank_gpus}} to the {{index_machines}} that hold the index. For that gain, we pay it.
 
 That settles it for everyone together. It can't settle it for guests alone, who are a small part of the set. So we read their lost searches one by one.
 
-Watching which results people open is useful too. But it comes after they have met the worse version, and nobody opens a frame that wasn't shown. A model could mark the right frames for less money. It would make the same mistakes as the models it judges, so people's marks would still be needed to check it.
+Watching which results people open is useful too. But they have met the worse version by then, and nobody opens a frame that wasn't shown. A model could mark the frames for less, but it repeats the mistakes of the models it judges.
 
 Does it fit the time? The parts of a search now add up to {{search_ms}}. The keyword search runs beside the picture search, so it adds nothing. The rest of the limit is room for a slow machine.
 
@@ -375,7 +383,9 @@ It takes a finished page and opens the file each result claims to be from. Does 
 
 Take Noa's page from step 8. The checker opens Handoff and looks for "swap for the Gold version on launch day". It isn't there. That's a leak, on a page every other test called clean.
 
-Captions are never shown, so every line on a page must be found in its file.
+People edit files all day, and an edit isn't a leak. So each entry holds the number of the save it was made from, and the page carries it. The checker opens the file as it stood at that save, which our tool keeps.
+
+Captions are never shown, so every line on a page must be found in its file. The checker stores its verdict on each page.
 
 It works in two places. Before a release, it judges made-up companies: random trees, groups and moves, with late messages and stopped workers. One leak stops the release.
 
@@ -383,7 +393,11 @@ After a release, it judges a random {{sample_share}} of live pages, each within 
 
 What does a clean month prove? We check {{sampled_month}} in a month. If none of them leaks, then very likely, nineteen chances in twenty, fewer than one in {{leak_bound}} does.
 
-At our volume, that could still hide up to {{hidden_per_day}}. So we tell Brightfern the bound, never "zero". The made-up companies cover the rare cases a sample would miss.
+At our volume, that could still hide up to {{hidden_per_day}}. And it speaks for all companies together. Brightfern's own pages are a small part of the sample. Alone, they show only that fewer than one in {{org_bound}} leaks.
+
+Guests' pages are a smaller part still, and that's where a leak would be. So we judge far more of them, and of pages made just after a removal. Each kind gets its own bound.
+
+We tell Brightfern the bound for its guests, never "zero". The made-up companies cover the rare cases a sample would miss.
 
 This costs a second program, taught every new rule before the search is. And it trusts the access service. If that is wrong, people can open the file as well.
 
@@ -466,7 +480,7 @@ A designer makes a draft that anyone at Brightfern with the link may open, and s
 
 {{figure: link}}
 
-So opening the link is what counts. The first time a person opens it, that person is added to the file's row. From then on, they find it. Turning the link off removes everyone who came in that way.
+So opening the link is what counts. The first time a person opens it, the access service records that, and the person is added to the file's row. From then on, they find it. Turning the link off removes everyone who came in that way.
 
 What we give up: someone who has the link and hasn't opened it can't find the file yet.
 
@@ -476,7 +490,7 @@ The hardest person is neither Noa nor Omar. It's someone whose set is a little t
 
 {{figure: closed-neighbours}}
 
-So the search looks at more frames as the set gets smaller. If it still finds too few, it falls back to comparing them all. That's slow, and it's right.
+So the search looks at more frames as the set gets smaller. If it still finds too few, it falls back to comparing them all, which misses nothing. The time for that grows with the set: twice the cut-off, twice as long. So it's the fallback, not the rule.
 
 How do we know what the links miss? For a sample of searches, we also run the full comparison, off to the side, and count the frames only it found. We keep that count by size of set, since an average would hide these people.
 
@@ -490,9 +504,11 @@ Plumwick has just been given the project. While its files are still being writte
 
 Launch-crew. Each write carries the version it was read at, and the row keeps the newest. In the seconds between, the last check asks the access service, which already knows about the move.
 
-Deletes need care. A late write could bring a deleted frame back. So a deleted frame leaves a marker with its version for a few days, and an older write is refused.
+Deletes need care. A late write could bring a deleted frame back. So a deleted frame leaves a marker with its save number for a few days, and an older write is refused.
 
 And words deleted from a file? They can stay in its line of text until the save is indexed, within about a minute. Only the file's own readers can see them.
+
+When the library changes a button, a file keeps the old one until someone there accepts the new one. That's a save, so its frames are drawn again like any others.
 
 ### When access can't be answered {#outages}
 
@@ -500,9 +516,11 @@ The rule: an unchecked page is never shown.
 
 {{figure: down}}
 
-If the access service is slow, we ask a second copy after a short wait. But a copy may be behind, and would then allow what was just removed.
+If the access service is slow, we ask a second copy after a short wait. But a copy may be behind, and would then allow what was just removed. Our workers can't warn it, since they hear of a removal late too.
 
-So we send the newest version our workers have seen. A copy that hasn't reached it must refuse to answer. If neither answers in time, Lena sees an error that says search is down, and can try again.
+So the access service must promise one thing. A removal is done, and the admin is told so, only when every copy that may answer has it. A copy that has lost touch for a few seconds must refuse to answer.
+
+The cost: when a copy is cut off, the admin waits those few seconds. That's a handful of copies to wait for, not millions of rows. If no copy answers in time, Lena sees an error that says search is down, and can try again.
 
 A lost message is quieter. The daily comparison finds rows and lists that differ from the access service. It repairs them, and counts them. If the count jumps, someone looks.
 
@@ -550,10 +568,10 @@ Here is Omar's search, end to end.
 
 The re-ranker takes longest, at {{rerank_ms}}. All the parts come to {{search_ms}} of the {{budget_ms}} we have. The rest is for the slowest of the machines, and for the busy hour.
 
-Search costs us {{cost_day}}. The index takes {{index_machines}}, two copies of each part. The GPUs are far fewer: {{rerank_gpus}} for the re-ranker, {{caption_gpus}} for captions and {{index_gpus}} for the picture numbers.
+The index machines and the GPUs cost us {{cost_day}}. The index takes {{index_machines}}, two copies of each part. The GPUs are far fewer: {{rerank_gpus}} for the re-ranker, {{caption_gpus}} for captions and {{index_gpus}} for the numbers of pictures and words. The last check's load on the access service comes on top.
 
 So to save money, start with the index. Keep fewer bytes for each frame, and it fits on fewer machines. Next, re-rank fewer results. The golden set says what each saving loses.
 
 When it's busier than we planned, captions wait first. Then the re-ranker is skipped, and people get the merged order. The last check is never skipped.
 
-Couldn't we save pages, and reuse one when a similar search comes? Two people's similar words have different right pages. And for one person, "card declined" and "card accepted" look nearly the same to a model.
+Couldn't we save pages, and reuse them? The words differ each time, so the same search rarely comes twice. Reusing one for a similar search is worse. Two people's similar words have different right pages. And for one person, "card declined" and "card accepted" look nearly the same to a model.
