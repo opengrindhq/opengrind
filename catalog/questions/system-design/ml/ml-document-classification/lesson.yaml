@@ -88,8 +88,8 @@ steps:
   ask: Brintmoor's attachment is 38 pictures. What do we keep from them, and what if a page can't be read?
   answers:
     right:
-    - Run OCR on every page. Keep the text with its page number and a confidence, mark a page below the line
-      unreadable, and save the text the model will train on.
+    - Run OCR on every page. Keep the text with its page number and a confidence, mark a page below a confidence
+      cut-off unreadable, and save the text the model will train on.
     - Read every page into text, keep how sure the reader was, and send unreadable documents to a clerk.
     wrong:
     - says: Read only the first two pages, to save work
@@ -105,9 +105,9 @@ steps:
       on every scanned page.
     note: 'OCR: page image into text'
   - say: Here's page 31. A fax stamp crosses three lines. The reader still gets "prices rise 12%", at a
-      confidence of 0.82. Other pages read at 0.97, and the line is 0.6.
+      confidence of 0.82. Other pages read at 0.97, and the cut-off is 0.6.
     board: stamped-page
-  - say: A page below the line is marked unreadable, never passed on as empty, and its document goes to
+  - say: A page below the cut-off is marked unreadable, never passed on as empty, and its document goes to
       a clerk with the images.
   - say: The text, the confidences and the reader's version are saved once. Models train on that saved
       text, not on text read again by a newer reader.
@@ -146,7 +146,8 @@ steps:
   - say: On top, one output for each of the {{folders}}, each its own yes or no. That's multi-label classification.
       Each output trains on every row.
     note: 'multi-label: a yes or no per folder'
-  - say: Beside the text, a few facts about the sender, counted only from documents before this one.
+  - say: Beside the text, a few facts about the sender, counted only from settled documents before this one,
+      and saved with the score, so training sees what serving saw.
   - say: The encoder reads 512 word pieces, about a page. Brintmoor's first window is the email and page
       1. It says Supplier invoices 0.99, and Supplier contracts 0.20, raw.
     board: first-read
@@ -177,16 +178,19 @@ steps:
   - say: Cut each document into pieces of one page, overlapping by a few lines, and read every piece. That's
       chunking.
     note: 'chunking: pieces, then join their scores'
-  - say: Each folder takes the highest piece. In training, the highest piece stands for the document.
+  - say: Each folder takes the highest piece. In training, the model's own highest piece for each folder stands
+      for the document.
     board: pages-read@pieces
   - say: Page 1 scores Supplier invoices 0.99. Page 31 scores Supplier contracts 0.95, and no other page
       passes 0.4.
     board: pages-read
-  - say: The page behind each score is kept. The clerks' screen lists those pages, without the scores, so
-      labels stop missing page 31 too.
+  - say: The page behind each score is kept. A first model, trained on the first build month, makes these lists,
+      and in the second month the clerks' screen shows them, without the scores. So labels stop missing page 31 too.
     board: map@every-page
-  - say: The cost is {{peak_pieces_s}} at the peak, {{gpus_needed}} planned half busy, and a spare. Reading
-      only the first window would need {{first_page_gpus}} as well.
+  - say: The cost is {{peak_pieces_s}} at the peak, five times the work of one window. That's {{gpus_needed}}
+      planned half busy, and a spare.
+  - say: Reading only the first window would need {{first_page_gpus}} too, the fewest we can run. So every page
+      buys no more machines.
   - say: But a 30-page invoice pack with standard terms at the back scores about 0.95 too. Can both be 95
       in 100?
   term: chunking
@@ -216,11 +220,11 @@ steps:
     board: high-scores
   - say: Any terms page can fire, and we take the highest of 38. So fit a curve for each folder, from the
       score and the length in three bands, to a chance.
-  - say: Making a score match how often the thing really happens is called calibration. It never changes
-      the order of two documents of one length, only what a score means.
+  - say: Making a score match how often the thing really happens is called calibration. Within one length band
+      it keeps the order, and changes only what a score means.
     note: 'calibration: a score that means a real chance'
-  - say: Each curve is fitted on the build months, when every document was sorted, and checked on the weeks
-      after.
+  - say: Each curve is fitted on the second build month, every document and none the first model trained on,
+      and checked on the weeks after. Each later model fits its curves on a month after its training rows.
     board: map@length-chance
   - say: Brintmoor's 0.95 over 38 pages becomes {{contract_chance}}. Its invoice score becomes 0.97. Ellowick's
       bill has a contract chance of 0.001.
@@ -237,7 +241,7 @@ steps:
     - Work out each answer's average cost, and pick the lowest; for Legal that gives two lines.
     wrong:
     - says: Send to every folder above a half
-      breaks: Legal is left out at 0.35, and a miss there costs hundreds of times a wrong arrival.
+      breaks: Legal is left out at 0.35, and a miss there costs more than ten times a wrong arrival.
     - says: Send to Legal at any doubt
       breaks: Lawyers read every invoice pack with a terms page, at {{legal_wrong}} each, where a clerk's look
         costs {{review_cost}}.
@@ -285,24 +289,27 @@ steps:
     - says: Drop the rare folders, and file their documents under the nearest big one
       breaks: Their documents still matter to someone, and the big folder's owners would sort them, unasked.
     - says: Train the rare folders harder, with their few rows copied many times
-      breaks: Copies teach nothing new, and their lines still can't be checked for months.
+      breaks: Copies teach nothing new, and their routes still can't be checked for months.
   hint: When the model doubts, between which folders is it usually torn?
   beats:
   - say: Here's the queue against what the clerks can sort.
     board: queue-size@over
   - say: Most of the doubt is between neighbours, Supplier invoices or Credit notes, both in Accounts payable.
       So add an output per department, yes if any of its folders is in the label.
-  - say: Deciding the department first and the folder inside it after is hierarchical classification.
-    note: 'hierarchical: department, then folder'
+  - say: Scoring the tree of departments and folders, here each department as well as each folder, is
+      hierarchical classification.
+    note: 'hierarchical: a score per department too'
   - say: The fourth answer is the department's inbox. An assistant files it for {{dept_cost}}. If the department
       is wrong, it comes back to a clerk. So the inbox beats a clerk once the department's chance passes {{inbox_line}}.
-  - say: Brintmoor's credit note a week later. Accounts payable 0.99, Supplier invoices 0.12, Credit notes
-      0.18. An assistant files it under Credit notes.
+  - say: An inbox is a route too, since no clerk checks the department. And an assistant ticks only their own
+      folders, so an inbox row says nothing about other departments.
+  - say: Brintmoor's credit note a week later. Accounts payable 0.99, Credit notes 0.18, Supplier invoices
+      0.12, and the rest spread over its other folders. An assistant files it under Credit notes.
     board: map@departments
   - say: That takes {{dept_docs}} off the clerks, who keep {{clerk_after}}. It costs the time of about
       {{dept_people}}, about two per department.
     board: queue-size
-  - say: The rare folders, {{rare_folders}}, never send alone until their line is proven, so their department
+  - say: The rare folders, {{rare_folders}}, never send alone until their route is proven, so their department
       sorts them too. Now nobody looks at most documents. Who checks those?
   term: hierarchical-classification
 - step: random-check
@@ -312,9 +319,9 @@ steps:
   ask: Since launch, nobody looks at most documents. How do we know how often their folders are wrong?
   answers:
     right:
-    - Draw a random share of the documents sent with nobody, for a blind sort, and save each draw's chance
-      so a row counts for all those like it.
-    - 'A random audit: {{audit_pct}} a day, sorted blind, with extra draws for small lines.'
+    - Draw a random share of the documents sent with nobody, and of the inbox documents, for a blind sort,
+      and save each draw's chance so a row counts for all those like it.
+    - 'A random audit: {{audit_pct}} a day, sorted blind, with extra draws for small routes.'
     wrong:
     - says: Count what the departments send back
       breaks: A statement filed among invoices is never sent back. Returns suggested about 9 in 4,700, the
@@ -332,14 +339,18 @@ steps:
     board: routed-docs@gap
   - say: Learning only from the cases our own choices let us see is called selection bias.
     note: 'selection bias: we only see what we doubted'
-  - say: So each day, draw {{audit_pct}} of the documents sent with nobody, at random. Clerks sort them blind,
-      seeing the page list but not where it went.
+  - say: So each day, draw {{audit_pct}} of the documents sent with nobody, and as many of the inbox documents,
+      at random. Clerks sort them blind and tick the whole set, seeing the page list but not where it went.
+  - say: An inbox draw finds what an assistant can't, such as a contract change in a package Accounts payable
+      was sure of.
     board: routed-docs
   - say: The draw's chance is saved. A row drawn at {{audit_pct}} stands for {{audit_weight}}, and counts
       that many times in an overall number.
     board: map@random-check
-  - say: Each line's precision is, of the documents it sent, the share that belonged. A small line gets
-      extra draws, up to {{line_rows}} in four weeks. None wrong among them shows it right at least {{line_zero_bound}}.
+  - say: Each route, a folder or a department's inbox, has a precision. Of the documents it sent, it's the
+      share that belonged. A small route gets extra draws, up to {{line_rows}} in four weeks.
+  - say: None wrong among them shows it right at least {{line_zero_bound}}. That bound can be wrong one time
+      in twenty, the usual allowance for chance.
     note: 'precision: of those sent, the share right'
   - say: In four weeks the audit sorts 4,700 sent to Supplier invoices, and 52 belonged elsewhere, mostly
       supplier statements. Returns had suggested about 9.
@@ -353,9 +364,10 @@ steps:
     come from?
   answers:
     right:
-    - Old rows in neither old folder are a no. Rows in either are unknown, and left out. New rows come from
-      Procurement's inbox, which gets every candidate for four weeks.
-    - Treat old rows as no or unknown, and let Procurement tick the candidates until the folder has rows.
+    - Old rows in either old folder are unknown, and left out. Rows in neither are probably a no, but wait until
+      the blind sorts show how many price changes hide there. New rows come from Procurement's inbox, which
+      gets every candidate for four weeks.
+    - Leave old rows out for now, and let Procurement tick the candidates until the folder has rows.
     wrong:
     - says: Treat every old row as a no for the new folder
       breaks: Every past price change, Brintmoor's among them, would be taught as a no.
@@ -363,6 +375,9 @@ steps:
     - says: Send every candidate to the clerks
       breaks: 'A clerk''s look costs {{review_cost}} against {{dept_cost}} in Procurement, whose assistants
         know the notices. And at month-end the clerks'' queue would reach {{month_end_with_new}}.'
+    - says: Treat every old row outside the two old folders as a no
+      breaks: A clerk sorting cold could file a price rise inside an invoice pack as an invoice alone. Nobody
+        knows yet how many hide there.
     - says: Let it send on its own from the first day
       breaks: Its output has no rows and no curve yet, so its chances mean nothing.
   hint: What can an old row in Supplier invoices say about price changes?
@@ -371,13 +386,16 @@ steps:
     board: two-old-folders@old
   - say: A new folder with no rows of its own is a cold start.
     note: 'cold start: no rows of its own'
-  - say: A document in neither old folder is a no. A document in either is unknown, and training leaves
-      it out for this folder.
+  - say: A document in either old folder is unknown, and training leaves it out for this folder. One in neither
+      is probably a no, but a price rise could hide in an invoice pack, so it waits too.
     board: two-old-folders
   - say: For four weeks, every document in either old folder, {{candidates_per_day}}, also reaches Procurement's
       inbox. An assistant ticks it or not. That finds about {{price_changes_day}}.
     board: map@new-folder
-  - say: The new output also scores the last four weeks of saved text, {{backfill_docs}}, and Procurement
+  - say: From 1 June the clerks' screen lists Price changes, so the clerks and the blind sorts tick it too.
+      If four weeks of blind sorts find none outside the old folders, fewer than {{outside_bound}} hide there.
+      Then those old rows join as a no.
+  - say: Once trained, the new output scores the last four weeks of saved text, {{backfill_docs}}, and Procurement
       checks first those whose 30 days are still open.
   - say: It costs the time of about {{candidate_people}} a day for four weeks. Then a model with
       the new folder is ready. Do we switch?
@@ -389,7 +407,7 @@ steps:
   answers:
     right:
     - Train on rows up to a date and test on the month after, new senders apart. Then a written rule on
-      each line, the cost and the queue, a week beside the live model, and one version to switch back.
+      each route, the cost and the queue, a week beside the live model, and one version to switch back.
     - Test forward in time, gate on a written rule, shadow it for a week, and keep the old one loaded.
     wrong:
     - says: A random split of last month is enough
@@ -408,13 +426,16 @@ steps:
     board: monthly-bills
   - say: So train up to a date, test on the month after, and report new senders apart. Copies of one document
       stay on one side.
-  - say: Then a written rule. No line may fall by more than twice its noise. Of the {{auto_lines}},
-      {{gate_chance_fails}} would fall that far by chance, so a person reads each one.
-  - say: On {{line_rows}} the noise is about {{line_noise}}, so a small line can slip and pass. The cost
-      rule, and a week beside the live model, carry that.
+  - say: Then a written rule. No route may fall by more than twice its noise, the usual spread of a share
+      on that many rows. Of the {{auto_lines}}, {{gate_chance_fails}} would fall that far by chance, so a person
+      reads each one.
+  - say: On {{line_rows}} the noise is about {{line_noise}}, so a small route can slip and pass. Nothing in
+      the release sees that. The audit shows it within a few months.
     board: map@release
   - say: The cost of mistakes must fall, overall and for new senders, and the queue must fit at month-end.
       Then a week of scoring beside the live one, answers only saved.
+  - say: Legal's misses show only in blind sorts that each stand for {{audit_weight}}, so one miss moves a month's
+      cost by {{miss_swing}}. A person reads every blind sort that found one.
   - say: Model, curves, lines and folder list go out as one version, and the old one stays loaded, so going
       back is one switch.
   term: data-leakage
@@ -430,8 +451,8 @@ recap:
   board: flow-arrive
 - say: Three priced answers per folder, and department inboxes, keep the clerks' queue inside what they
     can sort.
-- say: A random draw checks what nobody saw, a new folder starts from no and unknown, and a written rule
-    decides each release.
+- say: A random draw checks what nobody saw and what the inboxes filed, a new folder starts from its
+    department's ticks, and a written rule decides each release.
   board: flow-folder
 - say: If you remember one thing, make it this. Once the model sorts, people see only what it doubted.
     Plan how you'll see the rest.
