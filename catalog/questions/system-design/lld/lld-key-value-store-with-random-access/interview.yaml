@@ -1,0 +1,317 @@
+# The interviewer's notes for Key-Value Store with Random Access, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything here. Every value was printed by the Python reference on Nora's and
+# Omar's calls in order, or by a copy changed in one named part, as a probe says.
+opening: Let's design an in-memory key-value store for a book club app. Each key, like nora, holds a record of named
+  fields, and a field is read and changed at a position, not only as a whole. Later a field can be a counter or a list,
+  and several changes come in one call. The tests call one class, KeyValueStore. Which classes would you start with?
+clarifications:
+- ask: Is this one program's memory, or a database on disk?
+  answer: One program, in memory. Saving to disk is out of scope, and a restart loses everything. The tests call one
+    method at a time.
+- ask: What counts as a key, and can one be made twice?
+  answer: Any non-empty string. create on a key that exists, or on the empty string, answers false. Nothing throws; a
+    refused call answers false, the empty string or -1, as its method says, and changes nothing.
+- ask: How are fields named, and which kinds exist?
+  answer: Any non-empty name, once in each record; two records may share a name. add_field takes the record's key, the
+    name and the kind. The kind is the word text in lower case for now; any other word is refused.
+- ask: What is a position for text, and can I write past the end?
+  answer: The index of a character, counted from 0. write_at takes key, field, position, data and writes over what is
+    there, growing the field if the data runs past the end. A start below 0 or beyond the size is refused.
+- ask: What does a read return?
+  answer: read_at takes key, field, position, count and returns up to count characters from the position, fewer if the
+    field ends first, and the empty string when there is nothing to read. size is 0 for an empty field and -1 for a
+    missing key or field.
+- ask: How does a counter work?
+  answer: One whole number, starting at 0, size 1. write_at at position 0 with 1 to 15 digits sets it. increment takes
+    key, field, delta, adds the delta and returns the new value, or -1 if the delta or the value would leave 0 to
+    1000000000000000.
+- ask: How does a list work?
+  answer: Items in order, starting empty; the size is the number of items. write_at sets the item at the position, or
+    adds one at the end when the position equals the size. read_at joins up to count items with commas.
+- ask: What does apply take?
+  answer: A list of steps, each a list of strings. A write step is write, key, field, position, data; an increment step
+    is increment, key, field, delta. Numbers are 1 to 15 digits with an optional minus. Steps run in order, may touch
+    several keys, and each sees the ones before. All or nothing; any bad step or an empty list answers false.
+- ask: What do Nora's and Omar's profiles hold?
+  answer: Each has a bio, credits and tags. By the end of the story, Nora's bio is "I like jazz!", her credits 0 and her
+    tags jazz, chess, tea, folk and art; Omar's bio is "Hi", his credits 13, his tags "rock,pop" and folk.
+  shows: two-profiles
+- ask: Will many threads call it, and how big does it get?
+  answer: The tests make one call at a time. A few thousand keys, a handful of fields each, a field of at most a few
+    thousand positions. Threads may come up later.
+entities:
+- class: KeyValueStore
+  responsibility: The class the tests call. It asks the store for the field, hands the call to it, and turns "nothing"
+    into false, the empty string or -1.
+- class: Store
+  responsibility: Keeps every record by key; makes records and fields, finds a field, replaces one at the end of a call,
+    and makes a Transaction for each apply.
+- class: Document
+  responsibility: One record, a map from field name to field.
+- class: FieldKinds
+  responsibility: Turns a kind's word into an empty field, or nothing for an unknown word. The one place that names the
+    kinds.
+- class: Field
+  responsibility: A Java interface, size, read, write, increment and copy; in Python any object with those methods.
+- class: TextField
+  responsibility: Plain characters, a position each. Writes over its own text up to its size, clips reads, answers -1 to
+    increment.
+- class: CounterField
+  responsibility: One whole number at position 0, from 0 to 1000000000000000. Sets it from 1 to 15 digits, moves it by
+    increment within the range.
+- class: ListField
+  responsibility: Items in order, a position each. Sets or adds one item, refuses a gap, joins a read with commas.
+- class: WholeNumber
+  responsibility: Reads 1 to 15 digits, with a minus only when allowed.
+- class: Transaction
+  responsibility: Runs one apply. Copies each field the first time a step touches it, keeps one copy per key and name,
+    and puts every copy in the store only after the last step worked.
+path:
+- phase: 'Scope: keys, fields, kinds, positions, and what a bad call does'
+  minutes: 5
+  steps: []
+- phase: Records, a text field, the edges
+  minutes: 12
+  steps: [records, positions, no-gaps]
+- phase: A counter, one shape for every field, a list
+  minutes: 13
+  steps: [counter, same-shape, list]
+- phase: Copies, one copy a field, the end of the call
+  minutes: 10
+  steps: [all-or-nothing, one-copy, commit]
+- phase: A change, such as a new kind, two threads or undo
+  minutes: 5
+  steps: []
+probes:
+- step: records
+  stage: text-fields
+  first: Nora joins. Walk me through create nora, add_field nora bio text, and size nora bio. Which classes hold what?
+  push:
+  - What does a second create nora answer, and add_field omar bio before omar exists?
+  - Why not one map keyed by key and name joined into a string?
+  good: 'true, true, 0. A store with a map from key to record, and a record with a map from name to field; the tested
+    class passes calls on and turns nothing found into false, the empty string or -1. A second create is false, so is
+    omar bio before omar exists, and mood Text. A joined key clashes: "a/b" with "c" and "a" with "b/c" both give "a/b/c".
+    A key is a plain string, not a class.'
+- step: positions
+  stage: text-fields
+  first: Nora's bio is "I like tea". She writes "jam" at 7, then "jazz" at 7. What does it read after each, and its size?
+  push:
+  - Which class does the slicing?
+  good: '"I like jam", size 10, then "I like jazz", size 11: a write goes over what is there, and grows the field when
+    the data runs past the end. The text field slices its own string, the text up to the position, the data, then what
+    is left after the position plus the data''s length; the store only finds the field. Omar''s bio stays empty.'
+- step: no-gaps
+  stage: text-fields
+  first: The bio is "I like jazz", 11 characters. What do a write of "!" at 20, a write at 11, and reads at 7 for 100 and
+    at 12 give?
+  push:
+  - What about a write of the empty string at 3, or a read with count 0?
+  - How do you tell an empty field from a missing one?
+  good: 'false; true, "I like jazz!", size 12; "jazz!"; the empty string. A write may start from 0 up to and including
+    the size and never leaves a gap; a read clips at the end and gives the empty string when nothing is there. The empty
+    string at 3 is true and changes nothing; count 0 gives the empty string. size is 0 when empty and -1 when missing.
+    Padding with spaces would show data nobody wrote.'
+- step: counter
+  stage: kinds
+  first: Nora's credits are a counter. Write "007", then increment 5, -9 and -4. What does each answer?
+  push:
+  - What do a write of "+3", a write at 1, and 16 digits answer?
+  - What does increment on her bio answer?
+  good: 'true, 12, 3, -1, and it still reads 3. A class that holds one number at position 0, size 1, set from 1 to 15
+    plain digits, so "007" is 7; "+3", a space, position 1 and 16 digits are false. increment returns the new value, or
+    -1 with nothing changed if the delta or the result leaves 0 to 1000000000000000. On a bio it gives -1.'
+- step: same-shape
+  stage: kinds
+  first: write_at arrives for nora credits, then for nora bio. Does your store ask which kind each is?
+  push:
+  - A third kind is coming. What does your write_at change?
+  good: 'No. Every kind answers size, read, write and increment, and text answers -1 to increment, so the store finds
+    the field and the tested class hands it the call. In Java the shared shape is an interface, Field; Python needs no
+    class. A kind word with a switch in each method would edit write_at, read_at, size and increment for every new kind.'
+- step: list
+  stage: kinds
+  first: Nora's tags are jazz and tea. What do chess at 1, x at 3, and a read of 10 from 0 give? And what did adding lists
+    touch?
+  push:
+  - Omar writes "rock,pop" at 0 and folk at 1. What do a read and size give?
+  good: 'true, replacing tea; false, since 3 is past the size 2; "jazz,chess". A list class, where a position is an
+    item''s index, setting or adding one item and refusing a gap, and one more word where fields are made from a kind''s
+    word, so the store names no kind. Omar''s read is rock,pop,folk with size 2: an item holding a comma can''t be told
+    apart in a joined read.'
+- step: all-or-nothing
+  stage: transactions
+  first: Nora has 3 credits and Omar 10. One apply says give Omar 5, then take 5 from Nora. What does each read afterwards,
+    and how do you make that so?
+  push:
+  - Why not check every step first, then run them?
+  - What does each kind need for this?
+  good: 'Nora 3, Omar 10, and apply answers false. Each step works on the call''s own copy of a field, made the first time
+    a step touches it; a failure drops the copies. Run on the real fields, a side run left Omar 15. Each kind gains copy,
+    and a list copy needs a new list. A check first can''t see an earlier step''s effect. A step is five or four strings,
+    numbers 1 to 15 digits with an optional minus.'
+- step: one-copy
+  stage: transactions
+  first: Nora has 1 credit. One call adds 4, then takes 5. Another writes tea at 2 then folk at 3 on jazz,chess. What do
+    they answer?
+  push:
+  - Where does the second step find the field?
+  good: 'true, Nora 0; true, jazz,chess,tea,folk. The call keeps one copy per key and field name, a map from key to a map
+    from name to copy, and a step looks there before copying from the store, so it sees the earlier steps. A missing key
+    or field fails the step. With a fresh copy each step, a side run answered false for both.'
+- step: commit
+  stage: transactions
+  first: A call adds art to Nora's tags, 1 to Omar's 12 credits, and "Hi" to his bio. When do the changes show, and what
+    if the third step names zed instead?
+  push:
+  - What does a reader see during the call?
+  - What does your store keep through a restart?
+  good: 'Only after the last step works, all at once: tags end with art, Omar 13, bio "Hi", apply true. Before, readers
+    see 12. With zed the step fails, apply answers false, the copies are dropped and nothing was put in, so no undo. Each
+    copy replaces its field by key and name. One call at a time; the swap is one field at a time, and a restart loses
+    everything.'
+- step: new-kind
+  twist: new-field-type
+  first: A new kind arrives, a set of unique items. How do you add it?
+  push:
+  - The set needs its own call, contains. What then?
+  good: 'One new class with size, read, write, increment and copy, write refusing an item held elsewhere, and one more
+    word where fields are made. A side run: omar at 0, omar at 1 refused, lea at 1, read omar,lea; a call writing max
+    twice answered false. Store, records, transaction and tested class unchanged, as long as the kind needs no new call.
+    contains changes Field, every kind, the tested class and the step shapes.'
+- step: delete
+  twist: delete
+  first: Keys and fields can be deleted, and a call may delete too. What changes?
+  good: 'Store and Document gain a remove, the tested class a delete, the call a delete step. In the copies a deleted
+    field needs a marker that says gone, so a later step finds nothing and the end removes it; added again in the same
+    call, a new empty field replaces the marker. A failed call still drops everything. The kinds don''t change.'
+- step: undo
+  twist: undo
+  first: A caller wants to undo the last call. What do you keep?
+  good: 'The end of a call swaps whole fields and no step changed the ones it takes out, so keep those: the replace hands
+    back the old field. A side run from jazz,chess,tea,folk,art and Omar 13: blues at 0 and plus 7 gave
+    blues,chess,tea,folk,art and 20 with two fields kept; putting them back gave the old values. One slot undoes one
+    call; a stack goes further.'
+- step: two-callers
+  twist: threads
+  first: Two threads write to the same store. Where does the lock go?
+  push:
+  - A call adds 2 to Omar's 13 on its copy, and another thread takes 13 directly before the call ends. What does Omar
+    read?
+  - Why not one lock per record?
+  good: 'The tests make one call at a time, so the reference has no lock. Run with its own pieces in that order, Omar
+    reads 15: the direct change is lost. One lock around every tested call, held by apply from its first step to the end,
+    so the increment waits and Omar reads 2. Locks per record need a fixed order, by key, or two calls wait for ever.'
+- step: write-cost
+  stage: kinds
+  first: Nora's bio is 3,000 characters and she changes one. What does that cost?
+  push:
+  - How high can a counter go in one step?
+  good: 'A text write rebuilds the string, a new string of 3,000; a list write is one item. A buffer with spare room
+    changes in place, but a call''s copy still copies it all. From 0, increment 1000000000000000 works and one more is
+    -1; a step''s delta has at most 15 digits.'
+- step: on-disk
+  stage: transactions
+  first: The records must now survive a restart. What changes?
+  good: 'Append one line to a log for each call whose steps all worked, and flush it to the disk before swapping the copies
+    in; a line is safe only once flushed. A restart replays the log on an empty store, and a cut-off last line never
+    happened. Fields, steps and copies stay the same.'
+wrong_roads:
+- says: Run each step on the real field, and stop at the first failure
+  exposes: A failed call leaves its earlier steps behind.
+  case: Nora has 3 and Omar 10; give Omar 5, then take 5 from Nora.
+  ask: After apply answers false, what does Omar read?
+  shows: five-credits@real
+- says: Take a fresh copy from the store for every step
+  exposes: A step can't see what the steps before it did.
+  case: Nora has 1; one call adds 4, then takes 5.
+  ask: What does the second step start from?
+  shows: nora-twice@fresh
+- says: Pad a write past the end with spaces
+  exposes: A read returns data nobody wrote.
+  case: Nora's bio is 11 characters; write "!" at 20.
+  ask: What does a read of the whole bio show?
+- says: Check the kind in every method with a switch
+  exposes: Every new kind edits every method.
+  case: A list arrives as a third kind.
+  ask: Which methods change?
+- says: Let a counter go below 0 and leave it to the caller
+  exposes: The range rule stops being the counter's.
+  case: Nora has 3 credits; increment -4.
+  ask: What must the call answer, and what must she read after?
+- says: Copy each copy's value back into the stored field
+  exposes: Every kind needs a second method to take a value.
+  case: A list field and a text field both reach the end of a call.
+  ask: What does each kind now need?
+levels:
+  mid: Builds records of named fields with a text field that writes at a position and refuses a gap, then a counter and a
+    list. Runs a call on copies once asked.
+  senior: Also gives every kind the same calls, so the store never asks which kind; one place makes fields from a word;
+    copies on first touch, one per key and name, swapped in only at the end; refused calls change nothing.
+  staff: Gets there early and spends the time on limits. Says what a kind with its own call changes, why a reader could
+    see half a swap with two threads and where the lock goes, what a write in a long bio copies, and what a saved
+    version logs and replays.
+rubric:
+- dimension: modelling
+  strong: A store of records by key, a record of fields by name, a class per kind owning its positions, one place that
+    makes fields, a transaction per call, and a thin tested class.
+  weak: One class that finds, slices and runs calls, or a class for keys and positions that holds no rule.
+  level:
+    mid: Reaches records by key and a text field.
+    senior: Says why the position rule lives in each kind, and why the store never asks the kind.
+    staff: Says what a lock, a log or a kind with its own call would change in which class.
+- dimension: extensibility
+  strong: A new kind with the same calls is one class and one word where fields are made; one with its own call also
+    changes the interface, every kind, the tested class and the step shapes.
+  weak: A switch on the kind in every method, or the kind words in the store.
+  level:
+    mid: Adds a list once shown the counter.
+    senior: Adds the list as one class and one word.
+    staff: Says what contains would touch beyond the new class.
+- dimension: correctness
+  strong: No gaps, a write at the size allowed, reads clipped, size -1 against 0, a counter kept in range, a failed call
+    leaving everything, each step seeing the ones before, all copies in only at the end.
+  weak: Padding gaps, a counter that goes negative, a failed call that changed something, or a fresh copy each step.
+  level:
+    mid: Gets the write rules and the counter's range.
+    senior: Gets a failed call changing nothing and a step seeing the earlier ones.
+    staff: Spots that the end swaps fields one at a time and that a direct change during a call is lost with two threads.
+- dimension: codeQuality
+  strong: Each kind's write starts with its check and changes nothing when refused; the transaction repeats no rule of a
+    field; nothing throws.
+  weak: Changes made and undone, kind checks spread through the store, or exceptions for a missing field.
+  level:
+    mid: Readable methods with sensible names.
+    senior: Writes the step so it asks for the copy and hands the field its own call.
+    staff: Says where a text write copies the whole string and when a buffer would pay.
+- dimension: testing
+  strong: Traces Nora's and Omar's calls with real values, and picks cases that break things, such as a write at 11 and at
+    20, "+3", increment -4 on 3, x at 3 on two tags, give 5 with 3, and up 4 then down 5 from 1.
+  weak: Says it works, or tests only the happy path.
+  level:
+    mid: Traces a write when asked.
+    senior: Tests a failed call against every field it touched, and a step that needs an earlier one.
+    staff: Says why the tests can't show two callers, and how the reference's own pieces show the lost change.
+- dimension: communication
+  strong: Follows Nora's profile, says what breaks before each change, and keeps to the time.
+  weak: Draws every class first and can't say why each is there.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, give Nora's next call and ask what it returns. Don't say a call
+  runs on copies; ask what Omar reads after give 5, take 5 fails. Don't say one copy per field; ask what the second step
+  of up 4, down 5 starts from.
+
+  Asked about disk, threads or deletes before their probe, give the clarification and say they may come later. Asked
+  about other alphabets or emoji, say the tests use plain characters.
+
+  Two things look alike and are not. A write at the size adds at the end, while a read at the size gives the empty
+  string. And a failed call needs no undo, since nothing was put in, while undo after a call that worked needs the
+  fields it took out.
+
+  Settled comparisons: padding a gap breaks; refusing a write at the size breaks. A counter as text breaks. A switch on the
+  kind works at a cost; a class per kind is the answer. Kind words in the store work at a cost. Steps on the real fields
+  break; undoing done steps works at a cost; copying the whole store works at a cost; checking every step first breaks; a
+  fresh copy each step breaks. Copying values back works at a cost; swapping whole fields is the answer. Judge by what
+  they reached alone; a step reached after a nudge counts a level lower."

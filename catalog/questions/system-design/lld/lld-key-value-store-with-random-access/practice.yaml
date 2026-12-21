@@ -1,0 +1,182 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+# Every value was printed by the Python reference, or by a copy changed in the one part a case names.
+brief: Design an in-memory key-value store. Each key holds a record of named fields of a kind, text, counter or list,
+  read and written at a position. A write may start from 0 up to the size and never leaves a gap; a read clips. apply
+  runs a list of write and increment steps all together or not at all, one call at a time, each step seeing the ones
+  before. Nothing throws. Arguments come in this order, create key, add_field key field kind, write_at key field
+  position data, read_at key field position count, size key field, increment key field delta.
+plan:
+- part: 'Scope: keys, fields, kinds, positions, and what a bad call does'
+  minutes: 5
+- part: Records, a text field, the edges
+  minutes: 12
+- part: A counter, one shape for every field, a list
+  minutes: 13
+- part: Copies, one copy a field, the end of the call
+  minutes: 10
+- part: A change, such as a new kind, two threads or undo
+  minutes: 5
+checkpoints:
+- id: second-create
+  case: A fresh store. Call create nora, add_field nora bio text, create nora again, add_field nora bio text again,
+    add_field omar bio text, then size nora bio. What does each answer?
+  passes: true, true, false, false, false, 0. A map from key to record and, in each record, a map from name to field; a
+    taken key or name, or a key that doesn't exist, is refused and changes nothing.
+  steps: [records]
+  hints:
+  - Which lookup fails for omar?
+  - What must a second create leave alone?
+  - Keep records in a map by key, and fields in a map by name inside each record.
+- id: jam-to-jazz
+  case: nora has a text field bio holding "I like tea". Call write_at nora bio 7 "jam", then write_at nora bio 7 "jazz",
+    then read_at nora bio 0 100 and size nora bio. What do the last two give?
+  passes: '"I like jazz" and 11. A write goes over what is there from the position, and grows the field when the data runs
+    past the end; the text field does the slicing itself.'
+  steps: [positions]
+  hints:
+  - Number the characters from 0. Where does the t sit?
+  - Which cell does the second z land in?
+  - Write over the old text from the position, and let the field grow past its end.
+- id: write-at-end
+  case: nora's bio is "I like jazz", 11 characters. Call write_at nora bio 20 "!", then write_at nora bio 11 "!", then
+    read_at nora bio 12 5 and read_at nora bio 7 100. What does each give?
+  passes: false, true, the empty string, "jazz!". A write may start from 0 up to and including the size, so the field
+    never has a gap; a read clips at the end and gives the empty string past it.
+  steps: [no-gaps]
+  hints:
+  - What would sit at positions 11 to 19 if the first write worked?
+  - Is position 11 inside the bio, at its end, or past it?
+  - Allow a write to start from 0 up to the size; clip reads.
+- id: empty-or-missing
+  case: nora has a text field bio holding "I like jazz!" and no field tags; no key zed exists. Call size nora bio, size
+    nora tags, size zed bio, and write_at nora bio 3 with the empty string. What does each give?
+  passes: 12, -1, -1, true with nothing changed. size is -1 for a missing key or field, so 0 always means an empty field;
+    an empty write at a valid position is allowed and changes nothing.
+  steps: [no-gaps]
+  hints:
+  - What would 0 mean if size gave it for a missing field?
+  - Is position 3 a valid start?
+  - Answer -1 for missing, and let an empty write succeed.
+- id: counter-range
+  case: nora has a counter field credits holding 0. Call write_at nora credits 0 "007", increment nora credits 5,
+    increment nora credits -9, increment nora credits -4, then read_at nora credits 0 1. What does each give?
+  passes: true, 12, 3, -1, "3". A counter has one position, 0, set from 1 to 15 plain digits, and increment returns the
+    new value, or -1 with nothing changed when it would leave 0 to 1000000000000000.
+  steps: [counter]
+  hints:
+  - What number does "007" hold?
+  - What would 3 minus 4 be, and is that allowed?
+  - Refuse any step that would leave the range, and change nothing.
+- id: counter-data
+  case: nora has a counter field credits holding 7. Call write_at nora credits 1 "5", write_at nora credits 0 "+3",
+    write_at nora credits 0 with 16 nines, and read_at nora credits 1 1. What does each give?
+  passes: false, false, false, the empty string. A counter has only position 0, takes only 1 to 15 digits with no sign or
+    space, and a read anywhere else gives the empty string.
+  steps: [counter]
+  hints:
+  - How many positions does a counter have?
+  - Is a plus sign a digit?
+  - Accept 1 to 15 plain digits at position 0 only.
+- id: same-calls
+  case: nora has a text field bio and a counter field credits. Call increment nora bio 1 and size nora credits. What do
+    they give, and does your write_at check which kind the field is?
+  passes: -1 and 1. No check of the kind anywhere in the store; every kind answers size, read, write and increment, and
+    text answers -1 to increment, as a missing field does.
+  steps: [same-shape]
+  hints:
+  - What should a bio do when asked to increment?
+  - Where would a third kind's branch go in your write_at?
+  - Give every kind the same calls, and let each answer its own way.
+- id: list-gap
+  case: nora has a list field tags holding jazz and tea. Call write_at nora tags 1 "chess", write_at nora tags 3 "x", then
+    read_at nora tags 0 10 and size nora tags. What does each give?
+  passes: true, false, "jazz,chess", 2. A list's position is an item's index; a write sets the item there or adds at the
+    size, refuses a gap, and a read joins items with commas.
+  steps: [list]
+  hints:
+  - Which item sits at 1?
+  - What is the list's size when x arrives?
+  - Treat a position as an item's index, with the same no-gap rule as text.
+- id: new-kind-touch
+  case: Counters exist and lists are added. Which of your classes change, and does the store name the word list
+    anywhere?
+  passes: A new list class and one more word in the one place that makes a field from its kind's word. The store asks that
+    place for the field, so it names no kind.
+  steps: [list]
+  hints:
+  - Where does add_field turn the word into a field?
+  - Would the store change again for a fourth kind?
+  - Keep the kind words in one small class that makes fields.
+- id: give-five
+  case: nora has a counter credits holding 3 and omar a counter credits holding 10. Call apply with [increment omar credits
+    5] and [increment nora credits -5], then read both. What do they give?
+  passes: false, then Nora 3 and Omar 10. Each step works on the call's own copy of a field; the second step fails, the
+    copies are dropped, and the real fields were never touched.
+  steps: [all-or-nothing]
+  hints:
+  - What has the first step done by the time the second fails?
+  - Where could the first step's change live until the call is sure?
+  - Run every step on copies, made the first time a step touches a field.
+- id: up-then-down
+  case: nora has a counter credits holding 1. Call apply with [increment nora credits 4] and [increment nora credits -5],
+    then read it. What do they give?
+  passes: true, then 0. The call keeps one copy per key and field name, so the second step starts from the first step's
+    5, not the stored 1.
+  steps: [one-copy]
+  hints:
+  - What value must the second step start from?
+  - Where does the second step look for the field?
+  - Keep one copy per key and name for the whole call.
+- id: tea-then-folk
+  case: nora has a list tags holding jazz and chess. Call apply with [write nora tags 2 tea] and [write nora tags 3 folk],
+    then read_at nora tags 0 10. What do they give?
+  passes: true, then "jazz,chess,tea,folk". folk at 3 fits only because tea at 2 grew the same copy first.
+  steps: [one-copy]
+  hints:
+  - Is 3 a valid position for the stored tags?
+  - Is it valid after the first step?
+  - Let each step see the copy the earlier steps changed.
+- id: zed-third
+  case: nora has a list tags holding jazz, chess, tea and folk; omar has a counter credits holding 12; no key zed exists.
+    Call apply with [write nora tags 4 art], [increment omar credits 1] and [write zed bio 0 x]. What does it answer, and
+    what do Nora's tags and Omar's credits read?
+  passes: false; tags still jazz,chess,tea,folk and Omar 12. Nothing reaches the store until every step has worked, so
+    a failed call needs no undo.
+  steps: [commit]
+  hints:
+  - When does a copy reach the store?
+  - Has anything been put in when the third step fails?
+  - Put every copy in, by key and name, only after the last step works.
+- id: bad-shapes
+  case: nora has a list tags and a text field bio. Call apply with an empty list, then with [write nora tags +1 x], then
+    with [write nora tags 1], then with [increment nora bio 1]. What does each answer?
+  passes: false each time. A write step is five strings, an increment four, a number 1 to 15 digits with an optional
+    minus only, and an increment on text fails like any refused step.
+  steps: [commit]
+  hints:
+  - How many strings make a write step?
+  - Is a plus sign allowed in a step's number?
+  - Fail the whole call on any bad shape, an empty list included.
+self_check:
+  mid:
+  - Records by key, fields by name, a text field that writes at a position and never leaves a gap.
+  - A counter kept in range and a list of items, each with its own idea of a position.
+  senior:
+  - Every kind answers the same calls, and one place makes fields from a word.
+  - A call runs on copies, one per field, and puts them in only when every step has worked.
+  staff:
+  - Says what a kind with its own call changes, and where the lock goes with two threads.
+  - Says what a long text write copies, and what a saved version logs and replays.
+variants:
+- id: new-kind
+  title: A set of unique items
+  change: A new kind of field holds unique items. See Go deeper.
+- id: delete
+  title: Deleting keys and fields
+  change: Keys and fields can be deleted, and a call may delete too. See Go deeper.
+- id: undo
+  title: Undo the last call
+  change: A caller can undo the last call that worked. See Go deeper.
+- id: two-callers
+  title: Two threads at once
+  change: Two threads write to the same store. See Go deeper.

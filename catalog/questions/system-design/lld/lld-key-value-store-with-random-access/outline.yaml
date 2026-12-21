@@ -102,12 +102,15 @@
 # Transaction runs one apply call: copies by key and name, steps on them, swaps them in at the end.
 #
 # Words, one for each idea. "record" for what a key holds (Document only as a code name); "field" for one named part;
-# "kind" for text, counter or list; "position" for the index a read or write starts at, counted from 0; "size" for
-# how many positions a field has. "step" for one entry of apply's list; "call" for one apply; "copy" for the
-# transaction's own version of a field; "the end of the call" until step commit names it. Never "offset" before step
-# positions, "invariant" before no-gaps, "polymorphism" before same-shape, "factory" before list, "copy-on-write"
-# before all-or-nothing, "read-your-writes" before one-copy, "commit" before commit.
-# Gloss before use: map (a lookup from a key to a value), interface, duck typing, lock, log.
+# "kind" for text, counter or list; "position" for the index a read or write starts at, counted from 0, and never
+# "offset"; "size" for how many positions a field has. "step" for one entry of apply's list; "call" for one apply;
+# "copy" for the transaction's own version of a field; "the end of the call" until step commit names it. Never
+# "random access" before step positions, "invariant" before no-gaps, "polymorphism" before same-shape, "factory"
+# before list, "copy-on-write" before all-or-nothing, "read-your-writes" before one-copy, "commit" before commit.
+# copy-on-write is defined as the reference does it: a field is copied the first time a step touches it, even a step
+# that then fails, and only the copy changes.
+# Gloss before use: map (a lookup from a key to a value), interface, lock, log, buffer; duck typing only in the
+# python block's comment at step same-shape.
 # No numbers.yaml: no decision here turns on a size. "A few thousand keys, a handful of fields each, a field of a few
 # thousand positions" is said in words only, in scope and in go deeper write-cost.
 outline: 1
@@ -125,8 +128,8 @@ way_in:
     The story follows the profiles of two book club members, Nora and Omar, as the app asks for more. Nora's bio
     needs a record, then edits in the middle, then a rule for the end. Her credits are a number, not text, and her
     tags are a list, so "position" changes meaning twice, which brings one shape for every field and one place that
-    makes them. Then Nora sends Omar credits she doesn't have, and half of the call must not stick. Every value can be
-    checked with a pencil on a strip of twelve characters.
+    makes them. Then Nora sends Omar credits she doesn't have, and half of the call must not stick. Every text value
+    can be checked with a pencil on a strip of twelve characters.
 
 example:
   story: >-
@@ -198,8 +201,8 @@ scope:
         nothing.
     - you: How do counters and lists use positions?
       them: >-
-        A counter is one whole number from 0 to 1000000000000000, at position 0, set with digits. A list's positions
-        are its items, and a read joins them with commas.
+        A counter is one whole number from 0 to 1000000000000000, at position 0, set with 1 to 15 digits. A list's
+        positions are its items, and a read joins them with commas.
     - you: And several changes at once?
       them: >-
         apply takes a list of write and increment steps, maybe on several keys. They run in order, each sees the ones
@@ -247,8 +250,11 @@ steps:
     moves: [simplest-design, numbered-flow, tiny-example]
     options:
       - try: 'One map from "key and field name" joined into one string'
+        verdict: breaks
+        why: 'breaks when a key holds the joining character: key "a/b" with field "c" and key "a" with field "b/c" both become "a/b/c"'
+      - try: 'One map keyed by the pair of key and field name'
         verdict: 'works at a cost'
-        why: 'a key may hold any character, so key "a/b" with field "c" and key "a" with field "b/c" both become "a/b/c"'
+        why: 'no pair clashes, but an empty record has no pairs, so create must keep a set of keys apart'
       - try: 'A map of keys to records, and each record a map of names to fields'
         verdict: 'our pick'
     worked: >-
@@ -261,7 +267,7 @@ steps:
     leaves_open: Nora writes her bio, "I like tea", and then wants "tea" changed to "jam" without sending the rest again.
     numbers: []
     term: facade
-    pictures: [map:records, two-lookups]
+    pictures: [map:records, nora-lookup]
     ask: A call names nora and bio. What does each class look up, and what does a second create of nora answer?
     wrong:
       - says: 'Let create on an existing key replace the record'
@@ -282,10 +288,11 @@ steps:
         Nora's bio reads "I like tea". She wants "jam" in place of "tea": three characters at position 7, and the
         first seven left alone.
     idea: >-
-      A text field, TextField, holds its characters, and each character is one position. The position is an offset:
-      how far from the start, counting from 0. write_at puts the data over what is there from that offset; if the
-      data runs past the end, the field grows. read_at returns up to count characters from an offset. The field
-      itself does this, not the store: the rule is about the text, so it lives with the text.
+      A text field, TextField, holds its characters, and each character is one position: how far from the start,
+      counting from 0. write_at puts the data over what is there from that position; if the data runs past the end,
+      the field grows. read_at returns up to count characters from a position. That's random access: reading or
+      writing at any position the caller names, not only from the start. The field does this, not the store: the
+      rule is about the text, so it lives with the text.
     moves: [tiny-example, options-with-verdicts]
     options:
       - try: 'Send the whole bio again for every change'
@@ -304,13 +311,13 @@ steps:
       few thousand characters that is fine; go deeper write-cost says when it isn't.
     leaves_open: Nora adds "!" at position 20 of an 11-character bio. What sits at positions 11 to 19?
     numbers: []
-    term: offset
+    term: random-access
     pictures: [map:positions, nora-bio]
     ask: Nora's bio is "I like jam". She writes "jazz" at position 7. What does it read, and what is its size?
     wrong:
       - says: 'Insert the data at the position and push the rest along'
         breaks: 'no: we were told a write goes over the characters already there; "jazz" at 7 would give "I like jazzjam"'
-    exit: What does an offset count from, and what happens when written data runs past the end?
+    exit: What does a position count from, and what happens when written data runs past the end?
 
   # code: TextField.write, TextField.read. size in a sentence. Each field is its own object, so a write can't reach
   # another field: say it here with Omar's empty bio. The pad-the-gap design is a side run. TextField's note changes to
@@ -355,8 +362,10 @@ steps:
     exit: Why is a write at the size allowed and one past it refused, and what does a read at the size return?
 
   # code: CounterField.write, CounterField.increment. read and size in a sentence each. The digits rule (1 to 15
-  # digits, no sign, no space) in words; WholeNumber.parse is put in at all-or-nothing. CounterField and WholeNumber
-  # arrive on the map. Do not name Field or the shared shape yet: the store's write_at now has two kinds to tell
+  # digits, no sign, no space) in words; WholeNumber.parse is put in at all-or-nothing. Under CounterField.write a
+  # half-sentence: WholeNumber.parse reads the digits, and its second argument (is a minus allowed?) matters at step
+  # all-or-nothing. CounterField and WholeNumber arrive on the map; FieldKinds learns the word counter, its note
+  # changing through {{given.kinds_note}}. Do not name Field or the shared shape yet: the store's write_at now has two kinds to tell
   # apart, which is next step's reason.
   - id: counter
     stage: kinds
@@ -368,9 +377,10 @@ steps:
         characters to count, and it must never go below 0.
     idea: >-
       A counter, CounterField, holds one whole number from 0 up to 1000000000000000, and has one position, 0. Its
-      size is always 1. write_at at 0 with plain digits sets it, so "007" is 7; any other position, a sign or a space
-      is refused. read_at at 0 returns the digits. increment adds a step, which may be negative, and returns the new
-      value, or -1 with nothing changed if it would leave the range. A small helper, WholeNumber, reads the digits.
+      size is always 1. write_at at 0 with 1 to 15 plain digits sets it, so "007" is 7; any other position, a sign,
+      a space or a 16th digit is refused. read_at at 0 returns the digits. increment adds a step, which may be
+      negative, and returns the new value, or -1 with nothing changed if it would leave the range. A small helper,
+      WholeNumber, reads the digits, and FieldKinds learns the word counter.
     moves: [tiny-example, wrong-answer-failing]
     options:
       - try: 'Store the counter as text and do the sum on the characters'
@@ -381,14 +391,14 @@ steps:
     worked: >-
       So far: two bios. credits counter: size 1, reads "0". "007" at 0: reads "7". "5" at 1: false. "-3", "+3", "3 ",
       the empty string, 16 digits: false each. increment 5: 12. -9: 3. -4: -1, and it still reads 3. increment on
-      nora bio: -1. Omar's credits: increment 10, 10.
+      nora bio: -1; the next step says which class answers it. Omar's credits: increment 10, 10.
     cost: >-
       increment now arrives for a bio too, and must answer -1. And write_at, read_at and size each meet two kinds:
       something has to ask which one it holds.
     leaves_open: Two kinds, and every method that touches a field now asks "text or counter?". A list is coming.
     numbers: []
     term: null
-    pictures: [map:counter, one-slot]
+    pictures: [map:counter, nora-credits]
     ask: Nora has 3 credits. What do increment -4, write "+3" at 0 and read at 1 each answer?
     wrong:
       - says: 'Let a counter go negative, and leave the check to the caller'
@@ -400,21 +410,21 @@ steps:
   # code: TextField.increment (one line, -1), KeyValueStore.writeAt, KeyValueStore.increment, Store.field,
   # Document (whole). Field: a java block with the interface as it stands at the end (size, read, write, increment,
   # copy), and a python block whose comment says Python needs no such class: any object with these methods will do.
-  # Say that copy is for step all-or-nothing. The kind-switch design is the wrong answer; the who-asks figure shows it.
+  # Say that copy is for step all-or-nothing. The kind-switch design is the wrong answer; the write-routes figure shows
+  # it. The python block's comment is where duck typing is named.
   - id: same-shape
     stage: kinds
     title: Give every field the same few methods
     reason:
       kind: example
       says: >-
-        With text and counters, the store's write_at, read_at, size and increment each ask "which kind is this?"
-        before doing anything. A list would add a third branch to every one of them.
+        A third kind, the list, is coming. With text and counters alone, write_at, read_at, size and increment would
+        each ask "which kind is this?" first, and the list would add a third branch to every one of them.
     idea: >-
-      Every kind answers the same calls: size, read, write and increment. Text and lists answer -1 to increment, as a
-      missing field does. The store finds a field, KeyValueStore hands it the call, and neither asks which kind it
-      is. That's polymorphism: one call that each kind answers in its own way. In Java the shared shape is an
-      interface, Field, a list of methods every kind promises to have. Python needs no such class: any object with
-      the same methods will do, which is called duck typing.
+      Every kind answers the same calls: size, read, write and increment. Text answers -1 to increment, as a missing
+      field does; the list will too. The store finds a field, KeyValueStore hands it the call, and neither asks which
+      kind it is. That's polymorphism: one call that each kind answers in its own way. In Java the shared shape is an
+      interface, Field: a list of methods a class promises to have. Python needs no such class.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
       - try: 'One Field class with a kind word inside, and a switch in each method'
@@ -427,12 +437,12 @@ steps:
       through Store.field and lands in CounterField.write; write_at nora bio lands in TextField.write. Neither line of
       KeyValueStore names a kind. increment nora bio: -1, from TextField.increment.
     cost: >-
-      Text and lists carry an increment they can never use. It beats a check of the kind before every call, which
-      would put the kinds back into the store.
+      Text carries an increment it can never use, and the list will too. That beats a check of the kind before every
+      call, which would put the kinds back into the store.
     leaves_open: Nora wants tags, a list. What does adding a kind touch now?
     numbers: []
     term: polymorphism
-    pictures: [map:same-shape, who-asks]
+    pictures: [map:same-shape, write-routes]
     ask: write_at arrives for nora credits and then for nora bio. Which lines of KeyValueStore and Store differ between the two calls?
     wrong:
       - says: 'Check the kind in KeyValueStore and call a different method for each'
@@ -480,6 +490,8 @@ steps:
     exit: What does a position mean for a list, and which two places change when a kind is added?
 
   # code: Transaction.step, ListField.copy, WholeNumber.parse. TextField.copy and CounterField.copy in a sentence.
+  # Transaction.step calls target (Python _target) for the call's copy of a field: say in words that step asks target
+  # for it, that target copies the field from the store the first time, and that target's code comes at one-copy.
   # Transaction's fields (store, copies) in a sentence; the copies map's shape waits for one-copy. Store.apply makes a
   # new Transaction for each call, in a sentence. The steps-on-the-real-fields design is a side run. The step shapes
   # (write of five strings, increment of four, numbers of 1 to 15 digits with an optional minus) in words. The
@@ -494,11 +506,12 @@ steps:
         Nora has 3 credits and Omar 10. One call says: give Omar 5, then take 5 from Nora. The second step fails.
         If the first already changed Omar's counter, he reads 15 and the club made 5 credits from nothing.
     idea: >-
-      Never touch the real field until the whole call has worked. The first time a step reaches a field, the call
-      copies it, and the step changes the copy. That's copy-on-write: copy a thing just before its first change, and
-      change only the copy. Each kind gains one method, copy, that makes an independent duplicate of itself. A step
-      that fails stops the call, the copies are dropped, and the real fields were never changed. The rules for a
-      write or an increment stay in the fields, so the call repeats none of them.
+      Never touch the real field until the whole call has worked. Each step asks the call for its copy of the field,
+      and the call makes that copy from the store the first time a step touches the field; the next step shows how
+      it finds the copy again. The step changes only the copy. That's copy-on-write, as we use it: copy a field the
+      first time a step touches it, even a step that then fails, and change only the copy. Each kind gains one
+      method, copy, that makes an independent duplicate of itself. A step that fails stops the call, the copies are
+      dropped, and the real fields were never changed. The rules for a write or an increment stay in the fields.
     moves: [wrong-answer-failing, options-with-verdicts, tiny-example]
     options:
       - try: 'Run each step on the real field'
@@ -527,7 +540,7 @@ steps:
       - says: 'Check every step first without making it, then run them all'
         breaks: 'no: we were told each step sees the ones before it; a check on the real fields can''t see that tea at 2 makes room for folk at 3, which step one-copy runs'
       - says: 'Lock the store for the call'
-        breaks: 'no: a lock stops another caller, but here the same call changes Omar and then fails; nothing puts him back'
+        breaks: 'no: a lock, which lets one caller in at a time, stops another caller, but here the same call changes Omar and then fails; nothing puts him back'
     exit: Why does a refused step leave every real field as it was, and what does each kind add to make that work?
 
   # code: Transaction.target. Say that copies is a map from key to a map from field name to copy, and that a missing
@@ -560,8 +573,8 @@ steps:
       So far: Nora 1 credit, tags jazz,chess. Up 4, down 5: the copy goes 1, 5, 0; true, and Nora reads 0. tea at 2,
       folk at 3 on one copy of the tags: true, "jazz,chess,tea,folk".
     cost: >-
-      The copies live until the call ends, one for each field it touches. A call that touches every field copies the
-      whole store, which at a few thousand small fields is still fine.
+      The copies live until the call ends, one for each field it touches. A call touches a handful of fields; one that
+      touched all of the store's tens of thousands would copy every one, and that is not fine.
     leaves_open: Every step has worked on copies. Nothing has put them in the store yet, so nobody reads the new values.
     numbers: []
     term: read-your-writes
@@ -581,8 +594,8 @@ steps:
     reason:
       kind: example
       says: >-
-        A call adds art to Nora's tags, a credit to Omar, and writes a bio for zed, who was never created. The third
-        step fails. The first two copies must vanish; with a real third step, all three must show.
+        A call adds art to Nora's tags, a credit to Omar and "Hi" to Omar's bio. All three steps work, on copies, and a
+        read of Omar's credits still says 12. The copies must reach the store together, and only after the last step.
     idea: >-
       run goes through the steps in order and stops at the first that fails, answering false. Only when the last step
       has worked does it put every copy into the store, in place of the field it was copied from. That's the commit:
@@ -607,11 +620,11 @@ steps:
     numbers: []
     term: commit
     pictures: [map:commit, three-steps]
-    ask: A call's third step names a key that doesn't exist. What has the store changed when apply returns, and what does it do when all three work?
+    ask: A call's three steps have all worked on copies. When do the copies reach the store, and what does a read of Omar's credits give before and after?
     wrong:
       - says: 'Keep a list of the old fields and put them back on failure'
         breaks: 'no: nothing was changed on failure, so there is nothing to put back; the old fields only matter for an undo after success'
-    exit: When do a call's copies reach the store, and what happens to them when a step fails?
+    exit: When do a call's copies reach the store, and what does a reader see before and after that moment?
 
 final:
   picture: map
@@ -619,7 +632,7 @@ final:
     - id: two-credits
       title: Nora sends Omar 2 credits
       lines:
-        - The app calls apply with two steps, take 2 from nora credits, give 2 to omar credits. KeyValueStore passes the call to the store.
+        - From Nora 3 and Omar 10, as at step all-or-nothing, the app calls apply with two steps, take 2 from nora credits, give 2 to omar credits. KeyValueStore passes the call to the store.
         - The store makes a Transaction for this one call.
         - Step 1 is an increment of four strings, and WholeNumber reads -2.
         - The transaction finds no copy of nora credits, asks the store for the field, and copies it. The copy goes from 3 to 1.
@@ -663,24 +676,25 @@ go_deeper:
     title: 'Two threads at once'
     covers: >-
       Side run with the reference's own pieces: a call's step gives Omar 2 on its copy, a direct increment takes
-      13 (Omar reads 0), then the commit: Omar reads 15. Fix: one lock around every KeyValueStore call, apply held
-      from its first step to the commit. Locks per record need a fixed order, by key. The tests make one call at a
+      13 (Omar reads 0), then the commit: Omar reads 15. Fix: one lock, which lets one caller in at a time, around
+      every KeyValueStore call, apply held from its first step to the commit. Locks per record need a fixed order, by key. The tests make one call at a
       time, so the code has none.
-    pictures: [two-callers, two-callers-lock]
+    pictures: [two-callers, two-callers-held]
   - id: write-cost
     title: 'What a write in the middle costs'
     covers: >-
       A text write rebuilds the string, so one character into a 3,000-character bio copies about 3,000; a list set
-      is one slot. A growable buffer of characters writes in place, at the cost of copy and read code. Counter
+      is one slot. A buffer, a block of characters with room to spare that is changed in place, writes in place; a
+      copy must then copy the buffer. Counter
       limits: from 0, plus 1000000000000000 works and one more answers -1; a step's delta has at most 15 digits.
     pictures: [write-cost]
   - id: on-disk
     title: 'Records that outlive a restart'
     covers: >-
-      Today a restart loses every record. A saved version appends each committed call to a log, a file written only
-      at its end, before swapping the copies in; a restart replays the log. A call cut off before its log line ends
-      never happened. The commit becomes the moment the log line is complete. Same: fields, steps, copies.
-    pictures: [on-disk]
+      Today a restart loses every record. A saved version appends each call whose steps all worked to a log, a file
+      that only grows at its end, and flushes it to the disk before swapping the copies in; a line is safe only once
+      flushed. A restart replays the log, and a cut-off last line never happened. Same: fields, steps, copies.
+    pictures: [restart]
   - id: coding-round
     formats: [machine-coding]
     title: 'In a machine coding round'
@@ -713,7 +727,7 @@ pictures:
     kind: 'question picture'
     look: sketch
     where: question
-  - id: two-lookups
+  - id: nora-lookup
     shows: 'A call for nora and bio going from the key map to the record, then from the name map to the field'
     kind: 'numbered flow'
     look: sketch
@@ -728,12 +742,12 @@ pictures:
     kind: 'hand-made grid, a frame at a time'
     look: sketch
     where: no-gaps
-  - id: one-slot
+  - id: nora-credits
     shows: 'Nora''s credits as one cell at position 0, with each write and step tried on it'
     kind: 'hand-made drawing, a frame at a time'
     look: sketch
     where: counter
-  - id: who-asks
+  - id: write-routes
     shows: 'One write_at through a store that asks the kind, then through one where each kind answers'
     kind: 'hand-made drawing, two stages'
     look: sketch
@@ -783,18 +797,18 @@ pictures:
     kind: sequence
     look: sketch
     where: 'go deeper'
-  - id: two-callers-lock
+  - id: two-callers-held
     shows: 'The same two callers with one lock: the direct step waits for the call to end'
     kind: sequence
     look: sketch
     where: 'go deeper'
   - id: write-cost
-    shows: 'One character written into a long bio: the characters copied, then a buffer written in place'
+    shows: 'One character written into a long bio: the characters copied, then a buffer changed in place'
     kind: 'hand-made drawing, two stages'
     look: sketch
     where: 'go deeper'
-  - id: on-disk
-    shows: 'A call''s steps, its log line on disk, then the copies swapped in; and a restart replaying the log'
+  - id: restart
+    shows: 'A call''s steps, its log line flushed to disk, then the copies swapped in; and a restart replaying the log'
     kind: 'hand-made drawing, two stages'
     look: sketch
     where: 'go deeper'
