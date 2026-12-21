@@ -8,7 +8,7 @@ We'll follow one shelf. Larkmoor is a chain of {{stores}}, supplied from {{wareh
 
 On Monday 1 June he orders for the week of 15 June. One line of that order is 5 kg bags of charcoal for the Riverside store. That week ends in a holiday weekend, 20 and 21 June, and the chain plans a discount on charcoal.
 
-Here's one thing to keep in mind. Last year, the same week sold 30 bags, and the shelf was empty from Saturday morning. Nobody counted the people who came on Saturday and left with nothing. Step 2 starts there, and step 11 comes back to it.
+Keep one thing in mind: last year, the same week sold 30 bags, and the shelf was empty from Saturday morning. Nobody counted the people who came on Saturday and left with nothing. Step 2 starts there. Last year's holiday came two weeks later, and step 11 comes back to that week.
 
 ## What we're building {#scope}
 
@@ -16,10 +16,10 @@ Ask before you design. These answers shape everything after.
 
 | You ask | They say |
 |---|---|
-| What is decided from the forecast? | Supplier orders for each warehouse, placed every Monday once the sales feed closes. Each store's stock comes from its own forecast. |
-| How far ahead, and how long does an order take? | Each forecast reaches {{horizon_weeks}} ahead. An order takes {{order_lead_weeks}} to arrive. |
+| What is decided from the forecast? | Supplier orders for each warehouse, placed every Monday once the sales feed closes. Each store draws its stock from the warehouse, day by day, by its own forecast. |
+| How far ahead, and how long does an order take? | Each forecast reaches {{horizon_weeks}} ahead, so suppliers can plan. An order takes {{order_lead_weeks}} to arrive, so only the week after next is ordered. |
 | What does a mistake cost? | A missing unit costs about {{shortage_cost}}: the lost margin and an annoyed buyer. A spare unit costs about {{excess_cost}}, to hold it and clear it later. |
-| What do we know about the future? | The promotion plan, the price plan and the holiday calendar. Plans change after they are written. |
+| What do we know about the future? | The promotion plan, the price plan and the holiday calendar. Plans change after they are written, and the plan tool logs each change with its time. |
 | Do we know when a shelf was empty? | Yes. A stock log gives, for each product in each store, the hours it had stock each day. |
 | How many products and stores? | {{products}} and {{stores}}. A store carries about {{range_pct}} of the range. |
 | How fast must the forecasts be out? | Within {{publish_window_hours}} of the sales feed closing on Monday. |
@@ -108,11 +108,11 @@ At Riverside, Saturday and Sunday usually carry {{weekend_pct}} of a week's char
 
 {{figure: empty-weekend}}
 
-The scale-up has a cap. A week empty for more than half its usual sales is left out of training, since its label would be mostly guess.
+The scale-up has a cap. A week that lost more than half of a usual week's sales is left out of training, since its label would be mostly guess.
 
 This number, sales or scaled sales, is the label: the answer each past week gives a model to learn from, and every test is scored against it. The baseline now copies the label, so it says {{june_label}}.
 
-It isn't perfect. The scale-up assumes the empty days were usual days. If they were busier, the label is still too low, and nothing in our data says so.
+It isn't perfect. The scale-up and the cap both assume the empty days were usual days. If they were busier, as on a holiday weekend, the label is still too low, and a week the cap should drop is kept. Nothing in our data says so.
 
 And the cap still drops the very busiest weeks, the ones empty for most of their sales. Step 11 comes back to both.
 
@@ -140,7 +140,11 @@ Demand beat the copy in ten of them, and beat it by more than {{quarter_miss_bag
 
 {{figure: twenty-weeks}}
 
+Twenty weeks of one shelf only shows the idea. A week or two of noise would move it a lot. The real level comes from a model trained over every shelf, in step 5.
+
 So the table now holds two numbers for each shelf and week. The middle is the average week's demand. The level is what to stock.
+
+The level isn't the order. The ordering tool takes off the stock on hand and what's already on its way. We give it the level.
 
 We keep the middle for a reason. Averages add up, so totals are made from middles, as step 6 will need. Levels don't add up.
 
@@ -158,7 +162,7 @@ The copied week can't see the holiday weekend, or the 25% off planned for the we
 
 The promotion plan, the price plan and the holiday calendar are known before the week. They're the inputs the copied week can't see.
 
-Last year's holiday week began on 30 June. On its forecast Monday, 16 June, the plan said 20% off. On Wednesday 25 June it was deepened to 30%, as {{fig:plan-versions}} shows.
+Last year's holiday came two weeks later than this year's, and its week began on 30 June. On its forecast Monday, 16 June, the plan said 20% off. On Wednesday 25 June it was deepened to 30%, as {{fig:plan-versions}} shows.
 
 {{figure: plan-versions@versions}}
 
@@ -177,6 +181,8 @@ So training sees what the Monday saw: 20%. A late change to the plan shows up in
 That's a lot of rows: {{forecast_rows}} every Monday, and {{saved_rows_year}} a year. We keep the inputs themselves, not every feature worked out from them.
 
 And a new input has no saved history. Either we save it for months before a model can learn from it, or we rebuild it from old plans, where one wrong date leaks the future.
+
+On the very first Monday, nothing has been saved yet. So the first model trains on rebuilt rows: past Mondays' inputs, with each plan read from the plan tool's change log as it stood that day. Rebuilt rows are marked, since one wrong date leaks the future. The first backtests lean on them, and stay weaker until a year of saved Mondays exists.
 
 Now we have honest rows for {{series}}. Most of them sell almost nothing. What learns from those?
 
@@ -203,7 +209,7 @@ The pan learns from every pan. Charcoal learns from every barbecue product in ev
 
 The model is boosted trees: many small decision trees whose answers add up, each one added to fix the mistakes of those before. They're quick to train, they handle a mix of numbers and categories, and they're easy to check.
 
-It gives three numbers for each row. The middle is trained for the average, with a loss made for counts. The level to stock is trained with the lopsided loss of step 3. A high level, the one demand stays under nineteen weeks in twenty, warns Tomas of a risky week.
+It gives three numbers for each row. The middle is trained for the average, with a loss made for counts. The level to stock is trained with the lopsided loss of step 3. A high level, the one demand stays under nineteen weeks in twenty, charges a miss below more heavily still, and warns Tomas of a risky week.
 
 {{figure: pooled}}
 
@@ -219,7 +225,7 @@ Tomas orders for the North warehouse, not for Riverside. How does he get a total
 
 ## Step 6: Forecast the warehouse total on its own {#warehouse}
 
-The North warehouse serves {{stores_per_warehouse}}. Say each one has Riverside's charcoal forecast. Adding their levels gives {{levels_added}}: stock for a week where every store runs high at once.
+The North warehouse serves {{stores_per_warehouse}}. Say each store's charcoal forecast is the same as Riverside's. Adding their levels gives {{levels_added}}: stock for a week where every store runs high at once.
 
 > Think first: Can Tomas add up his stores' levels to get the warehouse's order?
 
@@ -227,7 +233,7 @@ A store runs high one week and low the next. Across the warehouse's stores, the 
 
 Middles are averages, and averages add up. The {{stores_per_warehouse}} add up to {{middles_added}}. Levels don't add up.
 
-Each store's level sits {{level_gap}} above its middle. If stores rose and fell independently, the warehouse's gap would grow with the square root of the number of stores, not with the number. Its level would be about {{warehouse_level}}, as {{fig:forty-stores}} shows.
+Each store's level sits {{level_gap}} above its middle. Independent swings partly cancel, so the spread of a total grows with the square root of the number of stores, not with the number. If stores rose and fell independently, the warehouse's level would be about {{warehouse_level}}, as {{fig:forty-stores}} shows.
 
 {{figure: forty-stores@added}}
 
@@ -239,9 +245,13 @@ So the warehouse gets its own forecast. It's the same model, with rows for each 
 
 {{figure: forty-stores}}
 
-Then the two tables must agree. The stores' middles are scaled, all by the same share, so they add up to the warehouse's middle. That's **reconciliation**: adjusting store and warehouse forecasts so they add up.
+Then the two tables must agree. The warehouse holds the stock, and tops each store up day by day, by that store's own forecast. If the stores' middles added up to more than the warehouse's, it would run out before they did.
 
-It costs twice the rows to forecast and check. And when the store and warehouse forecasts disagree, somebody has to decide which one the scaling follows. We follow the warehouse, since its total has more sales behind it.
+So the stores' middles are scaled, all by the same share, so they add up to the warehouse's middle. That's **reconciliation**: adjusting store and warehouse forecasts so they add up.
+
+Each store keeps its own gap above its middle. Riverside may draw up to its level in a busy week, but not every store does in the same week. The warehouse's level is what they draw together, three weeks in four.
+
+It adds {{warehouse_rows}} to forecast and check each Monday, beside the stores' {{forecast_rows}}. And when the store and warehouse forecasts disagree, somebody has to decide which one the scaling follows. We follow the warehouse, since its total has more sales behind it.
 
 We have a model and totals. Is the model better than the copied week, and how would we know?
 
@@ -257,7 +267,7 @@ The model has seen the answer. It scores well in the test, and worse on every re
 
 So test the way the model is used: from a Monday, forward. That's **backtesting**: testing a forecaster from past dates, using only what was known on each.
 
-Pick {{backtest_mondays}}, spread over the last year. For each one, train only on weeks whose labels were final before it. Then forecast the next {{horizon_weeks}}, and score each forecast against its label.
+Pick {{backtest_mondays}}, spread over the last year. For each one, train only on weeks whose labels were final before it. Then forecast the next {{horizon_weeks}}, and score each forecast against its label. In the first year, those Mondays replay the rebuilt rows of step 4.
 
 {{figure: mondays}}
 
@@ -289,7 +299,7 @@ It was trained for that level, but on all weeks together. Holiday weeks are few,
 
 A level is a promise about how often it covers demand. So we check that promise for each kind of week. That's **calibration**: checking that a level covers demand as often as it says it will.
 
-For every slice, count the weeks where demand stayed under the level, as {{fig:covered-weeks}} shows. A cut-short week whose floor is already above the level counts as a miss. Any other cut-short week is judged by its scaled label.
+We check it by slice: a kind of shelf or week, such as holiday weeks with a discount. For every slice, count the weeks where demand stayed under the level, as {{fig:covered-weeks}} shows. A cut-short week whose floor is already above the level counts as a miss. Any other cut-short week is judged by its scaled label.
 
 {{figure: covered-weeks@before}}
 
@@ -297,7 +307,7 @@ Checking the middle's error instead wouldn't catch this. A middle can be close o
 
 Where a slice is off, we fit a correction on the latest backtest weeks. It's the factor that would have covered three in four of that slice's weeks. For holiday weeks with a discount, the level is multiplied by {{slice_factor}}.
 
-That's bigger than this shelf's own spread suggests. Holiday weeks swing more than the model thought, and the factor comes from what those weeks really did.
+That lifts the charcoal's level by more than its whole usual gap above the middle. Holiday weeks swing more than the model thought, and the factor comes from what those weeks really did. The high is lifted by the same factor.
 
 {{figure: covered-weeks}}
 
@@ -307,9 +317,13 @@ The week passes. It sells 81, never runs empty, and has 9 left on Sunday night. 
 
 The correction applies to the warehouse's level too, since its holiday weeks fall short as well. So the run corrects every level first, then reconciles the middles.
 
-The same count runs every week on the live forecasts, as each week's labels arrive. A usual week brings {{series}} labels for each week ahead, so a drift in a big slice shows within a week or two. A slice drifting away from three in four raises an alarm. The correction is refitted weekly, and the model itself is retrained each month.
+The same count runs every week on the live forecasts, as each week's labels arrive. But one week of a slice is one draw, not millions: weather or a holiday moves every shelf in it together. So the check reads weeks, not rows, over a trailing window. A sharp drop raises an alarm within a week or two.
 
-The holiday slice is the weak spot. It gets labels only a few times a year, all from the same few weekends, so its correction is uncertain. Planners see holiday weeks flagged. And the check waits a week for each label, and longer for weeks far ahead.
+A slow slide of {{drift_points}} takes about {{drift_weeks}} to stand out from luck. Refitting the correction weekly catches that, and the model itself is retrained each month.
+
+The holiday slice is the weak spot. It gets labels only a few times a year, all from the same few weekends, so its correction is uncertain. We check it by leaving one holiday out: fit the factor on the others, and count how often it covers the one left out. Planners see holiday weeks flagged.
+
+Those weeks' labels were also scaled with a usual weekend, so the factor is likely still too small. Step 11 comes back to that. And the check waits a week for each label, and longer for weeks far ahead.
 
 The forecasts are good. Now, every Monday, they must reach Tomas's tool for {{series}} by noon.
 
@@ -337,9 +351,9 @@ Tomas's tool reads only a finished table, so he never sees half a run.
 
 Scoring every row takes {{forecast_wall_s}} on {{batch_cores}}. Building the inputs is far bigger work: a week of sales, joined to the stock log and the plans, for every shelf. The job times each stage every Monday, and building the inputs is the one we watch and speed up.
 
-If a store's sales are late, its shelves are published from the copied week, and flagged. A run that fails leaves last week's table in place, flagged too. Tomas sees the flag beside each such shelf.
+If a store's sales are late, its shelves are published from the copied week plus its usual miss, as in step 3, and flagged. A run that fails leaves last week's table in place, flagged too. Tomas sees the flag beside each such shelf.
 
-Each Monday's table and saved rows are kept for months, for training and checks. A flagged fallback is worse than the model, so it has to stay rare, and somebody is told when it isn't.
+Each Monday's table and saved rows are kept for {{history_weeks}}, for training and checks. A flagged fallback is worse than the model, so it has to stay rare, and somebody is told when it isn't.
 
 A new model passed the backtest, and its levels cover three weeks in four. Does it make Tomas's stores lose less?
 
@@ -361,9 +375,11 @@ Then warehouses are paired by size and region, and one of each pair switches, ch
 
 {{figure: paired-warehouses}}
 
-How long? The test runs {{test_weeks}}. But an order takes {{order_lead_weeks}} to arrive, so the last orders land {{observe_weeks}} after the start. Two weeks would show almost nothing.
+How long? The test runs {{test_weeks}}. But an order takes {{order_lead_weeks}} to arrive, so the last orders land {{observe_weeks}} after the start. Two weeks would show almost nothing, since the test's first orders haven't reached a shelf yet.
 
-Is that enough? {{pairs}} is few. A warehouse's weekly cost moves by about {{warehouse_week_sd_pct}} on its own. Over {{test_weeks}}, side against side, the test can see a difference of about {{min_effect_pct}}, four times in five.
+Is that enough? {{pairs}} is few. A warehouse's weekly cost moves by about {{warehouse_week_sd_pct}} on its own. Comparing each switched warehouse with its pair over {{test_weeks}}, the test can see a difference of about {{min_effect_pct}}, four times in five.
+
+A new design is worth rolling out for a gain of a few percent, so that's about the right size. But one warehouse's weeks share holidays and carried-over orders, so they aren't independent. We read each pair's difference over the whole run, against a before period, and {{min_effect_pct}} is a floor, not a promise.
 
 A smaller gain needs a longer test. And a routine retrain, with the same inputs and costs, needs no live test at all: only the backtest and the shadow.
 
@@ -396,13 +412,17 @@ That's **exploration**: acting differently on a random few, on purpose, to learn
 
 {{figure: extra-shelves}}
 
-Those shelves almost never run out, so their sales are demand, as {{fig:extra-shelves}} shows. They test the scale-up rule against the truth, kind of week by kind of week. And they give the model a few rows above the level we usually stock.
+Those shelves run out far less often, so most of their sales are demand, as {{fig:extra-shelves}} shows. Not all: in a holiday week, {{extra_pct}} more still leaves some empty. Those few are scaled up like any cut-short week, and counted apart, so we know how much is still a guess.
+
+They test the scale-up rule against the truth, kind of week by kind of week. And they give the model a few rows above the level we usually stock.
 
 Each one counts at its weight, {{random_weight}} for every one, since it was drawn with that chance. The draw must be by chance, and logged. Choosing the shelves we think will sell would teach us only about those.
 
-Is it enough? That's {{random_shelves}}, pooled over products. Each kind of week gets thousands of shelves that never ran out.
+Is it enough? That's {{random_shelves}}, pooled over products. Each kind of week gets thousands of shelves that kept stock all week.
 
-After this year's holiday, the extra-stock shelves show that a holiday weekend carries {{holiday_weekend_pct}} of the week's charcoal, not {{weekend_pct}}. So last year's holiday week is relabelled: about {{holiday_label_true}}, not {{holiday_label_usual}}. Next year's holiday forecast learns from the higher number.
+After this year's holiday, the extra-stock shelves that kept stock to Sunday show that a holiday weekend carries {{holiday_weekend_pct}} of the week's charcoal, not {{weekend_pct}}. The busiest of them still emptied, so if anything that share is a little low.
+
+So last year's holiday week is relabelled: about {{holiday_label_true}}, not {{holiday_label_usual}}. Next year's holiday forecast learns from the higher number, and the holiday correction of step 8 is refitted on it.
 
 The extra stock is {{extra_stock_pct}} of all stock. That's a price, paid on purpose, against short shelves every holiday. And what the draw never reaches, such as a product on one shelf in one store, stays a guess.
 
@@ -528,6 +548,6 @@ A row for three weeks ahead is forecast on a Monday. Its week ends about three w
 
 So each week ahead joins training once its label is final. Training never waits for the slowest week ahead.
 
-The saved rows add up to {{train_rows}}. The trainer keeps every holiday week and every week that sold, and a random share of the zero weeks, each counted at its weight.
+The saved and rebuilt rows add up to {{train_rows}}. The trainer keeps every holiday week and every week that sold, and a random share of the zero weeks, each counted at its weight.
 
 We retrain monthly, and refit the correction weekly. The correction catches most of the drift between retrains, for little cost. A retrain passes the backtest and the shadow. Only a new design, such as a new input or a new loss, needs the warehouse test.

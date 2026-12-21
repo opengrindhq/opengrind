@@ -59,13 +59,13 @@ example:
 scope:
   asks:
     - you: What is decided from the forecast?
-      them: 'Supplier orders for each warehouse, placed every Monday once the sales feed closes. Each store''s stock comes from its own forecast.'
+      them: 'Supplier orders for each warehouse, placed every Monday once the sales feed closes. Each store draws its stock from the warehouse, day by day, by its own forecast.'
     - you: How far ahead, and how long does an order take?
-      them: 'Each forecast reaches {{horizon_weeks}} ahead. An order takes {{order_lead_weeks}} to arrive.'
+      them: 'Each forecast reaches {{horizon_weeks}} ahead, so suppliers can plan. An order takes {{order_lead_weeks}} to arrive, so only the week after next is ordered.'
     - you: What does a mistake cost?
       them: 'A missing unit costs about {{shortage_cost}}: the lost margin and an annoyed buyer. A spare unit costs about {{excess_cost}}, to hold it and clear it later.'
     - you: What do we know about the future?
-      them: The promotion plan, the price plan and the holiday calendar. Plans change after they are written.
+      them: The promotion plan, the price plan and the holiday calendar. Plans change after they are written, and the plan tool logs each change with its time.
     - you: Do we know when a shelf was empty?
       them: 'Yes. A stock log gives, for each product in each store, the hours it had stock each day.'
     - you: How many products and stores?
@@ -225,7 +225,9 @@ steps:
     cost: >-
       A row for every shelf, week ahead and Monday: {{forecast_rows}} each Monday, {{saved_rows_year}} a year. We keep
       the inputs, not every derived feature. And a new input has no saved history: it must be saved for months
-      before a model can learn from it, or rebuilt from old plans, where one wrong date leaks the future.
+      before a model can learn from it, or rebuilt from old plans, where one wrong date leaks the future. On the
+      first Monday nothing is saved yet, so the first model trains on rows rebuilt from the plan tool's change log,
+      marked as rebuilt; the first backtests lean on them and stay weaker until a year of saved Mondays exists.
     leaves_open: 'We have honest rows for {{series}}. Most of them sell almost nothing. What learns from them?'
     numbers: [forecast_rows, saved_rows_year, series]
     term: leakage
@@ -250,8 +252,9 @@ steps:
       and brand, the store, weeks to the next holiday, the planned discount and discounts on similar products, and
       how many weeks ahead. The pan learns from every pan, and charcoal from every barbecue product in every
       holiday week. The model is boosted trees, many small decision trees whose answers add up. It gives three
-      numbers. The middle is trained for the average, with a loss for counts. The level to stock and a high
-      level, which warns the planner of a risky week, are trained with the lopsided loss of step 3.
+      numbers. The middle is trained for the average, with a loss for counts. The level to stock is trained
+      with the lopsided loss of step 3. A high level, nineteen weeks in twenty, charges a miss below more heavily
+      still, and warns the planner of a risky week.
     moves: [deciding-number, tiny-example]
     worked: >-
       For Riverside's charcoal, the week of 15 June, the model reads the holiday weekend and the 25% discount,
@@ -286,16 +289,18 @@ steps:
       Middles are averages, and averages add up; levels don't. A store runs high one week and low the next, and
       across the warehouse's stores the highs and lows partly cancel. So the warehouse gets its own forecast, from the same model with rows for each
       warehouse, and Tomas orders at the warehouse's own level. The stores' middles are scaled so they add up to
-      the warehouse's middle, which keeps the two tables in agreement. This is called reconciliation.
+      the warehouse's middle, which keeps the two tables in agreement, since the warehouse tops each store up
+      day by day by its own forecast. This is called reconciliation. Each store keeps its gap above its middle:
+      not every store draws up to its level in the same week.
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
       The 40 middles add up to {{middles_added}}. Each store's level sits {{level_gap}} above its middle. If stores
-      rose and fell independently, the warehouse's gap would grow with the square root of the number of stores,
-      not with the number, and its level would be about {{warehouse_level}}. They don't quite: a holiday lifts every store at once.
+      rose and fell independently, their swings would partly cancel, and the warehouse's gap would grow with the
+      square root of the number of stores, not with the number, and its level would be about {{warehouse_level}}. They don't quite: a holiday lifts every store at once.
       The warehouse's own forecast learns how much they move together, so its level falls between the two.
-    cost: Twice the rows to forecast and check. And when the store and warehouse forecasts disagree, somebody has to decide which one the scaling follows.
+    cost: '{{warehouse_rows}} more to forecast and check each Monday. And when the store and warehouse forecasts disagree, somebody has to decide which one the scaling follows.'
     leaves_open: 'We have a model and totals. Is the model better than the copied week, and how would we know?'
-    numbers: [stores_per_warehouse, levels_added, middles_added, level_gap, warehouse_level]
+    numbers: [stores_per_warehouse, levels_added, middles_added, level_gap, warehouse_level, warehouse_rows]
     term: reconciliation
     pictures: [forty-stores, map:warehouse]
     ask: Can Tomas add up his stores' levels to get the warehouse's order?
@@ -354,18 +359,20 @@ steps:
       get their level multiplied by {{slice_factor}}. Those weeks swing more than the model thought, so the factor
       is bigger than this shelf's own spread suggests. It applies to the warehouse's level too, since its holiday
       weeks fall short as well: the run corrects every level first, then reconciles. The same count runs every
-      week on the live forecasts, as each week's labels arrive. A slice drifting away from three in four raises
-      an alarm, and the correction is refitted weekly; the model itself is retrained each month.
+      week on the live forecasts, as each week's labels arrive. One week of a slice is one draw, so the check
+      reads weeks over a trailing window, and a sharp drop raises an alarm. A slow slide of {{drift_points}} takes
+      about {{drift_weeks}} to stand out from luck, so the weekly refit of the correction is what catches it; the
+      model itself is retrained each month.
     moves: [tiny-example]
     worked: >-
       Riverside's charcoal, the week of 15 June, is a holiday week with a discount. Its level of {{store_level}}
       becomes {{corrected_level}}, and that is what the shelf gets. The week passes: it sells 81, never runs empty,
       and has 9 left on Sunday night. The uncorrected level would have run empty on the holiday Sunday.
     cost: >-
-      The holiday slice rests on few holidays, so its correction is uncertain; planners see holiday weeks
-      flagged. And the weekly check waits a week for each label, and longer for weeks far ahead.
+      The holiday slice rests on few holidays, so its correction is uncertain; it is checked by leaving one
+      holiday out, and planners see holiday weeks flagged. Its labels use a usual weekend, so step 11 moves it. And the weekly check waits a week for each label, and longer for weeks far ahead.
     leaves_open: 'The forecasts are good. Every Monday they must reach Tomas''s tool for {{series}} by noon.'
-    numbers: [store_level, slice_factor, corrected_level, series]
+    numbers: [store_level, slice_factor, corrected_level, drift_points, drift_weeks]
     term: calibration
     pictures: [covered-weeks, map:covered]
     ask: The model says this is the level for three weeks in four. How do we check that it is?
@@ -393,7 +400,7 @@ steps:
       Scoring every row takes {{forecast_wall_s}} on {{batch_cores}}. Building the inputs, joining a week of
       sales to the stock log and the plans for every shelf, is far bigger work. The job times each stage every
       Monday, and building the inputs is the one we watch and speed up.
-    cost: Each Monday's table and saved rows are kept for months, for training and checks. A flagged fallback is worse than the model, so it has to stay rare, and somebody is told when it isn't.
+    cost: Each Monday's table and saved rows are kept for {{history_weeks}}, for training and checks. A flagged fallback is worse than the model, so it has to stay rare, and somebody is told when it isn't.
     leaves_open: 'A new model passed the backtest and its levels cover three weeks in four. Does it make Tomas''s stores lose less?'
     numbers: [forecast_rows, forecast_wall_s, batch_cores]
     term: batch-prediction
@@ -444,7 +451,8 @@ steps:
     idea: >-
       Learn what an empty shelf hides by keeping some shelves from running empty. Each week, a random
       {{random_pct}} of shelves get {{extra_pct}} more than their level, and the job saves that chance with the
-      row. Those shelves almost never run out, so their sales are demand. They test the scale-up rule against
+      row. Those shelves run out far less often, so most of their sales are demand; the few that still empty
+      are scaled like any cut-short week. They test the scale-up rule against
       the truth, kind of week by kind of week, and they give the model a few rows above the level we usually stock.
       Each counts at its weight, {{random_weight}} for every one. The draw must be by chance, and logged:
       choosing the shelves we think will sell would teach us only about those.
