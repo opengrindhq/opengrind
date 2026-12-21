@@ -4,7 +4,7 @@ A finance team checks its staff's expenses against rules. One rule says no expen
 
 We design the engine that holds the rules and says what each rule makes of each expense. New kinds of rule will come, and must not change the code that judges.
 
-We follow one January. Ann and Bob file expenses before any rule exists. Amounts are whole cents, a hundredth of the money unit, so 1500 cents is 15.00. A month is a whole number: 1 is January, 2 February.
+We follow one January. Ann and Bob file expenses before any rule exists. Amounts are whole cents, a hundredth of the money unit, so 1500 cents is 15.00. Floating point can't add 0.10 and 0.20 exactly. A month is a whole number: 1 is January, 2 February.
 
 | Record | Owner | Category | Amount, cents | Month |
 |---|---|---|---|---|
@@ -12,17 +12,17 @@ We follow one January. Ann and Bob file expenses before any rule exists. Amounts
 | e2, Ann's gift | ann | gifts | 200 | 1 |
 | e3, Bob's taxi | bob | taxi | 900 | 1 |
 
-More records arrive later. The team's rules are big, a limit of 1000 cents on one expense; no-gifts, which blocks gifts and casino; and month, 2000 cents for one person in one month.
+More records arrive later. The team's rules have ids: big limits one expense to 1000 cents, and no-gifts blocks gifts and casino. The rule month caps one person's month at 2000 cents.
 
-One problem to keep in mind. Ann's lunch, gift and taxi are each under the monthly limit, and her lunch passes alone. Once the taxi arrives, all three break the month rule. Step 7 says why the lunch's answer changes though the lunch didn't.
+One problem to keep in mind. Ann's lunch and gift come to 1700, under the monthly limit. Say her 600-cent taxi arrives: all three of her January records then break the rule month. Step 7 says why the lunch's answer changes though the lunch didn't.
 
 {{figure: records-and-rules@ask}}
 
 ## What we're building {#scope}
 
-A **record** is one expense. Its owner is the person who filed it, and its category says what it was for. A **rule** is a check the team sets up. Its answer about one record is a **verdict**, one word: triggered when the record breaks the rule, passed when it doesn't.
+A **record** is one expense; the code calls it an Item. Its owner is the person who filed it, and its category says what it was for. A **rule** is a check the team sets up. Its answer about one record is a **verdict**, one word: triggered when the record breaks the rule, passed when it doesn't.
 
-Each rule is of a **kind**, the sort of check it is: over, blocked, and later monthly-total. Its **parameters** are the text values that set it up, such as a limit. Ask these before you design.
+Each rule is of a **kind**, the sort of check it is: over, blocked, and later monthly-total. Its **parameters** are the text values that set it up, such as a limit. Before you design, ask the team:
 
 | You ask | They say |
 |---|---|
@@ -42,14 +42,14 @@ This page writes names the Python way: add_record, where Java writes addRecord. 
 | add_record | record_id: string, owner: string, category: string, cents: long, month: int | true, or false if nothing was added |
 | add_rule | rule_id: string, kind: string, params: list of strings | true, or false if nothing was added |
 | verdict | record_id: string, rule_id: string | triggered or passed; '' if either is not there |
-| triggered | record_id: string | the ids of the rules that trigger on it, in the order added |
-| flagged | rule_id: string | the ids of the records it triggers on, in the order added |
+| triggered | record_id: string | the ids of the rules whose verdict on it is triggered, in the order added |
+| flagged | rule_id: string | the ids of the records on which its verdict is triggered, in the order added |
 | total (step 7) | owner: string, month: int | the sum of that owner's amounts that month, in cents |
 | add_raw_record (step 8) | as add_record, but amount: string in place of cents | true or false |
 | failed (step 9) | rule_id: string | the ids of the records it could not judge |
 | disable_rule, enable_rule (step 10) | rule_id: string | true, or false if nothing changed |
 
-The code on this page is the reference: the tested code, in Java and Python, with 40 tests. A side run is a changed copy of the Python reference, run against those tests.
+triggered is both a verdict word and a call. The code on this page is the reference: the tested code, in Java and Python, with 40 tests. A side run is a changed copy of the Python reference, run against those tests.
 
 The reference has no randomness, no clock and no disk. It has no thread, a second line of work running at once, and no lock, a guard only one call holds at a time. So every claim holds for one call at a time, and a restart loses everything.
 
@@ -68,7 +68,7 @@ Ann's lunch and gift and Bob's taxi go in. A second e1, this time Bob's, and a r
 
 > Think first: The engine is empty. add_record(e1, ann, food, 1500, 1), add_record(e2, ann, gifts, 200, 1) and add_record(e3, bob, taxi, 900, 1) come first. What do add_record(e1, bob, taxi, 50, 1) and add_record(e9, ann, food, 300, 0) answer, and why?
 
-An Item is one record: the code calls records items. Here is a sketch of its first version; step 8 adds one more field.
+Here is a sketch of Item's first version; step 8 adds one more field.
 
 ```java
 class Item {
@@ -90,11 +90,11 @@ class Item:
         self.month = month
 ```
 
-ItemStore keeps the items in a map, a lookup from id to item, that remembers the order added: Java's LinkedHashMap, or a Python dict. A used id is found at once, and lists come out in order.
+ItemStore keeps the items in a lookup from id to item that remembers the order added: Java's LinkedHashMap, or a Python dict. A used id is found at once, and lists come out in order.
 
 {{code: ItemStore.add}}
 
-add checks every field before it stores anything, so a refused add changes nothing. RulesEngine's add_record makes an Item and hands it on. RulesEngine is a **facade**: one thin front that passes each call to the class that does the work.
+add checks every field before it stores anything, so a refused add changes nothing. RulesEngine's add_record makes an Item and hands it on. RulesEngine is a **facade**: one thin front that mostly passes each call to the class that does the work.
 
 So add_record answers true for e1, e2 and e3. Bob's e1 answers false, though it is his: the id alone decides. e9, in month 0, answers false. The store holds three items, in the order e1, e2, e3.
 
@@ -102,14 +102,14 @@ So add_record answers true for e1, e2 and e3. Bob's e1 answers false, though it 
 
 | Option | Verdict |
 |---|---|
-| A plain list of records, searched for a used id | Works at a cost: the same answers, but every add and every lookup walks the list |
-| A map from id to item that keeps the order added | Our pick |
+| A plain list of records, searched for a used id | Works at a cost: the same answers, but every add and every lookup walks a list of a few thousand records |
+| An ordered lookup from id to item | Our pick |
 
 Letting a used id replace the old record breaks: we were told a used id is turned away. In a side run Bob's e1 answers true, Ann's lunch is gone, and 4 of 40 tests fail. Turning away a negative amount breaks: a refund is kept, and 4 tests fail.
 
 {{figure: map@records}}
 
-The cost: each id is kept twice, as the key and in the item. Next, the team wants a limit of 1000 cents on any one expense, and nothing judges a record yet.
+The cost: each id is kept twice, as the lookup key and inside the item. Next, the team wants a limit of 1000 cents on any one expense, and nothing judges a record yet.
 
 ## Step 2: Make a rule an object with one method {#one-rule}
 
@@ -144,7 +144,7 @@ Big holds 1000. Ann's lunch is 1500, above it: triggered. Her gift is 200: passe
 
 | Option | Verdict |
 |---|---|
-| An if on the kind name wherever a record is judged | Breaks: every new kind edits the judging code, which the question rules out |
+| An if on the kind name wherever a record is judged | Works at a cost: the same answers, but every new kind edits the code that judges, which the question rules out |
 | One class a kind, each with check | Our pick |
 
 Triggering at the limit too breaks: we were told the limit itself passes. In a side run an amount of 1000 is triggered, and 4 of 40 tests fail.
@@ -159,7 +159,7 @@ Limits are in cents, so the team's limit of 10.00 must be written 1000. Typed as
 
 > Think first: over wants exactly one whole number: an optional minus, then 1 to 18 digits, each 0 to 9. blocked wants one or more categories, none empty. What do over with [10.00], over with [], blocked with [gifts, casino] and blocked with [travel, ''] each make?
 
-Each kind has a create method. It reads its own text parameters and answers a rule, or nothing when they don't fit. That is a **factory method**: a method that makes an object from its inputs, and can refuse to.
+Each kind has a create method. It reads its own text parameters and answers a rule, or nothing when they don't fit. That is a **static factory method**: a method that makes an object from its inputs, and can refuse to.
 
 Item.parse_cents is the one number test, so every kind reads numbers the same way. It checks each character first, and eighteen digits always fit in a long.
 
@@ -189,7 +189,7 @@ The cost: every number is checked character by character before it is read. Next
 
 ## Step 4: Find each kind by name in a table {#kinds}
 
-add_rule(odd, nonsense, [1]) must answer false. And a new kind must not change the code that adds rules, only add one more name.
+add_rule(odd, nonsense, [1]) must answer false. And a new kind should cost one class and one name, not a branch in the code that judges.
 
 > Think first: The kinds are over and blocked, each with a create method that answers a rule or nothing. Where does add_rule(big, over, [1000]) find over's create method, and what happens to add_rule(odd, nonsense, [1])?
 
@@ -212,7 +212,7 @@ Throwing an error for an unknown kind breaks: we were told a refused add answers
 
 {{figure: map@kinds}}
 
-A new kind that needs only the record and the store is one class and one line here; Python also adds an import line. The cost: one more place to touch for each new kind, a line long. Next, nothing keeps big, and a second rule called big must be refused.
+A new kind that needs only the record is one class and one line here; Python also adds an import line. The cost: one more place to touch for each new kind, a line long. Next, nothing keeps big, and a second rule called big must be refused.
 
 ## Step 5: Keep the rules in a book, in the order added {#rule-book}
 
@@ -220,7 +220,7 @@ add_rule(big, blocked, [food]) must answer false, because big is taken, and so m
 
 > Think first: The engine holds big (over, [1000]) and no-gifts (blocked, [gifts, casino]), added in that order. What do add_rule(big, blocked, [food]) and add_rule('', over, [5]) answer, and what is big afterwards?
 
-RuleBook keeps each rule in a RuleSlot, which holds two fields, the rule and its id; step 10 adds a third. The slots sit in a map from id to slot that remembers the order added. add checks the id first, empty or used, then asks RuleKinds to make the rule. It stores the slot only if both pass.
+RuleBook keeps each rule in a RuleSlot, which holds two fields, the rule and its id; step 10 adds a third. The slots sit in an ordered lookup from id to slot. add checks the id first, empty or used, then asks RuleKinds to make the rule. It stores the slot only if both pass.
 
 {{code: RuleBook.add}}
 
@@ -234,7 +234,7 @@ Big is taken, so add_rule(big, blocked, [food]) answers false, and big is still 
 |---|---|
 | Let a used id replace the old rule | Breaks: in a side run add_rule(big, blocked, [food]) answers true, and big then judges categories, not amounts. 3 of 40 tests fail |
 | Keep the rules sorted by id | Breaks: in a side run rules b, a, c come back a, b, c, and 3 tests fail |
-| A map that keeps the order added, checked before anything is made | Our pick |
+| An ordered lookup, the id checked before anything is made | Our pick |
 
 Java's plain HashMap breaks too: it keeps no order the code can count on, and triggered must list rules in the order added.
 
@@ -262,7 +262,7 @@ triggered walks the rules in order and keeps those that say triggered. flagged w
 
 {{code: Evaluator.recordsWith}}
 
-Nothing is stored, so a rule added after the records judges them all. The evaluator never asks which kind a rule is. RulesEngine passes the three questions on.
+Nothing is stored, so a rule added after the records judges them all. The evaluator never asks which kind a rule is.
 
 triggered(e1) is [big]. triggered(e2) is [no-gifts], and triggered(e3) is []. flagged(big) is [e1], and flagged(no-gifts) is [e2]. verdict(e9, big) is '', because e9 was turned away; so is verdict(e1, nope), and triggered(nope) is [].
 
@@ -270,7 +270,7 @@ triggered(e1) is [big]. triggered(e2) is [no-gifts], and triggered(e3) is []. fl
 
 | Option | Verdict |
 |---|---|
-| Judge each record once, when it arrives, against the rules there then | Breaks: no rule existed when the records came, so in a side run verdict(e1, big) answers ''. 17 of 40 tests fail |
+| Judge each record once, when it arrives, against the rules there then | Breaks: no rule existed when the records came, so verdict(e1, big) answers ''. In a side run that stores verdicts as add_record and add_raw_record add a record, 12 of 40 tests fail |
 | Ask the rules on every call, in the order kept | Our pick |
 
 Throwing when a record or rule is not there breaks: we were told an unknown id gets '' or [], and nothing throws. In a side run 5 of 40 tests fail.
@@ -281,7 +281,7 @@ The cost: every question asks the rules again. Next, the team wants a total for 
 
 ## Step 7: Hand every rule the store, for rules over many records {#group-total}
 
-month is a limit of 2000 cents for one owner in one month. Ann's January is 1700, so nothing is flagged. Her 600-cent taxi takes it to 2300, and all three of her January records must be flagged, the lunch included. Her February is a separate total.
+The rule month, of kind monthly-total, caps one owner's month at 2000 cents. Ann's January is 1700, so nothing is flagged. Her 600-cent taxi takes it to 2300, and all three of her January records must be flagged, the lunch included. Her February is a separate total.
 
 > Think first: Ann's January holds e1 (food, 1500 cents) and e2 (gifts, 200), 1700 in all; Bob's holds e3 (taxi, 900). month triggers on a record when its owner's total that month, the record included, is above 2000. Ann's taxi e4, 600 cents in January, arrives. What does flagged(month) answer, and why is the lunch in it?
 
@@ -304,7 +304,7 @@ def check(self, item, items):
     return Verdict.TRIGGERED if items.total(item.owner, item.month) > self.limit else Verdict.PASSED
 ```
 
-Above the limit, every record of the group is triggered. The total is worked out on the call, so a record added later changes the earlier verdicts. The table of kinds gains one line; `OverLimit::create` names a method without calling it.
+Above the limit, every record of the group is triggered. The total is worked out on the call, so a record added later changes the earlier verdicts. The table of kinds gains one line. Java writes `OverLimit::create`, Python `OverLimit.create`; each names the method without calling it.
 
 {{code: RuleKinds}}
 
@@ -354,7 +354,7 @@ So RulesEngine does one thing itself: it reads a text amount. total now leaves b
 | Option | Verdict |
 |---|---|
 | Refuse the record | Breaks: we were told it is kept. In a side run add_raw_record(b1, ...) answers false, and 10 of 40 tests fail |
-| Store 0 cents, with no field to say so | Breaks: we were told it is stored as bad, and nothing can tell b1 from a real 0-cent record. In a side run 9 tests fail, every one an error or failed case of step 9 |
+| Store 0 cents, with no field to say so | Works at a cost: the same answers now, but nothing can tell b1 from a real 0-cent record, so step 9 cannot answer error or failed |
 | Store it through the same add, with bad set | Our pick |
 
 Storing a bad record without the usual checks breaks: we were told the same refusals hold. In a side run add_raw_record(b2, bob, food, '', 0) answers true. No test catches it.
@@ -458,7 +458,7 @@ And Bob's gift with the amount 12x, added and then asked which rules it triggers
 
 ## In the interview {#interview}
 
-Write the methods that carry a rule. One way to use 48 minutes:
+One way to use 48 minutes:
 
 | Minutes | What to cover |
 |---|---|
@@ -478,7 +478,7 @@ What mid, senior and staff each show:
 
 ## Recap {#recap}
 
-1. Five adds: an ordered map from id to record, behind a thin front.
+1. Five adds: an ordered lookup from id to record, behind a thin front.
 2. Big: a rule object with one method, check.
 3. 10.00: each kind's create method, with one number test.
 4. nonsense: a table from name to create method.
@@ -497,11 +497,11 @@ Check yourself:
 
 ### A new kind: round thousands {#new-kind}
 
-"A new kind of rule arrives, one that flags amounts that are a round thousand. What changes?"
+"A new kind of rule arrives, one that flags amounts that are a whole multiple of 1000.00, which is 100000 cents. What changes?"
 
 {{figure: twist-round}}
 
-A side run adds RoundThousand: no parameters, triggered on a non-zero multiple of 100000 cents, error on a bad record. Python needs the class, a line in the table and an import; Java a file and a line in RuleKinds.
+A side run adds RoundThousand: no parameters, triggered on a non-zero multiple, error on a bad record. Python needs the class, a line in the table and an import; Java a file and a line in RuleKinds.
 
 The 40 tests still give their answers. 100000 and -200000 are flagged, 150000 isn't, and the amount "1,000" goes to failed. Nothing else changes, because check already gets the record and the store.
 
@@ -547,7 +547,7 @@ Every rule and record lives behind RulesEngine, so one lock there covers it. Eve
 
 ### What each question costs {#costs}
 
-over and blocked cost one look each. A monthly check walks every record, so flagged(month) reads the batch once for each record. With three thousand records that is about nine million looks: a few million steps, fine at this size.
+over and blocked cost one look each. A monthly check walks every record, so flagged(month) reads the batch once for each record. With three thousand records that is about nine million looks, a fraction of a second here.
 
 Python and Java disagree past Java's largest long, about nine billion billion. Ten records of 999999999999999999 cents total 9999999999999999990 in Python, so a monthly rule of 2000 triggers. In Java the sum wraps to -8446744073709551626, and it passes. No test covers it.
 
