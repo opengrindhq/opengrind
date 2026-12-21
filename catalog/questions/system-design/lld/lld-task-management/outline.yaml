@@ -1,0 +1,690 @@
+# Task Management: the story's spine. Every other file names these step ids. map:<step> is the class map (the figure
+# `classes`) at that step. `stage` and `twist` name build.yaml's. A "code:" comment says what the step shows:
+# {{code: Class.method}} from the reference where its lines are all taught by then, or a java and a python block.
+#
+# Every call and answer below was printed by running the reference (Python with python3 -B, Java through the app's
+# harness). The main run (example.values, 55 calls on one TaskManager(); call 1 is the constructor) and the 15 practice
+# cases print the same in both languages. All 38 tests pass: 8 tasks, 11 moves, 10 reports, 9 flows. A side run is a
+# scratch copy of the Python reference with one thing changed, replayed on the tests; a step counts it against the
+# tests of the stages so far (8, 19, 29, 38). Call numbers are for the writer: the pages name a call ("Bo's fourth try").
+#
+# Claims the story keeps to:
+#  - The reference has no lock, thread, clock, disk or randomness. A day is a whole number passed in. A restart loses all.
+#  - Ids are a map's size plus one, taken after every check; nothing is removed, so they never repeat.
+#  - Workflow.can_move is the only check on a status: an unknown status, staying put and leaving done are in no row.
+#    "done" is written in one place only, Tracker.overdue. move checks, appends Change(old, next, by), then sets the
+#    status. Both sorts are stable (list.sort, List.sort), so ties keep the order added. Reports only read.
+#  - Changes no answer (side runs: 0 of 38, the main run and every practice case the same): a counter for ids; dropping
+#    allow's setdefault(new) line (a status is "known" only by being in a row); refusing in move a status that is no
+#    key of the table; the table as a scanned list of pairs; the log as strings; one log for all tasks; the status read
+#    from the last record; a map from owner to ids; the twists' side runs (task-kinds, subtasks, watchers).
+#  - Python and Java. No interface or enum in either. Python: solution.py (TaskManager), tracker.py, workflow.py,
+#    models.py (Change, frozen dataclass; Task and Project, dataclasses with no methods). Java: a file a class. Names:
+#    add_project/addProject, add_task/addTask, owner_of/ownerOf, tasks_of/tasksOf, count_by_status/countByStatus,
+#    tasks_of_owner/tasksOfOwner, add_transition/addTransition, can_move/canMove; allow and line the same. allow takes
+#    old, new in Python and from, to in Java. Change's field is next in both (new is a Java word). Workflow.START is
+#    "todo" in both. Java's due and today are long (a test uses 5000000000), Python's int; countByStatus is an int.
+#    LinkedHashMap/LinkedHashSet against dict/set; no set's order reaches an answer. Only emptiness is checked, never
+#    length: a single space counts. Java throws on null; no test sends one. No Java-only type for {{code: X}}.
+#
+# Test gaps (each passes all 38; each has a practice case that catches it):
+#  - Sorting the project's own list in overdue: tasks_of comes back by due day. Main run call 37, practice tie-order.
+#  - Ties, or a person's list, ordered by id text: T-10 before T-9. Practice ten-tasks.
+#  - Refusing a blank (all spaces) title, owner or project name. Practice empty-names.
+#  - add_transition refusing a from-status nobody knows (new-status), or one whose two ends are both new (two-new).
+#
+# For a maintainer:
+#  - statement.md asks for "classes and interfaces ... for tasks, projects and people" and "a new kind of task ...
+#    without touching existing code"; question.yaml's task says the same. No interface, no Person class, no task
+#    kinds: the task-kinds side run changes Task, Workflow, Tracker and TaskManager (Java needs a second addTask).
+#  - question.yaml technique says "State pattern": the reference is a table of moves, with no class per status.
+#  - build.yaml design.overview: the thin class "turns 'nothing' into the answer": Tracker returns the empty answers.
+#  - Twist undo "a move like any other, checked": a checked undo of review>done is refused (no row from done to
+#    review). Twist subtasks: the check can't go in Workflow, which sees two words; it goes in Tracker.move.
+#  - Requirement late says "not in done", word for word: a task moved on from done (archived) is late again.
+outline: 1
+question: lld-task-management
+
+hard: >-
+  Moving a task is one assignment. What's hard is where the rule about which moves are allowed lives. Every move must
+  ask it, the team will add its own statuses while the program runs, and a move that is refused must leave nothing
+  behind: no new status and no line in the log.
+
+way_in:
+  main: grow-by-requirement
+  also: [follow-one-thing]
+  why: >-
+    The story follows one small team, Ann and Bo, through two projects and five tasks. Each request they make is the
+    next thing the design can't do: Bo's refused tries need ids given out after the checks, Ann's jump from todo to done
+    needs a rule, Bo's question "who moved it?" needs a record, the late list needs a sort that keeps ties, and Bo's
+    blocked task needs a status nobody planned. Each adds one class or one rule, and a reader can check every step by
+    reading a short list of calls and answers, with no code.
+
+example:
+  story: >-
+    Ann opens the web project and adds "design" for herself, due on day 3. Bo adds "build", due day 6. Ann opens docs
+    and adds "guide". Bo's "test" is refused three times before it goes in, and Ann adds "launch". Ann takes design
+    through in-progress and review, and Bo moves it to done. Bo starts build and puts it back. On days 6 and 7 the
+    team asks what is late. Then Bo asks for a blocked status for test, and Ann reopens design.
+  small: >-
+    The problem to keep in mind: Bo's test is waiting on another team, and he wants a status called blocked that nobody
+    planned. Where does it go, so that no method has to be edited for it? Step new-moves answers it.
+  values:
+    people: >-
+      Names in the tests are lower case (ann, bo); the pages capitalise them. Days are whole numbers.
+    projects-tasks: >-
+      1 TaskManager(). 3 add_project(web) P-1. 4 add_task(P-1, design, ann, 3) T-1. 5 add_task(P-1, build, bo, 6) T-2.
+    ids: >-
+      2 add_project('') ''. 6 add_project(docs) P-2. 7 add_task(P-2, guide, ann, 4) T-3. 8 add_task(P-1, '', bo, 2)
+      ''. 9 add_task(P-9, test, bo, 2) ''. 10 add_task(P-1, test, bo, -1) ''. 11 add_task(P-1, test, bo, 2) T-4.
+      12 add_task(P-1, launch, ann, 6) T-5. 13 status(T-3) todo. 14 owner_of(T-4) bo. 15 status(T-9) ''.
+      16 tasks_of(P-1) [T-1, T-2, T-4, T-5]. 17 tasks_of(P-2) [T-3].
+    allowed-moves: >-
+      18 move(T-1, done, ann) false. 19 move(T-1, in-progress, ann) true. 20 move(T-1, review, ann) true.
+      21 move(T-1, review, bo) false. 22 move(T-1, done, '') false. 23 move(T-1, done, bo) true. 24 move(T-1, review,
+      ann) false. 25 move(T-2, in-progress, bo) true. 26 move(T-2, todo, bo) true. 27 move(T-9, in-progress, bo)
+      false. 28 move(T-4, blocked, bo) false. 29 status(T-1) done.
+    move-log: >-
+      30 log(T-1) [todo>in-progress by ann, in-progress>review by ann, review>done by bo]. 31 log(T-2)
+      [todo>in-progress by bo, in-progress>todo by bo]. 32 log(T-3) [].
+    late: >-
+      33 overdue(P-1, 6) [T-4]. 34 overdue(P-1, 7) [T-4, T-2, T-5]. 35 overdue(P-2, 7) [T-3]. 36 overdue(P-9, 7) [].
+      37 tasks_of(P-1) [T-1, T-2, T-4, T-5].
+    counts-owners: >-
+      38 count_by_status(P-1, todo) 3. 39 count_by_status(P-1, done) 1. 40 count_by_status(P-1, blocked) 0.
+      41 tasks_of_owner(ann) [T-1, T-3, T-5]. 42 tasks_of_owner(bo) [T-2, T-4]. 43 tasks_of_owner(cy) [].
+    new-moves: >-
+      44 add_transition(todo, blocked) true. 45 add_transition(blocked, todo) true. 46 add_transition(todo, blocked)
+      false. 47 add_transition(qa, qa) false. 48 add_transition('', qa) false. 49 move(T-4, blocked, bo) true.
+      50 move(T-4, done, bo) false. 51 count_by_status(P-1, blocked) 1.
+    reopen: >-
+      52 add_transition(done, todo) true. 53 move(T-1, todo, ann) true. 54 log(T-1) [todo>in-progress by ann,
+      in-progress>review by ann, review>done by bo, done>todo by ann]. 55 overdue(P-1, 7) [T-4, T-1, T-2, T-5].
+    practice: >-
+      Run in both languages, a new TaskManager each; the 15 checkpoints and the step each opens. empty-names (ids):
+      add_project('') '', add_project(' ') P-1, add_task(P-1, ' ', ann, 1) T-1, an empty owner '', due -1 '', due 0
+      T-2, tasks_of(P-1) [T-1, T-2]. ids-across (ids): two projects both named web, P-1 and P-2; tasks on P-2, P-1,
+      P-2 are T-1, T-2, T-3; tasks_of(P-1) [T-2], tasks_of(P-2) [T-1, T-3], owner_of(T-3) bo. skip-stay-back
+      (allowed-moves): todo to review false, todo to todo false, to in-progress true, in-progress again false, back
+      to todo true; log [todo>in-progress by ann, in-progress>todo by bo]. refused-leaves-nothing (move-log): to done
+      false, an empty name false, Todo false; status todo, log []; then Bo to in-progress true, log [todo>in-progress
+      by bo]. round-trip (move-log): in-progress, review, in-progress, review, done all true, then todo false; five
+      lines. due-today (late): due 4; overdue on 4 [], on 5 [T-1], on 0 []. tie-order (late): dues 3, 1, 3; overdue on
+      9 [T-2, T-1, T-3]; tasks_of [T-1, T-2, T-3]. ten-tasks (late): eight tasks in docs, then T-9 and T-10 in web, both
+      due 5; overdue(P-1, 9) [T-9, T-10]; tasks_of_owner(ann) T-1 to T-10 in order. done-not-late (late): T-1 due 1
+      taken to done, T-2 due 2; overdue on 9 [T-2]; done 1, todo 1. owner-across (counts-owners): Ann's tasks in docs
+      and web [T-1, T-3], Bo [T-2], Ann with a capital []; in-progress in docs 1, in web 0. count-missing
+      (counts-owners): P-9 todo 0, qa 0, '' 0, todo 1. new-status (new-moves): to qa false; add (qa, done) true, then
+      (review, qa) true, (qa, done) again false; todo to qa false; through review to qa and done; log [todo>in-progress
+      by ann, in-progress>review by ann, review>qa by bo, qa>done by bo]. two-new (new-moves): add (blocked, parked)
+      true; todo to blocked false; add (todo, blocked) true; blocked true, parked true, back to todo false; parked 1.
+      reopen-late (reopen): T-1 due 1 taken to done; overdue on 5 []; add (done, todo) true; Bo to todo true; overdue
+      [T-1]; log of four lines, the last done>todo by bo. archived-late (reopen): T-1 due 1 to done; add (done,
+      archived) true; to archived true; overdue on 5 [T-1]; done 0.
+
+scope:
+  asks:
+    - you: What does a task have, and where does it start?
+      them: >-
+        A title, an owner and a due day, a whole number of 0 or more. It belongs to one project and starts in todo.
+        Titles and project names may repeat.
+    - you: How are projects and tasks named?
+      them: P-1, P-2 in the order projects are opened, and T-1, T-2 for tasks, counted across every project.
+    - you: Which status changes are allowed?
+      them: >-
+        todo to in-progress, in-progress back to todo or on to review, review back to in-progress or on to done.
+        Nothing leaves done, and staying where you are is not a move.
+    - you: Who may move a task, and what is kept?
+      them: >-
+        Anyone with a name. A move that succeeds is written down with the old status, the new one and who made it, as
+        a line like "review>in-progress by dee", oldest first. A refused move writes nothing.
+    - you: What reports does the team need?
+      them: >-
+        A project's late tasks on a given day: not done, and due before that day, earliest due first, ties in the
+        order added. How many of a project's tasks are in a status. Every task a person owns, in the order added.
+    - you: Will the statuses change?
+      them: Yes. Later in the round the team adds its own statuses and moves, while the program runs.
+    - you: What happens on a request that can't be met?
+      them: >-
+        Nothing throws. It changes nothing, uses no id, and returns the empty string, false, 0 or an empty list,
+        whichever fits.
+    - you: Threads, a clock, saving?
+      them: One call at a time. A day is a number passed in; there is no clock. Nothing is saved.
+  must:
+    - Open projects and add tasks to them, with ids in order and reads by id.
+    - Move a task only along the allowed moves, and refuse every other move.
+    - Keep a log of each task's moves, with who made each one.
+    - Report late tasks, counts by status and a person's tasks.
+    - Let the team add moves and statuses without editing code.
+  well:
+    - A refused request changes nothing, uses no id and never throws.
+    - The same calls always give the same answers, ties included.
+    - A new move changes what later moves may do, and nothing that already happened.
+  not_now:
+    - People as accounts. A person is a name that comes with each call; anyone may move anything.
+    - Changing an owner, deleting a task or a project, comments and priorities.
+    - Real dates and a clock. A day is a whole number.
+    - Saving to disk. A restart loses everything.
+    - Two calls at once. The tests make one call at a time; go deeper says what breaks without that.
+
+steps:
+  # code: {{code: Project}} (whole). A java and a python block of a first Task (id, title, owner, due, status),
+  # labelled a sketch: the whole class, with its list of moves, comes in step move-log. Tracker's map of projects in
+  # words. TaskManager arrives as the facade, the class the tests call; TaskManager, Tracker, Project and Task arrive
+  # on the map together.
+  - id: projects-tasks
+    stage: tasks
+    title: Start with projects and tasks
+    reason:
+      kind: requirement
+      says: >-
+        Ann opens a project called web and adds "design" for herself, due on day 3. Bo adds "build", due day 6.
+        Nothing holds either one, or says which project it belongs to.
+    idea: >-
+      The prompt names a team, people, projects, tasks, statuses, moves and a log. Give a class only to a noun that
+      holds something or does something. A person is a name that comes with each call. A status, for now, is a word on
+      the task. A Project holds its id, its name and its tasks in the order added. A Task holds its id, title, owner,
+      due day and status, which starts as todo. A Tracker keeps the projects in a map by id. The tests call
+      TaskManager, a facade that passes each call to the tracker and holds no rule of its own.
+    moves: [simplest-design, wrong-answer-failing]
+    cost: Two classes that only hold data, and a front class that only passes calls on.
+    leaves_open: Ann's first project has an empty name, and Bo's first three tries at "test" are refused. What ids come next?
+    numbers: []
+    term: facade
+    pictures: [map:projects-tasks, nouns]
+    ask: The prompt names a team, people, projects, tasks and statuses. Which of them need a class, and why?
+    wrong:
+      - says: 'A class each for Team, Person, Status and Log, as well'
+        works_at_a_cost: >-
+          Works at a cost: a Person holds one name and a Team holds two people; ask what a Person does that "ann"
+          doesn't
+      - says: 'Put the maps and the rules in TaskManager itself'
+        works_at_a_cost: >-
+          Works at a cost: it runs, but the class the tests call now holds every rule, so each new rule is an edit to
+          the one class whose methods are fixed
+      - says: 'A task keeps a link to its project'
+        works_at_a_cost: 'Works at a cost: nothing asked of a task needs its project; the project already lists it'
+    exit: Why is a person a name and a project a class, and what does TaskManager do?
+
+  # code: Tracker.addProject, Tracker.addTask, Tracker.status. A sentence: ownerOf and tasksOf have the same shape,
+  # one lookup and an empty answer for nothing found. The tracker's second map, of tasks by id, arrives on the map.
+  - id: ids
+    stage: tasks
+    title: Give out ids after the checks
+    reason:
+      kind: example
+      says: >-
+        Bo's first three tries at "test" are refused: an empty title, a project P-9 that doesn't exist, and due day -1.
+        If each try takes a number before it is checked, his real test becomes T-7, and owner_of(T-4) finds nothing.
+    idea: >-
+      Check first, then number. add_task finds the project and checks the title, the owner and the due day, and only
+      then takes the next id: one more than the number of tasks held. A refused try returns before it reaches the
+      map, so it uses no id. Task ids count across every project, so the tracker keeps a second map, from task id to
+      task, and status(T-3) finds Ann's guide in docs without knowing its project. The project's own list keeps the
+      order added.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      An empty project name: refused, ''. web is P-1, design T-1, build T-2, docs P-2, guide T-3. Bo's three refused
+      tries each say ''. His fourth is T-4, and Ann's launch is T-5. status of guide is todo, owner of T-4 is Bo, a
+      task T-9 has the status ''. web lists T-1, T-2, T-4 and T-5; docs lists T-3.
+    cost: Two maps hold the same tasks, and add_task writes every task into both.
+    leaves_open: Ann moves design from todo straight to done. Nothing stops her.
+    numbers: []
+    term: null
+    pictures: [map:ids, tries]
+    ask: Bo's first three tries at "test" are refused. What id should his fourth, valid try get, and what makes sure of it?
+    wrong:
+      - says: 'Take the next number, then check the request'
+        breaks: >-
+          Breaks: side run with a counter moved before add_task's checks: Bo's test is T-7, launch T-8, and owner_of(T-4)
+          is ''; 3 of the 8 tests fail
+      - says: 'Each project counts its own tasks'
+        breaks: >-
+          Breaks: side run numbering from the project's list: Ann's guide in docs is T-1, the same id as design, and
+          the second overwrites the first in the map; 1 of the 8 tests fails
+      - says: 'A counter that only grows, in place of the size of the map'
+        works_at_a_cost: >-
+          Works at a cost: one more field to keep; side run, every answer the same, since nothing is ever removed.
+          It is the one that stays right the day a task can be deleted
+      - says: 'Find a task by walking every project'
+        works_at_a_cost: 'Works at a cost: one map fewer, but every status, owner and move walks all the tasks'
+    exit: Why can a refused request never use an id, and how does status find T-3 without its project?
+
+  # code: Workflow.canMove. The table in words: a map from a status to the set of statuses that may follow it, five
+  # rows filled in the constructor (the constructor and allow are shown in step new-moves). A java and a python block
+  # of a first Tracker.move, labelled a sketch: find, check the name, ask the workflow, set the status (the record comes
+  # in step move-log). Workflow arrives on the map, with an edge from Tracker and none to Task.
+  - id: allowed-moves
+    stage: moves
+    title: Keep the allowed moves in a table
+    reason:
+      kind: example
+      says: >-
+        Ann moves design from todo straight to done. If move only sets the status, it says true, and design skips
+        in-progress and review. Bo moves test to blocked, a status nobody has, and that says true too.
+    idea: >-
+      The allowed moves are pairs of statuses, so store them as data. Workflow holds a map from each status to the set
+      of statuses that may follow it, and can_move answers with one lookup. done's set is empty, so nothing leaves done
+      with no line of code that says so. No status is in its own set, so staying put is refused. blocked is in no set,
+      so it is refused by the same lookup. Tracker.move finds the task, checks the name is not empty, asks can_move,
+      and only on a yes sets the status. Statuses with allowed moves between them make a state machine.
+    moves: [wrong-answer-failing, options-with-verdicts, tiny-example]
+    options:
+      - try: 'A chain of ifs on the old and the new status, inside move'
+        verdict: 'works at a cost'
+        why: >-
+          the 19 tests pass; but the moves are code, so each move the team adds is an edit to move, and we were told
+          the team adds its own while the program runs
+      - try: 'A class for each status, listing what may follow it'
+        verdict: 'works at a cost'
+        why: 'five classes that differ by one list; a status made up while the program runs has no class'
+      - try: 'An enum of the five statuses and a switch'
+        verdict: 'works at a cost'
+        why: 'it passes the same tests; a status the team adds later needs a new value and a new build'
+      - try: 'A map from a status to the statuses that may follow it'
+        verdict: 'our pick'
+    worked: >-
+      Design: todo to done, false. To in-progress, true. To review, true. Bo to review again, false. A move with no
+      name, false. Bo to done, true. Ann back to review, false. Bo takes build to in-progress and back to todo: true,
+      true. A move of T-9, false. Bo's test to blocked, false. Design is done.
+    cost: One more class. Reading move no longer shows the moves; you read the table.
+    leaves_open: Bo asks who moved design to done, and from where. The status says only done.
+    numbers: []
+    term: state-machine
+    pictures: [map:allowed-moves, life, table]
+    ask: The team allows five moves and nothing out of done. Where do you keep them, and how does move ask about one?
+    wrong:
+      - says: 'Set the status, refusing only a move to the status it has'
+        breaks: >-
+          Breaks: side run: design goes from todo to done, then back to in-progress, and test goes to blocked; 5 of the
+          19 tests of the first two stages fail
+      - says: 'Let a task move to the status it is already in'
+        breaks: 'Breaks: side run: Bo''s second move of design to review says true; 2 of the 19 fail'
+      - says: 'Anyone may move a task, so skip the check on the name'
+        breaks: 'Breaks: we were told the name must not be empty. Side run: the nameless move of design to done says true; 1 of the 19 fails'
+    exit: How is done made final without a line of code that says so, and why is blocked refused?
+
+  # code: {{code: Change}} (whole), Tracker.move (whole), Tracker.log. {{code: Task}} now, whole, with its list of
+  # moves. Change arrives on the map, held by Task.
+  - id: move-log
+    stage: moves
+    title: Record each move after the check
+    reason:
+      kind: example
+      says: >-
+        Bo asks who moved design to done, and what it was before. The task holds one word, done, and nothing else
+        remembers the three moves that got it there.
+    idea: >-
+      A move is a small record of its own: Change, with the old status, the new one and who made it. Each task keeps
+      its records in a list, oldest first, and log asks each one for its line, "review>done by bo". Order matters in
+      move. Find the task, check the name, ask the table; only on a yes write the record, and then set the status, so
+      the record still sees the old one. A refused move returns before either write and leaves nothing. A Change is
+      never changed once written: a value object.
+    moves: [wrong-answer-failing, numbered-flow]
+    worked: >-
+      Design's log: todo>in-progress by ann, in-progress>review by ann, review>done by bo. Its four refused moves left
+      no line. Build's: todo>in-progress by bo, in-progress>todo by bo. Guide's is empty: adding a task writes no line.
+    cost: One record for every move, kept for good, and the status is held twice, as a field and in the last record.
+    leaves_open: It is day 7. Which of web's tasks are late, and in what order?
+    numbers: []
+    term: value-object
+    pictures: [map:move-log, move-order]
+    ask: Ann's move of design to done is refused. What has changed when move returns false, and in what order does a move that succeeds make its two writes?
+    wrong:
+      - says: 'Write the line first, then check, and undo it if the move is refused'
+        breaks: >-
+          Breaks: side run with nothing undone: design's log holds seven lines, among them todo>done by ann and
+          review>done by (no name) for moves that said false; 5 of the 19 tests of the first two stages fail
+      - says: 'Set the new status, then write the record'
+        breaks: >-
+          Breaks: side run: the record reads the status already changed, so design's first line is in-progress>in-progress
+          by ann; 7 of the 19 fail
+      - says: 'Keep finished strings in the log, not records'
+        works_at_a_cost: >-
+          Works at a cost: side run, every answer the same; but the line's form is fixed when it is written, and the
+          old status is no longer a value anyone can read
+      - says: 'Work the status out from the last record, and drop the field'
+        works_at_a_cost: >-
+          Works at a cost: side run, every answer the same; every status read and every report looks in a list, and a
+          task with no moves needs its own case
+    exit: Why is the record written only after the check, and before the status changes?
+
+  # code: Tracker.overdue.
+  - id: late
+    stage: reports
+    title: List late tasks by due day
+    reason:
+      kind: example
+      says: >-
+        On day 6, web holds design (done, due day 3), build (due day 6), test (due day 2) and launch (due day 6). Which
+        are late? Then the same question on day 7, when build and launch are both late and due on the same day.
+    idea: >-
+      Late is a filter: not in done, and due before the day asked. Keep the tasks that pass in a new list, in the
+      project's order, and sort that list by due day. A stable sort keeps tasks with the same due day in the order
+      they were in, so build stays before launch with no rule written for ties. The project's own list is never
+      sorted, so tasks_of keeps the order added.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Day 6: only test is late. Build and launch are due that day, and design is done. Day 7: test, build, launch. In
+      docs on day 7: guide. A project that doesn't exist has none. Afterwards web still lists T-1, T-2, T-4, T-5.
+    cost: Each call walks the project's tasks and sorts the late ones.
+    leaves_open: Bo asks how many of web's tasks are still in todo, and Ann what she owns across both projects.
+    numbers: []
+    term: stable-sort
+    pictures: [map:late, days]
+    ask: On day 6, which of web's tasks are late, and in what order? And on day 7?
+    wrong:
+      - says: 'A task due today is late too'
+        breaks: 'Breaks: side run with due on or before the day: on day 6 web lists test, build and launch; 1 of the 29 tests of the first three stages fails'
+      - says: 'Filter on the due day only'
+        breaks: 'Breaks: side run: design, done, is late on day 6; 2 of the 29 fail'
+      - says: 'Sort the project''s own list by due day, then filter it'
+        breaks: >-
+          Breaks, and no test catches it: side run, 0 of the 29 fail, but afterwards web lists T-4, T-1, T-2, T-5, and
+          every later list of the project is in due order
+      - says: 'Break ties by id'
+        breaks: >-
+          Breaks past T-9, and no test catches it: side run comparing ids as text, 0 of the 29 fail, but two late tasks
+          due the same day come out T-10 before T-9
+    exit: Why is build not late on day 6, and what keeps build before launch on day 7?
+
+  # code: Tracker.countByStatus, Tracker.tasksOfOwner.
+  - id: counts-owners
+    stage: reports
+    title: Answer the other reports by reading
+    reason:
+      kind: requirement
+      says: >-
+        Bo asks how many of web's tasks are still in todo. Ann asks for everything she owns: design and launch in web,
+        and guide in docs, which she added between them.
+    idea: >-
+      Both are reads over what the tracker already holds. A count walks one project's list. A person's tasks walk the
+      tracker's map of every task, which keeps the order they were added across projects, so guide comes between
+      design and launch. Neither asks the workflow or changes anything. A status nobody is in, or one that doesn't
+      exist, counts 0 with no check of its own.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      web: todo 3 (build is back in todo, with test and launch), done 1, blocked 0. Ann: T-1, T-3, T-5. Bo: T-2, T-4.
+      Someone with no tasks: an empty list.
+    cost: A person's list walks every task in every project.
+    leaves_open: Bo's test is waiting on another team. He wants it in a status called blocked, and the table refuses it.
+    numbers: []
+    term: null
+    pictures: [map:counts-owners, owners]
+    ask: Ann owns tasks in web and docs. How do you list them in the order she added them, with no new map?
+    wrong:
+      - says: 'Count the status across every project'
+        breaks: 'Breaks: side run: web''s todo count is 4, with docs'' guide in it; 1 of the 29 tests of the first three stages fails'
+      - says: 'Walk the projects one by one for a person''s tasks'
+        breaks: 'Breaks: side run: Ann gets T-1, T-5, T-3; 1 of the 29 fail'
+      - says: 'Leave done tasks out of a person''s list'
+        breaks: 'Breaks: we were told every status counts. Side run: Ann gets T-3, T-5; 1 of the 29 fail'
+      - says: 'Keep a map from each owner to their task ids'
+        works_at_a_cost: >-
+          Works at a cost: side run, every answer the same; a second place to fill on every add, and safe only because
+          an owner never changes
+    exit: Why does a person's list read the tracker's map of tasks and not each project's list?
+
+  # code: Workflow.allow, {{code: Workflow}} (whole, with the constructor's five allow calls), and a sentence:
+  # Tracker.addTransition and TaskManager.addTransition pass the call on. The map's Workflow note changes; no new box.
+  - id: new-moves
+    stage: flows
+    twist: custom-statuses
+    title: Let the team add moves
+    reason:
+      kind: example
+      says: >-
+        Bo's test is waiting on another team. He wants a status called blocked, from todo and back. Earlier the table
+        refused his move to blocked, and no method should have to change for it.
+    idea: >-
+      Adding a move is adding to the table. add_transition asks Workflow.allow, which refuses an empty name, the same
+      name at both ends, and a move already allowed; otherwise it puts the new status in the old one's set. A status
+      the team didn't know becomes known by being part of a move: there is no second list of statuses to keep in step.
+      Task, Change, the log and the reports don't change, since they only ask can_move or read. New behaviour comes as
+      new data, and no existing code is edited: the open-closed principle.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Allow todo to blocked: true. Blocked to todo: true. Todo to blocked again: false. qa to qa: false. An empty name
+      to qa: false. Bo moves test to blocked: true. Blocked to done: false. web has one task in blocked.
+    cost: The table only grows. There is no call to take a move away.
+    leaves_open: Ann finds a mistake in design, and design is done. Nothing leaves done.
+    numbers: []
+    term: open-closed-principle
+    pictures: [map:new-moves, new-rows, twist-custom-statuses]
+    ask: Bo wants test to go to blocked and back. What changes in the code, and what does his move to blocked say now?
+    wrong:
+      - says: 'Keep a list of the known statuses, and check it in move'
+        breaks: >-
+          Breaks: side run with the four built-in statuses listed: test still can't go to blocked; 5 of the 38 tests
+          fail. Filling the list from allow as well changes no answer: it says the same as the table
+      - says: 'The chain of ifs, with a new branch for blocked'
+        breaks: 'Breaks: a branch written now can''t hold a status the team makes up later; side run with the five built-in moves as ifs: 7 of the 38 fail'
+      - says: 'Give each task its own copy of the table when it is added'
+        breaks: 'Breaks: side run: test was added before blocked existed, so its move is refused; 7 of the 38 fail'
+      - says: 'Refuse a move from a status nobody knows yet'
+        breaks: >-
+          Breaks, and no test catches it: we were told either end may be new. Side run, 0 of the 38 fail, but adding qa
+          to done before review to qa says false
+    exit: Which classes changed when blocked arrived, and which didn't?
+
+  # code: none new. A sentence: the move out of done is one more add_transition; Workflow.allow and Tracker.overdue
+  # were shown already. The map's Workflow note changes again.
+  - id: reopen
+    stage: flows
+    title: Reopen a finished task
+    reason:
+      kind: example
+      says: >-
+        Ann finds a mistake in design after Bo moved it to done. The team allows done to go back to todo. What happens
+        to design's three lines, and is design late again on day 7?
+    idea: >-
+      Nothing in the code made done final: its set was empty. One add_transition fills it, and Ann's move of design to
+      todo says true. Old records are never rewritten, so the log keeps its three lines and adds done>todo by ann. A
+      new move changes what later moves may do, and nothing that already happened. The late list reads the status now,
+      so design, due day 3, is late again on day 7, second, between test and build.
+    moves: [tiny-example]
+    worked: >-
+      Allow done to todo: true. Ann moves design to todo: true. Its log: todo>in-progress by ann, in-progress>review by
+      ann, review>done by bo, done>todo by ann. Late in web on day 7: test, design, build, launch.
+    cost: >-
+      Late still means "not in done", word for word. A status the team puts after done, such as archived, counts as
+      late.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: null
+    pictures: [map:reopen, reopen]
+    ask: The team lets done go back to todo, and Ann reopens design. What does its log say, and is it late on day 7?
+    wrong:
+      - says: 'Check for done in move, so nothing can leave it'
+        breaks: 'Breaks: side run: Ann''s move of design to todo is refused even after the team allows it; 1 of the 38 tests fails'
+      - says: 'Have allow refuse any move out of done'
+        breaks: 'Breaks: side run: the team''s done to todo says false; 1 of the 38 fails'
+      - says: 'Call a task late only while its status has moves out'
+        breaks: >-
+          Breaks: side run: a task moved to a status the team added with no moves out is never late; 1 of the 38 fails.
+          Tying late to the table makes the report change when the rules do
+    exit: What does a new move change about a task that has already moved, and what does the late list read?
+
+final:
+  picture: map
+  flows:
+    - id: one-move
+      title: Bo moves design to done
+      lines:
+        - Bo calls move(T-1, done, bo). TaskManager passes it to the tracker.
+        - The tracker finds T-1 in its map of tasks. Design is in review.
+        - Bo is a name, so the tracker asks the workflow whether done may follow review. It may.
+        - The tracker adds a Change of review, done and Bo to design's list of moves.
+        - It sets design's status to done, and true goes back to Bo.
+        - Later, log(T-1) asks each Change for its line. The third is review>done by bo.
+
+recap:
+  picture: map
+  check_yourself: from-exits
+
+go_deeper:
+  - id: two-movers
+    title: 'Two people move one task at once'
+    covers: >-
+      No lock: the tests make one call at a time. Ann moves build to review as Bo moves it to todo: both read
+      in-progress, both pass, both write a line, and the status is whoever wrote last. Two adds read one size and share
+      an id. Fix: one lock on Tracker, in every public method, reads too. No Tracker method calls another, and Workflow
+      is reached only through it. A Change never changes.
+    pictures: [race, lock]
+  - id: task-kinds
+    twist: task-kinds
+    title: 'Bugs with moves of their own'
+    covers: >-
+      Side run: Workflow takes its pairs; Tracker keeps a table per kind and move asks the task's; Task gains a kind;
+      add_task takes one (Java: a second addTask). All 38 pass. A bug, T-2, goes to done and back to todo; design can't.
+      An unknown kind is refused. add_transition must now say which table. Change, Project and the reports stay.
+    pictures: [twist-task-kinds]
+  - id: subtasks
+    twist: subtasks
+    title: 'A task with subtasks'
+    covers: >-
+      Side run: add_subtask makes a task in the parent's project and links it; Tracker.move refuses done while a
+      subtask isn't done. Workflow can't hold it: it sees two words. All 38 pass. Launch with subtask copy: done is
+      refused, then allowed once copy is done. The table is unchanged. A subtask is in its project's list too.
+    pictures: [twist-subtasks]
+  - id: watchers
+    twist: watchers
+    title: 'People who watch a task'
+    covers: >-
+      Side run: watch(task, person), refused for a missing task, no name or twice; after a move writes its record,
+      Tracker tells each watcher the line. All 38 pass. Ann watches build: Bo's two moves reach her, his refused one
+      doesn't. Behind an interface for listeners, the tracker needn't know who listens.
+    pictures: [twist-watchers]
+  - id: undo
+    twist: undo
+    title: 'Taking back the last move'
+    covers: >-
+      The last Change holds the old status. Undo as a checked move: build's last move undoes, writing todo>in-progress
+      by bo; design's review>done can't, since done has no row to review. Undo as a removal: drop the record and restore
+      the old status; design is back in review with two lines. Say which, and who may.
+    pictures: [twist-undo]
+  - id: costs
+    title: 'What each call costs'
+    covers: >-
+      Reads by id are one lookup. overdue and count walk one project; tasks_of_owner walks every task. Fix: a map from
+      owner to ids, filled in add_task, safe because an owner never changes; a side run changes no answer. Counts kept
+      per project would need move to find a task's project, which a Task doesn't hold.
+    pictures: []
+  - id: coding-round
+    formats: [machine-coding]
+    title: 'In a machine coding round'
+    covers: >-
+      A file for each job: TaskManager, Tracker, Workflow, and the records Project, Task and Change. Projects and ids
+      first, then the table and the log, the reports, then added moves. Keep time for a demo of the team's day. The
+      reviewer asks where a new status goes, why there is no Person class, and what a refused move changes.
+    pictures: []
+  - id: stage-by-stage
+    formats: [implementation]
+    title: 'In an implementation round'
+    covers: >-
+      Tasks (steps 1 and 2), moves (3, 4), reports (5, 6), flows (7, 8). Tests that catch people: refused tries using
+      ids, skipping a status, staying put, done as final, a refused move's line, due today, ties, done tasks. None
+      catches sorting the project's list, ties by id text, blank names, or refusing an unknown from-status.
+    pictures: []
+
+pictures:
+  - id: map
+    shows: 'The classes, a step at a time; the last is the whole design, with fields and methods'
+    kind: 'class diagram, the growing map'
+    look: sketch
+    where: ['every step', final, recap]
+    stages: [projects-tasks, ids, allowed-moves, move-log, late, counts-owners, new-moves, reopen]
+    note: >-
+      New boxes: TaskManager, Tracker, Project, Task (projects-tasks); Workflow (allowed-moves); Change (move-log).
+      Workflow has no edge to Task. Steps ids, late, counts-owners, new-moves and reopen add only members, so the
+      Tracker's and Workflow's notes are givens each of those steps rewords.
+  - id: board
+    shows: 'Two projects, web and docs, with five tasks, each with its owner, due day and status'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: nouns
+    shows: 'The nouns in the prompt, and what each one becomes'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: projects-tasks
+  - id: tries
+    shows: 'Every add in order, the ones refused among them, and the id each one gets'
+    kind: 'table, a row a call'
+    look: sketch
+    where: ids
+  - id: life
+    shows: 'The four built-in statuses and the five moves between them, with nothing out of done'
+    kind: 'state diagram'
+    look: sketch
+    where: allowed-moves
+  - id: table
+    shows: 'The same moves as a map from each status to the set that may follow it, and one lookup'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: allowed-moves
+  - id: move-order
+    shows: 'One move through find, check, ask, write the record, set the status, and where a refusal stops'
+    kind: 'numbered sequence'
+    look: sketch
+    where: move-log
+  - id: days
+    shows: 'Web''s four tasks on a line of days, with day 6 and day 7 marked, and the late list for each'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: late
+  - id: owners
+    shows: 'Every task in the order added, with Ann''s picked out across both projects'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: counts-owners
+  - id: new-rows
+    shows: 'The table before and after the team adds todo to blocked and back'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: new-moves
+  - id: twist-custom-statuses
+    shows: 'Adding the team''s own statuses: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: new-moves
+  - id: reopen
+    shows: 'Design''s log gaining a fourth line, and web''s late list on day 7 before and after'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: reopen
+  - id: one-move
+    shows: 'Bo''s move of design to done through every class'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: race
+    shows: 'Ann and Bo moving build at the same moment, with no lock: two lines from one status'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: lock
+    shows: 'The same two moves with one lock on the tracker: Bo waits, then is refused'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: twist-task-kinds
+    shows: 'Bugs with their own moves: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-subtasks
+    shows: 'Subtasks: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-watchers
+    shows: 'Watchers: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-undo
+    shows: 'Undo as a checked move and as a removal, on build and on design'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: 'go deeper'
