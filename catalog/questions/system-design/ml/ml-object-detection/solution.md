@@ -22,7 +22,7 @@ Ask before you design. These answers shape everything after.
 |---|---|
 | What does the app do with the boxes? | It alerts staff to gaps on shelves and items on the floor, and counts people, cars and bicycles near the entrance. The shops want fewer missed gaps and fewer wasted trips. |
 | Which classes? Do we follow objects between frames? | A fixed list of {{classes}}, such as people, cars, bicycles, trolleys, shelf gaps and floor items. More will come. No tracking: boxes for each frame, each with a confidence. |
-| How many cameras, how often, how fast? | {{stores}}, each with about {{cameras_per_store}}, the biggest with {{max_cameras_per_store}}. Shelves change slowly, so {{frames_per_min}} is enough. Boxes must reach the result store within {{latency_budget}} of capture. |
+| How many cameras, how often, how fast? | {{stores}}, each with about {{cameras_per_store}}, the biggest with {{max_cameras_per_store}}. Shelves change slowly, so {{frames_per_min}} is enough. Boxes must reach the result store, the database the app reads, within {{latency_budget}} of capture. |
 | Where may the model run? | In a small device in each store, or in the cloud. You choose, and you cost it. |
 | What labels do we have? | A vendor draws boxes on {{labeled_frames_per_month}} and returns them in {{label_turnaround_days}}. Staff can tap "wrong alert" in the app. |
 | How many false alerts can a store bear? | {{alert_budget}}. The app turns boxes into alerts with its own rules. You only have to stay within this. |
@@ -104,9 +104,9 @@ A guess counts as found when two things hold. Its class matches, and its overlap
 
 {{figure: overlap}}
 
-The gap guess covers half of the gap, and as much again of the stocked shelf beside it. The area they share is well under half of what the two cover together. So the gap isn't found.
+The gap guess covers the right half of the gap. Then it runs on over the stocked shelf, for a quarter of the gap's width. The area they share is well under half of what the two cover together. So the gap isn't found.
 
-That one guess is two mistakes at once. The gap counts as a miss, and the guess counts as a false box. A box in the wrong place always costs twice.
+That one guess is two mistakes at once. The gap counts as a miss, and the guess counts as a false box. A box in the wrong place usually costs twice.
 
 Then we count, for each class, two shares. Of the boxes a design returned, how many were right? Of the objects in the key, how many were found?
 
@@ -120,7 +120,7 @@ We can score a design. But something has to run in every store tomorrow, and no 
 
 > Think first: No model is trained yet. What can watch aisle 6 tomorrow, and what can't it do?
 
-Shelves are full just after the morning restock. So each camera keeps a picture from then. A small device in the store compares each later frame with it, and flags any patch that differs by more than a limit. It writes what it finds to a result store, a database the app reads.
+Shelves are full just after the morning restock. So each camera keeps a picture from then. A small device in the store compares each later frame with it, and flags any patch that differs by more than a limit, set by hand for each camera. It writes what it finds to a result store, a database the app reads.
 
 {{figure: difference@reference}}
 
@@ -150,17 +150,17 @@ Now, where does the model run, and which one?
 
 | Option | Verdict |
 |---|---|
-| A two-stage detector, which first proposes regions and then names each one, in the store | Breaks: better on small things, but in the biggest store the device would need {{two_stage_load_pct}} of its time, so frames pile up without end |
-| A single-stage detector in the cloud | Works at a cost: about the same money per camera, {{cloud_cost_per_camera}} against {{edge_cost_per_camera}}, and {{upload_mbps}} from a store is a small link. But every answer waits on the network, and a store whose link drops goes blind |
+| A two-stage detector, which first proposes regions and then names each one, in the store | Works at a cost: better on small things. An average store's device is busy {{two_stage_avg_load_pct}}, but the biggest store's would need {{two_stage_load_pct}}. So big stores need a second, bigger device, to stock and update |
+| A single-stage detector in the cloud | Works at a cost: roughly the same money per camera, {{cloud_cost_per_camera}} against {{edge_cost_per_camera}}, if the cloud batches fully and we count only the device's price. {{upload_mbps}} from a store is a small link. But every answer waits on the network, shoppers' frames leave the store, and a store whose link drops goes blind |
 | A single-stage detector in the store | Our pick |
 
 {{figure: busy}}
 
 So each store gets a small device that runs a **single-stage detector**: a model that finds every box and its class in one pass over the frame. It gives each box a score from 0 to 1, and the higher it is, the surer the model is.
 
-In the biggest store the device is busy {{store_load_pct}} of the time. So a slow frame never makes the next one late, and the boxes reach the result store well within {{latency_budget}}.
+In the biggest store the device is busy {{store_load_pct}} of the time. So a slow frame never makes the next one late, and the boxes reach the result store well within {{latency_budget}}. One device fits every store, which is why we take it over the two-stage detector's better small things.
 
-It starts from a network trained on everyday photos. A trainer fine-tunes it on a first batch of our frames, drawn at random and labelled by the vendor. Training shrinks each frame to the device's input size exactly as the device does, so the model learns from what it will see.
+It starts from a network trained on everyday photos. A trainer fine-tunes it, training it a little further, on a first batch of our frames, drawn at random and labelled by the vendor. Training shrinks each frame to the device's input size exactly as the device does, so the model learns from what it will see. For the device, the model is quantised, its weights stored as small whole numbers, and it is scored again after, since that can cost a little accuracy.
 
 The price is a smaller model than the cloud could run, and a fleet of devices to update one by one. A carton far from the camera is small at the device's input size too. Go deeper comes back to that.
 
@@ -202,9 +202,9 @@ The fleet takes {{frames_per_label}} for each frame we can label. The aisle 6 ca
 
 Random frames are honest, but the rare classes starve. If every frame were drawn at random, bicycles would get {{rare_boxes}} a month, against {{boxes_per_class}} for an average class.
 
-So let the model say what it finds hard. That's **active learning**: letting the model choose the frames worth labelling, by what it finds hard. The device uploads frames where some box sits in an unsure middle band. A picker fills most of the budget from those.
+So let the model say what it finds hard. That's **active learning**: letting the model choose the frames worth labelling, by what it finds hard. The device uploads frames where some box scores between 0.3 and 0.7, the middle band where the model is least sure. A picker fills most of the budget from those.
 
-The picker keeps a quota for each class, so a rare class gets its share. It caps each camera too, so one busy camera can't fill the budget with near copies.
+The picker keeps a quota for each class, so a rare class gets its share. It caps each camera too, so one busy camera can't fill the budget with near copies. Training also gives a rare class's boxes more weight, so a few bicycles still count.
 
 {{figure: who-gets-picked@unsure}}
 
@@ -216,11 +216,13 @@ The aisle 6 frame is uploaded: the gap's 0.41 is unsure. The entrance frame neve
 | Label only the frames the model is unsure about | Breaks: it never sees a mistake the model is sure of, and its frames show only what the old model found hard |
 | Unsure frames, plus a random share whose chances are saved | Our pick |
 
-So a share of {{random_label_share_pct}}, {{random_labeled}}, is drawn at random on the devices. The stores kept for testing, in the next step, get {{holdout_random}} of them, far more than their share of cameras. So chances differ, and each frame's chance of being drawn is saved with it. A rate across the fleet counts each frame by one over its chance.
+So a share of {{random_label_share_pct}}, {{random_labeled}}, is drawn at random on the devices. The stores kept for testing, in the next step, get {{holdout_random}} of them, far more than their share of cameras. That leaves {{train_random}} for training. So chances differ, and each frame's chance of being drawn is saved with it.
+
+A frame drawn rarely stands for many frames like it. So a rate across the fleet counts each frame by one over its chance: a frame drawn at one in a hundred counts as a hundred.
 
 {{figure: who-gets-picked}}
 
-The random draw takes {{entrance_random_frames}} from entrance cameras this month, since one camera in twenty faces a door. Every one shows the cardboard cyclist. Drawn from blank, they hold no person and no bicycle where it stands, and the next model learns that.
+The random draw takes {{entrance_random_frames}} from entrance cameras this month, since one camera in twenty faces a door. Every one shows the cardboard cyclist. Drawn from blank, they carry no box on the cyclist, so the next model learns it is not a person.
 
 The unsure frames lean towards what the old model found hard. So any rate counted on them is wrong, and only the random share is free of our own choosing. Every random frame also buys one hard frame fewer.
 
@@ -228,7 +230,7 @@ A new model is trained on these frames. Is it better? And would it be better in 
 
 ## Step 7: Test on stores the model never saw {#unseen-stores}
 
-Split labelled frames at random, and the aisle 6 frame at 10:40 can land in training while the one at 10:40:15 is tested. They are near copies. So the test praises the model for remembering aisle 6.
+Split labelled frames at random, and one aisle 6 frame can land in training while another, five weeks later, is tested. Same shelf, same angle, same light: near copies. So the test praises the model for remembering aisle 6.
 
 {{figure: split@frames}}
 
@@ -242,13 +244,17 @@ So hold out whole stores, {{holdout_stores}}, and keep every frame of them out o
 
 How do we score a class? A cut is a score: we keep the boxes above it. A high cut keeps few boxes, mostly right, and a low one finds more objects with more false boxes. We haven't chosen cuts yet, so we score every one.
 
-That's **average precision**: a class's share of right boxes, averaged over every possible cut. It's reported for each class and each kind of store, with an interval.
+That's **average precision**: a class's share of right boxes, averaged over every possible cut. It's reported for each class and each kind of store, with an interval: the range the true score likely sits in.
 
 A new model must beat the serving one overall, and fall on no class by more than its interval. How wide is that?
 
-Bicycles are the rarest class, with {{rare_test_boxes}} in the test. Their score is sure to about {{rare_interval_pts}}, nineteen times in twenty. The gap between two models' scores is sure to about {{rare_gap_pts}}. So the test can see a fall of ten points in bicycles, but not one of two.
+Bicycles are the rarest class, with {{rare_test_boxes}} in the test. Counted as if each box were its own draw, their score is sure to about {{rare_interval_pts}}, nineteen times in twenty. The gap between two models' scores is sure to about {{rare_gap_pts}}.
 
-A slice, such as small stores at night, holds fewer bicycles still. So slices can only show large falls. A finer answer needs more entrance frames in the test, bought from the label budget.
+That interval is a floor. The bicycles sit in only {{test_entrance_frames}}, and bicycles in one rack share a camera, a light and an angle. So we redraw whole stores, not boxes, to get the interval, and it comes out wider. The test can see a large fall in bicycles, but not a small one.
+
+So a rare class gets a second gate, on live frames. Before release the new model runs beside the serving one, as Step 10 shows, and its bicycle count at each entrance camera must stay close to the serving one's. With {{classes}}, now and then one falls past its interval by chance alone. And a real fall smaller than the interval passes unseen, which this gate catches.
+
+A slice, a part of the test such as small stores at night, holds fewer bicycles still, so slices only show large falls. A finer answer draws entrance frames at a higher rate, counted back by their chance, and pays for them in labels. And since the same test is read at every refresh, it is read only at the gate, never to tune a model.
 
 Held-out stores teach nothing until they're rotated into training. And a store that opens next year may look stranger than any of them.
 
@@ -262,7 +268,7 @@ The app reads the carton's 0.58 as nearly six in ten. But on random frames, floo
 
 > Think first: The carton scores 0.58. How often is a box like it really a floor item?
 
-The score orders boxes within a class well. But each class is off by its own amount, so the same number means different things.
+The score orders boxes within a class well. But each class is off by its own amount. This model is too sure of floor items and too shy of gaps, so the same number means different things.
 
 So for each class, map the score to the share of such boxes that were right. That's **calibration**: making a score match how often such boxes are really right. The order of boxes within a class doesn't change, only what the number means.
 
@@ -274,11 +280,11 @@ The trolley's 0.91 stays about where it was.
 
 Which frames fit the map? Not the picker's. They are the hard ones, and would make every score look worse than it is.
 
-And not frames the model trained on. It has seen those, so it's surer on them than on new frames. So we fit the map on the newest month of random frames from the training stores, which this model didn't train on. The next model trains on them, and is mapped on the month after.
+And not frames the model trained on. It has seen those, so it's surer on them than on new frames. So we fit the map on the held-out stores' random frames, the test's own. No model ever trains on them. The map keeps the order within a class, so the test's average precision is untouched.
 
-The device logged the exact frames, so the new model is run on them again, and the map is its own. The device applies it after dropping copies, before anything else reads the score.
+The device logged the exact frames, so each new model is run on them again at every refresh, and the map is its own. The device applies it after dropping copies, before anything else reads the score. The picker's unsure band moves onto these chances too: the carton is still unsure, the gap no longer is.
 
-The cost is in the counts. An average class gets {{random_class_boxes}} from a month of random frames, and bicycles only {{rare_random_boxes}}. So a rare class's map is coarse, a few bands wide, and only as sure as that count.
+The cost is in the counts. An average class gets {{test_class_boxes}} in the test, and bicycles only {{rare_test_boxes}}. So a rare class's map is coarse, a few bands wide, and only as sure as that count. The map is also fit on stores the model never saw, so in the stores it knows it may be a little shy. Staff confirmations, chance by chance, show how far.
 
 The carton's chance is 0.3, and the gap's 0.75. Which of them should send someone down aisle 6?
 
@@ -298,17 +304,19 @@ A carton on the floor is worth a trip at one chance in four, since someone could
 
 {{figure: lines}}
 
-At the floor-item line of 0.25, the carton alerts. At the gap line of 0.6, the gap alerts. Both trips are right.
+At the floor-item line of 0.25, the carton alerts. At the gap line of 0.6, the gap alerts. In this frame both trips are right. But a floor item at 0.3 is false seven times in ten, so most floor-item trips are wasted, and the budget must bear them.
 
 Only the alerting classes spend the budget. The counting classes, people, cars and bicycles, get lines where their counts come out closest to the key.
 
-Now the budget. A store can bear {{alert_budget}}. If each false box were an alert, that would allow {{false_boxes_per_k}} in a thousand frames, far stricter than any detector. It works because alerts are raised for objects, not frames, and only for two classes.
+Now the budget. A store can bear {{alert_budget}}. A box becomes an alert only when its class alerts, it's above its line, and the app's rule fires. The app raises one alert for an object, however many frames show it, so a false carton seen all morning is one false alert.
 
-So the lines are checked in the stores, not on the test. The test holds about one false box at that rate.
+That's why the budget can be met. If every false box in every frame were its own alert, it would allow only {{false_boxes_per_k}} in a thousand frames, far stricter than any detector.
+
+So the lines are checked in the stores, not on the test. At that rate, all {{test_frames}} of the test would hold about one false box, too few to measure.
 
 Each new line runs first in shadow on the devices. We count what would have become an alert after the app's own rule, store by store and camera by camera. Nobody judges a shadow alert, so its chance of being false is one less its calibrated chance. Those add up to the false alerts we expect, against the budget.
 
-Once a line is live, staff dismissals and the random shelf audits confirm it. Some classes give up finds to stay in budget.
+Once a line is live, staff dismissals and the random shelf audits confirm it. If a store goes over budget, the floor-item line rises first, and some real cartons on the floor go unreported.
 
 A new model, trained with the cyclist frames, passes the test on held-out stores. Will staff make fewer wasted trips with it?
 
@@ -324,15 +332,17 @@ So first, each device runs both models on every frame, and only the serving one'
 
 {{figure: ramp@shadow}}
 
-Two models at once keep the biggest store's device busy {{shadow_load_pct}} of the time, so shadow fits. We compare the two camera by camera. Guardrails are the expected false alerts for each store, device time and restarts.
+Two models at once keep the biggest store's device busy {{shadow_load_pct}} of the time, so shadow fits. We compare the two camera by camera. We watch three guardrails: the false alerts we expect in each store, device time, and restarts.
 
 In shadow at Millbrook, the new model's entrance count is one lower in every frame: the cyclist is gone. Aisle 6 is unchanged.
 
 {{figure: ramp@test}}
 
-Then the new model moves to a growing share of stores while the guardrails hold. That's the gate for the routine refresh, every {{retrain_days}}.
+Then the new model moves to a growing share of stores while the guardrails hold. That's the gate for the routine refresh, every {{retrain_days}}. Shadow takes a few days and the ramp a few more, so both fit before the next refresh.
 
-A change of design is a bigger bet: a new class, a new input size or a new detector. It also gets an A/B test split by store. {{experiment_stores}} get it for {{experiment_days}}, two full weeks of restocking. Its main measure is the share of alerts staff confirm, and missed gaps come from the random shelf audits.
+Each device downloads the new model and keeps the last one. A device that is offline keeps its old model until it's back. A store counts as moved only once its device reports the new version.
+
+A change of design is a bigger bet: a new class, a new input size or a new detector. It also gets an A/B test split by store: some stores get the new design, the rest keep the old, and we compare them. {{experiment_stores}} get it for {{experiment_days}}, two full weeks of restocking. Its main measure is the share of alerts staff confirm, and missed gaps come from the random shelf audits.
 
 Why split by store, not by frame? One store's staff would see alerts from both models, and its frames aren't independent of each other. And why not an A/B test for every refresh? A refresh comes every {{retrain_days}}, and the test takes as long, so the next model would be ready before the last one passed.
 
@@ -346,7 +356,7 @@ The model is live. Weeks later a store changes, and nothing breaks loudly.
 
 ## Step 11: Notice a camera's view has changed {#watch-cameras}
 
-Six weeks later, aisle 6 gets brighter, colder lights. Gap scores fall below the line, and gaps go unreported. Its new frames won't teach a model for {{cold_start_days}}, at best.
+Six weeks later, aisle 6 gets brighter, colder lights. Gap scores fall below the line, and gaps go unreported. Its new frames may not teach a model for up to {{cold_start_days}}.
 
 > Think first: The lights changed in one aisle. What tells us the next day, weeks before a label?
 
@@ -364,7 +374,7 @@ The device sends these counts to a monitor. A camera far from its usual raises a
 
 {{figure: camera-week}}
 
-The morning after the new lights, aisle 6's gaps per frame are far below its usual, while the rest of Millbrook looks normal. The alarm goes off.
+The morning after the new lights, aisle 6's gaps per frame are far below its usual, while the rest of Millbrook looks normal. The alarm goes off. Aisle 6 shows about a gap a frame on a usual day, so one day is enough to see the drop. A camera that rarely sees a class leans on how its scores are spread instead.
 
 An alarm says something changed, not that the model is wrong. A new shelf layout looks the same, so a person looks first.
 
@@ -451,6 +461,8 @@ A fixed camera repeats one false box all day. The cardboard cyclist was one pers
 {{figure: still-box}}
 
 So the budget is watched for each camera too, not only each store. A box that never moves is its own signal, since few real objects stand still all day. And the picker's cap for each camera keeps one camera's copies from filling the budget.
+
+A model that has learned the cyclist is weeks away. Until then, the device leaves out of the counts a person box at an entrance camera that hasn't moved for hours. Real shoppers don't stand that still, so the counts are right from the first day.
 
 ### When annotators disagree {#annotators}
 
