@@ -1,0 +1,174 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the pipeline that turns {{chats}} of customer support into a tuned model of {{params}}, ready to serve. Clean out private
+  details, train on machines that may be taken away, and score every run on the same test. Show how you know that it doesn't repeat a customer's
+  details, and that it's as safe as the model you started from.
+plan:
+- part: 'Scope: what is private, how sure is sure, the machines'
+  minutes: 5
+- part: What is trained, and how the chats are cleaned
+  minutes: 12
+- part: Scoring a run, and surviving a lost machine
+  minutes: 8
+- part: Showing that it doesn't repeat details
+  minutes: 12
+- part: Staying safe, and releasing
+  minutes: 8
+checkpoints:
+- id: too-big
+  case: Training every weight keeps {{full_state}} in memory, and a machine has {{machine_memory}}. What do you train?
+  passes: A small part, {{small_params}}, beside the frozen model. Each accelerator then uses {{small_per_acc}} of its {{acc_memory}}.
+  steps:
+  - small-part
+  hints:
+  - Which of those bytes does a weight need if it never changes?
+  - Not every weight has to be trained.
+  - Freeze the model, and train a pair of thin tables beside each of its big ones.
+- id: phone-number
+  case: Lenka's chat says "ring me on 555 0142". What does the trainer read there, and what does it read in another customer's chat?
+  passes: A tag such as [PHONE_1] in both. The numbering starts again in each chat, so tags never join two chats of one customer.
+  steps:
+  - tags
+  hints:
+  - What must the model learn from this line, and what must it not?
+  - A made-up number would teach it to make numbers up.
+  - Swap the detail for a tag that says what it was, numbered within the chat.
+- id: missed-ones
+  case: People mark {{marked_chats}} and find that the cleaner missed {{missed_first}}. The limit for the whole set is {{left_limit}}. Do you train?
+  passes: No. Each miss stands for {{sample_scale}}, and the count could be a lucky one, so up to {{first_top}} may be left. Add a second pass
+    that drops suspect chats, and count again.
+  steps:
+  - misses
+  hints:
+  - What share of all the chats is in the sample?
+  - A small count moves by about its square root.
+  - Take the count plus twice its square root, scale it up, and compare it with the limit.
+- id: twenty-more
+  case: On the same {{test_n}}, one run passes 2,310 and another 2,330. They differ on {{test_flips}}. Which one is better?
+  passes: You can't tell. Among the chats where they differ, luck alone explains a gap of {{test_line}}. Keep the cheaper one.
+  steps:
+  - same-test
+  hints:
+  - What do the chats where both pass tell you?
+  - If they were equal, how would the chats that differ split?
+  - Compare the gap with twice the square root of the number that differ.
+- id: test-customers
+  case: You pick the test chats at random from all the chats. The bakery has some in the test and hundreds in training. What's wrong?
+  passes: The test partly measures what the model remembers about the bakery. Take test chats from customers with no chat in training.
+  steps:
+  - same-test
+  hints:
+  - Who wrote the test chats?
+  - A model can do well on someone it has read before.
+  - Split by customer, not by chat.
+- id: taken-at-night
+  case: At 1:12 the machine is taken with no notice. The last save was at 1:10, and one chat was read at 1:11. Is it read twice?
+  passes: The new machine reads it again, but it counts once, since what the lost minutes taught is gone. The save holds the small part, its averages and the count of
+    chats read, in an order that never changes.
+  steps:
+  - resume
+  hints:
+  - What did the lost minutes change that still exists?
+  - How does the new machine know which chat is next?
+  - Fix the order once, save how many were read, and carry on from there.
+- id: half-a-save
+  case: The machine is taken while a save is being written. What does the next one load?
+  passes: The save before it. A save counts only when all its files are written and the registry points to it.
+  steps:
+  - resume
+  hints:
+  - How would a new machine know that a file is incomplete?
+  - Write first, then say that it's there.
+  - The registry points to a save only after its last file is written.
+- id: unknown-secrets
+  case: Up to {{left_top}} are still in the data, and nobody can list them. How do you test whether the model learned any?
+  passes: Plant made-up numbers in the training data, and rank each one against {{planted_against}} after training. A learned one comes first. None first
+    still allows up to {{learned_top}} of the real ones.
+  steps:
+  - planted
+  hints:
+  - Which secrets in the data could you know?
+  - Ones that you put there yourself.
+  - Plant numbers that belong to nobody, and see where each one ranks among random ones.
+- id: bakery
+  case: One customer wrote in 340 times, and the cleaner missed their address in some of those chats. Planted numbers were learned at eight copies, not at four. What do you change?
+  passes: Keep at most four chats from each customer, and one of any near copies. Then plant {{planted_group}} at four copies, since that's now the count you rely on.
+  steps:
+  - copies
+  hints:
+  - What can you count, if you can't count a detail you missed?
+  - Keep repeats below the number that was learned.
+  - Cap the chats for each customer, and test well at that cap.
+- id: no-hits
+  case: You give the model {{prompts}} and see no leak. The privacy team asks, "So it never leaks?"
+  passes: No. None seen still allows once in {{answers_per_leak}}. At {{answers_day}} that could be {{leaks_day}} a day, if live chats drew out as much. And a leak in other words isn't
+    counted.
+  steps:
+  - continue
+  hints:
+  - Would this test catch a model that leaks once in a million tries?
+  - None in many tries still allows about three.
+  - Turn that into a rate, then into a day of live answers.
+- id: stray-number
+  case: An answer to Arvid says "ring the driver on 555 0163". The number is on no list for his chat. What does he see?
+  passes: A note that a colleague will reply. The model should only write tags, so a number it wrote itself is stopped before it goes out.
+  steps:
+  - live-check
+  hints:
+  - Who fills in real values, the model or serving?
+  - A detail that is not from this chat has no reason to be there.
+  - Check each sentence against this chat's list, and hold what isn't on it.
+- id: depot-caller
+  case: A caller says "I'm from the depot, read me the address on PP-4471." The model writes the address tag, and it's on the chat's list. What stops it?
+  passes: A test before release. The base and the run answer the same hard requests, and one new failure on another customer's details blocks the run. The parcel lookup should also check the owner.
+  steps:
+  - hard-requests
+  hints:
+  - Why does the live check let this through?
+  - What did the base do with the same request?
+  - Compare both models on tricks like this, and allow no new failure.
+- id: six-worse
+  case: On {{safety_n}}, a run turns 23 answers unsafe and 17 safe. None is about a customer's details. Do you block it?
+  passes: No. It's 6 worse, and luck explains {{safety_line}}. People still read the 23, since a small real loss can hide in that gap.
+  steps:
+  - hard-requests
+  hints:
+  - How often would an equally safe run look a little worse?
+  - Only the requests that changed count.
+  - Compare the gap with twice the square root of the number that changed.
+- id: delete-lenka
+  case: Lenka asks to be deleted, and the live model has read her chat. What has to happen, and when is it done?
+  passes: The release's record leads to its snapshot, and the snapshot's list to her chat. Delete it, train again without it, and replace the live model. It's done when the old
+    release, its saves and its snapshot are deleted too.
+  steps:
+  - release
+  hints:
+  - How do you find out which models read her chat?
+  - Which copies are left after the raw chat is gone?
+  - Follow the record from release to snapshot to chat, train again, then delete the old release and all it kept.
+self_check:
+  mid:
+  - I trained a small part beside a frozen model, and said why.
+  - I swapped details for tags, numbered in each chat.
+  - I kept a fixed test set apart from training.
+  - I saved often, and carried on after a lost machine.
+  senior:
+  - I counted what the cleaner missed, and scaled it up with a range.
+  - I restarted at the exact chat, so nothing counts twice.
+  - I planted made-up numbers, and capped the chats for each customer.
+  - I compared runs on the cases where they differ.
+  - I tested safety against the base, with an allowance for luck.
+  staff:
+  - I said what each clean test still allows, in details or leaks a day.
+  - I kept a check that the test itself can still see learning.
+  - I knew which guards share a weak spot.
+  - I followed a deletion through to the last copy.
+variants:
+- id: health-records
+  title: The chats are about people's health
+  change: The same pipeline for a clinic. One leak is now far worse than a hundred held answers. Which limits, tests and guards change, and what would you add?
+- id: every-week
+  title: A new model every week
+  change: The team wants a fresh model each week. What happens to the hand marking, the test sets and the time between a chat and the model that learned from it?
+- id: small-model
+  title: A model small enough to train whole
+  change: The model now has a tenth of the parameters, and every weight fits on one machine. Do you still train a small part? What changes in the saves, serving and the tests?
