@@ -1,0 +1,371 @@
+# Sharded Matrix Multiply Performance Model's numbers. Each one shows in the story only where a decision turns on it;
+# the outline names which step shows which. The hardware is a round, current accelerator. Every speed and wait marked
+# "to start with" is a starting value until step 8 measures it.
+# Every count behind a formula (sums, numbers sent, rounds) was checked by running the splits on small matrices.
+given:
+  - id: train_tokens
+    label: 'Tokens in one training call'
+    value: 16000
+    unit: 'tokens'
+  - id: serve_tokens
+    label: 'Tokens in one serving step'
+    value: 64
+    unit: 'tokens'
+  - id: in_width
+    label: 'Numbers in one token going in, the inner width'
+    value: 8000
+    unit: 'numbers'
+  - id: out_width
+    label: 'Numbers in one token coming out'
+    value: 32000
+    unit: 'numbers'
+  - id: value_bytes
+    label: 'Bytes for one number at 16 bits'
+    value: 2
+    unit: 'bytes'
+  - id: group
+    label: 'Accelerators in one machine, on the fast link'
+    value: 8
+    unit: 'accelerators'
+  - id: machines
+    label: 'Machines in the wide group'
+    value: 8
+    unit: 'machines'
+  - id: acc_math
+    label: 'Sums one accelerator does a second, at 16 bits'
+    value: 990000000000000
+    unit: 'sums a second'
+  - id: acc_read
+    label: 'How fast one accelerator reads its memory'
+    value: 3350000000000
+    unit: 'bytes/s'
+  - id: math_eff
+    label: 'Share of that sum speed a large multiply reaches, to start with'
+    value: 80
+    unit: '%'
+  - id: read_eff
+    label: 'Share of that reading speed a multiply reaches, to start with'
+    value: 85
+    unit: '%'
+  - id: link_speed
+    label: 'What one accelerator sends a second on the fast link, to start with'
+    value: 360000000000
+    unit: 'bytes/s'
+  - id: net_speed
+    label: 'What one accelerator sends a second between machines, to start with'
+    value: 37500000000
+    unit: 'bytes/s'
+  - id: link_round
+    label: 'Fixed wait of one round on the fast link, to start with'
+    value: 3
+    unit: 'microseconds'
+  - id: net_round
+    label: 'Fixed wait of one round between machines, to start with'
+    value: 10
+    unit: 'microseconds'
+  - id: stretch_pct
+    label: 'How much slower a multiply runs beside a transfer, to start with'
+    value: 10
+    unit: '%'
+  - id: pieces
+    label: 'Pieces a call is cut into'
+    value: 8
+    unit: 'pieces'
+  - id: grid_shapes
+    label: 'Shapes in the test grid'
+    value: 240
+    unit: 'shapes'
+  - id: shape_runs
+    label: 'Runs for each shape, three splits at four group sizes'
+    value: 12
+    unit: 'runs'
+  - id: run_s
+    label: 'Time to warm up and time one run'
+    value: 8
+    unit: 'seconds'
+  - id: price
+    label: 'What one accelerator costs an hour'
+    value: 2
+    unit: 'dollars an hour'
+  - id: err_pct
+    label: 'How far a prediction may be from the measured time, nine runs in ten'
+    value: 10
+    unit: '%'
+  - id: noise_pct
+    label: 'How much repeated timings of one run differ'
+    value: 2
+    unit: '%'
+  - id: spot_runs
+    label: 'Ruled-out splits timed anyway in a month'
+    value: 100
+    unit: 'splits'
+  - id: driver_pct
+    label: 'How much less time calls between machines take on the new driver'
+    value: 15
+    unit: '%'
+  - id: row_shapes
+    label: 'Latest shapes of one row that the slower alarm averages'
+    value: 40
+    unit: 'shapes'
+  - id: shift_pct
+    label: 'How far that average error may move before the row is marked'
+    value: 3
+    unit: '%'
+
+sums:
+  - id: weight_bytes
+    label: 'The whole weight matrix'
+    formula: 'in_width * out_width * value_bytes'
+    unit: 'bytes'
+    how: 'numbers going in, times numbers coming out, times two bytes each'
+  - id: in_bytes
+    label: 'The whole input of a training call'
+    formula: 'train_tokens * in_width * value_bytes'
+    unit: 'bytes'
+    aside: true
+    how: 'tokens in a training call, times the numbers going in, times two bytes'
+  - id: out_bytes
+    label: 'The whole output of a training call'
+    formula: 'train_tokens * out_width * value_bytes'
+    unit: 'bytes'
+    aside: true
+    how: 'tokens in a training call, times the numbers coming out, times two bytes'
+  - id: one_acc_us
+    label: 'The training call on one accelerator'
+    formula: '1000000 * 2 * train_tokens * in_width * out_width / (acc_math * math_eff / 100)'
+    unit: 'microseconds'
+    aside: true
+    how: 'two sums, a multiply and an add, for each token and each weight, over the speed a large multiply reaches'
+  - id: sums_us
+    label: 'One shard''s sums in a training call'
+    formula: 'one_acc_us / group'
+    unit: 'microseconds'
+    how: 'the sums on one accelerator, shared by eight'
+  - id: read_speed
+    label: 'What a multiply really reads a second'
+    formula: 'acc_read * read_eff / 100'
+    unit: 'bytes/s'
+    aside: true
+    how: 'the printed reading speed, times the share a multiply reaches'
+  - id: train_read_us
+    label: 'One shard''s reading in a training call, output split'
+    formula: '1000000 * (in_bytes + weight_bytes / group + out_bytes / group) / read_speed'
+    unit: 'microseconds'
+    how: 'the whole input, an eighth of the weights and an eighth of the output, over the reading speed'
+  - id: serve_sums_us
+    label: 'One shard''s sums in a serving step'
+    formula: 'sums_us * serve_tokens / train_tokens'
+    unit: 'microseconds'
+    how: 'the training shard''s sums, times the serving tokens over the training tokens'
+  - id: serve_read_us
+    label: 'One shard''s reading in a serving step, output split'
+    formula: '1000000 * value_bytes * (serve_tokens * in_width + in_width * out_width / group + serve_tokens * out_width / group) / read_speed'
+    unit: 'microseconds'
+    how: 'the whole small input, an eighth of the weights and an eighth of the output, over the reading speed'
+  - id: turn_tokens
+    label: 'Tokens one accelerator needs before its sums outlast reading the weights'
+    formula: 'acc_math * math_eff / 100 / read_speed * value_bytes / 2'
+    unit: 'tokens'
+    how: 'sums a second over bytes read a second; each token adds two sums for every two-byte weight'
+  - id: token_send
+    label: 'What one accelerator sends, token split'
+    formula: '(group - 1) / group * weight_bytes'
+    unit: 'bytes'
+    how: 'seven of the eight parts of the weights'
+  - id: output_send
+    label: 'What one accelerator sends, output split'
+    formula: '(group - 1) / group * (in_bytes + out_bytes / group)'
+    unit: 'bytes'
+    how: 'seven eighths of the input, then seven eighths of the output this accelerator made'
+  - id: inner_send
+    label: 'What one accelerator sends, inner split'
+    formula: '(group - 1) / group * (in_bytes / group + out_bytes)'
+    unit: 'bytes'
+    aside: true
+    how: 'seven eighths of its own input, then seven eighths of a full-size output of partial answers'
+  - id: gather_bytes_us
+    label: 'Bytes of the serving gather over the link'
+    formula: '1000000 * (group - 1) / group * serve_tokens * out_width * value_bytes / link_speed'
+    unit: 'microseconds'
+    aside: true
+    how: 'seven eighths of the serving output, over the link''s speed'
+  - id: gather_ring_us
+    label: 'The serving gather passed round a ring'
+    formula: 'gather_bytes_us + (group - 1) * link_round'
+    unit: 'microseconds'
+    how: 'the time for the bytes, plus seven rounds of waiting'
+  - id: gather_us
+    label: 'The serving gather by doubling'
+    formula: 'gather_bytes_us + log2(group) * link_round'
+    unit: 'microseconds'
+    how: 'the time for the bytes, plus three rounds of waiting'
+  - id: empty_gather_us
+    label: 'A gather of almost nothing, by doubling'
+    formula: 'log2(group) * link_round'
+    unit: 'microseconds'
+    aside: true
+    how: 'three rounds of waiting, and almost no bytes'
+  - id: serve_us
+    label: 'A serving step, output split'
+    formula: 'serve_read_us + gather_us'
+    unit: 'microseconds'
+    how: 'the reading, then the gather by doubling'
+  - id: serve_inner_us
+    label: 'A serving step, inner split'
+    formula: '1000000 * value_bytes * (serve_tokens * in_width / group + in_width * out_width / group + serve_tokens * out_width) / read_speed + 2 * gather_us'
+    unit: 'microseconds'
+    aside: true
+    how: 'its reading, then a sum across the group and a gather, each as long as one gather'
+  - id: serve_token_us
+    label: 'Reading alone in a serving step, token split'
+    formula: '1000000 * value_bytes * (in_width * out_width + serve_tokens / group * (in_width + out_width)) / read_speed'
+    unit: 'microseconds'
+    aside: true
+    how: 'the whole weights and an eighth of the tokens and answers, over the reading speed'
+  - id: token_link_us
+    label: 'Time on the link, token split'
+    formula: '1000000 * token_send / link_speed + (group - 1) * link_round'
+    unit: 'microseconds'
+    how: 'the weights it sends over the link''s speed, plus seven rounds'
+  - id: token_added_us
+    label: 'The training call, token split, one thing after another'
+    formula: 'sums_us + token_link_us'
+    unit: 'microseconds'
+    how: 'the sums, plus the time on the link'
+  - id: output_added_us
+    label: 'The training call, output split, one thing after another'
+    formula: 'sums_us + 1000000 * output_send / link_speed + 2 * (group - 1) * link_round'
+    unit: 'microseconds'
+    how: 'the sums, plus its bytes over the link''s speed and two rings of seven rounds'
+  - id: sums_beside_us
+    label: 'One shard''s sums with a transfer running beside them'
+    formula: 'sums_us * (100 + stretch_pct) / 100'
+    unit: 'microseconds'
+    how: 'the sums, stretched by the share a transfer slows them'
+  - id: output_cut_us
+    label: 'Time on the link, output split, sent in pieces'
+    formula: '1000000 * output_send / link_speed + pieces * 2 * (group - 1) * link_round'
+    unit: 'microseconds'
+    how: 'its bytes over the link''s speed, plus two rings of seven rounds for every piece'
+  - id: output_us
+    label: 'The training call, output split, in pieces'
+    formula: 'max(sums_beside_us + output_cut_us / pieces, output_cut_us)'
+    unit: 'microseconds'
+    how: 'the longer of two: the stretched sums plus one piece of sending, or all the sending'
+  - id: token_us
+    label: 'The training call, token split, weights fetched ahead'
+    formula: 'max(sums_beside_us, token_link_us)'
+    unit: 'microseconds'
+    how: 'the longer of the stretched sums and the fetch of the weights'
+  - id: inner_us
+    label: 'The training call, inner split, in pieces'
+    formula: 'max(sums_beside_us, 1000000 * inner_send / link_speed + pieces * 2 * (group - 1) * link_round)'
+    unit: 'microseconds'
+    how: 'the longer of the stretched sums and its own sending in pieces, which here is the sending'
+  - id: hide_tokens
+    label: 'Tokens a call needs before the weights'' transfer hides'
+    formula: 'train_tokens * token_link_us / sums_beside_us'
+    unit: 'tokens'
+    how: 'the tokens in this call, times the fetch over the stretched sums, since only the sums grow with tokens'
+  - id: half_output_us
+    label: 'A call of half the tokens, output split'
+    formula: '(sums_beside_us + (output_cut_us + pieces * 2 * (group - 1) * link_round) / pieces) / 2'
+    unit: 'microseconds'
+    how: 'half the stretched sums, plus one piece of sending with half the bytes and all of that piece''s rounds'
+  - id: wide_sums_us
+    label: 'One shard''s sums across every machine'
+    formula: 'sums_beside_us / machines'
+    unit: 'microseconds'
+    how: 'the stretched sums, shared by eight times as many accelerators'
+  - id: wide_net_us
+    label: 'Time between machines, output split'
+    formula: '1000000 * (machines - 1) / machines * (in_bytes + out_bytes / machines) / group / net_speed + 2 * (machines - 1) * net_round'
+    unit: 'microseconds'
+    how: 'the parts of input and output that cross machines, shared by the eight in a machine, plus two sets of rounds'
+  - id: wide_us
+    label: 'Time on both links, output split over the wide group'
+    formula: 'wide_net_us + 1000000 * (group - 1) / group * (in_bytes + out_bytes / group / machines) / link_speed + 2 * (group - 1) * link_round'
+    unit: 'microseconds'
+    how: 'the time on the network, then passing input and answers round inside the machine'
+  - id: wide_token_us
+    label: 'Time on both links, token split over the wide group'
+    formula: '1000000 * weight_bytes * (7 / 64 / net_speed + 7 / 8 / link_speed) + 7 * (net_round + link_round)'
+    unit: 'microseconds'
+    aside: true
+    how: 'the weights from the other machines over the network, then passed round inside'
+  - id: wide_cost
+    label: 'Accelerator time a call takes, wide group against one machine'
+    formula: 'machines * wide_us / token_us'
+    unit: 'times'
+    how: 'eight times the accelerators, times the longer call, over the call on one machine'
+  - id: two_way_us
+    label: 'The training call, tokens cut across machines and outputs inside'
+    formula: 'sums_beside_us / machines + (1000000 * output_send / machines / link_speed + 3 * 2 * (group - 1) * link_round) / 3'
+    unit: 'microseconds'
+    aside: true
+    how: 'an eighth of the stretched sums, plus one of three pieces of an eighth of the sending'
+  - id: slow_token_us
+    label: 'The training call, token split, with the fast link a quarter slower'
+    formula: 'token_link_us + 1000000 * token_send / link_speed / 3'
+    unit: 'microseconds'
+    aside: true
+    how: 'the fetch, with a third more time for its bytes'
+  - id: slow_output_us
+    label: 'The training call, output split, with the fast link a quarter slower'
+    formula: 'max(sums_beside_us + (output_cut_us + 1000000 * output_send / link_speed / 3) / pieces, output_cut_us + 1000000 * output_send / link_speed / 3)'
+    unit: 'microseconds'
+    aside: true
+    how: 'the stretched sums plus one piece of sending, or all of it, with a third more time for the bytes'
+  - id: grid_runs
+    label: 'Runs in the whole test grid'
+    formula: 'grid_shapes * shape_runs'
+    unit: 'runs'
+    how: 'shapes, times three splits at four group sizes'
+  - id: grid_cost
+    label: 'What one test grid costs'
+    formula: 'grid_runs * run_s / HOUR * group * machines * price'
+    unit: 'dollars'
+    how: 'runs, times the time of each, times the accelerators in eight machines, times the price'
+  - id: part_shapes
+    label: 'Held-out shapes for each of the three limits, at least'
+    formula: 'grid_shapes / 2 / 3'
+    unit: 'shapes'
+    how: 'half the shapes are held out, chosen so that each of the three limits gets a third of them'
+  - id: out_ratio
+    label: 'How many times the best a split must be before it is out'
+    formula: '(100 + err_pct) / (100 - err_pct)'
+    unit: 'times'
+    how: 'the other split measured lower by the full error, against the best measured higher by it'
+  - id: output_ratio
+    label: 'Output split against the best, training call'
+    formula: 'output_us / token_us'
+    unit: 'times'
+    how: 'the output split''s predicted time, over the best one'
+  - id: inner_ratio
+    label: 'Inner split against the best, training call'
+    formula: 'inner_us / token_us'
+    unit: 'times'
+    how: 'the inner split''s predicted time, over the best one'
+  - id: spot_bound
+    label: 'Highest wrong rule-out rate a month with no reversal leaves likely'
+    formula: '100 * 3 / spot_runs'
+    unit: '%'
+    how: 'three over the splits timed: at a higher rate, one of them would nearly always have reversed'
+  - id: step_token_us
+    label: 'Forward and backward, token split'
+    formula: 'token_us + 2 * max(sums_beside_us, token_link_us)'
+    unit: 'microseconds'
+    aside: true
+    how: 'the forward call, then two multiplies with weights fetched and their changes summed beside them'
+  - id: step_output_us
+    label: 'Forward and backward, output split'
+    formula: 'output_us + max(2 * sums_beside_us + output_cut_us / pieces, output_cut_us)'
+    unit: 'microseconds'
+    aside: true
+    how: 'the forward call, then two multiplies with the same sending the other way'
+  - id: grad_net_us
+    label: 'Adding up the weight changes across machines, two-way split'
+    formula: '1000000 * 2 * (machines - 1) / machines * weight_bytes / group / net_speed + 2 * (machines - 1) * net_round'
+    unit: 'microseconds'
+    aside: true
+    how: 'an accelerator''s eighth of the weights, sent twice round the other seven machines, plus fourteen rounds'
