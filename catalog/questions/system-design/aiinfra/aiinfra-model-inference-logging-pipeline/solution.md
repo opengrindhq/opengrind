@@ -10,7 +10,7 @@ On 9 June she asks why. Osric looks after Credit, and has only the *request id* 
 
 He has two questions. What did the model see? And how many others were refused the same way?
 
-Her record had a hard trip. The machine that answered her, Server 88, had just lost its link to the main site, where records are kept.
+Her record had a hard trip. Records are kept in one building, the *main site*. Server 88, the machine that answered her, stands in a smaller one, and had just lost its link to the main site.
 
 On the same machines runs Damage, a model that reads photos of broken goods. Corwin, on the Repairs team, looks after it.
 
@@ -33,18 +33,15 @@ A few words first. The **front door** is the first server that a request reaches
 
 A model's **inputs** are the values it's given, such as a number of orders. Each version of a model comes with a **schema**, the written list of its inputs.
 
-So we build a pipeline that does six things:
+The answers give us most of the list. We add three things:
 
-- Record every prediction, with the inputs as the model saw them.
-- Never slow or fail a prediction.
-- Find one by its request id, and answer questions about a few inputs over months.
-- Protect personal fields everywhere, and delete a person on request.
+- Record the inputs as the model saw them.
+- Protect personal fields everywhere they are written.
 - Say how much was lost, for which model, and when.
-- Let each team read only its own models' records, and show that this holds.
 
-How well? Even a whole day without storage leaves a record of every prediction. One prediction is found in under a second, a year later. And each team sees the bill for its own models.
+How well? Even a whole day without storage leaves a record of every prediction. And each team sees the bill for its own models.
 
-We leave out noticing that a model has gone wrong. Another system does that, and may read these records. We also leave out what happened later, such as whether Hesper paid.
+We leave out noticing that a model has gone wrong, which another system does, and what happened later, such as whether Hesper paid.
 
 ## The numbers that matter {#numbers}
 
@@ -76,7 +73,7 @@ An input is also called a feature. So this is **feature logging**: saving the in
 
 {{figure: two-dates}}
 
-Why does the record say 0 months? Her orders, her income and her account number came with the request. Her months as a customer didn't. Server 88 had to fetch those from the profile service, on the main site. It couldn't reach it, so it filled in a 0.
+Why does the record say 0 months? Her orders, her income and her account number came with the request. Her months as a customer didn't. Server 88 had to fetch those from the profile service, on the main site. It couldn't, so it filled in a 0.
 
 No other system knows that.
 
@@ -98,7 +95,7 @@ One write to the file store takes about {{trip_ms}}. A whole prediction takes at
 
 > Think first: The model has its answer. What may the thread that serves Hesper do for the record, and what must it never do?
 
-A *thread* is one line of work inside a program. The thread that answers Hesper does just one thing for the record. It copies it into a **bounded buffer**, a fixed piece of memory set aside when the server starts. Then it moves on.
+A *thread* is one line of work inside a program. The thread that answers Hesper sends her answer first. Then it does just one thing for the record. It copies it into a **bounded buffer**, a fixed piece of memory set aside when the server starts. After that it's free for the next shopper.
 
 A second thread works in the background. It takes records from the buffer, packs {{batch_s}} of them into a *batch*, and sends the batch as one file. It gives way to the model when the machine is busy.
 
@@ -111,7 +108,6 @@ What if the buffer is full? Then the thread adds one to a count, and moves on wi
 | Option | Verdict |
 |---|---|
 | Send without waiting for a reply | Breaks: something must still hold the bytes while the network is slow. With no limit, that eats the server's memory |
-| A buffer, and wait for room when it's full | Breaks: once the store is away for longer than the buffer lasts, every shopper waits |
 | A buffer, and count what doesn't fit | Our pick |
 
 This code is a small library inside every model server. We'll call it the *recorder*.
@@ -120,7 +116,7 @@ The cost is that records sit in memory for a few seconds. If the program crashes
 
 ## Step 3: Wait out an outage on the machine's own disk {#disk}
 
-At 14:00, Server 88 loses its link to the main site. Shoppers still reach it, since the front door is on its own site. At the peak its buffer holds {{buffer_s}} of records. Hesper's is made at 14:07, long after it filled up.
+At 14:00, Server 88 loses its link to the main site. Shoppers still reach it, since its own building has a front door too. At the peak its buffer holds {{buffer_s}} of records. Hesper's is made at 14:07, long after it filled up.
 
 {{figure: cut-off@memory}}
 
@@ -128,29 +124,28 @@ At 14:00, Server 88 loses its link to the main site. Shoppers still reach it, si
 
 Give records a second place to wait, one that lasts for hours. The background thread now writes each batch to the machine's own disk. Batches that wait on a disk to be sent are called a **spool**.
 
-A third thread, the sender, reads the batches, oldest first, and sends them on. It deletes a batch only when the other side says it has it. While the link is down, batches pile up. When it's back, the sender works through them.
+A third thread of the recorder, the sender, reads the batches, oldest first, and sends them on. It deletes a batch only when the other side says it has it. While the link is down, batches pile up. When it's back, the sender works through them.
 
 {{figure: cut-off}}
 
-So Hesper's record goes into the buffer at 14:07, and a few seconds later into a batch on the disk. The batch stays there. At 15:30 the link returns, and at 15:31 her batch is sent.
+So Hesper's record is in a batch on the disk a few seconds after 14:07. At 15:30 the link returns, and at 15:31 her batch is sent.
 
 | Option | Verdict |
 |---|---|
 | A bigger buffer | Breaks: an hour and a half of records is {{cut_off_bytes}} of memory that the models need, and a crash loses it all |
-| Delete a batch as soon as it's sent | Breaks: a batch lost on the way is then gone from both ends |
 | Keep batches on disk until the other side has them | Our pick |
 
-The buffer now covers only a slow moment of the disk. And a crash of the program loses only what was still in memory.
+A crash of the program now loses only what was still in memory.
 
 The cost is {{disk_bytes}} of disk on every machine. If a disk dies, the batches on it die too. And records may now reach the store hours after they were made.
 
-How long does the disk last? At the peak, {{whole_h}}. That covers this cut, but not a bad day. What fills it so fast?
+How long does the disk last? At the peak, {{whole_h}}. That covers this cut, but not a bad day.
 
 ## Step 4: Keep the big inputs by a rule {#big-inputs}
 
-Only {{heavy_pct}} of predictions carry a photo or a long text. Yet those are {{heavy_part}} of the bytes on the disk, and of the bill for a year.
+Only {{heavy_pct}} of predictions carry a photo or a long text. Yet those are {{heavy_part}} of the bytes on the disk.
 
-Take one. A customer sends Repairs a photo of a cracked lamp. Corwin's Damage model reads it.
+Take one: a photo of a cracked lamp, which Corwin's Damage model reads.
 
 {{figure: photo@whole}}
 
@@ -201,10 +196,9 @@ One model could still take all the room. So each gets its own share of the buffe
 | Option | Verdict |
 |---|---|
 | Delete the oldest records to make room | Works at a cost: it keeps the newest, but each one deleted is a prediction with no record at all |
-| Drop records at random | Breaks: a shopper who asks may have no record |
 | Inputs first, then records, and count both | Our pick |
 
-The cost falls on a long outage. Osric would learn that Hesper was refused, by which version, and that her inputs were given up. He couldn't learn why. On 3 March the disk never got that full, so her inputs are safe.
+The cost falls on a long outage. Osric would learn that Hesper was refused, and that her inputs were given up. He couldn't learn why. On 3 March the disk never got that full, so her inputs are safe.
 
 ## Step 6: Gather each model's records into its own files {#gather}
 
@@ -214,7 +208,7 @@ At 15:31, Hesper's batch leaves Server 88. It holds every model on that machine,
 
 > Think first: Each machine's batch mixes every model it runs. How do Credit's records end up together?
 
-Sort the records by model before they become files in the store. The senders now send to a *log*, such as Kafka. A log is a queue that keeps what it's given for a while, here a day. It keeps {{log_copies}}, on different machines.
+Sort the records by model before they become files. The senders now send to a *log*, such as Kafka. A log is a queue that keeps what it's given for a while, here a day. It keeps {{log_copies}}, on different machines.
 
 The log is cut into parts. A record's model and request id decide which part it goes to. That's **partitioning**: splitting data into parts by a value each record holds. A busy model has several parts, and quiet ones share.
 
@@ -226,13 +220,12 @@ A sender may delete its batch once the log has it. And if a writer stops, the lo
 
 | Option | Verdict |
 |---|---|
-| Each machine writes a file for each of its models | Breaks: that's even more files, and each one is smaller |
 | Let the small files land, and merge them later | Works at a cost: no log to run, but every record is written twice, and reading is slow until the merge is done |
 | A log sorted by model, and writers behind it | Our pick |
 
 The cost is one more system to run, with a day of records on its disks. And a record waits up to ten minutes for its file to close.
 
-Credit's March is now in files of its own. But each file holds whole records, one after another, and Osric's second question needs very little of each.
+Each file still holds whole records, one after another, and Osric's second question needs very little of each.
 
 ## Step 7: Store each input as a column {#columns}
 
@@ -248,7 +241,7 @@ Turn each file on its side. A **columnar file** stores all the values of one col
 
 {{figure: four-rows}}
 
-Here are four of Credit's predictions from that hour. The months read 26, 0, 0, 0. The orders read 40, 31, 12, 0, and the answers yes, no, no, no. Osric reads these three lines and counts Hesper and Tarn: 2. Wells joined that day, so that 0 is true.
+Here are four of Credit's predictions from that hour, for Marlo, Hesper, Tarn and Wells. The months read 26, 0, 0, 0. The orders read 40, 31, 12, 0, and the answers yes, no, no, no. Osric reads these three lines and counts Hesper and Tarn: 2. Wells joined that day, so that 0 is true.
 
 Values in one column are alike, so they also pack smaller. For an average model's month, three columns are {{month_columns}}. A *query engine*, a program that spreads one question over many files, reads just those:
 
@@ -260,8 +253,7 @@ WHERE month = 'March' AND answer = 'no'
 
 | Option | Verdict |
 |---|---|
-| Put the records in a database, and index those inputs | Breaks: the next question names two others, and an index on every input is larger than the records |
-| Add machines to read faster | Works at a cost: every question pays for reading what it didn't ask about |
+| Put the records in a database, with a sorted list for each of those inputs | Breaks: the next question names two others, and a list for every input is larger than the records |
 | One column after another | Our pick |
 
 The cost is in the writers, which hold many records in memory before they can write a stretch of columns. And one whole record is now scattered, a value in each column.
@@ -276,7 +268,7 @@ At 15:31, Server 88 sends Hesper's batch, and the reply is lost. So at 15:32 it 
 
 > Think first: The same batch arrives twice, an hour and a half late. How is Hesper stored once, and in which hour?
 
-Let the record itself say which one it is, and when it was made. Then it doesn't matter when it arrives, or how often.
+Let the record itself say which one it is, and when it was made.
 
 - *When it was made:* the request id starts with the time, and a writer files the record by that time.
 - *Which one it is:* the recorder gives each record a number of its own when it copies it. The number is made of the machine, the moment the program started, and a count. So even a restart never gives one twice. We'll write Hesper's as 88-5120.
@@ -287,9 +279,9 @@ Now a writer can do **deduplication**: spotting a second copy of a record, and s
 
 {{figure: two-copies}}
 
-The first copy goes into Credit's hour from 14:00, and the second is skipped. The count is 2 again.
+The count is 2 again.
 
-A writer can crash halfway too. So it publishes its new files and its place in the log in one step, or not at all. The writer that takes over starts from that place. First it reads the last hour of the log again, only to learn the numbers.
+A writer can crash halfway too. So it publishes its new files and its place in the log in one step, or not at all. The writer that takes over starts from that place. It reads the last hour's numbers from the files, where they are one column.
 
 | Option | Verdict |
 |---|---|
@@ -306,13 +298,13 @@ Osric types in her request id. It starts with 3 March, 14:07. From 14:00 to 14:1
 
 The time in the id has already cut a year down to ten minutes. So we only need a way to search those.
 
-When ten minutes are over, a program called the *index maker* reads the ids from their files. It sorts them into one list. Each entry says: request id, record number, file, row. This is a **sorted index**: a list in order, so any id can be found without reading all of it.
+At each ten-minute mark, the writers close their files. A program called the *index maker* then reads the ids from them. It sorts them into one list. Each entry says: request id, record number, file, row. This is a **sorted index**: a list in order, so any id can be found without reading all of it.
 
 {{figure: ten-minutes@list}}
 
 Osric asks a small service, the *lookup*. It takes four trips to the file store:
 
-1. Read a short table at the end of the list. It says which block of the list can hold the id.
+1. A list is cut into blocks, with a short table at its end. Read the table. It says which block can hold the id.
 2. Read that block. It gives the file and the row.
 3. Read a short table at the end of that file. It says where each column is.
 4. Read the row's values, all at once.
@@ -323,7 +315,7 @@ That's about {{lookup_ms}}. The first list for 14:00 to 14:10 was made just afte
 
 Hesper is in the extra list. Her row says: Credit, version 12, months 0, orders 31, no. That's why she was refused.
 
-Sorting also puts any copies side by side. All but one are marked, and every reader skips the marked ones.
+Sorting also puts any copies side by side. One stays in the list. The rows of the others go into a tiny list of *rows to skip*, beside their data file. Every reader checks that, so Osric's count needn't open the big lists.
 
 | Option | Verdict |
 |---|---|
@@ -337,7 +329,7 @@ Osric has his answer. He is also looking at Hesper's income and account number. 
 
 ## Step 10: Lock personal fields before they leave the process {#lock}
 
-Hesper's income and account number lay readable on Server 88's disk for an hour and a half. Then they lay in the log, and now in the files. We promised to protect them everywhere they are written.
+Hesper's income and account number lay readable on Server 88's disk for an hour and a half, then in the log, and now in the files. We promised to protect them everywhere.
 
 {{figure: labels@plain}}
 
@@ -351,7 +343,9 @@ Mark every input in the schema as *plain*, *personal* or *never keep*. A version
 
 Which key? The recorder makes one for itself each hour. So no prediction waits for a key, and a machine that is cut off can still lock.
 
-But the main site has to open these fields later. So the recorder locks its hourly key too, in a way that only the *key service* can open. That's the one place where keys are looked after. The locked key travels with the batch.
+But the main site has to open these fields later, and the *key service* there is the one place where keys are looked after. For each day it makes a pair of keys. The *public* one can lock but not open, and every machine gets it a week ahead. The other can open, and never leaves the key service.
+
+So the recorder locks its hourly key with the day's public key, and sends it along with the batch.
 
 This is **envelope encryption**: locking data with one key, and that key with another.
 
@@ -380,30 +374,33 @@ In September, Hesper asks to be deleted. Her predictions lie across a year of fi
 
 Don't change the files. Give each person a key of their own, and destroy that.
 
-A writer already handles every record, so it does the change of locks. The key service opens the machine's lock, and the writer locks each personal field again with that person's key. It asks for thousands of keys in one call, and no shopper waits for it.
+First, whose record is it? The recorder now adds the account number of whoever is signed in to every record, locked like the rest.
 
-Each row also holds a *key number*, which says whose key it is. Only the key service knows which person has which number. The number is itself locked, so it looks different on every row. Otherwise it would tie all of one person's rows together.
+A writer already handles every record, so it does the change of locks. The key service opens the machine's lock, and finds the key for that account. The writer locks each personal field again with it. It asks for thousands of keys in one call, and no shopper waits for it.
 
-To delete Hesper, the key service destroys her key and her entry. Writers forget a key after ten minutes. From then on, her fields are noise in every file, and in every copy of it.
+Each row also holds a *key number*, which says whose key it is. Only the key service can open that number, or knows which person has it. Locked, it looks different on every row. Otherwise it would tie all of one person's rows together.
+
+To delete Hesper, the key service destroys her key, and the entry that says which number was hers. Her account goes on a list of deletions, so a late record can't get her a new key. Writers, and anything else that opens fields, forget a key within ten minutes. From then on, her fields are noise in every file, and in every copy of it.
 
 No file was touched. This is **crypto-shredding**: deleting data by destroying the only key that opens it.
 
 {{figure: one-person}}
 
-Machine keys must go too, or an old batch could still be opened. So those are destroyed after about a week. Go deeper counts when a deletion is really complete.
+Machine keys must go too, or an old batch could still be opened. So the key service destroys each day's opening key after seven days. Nothing can then open the machine keys of that day. Go deeper counts when a deletion is really complete.
 
 | Option | Verdict |
 |---|---|
 | Hide her rows from readers | Breaks: her income is still in the files, for anyone who reads them another way |
-| Rewrite the files she is in | Works at a cost: fine for a few people a year. With many a day, the same large files are rewritten again and again |
-| Rewrite everything once a month, without those who asked | Works at a cost: it reads the whole year each time, {{rewrite_rate}} without pause, from a store that charges for reading |
+| Rewrite the files without her | Works at a cost: fine for a few people a year. With many a day, it's the whole year again each month, {{rewrite_rate}} without pause, from a store that charges for reading |
 | A key for each person, destroyed on request | Our pick: keys for {{people}} are only {{keys_bytes}} |
 
 After this, Osric's lookup still finds the record: Credit, version 12, months 0, orders 31, no. Income and account number read "deleted". His count for March stays 2.
 
 Some predictions have no person, such as a search by a visitor who isn't signed in. Their typed text gets a key made for that model and day.
 
-The cost is that the key service must never lose a key by accident. That would delete people who didn't ask. The request id stays in the row too. So the order system, which knows whose request it was, has to delete its side.
+The cost is that the key service must never lose a key by accident. That would delete people who didn't ask. So a new key is on several machines before it's first used.
+
+The request id stays in the row too. So the order system, which knows whose request it was, has to delete its side.
 
 Now every team's records sit in one store. Corwin has no business reading Credit's.
 
@@ -413,7 +410,7 @@ Many teams share the store, the query engine and the lookup. A query by Corwin m
 
 > Think first: Corwin and Osric use the same query engine. How do you stop Corwin reading Credit's records, and how would you show it?
 
-Lock each model's files with a key for that model. The query engine and the lookup must ask the key service for that key each time. They get it only if the person's team may read the model.
+Lock each model's files with a key for that model. The query engine and the lookup must ask the key service for that key each time. They get it only if the person's team may read the model. The sorted lists cover all models, so only the lookup may open those.
 
 {{figure: who-reads@gate}}
 
@@ -421,18 +418,19 @@ So a wrong path or a mistaken query returns noise. Saved query results are kept 
 
 Personal fields have a second gate. They are opened one record at a time, by someone with that right, who gives a reason. Each opening adds a line to an **audit log**: a list of who opened what, when and why, which its readers can't change. To check Hesper's income in June, Osric gives her complaint as the reason.
 
-To show that it works, put made-up shoppers into every model's records, each with a marker. Once an hour, a test asks for them as every other team. A marker that comes back raises an alarm. Reports leave these shoppers out, so no count changes.
+To show that it works, put made-up shoppers into every model's records, each with a marker. Once an hour, a test asks for them as every other team, through the query engine and the lookup. A marker that comes back raises an alarm. Reports leave these shoppers out.
+
+The test also asks as the right team, and then a missing marker raises the alarm. Otherwise silence could mean that nothing was planted.
 
 {{figure: who-reads}}
 
 | Option | Verdict |
 |---|---|
-| Trust each team to read only its own files | Breaks: one wrong setting opens everything, and nobody would notice |
 | A folder for each team, with permissions | Works at a cost: a good first wall. But the query engine reads every folder, so a mistake there crosses it unseen |
 | A pipeline and a store for each team | Works at a cost: right for a team that the law keeps apart. For {{models}}, most would sit nearly idle |
 | A key for each model, and a test that keeps trying | Our pick |
 
-The cost is that every read needs the key service, so it has to be up. And the test tries only the paths that somebody thought of. So the keys are what prevent a leak. The test may tell us when they have failed.
+The cost is that every read needs the key service, so it has to be up. And the test tries only the paths that somebody thought of. So the keys are what prevent a leak, and the test may tell us when they have failed.
 
 ## The final design {#final}
 
@@ -442,7 +440,7 @@ This is what we keep.
 
 {{figure: kept}}
 
-First, Marlo's prediction, on an ordinary day, on Server 12.
+First, the prediction of Marlo, the customer who was told yes, on an ordinary day.
 
 {{figure: flow-keep}}
 
@@ -464,8 +462,6 @@ Spend the first half inside one model server. That's where a prediction can be h
 
 Say early what happens when the buffer is full, and when the disk is. Many people say "we send it in the background", and stop there.
 
-Expect pushes on the bill, on late records, on one greedy model, and on when a deletion is complete. Go deeper answers each.
-
 What each level should show:
 
 {{levels}}
@@ -474,18 +470,18 @@ What each level should show:
 
 We followed one record from March until it could answer a question in June.
 
-1. A profile that has changed: record the inputs in the model server, as the model saw them.
-2. A slow write: copy into a buffer and move on, and never wait for room.
-3. A machine cut off: keep batches on its own disk until the other side has them.
-4. Photos that fill the disk: a small version of all, and a few whole.
-5. A disk that fills anyway: give up inputs first, then records, and count both.
-6. Batches that mix models: a log sorted by model, and writers that build large files.
-7. A question about three columns: files that store one column after another.
-8. A batch that comes late and twice: a time and a number on each record.
-9. One id among trillions: a sorted list for each ten minutes.
-10. An income on a disk: lock it before it leaves the process.
-11. A person to delete: destroy that person's key, and leave the files.
-12. Teams that share a store: a key for each model, and a test that keeps trying.
+1. Record the inputs in the model server, as the model saw them.
+2. Copy into a buffer and move on. Never wait for room.
+3. Keep batches on the machine's disk until the other side has them.
+4. Keep a small version of every photo, and a few whole.
+5. Give up inputs first, then records, and count both.
+6. Sort by model in a log, and write large files.
+7. Store one column after another.
+8. Put a time and a number on each record.
+9. Keep a sorted list of ids for each ten minutes.
+10. Lock personal fields before they leave the process.
+11. Delete a person by destroying a key.
+12. Lock each model's files with its own key, and keep testing.
 
 Check yourself:
 
@@ -501,31 +497,29 @@ Three things are stored: the records, the sorted lists, and a day of records in 
 
 {{figure: bill}}
 
-The first {{first_days}} of records sit in the ordinary file store, and the rest of the year in a cheaper one that charges for reading. The sum leaves out the machines: the writers, the query engine and the key service. It also leaves out charges for each request and read, and the disk on every model server.
+The first {{first_days}} of records sit in the ordinary file store, and the rest of the year in a cheaper one that charges for reading. The sum leaves out the machines themselves, the disks on the model servers, and charges for each request and read.
 
-What if the bill must halve? First ask each team how long it needs its records, then tighten its rule for photos. Dropping records comes last. Each team sees its own line, so it can choose.
+What if the bill must halve? First ask each team how long it needs its records, then tighten its rule for photos. Dropping records comes last.
 
 ### One greedy model, and every machine back at once {#bursts}
 
-If every prediction on a machine carried a photo, the buffer would fill in {{photo_buffer_s}}. So each model has a share of the buffer and of the disk, in bytes, set from what it usually writes. Unused room is lent out, and the borrower gives it back first.
+If every prediction on a machine carried a photo, the buffer would hold only {{photo_buffer_s}} of them. So each model has a share of the buffer and of the disk, in bytes, set from what it usually writes. Unused room is lent out, and the borrower gives it back first.
 
 {{figure: shares}}
 
-On a machine where every prediction carries a photo, whole records last only {{photo_h}}. Then the small records last {{slim_h}} more. So a day still leaves a record of everything, but only just.
+On such a machine, whole records last only {{photo_h}}. Shrinking every photo may also be too much for a thread that gives way to the model. When it falls behind, it keeps only size and fingerprint, and counts that.
 
 When one machine comes back, it sends oldest first, and the log hardly notices. After an outage everywhere, thousands come back at once, and the log gives each one a pace. A machine held to a pace sends new batches first, so today's lookups work, and old ones with what is left.
 
-The log and the writers can take in {{write_room}} the average flow. New records use a third of that, so each hour away takes about {{drain_min}} to work off. It's quicker if inputs were given up.
+The log and the writers can take in {{write_room}} the average flow. So each hour away takes about {{drain_min}} to work off at the average, but {{drain_peak_h}} if all of it falls at the peak.
 
 ### When a record comes after its list {#after-the-list}
 
 Hesper's record came 80 minutes after its list was made. Such records are gathered into an extra list every few minutes, and an old ten minutes may have several. At night, a job folds them into the main list.
 
-The job publishes the new list in one step, but only if nothing changed since it began. If something did, it starts again. A lookup that is already running keeps reading the old lists, which are deleted a day later.
+The job publishes the new list in one step, but only if nothing changed since it began. A lookup that is already running keeps reading the old lists, which are deleted a day later.
 
-A late copy may already be in the main list. The index maker checks the record number there, and marks the copy as one to skip.
-
-A writer may also be paused, replaced, and then wake up. Now two of them think they own one part of the log. Each takeover gets a higher number, and publishing with a lower one is refused.
+A late copy may already be in the main list. The index maker checks the record number there, and adds the copy to the rows to skip.
 
 ### When a deletion is really complete {#fully-gone}
 
@@ -533,25 +527,19 @@ Hesper's key is gone within minutes. But two kinds of copies can still open her 
 
 {{figure: gone-by}}
 
-One is a batch under a machine's key. It may wait for five days on a disk, after which it's counted as lost, and for one more in the log. Machine keys can be opened for seven days, so nothing outlives them.
+One is a batch under a machine's key, on a disk or in the log. That day's opening key is destroyed after seven days. So a record that has waited for six gives up its locked fields. They're counted, and the plain part stays.
 
-The other is a backup of the key service, kept for 14 days. After a restore, the list of deletions is run again before anything is served.
+The other is a backup of the key service, kept for 14 days. A backup may hold her key. One made just before an opening key is destroyed still holds it. So the two limits add up, and everything is gone after about three weeks, inside the month.
 
-So everything is gone after about two weeks, well inside the month.
+Until then, her account number stays on the list of deletions, which is kept apart from the backups. After a restore, the list is run again before anything is served. And when a late record of hers arrives, the key service answers "deleted", and the writer drops the personal fields. After the three weeks, she leaves the list too.
 
-A late record can still arrive for someone who was deleted. The key service answers "destroyed", and the writer drops the personal fields. If Hesper signs up again, she gets a new key, and nothing old opens with it.
-
-Some records must be kept by law. Those use a second key for each person, which outlives the first. The answer to a deletion then says what is held, and until when.
+If Hesper signs up again, she gets a new account number and a new key.
 
 ### Counting people without naming them {#by-person}
 
 An analyst asks how many different people were refused, not how many times. The plain fields can't say. That's on purpose: a plain code for each person would tie a year of their rows together.
 
-So each row also holds a stand-in for the account number, made with that person's key and kept among the locked fields. A counting job with a right of its own opens the stand-ins and counts them. It gives back only the count. People who were deleted drop out of it.
-
-What if someone complains and has no request id? The order system usually has it. If not, the key service can run a slow job over that month's key numbers, and it leaves a line in the audit log.
-
-An analyst may need incomes too. The recorder can keep a wide band in plain beside the locked income. A narrow band, with a few other plain fields, would point to one person.
+So a counting job, with a right of its own, opens the locked account numbers and gives back only the count. It reads one model and a few days at a time. People who were deleted drop out of it.
 
 ### When a new version has other inputs {#new-version}
 
@@ -559,19 +547,13 @@ Files are kept by version, so each has the columns of its own schema. An added i
 
 The danger is an input that keeps its name and changes its meaning, such as an income that was yearly and is now monthly. So each input has an id in the schema. A new meaning gets a new id, and a query across versions goes by id.
 
-Teams also feed old records to a new version, to compare. For photos, that works only for those kept whole.
-
-### Half a million predictions at once {#many-ids}
-
-A team wants the inputs behind every complaint of a day, half a million request ids. That many single lookups would crowd out Osric's. So group the ids by their ten minutes. For each group, read the list once, in order, and pick out the matches. Then read only those stretches of the files. This runs as a batch job in the query engine, with a limit on the bytes that it may read. It gets plain fields only.
-
 ### When a part of the pipeline stops {#lost-parts}
 
 | What stops | What happens |
 |---|---|
 | The log | Batches wait on the machines' disks. Nothing is lost for hours, then inputs go first |
 | A writer | Another takes over from the last published place. Files come a little later |
-| The file store | Writers stop, and the log keeps a day. After that, batches wait on the disks |
+| The file store | Writers stop, and the log fills in about a day. It never drops a record that no writer has read. It refuses new ones, so batches wait on the disks |
 | The index maker | New predictions can't be looked up yet. Counting still works |
 | The key service | Nothing can be read, and writers wait. Recording goes on, since each recorder has its own key |
 
