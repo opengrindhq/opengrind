@@ -1,0 +1,188 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the system that tells each service in a backend where the others are running. There are {{instances}}
+  of {{services}}, making {{calls}} between them. Instances come and go all day. Calls must keep working when an
+  instance dies, and when your own system can't be reached.
+plan:
+- part: 'Scope: how many, how often they change, what may be stale'
+  minutes: 6
+- part: 'A first design: the list, and how a call finds an address'
+  minutes: 12
+- part: 'Instances that crash, start slowly, fail and stop'
+  minutes: 14
+- part: 'A big rollout, a lost registry machine, a silent zone'
+  minutes: 13
+checkpoints:
+- id: call-path
+  case: orders-3 calls accounts. How many network trips happen before the call leaves?
+  passes: None. orders-3 picks an address from its own copy of the list.
+  steps:
+  - every-call
+  - one-registry
+  hints:
+  - How many calls a second are there, and how many lookups does one machine answer?
+  - The answer changes about once a second in the whole company.
+  - Keep a copy of the list in each caller, and refresh it in the background.
+- id: registry-down
+  case: The whole registry is down for five minutes, and orders-3 restarts. Can it still call accounts?
+  passes: Yes. The copy is on its disk too, so it starts from the last list it had.
+  steps:
+  - every-call
+  - registry-dies
+  hints:
+  - Where is orders-3's copy kept?
+  - Memory doesn't survive a restart.
+  - Keep the copy on disk as well, and use it whenever the registry doesn't answer.
+- id: power-cut
+  case: accounts-7's machine loses power. When does its row go, and who removes it?
+  passes: The registry does, {{removal_min_s}} to {{lease_s}} later, when the row hasn't been renewed.
+  steps:
+  - crash
+  hints:
+  - Can a machine without power say goodbye?
+  - Let silence mean something.
+  - Give each row a time limit that its instance must keep renewing.
+- id: lost-packet
+  case: One renewal from a healthy instance is lost on the network. Does it fall off the list?
+  passes: No. Two more renewals are due before its lease runs out.
+  steps:
+  - crash
+  hints:
+  - How many renewals fit in one lease?
+  - One lost message should do nothing.
+  - Make the lease about three renewals long.
+- id: slow-start
+  case: accounts-8 needs {{warmup_s}} to load its data. How many calls fail while it loads?
+  passes: None. It registers only after its own check passes.
+  steps:
+  - ready
+  hints:
+  - What does "running" tell you about whether it can answer?
+  - Who knows best when the data is loaded?
+  - Let the instance test itself, and add its row only when the test passes.
+- id: slow-database
+  case: The database behind accounts slows down for a minute. How many accounts instances leave the list?
+  passes: None. The check covers only what each process owns.
+  steps:
+  - ready
+  hints:
+  - What does your check test?
+  - Every accounts instance shares that database.
+  - Leave shared things out of the check, or they all fail it together.
+- id: dead-but-listed
+  case: accounts-7 is dead but still listed, and orders-3 picks it. Does the call fail?
+  passes: No. Nothing answers within {{connect_ms}}, so the call goes to another instance, and accounts-7 is set
+    aside.
+  steps:
+  - failed-call
+  hints:
+  - What does orders-3 know that the registry doesn't yet?
+  - If it never connected, was the call sent?
+  - Try another instance at once, and set the failing one aside in the caller's own copy.
+- id: broken-caller
+  case: One orders instance has a broken network card. Every accounts instance looks dead to it. What happens to
+    the list everyone else uses?
+  passes: Nothing. A caller's opinion stays in its own copy, and it never sets aside more than half.
+  steps:
+  - failed-call
+  hints:
+  - Whose fault is it when everything fails at once?
+  - Should one caller's opinion change everyone's list?
+  - Set instances aside only in the caller's own copy, up to half of the list.
+- id: maybe-ran
+  case: A call was sent to accounts-7, and then the power went. Do you send it again?
+  passes: Only if the service says repeating it is safe, since it may have run.
+  steps:
+  - failed-call
+  hints:
+  - Is this the same as never having connected?
+  - The call may have finished just before the power went.
+  - Repeat it only when repeating is safe. Otherwise fail, and let the calling code decide.
+- id: clean-stop
+  case: A rollout stops accounts-8 with {{in_progress}} in progress. How many of them fail?
+  passes: None that finish within {{drain_max_s}}. It says it's leaving, keeps answering, finishes, then goes.
+  steps:
+  - planned-stop
+  hints:
+  - Does every caller hear at the same moment?
+  - What should it do between saying goodbye and leaving?
+  - Mark the row, answer for a few more seconds, refuse new calls, finish the rest, then exit.
+- id: rollout-bytes
+  case: A rollout of accounts changes its list {{rollout_changes}}. How much does the registry send, and does it
+    fit one network card?
+  passes: Only the changed rows, about {{change_push}}, well under the card's {{card_rate}}.
+  steps:
+  - big-rollout
+  hints:
+  - How big is the whole list, and how many callers get it?
+  - How many rows does one change touch?
+  - Send only the row that changed.
+- id: missed-one
+  case: orders-3 holds change 42 and receives 44. What does it do?
+  passes: It holds 44 back, and asks for everything since 42.
+  steps:
+  - big-rollout
+  hints:
+  - What does the jump from 42 to 44 tell you?
+  - Applying 44 now could leave a wrong copy that nobody notices.
+  - Hold it, and ask the registry for everything since your last number.
+- id: new-in-charge
+  case: The registry's leader dies, and another machine takes over. It has heard from no instance yet. Whom does it
+    remove?
+  passes: Nobody. It gives every lease its full time again.
+  steps:
+  - registry-dies
+  hints:
+  - Where were the times of the last renewals kept?
+  - Hearing nothing yet isn't the same as being dead.
+  - Start every lease from full on a new leader.
+- id: silent-third
+  case: Every instance in zone c stops renewing at once, but callers can still reach them. What do your lists look
+    like a minute later?
+  passes: The rows are all still there, marked unheard. Removals for that zone stopped after about {{pause_after_s}}.
+  steps:
+  - silent-zone
+  hints:
+  - How often do thousands of machines crash in the same second?
+  - What else could make them all go quiet?
+  - When many go quiet together, stop removing, mark them, and page a person.
+- id: late-goodbye
+  case: A process freezes, is replaced under the same name, then wakes up and removes "its" row. Is the replacement
+    still listed?
+  passes: Yes. The removal carries the old lease id, so the registry refuses it.
+  steps:
+  - old-process
+  hints:
+  - What do the two processes have in common?
+  - A name isn't enough to say who's asking.
+  - Give each registration its own id, and check it on every renewal and removal.
+self_check:
+  mid:
+  - I kept a copy of the list in each caller, so a call needs no lookup.
+  - I gave each row a time limit, and said how long a crash stays listed.
+  - Calls go on when the registry is down.
+  - An instance registers only when it can work.
+  senior:
+  - I said what a caller does between a crash and the row's removal, and which calls it may repeat.
+  - I stopped an instance without losing its calls.
+  - I sized a rollout, and sent only what changed.
+  - I said how a caller finds out it missed a change.
+  - I ran several registry machines that agree on each change.
+  staff:
+  - I told one crash from a silent zone, and stopped removals in time.
+  - A new leader removes nobody until it has listened for a full lease.
+  - I said why the registry can be strict when callers keep copies.
+  - A process that was replaced can't touch its replacement's row.
+  - I said what I'd measure, such as how late the news reaches callers and how many rows are unheard.
+variants:
+- id: two-regions
+  title: Two regions
+  change: Services run in two regions, and may call across when their own region has no healthy instance. What does
+    each registry know about the other region?
+- id: short-lived
+  title: Instances that live a minute
+  change: Many instances now live for only a minute. Which of your time limits stop making sense, and what do you
+    do instead?
+- id: always-accept
+  title: A registry that never refuses
+  change: Registering must work even when most registry machines are cut off. What do you give up, and how does a
+    caller now spot a missed change?

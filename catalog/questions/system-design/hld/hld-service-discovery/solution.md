@@ -453,7 +453,7 @@ If it renewed "accounts-8", it would keep its replacement's row alive. Worse, if
 
 {{figure: old-process}}
 
-So each lease has an id of its own, and every renewal and removal carries it. The old process still sends k3, and the row now belongs to k9. The registry refuses it. Refusing a message from an owner that has been replaced is called **fencing**. On being refused, the old process stops taking calls, and registers again only as a new instance.
+So each lease has an id of its own, and every renewal and removal carries it. The old process still sends k3, and the row now belongs to k9. The registry refuses it. Refusing a message from an owner that has been replaced is called **fencing**. On being refused, the old process stops taking calls. Its name is taken now, so it exits.
 
 The caller has the same problem the other way round. orders-3 may hold an old address that now belongs to a different service. So each instance has a certificate, a signed file that proves its service's name. The library checks it when it connects. If the name is wrong, it sends nothing, and tries another instance.
 
@@ -485,7 +485,7 @@ Zone c loses power. The leader sees what it saw in step 10, a third of the insta
 
 Until the marks arrive, one pick in three is dead. A second try fails too for {{two_dead}} of calls. All three tries fail for {{three_dead}}, and those calls fail.
 
-After about {{marks_at_s}}, the caller knows which rows are unheard. Its first try may still pick one, but its second goes to an instance the registry can hear. So calls stop failing.
+After about {{marks_at_s}}, the caller knows which rows are unheard. Its first try may still pick one, but its second goes to an instance the registry can hear. So calls stop failing. If the leader was in zone c, this takes some seconds longer, since a new one has to be chosen and then listen for a while.
 
 Then the caller goes one step further. When three unheard instances in a zone fail in a row, it skips all of that zone's unheard rows. For orders-3, that comes at about {{skip_at_s}}. It's safe because two separate views agree: the registry can't hear them, and the caller can't reach them. When only the registry's link is broken, as in step 10, the calls go through and nothing is skipped.
 
