@@ -18,7 +18,7 @@ Ask before you design. These answers shape everything after.
 |---|---|
 | How many calls, and how long are they? | About {{calls_per_day}} from a couple of hundred teams. The busiest hour is {{peak_factor}} the average. An average call has {{prompt_tokens}} of prompt and {{answer_tokens}} of answer. |
 | Which models can we use, and what do they cost? | For a million tokens, Alder's large model takes {{alder_in}} for prompts and {{alder_out}} for answers. Birch's takes {{birch_in}} and {{birch_out}}. House Small costs {{small_price}} of Alder's prices. About {{large_share}} of calls need a large model. |
-| Do providers limit how much we send? | Yes. We agreed a limit with each: {{account_quota}} of prompt, for the whole company, in their own tokens. Past that they refuse us. |
+| Do providers limit how much we send? | Yes. Our account with each has a limit: {{account_quota}} of prompt, for the whole company, in their own tokens. Past that they refuse us. |
 | What wait do users notice? | The wait for the first word. Aim for {{first_target_s}}. A healthy large model takes about {{first_token_s}}. |
 | If one provider fails, may another model answer? | Each product says. Most don't mind. Some have tuned their prompts to one model, and would rather get an error. |
 | How are teams billed? | Finance gets one invoice from each provider. The teams' bills must add up to it. |
@@ -29,7 +29,7 @@ A **token** is a piece of a word, the unit a model reads and writes. The **promp
 
 So we build one address for every team. It sends each call to a model that can do it, that the team may use, and that costs least. It counts what each team used, and holds each team to its budget and to its part of the shared accounts.
 
-How well? The first word comes within {{first_target_s}}, even when the first provider we try is silent. An answer never mixes two models unless the product asked. And no team passes its budget, whichever machine its calls land on.
+How well? For most calls of average length, the first word comes within {{first_target_s}}, even when the first provider we try is silent. An answer never mixes two models unless the product asked. And no team passes its budget, whichever machine its calls land on.
 
 We leave out running the models. To the gateway, House Small is one more provider. We also leave out selling models to outside developers, checking what a model says, and running the tools it asks for.
 
@@ -71,13 +71,13 @@ That picture is the whole happy path:
 
 An average answer stays open for {{stream_s}}, so {{peak_streams}} are open at once in the busiest hour. A machine holds {{instance_streams}}, and we plan it {{plan_use}} full, so we run {{instances}}.
 
-The free part takes over when a machine dies, or when a slow provider keeps answers open longer.
+The rest is room for when a machine dies, or when a slow provider keeps answers open longer.
 
 A load balancer, which spreads calls over machines, picks one for each call. The machines keep nothing that must outlive a call, so any of them will do.
 
-The cost is that every model call in the company now passes through this one service. If it stops, every assistant stops. So it runs on several machines and does little of its own.
+The cost: every model call in the company passes through this one service. If it stops, every assistant stops. So it does little of its own.
 
-It works on a good day. Now we break it, one move at a time. First, "always Alder" is an expensive way to choose.
+It works on a good day. Now we break it, one move at a time. First: "always Alder" is expensive.
 
 ## Step 2: Let each call say what it needs {#needs}
 
@@ -85,13 +85,13 @@ If every call goes to Alder, a day costs {{all_large_day}}. But only {{large_sha
 
 > Think first: Not every call needs the largest model. How does the gateway know which model may answer this one?
 
-Let the call say so. A team no longer names a model. Its call says what it needs: large or small, how long the prompt is, whether the model must call tools.
+Let the call say so. A team no longer names a model. Its call says what it needs: large or small, how long the prompt is, whether the model must call tools. Tools are actions our own programs do for a model, such as changing a delivery.
 
 The gateway keeps a model catalog, a list of every model with what it can do and what it costs. It crosses out every model that can't do the call. What is left may answer. This is **model routing**: choosing a model for each call by what the call needs.
 
 {{figure: cross-out}}
 
-Ines's call needs a large model that can call tools, since the assistant has to change a delivery. House Small is crossed out, and Alder and Birch stay.
+Ines's call needs a large model that can call tools. House Small is crossed out, and Alder and Birch stay.
 
 A minute earlier, Orders asked for a summary of her chat, for a person who may take over. That call is about as long, but a small model will do. House Small does it for {{small_call}}, where Alder would take {{large_call}}.
 
@@ -104,7 +104,7 @@ A minute earlier, Orders asked for a summary of her chat, for a person who may t
 
 A product that has tuned its prompt to one model may still name it. Then it gets that model or an error.
 
-The cost is trust. A hard call marked small gets a weak answer, and nothing here would show it. Go deeper checks a sample. We also haven't asked yet who may see a team's text. A later step does.
+The cost is trust. A hard call marked small gets a weak answer, and nothing here would show it. Go deeper checks a sample. A later step asks who may see a team's text.
 
 Two models are left for Ines's call. Birch's price list is lower.
 
@@ -138,19 +138,19 @@ Each message sends the whole chat again. So {{cached_tokens}} of Ines's {{prompt
 
 > Think first: Ines's fifth message carries her first four again. Does it matter which provider gets it?
 
-A provider keeps what it has just read for about {{cache_minutes}} after its last use. For tokens it still holds, it charges {{cached_price}} of the price. This is **prompt caching**. Some also take a small charge for keeping the text, and that goes in our price too.
+A provider keeps what it has just read for about {{cache_minutes}} after its last use. For tokens it still holds, it charges {{cached_price}} of the price, and the answer starts sooner, since there is less to read. This is **prompt caching**. Some also charge a little for keeping the text, and that goes in our price too.
 
 {{figure: fifth-message}}
 
 The discount saves {{warm_saving}} on this call, far more than the {{birch_gap}} between the providers. On Alder, Ines's call now costs {{warm_call}}. On Birch it's still {{birch_call}}. She stays on Alder.
 
-So the gateway remembers where each chat was last answered. We call that note a pin. It is filed under the team and the chat's id, and it lapses when the provider's copy would.
+So the gateway remembers where each chat was last answered. We call that note a pin. It is filed under the team and the chat's id, which the product sends with each call. It lapses when the provider's copy would.
 
 The pinned model is priced with its discount, and the others without. A chat moves only when moving is really cheaper, or when its model is crossed out.
 
 Pins live in a store in memory that all gateway machines share. If they're lost, each chat pays one full price, and nothing worse.
 
-The discount works only on the same model, in the same account, and only for the start of the prompt that hasn't changed. Orders puts its instructions first and the new message last, so the start stays the same. With the time of day on top, nothing after it would match, and every message would pay the full price. The Reviews job does exactly that.
+The discount works only on the same model, in the same account, and only for an unchanged start. Orders puts its instructions first and the new message last. With the time of day on top, nothing after it would match, and every message would pay the full price. The Reviews job does exactly that.
 
 The cost: chats stick to one provider, so load can't be spread freely. We now choose well, and most large calls go to Alder. At 19:05 Ines's call goes there, and nothing comes back.
 
@@ -166,7 +166,7 @@ Wait {{wait_s}} for the first token of a call like hers. If nothing comes, close
 
 Birch gets the call, and its first token comes {{first_token_s}} later. Ines sees her first word at {{retry_first_s}}. Her pin moves to Birch, which has now read the chat.
 
-It's safe, because Ines has seen nothing yet. It happens once, since there is time for one more try and not two. And the product must allow it. A call that named one model waits its full time, then gets an error.
+It's safe, because Ines has seen nothing yet. It happens once, since there is time for one more try and not two. And the product must allow it. A call that named one model waits the whole {{first_target_s}}, then gets an error.
 
 How long to wait depends on the prompt. A long one takes longer to read. So the wait grows with the part the model must read, from what that model usually takes.
 
@@ -183,7 +183,7 @@ After the first token the rule changes. Another model would write a different an
 
 Each try has its own number, so a late token from Alder is dropped.
 
-The cost: Alder may charge for the prompt it read. The gateway pays that from its own account, not from Orders' budget. And {{slow_share}} of healthy calls are slower than our wait, so they are paid for twice too, up to {{double_pay_day}} a day.
+The cost: Alder may charge for the prompt it read. The gateway pays that from a budget of its own, not from Orders'. And {{slow_share}} of healthy calls are slower than our wait, so they are paid for twice too, up to {{double_pay_day}} a day.
 
 Ines is fine. But the next call goes to Alder as well, and waits just as long for nothing.
 
@@ -197,21 +197,21 @@ Keep a **circuit breaker** for each model, a switch that stops calls to somethin
 
 {{figure: three-switches}}
 
-When more than one call in ten fails, the model is crossed out, like one that can't do the job. That is five times what a healthy model shows. After that, a few test calls go through. When they're fine, real calls return a few at a time, so our own crowd doesn't knock Alder over again.
+When more than one call in ten fails, five times what a healthy model shows, the switch opens. No real calls pass, and the model is crossed out, like one that can't do the job. Then one test call goes through every five seconds. When several in a row are fine, real calls return a few at a time, so our own crowd doesn't knock Alder over again.
 
-The first failures show after {{wait_s}}. Another second of them is a tenth of the window, and the news goes out within a second more. So for about four seconds each call finds out for itself, as Ines's did. Then new calls go to Birch with no wait.
+The first failures show after {{wait_s}}. Another second of them is a tenth of the window, and the news goes out within a second more. So for about three seconds each call finds out for itself, as Ines's did. Then new calls go to Birch with no wait.
 
 Only some errors count. Silence, a server error and crawling tokens are signs of illness. "Your prompt is too long" is the caller's mistake, and goes straight back. Each model has its own switch, since a provider often loses one model and keeps the rest.
 
-A model with two calls a minute can't be judged on ten seconds. Its window stretches until it holds fifty calls, and a test call every five seconds helps fill it. Six failures open the switch, so that takes about half a minute.
+A model with two calls a minute can't be judged on ten seconds. Its window stretches until it holds fifty calls, and test calls, again one every five seconds, help fill it. Six failures open the switch, so that takes about half a minute.
 
 The cost: Birch must be able to take all of it. That's {{birch_need}} in its own tokens, which fits its limit, and most days we don't use it. If both large models are out, a product hears "no model can take this". If the health service stops, each machine judges by its own calls, more slowly.
 
-Let Alder be healthy again. It still refuses Ines's call, and at once: "too many tokens this minute". Alder isn't ill. Our account is full.
+Now play 19:05 again, with Alder healthy. It still refuses Ines's call, and at once: "too many tokens this minute". Alder isn't ill. Our account is full.
 
 ## Step 7: Give each team its part of the account {#ceiling}
 
-The Reviews job has looped since 19:00. It tries to send {{job_call_share}} of the calls for a large model, which looks harmless. In tokens it is {{job_token_share}}, and alone that is more than our account may send. So Alder refuses everyone, Ines too.
+The Reviews job has looped since 19:00. It tries to send {{job_call_share}} of the calls for a large model, which looks harmless. In tokens it is {{job_token_share}}, and alone that is more than our account may send. So Alder refuses calls from anyone, Ines's too.
 
 {{figure: one-minute@open}}
 
@@ -223,7 +223,11 @@ Alder limits our account by tokens a minute, so we share it out in tokens a minu
 
 Everyone else needs {{large_tokens_min}} in this hour. The job wants {{job_tokens_min}}, and the account takes {{account_quota}}. With the ceiling, the job gets {{team_ceiling}}. Ines's call goes through.
 
-The gateway counts the prompt before it sends anything. A call over the ceiling is told "busy, try again in so many seconds", and it costs nothing. It isn't tried at Birch either, or the job would fill that account next. The same ceiling holds at every model, House Small included.
+The gateway counts the prompt before it sends anything. A call over the ceiling is told "busy, try again in so many seconds", and it costs nothing. It isn't tried at Birch either, or the job would fill that account next.
+
+At every other model, too, no team gets more than {{team_ceiling}}. House Small's own team sets its limit, well above what the small calls need.
+
+If Alder is full anyway and Ines's team is within its share, her call moves to Birch at once. That refusal is no sign of illness, so the switch doesn't count it.
 
 A team's calls land on every machine. So the counts sit in the shared store, beside the pins. Checking a count and adding to it is one step there. If the store stops, each machine allows its own part of every ceiling.
 
@@ -234,13 +238,13 @@ A team's calls land on every machine. So the counts sit in the shared store, bes
 | A fixed share for each team, never lent | Works at a cost: safe, but at night a team is refused while the account sits empty |
 | A share in tokens, with idle room lent up to a ceiling | Our pick |
 
-The cost: a team that really grows can hit its ceiling on a good day, with money to spare. So these refusals are shown apart from the others, and the team can ask for more.
+The cost: a team that really grows can hit its ceiling with money to spare. So these refusals are shown apart, and the team can ask for more.
 
 The job no longer hurts anyone else. But it still sends all weekend, at full price. Who pays, and how would we know?
 
 ## Step 8: Write a line before the call, and close it after {#record}
 
-The simplest gateway notes the cost when an answer ends. A try that never answered has no end, so nothing is noted, and the provider may still charge for its prompt. Those tries alone are up to {{double_pay_day}} a day.
+The simplest gateway notes the cost when an answer ends. A try that never answered is never noted, and the provider may still charge for its prompt. Those tries alone are up to {{double_pay_day}} a day.
 
 > Think first: Some tries never end, and some machines die with hundreds of answers half written. How do we still know what each one cost, and whose it was?
 
@@ -250,19 +254,19 @@ When the answer ends, a second line closes it. It holds the provider's own count
 
 {{figure: two-lines}}
 
-A meter, a program that reads the log, matches the two lines by the try's id and adds up each team. This is **metering**. A line that arrives twice counts once. A try that never closes is priced from our own estimate once it can't still be running, and marked "estimated".
+A meter, a program that reads the log, matches the two lines by the try's id and adds up each team. This is **metering**. A line that arrives twice counts once.
 
-So when a machine dies with its {{open_each}} open answers, each one still has a name and a price.
+When the gateway gives up on a try, as it did at Alder, it writes the closing line itself: "given up, the gateway pays". Trying twice was our choice, not Orders'.
 
-Suppose Ines's call went to Birch. We counted {{prompt_tokens}} of prompt, and Birch reports {{birch_prompt}} and bills those.
+So only a dead machine leaves lines open. Each of its {{open_each}} answers still has a team and a price. Once it can't still be running, that team pays our estimate, marked "estimated".
 
-A bill made from our own count would be {{own_short}} short. So the closing line keeps Birch's count, and the prices that held when the call began.
+Ines's call went to Birch. We counted {{prompt_tokens}} of prompt, and Birch reports {{birch_prompt}} and bills those. A bill made from our own count would be {{own_short}} short. So the closing line keeps Birch's count, and the prices that held when the call began.
 
-Orders pays for the try that answered her. The silent try at Alder is there as well, under the gateway's own name.
+Orders pays for the try that answered her.
 
 The cost: every call waits a few milliseconds for the log. If the log can't be written, the call isn't sent. So the log runs on three machines and works with two.
 
-Each team now has a total. The provider has one too, and they aren't the same.
+Each team now has a total. The provider's total isn't the same.
 
 ## Step 9: Match our lines against the provider's, every day {#invoice}
 
@@ -276,11 +280,11 @@ Once a day a job fetches each provider's usage report and compares it with our r
 
 {{figure: side-by-side}}
 
-Ines's call is the same on both sides. For a cut answer we had only a guess, so the provider's count wins. For a silent try they charged a prompt, and the gateway pays.
+Ines's call is the same on both sides. For a cut answer we had only a guess, so the provider's count wins. For a silent try they charged a prompt, and our line already says that the gateway pays.
 
-The last is a call we never saw. Somebody still uses an old key outside the gateway. We find it, its team pays, and we turn it off.
+The last is a call we never saw: somebody uses an old key outside the gateway. Its team pays, and we turn the key off.
 
-What is left with no cause is shared between the teams that used that model, by what they spent, and shown as its own line. If it's more than {{gap_limit}} of the day, about {{gap_dollars}}, nothing is shared out. The day stays open until a person has looked. The silent tries alone could pass that, if nobody had written them down.
+What is left with no cause is shared between the teams that used that model, by what they spent, and shown as its own line. If it's more than {{gap_limit}} of the day, about {{gap_dollars}}, nothing is shared out. The day stays open until a person has looked.
 
 | Option | Verdict |
 |---|---|
@@ -304,7 +308,7 @@ Before a call, the gateway takes a **reservation**: it sets aside the most the c
 
 A call must state that length, and gets {{max_answer}} if it doesn't. A silent provider may send the call elsewhere, so we price it on the dearest model still on its list. Where we only have a ratio, we count a little high.
 
-If the money left covers it, the call goes. If not, it is refused. When the answer ends, the real cost moves to "spent", and the rest goes back.
+If the money left covers it, the call goes. If not, it is refused. When the answer ends, the meter moves the real cost to "spent" and gives the rest back.
 
 {{figure: ten-at-once@look}}
 
@@ -312,13 +316,15 @@ Suppose Reviews has one dollar left, and ten of its calls land on different mach
 
 {{figure: ten-at-once}}
 
-So checking and taking are one atomic write, a single step that no other call can slip into. Now each call sets {{job_hold}} aside. {{holds_fit}} go, and {{holds_refused}} are refused. Nothing passes the limit, wherever the calls land.
+So checking and taking are one atomic write, a single step that no other call can slip into. Now each call sets {{job_hold}} aside. {{holds_fit}} go, and {{holds_refused}} are refused.
 
-Is one database enough? Two small writes a call are {{budget_writes}} in the busiest hour, spread over a couple of hundred rows. One database with a copy carries that. A few milliseconds are small beside the time a model takes to begin.
+The limit holds, wherever the calls land. A ratio or an estimate can be wrong by a few cents a call, and no more.
+
+Two small writes a call are {{budget_writes}} in the busiest hour, spread over a couple of hundred rows. One database carries that, with a copy that has each write before the call goes. A few milliseconds are small beside the time a model takes to begin.
 
 If a machine dies, nothing is stuck. Each amount set aside carries its try's id. The meter prices the open line and gives the rest back. An amount with no line at all lapses by itself, once the call can't still be running.
 
-The cost: near its limit, a team is refused with a little still unspent, which comes back as its answers end. And no call can start without this store. Go deeper says what happens when it stops.
+The cost: near its limit, a team is refused with a little still unspent. And no call can start without this store. Go deeper says what happens when it stops.
 
 The limit holds. But the first thing Reviews hears about it is a refusal, in the middle of the night.
 
@@ -333,18 +339,20 @@ A refusal suits a job that sums up reviews. If Orders is refused, Ines and every
 Give each budget two marks. The hard one is the limit, and there every new call is refused. The **soft limit** comes earlier, at {{soft_mark}} of the budget, and what it does is the team's choice:
 
 - Warn, and change nothing.
-- Send calls marked "small will do" to House Small.
+- Move calls to House Small, if they carry a second mark: "large, but small near the limit".
 - Ask a named person for more. They raise the limit with one click, and the next call goes through.
 
 A warning also goes out much sooner. It fires when the spending of the last hour, carried forward, would reach the limit within a day.
 
 {{figure: weekend}}
 
-Follow the job. It starts on Friday the first at 19:00, with the budget untouched. Within the hour Reviews gets a warning, and nobody reads it. After {{soft_hours}} it reaches the soft mark.
+Reviews chose the second rule, and put that mark on its calls. The job starts on Friday the first at 19:00, with the budget untouched. Within the hour Reviews gets a warning, and nobody reads it. After {{soft_hours}} it reaches the soft mark.
 
-Its calls are marked "small will do", and House Small can read prompts that long. The ceiling there is the same, and each call costs a tenth, so the last fifth of the money lasts longer. The limit stops the job after {{rule_hours}}, around midday on Saturday. On Monday Reviews finds {{team_budget}} spent, not {{job_unseen}}.
+Until then its calls asked for a large model. Now they move to House Small, which can read prompts that long. The ceiling is the same, and each call costs a tenth, so the last fifth of the money lasts longer.
 
-Orders chose the third rule. At its soft mark a named person is asked, and its customers notice nothing.
+The limit stops the job after {{rule_hours}}, about one o'clock on Saturday. On Monday Reviews finds {{team_budget}} spent, not {{job_unseen}}.
+
+Orders chose the third rule. At its soft mark a named person is asked. If they answer in time, its customers notice nothing.
 
 | Option | Verdict |
 |---|---|
@@ -353,7 +361,7 @@ Orders chose the third rule. At its soft mark a named person is asked, and its c
 | Cut the answers that are running | Works at a cost: it saves the end of a few answers, and leaves people with half of one |
 | The team's own rule at a soft mark, a refusal at the limit | Our pick |
 
-An answer that is already streaming always finishes, since its money was set aside. A refusal says "budget spent", so the product can show its own message. Orders' assistant would hand Ines to a person.
+An answer that is already streaming always finishes, since its money was set aside. A refusal says "budget spent", so the product can show its own message. If nobody had answered for Orders, its assistant would hand Ines to a person.
 
 The cost: Reviews has no model for the rest of the month, unless someone raises its limit. And calls that move to House Small get weaker answers, which is why the product has to allow it first.
 
@@ -387,7 +395,7 @@ How do we show it? In the records, People must have no line at Alder or Birch, e
 
 Two test teams also send calls through every machine all day, each with a secret word of its own. A watcher looks for either word in the wrong answer. One of them also breaks its own calls to House Small on purpose, to see that nothing goes out.
 
-The cost: when House Small is down, People waits. The test calls cost a little. They find a mistake that happens often, and may miss a rare one, so the checks are what prevent it. This is the final design.
+The cost: when House Small is down, People waits. And the test calls may miss a rare mistake, so the checks are what prevent it. This is the final design.
 
 ## The final design {#final}
 
@@ -395,7 +403,7 @@ Here's the whole system.
 
 {{figure: map}}
 
-First, Ines's call on a good evening, from her chat to a closed line.
+First, Ines's call on a good evening, from her chat to a closed line. It's really two calls of this shape: the model asks for the change, Orders' program makes it, and a second call writes the reply.
 
 {{figure: flow-ines}}
 
@@ -415,17 +423,15 @@ Draw the happy path first, in five moves. Then break it. Here's one way to use 4
 | 9 | Steps 7 to 9: a share of the account, two lines a try, matching the invoice |
 | 10 | Steps 10 to 12: money set aside, two marks, each team's text |
 
-Work out one call's price on both providers early, on the board. It shows why a token is the wrong unit, and most later steps use it.
+Work out one call's price on both providers early, on the board. Most later steps use it.
 
-Expect pushes on an answer that stops half way, on a model that is slow but not down, on a budget store that stops, and on whether the small model is good enough. Go deeper answers each.
+Expect pushes on an answer that stops half way, a model that crawls, a budget store that stops, and a small model that may not be good enough. Go deeper answers each.
 
 What each level should show:
 
 {{levels}}
 
 ## Recap {#recap}
-
-We started with a small program that works on a good day, and broke one move at a time.
 
 1. Dozens of wirings: one address, an adapter for each provider.
 2. The best model for everything: each call says what it needs.
@@ -446,17 +452,17 @@ Check yourself:
 
 ## Go deeper {#go-deeper}
 
-These are the pushes that come after the core.
-
 ### Checking that the small model is good enough {#good-enough}
 
-A product marks its calls "small will do". To see if that is right, send one small call in a hundred to a large model as well, and compare. The user gets only the small model's answer. That costs about {{sample_day}} a day.
+A product marks its calls "small will do". To see if that is right, send one small call in a hundred to a large model as well, and compare. The user gets only the small model's answer. The gateway pays for the copies, up to {{sample_day}} a day.
+
+A copy goes only to a model on its team's own list, and so does the grading. People's letters may not leave the company, so nobody copies them. That team checks a few answers itself.
 
 {{figure: sampled-calls}}
 
-If an answer has a fixed format, a program compares them. Otherwise a grading model says whether the small answer is as good, and people check some of its grades. Each team gets its own score, with how sure we are. A small team may need a week before it has enough calls to say anything.
+If an answer has a fixed format, a program compares them. Otherwise a grading model does, and people check some of its grades. Each team gets its own score, with how sure we are. A small team may need a week of calls.
 
-A team below its own bar is told, and marks those calls large. Another way is to let the small model try first, and go up when its answer looks weak. That saves money when most calls pass, and costs a second wait when they don't.
+A team below its own bar is told, and marks those calls large. Another way is to let the small model try first, and go up when its answer looks weak. That costs a second wait.
 
 ### Finishing an answer that stopped half way {#half-answer}
 
@@ -464,7 +470,9 @@ By default a stopped answer ends with "cut". A product may ask for more: let the
 
 {{figure: joined-halves}}
 
-That's fine for plain text a person reads. It's bad for a fixed format or a tool call, where one odd character breaks the rest. And the second half may contradict the first. The records show both models, and the team pays for both parts.
+That's fine for plain text a person reads. It's bad for a fixed format or a tool call, where one odd character breaks the rest. And the second half may contradict the first.
+
+The team pays for both parts. So the gateway sets money aside a second time before Birch starts. If the budget can't cover it, the answer ends with "cut".
 
 ### Slow, but not down {#crawling}
 
@@ -474,13 +482,13 @@ Suppose Alder's tokens crawl, but never stop for five seconds. Its answers stay 
 
 So each machine has a cap on open answers for each model. Past it, new calls take their next choice. The switch from step 6 sees the crawl as well, since it counts the gaps between tokens.
 
-When a user leaves, the gateway closes the provider's call too. Each further token costs money, and nobody is reading.
+When a user leaves, the gateway closes the provider's call too, since each further token costs money.
 
 ### Keeping whole answers in the gateway {#same-answer}
 
-The gateway can keep an answer for a short time, filed under the team, the model, the settings and the whole prompt. If the very same call comes again, nobody pays. Exact repeats are rare in chats and common in jobs, so each product chooses. The Reviews job would gain nothing, since the time on top makes each prompt new.
+The gateway can keep an answer for a short time, filed under the team, the model, the settings and the whole prompt. If the very same call comes again, nobody pays. Exact repeats are rare in chats and common in jobs, so each product chooses.
 
-Some gateways also reuse an answer for a question that only looks similar. "Move it to Tuesday" and "move it to Thursday" look very similar. So keep that for fixed questions, such as opening hours. Kept answers never cross teams.
+Some gateways also reuse an answer for a question that looks similar. But "move it to Tuesday" and "move it to Thursday" look similar too. So keep that for fixed questions, such as opening hours. Kept answers never cross teams.
 
 ### When a price changes, and other small print {#a-price-changes}
 
@@ -490,7 +498,7 @@ A charge for keeping a prompt goes to the call that asked for it. A discount on 
 
 ### A budget without asking the store on every call {#slices}
 
-One store is enough at our size. At a hundred times the calls, or with gateways in several regions, it isn't. Then each machine takes a slice of a team's budget in one write, and sets money aside from that slice.
+At a hundred times the calls, or with gateways in several regions, one store isn't enough. Then each machine takes a slice of a team's budget in one write, and sets money aside from that slice.
 
 {{figure: slices-of-one}}
 
@@ -502,9 +510,9 @@ The store still hands out each dollar once, so the limit holds. The cost is mone
 
 Most of these mend themselves, as the steps said. Two need a rule of their own.
 
-The budget store's copy takes over in a few seconds. Until then, each machine may give a team far from its limit a small fixed credit. A team near its limit hears "try again".
+The budget store's copy takes over in a few seconds. Until then, each machine may give a team far from its limit a small fixed credit, which is counted afterwards. A team near its limit hears "try again".
 
-The log is stricter: with no line there is no call. We'd rather refuse for a minute than spend money we can't explain.
+The log is stricter: with no line there is no call. We'd rather refuse than spend money we can't explain.
 
 ### What gives way first, and what to watch {#watch}
 
@@ -512,4 +520,4 @@ Our accounts give way first. So watch each one's tokens a minute against its lim
 
 Then watch, for each model, the time to the first word, second tries and open switches. For each team, watch dollars a call, and refusals at the ceiling and at the limit, shown apart.
 
-Two quieter ones matter too. The share of prompt tokens the providers still held falls to nothing when a product puts something new at the top of its prompt. And our estimated prices against the real ones show when a provider's token count has drifted.
+Two quieter ones matter too. The share of prompt tokens the providers still held falls to nothing when a product changes the top of its prompt. And our estimates against the real prices show when a ratio has drifted.
