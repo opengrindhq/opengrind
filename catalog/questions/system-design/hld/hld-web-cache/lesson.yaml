@@ -147,7 +147,8 @@ steps:
       one fragment for all its prices.
     board: map@split-price
   - say: Now, what makes {{price_max}} true? First, the origin reads prices from its main database, the
-      copy that takes every write. Other copies can lag a little behind.
+      copy that takes every write. Other copies can lag a little behind. Prices are most of what we fetch,
+      so that database is split into parts and sized for those reads.
   - say: Second, the cache counts the price's age from the moment it asked, on its own clock. So the price
       can only be younger than we think.
     note: age starts when we ask
@@ -221,14 +222,14 @@ steps:
     note: one home for each key
   - say: 'We use consistent hashing: when a machine is lost, only its own keys move.'
     note: 'consistent hashing: only the lost keys move'
-  - say: How many machines? Look at what a site could run out of. Memory needs the most. With one spare,
-      that's {{site_machines}} a site.
+  - say: How many machines? Look at what a site could run out of. Memory needs the most. A machine fills
+      {{fill_share}} of its memory with copies, so that's {{memory_machines}}. With one spare, {{site_machines}} a site.
     board: what-decides
   - say: All of the coat's requests now land on one machine. That's fine. Even {{viral_rps}} is a fraction
       of the {{machine_rps}} it can answer. A key busier than that would be kept on two or three.
     board: map@hot-pages
-  - say: A full machine drops the copy that was asked for longest ago. And if a machine dies, its share
-      of pages is simply fetched again.
+  - say: A full machine drops the copy that was asked for longest ago. And if a machine dies, its
+      pages are fetched again. At worst that's {{lost_machine_rps}} more at the origin, about a tenth.
   term: consistent-hashing
 - step: fetch-once
   frame: The coat goes viral, at {{viral_rps}}. Its copy has just gone. The part of the database that holds
@@ -260,6 +261,8 @@ steps:
   - say: What if that fetch never comes back? Then the fetch and everyone waiting give up after {{wait_max}}.
       So at most {{waiting_max}} can be waiting for the coat.
     note: wait {{wait_max}} at most
+  - say: A machine can hold {{waiting_cap}} in all, whatever page they want. Past that, a request gets the "busy" page
+      at once.
   - say: They get a "busy, try again" page that reloads by itself after a short random pause. And the machine
       leaves that page alone for a second before it tries again.
   - say: If the machine itself dies halfway, its shoppers reload, and the key's new home fetches once more.
@@ -293,7 +296,8 @@ steps:
   - say: Say the price was asked for at noon. At 24 seconds past, a request gets it and starts a fetch.
       A fifth of a second later the new price is in. Nobody waited.
   - say: If the origin were down, the old price would be sent until 30 seconds past. Then the page says "price
-      unavailable". The description stays until it's {{page_max}} old.
+      unavailable". The description stays until it's {{page_max}} old. In a long outage we'd choose to
+      show descriptions for longer, never prices.
   term: stale-while-revalidate
 - step: purge-tags
   frame: Nadia works at Thistle. She corrects the coat's description, and lowers its price from 120 to 90.
@@ -326,8 +330,8 @@ steps:
     note: save, then purge
   - say: If the coat is viral, a crowd comes right behind the purge. Our one fetch a site takes care of
       that.
-  - say: What about a page that's already in a browser? We can't recall it. So we tell browsers to ask us
-      each time. An open tab may show the old price until it's reloaded, and checkout reads the real one.
+  - say: What about a page that's already in a browser? We can't recall it. So we tell browsers to check
+      with us before they show a page they kept. An open tab may show the old price until it's reloaded, and checkout reads the real one.
   - say: Stock that moves with an order sends no purge. There are too many orders, and the limit of {{price_max}}
       covers it.
   term: cache-tag
@@ -386,15 +390,15 @@ steps:
   hint: Two parts. What already limits how long any copy can live? And where could the purge wait until it's
     heard?
   beats:
-  - say: Make the purge as durable as the change. The origin writes both in one database transaction, so
-      either both are saved or neither is.
+  - say: Make the purge as durable as the change. The origin no longer sends it. It writes both in one
+      database transaction, a group of writes that are all saved, or none is.
     board: resend@together
   - say: The purge is a row in an outbox, a table of messages still to be sent.
     note: 'outbox: saved with the change'
   - say: A small worker, the relay, sends each row to every machine, again and again, until each one confirms.
       A repeat does no harm, since a machine drops only older versions.
     board: resend@again
-  - say: How wrong can Frankfurt be until then? Anything it asks for after the save is right. An older copy
+  - say: How wrong can Frankfurt be until then? It still reaches the origin, so anything it asks for after the save is right. An older copy
       lives only to its own limit. So {{price_max}} for a price, and {{page_max}} for a page.
     board: deaf-site
     note: the lives are the limit
@@ -402,7 +406,8 @@ steps:
       long a missed one can last.
     board: map@missed-purge
   - say: Who notices? When the oldest unconfirmed purge passes {{purge_target}}, someone is told. The alarm
-      reads the outbox, so it also catches a relay that has stopped. A second relay then takes over.
+      reads the outbox, so it also catches a relay that has stopped. It then starts a second relay. If both
+      send, a repeat does no harm.
   term: outbox
 recap:
 - say: Here's the whole system. We followed one copy, the coat's page, and fixed each moment where a plain

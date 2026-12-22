@@ -74,7 +74,7 @@ scope:
     - you: How many pages are popular?
       them: 'About {{hot_pages}}, counting each language. The rest are opened now and then.'
     - you: What if the origin is slow or down?
-      them: Keep showing descriptions for a little while. Never show an old price as if it were current.
+      them: Keep showing descriptions, even if they get older than usual. Never show an old price as if it were current.
   must:
     - Serve popular public pages without asking the origin.
     - Never show one shopper's page to another.
@@ -241,7 +241,8 @@ steps:
     cost: >-
       A second request per product page, and the price appears a moment after the
       page. If no price young enough can be had, the page says "price unavailable, try
-      again" rather than show an old one.
+      again" rather than show an old one. Prices run out sooner, so they are most of what the
+      cache fetches, and the main database is split and sized for those reads.
     leaves_open: 'Every {{page_life}} the cache throws away a page that almost certainly hasn''t changed, and has it built again.'
     numbers: [page_life, price_max, hot_pages, whole_page_renewals, page_renewals]
     term: fragment
@@ -304,7 +305,7 @@ steps:
       Each site gets a group of machines, and each key lives on one of them. The load balancer
       hashes the key to pick it. With
       consistent hashing, losing a machine moves only its own keys. Memory decides the size: {{site_machines}} a site
-      with one spare. That's more than the requests or the network links need, since only
+      with one spare, since a machine fills {{fill_share}} of its memory with copies and the pages need {{memory_machines}}. That's more than the requests or the network links need, since only
       page requests carry {{page_bytes}}. When a
       machine is full, it drops the copy that was asked for longest ago.
     moves: [breaking-number, options-with-verdicts]
@@ -320,7 +321,7 @@ steps:
     cost: >-
       All requests for one key land on one machine. That's fine here: even
       {{viral_rps}} is a fraction of the {{machine_rps}} one machine answers. When a machine dies, its share of pages
-      must be fetched again. One key busier than a whole machine would be kept on several.
+      must be fetched again, at most {{lost_machine_rps}} more at the origin, about a tenth. One key busier than a whole machine would be kept on several.
     leaves_open: The coat's page lives on one machine a site. What happens when it isn't there, and the coat is viral?
     numbers: [hot_pages, page_bytes, hot_bytes, machine_memory, site_machines, request_machines, viral_rps, machine_rps]
     term: consistent-hashing
@@ -364,9 +365,10 @@ steps:
     cost: >-
       If that one fetch is slow, everyone waiting is slow with it. And if the machine
       dies mid-fetch, its waiting shoppers must reload. Another machine then
-      fetches the page, at worst one extra build. At most {{waiting_max}} wait at once.
+      fetches the page, at worst one extra build. At most {{waiting_max}} wait for the coat at once, and a machine has
+      room for {{waiting_cap}} over all its pages.
     leaves_open: 'A crowd now costs one fetch a site. But every time the coat''s copy ends its life, that crowd still stands and waits.'
-    numbers: [viral_rps, render_s, viral_renders, product_rps, wait_max, waiting_max]
+    numbers: [viral_rps, render_s, viral_renders, product_rps, wait_max, waiting_max, waiting_cap]
     term: request-coalescing
     pictures: [crowd]
     ask: The coat goes viral, and its copy has just gone. What should the origin see?
@@ -510,7 +512,7 @@ steps:
       transaction, the purge as a row in an outbox table. A relay, a small worker,
       reads new rows and sends each to every machine, again and again, until each one
       confirms. A repeat does no harm: a machine drops only copies older than the version
-      named. While Frankfurt can't hear, the lives we chose earlier limit the harm. Every copy
+      named. While Frankfurt can't hear but the origin answers, the lives we chose earlier limit the harm. Every copy
       asked for after the save is right, so a price is wrong for at most {{price_max}} after it,
       and a page for at most {{page_max}}.
     moves: [options-with-verdicts, break-and-fix]
@@ -528,7 +530,7 @@ steps:
       from before the save has run out. {{purge_target}} is the normal
       case, not a promise; the limits are the promise. When the oldest unconfirmed purge passes
       {{purge_target}}, someone on call is told. That alarm reads the outbox itself, so it also goes
-      off when the relay has stopped, and a second relay takes over.
+      off when the relay has stopped, and starts a second one. If both send, a repeat does no harm.
     leaves_open: Nothing. This is the final design.
     numbers: [price_max, page_max, purge_target]
     term: outbox
@@ -581,7 +583,8 @@ go_deeper:
     title: 'A public route that answers with a private page'
     covers: >-
       The answer check refuses it, but a crowd is waiting on it: each may not share it, so the machine remembers "don't share" for a short while and
-      lets a limited number through. Tests that render every public route with a shopper's cookie, and treating a leak as an incident
+      lets a limited number through. A test on the origin itself, before each release: open private pages as a made-up shopper, then ask for every public route without a cookie
+      and look for that shopper's name. Treating a leak as an incident
   - id: open-tab
     title: 'Copies in browsers, and tabs left open'
     covers: >-
@@ -602,13 +605,13 @@ go_deeper:
   - id: origin-down
     title: 'The origin is down for an hour'
     covers: >-
-      What runs out when: prices at their limit, then pages. Showing descriptions for hours in an outage (stale-if-error), what that costs when a purge was missed,
-      why checkout stays closed, and why errors aren't kept
+      What runs out when: prices at their limit, then pages. Showing descriptions until they're {{outage_max}} old (stale-if-error), which gives up the {{page_max}} limit for descriptions only:
+      a correction saved just before the outage can stay wrong that long. What shoppers see for everything else, why checkout stays closed, and why errors aren't kept
   - id: wide-purge
     title: 'A change that touches every page'
     covers: >-
-      A new page template or a renamed category: a tag shared by many copies, a number per tag that makes older copies count as gone on lookup,
-      renewing them in the background when showing the old page for a few minutes is harmless, and who may send such a purge
+      A new page template or a renamed category: a tag shared by many copies, with the template's version on the purge and on each answer, as in step 10. A lower version is refused on arrival,
+      and counts as gone on lookup. Letting normal renewals bring the new template when there's no hurry
   - id: what-to-watch
     title: 'What to watch, and what breaks first'
     covers: >-
