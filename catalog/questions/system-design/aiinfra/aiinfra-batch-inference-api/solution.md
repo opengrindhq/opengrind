@@ -4,7 +4,9 @@ Teams across a company have files of rows, and want a model's answer for every r
 
 {{figure: question}}
 
-We'll follow one job. Halima's Listings team runs a marketplace's catalog. On Tuesday at 14:00 she sends one file with {{big_job_rows}}, each a product listing. The model must write a short description of each, by 14:00 on Wednesday. One of those rows is a blue kettle.
+We'll follow one job. Halima's Listings team runs a marketplace's catalog. On Tuesday at 14:00 she sends one file with {{big_job_rows}}, each a product listing. The model must write a short description of each, by 14:00 on Wednesday.
+
+One of those rows is a blue kettle. We'll keep an eye on it.
 
 Two more people want the same machines. At 14:30 Dov, of the Safety team, sends a small job that's due in three hours. At 15:00 Rui, of the Ads team, asks for a huge one, due at 22:00.
 
@@ -25,11 +27,13 @@ Ask before you design. These answers shape everything after.
 | What does an accelerator cost, and how much of its time reaches rows that count? | {{price}} an hour. Plan on {{busy_pct}} of it. Model loads, lost work and slow machines take the rest. |
 | What does a team get at the end? | One result or one error for every row, in files in our object store, and what the job cost. |
 
-A few words first. A **token** is a piece of a word, the unit a model reads and writes. A row's prompt is the text the model reads, and its answer is what the model writes. An **accelerator** is a chip built for a model's sums, such as a GPU, with fast memory of its own. The model's **weights** are its learned numbers, one for each parameter. An **object store** keeps files of any size, each under a name.
+A few words first. A **token** is a piece of a word, the unit a model reads and writes. A row's prompt is the text the model reads, and its answer is what the model writes.
+
+An **accelerator** is a chip built for a model's sums, such as a GPU, with fast memory of its own. The model's **weights** are its learned numbers, one for each parameter. An **object store** keeps files of any size, each under a name.
 
 So we build a service that takes a file of rows, a model and a deadline, and answers yes or no within about a minute. It runs every row on the shared pool, and gives back exactly one result or one error for each. A team can see how far its job is, and then gets the files and the cost.
 
-How well? We can state what a million rows cost. An accepted deadline is met, as long as live serving lends what it said it would. Losing a machine costs minutes of work, never a row. And no team can use up another's deadlines, or read its rows.
+We can state what a million rows cost. An accepted deadline is met, as long as live serving lends what it said it would. Losing a machine costs minutes of work, never a row. And no team can use up another's deadlines, or read its rows.
 
 We leave out live requests, training or choosing the model, and invoices. We only keep the count invoices are made from.
 
@@ -61,7 +65,7 @@ More accelerators end it sooner, but the work is the same. Spread over any numbe
 
 > Think first: One accelerator runs one row at a time. What is it doing for most of that time?
 
-See where the kettle's time goes. The model reads its prompt in one pass, then writes the answer a token at a time. Each token is one step, and every step reads all the weights from memory. That takes {{weights_read_ms}}. The sums for one token take under a hundredth of it.
+The model reads the kettle's prompt in one pass, then writes the answer a token at a time. Each token is one step, and every step reads all the weights from memory. That takes {{weights_read_ms}}. The sums for one token take under a hundredth of it.
 
 {{figure: step-read@one}}
 
@@ -104,17 +108,17 @@ They wait. The kettle writes {{output_tokens}} and is done. A sofa beside it wri
 
 Drop the rectangle, and make the batch up again at every step. This is **continuous batching**: rows join and leave at any step, not as a group. A row leaves right after its last token, and the next row from the file takes its place at the next step.
 
-Prompts change too. Each is read at its own length, with no padding. A long one is read in slices over several steps, beside the rows that are writing, so it never holds the others up for long.
+Each prompt is read at its own length, with no padding. A long one is read in slices over several steps, beside the rows that are writing, so it never holds the others up for long.
 
 {{figure: places}}
 
 Now a long row costs only its own work. Every answer stops at {{max_output_tokens}}, so no row can hold a place forever.
 
-Couldn't we sort the file by length instead? That cures the padding, but nobody knows how long an answer will be until it ends.
-
 The cost: rows come out in a different order than they went in. So each result carries its row's number, its place in the file. And a small program beside the accelerator has to plan each step's batch.
 
-What did all this save? At the {{busy_pct}} busy share we plan on, Halima's job now costs {{job_cost}}, where a row at a time cost {{alone_job_cost}}. That's {{million_cost}} for each million rows. One accelerator now does what it can, {{rows_per_s}} whatever the lengths, and it would still need {{one_accel_days}} for her file.
+What did all this save? At the {{busy_pct}} busy share we plan on, Halima's job now costs {{job_cost}}, where a row at a time cost {{alone_job_cost}}. That's {{million_cost}} for each million rows.
+
+One accelerator now does what it can, about {{rows_per_s}} over the whole file, and it would still need {{one_accel_days}} for her file.
 
 ## Step 3: Freeze the file, then cut it into shards {#shards}
 
@@ -136,7 +140,7 @@ The planner writes one line for each shard in the **job store**, a database. The
 
 A **worker** is a program that runs one accelerator. When it's free, a **scheduler** finds a waiting shard, marks it taken and hands it over. Shards go out as soon as they're cut, so work starts before the planner has read the whole file.
 
-Worker 7 gets shard 12, and the kettle is in it. Whoever reads shard 12, and whenever, reads the same rows.
+The kettle is in shard 12. Whoever reads that shard, and whenever, reads the same rows.
 
 | Option | Verdict |
 |---|---|
@@ -163,8 +167,6 @@ If the renewals stop, the lease runs out. Then the scheduler lends the shard to 
 At 14:58:00 worker 7 renews for the last time, two minutes before the end of shard 12, and goes silent. At 14:58:30 its lease is over. Worker 9 is the next to come free, so it takes try 2, and starts from the first row.
 
 A worker can also be alive and stuck. So each renewal says how many tokens the worker has written. After a minute with no new token, the scheduler refuses to renew, and the shard goes to someone else.
-
-Why not just set a limit of two hours? A worker that dies in the first minute would leave its shard untouched for all of them.
 
 The new try starts the shard again, so up to an hour of work is done twice. We'll shrink that in step 7. And every worker sends a small message every {{renew_s}}, which one job store takes easily.
 
@@ -222,7 +224,7 @@ Then check the rows before the shard is marked. The planner's line says which ro
 
 {{figure: add-up}}
 
-Why not just compare totals? Shard 40 holds 208,000 rows by the planner's count, and its file has 207,999 results and 1 error. That fits. But a faulty try that wrote one row twice and dropped another would also have 208,000. Only the row numbers show the gap.
+Comparing totals isn't enough. Shard 40 holds 208,000 rows by the planner's count, and its file has 207,999 results and 1 error. But a faulty try that wrote one row twice and dropped another would also add up to 208,000. Only the row numbers show the gap.
 
 When every shard is done, a **finisher** closes the job:
 
@@ -249,7 +251,7 @@ At 17:00 live serving takes {{reclaimed_accels}} back. With shards of an hour, e
 
 Make a shard fit inside the warning. We get {{notice_s}}, so we aim for shards of about a minute.
 
-How long will a range of rows take? The prompts can be measured in the file, but the answers can't. So when a job arrives, a small sample of its rows, picked at random, runs first. It shows how long this job's answers tend to be. With that and each prompt's length, the planner cuts shards of about a minute, {{shard_rows}} on average.
+The planner can measure prompts in the file, but not the answers. So when a job arrives, a small sample of its rows, picked at random, runs first. It shows how long this job's answers tend to be. With that and each prompt's length, the planner cuts shards of about a minute, {{shard_rows}} on average.
 
 On notice, a worker drains. **Draining** means taking no new work, and finishing what is held. It ends its shard, marks it done and leaves.
 
@@ -376,7 +378,9 @@ Teams get the same treatment: download links only for their own jobs.
 
 For the memory, a batch never holds two jobs' rows. When the next shard belongs to another job, the worker first finishes the rows it holds. Then it drops the old key, clears every KV cache, and only then takes the new shard.
 
-How would we notice if that failed? We look for leaks. A test team's jobs run all day among the others. Each of its rows holds a secret marker, and asks the model to repeat it. Before any job closes, the finisher scans its results for those markers, with that job's own key. A marker in another team's file rings an alarm.
+To notice if that ever fails, we look for leaks. A test team's jobs run all day among the others. Each of its rows holds a secret marker, and asks the model to repeat it.
+
+Before any job closes, the finisher scans its results for those markers, with that job's own key. A marker in another team's file rings an alarm.
 
 A quiet alarm doesn't prove there's no leak: it catches one that happens often and moves text. The key and the empty batch are what prevent a leak. The markers may tell us when they've failed.
 
@@ -386,7 +390,9 @@ A quiet alarm doesn't prove there's no leak: it catches one that happens often a
 | Machines of its own for each team | Works at a cost: right where the law asks for it, but each team's idle machines are paid for |
 | A key for each job, one job in a batch, and markers that look for leaks | Our pick |
 
-The cost comes when a worker changes jobs. Its batch has to run empty and fill again, which takes a few seconds, or up to half a minute after a long answer. So an urgent job like Dov's gets the whole pool that much later. Changes are rare, since a worker stays with the job that is due first. This is the final design.
+The cost comes when a worker changes jobs. Its batch has to run empty and fill again, which takes a few seconds, or up to half a minute after a long answer. So an urgent job like Dov's gets the whole pool that much later. Changes are rare, since a worker stays with the job that is due first.
+
+This is the final design.
 
 ## The final design {#final}
 
@@ -454,7 +460,7 @@ These are the pushes that come after the core.
 
 A job ends when its last shard does. Say one accelerator runs at a fifth of its speed. It still writes tokens, so its lease is renewed, and its minute of work takes five.
 
-At the end of a job, everything waits for it. So late in a job, when no shard is left to hand out, the scheduler looks for one well past its expected time. It lends that shard to a second worker as well.
+At the end of a job, everything waits for it. So once no shard is left to hand out, the scheduler looks for one well past its expected time. It lends that shard to a second worker as well.
 
 {{figure: last-shard}}
 
@@ -492,7 +498,7 @@ The real figure is higher. The day's rows use {{pool_load_pct}} of what the pool
 
 Teams are charged by the tokens in shards that count. A rerun is ours to pay.
 
-What brings the price down? Many jobs open every prompt with the same long instructions. **Prefix caching** keeps the KV cache of that shared opening, so it's read once and not for every row. If {{opening_tokens}} of each prompt are shared, one accelerator does {{opening_gain}} the rows a second. The kept opening stays inside its own job, for the reason step 11 gives.
+Many jobs open every prompt with the same long instructions. **Prefix caching** keeps the KV cache of that shared opening, so it's read once and not for every row. If {{opening_tokens}} of each prompt are shared, one accelerator does {{opening_gain}} the rows a second. The kept opening stays inside its own job, for the reason step 11 gives.
 
 A model stored at 8 bits helps too, where the accelerator does 8-bit sums faster. Answers change a little, so each team tries it on its own rows first.
 
@@ -526,7 +532,7 @@ One shard an hour from each accelerator costs under 2% of its time, and leaves a
 
 ### A model too big for one accelerator {#bigger-model}
 
-A larger model is split over several accelerators, often a whole machine, and a worker is that group.
+A larger model is split over several accelerators, often a whole machine. A worker is then that group.
 
 The scheduler needs the whole group free at once. If it collected accelerators one by one, two large workers could each hold half a machine and wait for the other. So it hands out whole machines.
 
