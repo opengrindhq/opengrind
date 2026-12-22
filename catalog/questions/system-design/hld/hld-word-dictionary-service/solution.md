@@ -344,13 +344,13 @@ Tell the CDN to drop its old copies. That's a **cache purge**. Each reply is tag
 
 The order matters. Suppose we purge first, and switch the servers after.
 
-{{figure: stale-copy@purge-first}}
+{{figure: stale-copy}}
 
 In {{fig:stale-copy}}, one server is still on Edition 7. Maya asks, and that server's old reply fills the CDN again. An hour later, every server is on Edition 8 and Mumbai still says "not found".
 
-So the servers go first, and the copies after.
+So the servers go first, and the copies after, as {{fig:fresh-copy}} shows.
 
-{{figure: stale-copy@switch-first}}
+{{figure: fresh-copy}}
 
 Once the last server has switched, a lookup may still be running on Edition 7. No lookup may run longer than {{lookup_limit}}: after that, the CDN gives up on it. So the release job waits that long, then purges. If we go back after every server has switched, the same call drops the copies tagged Edition 8.
 
