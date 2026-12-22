@@ -1,0 +1,151 @@
+# The numbers behind Multi-Tenant API Quotas and Usage Metering. Each one shows only where it
+# decides something; the outline names which step shows which.
+given:
+  - {id: peak_calls, label: Calls a second at the busiest hour, value: 20000, unit: calls a second}
+  - {id: gateways, label: Gateways the peak needs, value: 20, unit: gateways}
+  - {id: plan_rate, label: The standard plan's steady rate, value: 100, unit: calls a second}
+  - {id: plan_burst, label: Calls a standard plan may save up for a burst, value: 500, unit: calls}
+  - {id: script_rate, label: What the broken script sends, value: 1000, unit: calls a second}
+  - {id: check_budget, label: 'The most the check may add, for the slowest 1% of calls', value: 5, unit: ms}
+  - {id: check_ms, label: 'One trip to the quota store, for the slowest 1%', value: 2, unit: ms}
+  - {id: call_s, label: How long a typical call runs, value: 1, unit: seconds}
+  - {id: heavy_call_s, label: How long a call on a very long document runs, value: 20, unit: seconds}
+  - {id: call_limit, label: The longest a call may take from being let in, value: 60, unit: seconds}
+  - {id: api_room, label: Calls the whole API can run at once, value: 30000, unit: calls}
+  - {id: server_slots, label: Calls one API server runs at once, value: 100, unit: calls}
+  - {id: queue_wait, label: The longest a call waits in its tenant's line, value: 5, unit: seconds}
+  - {id: harbor_rate, label: Harbor's rate, value: 1000, unit: calls a second}
+  - {id: harbor_at_once, label: Calls a large tenant's plan may run at once, value: 2000, unit: calls}
+  - {id: maple_at_once, label: Calls the standard plan may run at once, value: 200, unit: calls}
+  - {id: large_tenants, label: Large tenants, value: 20, unit: large tenants}
+  - {id: store_node_steps, label: Steps a second one node of the quota store takes, value: 50000, unit: steps a second}
+  - {id: store_nodes, label: Nodes the quota store is split over, value: 4, unit: nodes}
+  - {id: max_cost, label: The most one call can cost, value: 4, unit: cents}
+  - {id: typical_cost, label: What a typical call costs, value: 2, unit: cents}
+  - {id: row_commit_ms, label: 'How long one write locks a row, until a second machine has it', value: 2, unit: ms}
+  - {id: lease_dollars, label: Credit in one lease, value: 100, unit: dollars}
+  - {id: lease_life, label: How long a lease takes new calls, value: 60, unit: seconds}
+  - {id: log_ms, label: 'Saving a record to the log, for the slowest 1%', value: 10, unit: ms}
+  - {id: resend_h, label: How long an id and its saved answer are kept, value: 24, unit: hours}
+  - {id: answer_bytes, label: One saved answer, value: 2000, unit: bytes}
+  - {id: mark_bytes, label: Memory for one id in the quota store, value: 100, unit: bytes}
+  - {id: close_h, label: How long after midnight the month closes, value: 2, unit: hours}
+  - {id: failover_s, label: How long until a node's copy takes over, value: 10, unit: seconds}
+
+sums:
+  - id: first_second
+    label: The script's calls that get through in its first second
+    formula: plan_burst + plan_rate
+    unit: calls
+    how: the calls saved up, and the ones that second adds
+  - id: split_rate
+    label: Maple's real rate with a bucket on every gateway
+    formula: plan_rate * gateways
+    unit: calls a second
+    how: the plan's rate, once for each gateway
+  - id: script_share
+    label: The script's calls that one gateway sees
+    formula: script_rate / gateways
+    unit: calls a second
+    how: the script's calls, spread over the gateways
+  - id: normal_running
+    label: Calls running at once at a normal peak
+    formula: peak_calls * call_s
+    unit: calls
+    how: 'calls a second, times the seconds each one runs'
+  - id: spare_room
+    label: Room the API has left at a normal peak
+    formula: api_room - normal_running
+    unit: calls
+    how: 'what the API can run, less what is running'
+  - id: harbor_heavy
+    label: Harbor's calls at once when its documents are long
+    formula: harbor_rate * heavy_call_s
+    unit: calls
+    how: 'Harbor''s calls a second, times the seconds a long one runs'
+  - id: sold_slots
+    label: What the large tenants may run at once, together
+    formula: large_tenants * harbor_at_once
+    unit: calls
+    how: 'the large tenants, times the calls each may run at once'
+  - id: slot_free_s
+    label: How often a slot frees on a server full of long calls
+    formula: heavy_call_s / server_slots
+    unit: seconds
+    how: 'the seconds a long call runs, shared by the server''s slots'
+  - id: finish_over
+    label: 'Maple''s most over its cap, if cost is counted at the finish'
+    formula: maple_at_once * max_cost / 100
+    unit: dollars
+    how: 'every call Maple may run at once, at the most each can cost'
+  - id: harbor_updates
+    label: Harbor's writes to its row, with a hold for each call
+    formula: 2 * harbor_rate
+    unit: writes a second
+    how: one write before each call and one after it
+  - id: row_updates
+    label: Writes one row takes
+    formula: 1000 / row_commit_ms
+    unit: writes a second
+    how: 'one write after another, each locking the row for {{row_commit_ms}}'
+  - id: harbor_lease_s
+    label: How long a lease lasts Harbor at its full rate, at the least
+    formula: lease_dollars * 100 / (harbor_rate * max_cost)
+    unit: seconds
+    how: 'the credit, over Harbor''s calls a second at the most each can cost'
+  - id: month_records
+    label: Harbor's records in a month at its full rate
+    formula: harbor_rate * 30 * DAY
+    unit: records
+    how: 'its calls a second, all day, for thirty days'
+  - id: month_minutes
+    label: Minute rows for one tenant in a month
+    formula: 30 * 24 * 60
+    unit: rows
+    how: one row for each minute of thirty days
+  - id: page_lag
+    label: How far the usage page runs behind
+    formula: 1 + call_limit / 60
+    unit: minutes
+    how: 'the minute itself, and the time its last call may still take'
+  - id: lag_over
+    label: What Maple can spend before the page shows it
+    formula: plan_rate * typical_cost * page_lag * 60 / 100
+    unit: dollars
+    how: 'Maple''s full rate, at a typical cost, for as long as the page is behind'
+  - id: lease_stuck
+    label: How long a lost node's lease keeps its money
+    formula: (lease_life + call_limit) / 60
+    unit: minutes
+    how: 'the lease''s own life, then the time its last call may still take'
+  - id: open_cost
+    label: The most one node's calls cost while its copy takes over
+    formula: peak_calls / store_nodes * failover_s * max_cost / 100
+    unit: dollars
+    how: 'one node''s share of the calls, for {{failover_s}}, at the most each can cost'
+  - id: store_steps
+    label: Steps a second on the quota store at the peak
+    formula: 2 * peak_calls
+    unit: steps a second
+    how: one step before each call and one after it
+  - id: ids_day
+    label: Calls in a day, if the peak lasted all day
+    formula: peak_calls * DAY
+    unit: calls
+    how: the peak rate, held for a whole day
+  - id: answers_day
+    label: Saved answers for one day, if the peak lasted all day
+    formula: ids_day * answer_bytes
+    unit: bytes
+    how: 'every call of that day, times the size of one answer'
+  - id: marks_node
+    label: Memory for a day of ids on one quota node
+    formula: ids_day * mark_bytes / store_nodes
+    unit: bytes
+    how: 'every call of that day, times the memory for one id, shared by the nodes'
+  - id: money_s
+    label: 'How long a lost call''s money can stay held, from its start'
+    formula: lease_life + call_limit
+    unit: seconds
+    aside: true
+    how: 'a whole lease, then the time its last call may still take'

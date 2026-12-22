@@ -3,29 +3,6 @@
 # step ids. A number is an id in numbers.yaml; a picture is an id in figures.yaml
 # (map:<step> is the growing map's stage for that step; <figure>:<group> is a staged
 # figure shown up to that group).
-#
-# Values for numbers.yaml (all reworked; the old files' prices and traffic together
-# came to billions of dollars a week).
-# Given: peak_calls 20,000/s; gateways 20; plan_rate 100/s; plan_burst 500;
-#   script_rate 1,000/s; check_budget 5 ms (slowest 1%); check_ms 2 ms (slowest 1%);
-#   call_s 1 s; heavy_call_s 20 s; call_limit 60 s; api_room 30,000 calls at once;
-#   server_slots 100; queue_wait 5 s; harbor_rate 1,000/s; harbor_at_once 2,000; maple_at_once 200;
-#   large_tenants 20; store_node_steps 50,000/s; store_nodes 4; max_cost 4 cents;
-#   typical_cost 2 cents; row_commit_ms 2 ms; lease_dollars $100; lease_life 60 s;
-#   log_ms 10 ms (slowest 1%); resend_h 24 h; close_h 25 h; failover_s 10 s.
-# Worked out: split_rate = plan_rate x gateways = 2,000/s; script_share = script_rate /
-#   gateways = 50/s; first_second = plan_burst + plan_rate = 600; normal_running =
-#   peak_calls x call_s = 20,000; spare_room = api_room - normal_running = 10,000;
-#   harbor_heavy = harbor_rate x
-#   heavy_call_s = 20,000 (19,000 more than normal, against 10,000 spare);
-#   sold_slots = large_tenants x harbor_at_once = 40,000; slot_free_s = heavy_call_s /
-#   server_slots = 0.2 s; finish_over = maple_at_once x max_cost = $8; harbor_updates =
-#   2 x harbor_rate = 2,000/s; row_updates = 1 / row_commit_ms = 500/s; harbor_lease_s =
-#   lease_dollars / (harbor_rate x max_cost) = 2.5 s; store_steps = 2 x peak_calls =
-#   40,000/s; month_records = harbor_rate x 30 days = 2.6 billion; month_minutes =
-#   43,200; page_lag = 60 s + call_limit = 2 min; lag_over = plan_rate x typical_cost x
-#   page_lag = $240; lease_stuck = lease_life + call_limit = 2 min; open_cost =
-#   peak_calls / store_nodes x max_cost x failover_s = $2,000.
 outline: 1
 question: hld-multi-tenant-api-quotas-and-usage-metering
 
@@ -47,7 +24,7 @@ way_in:
     step 5 does the same with cents. That pays off the problem the question shows:
     ten cents left, and five calls at the same moment. Then a number breaks the
     database row, and the records are built by breaking one call at each point: the
-    gateway dies, the answer is lost, the quota node dies. It ends on the
+    API server dies, the answer is lost, the quota node dies. It ends on the
     invoice, where every promise is checked against the records.
 
 example:
@@ -102,6 +79,7 @@ scope:
     - Taking the payment, tax and the look of the invoice.
     - Sign-in and making API keys. Each call arrives with a key that names its tenant.
     - Several regions. Go deeper says what changes.
+    - Answers sent word by word as they are written. Here an answer is sent whole. Go deeper says what changes.
 
 numbers_that_matter:
   - n: peak_calls
@@ -113,7 +91,7 @@ numbers_that_matter:
   - n: harbor_updates
     decides: 'Far more than one database row takes, so the money check can''t go to the database on every call.'
   - n: month_records
-    decides: 'Harbor''s calls in a month: too many to add up each time someone opens the usage page.'
+    decides: 'Harbor''s calls in a month if it kept its full rate: too many to add up each time someone opens the usage page.'
 
 steps:
   - id: plan-rate
@@ -182,11 +160,12 @@ steps:
       - try: 'One quota store that every gateway asks'
         verdict: 'our pick'
     cost: >-
-      Every call waits for one trip, and no call gets in without the store. So we split it by
-      tenant over {{store_nodes}}, each with a copy: a tenant's counts stay together on one
-      node, and a lost node touches a quarter of the tenants. Step 10 loses one.
+      Every call waits for one trip, and no call gets in without the store. One node takes
+      {{store_node_steps}}, and step 3 adds a second step to every call, which leaves too little to
+      spare. So we split the store by tenant over {{store_nodes}}, each with a copy: a tenant's
+      counts stay together on one node, and a lost node touches a quarter of the tenants. Step 10 loses one.
     leaves_open: 'A rate counts how often calls arrive. It says nothing about how long each one runs.'
-    numbers: [gateways, plan_rate, split_rate, script_share, check_ms, check_budget, store_nodes]
+    numbers: [gateways, plan_rate, split_rate, script_share, check_ms, check_budget, store_node_steps, store_nodes]
     term: atomic-step
     pictures: [map:one-count, 'gateway-counts:shared']
     ask: 'Maple''s calls now land on {{gateways}}, each with its own bucket. How many calls a second can Maple send, and what do we change?'
@@ -215,7 +194,7 @@ steps:
       Harbor sends {{harbor_rate}}. When each runs for {{call_s}}, a thousand are running at
       any moment. When each runs for {{heavy_call_s}}, it is {{harbor_heavy}}. The API has room for
       {{api_room}}, and a normal peak leaves {{spare_room}} of them spare. Harbor's long calls
-      need almost twice that. With a limit of {{harbor_at_once}}, they take a thousand of the
+      are 19,000 more than usual. With a limit of {{harbor_at_once}}, they take a thousand of the
       spare slots and no more, and the rest get a 429.
     cost: >-
       Harbor gets only a tenth of its rate while its calls are long. And the gateway now talks to the
@@ -290,7 +269,7 @@ steps:
       back what wasn't used. The database keeps a row for each tenant and month, with
       its cap, what it has spent, and what is held. Before a call runs, one UPDATE adds the
       most it can cost to "held", only if spent, held and this call fit under the
-      cap. That's a hold. If it doesn't fit, the call is refused with a 402, "payment
+      cap. That's an authorization hold, or a hold for short. If it doesn't fit, the call is refused with a 402, "payment
       required", so the client can tell the cap from the rate. The gateway passes on the most words
       the call may write, so the API can't go past the hold. When the call ends,
       a second UPDATE moves the real cost to "spent" and frees the rest.
@@ -307,10 +286,11 @@ steps:
       theirs, and we pay for whatever slips past.
     cost: >-
       Near the cap, calls are refused that would have fitted, and the last few cents may
-      never be used. And every call now makes two writes to its tenant's row in the database.
-    leaves_open: 'For Maple, two writes a call are fine. Harbor has only one row too.'
-    numbers: [max_cost, maple_at_once, finish_over]
-    term: hold
+      never be used. And the check is two trips now: every call waits for a write to its tenant's
+      row in the database as well, and writes it again at the end.
+    leaves_open: 'For Maple, two writes a call are fine. Harbor has only one row too, and there the wait alone breaks the {{check_budget}}.'
+    numbers: [max_cost, maple_at_once, finish_over, check_budget]
+    term: authorization-hold
     pictures: ['ten-cents:held', map:hold-first]
     ask: 'Maple has 10 cents left. Five calls start at once, each costing up to 4 cents, and we learn the real cost at the end. How do we keep Maple under its cap?'
     wrong:
@@ -334,10 +314,11 @@ steps:
       lease: {{lease_dollars}} of credit, good for {{lease_life}}. The database counts a
       lease as spent when it hands it out, and hands out only what still fits
       under the cap. Holds are now taken from the lease, inside the quota store, in the
-      same atomic step as the token and the slot. So the check is still one trip. When a lease
-      runs low or runs out of time, the store asks for a new one. Once the old one's
-      last call has ended, the store reports what it spent, and the rest goes back
-      under the cap.
+      same atomic step as the token and the slot. So the check is one trip again. A busy tenant's
+      next lease is fetched before this one runs out. Once the old one's last call has ended,
+      the store reports what it spent, and the rest goes back under the cap. A lease belongs to
+      one month: it ends at midnight at the latest, by the quota node's clock, and the new
+      month takes a new one.
     moves: [breaking-number, options-with-verdicts]
     options:
       - try: 'Split the database by tenant over more machines'
@@ -352,14 +333,15 @@ steps:
       - try: 'The database hands the store leases'
         verdict: 'our pick'
     why_enough: >-
-      Even if every call is held at the most it can cost, a lease lasts Harbor
+      Even if every call costs the most it can, a lease lasts Harbor
       {{harbor_lease_s}}. So its row gets a write or two every few seconds in place of
       {{harbor_updates}}. The cap still holds by a short chain: all leases fit under the cap, all
       holds fit in their lease, and no call costs more than its hold.
     cost: >-
       The database's own "spent" runs up to a lease or two ahead of the truth. A lowered cap
       stops new leases at once, but the open one runs on for up to {{lease_life}}. For a
-      tenant with less than {{lease_dollars}} left, the lease is simply all that's left.
+      tenant with less than {{lease_dollars}} left, the lease is simply all that's left. And the first
+      call after a quiet minute finds no open lease, so that one call waits for the database.
     leaves_open: 'We know how much money is left. We don''t yet have a list of the calls that used it, and an invoice needs one.'
     numbers: [harbor_updates, row_updates, row_commit_ms, lease_dollars, lease_life, harbor_lease_s]
     term: lease
@@ -376,13 +358,16 @@ steps:
     title: Write down each call before answering it
     reason:
       kind: example
-      says: 'A gateway sends Maple its summary, then dies before it writes down what the call used. Maple has its answer, and we have nothing to bill.'
+      says: 'The API server sends Maple its summary, then dies before it writes down what the call used. Maple has its answer, and we have nothing to bill.'
     idea: >-
       Turn the order around: the record first, the answer second. The API server
       knows how many words it wrote. Before the answer leaves, it writes a usage
       record to a durable log, such as Kafka: an append-only list kept on three
       machines. The record says which tenant, when the call was let in, the words, the
       price, the cost, and the lease that paid. Only once the log says "saved" does the answer go out.
+      A record has a deadline. The log stamps each one with the time it was saved, and it counts
+      only if that is within {{call_limit}} of the call being let in. After that no answer goes
+      out, and the call is free.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
       - try: 'Count from the gateways'' access logs'
@@ -394,11 +379,11 @@ steps:
       - try: 'One record for each call, saved before the answer goes out'
         verdict: 'our pick'
     cost: >-
-      Each call waits up to {{log_ms}} more, on a call that takes {{call_s}}. If an API
+      Each call waits a little more, {{log_ms}} for the slowest 1%, on a call that takes {{call_s}}. If an API
       server dies before the record is saved, the work is lost and nobody is billed: we pay for
       it. And if the log can't be written, no answer goes out, and callers see a 503.
     leaves_open: 'Every answered call now has a record. But a record can be saved and its answer lost on the way.'
-    numbers: [log_ms, call_s]
+    numbers: [log_ms, call_s, call_limit]
     term: durable-log
     pictures: ['who-knows:record-first', map:record-first]
     ask: 'A machine can die between any two steps. Which should happen first, the answer to Maple or the record of what it used?'
@@ -416,24 +401,28 @@ steps:
       says: 'Maple''s call ran and its record was saved, but the answer was lost on the way. Maple''s client sends the call again. It runs again, and there are two records for one summary.'
     idea: >-
       Maple's client puts a request id on each call, and sends the same id when it
-      tries again. That id is an idempotency key: many copies, one effect. In its
-      atomic step, the quota store marks the id as running, so a second copy that arrives
-      meanwhile takes no slot and no money, and is told to ask again shortly. The API server
-      saves the answer under the id for {{resend_h}}, then the record, then answers. A later copy gets
-      the saved answer, with no new hold. The record carries the id too, and whoever counts records counts each
-      id once. So even if a mark is lost and a call does run twice, it is billed once.
+      tries again. That id is an idempotency key: many copies, one effect. The quota store
+      looks at the id first, in its atomic step. A new id is marked as running. A copy of a running
+      call takes no slot and no money, and is told to ask again shortly. A copy of a finished
+      call takes nothing either: the gateway fetches the answer, which the API server saved
+      under the id before it wrote the record. Ids and answers are kept for {{resend_h}}; after
+      that an id counts as new. The record carries the id too, and whoever counts records
+      counts each id once. So even if a mark is lost and a call does run twice, it is billed once.
     moves: [numbered-flow, wrong-answer-failing]
     worked: >-
       Maple sends call M7. It runs, the answer and the record are saved, and the reply is
-      lost. The client sends M7 again. The answer is already saved, so the server writes M7's record
-      again, in case the first try died before writing it, and sends the saved answer.
-      The log may hold two records for M7. Both have the same id, so M7 counts once.
+      lost. The client sends M7 again. Its id is marked as finished, so the gateway sends the saved
+      answer: no new hold, no new record. If the first server died after saving the answer and before
+      the record, the copy still gets that answer, and M7 is free. The log can hold two
+      records for M7: a server that hears nothing back from the log writes again. Both
+      have the same id, so M7 counts once.
     cost: >-
-      We keep every answer for {{resend_h}}, and a call without an id is refused. If the server
+      We keep every answer for {{resend_h}}, up to {{answers_day}} of them, so they go in a store on
+      disk that drops them by age, and not in the quota store's memory. A call without an id is refused. If the server
       running a call dies, its mark goes only when its slot does, after {{call_limit}}. Until then the
       client is told to wait, and then the copy runs.
     leaves_open: 'The log now has everything an invoice needs. But Maple can''t see any of it.'
-    numbers: [resend_h, call_limit]
+    numbers: [resend_h, answers_day, call_limit]
     term: idempotency-key
     pictures: [resend, map:same-id]
     ask: 'Maple got no answer, so its client sends the call again. The first one did run and was recorded. How do we bill it once?'
@@ -454,9 +443,9 @@ steps:
       A worker, the meter, reads the log as it grows. For each tenant it keeps one row a
       minute, with that minute's calls, words and cost: a rollup. A call counts in the minute
       it was let in. The log is split by tenant, so all copies of an id reach the
-      same meter, which counts it once. The page adds up at most {{month_minutes}} for a
-      month. A call can run for {{call_limit}}, so a minute isn't complete until that long
-      after it ends. So the page says how far it has counted: "$430 up to 14:05".
+      same meter. It remembers each id for {{resend_h}} and counts it once. The page adds up at most {{month_minutes}} for a
+      month. A record may come up to {{call_limit}} after its call was let in, so a minute isn't
+      complete until that long after it ends. So the page says how far it has counted: "$430 up to 14:05".
     moves: [breaking-number, options-with-verdicts]
     options:
       - try: 'Add up the records when the page opens'
@@ -472,7 +461,7 @@ steps:
       refusing: at its full rate, Maple could spend {{lag_over}} in that time. So the cap
       never reads these totals. It uses the leases.
     leaves_open: 'Calls get in by what one quota node holds in memory, and nodes stop.'
-    numbers: [month_records, month_minutes, call_limit, page_lag, lag_over]
+    numbers: [month_records, resend_h, month_minutes, call_limit, page_lag, lag_over]
     term: rollup
     pictures: [usage-page, map:minute-totals]
     ask: 'Harbor wants its spend this month, now. The log has {{month_records}} from it. What do we keep so that the page is quick?'
@@ -492,9 +481,11 @@ steps:
       The copy takes over, but it doesn't trust the lease it was copied. It asks the database
       for a new one. The database still counts the whole old lease as spent, so what it
       hands out now is money no lost hold could have touched. The old lease is settled
-      later, from the records. It takes no new holds after its {{lease_life}}, and its last call ends
-      within {{call_limit}} of that. Then the meter adds up the records that name the old lease.
-      The database puts that sum in place of the whole lease, and the rest is free again.
+      later, from the records. It takes no new holds after its {{lease_life}}, and a record counts
+      only if it was saved within {{call_limit}} of its call. So once the meter has read the log
+      past that time, no more can come. It adds up the records that name the old lease, and
+      the database puts that sum in place of the whole lease. The rest is free again. A meter
+      that is behind settles later, never wrongly.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
       - try: 'Let the copy carry on from the holds it has'
@@ -525,32 +516,33 @@ steps:
     title: Work out the invoice from the records
     reason:
       kind: example
-      says: 'Maple''s call starts at 23:59:50 on 30 June and ends in July. And one server''s write to the log got stuck, so its record landed after the page had called that minute complete.'
+      says: 'It is midnight on 30 June, and one of Maple''s calls that started at 23:59:50 is still running. And the page''s total was added up once, by one worker. If it ever skipped a record, nothing would show it.'
     idea: >-
       Don't bill from the live totals. Wait until June can't change, then count it again.
-      A call belongs to the month it was let in, the same month whose lease paid
-      for it. The month closes {{close_h}} after midnight: the {{resend_h}} a saved answer is kept, and an
-      hour to spare. By then every June lease is settled, and no copy of a June call can add a record. Then a job reads June's records,
-      kept as files since the log took them. It keeps one record per id, and adds up each tenant's
-      costs at the prices written in them. It compares the sum with the minute totals and with the cap.
-      This check of two counts against each other is a reconciliation. If they agree, the invoice goes out. If
-      not, a person looks first.
+      A call belongs to the month whose lease paid for it, and no June lease runs past
+      midnight. A June record counts only if it was saved within {{call_limit}} of its call, so
+      a minute after midnight June is fixed. The month closes {{close_h}} after midnight, when
+      the files that hold that hour are complete. Then a job reads June's records from the
+      files, kept since the log took them. It leaves out late ones, keeps one record per id, and adds up
+      each tenant's costs at the prices written in them. It compares the sum with the minute totals and with
+      the cap. This check of two counts against each other is a reconciliation. If they agree, the
+      invoice goes out. If not, a person looks first.
     moves: [wrong-answer-failing, real-sql]
     cost: >-
-      Invoices go out a day after the month ends, and we keep every record. The page
-      calls June "not final" until then. A record that turns up even later goes on the next invoice
-      as a line of its own.
+      Invoices go out hours after the month ends, not at midnight, and we keep every record. The page
+      calls June "not final" until then. An invoice that was sent never changes: a mistake found
+      later goes on the next one, as a line of its own.
     leaves_open: 'Nothing. This is the final design.'
-    numbers: [resend_h, close_h]
+    numbers: [call_limit, close_h]
     term: reconciliation
     pictures: [month-end, map:close-month]
     ask: 'It''s midnight on 30 June. The usage page has a total for Maple. Can we send it as the invoice?'
     wrong:
       - says: 'Yes, it comes from the same records'
-        breaks: 'calls let in before midnight are still running, and a record that lands late is missing from it'
+        breaks: 'calls let in before midnight are still running, and a mistake in the live count would go straight onto the invoice'
       - says: 'Bill what the leases say was spent'
         breaks: 'it is a sum with no calls behind it, and a lease lost with its node counts as fully spent until it''s settled'
-    exit: Which month pays for a call that starts at 23:59:50 on 30 June, and why does the invoice wait a day?
+    exit: Which month pays for a call that starts at 23:59:50 on 30 June, and why count June again when the page has a total?
 
 final:
   picture: map:final
@@ -571,7 +563,7 @@ final:
         - The meter reads M8's record from the log, sees the id for the first time, and adds it to the minute it was let in.
         - The usage page adds up Maple's minutes, and says up to which minute it has counted.
         - The log's records are also kept as files.
-        - 'A day after the month ends, the invoice job counts the files again, one record per id.'
+        - '{{close_h}} after the month ends, the invoice job counts the files again, one record per id.'
         - It compares its sums with the minute totals and the cap, and sends the invoice.
   stored: stores
 
@@ -582,11 +574,11 @@ recap:
 go_deeper:
   - id: lost-finish
     title: 'A gateway dies in the middle of a call'
-    covers: 'the slot frees itself after {{call_limit}}, but the hold''s money stays taken until the record shows what the call cost, or shows that it never ran; a finish that arrives twice or late is ignored by its request id'
+    covers: 'the slot frees itself after {{call_limit}}, but the hold''s money stays taken until the record shows what the call cost, or shows that it never ran; a finish that arrives twice or late is ignored by its request id; a server that can''t tell whether its record was saved'
     pictures: [lost-finish]
   - id: open-or-closed
     title: 'When the check can''t be made: refuse or let in?'
-    covers: 'the timeout on the trip to the quota store, a small bucket on each gateway to protect the API meanwhile, letting in only tenants far from their cap, what each choice costs us, and what callers see'
+    covers: 'the timeout on the trip to the quota store, a small bucket on each gateway to protect the API meanwhile, letting in only tenants far from their cap, what each choice costs us, what callers see, and the database stopping: open leases run on and no new ones come'
   - id: change-plan
     title: 'Changing a cap, a plan or a price'
     covers: 'a raised cap works on the next lease, a lowered one waits out the open lease and can''t undo calls that ran, a warning at 80% of the cap, one version number for each plan, and a price that stays the one from when the call was let in'
@@ -595,11 +587,11 @@ go_deeper:
     covers: 'a refusal at the cap while the page shows money left, a total that goes down on refresh because two copies differ, how the meter knows a minute is complete, and a meter that restarts without counting twice'
     pictures: [complete-through]
   - id: log-stops
-    title: 'When the usage log can''t be written'
-    covers: 'losing one of its three machines changes nothing; if it stops, answers stop: new billable calls are refused early, finished ones keep their saved answer for the resend, and what it would cost to answer anyway'
+    title: 'When the log stops, and when answers stream'
+    covers: 'losing one of its three machines changes nothing; if it stops, answers stop: new billable calls are refused early, finished ones keep their saved answer for the resend, and what it would cost to answer anyway; an answer sent word by word needs a record for each piece before that piece goes out'
   - id: store-size
     title: 'Sizing the quota store, and floods'
-    covers: 'two steps a call make {{store_steps}} at the peak against the {{store_node_steps}} one node takes, too close to run on one node, so it is split; a script that ignores refusals still costs a trip each time, so a gateway remembers an empty bucket until its retry time and refuses by itself'
+    covers: 'two steps a call make {{store_steps}} at the peak against the {{store_node_steps}} one node takes, too close to run on one node, so it is split; the marks for {{resend_h}} of ids; a script that ignores refusals still costs a trip each time, so a gateway remembers an empty bucket until its retry time and refuses by itself'
   - id: how-much-to-sell
     title: 'How much of the API to promise'
     covers: 'the share each plan is sure of when the API is full, selling limits above that, room for a lost machine at the peak, and the number to watch: how long calls wait in tenants'' lines'
@@ -641,7 +633,7 @@ pictures:
     stages: [on-each, shared]
   - id: room
     shows: 'Calls running at once against the API''s room: a normal peak, Harbor''s long calls, then with a limit'
-    kind: 'stacked bars to scale'
+    kind: 'bars to scale'
     look: clean
     where: at-once
     stages: [normal, long-calls, limited]
@@ -663,13 +655,13 @@ pictures:
     where: hand-out-credit
   - id: who-knows
     shows: 'A machine dies after the answer or before it: what Maple has and what we have'
-    kind: 'sequence, two stages'
+    kind: 'hand-made drawing, two stages'
     look: sketch
     where: record-first
     stages: [answer-first, record-first]
   - id: resend
     shows: 'Call M7 runs, its reply is lost, and it is sent again'
-    kind: 'sequence with numbered arrows'
+    kind: 'sequence, three stages'
     look: sketch
     where: same-id
   - id: usage-page
@@ -684,7 +676,7 @@ pictures:
     where: node-stops
     stages: [two-holds, node-gone, new-lease]
   - id: month-end
-    shows: 'The night of 30 June: a call across midnight, a late record, and when June closes'
+    shows: 'The night of 30 June: a call across midnight, a late record, and when June is fixed'
     kind: 'bands on a time axis'
     look: clean
     where: close-month
