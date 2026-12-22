@@ -1,0 +1,259 @@
+# The interviewer's notes for Speculative Decoding Serving Pipeline, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: A company runs one large language model for its products, and wants its answers sooner. Take Ines, who asks a delivery
+  company's parcel chat when her parcel will arrive. There's a small, fast model that is often right about the large one's next
+  few words. Design the serving pipeline that uses the small model to speed up the large one, for short chats and for long
+  reports, without changing how likely any answer is.
+clarifications:
+- ask: Which models, and on what hardware?
+  answer: A big model of {{params}} at 16 bits, on {{acc_per_copy}} of {{acc_memory}} each. Small ones of about {{draft_params}}.
+    Some come from the big model's family. Others cut text into tokens differently.
+  shows: question
+- ask: How fast is an accelerator, and how is the big model built?
+  answer: Each reads its memory at {{acc_read}} and does {{acc_math}}. A real pass reaches about {{read_eff}} of that reading
+    speed and {{math_eff}} of those sums, and any pass has {{fixed_ms}} of fixed time. The big model has {{layers}}, and each
+    keeps {{kv_width}} for a token's keys and as many for its values. A copy keeps {{runtime_bytes}} for its own working space.
+- ask: What do we already have?
+  answer: A service that runs many answers in each step, lets them join and leave at any step, reads long prompts in slices and
+    hands out cache in blocks. It carries a lost copy's answer on elsewhere from the tokens already sent. Build on it.
+- ask: What is the traffic?
+  answer: Chat, with prompts of about {{chat_prompt}} and answers of {{chat_answer}}. And reports, about {{doc_prompt}} in and
+    {{doc_answer}} out. At night a chat copy carries about {{night_batch}}. In the evening copies are as full as the allowed gap lets them be.
+- ask: How often is the small model right?
+  answer: We measured it. On chat, a guess is kept {{accept_chat}} of the time, if those before it in the pass were. On reports
+    the same small model has {{accept_doc_family}} kept, and another one, trained on long documents, {{accept_doc}}.
+- ask: Must the answers be exactly what the big model would give?
+  answer: Yes. Every answer must be as likely as it would be from the big model alone, under the request's own settings, up to
+    the machine's rounding. And you must be able to show it.
+- ask: Do requests take the most likely word each time, or choose by chance?
+  answer: Both. Most products let the model choose by chance, with their own settings. A few always take the first choice.
+- ask: What wait matters?
+  answer: The total time for an answer, and stalls. No answer may wait more than {{gap_ms}} between two deliveries of words,
+    however full the copy is. We plan to fill {{plan_share}} of that.
+- ask: Do products see any of this?
+  answer: No. They send a prompt and settings, and get a stream of tokens. Only the speed may differ.
+- ask: What does an accelerator cost?
+  answer: '{{price}} for each one.'
+- ask: What is left out?
+  answer: Training the small models, fair shares between teams, and adding or removing copies. The service we build on does the last two.
+path:
+- phase: Scope, the traffic, and what exactly means
+  minutes: 5
+  steps: []
+- phase: One pass of guesses, and what it really gives
+  minutes: 8
+  steps: [guess, count]
+- phase: Keeping a guess, replacing it, and the memory it leaves
+  minutes: 9
+  steps: [keep, replace, undo]
+- phase: A full copy, and text that is hard to guess
+  minutes: 10
+  steps: [stop, length]
+- phase: Reports, and a small model that cuts text differently
+  minutes: 7
+  steps: [pools, text]
+- phase: Showing nothing changed, and keeping people apart
+  minutes: 6
+  steps: [prove, apart]
+probes:
+- step: guess
+  first: Ines is almost alone on her copy, and each token still takes {{target_step_ms}}. How does the small model help her?
+  push:
+  - The third of four guesses is wrong. What does she get from that pass?
+  - Why does checking four words cost about the same as writing one?
+  good: The small model writes four tokens ahead, and the big one reads them all in one pass and says what it would have written
+    at each place. Keeps the guesses up to the first wrong one, then the big model's own token, so three here. All four right gives
+    five, none right gives one. A step is nearly all reading weights, and the sums for five tokens fill only {{five_share}} of that time.
+- step: count
+  first: You guess four tokens a pass. How much faster is Ines's answer?
+  push:
+  - Why not guess eight?
+  - What does the small model's own work cost you?
+  good: A guess counts only if all before it were kept, so the chances fall, 75, 56, 42 and 32 in a hundred, plus the big model's own
+    token. That's {{tokens_per_pass}} a pass. A small step takes {{draft_step_ms}}, so a pass takes {{pass_ms}} against {{target_step_ms}}, and she
+    runs {{speed_one}} as fast. One guess gives {{speed_short}}, eight give {{speed_long}}. Five or six are a hair better alone, but cost more on a fuller copy.
+- step: keep
+  first: The chat picks words by chance. For the next word the big model says Friday 50 times in a hundred, Monday 30, Sunday 20. The small one says 70, 10 and 20. It guessed Friday. Do you keep it?
+  push:
+  - And if it had guessed Monday?
+  - The small model ignores the request's settings, to save time. Is the answer still right?
+  good: Keeps Friday 50 times out of 70, the big model's chance over the small one's. Monday and Sunday are always kept, since the big
+    model likes them at least as much. That keeps 80 in a hundred. Knows that keeping only the first choice loses the variety. The
+    small model may use other settings, as long as the chances compared are those it really drew from, after the big model's have the request's settings.
+- step: replace
+  first: You threw Friday away. What word goes in its place?
+  push:
+  - Show me that Monday comes out 30 times in a hundred.
+  - What does a very bad small model do to the answers?
+  good: Draws from what the kept guesses left short, the big model's chance less the small one's, nothing where that's below zero,
+    scaled to a whole. Here every replacement is Monday, 10 kept plus 20. Drawing from all the big model's chances would give Friday 60. The kept
+    guesses give the smaller chance and the replacement the rest, so it's exact for any small model. A bad one costs only speed.
+- step: undo
+  first: Two of the four guesses were thrown away. What is in memory now, and what do you do about it?
+  push:
+  - What if you only fix the big model's memory?
+  - How many reports fit on a copy now?
+  good: Both models hold rows for words that are gone. Keeps a length for each answer in each cache and sets both back to the last
+    kept token. Rows past it are never read, and nothing is moved. Fixing one only keeps answers right, but later guesses fail. Holds
+    room for a pass before it starts, and admits by both caches. A chat adds {{chat_draft_cache}} to {{chat_cache}}. Reports drop from {{doc_fit_plain}} to {{doc_fit}}.
+- step: stop
+  first: It's evening, and the copy is as full as the gap allows. Do you still guess four tokens for everyone?
+  push:
+  - At what load would you stop, and why there?
+  - Does guessing make a token cheaper?
+  good: No. A full copy carries {{peak_batch}}, and four guesses each make a pass {{peak_pass_ms}} and fewer tokens a second. A pass takes the longer of
+    reading and sums, and prompts must be read too. Past about {{free_batch}} the sums win. Above {{stop_batch}} even one guess loses. A night copy makes {{night_gain}} the tokens
+    with guesses, {{cost_night_guess}} a million, but a full plain copy makes them for {{cost_peak}}.
+- step: length
+  first: At night a new product joins whose text the small model gets right only {{accept_new}} of the time. What does the copy do?
+  push:
+  - How do you measure how often guesses are kept?
+  - The small model hangs. What do users see?
+  - The evening ends. How does guessing start again?
+  good: Four guesses would run at {{new_speed}} the plain speed. Before every pass, looks up the load and the last seconds' kept rate in a
+    table of measured passes, and drops to one guess on a copy of such text, {{new_speed_one}}. Counts kept over looked at, not over all made. A small step has
+    a time limit, and the fallback is plain steps. Afterwards the small model catches up a few answers a pass, since all at once takes {{catch_up_ms}}.
+- step: pools
+  first: On reports the chat's small model is right less often than another one we have. How would you use both?
+  push:
+  - A report lands in the wrong place. What goes wrong?
+  - How would you choose between two small models?
+  good: Two pools with the same big model, each with the small one measured best on its text. Routes by product and prompt length. A
+    table holds one live row a pool, with the pair and its guess lengths. A report alone runs {{doc_speed}} as fast against {{doc_speed_family}}. The wrong pool costs
+    speed, never the answer. Chooses by how often guesses are kept on that text, not by knowledge scores. The cost is a second pool to keep filled.
+- step: text
+  first: The reports' small model writes "warehouse" as two pieces, and the big one has a single token for it. How does the check work?
+  push:
+  - The small model stops at "Mon". Do you offer it?
+  - You have no chance for "warehouse" from the small model. How do you keep the answer exact?
+  good: Passes text between them and cuts the new text into the big model's tokens. Holds back the last one, since "Mon" may become
+    "Monday". The small model's text was fixed before the check, so each offered token counts as certain. Keeps it as often as the big model would say it, and
+    otherwise draws from its other tokens. Then the small model goes back to its last whole piece. Four offered tokens take {{doc_steps}}.
+- step: prove
+  first: Your new build is live on a test copy, and its answers read well. Convince me that they are as likely as before.
+  push:
+  - How many answers do you need, and what decides that?
+  - What does a clean result not tell you?
+  good: Same prompts with guessing forced on and off, counting each token at each place. {{test_draws}} a side for a case makes a shift of {{test_shift}} {{test_span}} the
+    usual luck, with the alarm at four. An alarming case runs again. Covers settings, numbers of guesses, quiet and full copies, plus toy models worked out
+    by hand. Only then is the pairing live. It can't rule out a smaller shift. About {{test_minutes}} of sums on one copy.
+- step: apart
+  first: Ines and Omar share a pass. Two of her guesses are kept and none of his. What could go wrong between them?
+  push:
+  - What do two people's prompts with the same opening share?
+  - How would you know, in production, that nobody's words have crossed?
+  good: Each now moves on by a different number, so places don't line up, and a count wrong by one hands him her word. Puts the answer's
+    id on every place, through to the gateway, which drops a token that doesn't match. Checks blocks and lengths before each pass. Shared openings
+    are read only. Marked test prompts in both pools and a watcher on every answer; one crossing may pass unseen, so the checks prevent and the markers warn.
+- step: lost-copy
+  first: Ines's copy dies while four guesses are being checked. What is lost?
+  good: No unchecked guess was ever sent, so none needs saving. The gateway resends her prompt and the tokens sent to another copy,
+    both models read them, and she sees a short pause. Each try has a number, so late tokens from a slow copy are dropped. If the pool is full, the other pool can take her, slower.
+- step: settings
+  first: A product must replay an answer from its random seed. Does that still work?
+  good: Not with guessing, which uses its random draws in another order. Those requests run without it. The chances are the same either
+    way. Also ends an answer at a stop word inside a pass, and counts earlier guesses in a repeat penalty.
+- step: evening-speed
+  first: One product will pay to be fast in the evening too. What do you offer it?
+  good: Lighter copies, {{evening_batch}} each with one guess. An answer runs {{evening_speed}} as fast as on a full copy, for {{evening_extra}} more copies. Most of the speed is the lighter
+    load, {{evening_light}} by itself; the guess wins back most of the tokens a light copy loses.
+- step: other-guessers
+  first: You can't find a small model for this one. Can you still guess ahead?
+  good: Copy the next words from the prompt, good for edits and quotes. Or small added layers on the big model that guess a few places
+    ahead, which need training. Or check several guesses for one place as a tree, for more sums. The rule for keeping a guess stays the same.
+- step: full-reports
+  first: A copy is full of reports. Do you guess there?
+  good: Memory runs out first, at {{doc_fit}}. With one token offered each, a pass takes {{doc_full_ms}}, close to the {{gap_ms}} allowed, so the pass time stops it. If the pool is
+    always that full, takes the small model out and fits {{doc_fit_plain}}.
+- step: new-target
+  first: The big model gets a new version next week. What happens to your pairs?
+  good: A pair belongs to one version, so the new one starts plain, slower and right. Measures the kept rate and pass times on test copies,
+    runs the test with guessing on and off, then makes the row live. An answer never changes version midway.
+wrong_roads:
+- says: Says four guesses make it four times faster
+  exposes: Leaves out the falling chances and the small model's own steps.
+  shows: falling-chances
+- says: Keeps a guess only when it is the big model's first choice
+  exposes: Right only when a request always takes the first choice. By chance, Monday is never said.
+  shows: hundred-tries@guessed
+- says: Draws a replacement from all the big model's chances
+  exposes: Friday comes out 60 times where it should be 50, and nobody sees it.
+  shows: tally@whole
+- says: Cuts back only the big model's memory
+  exposes: The small model goes on from a word nobody saw, and later guesses fail.
+  shows: rows@written
+- says: Guesses the same number at every load
+  exposes: On a full copy the sums set the time, and a pass goes far past the allowed gap.
+  shows: quiet-and-full
+- says: Maps one model's token numbers to the other's
+  exposes: Pieces have no partner, and the chances are for different pieces.
+  shows: pieces@draft
+- says: Says the answers are fine because they read well
+  exposes: A shifted chance reads as well as a right one. Only counting shows it.
+- says: Calls the small model's memory too small to count
+  exposes: It's a tenth of the big one's, which costs a full report copy several places.
+levels:
+  mid: Has the small model guess and the big one check in one pass, and keeps guesses up to the first wrong one. Knows that the
+    answer moves on by at least one token, and that a pass costs the small model's steps too.
+  senior: Works out the tokens a pass gives and its cost. Keeps and replaces guesses by both models' chances, sets both caches back,
+    and says at what load guessing stops paying and why. Chooses the number of guesses from the load and the measured rate.
+  staff: Prices a quiet copy with guesses against a full one without. Makes a small model with other tokens work, exactly. Sizes a test
+    that would catch a silent error and says what it misses. Handles the draft's catching up, its failure, and the new way two people can be mixed up.
+rubric:
+- dimension: requirements
+  strong: Asks what "the same answers" means, how products choose words, the two kinds of traffic, how full copies get, and the longest allowed gap.
+  weak: Takes "faster" as the only goal, and never asks what must not change.
+  level:
+    mid: Asks which two models, and what wait matters.
+    senior: Pins down that every answer keeps its chances, under each request's settings.
+    staff: Asks how it will be shown, and who decides what a full copy gives up.
+- dimension: estimation
+  strong: Works out the tokens a pass gives, the time of a pass, the load where the sums take over, and the dollars a million tokens at night and in the evening.
+  weak: Says the speed-up is the number of guesses.
+  level:
+    mid: Knows later guesses count less often.
+    senior: Divides tokens by the cost of a pass, and finds the load where guessing stops.
+    staff: Compares a quiet copy with guesses to a full plain one in dollars.
+- dimension: architecture
+  strong: Both models on one copy, a router and two pools, a table of pairs, a log of kept counts, and a checker before anything goes live.
+  weak: A small model server that calls a large one over the network, with nothing that decides when.
+  level:
+    mid: Puts both models on the same accelerators.
+    senior: Adds a choice before every pass, and a pool for each kind of text.
+    staff: Ties each live pair to a tested build, with a plain fallback for every failure.
+- dimension: deepDive
+  strong: Shows on numbers why the kept and replaced words add up to the big model's own chances, and what is left in both caches.
+  weak: Says the result is the same, with no rule and no reason.
+  level:
+    mid: Explains the check when the first choice is always taken.
+    senior: Gives both halves of the rule, keep and replace.
+    staff: Extends it to a small model with other tokens, and says why it is still exact.
+- dimension: tradeoffs
+  strong: Says what guessing costs, small steps, sums on a busy copy, a second cache, a second pool, a test for every pair, and no speed in the evening.
+  weak: Presents guessing as free speed at any load.
+  level:
+    mid: Names wasted guesses as a cost.
+    senior: Weighs an answer's speed against the copy's tokens.
+    staff: Knows when to buy lighter copies, and when to take the small model out.
+- dimension: communication
+  strong: Follows one sentence through one pass, then lets the load arrive, with a small example for each rule.
+  weak: Starts with formulas or boxes, and no example.
+  level:
+    mid: Explains one pass clearly.
+    senior: Uses the same few words to show each problem.
+    staff: Leads from one answer to the full copy, and says what stays unproved.
+notes: 'Stay on one pass until they have the tokens it gives. If they say "four times faster", ask how often the fourth guess counts, and wait.
+
+
+  Bring in choosing by chance only after they have the simple check. The first choice rule is right until then, so don''t call it wrong before.
+  The common miss is the replacement. If they say "draw from the big model", give them the three days and ask for the totals.
+
+
+  For the load where guessing stops, let them see that reading and sums run at once. A candidate who forgets the prompts read beside the answers gets a higher
+  load than ours; ask what else the copy must do. The method matters, not the exact number.
+
+
+  Adding copies in the evening is a fair answer, not a mistake. Ask what a full copy does all the same.
+
+
+  Catching up after a full evening, and showing that nothing changed, tell senior from staff.'
