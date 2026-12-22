@@ -1,0 +1,163 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the layer that groups requests for a small model that scores texts, on servers with one accelerator each. Texts run
+  from a few tokens to {{max_len}}, and {{peak_rps}} arrive at the peak, in bursts. Every request that is accepted gets its score within
+  {{ceiling_ms}}, and the rest hear "busy" at once. Never overflow the memory, never send a score to the wrong caller, and show
+  the gain.
+plan:
+- part: 'Scope: lengths, the ceiling, what a late score is worth'
+  minutes: 5
+- part: Sharing a pass, when to send it, and keeping lengths apart
+  minutes: 12
+- part: Turns, the ceiling, and memory
+  minutes: 13
+- part: Real costs, replies and failures
+  minutes: 9
+- part: Proving the gain
+  minutes: 6
+checkpoints:
+- id: lone-pass
+  case: Ines's message runs alone and takes {{msg_alone}}. What is the accelerator doing for most of that?
+  passes: Starting the pass, which takes {{fixed_ms}} whatever is in it. Her text's own work is {{msg_work}}.
+  steps: [alone]
+  hints:
+  - What would an empty text cost?
+  - Split the time into what every pass pays and what this text adds.
+  - The start is {{fixed_ms}}, and it is the same for one text or many.
+- id: shared-start
+  case: '{{small_batch}} are waiting. How long until all of them have a score?'
+  passes: About {{batch_ms}}, as rows of one pass that pays its start once. One at a time they would take {{apart_ms}}.
+  steps: [together]
+  hints:
+  - What does each separate pass pay again?
+  - The model can work through a block of rows at once.
+  - Put them in one pass, one start and a row for each.
+- id: quiet-night
+  case: At three in the morning one message arrives, and the accelerator is idle. When does it run?
+  passes: At once. The dispatcher sends whatever is waiting as soon as the accelerator is free, and holds nothing for company.
+  steps: [free]
+  hints:
+  - What does waiting save when the accelerator has nothing to do?
+  - Let the accelerator itself say when to send.
+  - Send everything that waits the moment it is free. What arrives meanwhile is the next batch.
+- id: long-neighbour
+  case: Victor's contract arrives with {{waiting}} from Chat. What does Ines's row cost?
+  passes: Still {{msg_work}}. The contract waits in another queue and runs in a pass of its own, so her row isn't filled out to
+    his length.
+  steps: [lengths]
+  hints:
+  - What width does a block of rows have?
+  - A short row beside a long one is filled out with empty tokens.
+  - Keep a queue for each range of lengths, and fill a pass from one queue only.
+- id: lone-contract
+  case: One contract waits while the message queue refills after every pass. When does it run?
+  passes: In the next round. The round under way ends, then every queue with a text gets a pass, however full the others are.
+  steps: [rounds]
+  hints:
+  - What happens to it if the fullest queue always goes first?
+  - Take a picture of all the queues when the accelerator frees up.
+  - Send a pass for each queue in that picture, and let later arrivals wait for the next one.
+- id: worst-moment
+  case: A message arrives just after a full round starts. Is it in time?
+  passes: Yes, just. It waits up to {{round_max}} for that round and at most the same for its own, plus {{outside_ms}} outside.
+  steps: [door]
+  hints:
+  - How many rounds may it have to sit through?
+  - Take the time outside off the ceiling first.
+  - Give each of the two rounds half of what's left.
+- id: file-burst
+  case: Files sends {{doc_burst}} at once to one idle queue. How many are accepted, and what do the others see?
+  passes: '{{doc_fit}} fit in the next round. The rest hear "busy" within milliseconds, try one other server, and fall back on the word list.'
+  steps: [door]
+  hints:
+  - How much work may one round hold?
+  - Count work, not requests, before a text joins the queue.
+  - Add a fixed cost and a row for each text to a running total, and refuse what would pass {{round_max}}.
+- id: too-much-memory
+  case: '{{doc_fit}} fit the round''s time, but need {{ten_memory}} in one pass. What is sent?'
+  passes: Two passes in the same round, {{doc_cap}} and then {{doc_rest}}, worked out before sending from the rows and their length.
+  steps: [memory]
+  hints:
+  - How much does one contract need?
+  - Its scores for pairs of tokens grow with the square of its length.
+  - Fill a pass with the oldest rows that fit, and put the rest in a second pass of the round.
+- id: slower-runtime
+  case: A new runtime makes every pass a quarter slower. Does anyone get a late score?
+  passes: No. Trial passes measure it before the server takes traffic, so the door accepts fewer texts for each round. Without that
+    the worst text would take {{slow_worst}}.
+  steps: [learn]
+  hints:
+  - Where do the door's numbers come from?
+  - The server can time its own passes before anyone depends on it.
+  - Keep a table of what a row costs in each range, filled by trial passes and corrected by real ones.
+- id: same-number
+  case: Chat and Mail both have a request 7 in one pass. Who gets which score?
+  passes: Each its own. The list beside the pass holds the caller and the id for every row, and it is checked before a score goes out.
+  steps: [replies]
+  hints:
+  - What do the scores say about whose they are?
+  - The dispatcher knew when it built the pass.
+  - Keep caller and id together for each row, and check them on the way out.
+- id: closed-chat
+  case: Ines closes Chat while her pass is running. What happens to the other rows?
+  passes: Nothing. Her score is dropped, because the list says her request is no longer waiting, and every other row keeps its place.
+  steps: [replies]
+  hints:
+  - Can a pass be stopped halfway?
+  - Would removing her row move the others?
+  - Let the row finish, and drop its score when the list is checked.
+- id: bad-text
+  case: One text in a pass of {{waiting}} makes the whole pass stop with an error. Who gets a score?
+  passes: Everyone but its caller. The pass is halved, both halves run, and the failing half is halved again until the bad row is alone.
+  steps: [failures]
+  hints:
+  - What if everyone just tried again?
+  - Half of the pass is surely fine.
+  - Keep splitting the half that fails, at most ten small passes in all.
+- id: silent-pass
+  case: A pass never comes back. What do the callers in it and behind it see?
+  passes: '"Busy", when a timer gives up at twice the predicted time, or sooner if their own time runs out. The server restarts, and takes no traffic until its
+    trial passes work.'
+  steps: [failures]
+  hints:
+  - Can anything else run while the accelerator hangs?
+  - You know how long the pass should take.
+  - Put a timer on every pass, and answer everyone who is waiting when it fires.
+- id: fast-on-paper
+  case: A test with {{test_clients}} that each wait for a score reports {{closed_rate}}. Do you buy servers on that?
+  passes: No. Each score took {{closed_wait}}, so none was in time. Replay a recorded day on its own schedule, and count only scores within
+    the ceiling.
+  steps: [proof]
+  hints:
+  - What is a late score worth?
+  - Do real callers stop sending when your server slows down?
+  - Send recorded arrivals at their own moments, and find the highest rate with {{in_time_pct}} in time.
+self_check:
+  mid:
+  - I showed that a short text's pass is mostly start-up.
+  - I shared one pass between waiting texts.
+  - I kept short and long texts in different queues.
+  - I matched each score by caller and request id.
+  senior:
+  - I sent passes when the accelerator was free, with no timer.
+  - I worked out how long a round may be from the ceiling.
+  - I refused at the door what the next round couldn't hold.
+  - I counted a pass's memory, pairs included, before sending it.
+  - I kept one bad row from failing the rest.
+  staff:
+  - I said the longest an accepted text can wait, and what that leans on.
+  - I measured costs on each server, and kept them on the careful side.
+  - I proved the gain with recorded arrivals and scores in time.
+  - I said what bursts and retries do to the server count.
+variants:
+- id: tighter-ceiling
+  title: A ceiling of fifty milliseconds
+  change: Every caller now needs its score within fifty milliseconds. How long may a round be, how many contracts fit in one, and what
+    happens to the number of servers?
+- id: all-long
+  title: Mostly contracts
+  change: Half of all texts are now as long as Victor's. Is the fixed cost still worth sharing? What limits a pass now, and what would you
+    spend your effort on?
+- id: two-accelerators
+  title: Two accelerators in each server
+  change: Each server now has two accelerators and one intake. How do the queues, the rounds and the running total work when either one may
+    free up first?
