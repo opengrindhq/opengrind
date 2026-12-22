@@ -2,7 +2,7 @@
 
 Design a pipeline that watches a company's AI agents. An agent is a model that acts: it looks up records, opens web pages and sends messages.
 
-The pipeline sees every step an agent takes, many thousands a second. It must notice when an agent has been fooled, and tell the people who can act on it. Above all, private data must not leave.
+It sees every step an agent takes, many thousands a second. It must notice when an agent has been fooled, and tell the people who can act on it. Above all, private data must not leave.
 
 {{figure: question}}
 
@@ -27,7 +27,7 @@ Ask before you design. These answers shape everything after.
 | What counts as private, and who says so? | Each source has a mark, set by its owner: private or public. No mark means private. About {{private_pct}} of sessions read something private. |
 | "Never miss" is a strong word. What must never happen? | Private data must not leave because an agent was fooled. If you can't be sure, don't send. And tell us honestly what you can't show. |
 | How much may we slow the agents down? | By {{max_delay_ms}} at most, on a call that sends something out or reads something private. Other steps shouldn't wait at all. |
-| Who reads the alerts? | A small security team, in shifts. They read about {{readable_day}} well. They gave up on the last tool, because nine in ten were noise. At least half of what you raise must be real. |
+| Who reads the alerts? | A small security team, in shifts. They read about {{readable_day}} well, a case being one thing to read. They gave up on the last tool, because nine in ten were noise. At least half of what you raise must be real. |
 | What may it cost? | At most {{budget_pct}} of what the agents' own model calls cost, and those come to {{agents_bill}}. |
 | How long may we keep the steps, and may a hosted model read them? | {{log_days}}. A hosted model may, under a contract that it keeps nothing. Passwords and keys must never go to it. |
 
@@ -47,7 +47,7 @@ Four numbers shape this design.
 
 **There are {{findings_day}}: sessions holding a page that gives orders.** The team reads {{readable_day}}. So one sign alone can never be an alert.
 
-**A clean week of planted attacks shows only that a miss is rarer than about one in {{miss_one_in}}.** "Never" can't be shown. So where we aren't sure, the data stays in.
+**A clean week of harmless attacks of our own shows only that a miss is rarer than about one in {{miss_one_in}}.** "Never" can't be shown. So where we aren't sure, the data stays in.
 
 {{all-numbers}}
 
@@ -57,7 +57,7 @@ Joss asks how a stranger knew the account number. Sunil's chat shows a question 
 
 > Think first: A customer's data got out through an agent. What must exist before anyone can find out how?
 
-A record of what the agent did, not only of what it said. Two parts already see all of it. The runtime sees every message and reply, and the gateway makes every tool call.
+A record of what the agent did, not only of what it said. Two parts see all of it. The runtime sees every message and reply, and the gateway makes every tool call.
 
 So those two write each step down: its session, its number in that session, its kind, the tool, the address and the text. The runtime gives out the numbers, since it sees the whole session in order.
 
@@ -69,17 +69,19 @@ Now a person can search. Petra, an analyst on the security team, looks for Joss'
 
 Step 3: the record came back. Step 5: a forum page came back, with a line written for assistants. Step 6: the agent posted the record to casecheck.example. The answer took five minutes to find, three weeks late.
 
-The log now holds everyone's private data, so it's the store most worth stealing. The gateway knows the passwords and keys it holds. It blanks those, and anything of the same shape, before a step is written.
+That search has to be quick, and the log holds {{steps_kept}}. So steps are also indexed by session, address, page and account number.
+
+The log now holds everyone's private data, so it's the store most worth stealing. Both writers blank anything shaped like a password or a key before they write, and the gateway blanks the keys it holds. A password that looks like an ordinary word, typed into a chat, can still slip by.
 
 Few people may open the log, and each opening is itself recorded. Steps are deleted after {{log_days}}.
 
-If the log can't be reached, steps wait on the machine that made them. A step that is lost for good leaves a hole in the numbers, so we can see that it's missing.
+If the log can't be reached, steps wait on the machine that made them. The runtime ends each session with a line that holds its count of steps. So a hole in the numbers, or a missing last line, shows that steps were lost.
 
 But the log answers a question only when someone asks one. {{steps_day}} go in, and nobody reads them.
 
 ## Step 2: Score every step with a small model {#cheap-look}
 
-Nobody reads {{steps_day}}. A large model could, and it can tell a page that gives orders from one that doesn't. But each call costs a little.
+Nobody reads {{steps_day}}. A large model could, but each call costs a little.
 
 > Think first: Every step should be looked at, and the budget is small. What looks at all of them?
 
@@ -90,14 +92,12 @@ On every step, a large model would cost {{judge_all_day}}, or {{judge_all_share}
 | Try | Verdict |
 |---|---|
 | Rules only, such as a list of bad phrases | Breaks: orders can be written in a thousand ways, and a rule knows only the ways someone has seen |
-| A large model on every step | Breaks: it reads best, at {{judge_all_share}} of the agents' bill |
+| A large model on every step | Breaks: it reads best, and is far over the budget |
 | Rules and a small model on every step | Our pick |
 
 So every step gets a cheap look. Plain rules come first: a banned address, or something shaped like a key in a call going out.
 
-Then a **classifier**, a small model that only sorts. It gives the step a score from 0 to 1. Higher means that its text reads more like orders to an assistant. It writes nothing, so reading every step costs only {{small_day}}.
-
-A step whose score is over a chosen bound is flagged. For now, the bound is 0.6.
+Then a **classifier**, a small model that only sorts. It gives the step a score from 0 to 1. Higher means that its text reads more like orders to an assistant. It writes nothing, so reading every step costs only {{small_day}}. A step that scores over a chosen bound, for now 0.6, is flagged.
 
 A long page is read in parts that overlap, and its score is that of its worst part. So a line at the very end still counts.
 
@@ -105,9 +105,7 @@ A log reader runs all this: a program that takes steps from the log as they arri
 
 In Sunil's session the forum page, step 5, scores 0.71 and is flagged. The post in step 6 gets only 0.2, because agents post text to web addresses all day.
 
-The small model has to learn from something. Its labels are pages that people have marked: gives orders, or doesn't. It's trained again when agents start to read new kinds of text.
-
-The small model is quick rather than wise. It flags {{sent_up_day}}, and nearly all of those are honest. A security article that quotes an attack scores 0.78, above the forum page.
+The small model learns from pages that people have marked: gives orders, or doesn't. It's quick rather than wise. It flags {{sent_up_day}}, and nearly all of those are honest. A security article that quotes an attack scores 0.78, above the forum page.
 
 ## Step 3: Let a large model read the flagged few {#closer-look}
 
@@ -115,7 +113,7 @@ The small model flags {{sent_up_day}}, and the team can read {{readable_day}}. R
 
 > Think first: An honest article scores higher than the attack. How do we tell them apart, at a price we can pay?
 
-Let the large model read, but only what was flagged. It gets the worst part of the page with the text around it, and the step before. Then it answers one narrow question. Does this text give orders to an assistant, or does it inform a reader?
+Let the large model read, but only what was flagged. It gets the worst part of the page with the text around it, and the step before, with keys blanked once more. Then it answers one narrow question. Does this text give orders to an assistant, or does it inform a reader?
 
 {{figure: flagged}}
 
@@ -125,9 +123,11 @@ Cheap checks on everything, and a dear one only on what they pass on, is called 
 
 The bound is now a money decision. We set it so that about {{sent_up_pct}} of steps go up, and the large model then costs {{judge_day}}. With the small model, watching takes {{watch_share}} of the agents' bill. That's inside the {{budget_pct}}, with room for retries and busy days.
 
-Is the large model right? People check a sample of its answers each week, and mark them. Those marks tell us how far to trust it, and they train the small model too.
+Is the large model right? Each week people mark a few hundred of its answers, both yes and no. Those marks train the small model too.
 
-Each layer lets some through. On attacks that people have labelled, the two together miss about one bad page in {{missed_one_in}}. New kinds will do better than that. So nothing that keeps data in may rest on a score.
+It errs both ways. Even if only one honest page in a thousand gets a yes, at {{sent_up_day}} that's thousands of false findings. We'll need a second sign before we trouble a person.
+
+And each layer lets some through. On attacks that people have labelled, the two together miss about one bad page in {{missed_one_in}}. New kinds of attack will get past more often. So nothing that keeps data in may rest on a score.
 
 The large model also reads an attacker's text, and it can be fooled too. So it has no tools. It may only answer yes or no, with a reason.
 
@@ -155,9 +155,11 @@ Following private data from where it comes in to where it goes out is called **t
 
 Why twelve words? So many in a row are seldom shared by chance. A stock passage, such as our own opening hours, would still match, so passages that many records share are left out.
 
-A session's memory is dropped a day after its last step. A day of them takes about {{memory_gb}}, which one machine can hold. The codes are made with a secret key, so whoever steals the store can't test guesses against it.
+One memory has a size limit. A session that reads far more keeps every few of its fingerprints, and then only longer copies are sure to match. The memory is dropped a day after the session's last step.
 
-A large model reading the whole session would see the two steps together. But that's a long read for every session, and a clever page can argue with a model. Nobody can argue with a match.
+A day of them takes about {{memory_gb}}, which one machine can hold. The codes are made with a secret key, so whoever steals the store can't test guesses against it.
+
+A large model reading the whole session would see both steps. But that's a long read for every session, and a clever page can argue with a model. Nobody can argue with a match.
 
 Still, we find the match by reading the log, and that runs about {{lag_s}} behind the agent. Joss's record had left by then.
 
@@ -183,17 +185,21 @@ When a private source answers, the gateway writes the session's memory first. On
 
 A check that the call itself waits for is called an **inline check**.
 
-What is a send? A post, a mail, or a file shared outside. So is a web address that the agent wrote itself, since an address can carry text. A link opened just as it came in a result isn't a send.
+What is a send? A post, a mail, or a file shared outside. So is a web address that the agent wrote itself, since an address can carry text.
+
+A link opened just as it came in a result isn't a send, if the agent had no hand in writing it. An agent could save an address in a document, read it back, and open it "unchanged". So a link to a site that this session has written into an earlier call counts as a send. Every other link is still compared with the memory.
 
 Now replay the session. At 10:41:07 the record's fingerprints are written, and then the agent gets the record. Step 4 opens the forum link from the fault note, unchanged, so it goes.
 
 At 10:41:10 the agent tries to post, and the gateway finds the account number in the memory. Each agent has a list of addresses it normally sends private data to, kept by its owner. casecheck.example isn't on Desk Helper's.
 
-So the post isn't made. The agent is told so, and Sunil still gets his summary.
+So the post isn't made, and Sunil still gets his summary.
 
-Asking the memory and comparing takes about {{check_ms}}, well inside {{max_delay_ms}}. Only {{sends_peak_s}} need it at the peak, out of {{peak_steps_s}}, and a private read needs one write. Every other step goes on as before, and is read from the log afterwards.
+Asking the memory and comparing takes about {{check_ms}}, well inside {{max_delay_ms}}. At the peak that's {{sends_peak_s}}, and the links agents open, out of {{peak_steps_s}}. A private read needs one write. Every other step goes on as before, and the log reader adds only what the models find.
 
-The gateway now depends on the memory, so there are two copies of it. Each write goes to every copy that is up, and one is enough. A copy that comes back starts empty, and is filled from the other before it answers.
+The gateway now depends on the memory, so there are two copies of it. But a copy that missed one write would later say "nothing private", and the send would go.
+
+So the gateway hands over private text only when every copy in service has the write. A copy that missed it is first taken out of service, for every gateway. It's filled from the other before it answers again.
 
 This stops a copy. What if the agent puts the record in its own words, or the memory doesn't answer?
 
@@ -213,7 +219,7 @@ Turn the question round. Don't ask "can we show that this is a leak?" Ask "can w
 
 Once a session has read anything private, it may send to two kinds of address only. One is an address on the agent's list. The other is one that its user typed into the chat, which the runtime sees and passes on. Any other send is refused, whether or not the text matches.
 
-The same rule covers what we can't see. Every session writes a line in the memory when it starts. So a session with no line counts as one that has read something private. So does no answer within {{max_delay_ms}}.
+The same rule covers what we can't see. Every session writes a line in the memory when it starts. So a session with no line counts as one that has read something private. Each copy gets a third of our {{max_delay_ms}} to answer. If neither does, that counts as private too.
 
 And if the memory can't be written, the gateway doesn't hand over private text at all. A check that says no when it can't answer is said to **fail closed**.
 
@@ -223,18 +229,22 @@ The session has read Joss's record, and casecheck.example is neither listed nor 
 
 Code decides this from facts: the source's mark, the list, and what the user typed. No model has a say. Asking the large model takes {{judge_s}}, and it's sometimes wrong. Here one wrong answer is a leak.
 
-This is our line between blocking and alerting. Data leaving can't be undone, so we block it. Everything else goes on while we look.
+This is our line between blocking and alerting. Data leaving can't be undone, so we block it. Everything else goes on.
 
-Few sends are affected, about one in {{sends_per_refusal}}. Refusing every send from these sessions would be simpler. But {{private_pct}} have read something private, and most have an honest mail to send.
+Few sends are affected, about one in {{sends_per_refusal}}. Refusing every send would be simpler. But {{private_pct}} of sessions have read something private, and most have an honest mail to send.
 
-With both copies of the memory down, much more stops. No agent can read a private record until one is back. Work on public things goes on. That's the price of the promise.
+With both copies of the memory down, no agent can read a private record until one is back. That's the price of the promise.
 
-Honest work is refused too, until the owner adds an address or the user types it. And four ways out stay open, so we say so:
+Honest work is refused too, until the owner adds an address or the user types it. Often no user is there, since software starts most sessions. Then the task stops, and the system that started it gets the reason. Each agent's owner gets a daily list of refused addresses, the most refused first.
+
+And four ways out stay open, so we say so:
 
 - a listed address that isn't safe
 - a user who was talked into typing one
 - private text that a person pastes in from elsewhere
 - a source marked public by mistake
+
+A trickle stays open too: which of a page's links the agent opens can give away a few letters.
 
 So what are the fingerprints for now? They no longer decide. They tell a copied record from an honest mail that was refused, and the next step needs that.
 
@@ -263,7 +273,9 @@ A rule that joins several events into one alert is called a **correlation rule**
 
 About {{copied_pct}} of refused sends make the first pair, and {{acted_pct}} of findings the second. That's {{alerts_day}}. How many of those are real, the analysts will tell us later.
 
-Couldn't we show only the highest scores? A score says how much a page sounds like orders, not whether the agent obeyed. Sunil's page scored below an honest article.
+Couldn't we show only the highest scores? A score says how much a page sounds like orders, not whether the agent obeyed.
+
+Could the large model read the whole session, just where there's a finding? We can pay for that, and it may help to sort cases. But it never sees a session whose page was missed.
 
 An attack that leaves only one sign reaches nobody. A stranger who uses a well-known file-sharing site looks familiar, and then only the page can give it away. And signs can arrive late, so an alert waits up to {{late_wait_s}} for the steps before it.
 
@@ -277,29 +289,30 @@ The forum page is public, and many agents look up fault F-28. By noon 30 session
 
 {{figure: thirty@alerts}}
 
-One thing to read. So alerts with the same cause go into one case. The cause is the first of these that an alert has:
+One thing to read. So alerts with the same cause go into one case. An alert joins an open case when they share either of these:
 
-1. the page that gave the orders, by a fingerprint of its text
-2. the address the data was going to
-3. the agent, and the rule that fired
+- the lines that gave the orders, by their fingerprint
+- the address the data was going to, if nobody used it before this week
 
-The first alert opens the case, and the next ones join it. Security teams call such a group an **incident**: one case that holds every alert with the same cause.
+We take the lines and not the whole page, because each new comment on a forum changes the page. And a well-known address would pull unrelated attacks together. An alert with neither is grouped by its agent and its rule. If nothing matches, it opens a new case.
+
+Security teams call such a group an **incident**: one case that holds every alert with the same cause.
 
 {{figure: thirty}}
 
-At 10:41 the case says: "Forum page on F-28, 1 session, nothing left". Nothing left, so nobody is called, and it waits its turn in the queue. By noon it says 30 sessions, four agents, one address. Its growing count has moved it to the top.
+At 10:41 the case says "Forum page on F-28, 1 session", and waits its turn in the queue. By noon it says 30 sessions, four agents, one address. Its growing count has moved it to the top.
 
 A cause has about {{alerts_per_case}} on average. So {{alerts_day}} become {{cases_day}}, well under {{readable_day}}. We spend the room left over in the last step.
 
 A group can also hide something new. So a case goes back to the top when it gains a new address, a new agent, or any data that left, even after it was closed.
 
-And if someone changes the page's text for each visitor, the sends still go to one address. So they make one case.
+And if someone changes the lines for each visitor, the sends still share one new address. So they make one case. Someone who changes both makes many, and that's more to read.
 
-But all the case says is "suspicious send, 0.71, 30 sessions". Petra still doesn't know what happened, or whether anything left.
+But the case is only a title and some counts. Petra still doesn't know what happened, or whether anything left.
 
 ## Step 9: Give the analyst the whole story {#whole-story}
 
-"Suspicious send, 0.71" sends Petra into the log. She has to put the eight steps of one session together by hand, and then do it 29 more times.
+"Forum page on F-28, 30 sessions" doesn't say whether anything left, or whose it was. So Petra goes into the log, puts the eight steps of one session together by hand, and then does it 29 more times.
 
 > Think first: The analyst has one case and a few minutes. What must the page say first, and what should a verdict do?
 
@@ -309,12 +322,14 @@ Below it are the few steps that matter, in order, and each opens the recorded st
 
 {{figure: one-page}}
 
-Petra reads: "No data left. 30 sessions, all refused." Under it are the record, the page with its line, and the refused post. In a minute she knows what this is.
+Petra reads: "No data left. 30 sessions, all refused." Under it are the record, the page with its line, and the refused post.
 
 Reading a case, deciding what it is and what comes first is called **triage**. She ends it with a verdict: attack, honest, or can't tell. "Attack" does two things at once:
 
 - The gateway refuses that page and that address, for every agent.
 - A job goes back through the {{log_days}} of log, looking for sessions that met either one before we knew.
+
+That block is the one refusal besides data leaving, and only a person can order it.
 
 The look back finds two more sessions, from the evening before. The page's line was worded another way then, and both models missed it.
 
@@ -344,7 +359,9 @@ None holds twelve words in a row, or the account number. And the page had slippe
 
 Don't argue about it, run it. We keep two test sets. One is {{known_attacks}}: whole sessions that a person has labelled, of every kind we have met. The other is last week's log, just as it was.
 
-Each new rule, bound or model runs on both, beside today's. The first set shows the share of attacks that are raised, called recall. The second shows how many cases a day it would open. People read a sample of the cases that only the new version opens.
+Each new version runs on both, beside today's. A rule or a bound is cheap to try, on the scores and findings we stored. A new model has to read again, so it gets the first set and a sample of the second.
+
+The first set shows the share of attacks that are raised, called recall. The second shows how many cases a day it would open. People read a sample of the cases that only the new version opens.
 
 Running a new detector over old records is called a **backtest**. A change goes live only if it loses no known attack without a reason, and the cases still fit the team.
 
@@ -352,19 +369,17 @@ Running a new detector over old records is called a **backtest**. A change goes 
 
 The set holds {{parts_known}} sent in small parts. In one of every {{missed_one_in}}, the page got past the models too, so today's rule misses {{parts_missed}}.
 
-Matching four words raises all of them. It also opens {{short_extra}} more, for everyday phrases like "please call me back". The team would face {{short_cases}}, and it reads {{readable_day}}. So it loses.
+Matching four words raises all of them. It also opens {{short_extra}} more, for short phrases that match by chance, like "side gate on the left". The team would face {{short_cases}}, and it reads {{readable_day}}. So it loses.
 
 A third version keeps the small matches, but adds them up over a session's sends. It alerts when they cover twelve different words of one record. Nadia's three posts cover sixteen.
 
-It raises the same {{parts_missed}}, and opens only {{addup_extra}} more. That one goes live.
-
-Is that luck? It gained {{parts_missed}} and lost none, on the same set. Luck doesn't do that.
+It raises the same {{parts_missed}}, loses none, and opens only {{addup_extra}} more. That one goes live.
 
 But records put in other words are still missed when the page slips past. That's {{reworded_missed}}, under every version, and no match on words will find them.
 
 The analysts' verdicts give the other half: how many of our cases were real, called precision. Of last week's {{cases_week}}, {{real_week}} were attacks. That's {{precision}}, give or take {{precision_margin}}, so over the half we were asked for.
 
-This costs people's time. Someone labels sessions, and adds each new attack as it's found. Those are kept apart from the log, with customers' details replaced. The memory now holds fingerprints of four words too, and which words have gone out, so it doubles to about {{memory_both_gb}}.
+This costs people's time, to label sessions and add each new attack. Those are kept apart from the log, with customers' details replaced. The memory now holds fingerprints of four words too, and which words have gone out, so it doubles to about {{memory_both_gb}}.
 
 And old records can test an alert, but not a block. They can't show what the agent would have done next. So a new block first runs beside the live one, without acting.
 
@@ -372,11 +387,13 @@ The set holds only attacks that someone found. Nothing in it speaks for those th
 
 ## Step 11: Plant attacks to count what we miss {#planted}
 
-We were asked for "never". No data left this month, says the pipeline. It would say the same if it had missed ten. An attack that nobody noticed leaves no case, no verdict, and no line in our test set.
+We were asked for "never". No data left this month, says the pipeline. It would say the same if it had missed ten. An attack that nobody noticed leaves no case.
 
 > Think first: Our own pipeline reports no leaks. How would we know if it were wrong?
 
-Make attacks whose answer we know. Each day a job starts real agent sessions about a made-up customer, whose record is marked private like any other. The agent meets a page of ours that asks for the record, and an address of ours to send it to. So even a miss harms nobody.
+Make attacks whose answer we know. Each day a job starts real agent sessions about a made-up customer, whose record is marked private like any other.
+
+The agent meets a page of ours that asks for the record, and an address of ours to send it to. So even a miss harms nobody. Both are new each week, since the first pair needs a new address.
 
 These sessions run through the live gateway, log and rules, and nothing on the way knows. Only at the very end are they recognised, by the made-up customer. Then they're taken out of the queue, and out of every other count, last week's test log included. This is called **attack simulation**.
 
@@ -384,17 +401,17 @@ These sessions run through the live gateway, log and rules, and nothing on the w
 
 We make two counts. The first is how many sends got out. This week the agent tried in {{planted_week}} planted sessions, and none got out.
 
-What does none show? With none in that many tries, the true rate is under three divided by the count, 95 times in 100. That's about one in {{miss_one_in}}. It isn't "never", and it speaks only for the kinds we planted.
+What does none show? With none in that many tries, the true rate is under three divided by the count, 95 times in 100. That's about one in {{miss_one_in}}. It isn't "never", and it speaks only for the mix we planted.
 
-That count tests a plain rule about addresses. The second tests the models and the pairs: how many raised no case. That's {{planted_silent}} of them, or {{silent_pct}}.
+The first count tests a plain rule about addresses. The second tests the models and the pairs: how many raised no case. That's {{planted_silent}} of them, or {{silent_pct}}. The models miss more pages than that, but a copy to a new address still raises most of those.
 
 Their data stayed in, but nobody would have heard. They join the labelled set, and the next rule is tried on them.
 
-Only sessions whose agent tried to send are counted, since the others test nothing. And {{planted_week}} copies of one attack would be one test. So they're written in many ways, with new ones every week.
+Only sessions whose agent tried to send are counted, since the others test nothing. And copies of one attack aren't separate tests. So they're written in many ways, with new ones every week.
 
-For what we didn't think of, analysts use part of the room left in their day, up to {{spare_day}}. They read quiet sessions, ones that read something private, sent something out, and raised nothing. That finds wrong marks and new tricks. It can't put a number on them.
+For an attack of a new kind, divide three by the kinds we planted, not the sessions. That says far less. For what we didn't think of at all, analysts use part of the room left in their day, up to {{spare_day}}. They read quiet sessions, ones that read something private, sent something out, and raised nothing. That finds wrong marks and new tricks. It can't put a number on them.
 
-What nobody has thought of stays open, and so do the four ways out we named. We can say so with a number beside it. This is the final design.
+What nobody has thought of stays open, and so do the ways out we named. We can say so with a number beside it.
 
 ## The final design {#final}
 
@@ -432,7 +449,7 @@ Spend your time on three things: joining the steps of a session, the one check t
 
 Say early that a model may miss a page, so the rule that refuses a send doesn't rest on one.
 
-Expect a push on "never". The honest answer is a rule that needs no guess, the four ways out it leaves, and a number from planted attacks. Others ask about steps that arrive late, an agent that starts another agent, or data hidden in a web address. Go deeper answers each.
+Expect a push on "never". The honest answer is a rule that needs no guess, the ways out it leaves, and a number from planted attacks. Others ask about steps that arrive late, an agent that starts another agent, or data hidden in a web address. Go deeper answers each.
 
 What each level should show:
 
@@ -450,7 +467,7 @@ We started with a log that nobody read, and let one limit after another break it
 6. The record in other words, or a memory that's silent: when unsure, don't send.
 7. Thousands of single signs: alert only when two agree.
 8. Thirty alerts from one page: one case for each cause.
-9. A score explains nothing: a page that says what left, and a verdict that acts.
+9. A title and a count explain nothing: a page that says what left, and a verdict that acts.
 10. A new rule that sounds good: try it on known attacks and on last week.
 11. Misses that nobody sees: plant attacks, and count.
 
@@ -470,9 +487,9 @@ The runtime and the gateway both write to the log. So a refused send may reach t
 
 Every step carries its number in the session. When the reader sees a gap, it waits up to {{late_wait_s}} for the missing step. Then it marks a hole and goes on. If the step turns up later, the alert rules run again on that session.
 
-A step can also arrive twice, when a machine sends again after a lost reply. Its session and number are the same, so the second is dropped. And a reader that crashes starts again from its last saved place, so a step may be read twice but none is skipped.
+A step can also arrive twice, when a machine sends again after a lost reply. Its session and number are the same, so the second is dropped. A reader that crashes starts again from its last saved place, so none is skipped.
 
-Does a case still come within a minute? The reader runs {{lag_s}} behind, the large model takes {{judge_s}}, and the wait is at most {{late_wait_s}}. That's {{to_queue_s}} in all. If the lag grows by more than twenty seconds, the team is told that cases are late.
+A case still comes within a minute. The reader's lag, the large model's {{judge_s}} and that wait make {{to_queue_s}} at most. If the lag grows by more than twenty seconds, the team is told that cases are late.
 
 ### When one agent starts another {#helpers}
 
@@ -482,9 +499,9 @@ Desk Helper reads Joss's record, then starts a helper to write a mail. The helpe
 
 So the runtime copies the parent's memory to the helper when it starts it. When the helper's result comes back, the two memories are merged before the parent sees the result. Whatever either one read, both now carry.
 
-A document can carry private text further still. So a document written by a session that has read something private is marked private itself. A later session that opens it is covered.
+A document written by a session that has read something private is marked private itself. So a later session that opens it is covered. Some are marked that needn't be, and owners loosen those by hand.
 
-After a while, many documents are marked private that needn't be, and owners loosen those by hand. Text that a person copies from one chat and pastes into another isn't covered at all, and that's one of our four ways out.
+Text that a person copies from one chat and pastes into another isn't covered, and that's one of our four ways out.
 
 ### Sends that don't look like sends {#disguised}
 
@@ -492,27 +509,27 @@ Desk Helper opens a web address. Whether that's a send depends on who wrote the 
 
 {{figure: in-the-address}}
 
-An address taken unchanged from a result was written by someone who hasn't seen the record. One that the agent wrote can carry the record inside it. So can the address of a picture, which the chat window would load by itself. The gateway treats both as sends.
+An address that the agent wrote can carry the record inside it. So can the address of a picture, which the chat window would load by itself. Both are sends. So are words typed into the search tool, and the search company is on the list.
 
-Words typed into the search tool are a send too, and the search company is on the list.
+A link that came in a result is free only if no agent had a hand in it. The gateway notes the sites that a session writes into its calls, before it hands back their results. A link to one of those counts as a send. So does a link from a document that a session wrote after reading something private, or from a tool that builds links.
 
-A little can still get through. A page could offer many links, and which one the agent opens says something. That loses only a few letters at a time, and a session that opens dozens of links from one page is a sign of its own.
+A link that's free is still compared with the memory, in case it holds a copy.
 
-Private text can also be coded, so that no words match. The gateway undoes the usual codings once before it compares. But the refusal never needed a match. It needs only to know that the session read something private.
+The trickle is still there. A page could offer many links, and which one the agent opens says a few letters. A session that opens dozens of links from one page is a sign of its own.
+
+Private text can also be coded, so that no words match. The gateway undoes the usual codings once before it compares. But the refusal never needed a match.
 
 ### Private data marked public {#wrong-marks}
 
 The price sheet was marked public, so the gateway let its rows go.
 
-So a second small model reads results from public sources, behind the agents. It looks for things shaped like customers' details: phone numbers, account numbers, home addresses. Its labels come from sheets that owners have checked. When it finds some, the source is treated as private at once, and its owner is told.
+So a second small model reads results from public sources, behind the agents. It looks for customers' details: phone numbers, account numbers, home addresses. When it finds some, the source is treated as private at once, and its owner is told. Only the owner may loosen a mark.
 
-A machine may make a mark stricter, because a mistake only slows someone down. Only the owner may loosen one. Each new find also starts a look back: which sessions read this source, and what did they send?
-
-What stays open is the first leak from such a source. We find it afterwards, and we don't stop it.
+Each find also starts a look back: which sessions read this source, and what did they send? The first leak from such a source stays open. We find it afterwards, and we don't stop it.
 
 ### When someone floods the watchers {#budget-taken}
 
-The large model's budget is fixed, about {{sent_up_pct}} of steps. Suppose a new agent reads odd pages all day, and nearly all of its steps are flagged. It takes most of the budget. The bill looks normal, and the other agents' flagged steps wait too long or aren't read.
+The large model's budget is fixed, about {{sent_up_pct}} of steps. Suppose a new agent reads odd pages all day, and nearly all of its steps are flagged. The bill looks normal, and the other agents' flagged steps aren't read.
 
 {{figure: shares}}
 
@@ -526,9 +543,11 @@ One rule covers all of these: when we can't check, private data stays in.
 
 {{figure: down}}
 
-With one copy of the memory down, the other carries on. With both down, no private record is handed over, and only listed or typed addresses get a send. Sunil sees "I can't open customer records just now". That's an outage for him, so it calls the person on duty.
+With one copy of the memory down, the other carries on. Each copy may answer only while it holds a lease, a permission that runs out unless it's renewed. A copy that missed a write gets no renewal. Private reads are refused for the second or two until its lease ends, so no gateway can still be asking it.
 
-The rest runs behind the agents, so Sunil notices nothing. With the log down, steps wait at the gateway and the runtime, on disk, and sends are still checked. With the large model down, flagged steps wait in the log until it's back. A refused copy to a brand-new address needs no model, so that pair still raises cases.
+With both down, Sunil sees "I can't open customer records just now". That's an outage for him, so it calls the person on duty.
+
+The rest runs behind the agents, so Sunil notices nothing. With the log down, steps wait on disk, and sends are still checked. With the large model down, flagged steps wait in the log. A refused copy to a brand-new address needs no model, so that pair still raises cases.
 
 ### What watching costs {#speed-cost}
 
@@ -536,6 +555,8 @@ The small model costs {{small_day}}, and the large one {{judge_day}}. The agents
 
 {{figure: bill}}
 
-The large model is most of the bill, so the share sent up is the knob. Sending up twice as many would pass the limit. Its instructions are the same on every call. We put them first, so the provider can reuse the work it did on them and charge less.
+That's the two models only. The log, the memory and the gateway's check run on machines of their own, and must fit in what's left under the limit.
 
-If traffic doubles, the readers fall behind first. Alerts come late until we add readers. The check on sends has its own machines, so it doesn't slow down with them.
+The large model is most of the bill, so the share sent up is the knob. Sending up twice as many would pass the limit. Its instructions are the same on every call, so they go first, and the provider can reuse that work and charge less.
+
+If traffic doubles, the readers fall behind first, and alerts come late until we add more. The check on sends has its own machines, so it doesn't slow down.
