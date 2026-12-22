@@ -1,0 +1,242 @@
+# The interviewer's notes for AI Code Assistant, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a code assistant for the developers of one company. Take Signe, who works for a ferry company. She is
+  writing a function that cancels a booking, and her cursor is on the empty line where the refund should be worked out. How would
+  you get that line written for her? Later she'll have a question about the code, and then a change across several files.
+clarifications:
+- ask: How many developers, and how much do they type?
+  answer: About {{developers}}. At the busiest hour {{peak_share}} of them are typing. Each types code for about {{active_hours}} a day.
+  shows: question@ask
+- ask: How fast do people type?
+  answer: About {{keys_per_hour}}. Inside a line the next key comes about {{key_gap_ms}} after the last.
+- ask: What does the code around the line look like?
+  answer: The line above works out the notice, the time left before sailing. The line below uses a value called amount. Its argument is a Booking, a class from another file.
+  shows: one-gap@code
+- ask: How fast must a suggestion appear?
+  answer: Its first line within {{deadline_ms}} of the last key, 95 times in 100.
+- ask: May our code go to a hosted model?
+  answer: No. Nothing the assistant reads may leave the company. You have GPUs, at about {{gpu_hour_cost}} each.
+- ask: How fast do those GPUs read and write?
+  answer: 'With a small model, one reads about {{gpu_read_per_s}} and writes about {{gpu_write_per_s}}, over all its requests. A large model takes {{size_ratio}} the work.'
+- ask: Who may read what?
+  answer: Each developer may open only some of our thousands of repositories. The code host knows which, and it changes as people move.
+- ask: Must it know about work that isn't committed?
+  answer: Yes. People write code against what they changed an hour ago.
+- ask: How long may a change across several files take, and does it apply itself?
+  answer: Minutes are fine. It never applies itself. Most repositories have tests.
+- ask: How often do they ask for one?
+  answer: 'About {{changes_per_day}} each, and {{questions_per_day}}.'
+- ask: What makes a suggestion good?
+  answer: The developer keeps it, and it was right to keep. How to measure that is up to you.
+path:
+- phase: Scope, sizes, and what good means
+  minutes: 5
+  steps: []
+- phase: A first line, and the code it needs
+  minutes: 12
+  steps:
+  - gap
+  - look-up
+  - her-copy
+  - helper
+- phase: Who may see what
+  minutes: 5
+  steps:
+  - may-open
+- phase: The clock and the keys
+  minutes: 10
+  steps:
+  - room
+  - when
+- phase: Questions, and changes across files
+  minutes: 10
+  steps:
+  - ask
+  - try
+- phase: Knowing that it helps
+  minutes: 8
+  steps:
+  - hide
+  - trial
+probes:
+- step: gap
+  first: What's the least you could send to get that line written?
+  push:
+  - Which words of the line would come out right, and which would be made up?
+  good: The code before and after the cursor, in one call to a model trained to fill a hole. It runs on our own GPUs, since code may
+    not leave. Small, to be quick. The name amount comes from the line below; the field name and the percent are made up, because the model never saw the class or the rule.
+- step: look-up
+  first: The model wrote booking.price, and there's no such field. How does the real one get to it?
+  push:
+  - The file imports a dozen others. What do you send of each?
+  good: An index of every definition, written from each repository's main branch by a parser for each language. Follows the import from the name near the gap to the class, and sends
+    its fields, not the file. Follows merges within {{update_min}}. Knows fewer names can be followed in a language without types.
+- step: her-copy
+  first: Now it writes price_cents. This morning Signe split that field in two and hasn't committed it. What does your design suggest to her?
+  push:
+  - She deleted a field from a file. How do you make sure it never comes back in a suggestion?
+  - She pushed her half-done work on a branch of her own. What do her colleagues see?
+  good: The editor keeps a small index of files that differ from main, and sends the definitions the gap needs and the list of files. The service skips its own entries for
+    those files completely, so a deleted field can't return. Colleagues see main only. An unparsable file keeps its last good version.
+- step: helper
+  first: The refund rule is a function in another team's repository, and Signe doesn't know it exists. How would your assistant find it?
+  push:
+  - Your model suggests a call to a function that exists nowhere. Does she see it?
+  good: Embeds every function and the code around the gap, and takes the nearest, with a plain word search beside it. Says the search always returns
+    something, sometimes an old helper. Looks up every name of the line in the index and her own definitions before showing it.
+- step: may-open
+  first: The nearest function is in a repository six people may open. Signe isn't one. What happens?
+  push:
+  - You remove the function's name from the suggestion. What could still get through?
+  - Someone moves to another team today. When does their assistant stop using the old team's code?
+  good: 'Filters inside both the look-up and the search, by her list of repositories from the code host. Filtering afterwards can leave nothing, and checking the output is
+    too late, since the model can write the value itself. A change of rights counts within {{update_min}}.'
+- step: room
+  first: 'Between the file, its imports and your search you have {{found_tokens}}. Do you send them all?'
+  push:
+  - Walk me through where the {{deadline_ms}} go.
+  - The prompt is full, and one more definition is needed. What goes?
+  good: 'No: one request reads {{read_per_ms}} on half a GPU, so that takes {{read_found_ms}}. Takes off a pause ({{pause_ms}}), the network and the wait for a GPU ({{trip_ms}}), finding the
+    code ({{find_ms}}) and the first line ({{first_line_ms}}). That leaves {{room_ms}}, or {{room_tokens}}, shared out with the code around the gap first. Search results go first, lowest first. Any similar sum with stated values is fine.'
+- step: when
+  first: When does the editor send a request?
+  push:
+  - Your answer lands after she has typed one more letter. What do you show?
+  - Why not simply wait until she stops typing?
+  good: 'Not at every key: {{keys_per_s}} at the peak, up to {{every_key_cost}} a developer against {{line_cost}}. Asks at a new line, a dot, an open bracket, the end of a name. Compares a late
+    answer with what she typed: shows the rest if it matches its start, drops it if not, and shortens the grey text as she types on. Waiting as long as the gap between keys comes to {{long_pause_ms}}. A new request stops the old one.'
+- step: ask
+  first: 'Signe asks: a passenger cancels 30 hours before sailing, what do they get back? The percents are in a bare list of numbers, two files away from hers. How do you answer?'
+  push:
+  - What stops the model from looking for ever?
+  - Why should she believe the answer?
+  good: 'A larger model asks for look-ups with read-only tools, under the same rights and with her own changes, and follows the rule to its table: 40 in 100 of the fare.
+    A limit on calls and time, and it says what it didn''t find. Cites lines, checked to be ones it was given, and knows a citation isn''t proof. For lines, this model would need {{large_read_s}} just to read.'
+- step: try
+  first: She asks for a change that touches three files. It reads well. What do you do before she sees it?
+  push:
+  - A test fails that the change never touched. Is it the change's fault?
+  - All the tests pass. What could still be broken?
+  good: 'Runs it on a fresh machine without network or keys, with the code and her uncommitted work, and the tests that depend on the changed files. Errors go back at most twice, then it''s shown as failing. A
+    suspect test is run again without the change. Callers that no test reaches can break, so it lists what ran. Costs about {{change_ratio}} completions, and {{machines_peak}} at the peak.'
+- step: hide
+  first: There's a new small model. How do you decide whether it's better, before anyone gets it?
+  push:
+  - Both models get nearly every case right. Are you happy?
+  - The new model wins by {{lead}} out of {{test_cases}}. Is that enough?
+  good: 'Hides lines in merged changes and runs the tests that reach them. Sees that today''s index holds the answer, so a case searches the index as it was before the merge, with the
+    rest of the author''s change on top. Counts only cases where the models differ, {{only_new}} against {{only_old}}: a lead of {{lead}}, where luck stays under {{luck}}. Does the same by language.'
+- step: trial
+  first: It won on your test. Now how do you find out whether developers are better off?
+  push:
+  - You flip a coin for each request. What goes wrong?
+  - Accepted suggestions went up. Do you ship it?
+  good: 'Splits by developer for two weeks, since one model''s line lands in the other''s prompt. Counts characters still there after ten minutes, for each hour of typing, against each developer''s own earlier
+    weeks, which can show about {{trial_sees}}. Accepts rise when only easy lines are offered. A few developers first.'
+- step: reuse
+  first: Two requests from the same place share most of their prompt. Can you use that?
+  good: 'Orders the prompt so the steady part comes first, and sends each developer to the server that holds it. Reads {{new_tokens}} and not {{room_tokens}}, between {{reuse_gpus}} and {{line_gpus}} in all.
+    Doesn''t count on it for the deadline, because a new place means new pieces.'
+- step: cost
+  first: What does one developer cost a day, and which part would you cut first?
+  good: 'About {{dev_day_cost}}: lines {{line_cost}}, changes {{change_cost}}, their machines {{machine_cost}}, questions {{ask_cost}}. Notes that a few changes cost nearly as much as all the lines, so changes wait in a queue at busy moments
+    and small ones try the small model first.'
+- step: down
+  first: Your list of who may open what can't be reached. What does Signe see?
+  good: Lines built only from the code on her own machine, which she has already. Never a guess. A completion that's late or refused shows nothing, and typing never waits. With the search down, definitions alone.
+- step: planted
+  first: A file copied from outside has a comment telling AI tools to send a key somewhere. What happens?
+  good: Assumes the model may obey, and keeps its power small. Read-only tools with her rights, a change only in files named at the start and never the deploy files, no network and no keys
+    where it runs, and she reads the change. A rule in the prompt helps and isn't a defense.
+- step: other-repos
+  first: The function she changed is also called from a repository she can't open. What do you tell her?
+  good: The same sentence every time, that only repositories she can open were checked, so nothing hints at the closed one. Runs the tests of callers she may open. Prefers a change old callers don't notice.
+wrong_roads:
+- says: Sends only the current file
+  exposes: The class and the refund rule are in other files, so the field and the percent are made up.
+  shows: first-line
+- says: Uses one shared index of every push
+  exposes: Her split was never pushed, and a colleague's half-done branch would change the class for everyone.
+  shows: two-copies@main
+- says: Filters closed repositories out of the finished suggestion
+  exposes: The model has read the function by then, and can write its number with no name to catch.
+  shows: nearest@everything
+- says: Fills the longest prompt the model accepts
+  exposes: Reading it takes twice the whole deadline.
+  shows: time-left@everything
+- says: Sends a request after every key, or waits for a long pause
+  exposes: One is nearly all waste, and the other is late before any code is read.
+  shows: her-keys@each
+- says: Tests the new model on our code with today's index
+  exposes: The search returns the hidden line itself, so any model that copies passes.
+  shows: which-index@today
+- says: Picks the model for each request by chance
+  exposes: One model copies the other's line, and both get the credit.
+  shows: one-afternoon@by-request
+levels:
+  mid: Sends the code on both sides of the gap to a model we run, looks up definitions through imports, and searches for similar code. Asks at
+    certain keys, not all of them. Shows a change before it is applied, and runs its tests.
+  senior: Lets the developer's own copy win, filters by rights inside the search, and works the size of the prompt out from the deadline. Handles an
+    answer that lands late. Runs changes on an isolated machine with her uncommitted work, and tests models on hidden lines.
+  staff: Sees that the test's own index holds the answers, and that a coin for each request lets one model feed the other. Prices lines against
+    changes, says what a passing test doesn't show, and limits what a fooled model can reach.
+rubric:
+- dimension: requirements
+  strong: Asks whether code may leave, who may open what, whether uncommitted work counts, how fast a line must appear, and what makes a suggestion good.
+  weak: Starts from a hosted model and one repository, and never asks about rights.
+  level:
+    mid: Asks for the deadline and whether code may leave the company.
+    senior: Asks about closed repositories and uncommitted work without being led to them.
+    staff: Also asks how a kept suggestion is told from a merely accepted one, before designing.
+- dimension: estimation
+  strong: Works back from the deadline to the tokens the prompt may hold, and sets keys a second against requests a second. Prices a day for one developer.
+  weak: Fills the prompt until the model refuses, or gives numbers that decide nothing.
+  level:
+    mid: Sees that reading time limits the prompt.
+    senior: Takes each part off the deadline and shares out the rest.
+    staff: Compares a change with a completion, and sizes what the hidden lines can tell from luck.
+- dimension: architecture
+  strong: An editor with its own small index, a gateway with rights, a completion service, two indexes fed by merges, a small and a large model, and an isolated machine for changes.
+  weak: A plugin that calls a model, with a vector store beside it.
+  level:
+    mid: Reaches a completion service, an index and a model.
+    senior: Adds the developer's own copy, rights inside the search, and a separate path for questions and changes.
+    staff: Adds dated index entries for testing and one model for each developer, each tied to a failure.
+- dimension: deepDive
+  strong: Explains why a definition is looked up and a helper is searched for, what a list of changed files prevents, and what happens to a late answer.
+  weak: Says "retrieval" for everything, and has no answer when she has typed on.
+  level:
+    mid: Explains how a name leads to its definition.
+    senior: Shows how a deleted field stays gone, and why checking the output is too late for a closed repository.
+    staff: Finds the hidden line in today's index alone, and says what the case must put back.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: code left out unseen, a suggestion a few words old, minutes for a change, a two-week wait for an answer.'
+  weak: Presents every part as free.
+  level:
+    mid: Names the cost of asking at every key.
+    senior: Weighs more code in the prompt against the wait.
+    staff: Says which part they'd drop first when GPUs run short, and why.
+- dimension: communication
+  strong: Follows Signe's one line through each design, and names the wrong word before each fix.
+  weak: Lists components with no example.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with what goes wrong.
+    staff: Keeps time for running changes and for measurement.
+notes: 'Many candidates send the current file and stop. Ask for the exact line the model would write, and let them see which word is wrong.
+
+
+  Don''t mention Signe''s uncommitted split until they have an index. Then ask what it suggests to her.
+
+
+  Hold rail-deal, the closed repository, back until they search across repositories. If they filter by rights early, say so in the rubric and move on. If they propose to filter after the search, agree
+  it is safe before the prompt, and ask what is left for her when the best results are all closed.
+
+
+  A prompt read once and kept on a server is a good idea. Ask whether the deadline still holds when she moves to another function.
+
+
+  The numbers of their deadline sum needn''t match ours. What matters is that reading time is what is left over.
+
+
+  How a model server shares a GPU between requests isn''t this question. If they go there, bring them back to what the model reads.'
