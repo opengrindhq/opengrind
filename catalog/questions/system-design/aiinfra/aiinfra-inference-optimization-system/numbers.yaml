@@ -1,0 +1,380 @@
+# Inference Optimization System's numbers. Each one shows in the story only where a decision turns on it; the outline names
+# which step shows which. The rest are read in the closed "All the numbers" section, so every sum says how it is worked out.
+# The model is a 13-billion-parameter one: 40 layers, 8 key and value heads of 128 numbers in each, two bytes a number; the accelerators are round, current ones.
+# The spreads (one prompt's rate, one run's speed) are values to measure on real machines, chosen here as typical.
+given:
+  - id: params
+    label: 'Parameters of Meera''s model'
+    value: 13000000000
+    unit: 'parameters'
+  - id: token_cache
+    label: 'Cache the model keeps for one token, at 16 bits'
+    value: 163840
+    unit: 'bytes'
+  - id: acc_memory
+    label: 'Memory of the large accelerator'
+    value: 80000000000
+    unit: 'bytes'
+  - id: acc_read
+    label: 'How fast the large accelerator reads its memory'
+    value: 3350000000000
+    unit: 'bytes/s'
+  - id: acc_math
+    label: 'Sums the large accelerator does a second, at 16 bits'
+    value: 990000000000000
+    unit: 'sums a second'
+  - id: read_eff
+    label: 'Share of its reading speed a step really reaches'
+    value: 70
+    unit: '%'
+  - id: math_eff
+    label: 'Share of its sum speed a step really reaches'
+    value: 50
+    unit: '%'
+  - id: price
+    label: 'What the large accelerator costs an hour'
+    value: 3
+    unit: 'dollars an hour'
+  - id: small_memory
+    label: 'Memory of the small accelerator'
+    value: 24000000000
+    unit: 'bytes'
+  - id: small_read
+    label: 'How fast the small accelerator reads its memory'
+    value: 600000000000
+    unit: 'bytes/s'
+  - id: small_math
+    label: 'Sums the small accelerator does a second, at 16 bits'
+    value: 125000000000000
+    unit: 'sums a second'
+  - id: small_price
+    label: 'What the small accelerator costs an hour'
+    value: 0.9
+    unit: 'dollars an hour'
+  - id: prompt_tokens
+    label: 'Tokens in an average prompt'
+    value: 1500
+    unit: 'tokens'
+  - id: answer_tokens
+    label: 'Tokens in an average answer'
+    value: 500
+    unit: 'tokens'
+  - id: target_ms
+    label: 'Longest wait between tokens, for the slowest one in a hundred'
+    value: 30
+    unit: 'ms'
+  - id: gap_ms
+    label: 'Time a step loses in gaps, as the model is handed over'
+    value: 3
+    unit: 'ms'
+  - id: gap_compiled_ms
+    label: 'Time a step loses in gaps, once compiled'
+    value: 0.6
+    unit: 'ms'
+  - id: fleet_now
+    label: 'Large accelerators Claims uses at its busiest hour'
+    value: 40
+    unit: 'accelerators'
+  - id: versions_day
+    label: 'Models sent in, new or retrained'
+    value: 9
+    unit: 'versions a day'
+  - id: budget_h
+    label: 'Accelerator time one search may use on one kind of hardware'
+    value: 24
+    unit: 'hours'
+  - id: build_h
+    label: 'Time to build one version, choosing its 16-bit cache layers included'
+    value: 1
+    unit: 'hours'
+  - id: models_active
+    label: 'Models in service'
+    value: 300
+    unit: 'models'
+  - id: set_prompts
+    label: 'Prompts in Meera''s frozen set'
+    value: 4000
+  - id: slice_prompts
+    label: 'Prompts in the smallest group, long documents'
+    value: 250
+    unit: 'prompts'
+  - id: prompt_spread
+    label: 'How far one prompt''s rate lies from its group''s average, on past versions'
+    value: 4
+    unit: 'points'
+  - id: strict_se
+    label: 'How many standard errors of margin we ask for'
+    value: 2.6
+  - id: bar_pct
+    label: 'Most tokens that may differ from the original, in any group'
+    value: 2
+    unit: '%'
+  - id: point_min
+    label: 'Time one run spends at one load'
+    value: 4
+    unit: 'minutes'
+  - id: repeats
+    label: 'Runs of each load, half on each of two machines'
+    value: 8
+    unit: 'runs'
+  - id: loads
+    label: 'Load levels in one full measurement'
+    value: 6
+    unit: 'load levels'
+  - id: run_spread
+    label: 'One run''s usual distance from the average, its machine''s speed taken out'
+    value: 3
+    unit: '%'
+
+sums:
+  - id: weight_bytes
+    label: 'Memory for the weights at 16 bits'
+    formula: 'params * 2'
+    unit: 'bytes'
+    how: 'parameters, times two bytes each'
+  - id: weight_read_ms
+    label: 'Time to read every weight once, at 16 bits'
+    formula: '1000 * weight_bytes / (acc_read * read_eff / 100)'
+    unit: 'ms'
+    how: 'the weights, over the reading speed a step really reaches'
+  - id: solo_step_ms
+    label: 'One step for one answer alone, as handed over'
+    formula: 'gap_ms + weight_read_ms'
+    unit: 'ms'
+    how: 'the gaps, plus one read of the weights; one answer''s arithmetic hides behind the read'
+  - id: solo8_step_ms
+    label: 'One step for one answer alone, with 8-bit weights'
+    formula: 'gap_ms + weight_read_ms / 2'
+    unit: 'ms'
+    aside: true
+    how: 'the same gaps, plus half the read'
+  - id: solo_gain
+    label: 'Speed of one answer alone with 8-bit weights, against 16'
+    formula: 'solo_step_ms / solo8_step_ms'
+    unit: 'times'
+    how: 'the step at 16 bits, over the step with 8-bit weights'
+  - id: stream_math_ms
+    label: 'Arithmetic one more answer adds to a step, at 16 bits'
+    formula: '1000 * 2 * params * (prompt_tokens + answer_tokens) / answer_tokens / (acc_math * math_eff / 100)'
+    unit: 'ms'
+    how: 'two sums a weight for each token; every token written brings three prompt tokens, as prompts are three times as long'
+  - id: seq_cache
+    label: 'Cache of one answer at its full length, at 16 bits'
+    formula: 'token_cache * (prompt_tokens + answer_tokens)'
+    unit: 'bytes'
+    aside: true
+    how: 'cache for one token, times the prompt and the answer; every answer is counted at its end, on the safe side'
+  - id: stream_cache_ms
+    label: 'Cache read one more answer adds to a step, at 16 bits'
+    formula: '1000 * seq_cache / (acc_read * read_eff / 100)'
+    unit: 'ms'
+    how: 'one answer''s cache, over the reading speed a step really reaches'
+  - id: fit_now
+    label: 'Answers that fit in the target, as handed over'
+    formula: 'floor(min((target_ms - gap_ms) / (stream_math_ms + stream_cache_ms), (target_ms - gap_ms - weight_read_ms) / stream_cache_ms))'
+    unit: 'answers'
+    how: 'the target less the gaps, over one answer''s arithmetic and cache read; a second limit, the weight read, is looser here'
+  - id: math_now_ms
+    label: 'Arithmetic in a full step, as handed over'
+    formula: 'fit_now * stream_math_ms'
+    unit: 'ms'
+    aside: true
+    how: 'answers in the step, times the arithmetic of each'
+  - id: fit_compiled
+    label: 'Answers that fit once compiled'
+    formula: 'floor(min((target_ms - gap_compiled_ms) / (stream_math_ms + stream_cache_ms), (target_ms - gap_compiled_ms - weight_read_ms) / stream_cache_ms))'
+    unit: 'answers'
+    how: 'the same sum with the smaller gaps'
+  - id: fit_weights8
+    label: 'Answers that fit compiled, with 8-bit weights only'
+    formula: 'floor(min((target_ms - gap_compiled_ms) / (stream_math_ms + stream_cache_ms), (target_ms - gap_compiled_ms - weight_read_ms / 2) / stream_cache_ms))'
+    unit: 'answers'
+    aside: true
+    how: 'the same sum again; only the looser limit, the weight read, moved'
+  - id: fit_math8
+    label: 'Answers that fit compiled, with 8-bit weights and arithmetic'
+    formula: 'floor((target_ms - gap_compiled_ms) / (stream_math_ms / 2 + stream_cache_ms))'
+    unit: 'answers'
+    how: 'the same sum with half the arithmetic, since 8-bit arithmetic runs twice as fast'
+  - id: fit_cache8
+    label: 'Answers that fit with weights, arithmetic and cache at 8 bits'
+    formula: 'floor((target_ms - gap_compiled_ms) / (stream_math_ms / 2 + stream_cache_ms / 2))'
+    unit: 'answers'
+    how: 'half the arithmetic and half the cache read'
+  - id: fit_mixed
+    label: 'Answers that fit in the mixed version'
+    formula: 'floor((target_ms - gap_compiled_ms) / (stream_math_ms / 2 + stream_cache_ms * 3 / 4))'
+    unit: 'answers'
+    how: 'half the arithmetic; half of the layers read half as much cache, so three quarters of the cache read is left'
+  - id: gain_mixed
+    label: 'Answers in the mixed version, against as handed over'
+    formula: 'fit_mixed / fit_now'
+    unit: 'times'
+    how: 'one count over the other'
+  - id: peak_batch
+    label: 'Answers of full length that fit in memory, mixed version'
+    formula: 'floor((acc_memory * 0.9 - weight_bytes / 2) / (seq_cache * 3 / 4))'
+    unit: 'answers'
+    aside: true
+    how: 'memory less a tenth for working space and the 8-bit weights, over one answer''s cache'
+  - id: peak_ms
+    label: 'Wait for a token with memory full of answers, mixed version'
+    formula: 'gap_compiled_ms + peak_batch * (stream_math_ms / 2 + stream_cache_ms * 3 / 4)'
+    unit: 'ms'
+    how: 'the gaps, plus the arithmetic and cache read of every answer that fits in memory'
+  - id: slice_margin
+    label: 'Margin for the smallest group, in points'
+    formula: 'strict_se * prompt_spread / sqrt(slice_prompts)'
+    unit: 'points'
+    how: 'standard errors asked for, times the spread of one prompt over the square root of the prompts'
+  - id: pass_line
+    label: 'Highest measured rate at which the smallest group passes'
+    formula: 'bar_pct - slice_margin'
+    unit: '%'
+    how: 'the bar, less the margin'
+  - id: rate_now
+    label: 'Tokens a second the sums predict, as handed over'
+    formula: 'fit_now * 1000 / target_ms'
+    unit: 'tokens a second'
+    aside: true
+    how: 'answers in a step, times steps a second'
+  - id: rate_mixed
+    label: 'Tokens a second the sums predict, mixed version'
+    formula: 'fit_mixed * 1000 / target_ms'
+    unit: 'tokens a second'
+    aside: true
+    how: 'answers in a step, times steps a second'
+  - id: check_min
+    label: 'Time to replay the frozen set''s answers once'
+    formula: 'set_prompts * answer_tokens / rate_now / 60'
+    unit: 'minutes'
+    how: 'answer tokens in the whole set, over the original''s tokens a second, since each is replayed as a real step'
+  - id: bench_h
+    label: 'Accelerator time for one full measurement'
+    formula: 'loads * repeats * point_min / 60'
+    unit: 'hours'
+    how: 'load levels, times runs at each, times the minutes of a run'
+  - id: band_pct
+    label: 'Noise band: smallest difference between two results we trust'
+    formula: 'strict_se * run_spread * sqrt(2 / repeats)'
+    unit: '%'
+    how: 'standard errors asked for, times one run''s spread, over the root of the runs averaged, for two results'
+  - id: drift_pct
+    label: 'Slide below the anchor that we stop'
+    formula: '2 * band_pct'
+    unit: '%'
+    how: 'one band for noise, and one more for the slow loss we put up with'
+  - id: small_w8_ms
+    label: 'Time for the small accelerator to read the weights at 8 bits'
+    formula: '1000 * weight_bytes / 2 / (small_read * read_eff / 100)'
+    unit: 'ms'
+    how: 'half the 16-bit weights, over the small one''s real reading speed'
+  - id: small_w4_ms
+    label: 'Time for the small accelerator to read the weights at 4 bits'
+    formula: 'small_w8_ms / 2'
+    unit: 'ms'
+    aside: true
+    how: 'half as much again to read'
+  - id: small_math_ms
+    label: 'Arithmetic one more answer adds on the small accelerator, at 8 bits'
+    formula: 'stream_math_ms / 2 * acc_math / small_math'
+    unit: 'ms'
+    aside: true
+    how: 'the large one''s 8-bit arithmetic, times how much slower the small one computes'
+  - id: small_cache_ms
+    label: 'Cache read one more answer adds on the small accelerator'
+    formula: 'stream_cache_ms * acc_read / small_read'
+    unit: 'ms'
+    aside: true
+    how: 'the large one''s 16-bit cache read, times how much slower the small one reads'
+  - id: small_fit
+    label: 'Answers that fit on the small one, 4-bit weights and 8-bit arithmetic'
+    formula: 'floor(min((target_ms - gap_compiled_ms) / (small_math_ms + small_cache_ms), (target_ms - gap_compiled_ms - small_w4_ms) / small_cache_ms))'
+    unit: 'answers'
+    how: 'the target less the gaps and the 4-bit weight read, over one cache read; the arithmetic hides behind the read'
+  - id: cost_small
+    label: 'Cents for a million answer tokens on the small accelerator'
+    formula: '100 * small_price * 1000000 / (small_fit * 1000 / target_ms * HOUR)'
+    unit: 'cents'
+    how: 'an hour''s price, over the tokens it writes in that hour, for a million'
+  - id: cost_mixed
+    label: 'Cents for a million answer tokens, mixed version on the large one'
+    formula: '100 * price * 1000000 / (rate_mixed * HOUR)'
+    unit: 'cents'
+    how: 'an hour''s price, over the tokens the sums predict for that hour, for a million'
+  - id: candidate_h
+    label: 'Accelerator time to judge one recipe fully'
+    formula: 'build_h + check_min / 60 + bench_h'
+    unit: 'hours'
+    how: 'a build, a check and a full measurement'
+  - id: grid_h
+    label: 'Accelerator time to judge every recipe'
+    formula: '24 * candidate_h'
+    unit: 'hours'
+    how: '24 recipes: compiled or not, four ways for weights and arithmetic, three for the cache'
+  - id: search_h
+    label: 'Accelerator time Meera''s search uses'
+    formula: 'check_min / 60 + bench_h + build_h + check_min / 60 + candidate_h'
+    unit: 'hours'
+    how: 'the original''s answers and measurement, a build and check that failed, and one recipe judged fully'
+  - id: bench_pool
+    label: 'Bench machines of each kind'
+    formula: 'ceil(versions_day * budget_h / 24 * 4 / 3)'
+    unit: 'machines'
+    aside: true
+    how: 'accelerator-hours a day over 24, plus a third, so a quarter of the pool is spare'
+  - id: fleet_after
+    label: 'Accelerators Claims needs with the mixed version'
+    formula: 'ceil(fleet_now * fit_now / fit_mixed)'
+    unit: 'accelerators'
+    how: 'the same tokens, with more answers on each accelerator'
+  - id: payback_h
+    label: 'Busy hours until the savings cover a full search budget'
+    formula: 'budget_h / (fleet_now - fleet_after)'
+    unit: 'hours'
+    how: 'the search''s accelerator-hours, over the accelerators set free'
+  - id: recheck_h
+    label: 'Accelerator time to recheck one chosen version, at least'
+    formula: 'build_h + check_min / 60 + 2 * repeats * point_min / 60'
+    unit: 'hours'
+    aside: true
+    how: 'a build, a check, and a measurement at two loads instead of all'
+  - id: recheck_all_h
+    label: 'Accelerator time to recheck every model, at least'
+    formula: 'models_active * recheck_h'
+    unit: 'hours'
+    how: 'models in service, times one recheck'
+  - id: research_h
+    label: 'Accelerator time to search every model again'
+    formula: 'models_active * budget_h'
+    unit: 'hours'
+    how: 'models in service, times a full budget'
+  - id: recheck_days
+    label: 'Days of the pool''s spare hours a full recheck fills'
+    formula: 'recheck_all_h / (bench_pool * 24 - versions_day * budget_h)'
+    unit: 'days'
+    aside: true
+    how: 'recheck hours, over the hours a day the searches leave free'
+  - id: recheck_rush_days
+    label: 'Days a full recheck takes with the whole pool on it'
+    formula: 'recheck_all_h / (bench_pool * 24)'
+    unit: 'days'
+    how: 'recheck hours, over all the hours the pool has in a day'
+  - id: half_now
+    label: 'Answers that fit in half the target, as handed over'
+    formula: 'floor((target_ms / 2 - gap_ms - weight_read_ms) / stream_cache_ms)'
+    unit: 'answers'
+    aside: true
+    how: 'half the target, less the gaps and the weight read, over one cache read; the weight read is the tighter limit'
+  - id: half_fit
+    label: 'Answers that fit in half the target, compiled'
+    formula: 'floor((target_ms / 2 - gap_compiled_ms - weight_read_ms) / stream_cache_ms)'
+    unit: 'answers'
+    aside: true
+    how: 'the same sum with the smaller gaps'
+  - id: half_fit8
+    label: 'Answers that fit in half the target, compiled with 8-bit weights'
+    formula: 'floor((target_ms / 2 - gap_compiled_ms) / (stream_math_ms + stream_cache_ms))'
+    unit: 'answers'
+    aside: true
+    how: 'the weight read halves and hides again, so the arithmetic is the limit'

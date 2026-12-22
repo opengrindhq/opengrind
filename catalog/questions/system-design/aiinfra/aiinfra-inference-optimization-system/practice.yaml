@@ -1,0 +1,205 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the system that takes a trained model and a target, and hands back a version that runs faster and answers the
+  same way. Take a model of {{params}} with at most {{target_ms}} between tokens. About {{versions_day}} arrive, each with
+  {{budget_h}} to spend on each kind of hardware. Stop slower or different versions before they ship.
+plan:
+- part: 'Scope: the model, the target, the hardware, the same answers'
+  minutes: 5
+- part: What a step waits for, and what each change would gain
+  minutes: 9
+- part: Showing that the answers are the same
+  minutes: 9
+- part: Measuring speed, on each kind of hardware
+  minutes: 9
+- part: Choosing what to try, and keeping results
+  minutes: 7
+- part: Releases, and keeping teams apart
+  minutes: 6
+checkpoints:
+- id: one-answer
+  case: One answer is written alone on the large accelerator. You store the weights in 8 bits. How much faster is it?
+  passes: '{{solo_gain}} as fast, not twice. The step is {{gap_ms}} of gaps and {{weight_read_ms}} of reading weights, and only the
+    read halves.'
+  steps:
+  - alone
+  hints:
+  - What fills the step when there is only one answer?
+  - The arithmetic hides behind the read, but the gaps don't.
+  - Add the gaps to the read, then halve only the read.
+- id: full-load
+  case: The same 8-bit version goes under full traffic, with dozens of answers in each step. Does it serve more of them?
+  passes: Hardly. The arithmetic of all those answers takes {{math_now_ms}}, longer than the weight read, so the read was
+    hidden already. 8-bit arithmetic and an 8-bit cache would add answers.
+  steps:
+  - full
+  hints:
+  - Which work is done once a step, and which once for each answer?
+  - Two things that run side by side take as long as the longer one.
+  - Compare the arithmetic of {{fit_now}} with one read of the weights.
+- id: has-been
+  case: The original writes "Your claim is approved". The new version writes "Your claim has been approved". Has it changed too
+    much?
+  passes: Fed the original's words, it differs in one place and agrees on the rest, the amount included. Finished texts can't be
+    compared, since every word after the first difference moves.
+  steps:
+  - replay
+  hints:
+  - How many words match if both write freely?
+  - What if the new version had to carry on from the original's word each time?
+  - Feed it the original's answer a token at a time, and count the places where it would pick another.
+- id: hidden-cache
+  case: Your check reads each prompt and its answer in one fast pass, and an 8-bit cache passes easily. In service it fails on
+    long documents. What did the check miss?
+  passes: The cache was never written and read back, so its rounding never showed. Replay a step at a time, through the same path as
+    real serving.
+  steps:
+  - replay
+  hints:
+  - What does real serving read back at every step?
+  - In one pass, does anything come out of the cache?
+  - Take the check through the same steps as an answer being written.
+- id: long-documents
+  case: A version differs on 1.1% of tokens overall, and on 3.1% of them in long documents. The bar is {{bar_pct}}. Does it ship?
+  passes: No. Every group must pass on its own, and long documents pass at {{pass_line}} or less. Keep a 16-bit cache in the
+    layers that need it, and check again.
+  steps:
+  - groups
+  hints:
+  - How many of the prompts are long documents?
+  - An average over {{set_prompts}} barely notices {{slice_prompts}}.
+  - Give each group the same bar, with a margin for its size.
+- id: tiny-group
+  case: A group of {{slice_prompts}} measures 1.8%, just under the bar of {{bar_pct}}. Does it pass?
+  passes: No. A group that small moves by luck, so it must land under the bar by {{slice_margin}}. With more prompts the margin
+    shrinks, and it could be judged again on all of them.
+  steps:
+  - groups
+  hints:
+  - If you drew other prompts of the same kind, would you get the same rate?
+  - One odd prompt moves a small group a lot.
+  - Ask for {{strict_se}} standard errors between the rate and the bar.
+- id: full-memory
+  case: With memory full of answers, a version writes plenty of tokens a second, and each user waits {{peak_ms}} for one. What
+    speed do you report?
+  passes: Not that one. Report the load where the slowest one in a hundred waits {{target_ms}}, found by raising the load with
+    traffic like the team's.
+  steps:
+  - load
+  hints:
+  - Would any team run at that load?
+  - Raise the load a level at a time, and watch the slowest waits.
+  - Read the speed where they cross the target.
+- id: monday-tuesday
+  case: The same version reads 4,480 tokens a second on Monday and 4,020 on Tuesday. Which is right?
+  passes: Neither yet. Fix the clock, run alone, throw away the warm-up and check the machine on a known model. Divide out how
+    fast that machine usually is, then average {{repeats}} over two machines, and state the {{band_pct}} two results may differ by luck.
+  steps:
+  - steady
+  hints:
+  - What was different about the machine on Tuesday?
+  - Hold still what you can, and average what you can't.
+  - From the spread of the runs, work out the smallest difference you'd trust.
+- id: cheap-kind
+  case: The small accelerator costs {{small_price}}, against {{price}} for the large one. Is it cheaper for Meera's model?
+  passes: No. Even 8-bit weights take the whole target to read. With 4-bit weights about {{small_fit}} fit, so a million
+    answer tokens cost {{cost_small}} against {{cost_mixed}}.
+  steps:
+  - kinds
+  hints:
+  - Does the model fit in its memory, and how long is one read?
+  - An hour is cheaper, but how many tokens come out of it?
+  - Compare what a million answer tokens cost, at the target.
+- id: too-many
+  case: There are 24 recipes, a full trial takes {{candidate_h}}, and you have {{budget_h}}. The largest gain on paper fails half of
+    the time. What's your plan?
+  passes: Rank by extra answers times the chance of passing, highest first. Build, check, and measure only what passes. Stop when
+    nothing left could win by more than the noise band.
+  steps:
+  - search
+  hints:
+  - You already have a sum for what each recipe gains.
+  - What do past searches say about how often each kind passes?
+  - Multiply the two, and do the cheap check before the long measurement.
+- id: same-name
+  case: Meera retrains her model and sends it in, still called "claims". The store already has a passing result for "claims". What
+    happens?
+  passes: Nothing old is found, because results are named by a hash of the weights along with everything else that made them. A
+    new search starts.
+  steps:
+  - names
+  hints:
+  - Is a name enough to say that two models are the same?
+  - What could you work out from the bytes themselves?
+  - Put the weights' hash, the recipe, the hardware and the runtime in the name.
+- id: new-runtime
+  case: A new runtime touches all {{models_active}}. Searching each again would take {{research_h}}. What do you run?
+  passes: Only each model's chosen version, rebuilt, checked and measured around its last speed. That's about {{recheck_all_h}} for
+    one kind of hardware.
+  steps:
+  - names
+  hints:
+  - Does a new runtime usually change which recipe wins?
+  - Which parts of the old result still hold?
+  - Redo the build, the check and a short measurement for the version you chose.
+- id: slow-slide
+  case: Four runtimes in a row each make a version about 2% slower. Each loss is inside the noise band. Does your gate let the
+    fourth through?
+  passes: No. It also compares with the speed on the day the recipe was chosen, and stops a slide of more than {{drift_pct}}. Then
+    the model gets a fresh search.
+  steps:
+  - gate
+  hints:
+  - What does each release get compared with?
+  - If the last release is the only comparison, where does the slide end?
+  - Keep a second result that doesn't move by itself.
+- id: next-tenant
+  case: Omar's job starts on the machine Meera's job just left. What can it read?
+  passes: Only Fraud's folder, with a key that dies with the job. The machine was wiped first, and bench machines never had
+    Meera's prompts. A probe with marked text keeps testing that.
+  steps:
+  - teams
+  hints:
+  - What could Meera's job have left behind?
+  - What is the least Omar's job needs, and for how long?
+  - Give each job its own key, wipe after it, and send a test job to look for leaks.
+- id: quiet-checker
+  case: A checker stops answering halfway through a job. The planner gives the job to another one, and then the first one reports
+    after all. Which report counts?
+  passes: The second one's. Each report carries its attempt number, and only the current attempt is accepted. Each attempt
+    writes its own files, so nothing is overwritten.
+  steps:
+  - lost-work
+  hints:
+  - How does the planner know the first one is gone, and could it be wrong?
+  - What could a report carry to say which try it came from?
+  - Number the attempts, and drop any report that isn't from the current one.
+self_check:
+  mid:
+  - I said what one step of the model spends its time on.
+  - I built a version, checked its answers, and only then timed it.
+  - I kept every result in a store.
+  - I tested a version again before a release.
+  senior:
+  - I showed why 8-bit weights gain nothing at full load.
+  - I compared both models on the same words.
+  - I gave every group of prompts its own bar.
+  - I measured at the target, with repeats on a machine held still.
+  - I named results by everything that made them.
+  staff:
+  - I ordered the search by gain times the chance of passing, and said when it stops.
+  - I sized the margin of a small group, and the smallest speed difference I'd trust.
+  - I caught a slow slide as well as a sudden drop.
+  - I said how to show that teams are kept apart, and what a probe can't show.
+variants:
+- id: least-memory
+  title: A team that wants the smallest model
+  change: A team wants its model to run on a phone, and cares about memory first. What does the planner count, and which recipes come
+    first?
+- id: first-word
+  title: The wait for the first word
+  change: The target is now the wait for the first token of a long prompt. Which changes help, and how does the measurement
+    change?
+- id: vision-model
+  title: A model that sorts pictures
+  change: The model gives one label for each picture, with no tokens and no cache. What stays the same in the check, the
+    measurement and the gate?
