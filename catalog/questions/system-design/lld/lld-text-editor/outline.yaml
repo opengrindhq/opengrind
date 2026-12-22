@@ -1,0 +1,747 @@
+# Text Editor: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A picture is an id in figures.yaml;
+# map:<step> is the class map (the figure `classes`) as it stands at that step, and
+# <figure>:<group> is a staged figure shown up to that group.
+# `stage` and `twist` name build.yaml's. A "code:" comment says which of the reference's
+# methods the step puts in, with {{code: Class.method}}; each appears once, in the step that finishes it.
+# Every text, offset and answer here was printed by running the Python reference, or by handing the wrong swap to its Document.
+# In a value, \n is one character, the line break. A space at the end of a value matters: "big " is four characters.
+#
+# Where each push interviewers make is answered: why one string, one-string; a copy per step, one-swap; which class says no,
+# say-no; refused calls and redo, history and redo; undo after the cursor moved, cursor-back; does undo touch the clipboard,
+# clipboard; what a new command costs, new-command; replace all as one undo, one-step and last-first; a million characters and a
+# cap on undo, big-note; one undo per word, several cursors, find, line and column, two threads: each in go deeper.
+outline: 1
+question: lld-text-editor
+
+hard: >-
+  Not the typing: that's joining strings. What's hard is taking things back. Each key changes
+  the text, the cursor and perhaps the selection, and one undo must put all three back
+  exactly, for commands nobody has thought of yet. So the design turns on two choices: what
+  one edit must remember, and which class remembers the rest.
+
+way_in:
+  main: grow-by-requirement
+  also: [follow-one-thing]
+  why: >-
+    Everyone has pressed these keys, so every requirement is one the reader already feels: type,
+    backspace, undo, redo, select, cut, paste, replace all. The story follows Nia and one short
+    note, and each key she presses is the next thing the design can't do. Every step can be
+    checked by eye, because a wrong rule leaves visibly broken text, such as "repacg tent". Undo
+    comes early, on the plainest edits, so its three parts (the swap, the stack, the cursor) are
+    learned one at a time. Selection, cut and capitals then arrive almost free, and that is the
+    reward for the early work. The problem planted in the question, one undo after a replace all,
+    is paid off last, since it needs every part before it.
+
+example:
+  story: >-
+    Nia is writing a note for a camping trip. She types "pack tent", a line break, and "wash ".
+    She tries a word and takes it back, types over another, and cuts "tent" to use it again on
+    the second line. The note now says "pack tent" and "wash tent". She puts "pack" in capitals.
+    Then she replaces every "tent" with "hammock", and changes her mind.
+  small: >-
+    The problem to keep in mind. The note is "PACK tent" and "wash tent". PACK is selected, and
+    the cursor is just after it. Nia replaces every "tent" with "hammock": two places change, and
+    each new word is longer than the old one. She presses undo once. What must come back, and what
+    did the editor have to remember? Step 11 answers it: both words, the cursor after PACK, and
+    PACK selected again.
+  values:
+    note_at_first: '"pack tent\nwash ", 15 characters, 2 lines, cursor 15'
+    big: 'typed at 5: start 5, out "", in "big "; "pack big tent\nwash ", 19 characters, cursor 9'
+    re: 'typed at 0, over the note with "big ": "repack big tent\nwash "'
+    bring: 'typed over "pack" (0 to 4): "bring tent\nwash ", cursor 5, nothing selected; undo: "pack" selected, cursor 4'
+    cut_and_paste: 'cut "tent" (5 to 9): "pack \nwash "; undo; paste at 15: "pack tent\nwash tent", 19 characters, cursor 19'
+    upper: '"pack" (0 to 4): "PACK tent\nwash tent", cursor 4, PACK still selected'
+    tarp: 'replace all "tent", at 5 and 15: returns 2, "PACK tarp\nwash tarp"'
+    hammock: 'returns 2, "PACK hammock\nwash hammock", 25 characters, cursor 4, nothing selected'
+    one_undo: '"PACK tent\nwash tent", cursor 4, PACK selected'
+
+scope:
+  asks:
+    - you: How is the text held, and what is the cursor?
+      them: As one string, line breaks included. The cursor is an offset, a number from 0 to the length. A new note is empty, with the cursor at 0.
+    - you: What does backspace delete?
+      them: The one character before the cursor. A line break counts, so deleting it joins two lines. At the very start it does nothing.
+    - you: What counts as one thing to undo?
+      them: Each call that changed the text is one step, however long the text. A refused call or a cursor move isn't a step.
+    - you: What does undo put back, and when can I redo?
+      them: The text, the cursor and the selection, as they were just before the step. Redo works after an undo, until a new edit works.
+    - you: What can be selected, and what does typing over it do?
+      them: Any stretch with at least one character. Typing replaces it and backspace deletes it, each as one step. A move or an edit ends the selection.
+    - you: Does undo change the clipboard?
+      them: Never. Copy and cut need a selection, and paste needs something on the clipboard.
+    - you: What happens when a request can't be done?
+      them: Nothing throws and nothing changes. The call returns false, or 0 for replace all.
+    - you: Will there be more commands?
+      them: Yes. Expect capitals and replace all, and each must undo as one step.
+  must:
+    - Type, delete and move a cursor in a note of many lines.
+    - Undo and redo any edit, one step at a time.
+    - Select text, then copy, cut, paste or type over it.
+    - Take new commands without changing how undo works.
+  well:
+    - Undo puts back exactly what was there, the cursor and the selection included.
+    - A selection never points at text that has gone.
+    - A refused request changes nothing and leaves no step behind.
+  not_now:
+    - Drawing the text, scrolling, and reading keys.
+    - Fonts, colours and files.
+    - Several notes open at once.
+    - Two people editing one note.
+
+steps:
+  # code: Document.line, Document.lineCount. Inserting is said in words: cut the string at the cursor and join it round the new text.
+  # Map: Document, note "text and cursor".
+  - id: one-string
+    stage: typing
+    title: Keep the note as one string
+    reason:
+      kind: requirement
+      says: 'Nia types "pack tent", a line break, then "wash ", and nothing holds the note yet, or where her next letter goes.'
+    idea: >-
+      The prompt's nouns are document, line, cursor, character. Give a class only to a noun that has
+      something to do. The document does: it holds the text and lets it change. So start with one
+      class, Document, that keeps the whole note as one string. A line break is a character in that
+      string like any other. The cursor sits between characters, so it's one number, an offset: how
+      many characters are before it. The note has 15 characters, so the cursor can be at 0 to 15.
+      Typing puts the new text at the cursor and moves the cursor past it. Backspace takes out the
+      character before it. A line isn't stored. When someone asks for line 1, cut the string at its
+      breaks and count from 0.
+    moves: [simplest-design, options-with-verdicts]
+    options:
+      - try: 'A list of lines, and a cursor with a line and a column'
+        verdict: 'works at a cost'
+        why: 'backspace at the start of a line must join two items of the list, and typing a break must split one; both need code of their own'
+      - try: 'One string, and a cursor that is one number'
+        verdict: 'our pick'
+    worked: >-
+      The cursor is at 10, the start of line 1, and Nia presses backspace. The character before it is
+      the line break, so it goes: "pack tentwash ", 1 line, cursor 9. No code mentioned lines.
+    cost: >-
+      Asking for a line reads the whole string, and so does each edit. A note of a few thousand characters
+      doesn't notice; Go deeper takes a big one. Also, an emoji can count as two characters in Java.
+    leaves_open: Every key was a sensible one. Next Nia presses backspace at the very start.
+    numbers: []
+    term: offset
+    pictures: [map:one-string, gaps, two-lines]
+    ask: 'Nia''s note has two lines. How would you hold the text, and what kind of thing is the cursor?'
+    wrong:
+      - says: 'A class each for Line, Character and Cursor'
+        works_at_a_cost: 'most of them only hold a value; ask what a Cursor does that the number 9 does not'
+      - says: 'The cursor points at a character'
+        breaks: 'no: an empty note has no character to point at, and a note of 9 characters has 10 places to type'
+    exit: Why does backspace at the start of a line need no code of its own?
+
+  # code: none. The guard is one line, said in words; Editor.move and Editor.backspace come whole at `selection`.
+  # Map: TextEditor (note "passes calls on") owns Editor (note "checks each request"), which owns Document.
+  - id: say-no
+    stage: typing
+    title: Put the checks in a class of their own
+    reason:
+      kind: example
+      says: >-
+        The cursor is at 0 and Nia presses backspace. Our code takes out the characters from -1 to 0. In Python the note then
+        appears almost twice over, "pack tent\nwashpack tent\nwash ". In Java the call throws.
+    idea: >-
+      Someone must say no before the text is touched. One "if" would do it, so the question is where it
+      lives. Put it in a second class, Editor. The editor knows what is allowed, and the document only does
+      as it's told. Backspace at 0 is refused, and so are typing nothing and moving outside the note. Each
+      one returns false before anything has changed. So "refused" always means the same thing: the document
+      was never told to change. Callers use one thin class, TextEditor, which passes each call to the editor,
+      so the classes behind it can change freely.
+    moves: [wrong-answer-failing]
+    worked: >-
+      The note has 15 characters. Backspace at 0: false. Move to 16: false. Move to -1: false. Type "": false. After all four, the
+      text and the cursor are what they were.
+    cost: >-
+      The document trusts its caller. Handed a bad range directly, it still spoils the text or throws, so only
+      the editor may talk to it.
+    leaves_open: Nia types "big " before "tent" and wishes she hadn't. Nothing remembers how the note looked before.
+    numbers: []
+    term: null
+    pictures: [map:say-no, off-the-start]
+    ask: Nia presses backspace at the very start of the note. Which class should notice, and what comes back?
+    wrong:
+      - says: 'The document should check, since it knows its own length'
+        works_at_a_cost: 'it gives the right answers, but one class now both stores the text and decides the rules, so every new rule reopens it'
+      - says: 'Throw, and let the caller catch it'
+        breaks: 'no: we were told nothing throws; a refused request returns false'
+    exit: What does the editor decide, what does the document do, and what has changed after a refused call?
+
+  # code: Document.replace, ReplaceRange.apply, ReplaceRange.undo. Java's class line says `implements Command`; the interface itself
+  #   is shown at `one-step`, where a second class gives it a job.
+  # Map: ReplaceRange (note "one swap, reversible") behind Command (interface, "apply and undo"); Editor makes it. Document gains replace.
+  - id: one-swap
+    stage: undo
+    title: Write each edit down as a swap
+    reason:
+      kind: example
+      says: 'Nia types "big " at 5, and the note says "pack big tent". She wants it back as it was, and all we have is the new text.'
+    idea: >-
+      Look at what the two edits do to the text. Typing takes nothing out and puts "big " in. Backspace takes one
+      character out and puts nothing in. Both are the same move: at a start, swap one stretch of text for another.
+      So one object can describe either, with three values: the start, the text taken out, and the text put in.
+      To do the edit, swap the old text for the new. To undo it, swap the new for the old. That's all undo needs
+      to know about the text. In the code it's a class, ReplaceRange, with two methods, apply and undo. An
+      edit kept as an object that can do and undo itself is the Command pattern.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Copy the whole note before every edit'
+        verdict: 'works at a cost'
+        why: 'undo is exact and simple, but one letter typed into a long note keeps another copy of all of it'
+      - try: 'An Insert class and a Delete class, each with its own undo'
+        verdict: 'works at a cost'
+        why: 'each one''s undo is the other''s apply, so the same two moves are written twice'
+      - try: 'One swap: the start, the text out and the text in'
+        verdict: 'our pick'
+    worked: >-
+      Typing "big " at 5: start 5, out "", in "big ". A backspace right after it, with the cursor at 9: start 8, out " ",
+      in "". Undo that one and the space is back. Undo the first and "big " is gone.
+    cost: >-
+      An edit keeps the text it took out for as long as it can be undone. Its size follows the edit, not the note.
+    leaves_open: Each edit can take itself back. Nia has made several, and nothing says which one goes first.
+    numbers: []
+    term: command-pattern
+    pictures: [map:one-swap, copies, swaps]
+    ask: 'What is the least an edit must remember so that it can be taken back later?'
+    wrong:
+      - says: 'Remember where it happened, and how many characters'
+        breaks: 'no: that takes back typing, but after a backspace the deleted character is gone, and a count can''t bring it back'
+      - says: 'Remember the whole note'
+        works_at_a_cost: 'always right, and fine for a tiny note, but every letter typed keeps one more copy of everything'
+    exit: Which three values does an edit keep, and what does undo do with them?
+
+  # code: none yet. History is shown whole at `redo`, when it is finished.
+  # Map: History (note "steps, newest on top"), owned by Editor, holds many Command.
+  - id: history
+    stage: undo
+    title: Take back the newest edit first
+    reason:
+      kind: example
+      says: >-
+        Nia types "big " at 5, then "re" at 0: "repack big tent". We take back the older edit first. It removes characters 5
+        to 9, where "big " used to be, and leaves "repacg tent".
+    idea: >-
+      A swap's start is right only for the text as that edit left it. The "re" at the front moved "big " along by
+      two. So undo must go backwards, newest first, and each swap then finds the text just as it left it. That's
+      a stack, a pile where the last thing put on is the first taken off. A new class, History, keeps it. The
+      editor hands every edit it has allowed to the history, which applies it and puts it on the pile. Undo takes
+      the top one off and tells it to undo itself. With an empty pile it returns false. The history never asks
+      what kind of edit it holds.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      "repack big tent" has "re" on top of "big ". Undo: "pack big tent". Undo again: "pack tent". The second line said "wash " throughout.
+    cost: The pile grows with every edit and never shrinks by itself. Go deeper puts a limit on it.
+    leaves_open: 'The text comes back right. We haven''t looked at where the cursor ends up.'
+    numbers: []
+    term: stack
+    pictures: [map:history, wrong-order, pile]
+    ask: 'Nia typed "big " at 5, then "re" at 0. Which must undo take back first, and what goes wrong the other way round?'
+    wrong:
+      - says: 'Put every request on the pile, then check whether it is allowed'
+        breaks: 'no: a refused backspace at 0 would leave a step, and Nia''s next undo would seem to do nothing'
+      - says: 'Keep the pile inside the document'
+        works_at_a_cost: 'it runs, but the class that stores the text now keeps the order of the edits too, and they change for different reasons'
+    exit: Why does a swap undo correctly only when every later edit has been undone first?
+
+  # code: none yet. Document.snapshot and restore also carry the selection, so they are shown at `selection`.
+  # Map: Entry (note "edit, state before") and Snapshot (note "the cursor saved"); History holds many Entry, Entry holds a Command and a Snapshot.
+  - id: cursor-back
+    stage: undo
+    title: Save the cursor with each step
+    reason:
+      kind: example
+      says: >-
+        Nia types "big " at 5, moves to the end, at 19, and presses undo. The text is right again, 15 characters long. The
+        cursor still says 19, four places past the end. If she types now, Java throws, and Python counts on to 20 in a note of 16.
+    idea: >-
+      An edit changes two things, the text and the cursor, and we took back only one. The swap knows about text
+      and nothing else, so let the history look after the rest. Just before it applies an edit, it asks the
+      document for a snapshot: a small object that holds the cursor. The step on the pile becomes an entry, the
+      edit together with the snapshot from before it. Undo swaps the text back, then gives the snapshot to the
+      document. The cursor goes back to 5, where it was when she typed, and not to where she had wandered since. A saved
+      state that is handed back later is the Memento pattern.
+    moves: [wrong-answer-failing]
+    cost: Two more small classes, and one saved number for each step. Moving the cursor makes no step, so undo skips over moves.
+    leaves_open: Nia presses undo once too often. The step has left the pile, and nothing can repeat it.
+    numbers: []
+    term: memento
+    pictures: [map:cursor-back, lost-cursor]
+    ask: 'After this undo the note has 15 characters and the cursor says 19. Where should it be, and who should have remembered?'
+    wrong:
+      - says: 'Put the cursor where the edit started'
+        breaks: 'no: right for typing, but a backspace at 9 starts at 8, and before it the cursor was at 9'
+      - says: 'Work it out: the start, plus the length of the text taken out'
+        works_at_a_cost: 'right for typing and for backspace, but only because both happen at the cursor; the saved number needs no such rule'
+      - says: 'Each edit should save the cursor itself'
+        works_at_a_cost: 'it works, but every kind of edit must then remember to do it; the history does it once for all of them'
+    exit: Why does the history save the cursor, when the edit could?
+
+  # code: History (whole)
+  # Map: History's note becomes "undo pile, redo pile"; Entry's becomes "edit, before, after"; Entry gains `after`.
+  - id: redo
+    stage: undo
+    title: Keep undone steps for redo
+    reason:
+      kind: requirement
+      says: 'Nia took back "big ", and now she wants it after all. The undone step was thrown away when it left the pile.'
+    idea: >-
+      Don't throw the step away: move it to a second stack. Redo takes the top step from there, applies its edit
+      again and moves it back. The cursor must land where the edit first left it, after "big ", at 9. So an entry keeps
+      a second snapshot, from just after the edit. The editor says what that state is, and the history sets it
+      on the first run and on every redo. One rule remains. A new edit that works empties the redo stack, because
+      the undone steps belong to a text that no longer exists. A refused edit changed nothing, so it leaves
+      the redo stack alone.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Undo "big ": "pack tent", cursor 5. Redo: "pack big tent", cursor 9. Undo it again, move to 0 and type
+      "re": "repack tent". Redo now returns false.
+    cost: One new edit loses every undone step for good. That is the rule we were given, and it's what most editors do.
+    leaves_open: Every edit so far happened at the cursor. Nia now wants to replace a whole word.
+    numbers: []
+    term: null
+    pictures: [map:redo, two-stacks, stale-redo]
+    ask: 'Nia undoes "big ", then types "re" at the start. What should redo do now?'
+    wrong:
+      - says: 'Redo "big " anyway, since it is still remembered'
+        breaks: 'no: its start is still 5, and the text has moved along; the note becomes "repacbig k tent"'
+      - says: 'Clear the undone steps on any call, even a refused one'
+        breaks: 'no: typing nothing changed nothing, so the undone steps still fit, and Nia would lose them for no reason'
+    exit: When does the redo stack empty, and why does a refused edit leave it alone?
+
+  # code: Editor.write, Editor.backspace, Editor.select, Editor.move, Document.snapshot, Document.restore
+  # Map: Selection (note "start and end"); Document and Snapshot hold one. Snapshot's note becomes "cursor and selection".
+  - id: selection
+    stage: selection
+    title: Let an edit cover the selection
+    reason:
+      kind: example
+      says: >-
+        Nia selects "pack" and types "bring". Built from the keys we have, that's a backspace and then an insert: two steps. One
+        undo gives her " tent", with no first word at all.
+    idea: >-
+      A swap can already take text out and put text in at once. We only ever gave it an empty stretch, or one
+      character. So let the selection choose the stretch. A Selection is a start and an end, held by the document
+      next to the cursor. When something is selected, typing swaps that stretch for the new text, and backspace swaps it for
+      nothing. When nothing is selected, typing uses the empty stretch at the cursor, as before. The swap and the history
+      don't change. The state around a step does: a snapshot now holds the cursor and the selection. After typing or
+      backspace nothing is selected, a move ends a selection too, and undo puts the old selection back.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      "pack" is 0 to 4. Typing "bring": start 0, out "pack", in "bring". The note is "bring tent", cursor 5, nothing
+      selected. One undo: "pack tent", cursor 4, "pack" selected.
+    cost: >-
+      A selection must have its start before its end. Someone who drags from right to left has the two ends the other way round,
+      and the caller must swap them first: select from 4 to 0 is refused.
+    leaves_open: Nia wants "tent" on the second line too, without typing it again.
+    numbers: []
+    term: null
+    pictures: [map:selection, cover, life]
+    ask: 'Nia selects "pack" and types "bring". What does the swap hold, and how many steps is it?'
+    wrong:
+      - says: 'Delete the selected text, then type'
+        breaks: 'no: that is two steps, and one undo leaves the note with neither word'
+      - says: 'Keep the selection where it was after typing'
+        breaks: 'no: 0 to 4 in "bring tent" is "brin", which nobody selected'
+    exit: Which stretch does typing replace when something is selected, and when nothing is?
+
+  # code: Editor.copy, Editor.cut, Editor.paste
+  # Map: Editor's note becomes "checks, holds the clipboard"; it gains the field.
+  - id: clipboard
+    stage: selection
+    title: Keep the clipboard out of undo
+    reason:
+      kind: example
+      says: >-
+        Nia cuts "tent" from the first line, then sees she wants it on both. She presses undo, moves to the end and pastes. If undo had
+        also put the clipboard back to empty, there would be nothing to paste.
+    idea: >-
+      The clipboard is one string, the text last copied. It isn't part of the note, so no snapshot saves it and
+      undo never touches it. It belongs to the editor. Copy puts the selected text there, changes nothing in the note and is no
+      step. The other two need no new kind of edit. Cut is a copy, then the swap that backspace makes. Paste is
+      typing whatever the clipboard holds, over a selection too. The checks stay in the editor: copy and cut need a
+      selection, and paste needs some text.
+    moves: [tiny-example]
+    worked: >-
+      Select 5 to 9 and cut: "pack " and "wash ", clipboard "tent". Undo: "tent" is back and selected, clipboard still "tent".
+      Move to 15 and paste: "pack tent" and "wash tent", cursor 19.
+    cost: This clipboard belongs to one editor. Pasting from another program needs the computer's own clipboard instead.
+    leaves_open: So far edits only move text about. Now someone asks for a command nobody planned.
+    numbers: []
+    term: null
+    pictures: [map:clipboard, cut-undo-paste]
+    ask: 'Nia cuts "tent", presses undo, then pastes. What should happen, and where must the clipboard live?'
+    wrong:
+      - says: 'Save the clipboard in the snapshot, so undo restores everything'
+        breaks: 'no: undoing the cut would empty the clipboard again, and the paste would be refused'
+      - says: 'Make cut two steps, the copy and then the delete'
+        breaks: 'no: the copy changes no text, so one of Nia''s undos would seem to do nothing, and cut is meant to be one step'
+    exit: Which of copy, cut and paste make a step, and why does undo leave the clipboard alone?
+
+  # code: Editor.upper
+  # Map: Editor's note becomes "one method a command"; it gains `upper`. Nothing else changes, and that is the point.
+  - id: new-command
+    stage: commands
+    twist: new-commands
+    title: Add a command without touching undo
+    reason:
+      kind: requirement
+      says: 'Nia selects "pack" and asks for capitals. New commands will keep coming, and each must undo like the rest.'
+    idea: >-
+      Ask what the command does to the text. It takes "pack" out and puts "PACK" in, so it's a swap again. The
+      editor gains one method that works out the new text and builds the swap, and TextEditor passes one more
+      call along. No new edit class, and no change to the history or the document. The method has two decisions of its own. If the
+      new text equals the old, it returns false, so there's no step that undoes nothing. And the text stays
+      selected afterwards. The editor already tells the history what the state after an edit is, so this time it says
+      "the same cursor, the same selection".
+    moves: [wrong-answer-failing]
+    worked: >-
+      Select 0 to 4, then capitals: "PACK tent", cursor 4, PACK selected. Ask again: false. Undo: "pack" is back, and selected.
+    cost: >-
+      It covers commands that swap one stretch of text. One that changes something else, such as a bookmark, needs a
+      class of its own with apply and undo, and what it changes has to be put back there.
+    leaves_open: One command, one swap. Replacing a word everywhere is many.
+    numbers: []
+    term: null
+    pictures: [map:new-command, letters-back, twist-new-commands]
+    ask: 'Someone asks for a "capitals" command that undoes like the others. Which classes change?'
+    wrong:
+      - says: 'A new edit class whose undo turns the letters back to small ones'
+        breaks: 'no: "Pack" becomes "PACK", and undo would give "pack"; small letters can''t tell you which one was a capital'
+      - says: 'Type the capitals over the selection'
+        works_at_a_cost: 'the text is right and it undoes, but the selection is lost, and we were told it stays'
+    exit: What does the capitals command add to each class, and why does its undo need no code?
+
+  # code: Command, Batch
+  # Map: Batch (note "many edits as one") implements Command and holds many Command.
+  - id: one-step
+    stage: commands
+    title: Make many swaps count as one
+    reason:
+      kind: example
+      says: >-
+        Nia replaces every "tent" with "tarp", in two places. As two swaps that's two steps, and one undo leaves the
+        note half changed: "PACK tarp" and "wash tent".
+    idea: >-
+      The history calls an edit's apply and undo, and never looks inside. So give it one object that holds many.
+      A Batch is a list of edits that has the same two methods. Its apply applies each one, and its undo undoes each one, last
+      first. The history puts it on the pile like any other edit. Now the interface Command has a job: ReplaceRange
+      and Batch both promise apply and undo, and the history needs only the promise. A group used just like one of
+      its members is the Composite pattern. The editor finds every match before it changes anything, reading left to right
+      and going on after each match, so matches never overlap and new text is never searched.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Run each swap as a step of its own'
+        verdict: breaks
+        why: 'one undo takes back one word of two'
+      - try: 'One swap of the whole note, old text for new'
+        verdict: 'works at a cost'
+        why: 'one step and exact, but it keeps the whole note twice to change two words'
+      - try: 'A batch: a list of swaps that is itself an edit'
+        verdict: 'our pick'
+    worked: >-
+      "tent" is found at 5 and 15. A batch of two swaps goes on the pile as one step: "PACK tarp" and "wash tarp", and the
+      call returns 2. One undo brings back both words. No match returns 0 and makes no step.
+    cost: The batch keeps the old and the new word once for each match, so a word found a thousand times is a thousand small swaps.
+    leaves_open: '"tarp" is as long as "tent", so no match moved. "hammock" is longer.'
+    numbers: []
+    term: composite
+    pictures: [map:one-step, half-changed, one-press]
+    ask: 'Two words change at once, and one undo must bring back both. How, if the history only knows single edits?'
+    wrong:
+      - says: 'Store with each step how many swaps to undo together'
+        works_at_a_cost: 'it works, but undo and redo in the history must both learn to count, for the sake of one command'
+      - says: 'Let the history undo until the text looks right'
+        breaks: 'no: nothing records what "right" was, so it can''t know when to stop'
+    exit: Why can the history undo a batch without knowing that it is one?
+
+  # code: Editor.replaceAll
+  # Map: Batch's note becomes "last match first"; Editor gains `replaceAll`.
+  - id: last-first
+    stage: commands
+    title: Change the last match first
+    reason:
+      kind: example
+      says: >-
+        The problem from the start. Nia replaces "tent" with "hammock". Changing 5 first, then 15, gives "PACK hammock" and
+        "wahammockent". The first swap made the note three characters longer, so 15 is no longer where "tent" begins.
+    idea: >-
+      A swap moves everything after it and nothing before it. So start from the end: change the match at 15,
+      then the one at 5. Each start is still right when its turn comes, whatever the lengths. Undo runs the batch
+      in reverse, 5 and then 15, so each swap again finds the text as it left it. The history then puts back
+      the snapshot, as it does for every step. We were told that replace all clears the selection and leaves the
+      cursor at its offset, or at the end if the note is now shorter than that.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Left to right, with the starts we found'
+        verdict: breaks
+        why: 'every match after the first has moved when the new word has another length: "wahammockent"'
+      - try: 'Left to right, adding up how far the text has moved'
+        verdict: 'works at a cost'
+        why: 'right, with the second start at 18, but there is a running sum to keep, and to get wrong'
+      - try: 'Right to left, with the starts we found'
+        verdict: 'our pick'
+    worked: >-
+      Swap at 15, then at 5: "PACK hammock" and "wash hammock", 2 matches, cursor 4, nothing selected. One undo: "PACK tent" and
+      "wash tent", cursor 4, PACK selected. That answers the question we started with.
+    cost: >-
+      The cursor keeps its number, not its place. Had it been at 19, after the last "tent", it would now be just after the "h" of
+      the last "hammock". That's the rule we agreed, and it's worth saying aloud.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: null
+    pictures: [map:last-first, shift, payoff]
+    ask: 'The matches are at 5 and 15, and "hammock" is longer than "tent". In what order do you change them?'
+    wrong:
+      - says: 'Change the first match, then search the note again from the start'
+        breaks: 'no: replace "tent" with "big tent" and the search finds the same word for ever'
+      - says: 'Undo the batch in the order it was applied'
+        breaks: 'no: at 15 the text has moved, and the second line comes back as "watentock"'
+    exit: Why does going from the last match to the first keep every start right, and in what order does undo go?
+
+final:
+  picture: map
+  flows:
+    - id: type-undo
+      title: Typing over a word, then undo
+      lines:
+        - 'Nia selects "wash", 10 to 14. The editor finds the range is allowed, and the document keeps it, with the cursor at 14.'
+        - She types "dry". TextEditor passes the call to the editor.
+        - 'The editor sees that the text isn''t empty, and that a selection covers 10 to 14.'
+        - 'It builds one swap: start 10, out "wash", in "dry". It hands the swap to the history, with the state after it: cursor 13, nothing selected.'
+        - 'The history takes a snapshot: cursor 14, "wash" selected.'
+        - It tells the swap to apply itself, and the document changes the text to "PACK tent" and "dry tent".
+        - The history sets the state after, puts the step on the undo stack and empties the redo stack. Nia gets true.
+        - She presses undo. The history takes the step off and tells its swap to undo itself. "wash" is back.
+        - 'It gives the document the snapshot from before: cursor 14, "wash" selected.'
+        - The step moves to the redo stack, and Nia gets true.
+
+recap:
+  picture: map
+  check_yourself: from-exits      # one question per step, from each step's exit; the recap itself is one line a step
+
+go_deeper:
+  - id: typing-groups
+    twist: typing-groups
+    title: 'One undo for a whole word'
+    covers: >-
+      Change: History.run joins a new edit to the last step as a Batch, with the first's before and the last's after; Editor says
+      which edits may join (one letter, nothing selected) and ends the group on a move, select or undo. Same: ReplaceRange, Batch,
+      Document. "pack tent" by letters: 3 steps. Move away and back: same cursor, so comparing states isn't enough.
+    pictures: [letters, twist-typing-groups]
+  - id: multiple-cursors
+    twist: multiple-cursors
+    title: 'Several cursors at once'
+    covers: >-
+      Change: the cursor and selection become a list, in Document and Snapshot; Editor builds a Batch, last place first; TextEditor
+      gains calls. Same: the document's text methods, ReplaceRange, Batch, History. "big " at 5 and 15: the cursors end at 9 and 23,
+      since each also moves by what was typed before it. Cursors that meet become one.
+    pictures: [cursors, twist-multiple-cursors]
+  - id: find-next
+    twist: find-next
+    title: 'Find the next match'
+    covers: >-
+      Change: Editor (one method that searches from the cursor, then selects) and TextEditor. The search comes out of replace all into
+      a helper both use. Same: History, the edits, Document. No step, and redo survives. From 0: "tent" at 5, then 15, then none:
+      return false, or start again from the top. Ask which.
+    pictures: [twist-find-next]
+  - id: line-and-column
+    twist: line-and-column
+    title: 'Show a line and a column'
+    covers: >-
+      The offset stays the one position; line and column are worked out. Change: Document (two conversions), Editor, TextEditor. Same:
+      the edits, History, Snapshot. Offset 15 is line 1, column 5, counting from 0; show people both plus one. A jump past a line's end stops
+      at its end. Storing both forms means two to keep in step.
+    pictures: [twist-line-and-column]
+  - id: big-note
+    title: 'A million characters, and a limit on undo'
+    covers: >-
+      One string moves or copies the text on each edit. A gap buffer, a piece table or a rope avoids most of it, one line each. The
+      storage changes inside Document; the edits, Editor and History don't. A limit on undo is in History alone: drop the oldest step, and the
+      first edits can no longer be undone.
+    pictures: [storage]
+  - id: two-callers
+    title: 'Two threads on one editor'
+    covers: >-
+      Backspace at 9 has built its swap for "pack big tent" when a plug-in's undo runs. The swap then takes the "t" off "tent", and undoing
+      it puts back a space: "pack ten ". One lock in every Editor method, readers too; TextEditor reads the document directly today, so
+      move those in. The reference has no lock. Two people is another problem: shift edits past each other.
+    pictures: [race, race-locked]
+  - id: coding-round
+    formats: [machine-coding]
+    title: 'In a machine coding round'
+    covers: >-
+      A file for each job, in Java and Python. The time plan: typing with its checks, then undo before any selection, replace all
+      last, time kept for a demo and a live change. The demo prints Nia's note after each call. What the reviewer asks: why no Insert
+      and Delete, who saves the cursor, where a new command goes, each with its step.
+  - id: stage-by-stage
+    formats: [implementation]
+    title: 'In an implementation round'
+    covers: >-
+      Typing (steps 1 and 2), undo (3 to 6), selection (7 and 8), commands (9 to 11): what each adds, what each call costs, and the
+      tests that catch people: backspace at 0, a refused edit keeping redo, undo of a backspace, a bad range keeping the old selection,
+      paste after undoing a cut, capitals that change nothing, an empty find.
+
+pictures:
+  - id: map
+    shows: 'The classes, a step at a time; the last is the whole design, with fields and methods'
+    kind: 'class diagram, the growing map'
+    look: sketch
+    where: ['every step', final, recap]
+    stages: [one-string, say-no, one-swap, history, cursor-back, redo, selection, clipboard, new-command, one-step, last-first]
+    note: 'Steps that only add members (redo, clipboard, new-command, last-first) change a class''s note, as the comments above each step say.'
+  - id: note
+    shows: 'Nia''s camping note, two lines, the cursor in it, and the keys she will press'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: one-undo
+    shows: 'The note before and after replacing every "tent" with "hammock", and one undo key with an empty note beside it'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: question
+  - id: gaps
+    shows: 'The letters of "pack tent" with the ten places a cursor can be, and its offset'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: one-string
+  - id: two-lines
+    shows: 'Backspace at the start of the second line: in a list of lines, and in one string'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: one-string
+  - id: off-the-start
+    shows: 'Backspace at offset 0: what the document does alone, and with the editor in front of it'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: say-no
+  - id: copies
+    shows: 'Three edits remembered as whole notes, and the same three as small swaps'
+    kind: 'side-by-side drawing, two stages'
+    look: sketch
+    where: one-swap
+  - id: swaps
+    shows: 'Typing "big " and one backspace, each as a start, the text out and the text in; then the undo of each'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: one-swap
+  - id: wrong-order
+    shows: '"repack big tent" with the older edit taken back first, and what is left'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: history
+  - id: pile
+    shows: 'Two edits put on a stack, then taken off one at a time, with the note beside each'
+    kind: 'hand-made drawing, a frame at a time'
+    look: sketch
+    where: history
+  - id: lost-cursor
+    shows: 'Undo of "big " with only the text put back, then with the snapshot: where the cursor stands'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: cursor-back
+  - id: two-stacks
+    shows: 'The undo and redo stacks after an edit, an undo, a redo, an undo and a new edit'
+    kind: 'hand-made drawing, a frame at a time'
+    look: sketch
+    where: redo
+  - id: stale-redo
+    shows: 'The undone "big " put into a note that has changed since'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: redo
+  - id: cover
+    shows: '"pack" selected and "bring" typed over it: the stretch, the swap, and the undo'
+    kind: 'hand-made drawing, a frame at a time'
+    look: sketch
+    where: selection
+  - id: life
+    shows: 'The life of a selection: none, or a stretch, and which calls move it between them'
+    kind: 'state diagram'
+    look: sketch
+    where: selection
+  - id: cut-undo-paste
+    shows: 'Cut, undo, move and paste: the note and the clipboard after each'
+    kind: 'hand-made drawing, a frame at a time'
+    look: sketch
+    where: clipboard
+  - id: letters-back
+    shows: '"Pack" made capitals and taken back two ways: by making letters small, and by swapping the old text in'
+    kind: 'side-by-side drawing, two stages'
+    look: sketch
+    where: new-command
+  - id: twist-new-commands
+    shows: 'Adding the capitals command: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: new-command
+  - id: half-changed
+    shows: 'Two replaced words, two steps on the stack, and the note after one undo'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: one-step
+  - id: one-press
+    shows: 'The history asks one batch to undo, and the batch asks its two swaps'
+    kind: sequence
+    look: sketch
+    where: one-step
+  - id: shift
+    shows: 'Two matches changed left to right, and right to left: where the second start points each time'
+    kind: 'side-by-side drawing, two stages'
+    look: sketch
+    where: last-first
+  - id: payoff
+    shows: 'Replace all and one undo, swap by swap: the note, the cursor and the selection'
+    kind: 'hand-made drawing, a frame at a time'
+    look: sketch
+    where: last-first
+  - id: type-undo
+    shows: 'Typing "dry" over "wash", then one undo, through every class'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: letters
+    shows: '"pack tent" typed a letter at a time: nine steps, and the same letters joined into three'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-typing-groups
+    shows: 'One undo for a word: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: cursors
+    shows: 'Two cursors typing "big " at once, and where each one ends'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-multiple-cursors
+    shows: 'Several cursors: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-find-next
+    shows: 'Find next: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-line-and-column
+    shows: 'A line and a column: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: storage
+    shows: 'One letter typed into a long text: held as one string, and with a gap kept at the cursor'
+    kind: 'side-by-side drawing, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: race
+    shows: 'A backspace and a plug-in''s undo overlapping, with no lock: the letter that is lost'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: race-locked
+    shows: 'The same two calls with one lock on the editor: the second waits'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
