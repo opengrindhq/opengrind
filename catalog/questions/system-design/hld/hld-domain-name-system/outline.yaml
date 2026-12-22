@@ -1,0 +1,727 @@
+# Domain Name System: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in
+# numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
+# stage for that step; <figure>:<group> is a staged figure shown up to that group).
+#
+# The sums for numbers.yaml, worked out. Givens: day_lookups 100 billion, peak_factor 3,
+# hit_rate 90%, server_lookups 100,000 a second (normal mix, the hop to a keeper included),
+# sites 30, fetch 40 ms, far_trip_ms 200 (20,000 km each way in fibre), 50 million names a
+# site a day at 600 bytes, server_memory 32 GB, www.kiln.test 60,000 a second in the sale,
+# wait_max 2 s, 10 million zones of 20 records at 600 bytes, 500 changes a second,
+# forge_rate 1 million a second, port_count 64,000, flood_rate 5 million a second,
+# miss_cost 5 times a hit, zone_budget 20 open questions a keeper.
+#   peak_lookups 3.47 million a second; fleet_servers 35; 35/30 rounds up to 2, + 1 spare = site_servers 3
+#   site_lookups 116,000; site_takes 300,000 (200,000 with one down; a lost neighbour makes it 231,000)
+#   walk_ms 3 x 40 = 120; site_names_bytes 30 GB; keeper_bytes 10 GB (15 with one keeper lost)
+#   hot_at_site 2,000 a second; pile_fast 80; pile_slow 4,000; zones_bytes 120 GB; feed_rate 300 KB a second
+#   id_guess_s 65,536/1 million = 0.07; pair_guess_min 65,536 x 64,000/1 million = 4,194 s = 70 min, an average,
+#     if a question is always open to aim at
+#   a normal lookup costs 0.9 + 0.1 x 5 = 1.4 hits; flood_site_load 116,000 + 167,000 x 5/1.4 = 711,000
+#   budget_total 20/0.04 x 3 x 30 = 45,000 a second; capped_site_load 116,000 + 167,000/1.4 + 1,500 x 4/1.4 = 239,000
+outline: 1
+question: hld-domain-name-system
+
+hard: >-
+  Nobody owns all the names, so no one table can be the answer. The answers must
+  sit in caches near the people asking, and those caches can't be called back
+  when an address changes. Lookups travel in single packets that a stranger can
+  forge. And a flood of names nobody ever asked before goes straight past every cache.
+
+way_in:
+  main: follow-one-thing
+  also: [grow-by-pressure]
+  why: >-
+    One name can carry the whole question. We follow www.kiln.test through its
+    life: it is looked up, remembered, moved to a new address, forged, and at
+    last flooded. Each event gets stuck on the design so far, and adds one part.
+    A newcomer starts with a phone that has a name and needs an address, not with
+    a tree of servers. Two steps in the middle, the sites and the shared cache,
+    grow by numbers instead, because there it is the size of the load that
+    breaks the design.
+
+example:
+  story: >-
+    Kiln is a large online shop, and its site is www.kiln.test. Ravi, in Mumbai,
+    opens it on his phone, which needs the shop's address. Noor runs Kiln's names.
+    One day she moves the shop to a new server. Later a stranger tries to send
+    Ravi's phone to a fake shop, and then someone floods us with made-up names
+    under kiln.test. We follow that one name all the way.
+  small: >-
+    www.kiln.test is at 203.0.113.10 and moves to 198.51.100.20 at 12:00. Its
+    answer may be kept for an hour. A cache that asked at 11:59 keeps the old
+    address until 12:59. If Noor cuts the hour to five minutes at 10:30, every
+    copy that could last an hour is gone by about 11:30, so after a move at 12:00
+    the last old copy is gone at about 12:05.
+  values:
+    person: Ravi
+    owner: Noor
+    shop: Kiln
+    name: www.kiln.test
+    mail_name: mail.kiln.test
+    old_address: 203.0.113.10
+    new_address: 198.51.100.20
+    site: Mumbai
+    lowered: '10:30'
+    moved: '12:00'
+
+scope:
+  asks:
+    - you: Do we build the service phones ask, the servers that hold owners' names, or both?
+      them: Both. Run a public lookup service for anyone, and hold names for owners who host with us. The top of the naming system exists already, and we work with it.
+    - you: How many lookups should we plan for?
+      them: '{{day_lookups}}, after each phone''s own small cache, with a peak of {{peak_factor}} the average.'
+    - you: When an owner changes an address, how soon must people see it?
+      them: Our own servers should give the new address within seconds. Copies elsewhere may last as long as the owner allowed, and no longer.
+    - you: How sure must a phone be that the answer is real?
+      them: A forged answer could send people to a fake bank. Where an owner signs their names, you must never pass on a forgery. For the rest, make it as hard as we can.
+    - you: Is "no such name" an answer?
+      them: Yes. And it's different from "we couldn't find out". A typo isn't an outage.
+    - you: What kind of attack should it survive?
+      them: 'A flood of made-up names, {{flood_rate}}, all under one owner''s name.'
+  must:
+    - Turn a name into its address, or say clearly that the name doesn't exist.
+    - Let each owner change their own names, and no one else's.
+    - Give a changed address from all our own servers within seconds.
+  well:
+    - '{{peak_lookups}} at peak, from all over the world.'
+    - A repeated lookup costs one short trip to somewhere near.
+    - Losing a server, or a whole site, costs people a short pause at most.
+    - For a signed name, we never pass on a forged answer.
+    - A flood aimed at one owner doesn't take anyone else's names down.
+  not_now:
+    - Selling and registering names.
+    - Hiding what a phone looks up from its own network. It comes back in Go deeper.
+    - Private names inside a company.
+
+numbers_that_matter:
+  - n: peak_lookups
+    decides: How many servers we need, and that one place can't be the plan.
+  - n: walk_ms
+    decides: That an answer is worth remembering.
+  - n: hit_rate
+    decides: How little of the load reaches the owners' own servers.
+
+steps:
+  - id: one-table
+    title: Look a name up in one table
+    reason:
+      kind: requirement
+      says: 'Ravi types www.kiln.test. His phone can only connect to an address, such as 203.0.113.10.'
+    idea: >-
+      One server with one table. Each row, a record, has a name, a type and a
+      value. The type says what is being asked for: type A is an address, type MX
+      is the server that takes the name's mail. The phone sends the name and the
+      type in one small packet, and gets the value back in another.
+    moves: [simplest-design, tiny-example]
+    worked: >-
+      Three rows. www.kiln.test, type A, is 203.0.113.10. kiln.test, type A, is
+      the same address. kiln.test, type MX, is mail.kiln.test. A browser and a
+      mail server both ask about kiln.test, and need different answers.
+    cost: One lookup is one read of one row. Nothing could be simpler.
+    leaves_open: It works for one company's names. This table would have to hold every name on the internet.
+    numbers: []
+    term: record-type
+    pictures: [question, map:one-table, records]
+    ask: What's the least we need to turn www.kiln.test into an address?
+    wrong:
+      - says: 'A table from name to address, and nothing else'
+        breaks: 'a mail server asking who takes mail for kiln.test gets the shop''s web address'
+    exit: Why does a lookup carry a type as well as a name?
+
+  - id: owners
+    title: Let each owner keep their own names
+    reason:
+      kind: requirement
+      says: >-
+        Noor must be able to change Kiln's names herself, and nobody else's. With
+        one table, one company takes every owner's edits, and its bad day is
+        everyone's.
+    idea: >-
+      Split the names at the dots, and read them from the right. The root servers
+      know only who runs test. The servers for test know only who runs kiln.test.
+      Kiln's own servers hold www.kiln.test. Each part with one owner is a zone,
+      and handing a part to someone else is delegation. The servers above never
+      give the shop's address. They give a pointer: the names and addresses of
+      the servers one level down. A phone needs to know only the root's addresses,
+      which come built in and hardly ever change.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Copy the one table to many servers'
+        verdict: 'works at a cost'
+        why: 'the copies can share the lookups, but one company still runs every name, and one bad edit reaches every copy'
+      - try: 'Send every owner''s full list to every phone'
+        verdict: breaks
+        why: 'every edit by any owner would have to reach every phone'
+      - try: 'Split the names by owner, each level pointing to the next'
+        verdict: 'our pick'
+    cost: One lookup is now three questions, one after another.
+    leaves_open: Every phone asks all three, for every name, and starts at the root each time.
+    numbers: []
+    term: zone
+    pictures: ['name-tree:pointers', map:owners]
+    ask: Millions of owners change their names every day. Who should hold www.kiln.test?
+    wrong:
+      - says: 'One big table, copied to many servers'
+        works_at_a_cost: 'the copies share the lookups, but one company runs every name, and its bad edit reaches every copy'
+      - says: 'The root servers, since everyone asks them first'
+        breaks: 'then the root holds every name, which is the one table again'
+    exit: What do the root servers know about www.kiln.test?
+
+  - id: resolver
+    title: Ask once for everyone
+    reason:
+      kind: number
+      n: walk_ms
+      says: 'Three questions in turn take about {{walk_ms}} before the shop can even start to load. And every phone repeats them, so the root gets a question for every lookup.'
+    idea: >-
+      Put a helper between the phones and the tree: a recursive resolver. A phone
+      asks it one question. It asks the root, then test, then Kiln, and keeps
+      what it learned in memory, a cache. The next phone that wants www.kiln.test
+      gets the kept answer. It keeps the pointers too, so a first lookup of
+      mail.kiln.test skips the root and test, and asks only Kiln's servers. About
+      {{hit_rate}} of lookups repeat one we already hold.
+    moves: [numbered-flow, breaking-number]
+    cost: >-
+      Everyone now leans on the resolver. If it's down, or wrong, its phones are
+      lost. And the first person to ask still waits for the whole walk.
+    leaves_open: It keeps an answer for good, for now. What happens when the address changes?
+    numbers: [walk_ms, hit_rate]
+    term: recursive-resolver
+    pictures: [walk, map:resolver]
+    ask: Ravi's phone just asked three servers for www.kiln.test. A second later, his neighbour's phone wants the same name. What should change?
+    wrong:
+      - says: 'Let each phone remember its own answers'
+        works_at_a_cost: 'it helps that phone the second time, but his neighbour''s phone still asks all three servers'
+      - says: 'Have the root servers send back the final address'
+        breaks: 'the root would need every owner''s names again, and every edit to them'
+    exit: Kiln's address is already kept. Which servers does a first lookup of mail.kiln.test ask, and why?
+
+  - id: ttl
+    title: Let the owner say how long to keep it
+    reason:
+      kind: example
+      says: 'At 12:00 Noor moves the shop to 198.51.100.20 and turns the old server off. The resolver still gives Ravi 203.0.113.10, and the shop looks dead.'
+    idea: >-
+      Every record carries a time to live, or TTL: how long a copy may be kept. The
+      owner sets it. The resolver counts it down, passes on only the time that's
+      left, and asks again when it reaches zero. Nobody can call a copy back, so
+      the TTL is the longest an honest cache gives the old address. For a planned
+      move, Noor lowers it first, and waits one old TTL before she moves. That way
+      no copy with the long life is left. Afterwards she raises it again.
+    moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Always an hour'
+        verdict: 'works at a cost'
+        why: 'few questions, but every move leaves up to an hour of old answers'
+      - try: 'Always a minute'
+        verdict: 'works at a cost'
+        why: 'moves are quick, but each cache asks up to 60 times as often, and if Kiln''s servers stop, copies run out within a minute'
+      - try: 'An hour, lowered ahead of a move'
+        verdict: 'our pick'
+    worked: >-
+      The TTL is an hour, and the move is at 12:00. If Noor lowers it to five
+      minutes at 12:00 too, a resolver that asked at 11:59 still holds the old
+      address until 12:59. If she lowers it at 10:30, the last hour-long copy is
+      gone by about 11:30. A resolver that asks at 11:59 now keeps the answer
+      until 12:04.
+    cost: >-
+      A quick move must be planned an hour ahead. An unplanned one leaves old
+      answers for up to an hour. Some caches run by others keep answers too long,
+      so Noor leaves the old server answering for a while.
+    leaves_open: That covers names that exist. Many lookups are for names that don't.
+    numbers: []
+    term: time-to-live
+    pictures: ['move:late', 'move:ahead']
+    ask: The shop moves at 12:00, and caches we can't reach hold its old address. How do we keep people from being sent to a dead server?
+    wrong:
+      - says: 'Tell every cache to drop the old address'
+        breaks: 'Noor doesn''t know which caches hold it, and other people run most of them'
+      - says: 'Lower the TTL at the moment of the move'
+        breaks: 'a copy taken a minute earlier still has 59 minutes to live'
+    exit: The TTL is one hour and the move is at 12:00. When is the latest Noor should lower it, and why?
+
+  - id: no-such-name
+    title: Remember "no such name" too
+    reason:
+      kind: example
+      says: 'An old version of Kiln''s app asks for api-v1.kiln.test each time it opens. That name is gone. There is no answer to keep, so every one of those lookups goes to Kiln''s servers.'
+    idea: >-
+      "No such name" is an answer from the zone's own servers, so keep it, for a
+      time the owner sets. This is negative caching. A failure is different. If
+      Kiln's servers don't reply, the resolver knows nothing about the name. It
+      tries the zone's other server, then tells the phone "failed", and the phone
+      may try again. It must never keep a failure as "no such name".
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      Four lookups in a row. www.kiln.test: an address, kept for its TTL.
+      api-v1.kiln.test: no such name, kept for the zone's "no" time. www.kiln.test,
+      type MX: the name exists but has no record of that type, kept for that name
+      and type only. shop.kiln.test, while Kiln's servers are silent: failed. The
+      resolver remembers for a few seconds that the servers are silent, so it
+      doesn't hammer them, and says nothing about the name.
+    cost: >-
+      A name asked for too early stays missing for a while. If Noor adds
+      sale.kiln.test just after someone looked for it, that cache keeps saying no
+      until its time runs out. So the "no" time is kept to minutes.
+    leaves_open: One resolver now answers well. It can't answer the whole world.
+    numbers: []
+    term: negative-caching
+    pictures: [four-answers]
+    ask: Phones keep asking for api-v1.kiln.test, which doesn't exist. What should the resolver do after the first time?
+    wrong:
+      - says: 'Nothing, there is no address to keep'
+        works_at_a_cost: 'every old app''s lookup goes to Kiln''s servers, for an answer that never changes'
+      - says: 'Keep "no such name" whenever no address comes back'
+        breaks: 'Kiln''s servers are silent for thirty seconds, and the shop is kept as missing for minutes after they return'
+    exit: Kiln's servers don't reply. Why mustn't the resolver keep that as "no such name"?
+
+  - id: sites
+    title: Answer millions of lookups a second
+    reason:
+      kind: number
+      n: peak_lookups
+      against: server_lookups
+      says: 'One server answers about {{server_lookups}}. The peak needs {{fleet_servers}}. And a phone on the far side of the world waits about {{far_trip_ms}} for each trip, longer than the walk we just saved.'
+    idea: >-
+      Spread the resolvers over {{sites}}, close to people, with {{site_servers}} at
+      an average one: two for its share of the peak, and a spare. All the sites
+      announce the same address to the internet, so its routers carry each packet
+      to a site near the phone. This is anycast. Ravi's phone knows one address and
+      reaches Mumbai. If Mumbai stops announcing, his next lookups go to another site,
+      once the routers have caught up.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'One data centre with all the servers'
+        verdict: 'works at a cost'
+        why: 'it can carry the load, but far phones wait {{far_trip_ms}} for each lookup, and one power cut stops everyone'
+      - try: 'A different address for each site'
+        verdict: 'works at a cost'
+        why: 'each phone must find out which site is near, and wait on a dead one before it tries the next'
+      - try: 'Many sites, one address'
+        verdict: 'our pick'
+    why_enough: >-
+      An average site gets about {{site_lookups}} at peak, and its servers can take
+      {{site_takes}}. So it keeps up with one server down. With all of them up, it
+      can also take over the lookups of one lost neighbour of its own size. Busier
+      sites get more servers by the same sum.
+    cost: >-
+      Routers pick a near site by their own rules, which isn't always the fastest
+      one. And we can't move just a few phones: when a site stops announcing, all
+      of its phones move together.
+    leaves_open: Each site now has several servers, and each one keeps its own cache.
+    numbers: [peak_lookups, server_lookups, fleet_servers, far_trip_ms, sites, site_servers, site_lookups, site_takes]
+    term: anycast
+    pictures: [one-address, map:sites]
+    ask: 'The world sends {{peak_lookups}}, and one server answers {{server_lookups}}. Where do we put the servers, and how does Ravi''s phone find one?'
+    wrong:
+      - says: 'Put them all in one big data centre'
+        works_at_a_cost: 'far phones wait {{far_trip_ms}} for every lookup, and one power cut stops everyone'
+      - says: 'Give each site its own address'
+        works_at_a_cost: 'each phone must work out which one is near, and waits on a dead site before trying another'
+    exit: Ravi's phone knows one address. How does it reach Mumbai, and what happens when Mumbai goes dark?
+
+  - id: one-fetch
+    title: Fetch each answer once per site
+    reason:
+      kind: example
+      says: >-
+        Kiln has a sale, and its answer runs out in Mumbai. {{pile_fast}} arrive while one
+        fetch is on its way. If Kiln's servers are slow that minute, it's {{pile_slow}}.
+        Each would send its own question to servers already in trouble.
+    idea: >-
+      Give each name one keeper at a site. Any server there can take Ravi's lookup.
+      It hashes the name, turning it into a number that picks one of the site's
+      servers, and passes the lookup to that one. The keeper sees every lookup for
+      www.kiln.test, so when the answer runs out it sends one question and lets the
+      others wait for the same reply. This is request coalescing. A wait lasts at
+      most {{wait_max}}; then the phone is told "failed", and can ask again.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Each server fetches for itself, one question per name'
+        verdict: 'works at a cost'
+        why: 'only {{site_servers}} ask instead of one, but each holds all of the site''s names, {{site_names_bytes}} of its {{server_memory}}'
+      - try: 'A separate shared cache for the site'
+        verdict: 'works at a cost'
+        why: 'one copy of each answer, but another set of servers to run, and it still needs someone to hold back the extra questions'
+      - try: 'One keeper for each name'
+        verdict: 'our pick'
+    why_enough: >-
+      One very popular name is no trouble for its keeper. Even in the sale,
+      www.kiln.test gets {{hot_at_site}} at Mumbai, a small part of what one server
+      can take. Split between the keepers, the site's names take
+      {{keeper_bytes}} each, which leaves room to grow and to lose a server.
+    cost: >-
+      Most lookups take one more hop, inside the building. If a keeper dies, its
+      names start cold on the other servers, and are fetched again.
+    leaves_open: Lookups are in good shape. Noor's change still has to reach the servers that hold her zone.
+    numbers: [pile_fast, pile_slow, wait_max, site_servers, site_names_bytes, server_memory, hot_at_site, keeper_bytes]
+    term: request-coalescing
+    pictures: ['expiry:everyone', 'expiry:one-asks', map:one-fetch]
+    ask: www.kiln.test runs out in the middle of a sale, and thousands of phones want it at once. How many questions should Mumbai send to Kiln's servers?
+    wrong:
+      - says: 'One for each lookup, since each one missed'
+        breaks: 'with slow servers that''s {{pile_slow}} for one answer, from one site alone'
+      - says: 'Keep giving the old answer until the new one comes'
+        breaks: 'it''s past its TTL, and we promised no copy lasts longer than the owner allowed'
+    exit: Two phones ask different servers in Mumbai for www.kiln.test just as it runs out. Why does only one question leave the site?
+
+  - id: publish
+    title: Put a change on every zone server
+    reason:
+      kind: requirement
+      says: >-
+        Kiln now hosts its zone with us, and we keep zone servers at every site. When
+        Noor saves a new address, all of them must give it within seconds.
+    idea: >-
+      Write the change in one place, then copy it out. The zone store, a database,
+      saves the new record and gives the zone its next number, its serial: 41
+      becomes 42. The save works only if the zone is still at the serial Noor was
+      looking at, checked and written in one step, so two editors can't overwrite
+      each other. Every saved change also goes on one ordered feed. Each zone server
+      reads the feed from where it stopped, and swaps in version 42 whole. It
+      answers from its own copy, never from the store.
+    moves: [options-with-verdicts, numbered-flow]
+    options:
+      - try: 'Zone servers read the zone store for each question'
+        verdict: 'works at a cost'
+        why: 'changes show at once, but every question crosses the world to the store, and when the store is down so is every zone'
+      - try: 'Each server fetches all the zones again every few minutes'
+        verdict: breaks
+        why: 'a change waits minutes, and each round copies {{zones_bytes}} to find a few new records'
+      - try: 'Every server holds a copy, and follows a feed of changes'
+        verdict: 'our pick'
+    why_enough: >-
+      All the zones we hold come to {{zones_bytes}}, which fits on one server's
+      disk, so every zone server can hold every zone. The feed is only {{feed_rate}}
+      to each server.
+    cost: >-
+      A server cut off from the feed goes on giving old answers. So each one watches
+      how far behind it is, and a site that's too far behind stops announcing its zone servers. Only
+      a few sites may do that at once: if the feed itself breaks, an old answer
+      everywhere beats no answer anywhere.
+    leaves_open: Our servers now give the right address. Ravi's phone still believes anyone who claims to be them.
+    numbers: [zones_bytes, feed_rate]
+    term: zone-serial
+    pictures: [change-feed, map:publish]
+    ask: Noor saves a new address for www.kiln.test. How does it reach our zone servers all over the world within seconds?
+    wrong:
+      - says: 'Have every zone server read the central database'
+        works_at_a_cost: 'every question crosses the world, and when the database is down so is every zone'
+      - says: 'Send each change to every server once, and hope it lands'
+        breaks: 'a server that was restarting misses it, and gives the old address with no sign that anything is wrong'
+    exit: A zone server was off for ten minutes. How does it know which changes it missed?
+
+  - id: forgery
+    title: Make a forged answer hard to land
+    reason:
+      kind: example
+      says: >-
+        The resolver asks Kiln's servers for www.kiln.test. Before they reply, a
+        stranger sends a packet that says "I'm Kiln's server, it's at 192.0.2.66".
+        The resolver keeps it, and all of Mumbai goes to a fake shop.
+    idea: >-
+      Make the stranger guess. Every question carries a random id, and leaves from
+      a random port, a number the reply must come back to. The resolver takes a
+      reply only if the id, the port, the server and the question all match an open
+      question, and only for names in the zone it asked. Planting a false answer in
+      a cache is called cache poisoning. A stranger who can't see our questions has
+      to guess both numbers before the real reply lands.
+    moves: [tiny-example, deciding-number]
+    worked: >-
+      Say the stranger can send {{forge_rate}}. There are {{id_count}}. With the id
+      alone, a forgery lands after about {{id_guess_s}} of trying. A random port,
+      one of {{port_count}}, makes that about {{pair_guess_min}}. The stranger doesn't have
+      to wait for www.kiln.test to run out, either. Asking us for a made-up name under
+      kiln.test starts a new race each time, and a forged reply to it can carry a false
+      pointer for all of kiln.test.
+    cost: >-
+      Hard isn't impossible: {{pair_guess_min}} is an average, and a patient attacker
+      can keep going. So we count replies that don't match, and when a zone gets
+      many, we ask it again over a connection, which a stranger can't fake blind.
+    leaves_open: All of this hides two numbers. Someone on the path between us and Kiln's servers can simply read them.
+    numbers: [forge_rate, id_count, id_guess_s, port_count, pair_guess_min]
+    term: cache-poisoning
+    pictures: [race]
+    ask: A stranger can send us packets that claim to come from Kiln's servers. How does the resolver tell the real reply from theirs?
+    wrong:
+      - says: 'Check that the packet came from Kiln''s address'
+        breaks: 'the sender writes the from address on a packet, and can write Kiln''s'
+      - says: 'Use a connection for every question'
+        works_at_a_cost: 'a stranger can''t fake one blind, but setting it up adds a round trip to every question, so the walk takes about twice as long'
+    exit: Why does a random port help so much, when the id is already random?
+
+  - id: signatures
+    title: Prove the answer is Kiln's
+    reason:
+      kind: example
+      says: 'A network between Mumbai and Kiln''s servers has been taken over. The attacker there reads each question, id and port included, and sends back a perfect match with the wrong address.'
+    idea: >-
+      Let the owner sign. Kiln has a pair of keys: a private one that signs its
+      records, and a public one that anyone can check them with. But a forger could
+      send a public key too. So the zone above vouches: test publishes a signed
+      fingerprint of Kiln's key, and the root does the same for test. The resolver
+      comes with one key built in, the root's, and checks down from there. This is
+      DNSSEC. An answer that fails is never kept or passed on. The phone is told
+      "failed".
+    moves: [one-hard-idea, wrong-answer-failing]
+    worked: >-
+      Check in order. The root's key, which we already have, signed the fingerprint
+      of test's key. Test's key matches it, and signed the fingerprint of Kiln's key.
+      Kiln's key matches it, and signed "www.kiln.test is 198.51.100.20". The forged
+      192.0.2.66 has no signature by Kiln's key, so it's refused. If the attacker strips
+      the signature off, test's fingerprint still says Kiln signs, so that's refused too.
+    cost: >-
+      Answers get bigger, and each fetch has signatures to check. A mistake with a
+      key makes the whole zone fail, for every resolver that checks. And it helps
+      only zones whose owners sign: for the others, step 9 is all there is.
+      It also ends at our resolver: the last hop to Ravi's phone needs its own encryption.
+    leaves_open: Answers are now right. One thing left can stop us from giving them, sheer load.
+    numbers: []
+    term: dnssec
+    pictures: [vouching, map:signatures]
+    ask: The attacker can see every question we send to Kiln's servers. What could be in the answer that they can't make up?
+    wrong:
+      - says: 'Encrypt the link between the phone and the resolver'
+        breaks: 'the forgery comes in on the other side, between the resolver and Kiln''s servers, and is then delivered safely'
+      - says: 'Encrypt the link between the resolver and Kiln''s servers'
+        works_at_a_cost: 'it stops this attacker where both ends support it, but many zone servers don''t, and it says nothing about a pointer that was already false'
+      - says: 'Have Kiln''s servers send their public key with the answer'
+        breaks: 'the forger sends a key too, their own, and it matches their signature'
+    exit: Kiln's reply comes with Kiln's public key. Why isn't that enough?
+
+  - id: flood
+    title: Survive a flood of made-up names
+    reason:
+      kind: number
+      n: flood_site_load
+      against: site_takes
+      says: >-
+        Someone sends {{flood_rate}} for names like x7q2.kiln.test, each one new. Every one
+        is a miss, and a miss costs {{miss_cost}} a hit. If the senders are spread evenly,
+        each site has to do the work of {{flood_site_load}}, and it can take {{site_takes}}.
+    idea: >-
+      Cap what one zone can cost. Each keeper allows {{zone_budget}} to a zone at a time,
+      counted in its own memory. While there's room, a new name under kiln.test is
+      looked up as usual. When there isn't, it gets "failed" at once, which costs about as
+      little as a hit. Names we already hold don't need the budget, so
+      www.kiln.test goes on working. A quarter of the budget is kept for names answered
+      in the last day, so www.kiln.test can be fetched again when it runs out.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'More cache'
+        verdict: breaks
+        why: 'no name in the flood comes twice, so nothing in the cache is ever a hit'
+      - try: 'More servers'
+        verdict: 'works at a cost'
+        why: 'each site needs three times as many, idle on every other day, and the whole flood is still passed on to Kiln''s servers'
+      - try: 'Limit each sender'
+        verdict: 'works at a cost'
+        why: 'it stops one heavy sender, but a million phones sending five a second each look like people opening pages'
+      - try: 'A budget of open questions for each zone'
+        verdict: 'our pick'
+    why_enough: >-
+      A normal fetch is quick, so one keeper's budget still lets hundreds of new
+      names a second through, far more than Kiln needs on a normal day. A zone that is
+      always busy, such as test, gets a budget sized from its usual load. All our keepers
+      together now send Kiln's servers at most about {{budget_total}}, less than one server can answer. If those servers
+      slow down, each open question lasts longer, so we send fewer. A site's work falls
+      to {{capped_site_load}}.
+    cost: >-
+      During the flood, a real name under kiln.test that nobody asked for lately will
+      mostly get "failed". Nobody else's names are touched. And the room left is thin: a
+      site that loses a server at peak, in the middle of the flood, is over its limit, so
+      we drop the heaviest senders at the door too.
+    leaves_open: Nothing for the lookups we promised. This is the final design.
+    numbers: [flood_rate, miss_cost, flood_site_load, site_takes, zone_budget, budget_total, capped_site_load]
+    term: random-subdomain-attack
+    pictures: ['flood-load:uncapped', 'flood-load:capped', budget, map:flood]
+    ask: 'We get {{flood_rate}} for made-up names under kiln.test, and no name comes twice. What keeps the rest of the world''s lookups working?'
+    wrong:
+      - says: 'Add more cache'
+        breaks: 'no name comes twice, so nothing kept is ever asked for again'
+      - says: 'Stop answering anything under kiln.test'
+        breaks: 'the shop goes dark for everyone, which is what the attacker wanted'
+      - says: 'Limit how much each sender may ask'
+        works_at_a_cost: 'it stops one heavy sender, but not a million phones that each ask a little'
+    exit: During the flood, what happens to a lookup for www.kiln.test, and to one for x7q2.kiln.test?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-lookup
+      title: Ravi opens the shop
+      lines:
+        - Ravi's phone asks our one address for www.kiln.test, type A. The routers carry the question to Mumbai.
+        - Any server there takes it, hashes the name, and passes it to the name's keeper.
+        - If the keeper holds an answer with time left, it replies at once. Today it doesn't, and it has no pointers for test either.
+        - It takes a place in the budget, and asks the root, which points to test's servers and vouches for test's key.
+        - It asks test's servers, which point to Kiln's zone servers and vouch for Kiln's key.
+        - It asks a Kiln zone server, which gives the address, its TTL and a signature.
+        - It matches each reply's id, port, server and question, and checks the signatures down from the root's key.
+        - It keeps the answer and the pointers, each for its own TTL.
+        - Ravi's phone, and any other that was waiting, gets the address and the time it has left.
+    - id: flow-change
+      title: Noor moves the shop
+      lines:
+        - At 10:30, well over an hour ahead, Noor lowers the TTL of www.kiln.test from an hour to five minutes.
+        - At 12:00 she saves the new address. The zone store checks that the zone is still at the serial she saw, and saves the next one.
+        - The signer signs the changed record with Kiln's private key.
+        - The signed change goes on the feed.
+        - Every zone server reads it, and swaps in the new version whole, within seconds.
+        - Caches give the old address until their copies run out, at about 12:05 at the latest.
+        - Noor turns the old server off a day later, and raises the TTL again.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: zone-down
+    title: "Kiln's servers are down for an hour"
+    covers: 'giving out an expired answer for a bounded time, only while every server of the zone is silent, with a short life of its own, never after "no such name" or a failed check; why that breaks the TTL promise on purpose; and fetching popular names again just before they run out'
+    pictures: [stale-hour]
+  - id: signed-gaps
+    title: 'Answering a flood without asking'
+    covers: 'a signed "no such name" proves that a whole gap between two names is empty, so later made-up names in it are hits; shared by all of a site''s keepers; hashed names: after three times as many questions as names, about 6% of the flood still misses, after nine times about 1%; zones that sign only tiny gaps get no help'
+    pictures: [gaps]
+  - id: other-floods
+    title: 'Floods that aim at someone else, or at our links'
+    covers: 'small questions with a forged from address that turn into large answers for a victim, and cutting those short so the sender must open a connection; slowing repeated answers; junk packets shared out by anycast, and what happens when they aren''t spread evenly; a flood that reaches our zone servers through other people''s resolvers'
+    pictures: [reflection]
+  - id: wrong-address
+    title: 'Noor publishes a wrong address'
+    covers: 'rolling forward with a new, higher serial instead of back; who still holds the wrong address, and for how long; making the wrong address harmless; checks before a change goes out; an old server taken over by an attacker while the TTL is an hour'
+  - id: new-key
+    title: "Changing Kiln's key"
+    covers: 'publishing the new key beside the old for one TTL before signing with it; the fingerprint in the zone above, and waiting for old copies of it to run out; signatures that expire, signing again well before, and a resolver whose clock is wrong'
+    pictures: [key-change]
+  - id: losing-servers
+    title: 'A keeper dies, or a whole site restarts'
+    covers: 'consistent hashing, so only the dead keeper''s names move; those names start cold, and more questions go out for a while; restarting one server at a time; what a neighbour site takes over, and why it may not have room at the evening peak'
+    pictures: [keeper-lost]
+  - id: more-answers
+    title: 'Aliases, several addresses and the nearest server'
+    covers: 'an alias that points to a name in another zone, with a limit on the chain; several addresses for one name, and who picks; taking a dead server out; answering by where the resolver is, and where that guess is wrong; moving the zone servers themselves, whose addresses are kept by the zone above'
+  - id: privacy
+    title: 'Who can see what Ravi looks up?'
+    covers: 'encrypting the phone''s link to the resolver, and what that does and doesn''t prove; sending each level only the part of the name it needs; what we log, and for how long'
+
+pictures:
+  - id: question
+    shows: 'A phone with a name, and the address it needs'
+    kind: 'question picture'
+    look: sketch
+    where: [question, one-table]
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-table, owners, resolver, sites, one-fetch, publish, signatures, flood]
+    note: 'the one table leaves at owners; the single resolver becomes a site at sites; Kiln''s own servers become our zone servers at publish; ttl, no-such-name and forgery add no part, and show the stage before'
+  - id: records
+    shows: 'Three rows of the table, and the two questions about kiln.test'
+    kind: table
+    look: clean
+    where: one-table
+  - id: name-tree
+    shows: 'www.kiln.test read from the right: who holds each part, then the pointers down'
+    kind: 'tree, two stages'
+    look: sketch
+    where: owners
+    stages: [parts, pointers]
+  - id: walk
+    shows: 'Ravi''s first lookup, then his neighbour''s, then mail.kiln.test'
+    kind: 'numbered sequence, step-through'
+    look: sketch
+    where: resolver
+  - id: move
+    shows: 'The move at 12:00, with the TTL lowered at the move, then lowered ahead of it'
+    kind: 'bands on a time axis, two stages'
+    look: clean
+    where: ttl
+    stages: [late, ahead]
+  - id: four-answers
+    shows: 'Four lookups, and what the resolver keeps after each'
+    kind: 'hand-made drawing, step-through'
+    look: sketch
+    where: no-such-name
+  - id: one-address
+    shows: 'Phones in three cities send to one address, and reach three sites; then Mumbai goes dark'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: sites
+    stages: [near, dark]
+  - id: expiry
+    shows: 'The moment www.kiln.test runs out in Mumbai: everyone asks, then one asks'
+    kind: 'timeline, two stages'
+    look: sketch
+    where: one-fetch
+    stages: [everyone, one-asks]
+  - id: change-feed
+    shows: 'Serials 41 and 42 on the feed, and three zone servers, one of them behind'
+    kind: 'log with readers, step-through'
+    look: sketch
+    where: publish
+  - id: race
+    shows: 'Forged replies and the real one, each checked against the open question'
+    kind: 'race on a timeline'
+    look: sketch
+    where: forgery
+  - id: vouching
+    shows: 'From the root''s key to the signature on www.kiln.test'
+    kind: 'chain, step-through'
+    look: sketch
+    where: signatures
+  - id: flood-load
+    shows: 'One site''s work in a flood, without and with the budget, against what it can take'
+    kind: 'bar chart to scale, two stages'
+    look: clean
+    where: flood
+    stages: [uncapped, capped]
+  - id: budget
+    shows: 'Kiln''s places at one keeper: made-up names turned away, www.kiln.test still answered'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: flood
+  - id: flow-lookup
+    shows: 'Ravi''s lookup, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-change
+    shows: 'Noor''s change, end to end'
+    kind: 'numbered flow'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What''s stored where: a keeper''s cache, the zone store, the feed'
+    kind: tables
+    look: clean
+    where: final
+  - id: stale-hour
+    shows: 'An hour with Kiln''s servers silent, seen from Ravi''s phone'
+    kind: timeline
+    look: clean
+    where: 'go deeper'
+  - id: gaps
+    shows: 'Kiln''s names in order, and made-up names landing in the gaps'
+    kind: 'line with gaps, animated'
+    look: sketch
+    where: 'go deeper'
+  - id: reflection
+    shows: 'A small question with a forged from address, and the large answer it sends a victim'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: 'go deeper'
+  - id: key-change
+    shows: 'The old and the new key, side by side in time'
+    kind: 'bands on a time axis'
+    look: clean
+    where: 'go deeper'
+  - id: keeper-lost
+    shows: 'Three keepers on a ring, one lost, and the names that move'
+    kind: 'ring, two stages'
+    look: sketch
+    where: 'go deeper'
