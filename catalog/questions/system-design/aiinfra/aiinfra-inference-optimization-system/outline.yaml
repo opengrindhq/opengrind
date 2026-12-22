@@ -133,9 +133,10 @@ steps:
       Add answers until the step takes {{target_ms}}, the most Meera allows. The weights are read once, whoever shares
       the step. Each answer adds its own arithmetic, {{stream_math_ms}}, the prompts read beside it
       included. It also adds a read of its own cache, the notes the model keeps on every earlier token,
-      {{stream_cache_ms}}. Arithmetic and the weight read run side by side, so only the longer one counts. Cache reads come
-      on top: the cache is read in its own part of each layer, with little arithmetic to hide behind. So do the gaps. Whichever parts add up to the step are its bottleneck, and a recipe, one set of changes to a
+      {{stream_cache_ms}}. Arithmetic and the weight read run side by side, so only the longer one counts. Cache reads come on top, since each layer reads its own part of the cache with little arithmetic beside it. So do the gaps. Whichever parts add up to the step are its bottleneck, and a recipe, one set of changes to a
       model, gains only when it shortens one of them. So we can count what every recipe fits before we build it.
+      8-bit weights are only stored in 8 bits, and widened back to 16 before each calculation. 8-bit arithmetic calculates
+      on the 8-bit numbers directly, so the values flowing through the model are rounded too.
     moves: [deciding-number, options-with-verdicts]
     options:
       - try: 'Compile the step: join the small pieces of work into one program'
@@ -219,7 +220,9 @@ steps:
       questions, code, other languages, long documents. Every slice, a group of prompts judged on its own, must pass the
       bar by itself. A small slice is also a noisy one, since one odd prompt moves it. So we add a margin for its size: the
       rate, plus {{strict_se}} standard errors, must stay under the bar. A standard error is how far an average moves from
-      sample to sample. We count prompts and not tokens, because the tokens of one bad answer go wrong together.
+      sample to sample. Each prompt gets its own rate, and the slice's rate is their average, so prompts are counted and not
+      tokens: the tokens of one bad answer go wrong together. One prompt's rate usually lies about {{prompt_spread}} from the
+      average, taken from past versions and fixed before the check.
     moves: [deciding-number, wrong-answer-failing]
     worked: >-
       With {{slice_prompts}}, long documents carry a margin of {{slice_margin}}. So they pass at {{pass_line}} or less.
@@ -229,11 +232,11 @@ steps:
       fits {{fit_mixed}}.
     why_enough: >-
       {{strict_se}} standard errors is strict because many slices and many versions are judged. A slice that truly sits at
-      the bar passes less than once in a hundred tries. The price is that a good version close to the line is
-      sometimes refused.
+      the bar passes less than once in a hundred tries. The price is that good versions near the line get refused: at a true 1.1%, about one draw of prompts in six
+      would refuse the mixed version.
     cost: 'Each slice needs a few hundred prompts, so a rare use has to be merged into a larger group, and can still break unseen. And good versions near the line are turned away.'
     leaves_open: 'The mixed version says what the original says. On paper it fits {{gain_mixed}} as many answers. Nobody has timed it yet.'
-    numbers: [bar_pct, strict_se, slice_prompts, slice_margin, pass_line, fit_mixed, gain_mixed]
+    numbers: [bar_pct, strict_se, prompt_spread, slice_prompts, slice_margin, pass_line, fit_mixed, gain_mixed]
     term: slice
     pictures: ['group-rates:whole', 'group-rates:each', map:groups]
     ask: 'The new version passes on average. What could it still have broken, and how small a group can you judge?'
@@ -252,7 +255,7 @@ steps:
       against: target_ms
       says: 'We time the mixed version with as many answers as memory holds. Tokens a second look fine, but each user waits {{peak_ms}} for a token. Meera promised {{target_ms}}, so nobody will be served at that speed.'
     idea: >-
-      Measure at the promise. A bench runner, a machine that only runs measurements, sends requests with the prompt and
+      Measure at the promise. A bench machine, a machine that only runs measurements, sends requests with the prompt and
       answer lengths of Meera's traffic. They arrive at random moments and never wait for earlier ones to finish, as real
       users don't. Each
       version reads prompts in the piece size that suits it. The load rises in steps, {{loads}} in all, set around what the sums predict. At each it records the tail latency: here, the time between tokens
@@ -285,9 +288,9 @@ steps:
       Hold everything still except the version. The machine runs one job and nothing else. Its clock is fixed at the speed
       production machines settle to, since a chip slows as it warms. The first minute of each load is thrown away, while
       caches fill. Before each session the machine times a reference model it knows, and leaves the pool if the result is
-      off; whatever it measured since its last good check is done again elsewhere. Then we repeat the measurement,
-      {{repeats}} in all, half on each of two machines, and keep the average. What remains is a spread of {{run_spread}}, the
-      difference between the two machines included. From it comes
+      off; whatever it measured since its last good check is done again elsewhere. Each run is divided by how fast its machine usually is on the reference model, against the rest of the pool,
+      so two machines agree as well as two runs on one do. Then we repeat the measurement, {{repeats}} in all, half on each
+      of two machines, and keep the average. One run still lies about {{run_spread}} from it. From that comes
       the noise band, the smallest difference between two results that luck rarely explains: {{band_pct}}.
     moves: [cost-split, deciding-number]
     worked: >-
@@ -302,7 +305,7 @@ steps:
     ask: Two runs of the same version differ by a tenth. What do you hold still, and what do you do about the rest?
     wrong:
       - says: 'Run it eight times on any free machine, and average'
-        breaks: 'a warm hall or a shared machine shifts every run the same way, and an average keeps that shift'
+        breaks: 'a hot machine room or a shared machine shifts every run the same way, and an average keeps that shift'
       - says: Keep the best run
         breaks: 'the best run is the luckiest one, and more tries make any version look faster'
     exit: What do we hold still between two runs, and what does the noise band tell us?
@@ -345,12 +348,12 @@ steps:
       kind: number
       n: grid_h
       against: budget_h
-      says: 'Compiled or not, four ways to treat the weights and three for the cache make 24 recipes. Judging one fully takes {{candidate_h}}, so all of them take {{grid_h}}. A model gets {{budget_h}}.'
+      says: 'Compiled or not, four ways for weights and arithmetic (both at 16 bits, 8-bit weights alone, both at 8, 4-bit weights with 8-bit arithmetic) and three for the cache (16 bits, 8, mixed) make 24 recipes. Judging one fully takes {{candidate_h}}, so all of them take {{grid_h}}. A model gets {{budget_h}}.'
     idea: >-
       Let a planner choose the order. It works out the extra answers each recipe would fit, then multiplies by the chance
       that such a recipe passes the quality check, taken from past searches. That is its expected gain, and the highest
       goes first. The planner counts whatever the target names: answers here, or milliseconds, or memory. Each version is
-      built, then checked, then measured, because a check takes {{check_min}} and a measurement takes hours. When a recipe
+      built, then checked, then measured, because a check takes {{check_min}} and a measurement takes hours. A build takes {{build_h}}, finding the layers that need a 16-bit cache included. When a recipe
       fails, every recipe that rounds all it rounded is struck off, and its close relatives become less likely. The search
       stops when the budget is spent, or when nothing left could beat the best by more than the noise band. Teams share the
       bench machines by accelerator-hours, not by versions sent. {{versions_day}} at {{budget_h}} each need {{bench_pool}} of each
@@ -370,10 +373,9 @@ steps:
       versions pass: 45.5. The mixed version adds 63 at seven in ten: 44.1. 8-bit arithmetic with a 16-bit cache adds 43 at
       eight in ten: 34.4. The first two are close, and their order hardly matters: a failed check costs about an hour, and
       both get tried. All-8-bit goes first and fails its check, so it is never measured. The planner strikes it off, not
-      compiled too, and with 4-bit weights. The mixed one drops to six in ten, 37.8, and is still next. It passes. Nothing left
-      could beat it, so the search ends after {{search_h}}, the original's own answers and measurement included.
+      compiled too, and with 4-bit weights. The mixed one drops to six in ten, 37.8, and is still next. It passes. A 16-bit cache adds only 43 even if it passes, so nothing left could beat 63, and the search ends after {{search_h}}, the original's own answers and measurement included.
     cost: 'A recipe the sums get wrong is tried late or never. So each result is compared with its sum, and a kind of hardware that keeps missing has its sums corrected.'
-    leaves_open: 'At the busiest hour Claims now needs {{fleet_after}}, not {{fleet_now}}, so even a full budget is paid back in {{payback_h}}. Next week Meera sends a retrained model under the same name.'
+    leaves_open: 'At the busiest hour Claims now needs {{fleet_after}}, not {{fleet_now}}, so the accelerators set free make up for a full budget in {{payback_h}} at that load. Next week Meera sends a retrained model under the same name.'
     numbers: [candidate_h, grid_h, budget_h, check_min, search_h, fleet_after, fleet_now, payback_h]
     term: expected-gain
     pictures: [best-bets, map:search]
@@ -391,8 +393,9 @@ steps:
       kind: example
       says: 'Meera retrains her model and sends it in, still called "claims". A lookup by name finds last week''s results and says the mixed version passed. It never saw these weights.'
     idea: >-
-      Ask what a result depends on, and put all of it in the name. That is the weights, the recipe with the settings it runs at, the kind of
-      hardware, the runtime, the frozen prompts, the traffic's lengths and the target. The weights go in as a content hash, a short
+      Ask what a result depends on, and put all of that in its name, and nothing else. Every result is named by the
+      weights, the recipe with the settings it runs at, the kind of hardware and the runtime. A quality check adds the frozen
+      prompts. A speed measurement adds the traffic's lengths and the target. The weights go in as a content hash, a short
       fingerprint worked out from the bytes, so different weights never share one. Each result is a row that is
       never changed; a new measurement adds a new row. The built files are kept under their own hash, so what was checked,
       what was measured and what ships are the same bytes. Then the parts that changed say what work to redo.
@@ -400,7 +403,7 @@ steps:
     worked: >-
       New weights: search again. New prompts: only the check. New lengths or a new target: new sums and
       new measurements, and the order may change. A new runtime touches all {{models_active}}, but it barely moves which recipe wins. So we rebuild,
-      check and measure only each model's chosen version. We start at the two loads around its last crossing. If both break
+      check and measure only each model's chosen version. We start at the two loads on either side of its last speed. If both break
       the target, or both keep it, we step down or up until one does each. That takes about {{recheck_all_h}} for one kind,
       or a little more when speeds move, against {{research_h}} to search everything again.
     cost: 'Anything left out of the name gives a stale answer that looks right. A few old results are measured again each week to catch that. And a recheck alone misses a recipe that the new runtime has made the best.'
@@ -420,7 +423,7 @@ steps:
     title: Stop a release that is really slower
     reason:
       kind: example
-      says: 'On runtime 8 the mixed version is 6% slower. Then runtimes 9 to 12 each lose about 2%, small enough to be luck. Together they lose 8%, and nobody ever said yes to that.'
+      says: 'On runtime 8 the mixed version is 6% slower, so Claims stays on 7. Runtime 9 repairs most of it, and ends 2% under 7. Then 10, 11 and 12 each lose about 2% more. Each loss is small enough to be luck. Together they come to 8%, and nobody ever said yes to that.'
     idea: >-
       Before the registry ships anything, it asks a regression gate: is this slower, or different, than what we have? The
       gate compares with two fixed points. The last good result is the latest version that passed and really went into
@@ -440,9 +443,9 @@ steps:
         verdict: our pick
     worked: >-
       Runtime 8 reads 4,210, 6% under 4,480, and is blocked for this model. Models that passed move to it; Claims stays on 7.
-      Runtime 9 fixes it, at 4,390. Then come 4,310, 4,220 and 4,120, each within {{band_pct}} of the one before. The last is
+      Runtime 9 is compared with 7, reads 4,390, and passes. Then come 4,310, 4,220 and 4,120, each within {{band_pct}} of the one before. The last is
       8% under the anchor of 4,480, so the gate stops it, and Claims gets a fresh search.
-    cost: 'With {{models_active}} to judge, luck blocks a good one or two at each runtime. They are measured again, and both results are averaged together, never the better one picked. A model may sit on an old runtime for weeks.'
+    cost: 'With {{models_active}} to judge, luck blocks a good one or two at each runtime. They are measured again, and both results are averaged together, never the better one picked. That second look lets a few more real losses through, which the anchor has to catch. A model may sit on an old runtime for weeks.'
     leaves_open: 'All of this ran Claims'' weights and customers'' words on machines that Omar''s Fraud team uses an hour later.'
     numbers: [drift_pct, band_pct, models_active]
     term: regression-gate
@@ -459,12 +462,11 @@ steps:
     title: Keep each team's model and prompts apart
     reason:
       kind: requirement
-      says: 'Meera''s frozen prompts hold real customers'' claims, and her weights learned from them. Omar''s job runs next on the same bench machine. The company must be able to show that he can''t read either.'
+      says: 'Meera''s frozen prompts hold real customers'' claims, and her weights learned from them. A checker holds both, and Omar''s job runs next on that machine. The company must be able to show that he can''t read either.'
     idea: >-
       Give each job only what it needs, and only while it runs. That is least privilege. A job starts in a fresh, sealed
       environment with a key that opens one team's folder and stops working when the job ends. After it, the
-      accelerator's memory and the local disk are wiped before the next job. Bench runners never get prompts at
-      all, only their lengths, because random text of the same length takes the same time. A result is found only by the
+      accelerator's memory and the local disk are wiped before the next job. Bench machines hold only her weights: they get the lengths of her prompts, never the prompts, because random text of the same length takes the same time. A result is found only by the
       team that owns it, even when the hashes match, unless the model is one every team may read. Then test it: a probe job
       goes looking for text we planted in another team's folder and in the last job's memory, and must find none.
     moves: [options-with-verdicts]
@@ -513,7 +515,7 @@ final:
       lines:
         - 'The registry asks the gate whether Claims may move to the new runtime.'
         - 'No result has that runtime in its name, so the gate asks the planner for a recheck.'
-        - 'The chosen version is rebuilt and checked. It is measured at the two loads around its last crossing, then further if both land on one side.'
+        - 'The chosen version is rebuilt and checked. It is measured at the two loads on either side of its last speed, then further if both land on one side.'
         - 'The gate compares it with the last good result and the anchor. It is within both, and every group passes. Until the gate can answer, the release waits.'
         - 'The registry starts with a few machines, and compares their waits with the bench. Then it moves the rest, and reports that the version is in service. Only then is it the last good result.'
 
@@ -535,7 +537,7 @@ go_deeper:
     pictures: [late-report]
   - id: bench-pool
     title: Sharing the bench machines
-    covers: 'sizing the pool from versions a day and the budget, with a quarter of it to spare; shares counted in accelerator-hours, not submissions; after a runtime release, a full recheck fills over a week of spare hours, so releases that are waiting go first and the rest stay on the old runtime'
+    covers: 'sizing the pool from versions a day and the budget, with a quarter of it to spare; shares counted in accelerator-hours, not submissions; after a runtime release, a full recheck fills over a week of spare hours, so waiting releases go first and the rest stay on the old runtime; for a security fix searches pause, and the whole pool still needs over two days, so the most exposed models go first'
   - id: fleet-slower
     title: When the fleet is slower than the bench
     covers: 'three checks in order: the same bytes and runtime as measured; how many answers each accelerator really carries, since a fleet with spare copies runs below its limit; the real lengths and clocks against the bench''s; refresh the lengths and measure again if they moved'
@@ -558,7 +560,7 @@ pictures:
     look: sketch
     where: every step
     stages: [alone, full, replay, groups, load, steady, kinds, search, names, gate, teams]
-    note: 'New at each stage: Meera''s files and one accelerator; the sums and a builder; a checker; the frozen set in groups; a bench runner; its reference and pool; a second pool; the API and the planner''s order; the results store; the gate and the registry; a key for each job and the probe.'
+    note: 'New at each stage: Meera''s files and one accelerator; the sums and a builder; a checker; the frozen set in groups; a bench machine; its reference and pool; a second pool; the API and the planner''s order; the results store; the gate and the registry; a key for each job and the probe.'
   - id: one-step
     shows: 'One step for one answer: gaps, then the weight read, at 16 and at 8 bits'
     kind: 'hand-made drawing on a time axis, two stages'
