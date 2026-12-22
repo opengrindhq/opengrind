@@ -1,0 +1,648 @@
+# Batch Inference API: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in numbers.yaml; a picture
+# is an id in figures.yaml (map:<step> is the growing map's stage for that step; <figure>:<group> is
+# a staged figure shown up to that group).
+outline: 1
+question: aiinfra-batch-inference-api
+
+hard: >-
+  Nobody is waiting on any one row, so speed for a single row doesn't matter. Two other things do. The accelerators
+  are nearly the whole bill, so each must work on many rows at once. And they are borrowed: machines die, and live
+  serving takes most of them back every afternoon. So some work will run twice, and the results must still hold every row
+  exactly once, by a time we promised.
+
+way_in:
+  main: grow-by-pressure
+  also: [break-every-step, follow-one-thing]
+  why: >-
+    The first design is a loop on one accelerator, and a number breaks it at once: a billion rows, one at a time, take
+    eight years. Each part then exists because something breaks the one before it. The story has three acts. First, one
+    accelerator, made as cheap a row as it can be. Then one job on many workers, where we break each step: a worker goes
+    silent, wakes up late, leaves a row out. Then the borrowed pool with many teams on it, where the afternoon's reclaim and
+    a second and a third team each break a promise. Breaking every step alone would hide the cost, which is half of what is asked.
+    Halima's job, and one row in it, a blue kettle, run through all three acts, so exactly once stays something you can check by eye.
+
+example:
+  story: >-
+    Halima's Listings team runs a marketplace's catalog. On Tuesday at 14:00 she sends one file of a billion product
+    listings. The model must write a short description of each, by 14:00 on Wednesday. One row is a blue kettle, and it
+    sits in shard 12, which worker 7 takes first. At 14:30 Dov's Safety team sends a small job that is due in three hours.
+    At 15:00 Rui's Ads team asks for a huge one, due at 22:00. At 17:00 live serving takes two thirds of the pool back,
+    and returns it at 01:00.
+  small: >-
+    The kettle's prompt is {{prompt_tokens}}, and its description {{output_tokens}}. Halima's job is {{big_job_rows}}. Dov's is
+    20 million rows, due at 17:30. Rui asks for 1.2 billion rows by 22:00.
+  values:
+    first_team: Halima, of Listings
+    row: the blue kettle, in shard 12
+    first_worker: worker 7
+    second_worker: worker 9
+    small_job: Dov's, of Safety, sent at 14:30 and due at 17:30
+    huge_job: Rui's, of Ads, asked for at 15:00 and due at 22:00
+    reclaim: 17:00 until 01:00
+
+scope:
+  asks:
+    - you: Which model, and what does a row look like?
+      them: 'One language model of {{params}} at 16 bits to start with. A row has a prompt of {{prompt_tokens}} and gets {{output_tokens}} back, on average. The limits are {{max_prompt_tokens}} in and {{max_output_tokens}} out.'
+    - you: How big are jobs, and how much comes in a day?
+      them: 'From a few thousand rows to {{big_job_rows}}. All teams together send {{daily_rows}}.'
+    - you: May we refuse a deadline?
+      them: 'Yes, when the job is sent in. Once you say yes, the team plans on it.'
+    - you: What hardware is ours?
+      them: 'It is lent by live serving. You have {{trough_accels}} most of the day, and {{peak_accels}} from 17:00 to 01:00. They are {{accels_per_machine}} to a machine, each with {{accel_mem}} of memory.'
+    - you: How are machines taken back?
+      them: 'You hear {{notice_s}} before. Machines also just die sometimes, with no word.'
+    - you: If a row runs twice, must both answers match?
+      them: 'No. The team must see exactly one answer for each row. Which run it comes from is up to you.'
+    - you: What does an accelerator cost, and how much of its time reaches rows that count?
+      them: '{{price}} an hour. Plan on {{busy_pct}} of it. Model loads, lost shards and slow machines take the rest.'
+    - you: What does a team get at the end?
+      them: 'One result or one error for every row, in files in our object store, and what the job cost.'
+  must:
+    - 'Take a file of rows, a model and a deadline, and answer yes or no within about a minute.'
+    - 'Run every row on the shared pool, and run again what fails or stalls.'
+    - 'Give back exactly one result or one error for each row.'
+    - 'Show progress while the job runs, then the result files and the cost.'
+  well:
+    - 'Accelerators spend their time on rows that count, at a cost for each million rows that we can state.'
+    - A deadline we accepted is met while live serving lends what it said it would.
+    - Machines go back within the notice, and a machine lost at any moment costs minutes of work, never a row.
+    - One team can't use up the deadlines of another, or read its rows.
+  not_now:
+    - Live requests, where a person waits.
+    - Training or choosing the model.
+    - Invoices and payment. We keep the count they are made from.
+
+numbers_that_matter:
+  - n: big_job_rows
+    decides: 'What a small waste on each row adds up to, and that one accelerator is never enough.'
+  - n: weights_read_ms
+    decides: 'How long one step takes, whether it writes a token for one row or for a hundred.'
+  - n: row_sums_ms
+    decides: 'The least time a row can cost, however many rows share a step.'
+  - n: trough_accels
+    decides: 'How much work the pool does in an hour, most of the day.'
+  - n: peak_accels
+    decides: 'What is left from 17:00 to 01:00, when promises are hardest to keep.'
+  - n: notice_s
+    decides: 'How long a piece of work may be, if it is to finish before its machine goes.'
+
+steps:
+  - id: together
+    title: Write many rows' answers in the same step
+    reason:
+      kind: number
+      n: alone_years
+      says: 'The simplest design is a loop: read a row, ask the model, write the answer, take the next. One accelerator finishes {{alone_rows_per_s}} that way, so Halima''s job takes {{alone_years}}. Spread over any number of accelerators, it costs {{alone_job_cost}}.'
+    idea: >-
+      See where the kettle's time goes. The model reads its prompt in one pass, then writes the answer a token a step. Every step reads
+      all the weights from memory, {{weights_read_ms}}, to write one token, and the sums for that token take under a
+      hundredth of it. So let many rows share each step: the weights are read once, and every row gets a token. Each row keeps a KV
+      cache, its keys and values for every token so far, in memory beside the weights. We run {{batch}} at a time. Even if every one were
+      at both limits, their caches would fit. Nobody waits on a single row, so a slower step hurts no one.
+    moves: [cost-split, deciding-number]
+    options:
+      - try: One row at a time, on more accelerators
+        verdict: breaks
+        why: 'it ends sooner and costs just as much; each accelerator still waits on memory'
+      - try: '{{batch}} at a time'
+        verdict: our pick
+        why: 'the longest rows allowed still fit'
+      - try: Twice as many at a time
+        verdict: works at a cost
+        why: 'about 6% more rows a second, and a run of the longest rows no longer fits in memory'
+      - try: Send the rows to the live service
+        verdict: works at a cost
+        why: 'fine for a few thousand rows; it keeps its steps short and room spare for people who wait, and we would pay for both'
+    worked: >-
+      Alone, a row's 50 steps take most of a quarter of a second. Shared by {{batch}}, its part of those reads is a few thousandths of a second. What is left is mostly the sums, {{row_sums_ms}},
+      nearly all for reading the prompt. That is why doubling the batch again adds so little.
+    cost: 'Each row''s cache takes memory, so the batch has a hard limit, set by the longest rows and not by the average one.'
+    leaves_open: 'That speed, {{rows_per_s}}, assumed rows of average length. Halima''s listings run from a few words to a whole page.'
+    numbers: [alone_rows_per_s, alone_years, alone_job_cost, weights_read_ms, batch, row_sums_ms, rows_per_s]
+    term: kv-cache
+    pictures: ['step-read:one', step-read, row-time, map:together]
+    ask: One accelerator runs one row at a time. What is it doing for most of that time?
+    wrong:
+      - says: Use more accelerators
+        breaks: 'the job ends sooner, and the bill stays the same, since each one still spends its time reading weights for one row'
+      - says: Fill the memory with rows
+        breaks: 'the average row leaves room for hundreds more, but the sums already take most of a row''s time, so they add little, and long rows would not fit'
+    exit: Why do many rows in one step cost little more than one, and why did we stop at this batch?
+
+  - id: refill
+    title: Give a finished row's place to the next row
+    reason:
+      kind: number
+      n: group_rows_per_s
+      against: rows_per_s
+      says: 'The plain way to batch lines the rows up in a rectangle. Every prompt is padded to the longest, and the group runs until its longest answer ends. With one row at each limit in the group, that gives {{group_rows_per_s}}: no better than one row at a time.'
+    idea: >-
+      Drop the rectangle, and make the batch up again at every step. Each prompt is read at its own length. A row leaves right after its last
+      token, and the next row from the file takes its place at the next step. A long prompt is read in slices over
+      several steps, beside the rows that are writing. So the batch stays full, and a long row costs only its own work.
+      Every answer stops at {{max_output_tokens}}, so no row can hold a place forever.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Four places. The kettle writes 50 tokens, and a sofa beside it writes 1,000. In a group, the kettle's place then stays empty for
+      950 steps. Refilled, the next listing has it one step later.
+    cost: 'The rows come out in a different order than they went in, so each result carries its row''s number. And each step''s batch must be planned.'
+    leaves_open: 'One accelerator now does what it can: {{rows_per_s}}. Halima''s job would still keep it busy for {{one_accel_days}}.'
+    numbers: [group_rows_per_s, rows_per_s, max_output_tokens, one_accel_days]
+    term: continuous-batching
+    pictures: ['places:group', places, map:refill]
+    ask: One long listing sits in a group with 127 short ones. What do the short ones' places do?
+    wrong:
+      - says: Sort the whole file by prompt length first
+        breaks: 'it cures the padding and not the waiting; how long an answer will be isn''t known until it ends'
+      - says: Give long rows an accelerator of their own
+        breaks: 'we can see which prompts are long, but not which answers will be'
+    exit: What are the two wastes in a group of rows run as a rectangle, and what ends each?
+
+  - id: shards
+    title: Freeze the file, then cut it into shards
+    reason:
+      kind: number
+      n: one_accel_days
+      says: 'One accelerator needs {{one_accel_days}}, and Halima wants the job tomorrow. The pool has {{trough_accels}}. They need a way to share one file without two taking the same row, or a row being left out.'
+    idea: >-
+      A job service first freezes the file: it keeps this version until the job is done, and an edit makes a new one. A planner reads the frozen file once and cuts it into shards, ranges of
+      whole rows that touch end to end. It writes one line for each in the job store, a database: the shard's range, how many rows it
+      holds, and whether it is waiting, taken or done. A worker is a program that runs one accelerator. A scheduler hands each free
+      worker one waiting shard. For now, make a shard about an hour of work.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: One equal part for each worker
+        verdict: works at a cost
+        why: 'the job ends when its slowest worker does: one at half speed doubles the wait'
+      - try: A queue with a message for each row
+        verdict: works at a cost
+        why: 'a billion messages to track, when a line for a range of rows does the same'
+      - try: 'Many shards, and each free worker takes the next'
+        verdict: our pick
+    worked: >-
+      Halima's job becomes {{hour_shards}}. Shard 12 is a range of the frozen file, and the kettle is one of its rows.
+      At 14:10 her team edits the kettle's listing. The job doesn't see it: whoever reads shard 12, and whenever, reads
+      the same rows.
+    cost: 'The old version is stored until the job is done, even if the team replaced it. And the planner reads the whole file once, to cut and count.'
+    leaves_open: Worker 7 takes shard 12 at 14:00. The scheduler marks it taken, and waits to hear more.
+    numbers: [one_accel_days, trough_accels, hour_shards]
+    term: shard
+    pictures: [frozen-file, map:shards]
+    ask: Fifteen hundred workers must share one file. How does each know which rows are its own?
+    wrong:
+      - says: Let each worker take the next thousand rows from the live file
+        breaks: 'the file can be edited while the job runs, so the same range can hold other rows an hour later'
+      - says: One equal part for each worker
+        works_at_a_cost: 'nothing evens out: a fast worker finishes and sits idle while a slow one holds up the job'
+    exit: Why is a shard a range of a frozen file, and what does the job store keep for each one?
+
+  - id: lease
+    title: Lend each shard for a short time
+    reason:
+      kind: number
+      n: pool_failure_h
+      says: 'Somewhere in the pool, a machine dies every {{pool_failure_h}}, and its {{accels_per_machine}} workers go with it. Nobody reports it. Shard 12 says taken, and would say so forever.'
+    idea: >-
+      Lend the shard, don't give it. Worker 7 gets a lease, the right to run shard 12 for {{lease_s}}. While it works, it
+      renews the lease every {{renew_s}}, and says how many tokens it has written. When a lease runs out, the scheduler lends the shard
+      to the next free worker as try 2. A worker that is alive but stuck renews with the same count, and after a
+      minute with no new token its lease isn't renewed either.
+    moves: [numbered-flow, tiny-example]
+    worked: >-
+      At 14:58:00 worker 7 goes silent, two minutes before the end of shard 12. At 14:58:30 its lease is over. Worker 9 takes
+      shard 12, try 2, and starts from the first row.
+    cost: 'The new try starts the shard again, so up to an hour of work is done twice. And the job store takes a small write from every worker every {{renew_s}}.'
+    leaves_open: Silent doesn't mean dead. Worker 7 had only lost its network, and worked on. At 14:59 it is back, with a minute of shard 12 to go.
+    numbers: [pool_failure_h, accels_per_machine, lease_s, renew_s]
+    term: lease
+    pictures: [silent-worker, map:lease]
+    ask: Worker 7 stops answering in the middle of shard 12. How do we find out, and what happens to the shard?
+    wrong:
+      - says: Give a shard a time limit of two hours
+        breaks: 'a worker that dies in the first minute leaves its shard untouched for two hours'
+      - says: Ask the machine whether it's alive
+        breaks: 'a machine can answer while its accelerator is stuck; only progress on the shard shows that work goes on'
+    exit: What does a renewal tell the scheduler, and what happens to a shard when renewals stop?
+
+  - id: commit
+    title: Let the first finished try count
+    reason:
+      kind: example
+      says: 'Two workers now run shard 12. If each adds its answers to the job''s results as it goes, the kettle gets two descriptions, and Halima pays for both.'
+    idea: >-
+      We can't stop work from running twice, so we decide which run counts. Each try writes one file under a name of its own: the job, the shard and the
+      try. A file alone means nothing. When it is complete, the worker asks the job store to mark shard 12 done with
+      this file and its token count. The store does it in one step, and only if shard 12 isn't done yet. So the first
+      try to ask counts, and any later one is refused. Either is fine: both ran the same frozen rows on the same model.
+    moves: [options-with-verdicts, wrong-answer-failing, api]
+    options:
+      - try: Add each answer to the results as it is made
+        verdict: breaks
+        why: 'every row that runs again appears twice'
+      - try: 'One fixed file name for each shard, so a second try overwrites the first'
+        verdict: works at a cost
+        why: 'each row appears once, but a late try can swap the file after the team has read it, and both tries still get charged'
+      - try: 'A file for each try, and one line that says which counts'
+        verdict: our pick
+    worked: >-
+      Worker 7 finishes at 15:00 and asks first, so its file counts. At its next renewal, worker 9 hears that shard 12 is
+      done, and stops. Had both finished in the same second, the store would still have taken one and refused the other. If worker 7 never hears the
+      answer, it asks again, and finds shard 12 done with its own file.
+    cost: 'Worker 9''s minutes are wasted, and files that don''t count pile up. A cleaner deletes them once the job is closed.'
+    leaves_open: Each shard now counts once. That says nothing yet about a row that was dropped inside a shard.
+    numbers: []
+    term: conditional-write
+    pictures: ['two-tries:append', two-tries, map:commit]
+    ask: Workers 7 and 9 both finish shard 12. Whose answers does Halima get?
+    wrong:
+      - says: 'Before writing, check that nobody else has finished the shard'
+        breaks: 'both can check, both see nothing, and both write; the check and the mark must be one step'
+      - says: Refuse worker 7, because its lease ran out
+        works_at_a_cost: 'also gives one answer a row, but throws away a finished shard: its rows are the same rows'
+    exit: Two tries of one shard finish. What makes exactly one count, and why doesn't it matter which?
+
+  - id: count
+    title: Close the job on a count
+    reason:
+      kind: example
+      says: 'One listing in shard 40 has a prompt of 2,600 tokens, over the limit. The worker skips it and finishes the shard. Every shard says done, and Halima is missing a row nobody told her about.'
+    idea: >-
+      Nothing may vanish in silence. A row that can't run gets an error record with the reason, in the same file as the results. Each finished shard
+      reports its results plus its errors, and the store takes it only if they add up to the rows the planner counted there. When every shard is done,
+      a finisher checks that their rows add up to the whole file's. Then it writes the manifest, the list of files that count. The manifest is written last, and a team
+      reads only what it lists. So a team that has a manifest has the whole job.
+    moves: [tiny-example, numbered-flow, api]
+    worked: >-
+      Shard 40 holds 208,000 rows by the planner's count. Its file has 207,999 results and 1 error, which add up. Without the error record it would be one
+      short, and the shard would be refused and run again.
+    cost: 'Halima gets nothing official until the last shard is done, though most files are ready long before.'
+    leaves_open: 'One job now runs correctly on a pool that holds still. This pool doesn''t: at 17:00 live serving wants its machines back.'
+    numbers: []
+    term: manifest
+    pictures: [add-up, map:count]
+    ask: Every shard says done. How does Halima know that no row is missing?
+    wrong:
+      - says: Count the rows in the result files at the end
+        breaks: 'a total alone tells you a row is missing, not which one or why; and it has to be set against a count the workers didn''t make'
+      - says: Stop the job at the first bad row
+        breaks: 'one bad listing in a billion would cost her all the others'
+    exit: What must add up before a job is closed, and why is the list of files written last?
+
+  - id: drain
+    title: Make a shard short enough to finish on notice
+    reason:
+      kind: number
+      n: reclaim_loss_h
+      says: 'At 17:00 live serving takes {{reclaimed_accels}} back. With hour-long shards, each worker is on average halfway, so {{reclaim_loss_h}} of work are thrown away. The {{peak_accels}} that are left need a whole hour to do it again, every day.'
+    idea: >-
+      We get {{notice_s}} of warning, so make a shard fit inside it. The planner now cuts shards of about a minute, {{shard_rows}}, by the length of
+      their prompts and the answers seen in a sample. On notice, a worker drains: it takes no new shard, finishes what it holds, and marks it
+      done. If it can't finish in time, or the machine goes with no warning, we lose about a minute of one worker's work, and
+      the lease hands the shard on as before. A worker with no notice takes its next shard before the last rows of this one are out, so its batch stays full.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: Hour-long shards that save their progress every minute
+        verdict: works at a cost
+        why: 'loses as little, but now there are two kinds of piece to track, and a new try must pick up where another stopped'
+      - try: Shards of about a minute
+        verdict: our pick
+      - try: Shards of a second
+        verdict: works at a cost
+        why: 'loses even less, for sixty times the files and marks in the job store'
+    why_enough: >-
+      A worker on notice has at most about a minute of rows left to start. The last row in may write the longest answer, which takes under half a minute even at the
+      slowest step a full memory allows. That is {{drain_s}} in all, inside {{notice_s}}. A slow accelerator, or a shard whose answers run far longer than the sample's, can miss it, and
+      then loses that one shard.
+    cost: 'Halima''s job is now {{minute_shards}}, and the whole pool marks {{commits_per_s}}, which one database takes easily.'
+    leaves_open: 'Machines can now come and go, and one job gets through. At 14:30, though, Dov had sent a second one.'
+    numbers: [reclaimed_accels, reclaim_loss_h, peak_accels, notice_s, shard_rows, drain_s, minute_shards, commits_per_s]
+    term: draining
+    pictures: ['reclaim:hour', reclaim, map:drain]
+    ask: Live serving gives two minutes of warning, and each worker is somewhere inside an hour of work. What do you change?
+    wrong:
+      - says: Ask live serving to wait until the shards end
+        breaks: 'its users are arriving now, and they are waiting for their answers'
+      - says: Move the half-done rows to another machine
+        breaks: 'two thirds of the pool leaves at once, and the machines that stay are already full'
+    exit: Why is a shard about a minute long, and what is lost if a machine goes with no warning?
+
+  - id: due
+    title: Run the job that is due first
+    reason:
+      kind: example
+      says: 'Dov''s 20 million rows arrive at 14:30, due at 17:30. Halima''s job came first and holds the whole pool until about 19:00. Dov''s job needs the pool for only {{small_job_min}}, and it misses.'
+    idea: >-
+      Go by the deadline, not by the time of arrival. When a worker frees up, the scheduler gives it a shard of the
+      job that is due first. No running shard is stopped, and none needs to be: a shard is about a minute, so somewhere in the pool a worker
+      frees up every {{free_every_ms}}. Dov's job has the whole pool within about a minute, and gives it back when its last shard is taken.
+    moves: [wrong-answer-failing, tiny-example]
+    options:
+      - try: First come, first served
+        verdict: breaks
+        why: 'Dov waits hours for a few minutes of work'
+      - try: Half the pool for each job
+        verdict: works at a cost
+        why: 'Dov makes it here, but an even split ignores the clock: with a hundred jobs, the urgent one gets a hundredth, and misses'
+      - try: The job that is due first
+        verdict: our pick
+    worked: >-
+      Dov's job runs from 14:30 to about 14:36. The work it displaced is done in the evening, on a pool a third the size,
+      so Halima's job ends about 13 minutes later. That is still hours before 14:00 on Wednesday.
+    cost: 'A job due late can be passed again and again. While everything fits, that only moves its end later. When it doesn''t fit, someone misses.'
+    leaves_open: Going by deadline meets every deadline that can be met. It does nothing for one that can't.
+    numbers: [small_job_min, free_every_ms]
+    term: earliest-deadline-first
+    pictures: ['two-jobs:arrival', two-jobs, map:due]
+    ask: Halima's job has the whole pool until about 19:00. Dov's small job is due at 17:30. Who gets the next free worker?
+    wrong:
+      - says: Smallest job first
+        breaks: 'it saves Dov today, but a stream of small jobs due next week would run ahead of a large one due tonight'
+      - says: Keep part of the pool free for small jobs
+        works_at_a_cost: 'Dov is safe, and that part stands idle whenever no small job is there'
+    exit: Which shard does a free worker take, and why does short work make that enough?
+
+  - id: promise
+    title: Promise a deadline only if the hours have room
+    reason:
+      kind: number
+      n: evening_room_rows
+      says: 'At 15:00 Rui asks for 1.2 billion rows by 22:00. On the day''s average pool, that looks fine. But from 17:00 only {{peak_accels}} are left. Hour by hour, the pool can finish {{evening_room_rows}} by 22:00, and he would find out at 22:00.'
+    idea: >-
+      Decide when the job is sent in. First run a sample of {{sample_rows}}, picked at random, to learn how long this job's rows really take: the
+      answers' lengths can't be read off the file. Then add up the pool's hours from live serving's forecast, and count only the {{busy_pct}} we plan on. For each deadline, all the work due by then must fit in the hours before
+      it. Check Rui's own deadline and every later one, because his job would run ahead of those. If every sum fits, write the
+      promise down. If not, say no now, and offer the earliest time that fits. The check and the writing are one transaction, so two jobs
+      can't both take the last room.
+    moves: [deciding-number, tiny-example]
+    worked: >-
+      From 15:00 to 22:00 Rui could have two hours of the full pool and five of the small one. That falls short of 1.2 billion rows, and the
+      rest takes {{late_by_h}} more, so he is offered 00:30. Halima's job now runs after his. Her sum still fits before 14:00, so her promise stands.
+    why_enough: >-
+      The {{busy_pct}} is a planning figure, checked against what the pool really does each day. If live serving takes more than it forecast, the sums are done again, and a team
+      hears at once that its job will be late, with a new time.
+    cost: 'Some jobs are told no, or later. And a yes is only as good as the forecast behind it.'
+    leaves_open: The hours go to whoever asks first. The next morning, Rui asks early.
+    numbers: [peak_accels, evening_room_rows, sample_rows, busy_pct, late_by_h]
+    term: admission-control
+    pictures: [day-hours, map:promise]
+    ask: Rui wants 1.2 billion rows by 22:00. What do you work out before you say yes?
+    wrong:
+      - says: Compare his rows with what the pool does in an average hour
+        breaks: 'the evening isn''t average: two thirds of the pool is gone from 17:00'
+      - says: Check only that his own job can make it
+        breaks: 'his job would run ahead of every later deadline, and could push one we already promised past its time'
+    exit: Which sums must fit before a new deadline is promised, and what does a team hear if one doesn't?
+
+  - id: share
+    title: Give each team a slice of every hour
+    reason:
+      kind: example
+      says: 'On Wednesday at 9:00 Rui sends twelve jobs, 180 million rows each, all due at 17:00. Each passes the check. At 10:00 Dov brings 20 million rows due at 13:00, and hears no. Rui holds nearly all the room until 17:00.'
+    idea: >-
+      Let each team promise only from its own slice. Every team gets a fixed part of each hour of the pool, and the slices add up to
+      the whole. The check stays the same, but it runs on the team's slice and what that team has already booked in it. So nobody else can book Dov's room.
+      Slices are counted in accelerator time, not in rows. A job past its team's slice is offered a later time, or may run with no
+      promise, whenever no promised shard is waiting. That free time goes to the team that has used least of its slice.
+    moves: [wrong-answer-failing, tiny-example]
+    options:
+      - try: A limit on jobs for each team
+        verdict: breaks
+        why: 'one job can be a thousand rows or a billion'
+      - try: A limit on rows for each team
+        verdict: works at a cost
+        why: 'close when rows are alike; a row with a prompt of 1,600 tokens takes {{long_row_ratio}} the time of an average one'
+      - try: A slice of each hour, counted in accelerator time
+        verdict: our pick
+    worked: >-
+      Ads has 30% of each hour, and Safety 10%. Rui's slice until 17:00 holds three of his twelve jobs. The other nine are offered later
+      times, or run unpromised. Dov's 20 million rows by 13:00 fit in Safety's slice with room to spare, whatever Rui sent at 9:00.
+    cost: 'Room in a slice nobody books can''t be promised to anyone else, though it does get used. And someone has to set the slices.'
+    leaves_open: 'Listings, Ads and Safety now take turns on the same accelerators, a minute apart.'
+    numbers: [long_row_ratio]
+    term: guaranteed-share
+    pictures: ['slices:first-asker', slices, map:share]
+    ask: Rui's jobs all pass the check, and Dov hears no. What should the check have counted?
+    wrong:
+      - says: Let the scheduler give each team's shards an equal turn
+        breaks: 'turns ignore the clock, so a job we promised can miss while another team, with days to spare, takes its turn'
+      - says: Let Safety go first, since its jobs are small
+        breaks: 'small today isn''t small tomorrow, and then nobody''s promise is safe from Safety'
+    exit: What does a team's slice protect, and what is it counted in?
+
+  - id: walls
+    title: Let a worker open one team's files at a time
+    reason:
+      kind: requirement
+      says: 'At 14:30 worker 7 was writing Halima''s descriptions. A minute later it reads Dov''s fraud reports. One mix-up, and Halima''s results hold a line about a suspect. The company must be able to show that this can''t happen quietly.'
+    idea: >-
+      Give a worker nothing it could mix up. With each lease comes a key that opens one job only: read its frozen file, write
+      in its results folder. It stops working after a few minutes. A batch never holds two teams' rows, and between teams the worker
+      clears every cache. A team's download links are made only for its own jobs. Then look for leaks: a test team's jobs run all day, with
+      a secret marker in each row, and a scan looks for those markers in every other team's results.
+    moves: [options-with-verdicts]
+    options:
+      - try: One key that opens every team's files
+        verdict: breaks
+        why: 'a single wrong path writes one team''s rows into another''s folder, and nothing stops it'
+      - try: Machines of its own for each team
+        verdict: works at a cost
+        why: 'right where the law asks for it; elsewhere each team''s idle machines are paid for'
+      - try: 'A key for each job, one team in a batch, and markers that look for leaks'
+        verdict: our pick
+    worked: >-
+      Worker 7 still holds a wrong path and tries to save Dov's file in Halima's folder. The key for Dov's job doesn't open
+      it, so the save fails, the lease runs out and the shard runs again. The object store's log shows the attempt, and which key made every other read and write.
+    cost: 'When a worker changes teams, its batch has to run empty and fill again, a few seconds or up to half a minute after a long answer. So the scheduler keeps a worker on its job while that job is still due first.'
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: scoped-credential
+    pictures: [one-key, map:walls]
+    ask: The same worker runs Halima's rows, then Dov's. Where could they mix, and how would you show that they don't?
+    wrong:
+      - says: Trust the worker's code to use the right folder
+        breaks: 'the one bug that matters is the one the tests missed, and with an open key nothing else would stop it'
+      - says: Encrypt every team's files
+        breaks: 'the worker has to read them in the clear to run them, and that is where they would mix'
+    exit: What can a worker open while it holds one team's shard, and what would catch a leak in memory?
+
+final:
+  picture: map:final
+  stored: stored
+  flows:
+    - id: flow-kettle
+      title: The kettle's row, from file to result
+      lines:
+        - 'At 14:00 Halima sends her file, the model''s name and a deadline. The job service freezes the file.'
+        - 'A sample of rows runs. Her slice has room before 14:00 on Wednesday, so she hears yes, with a cost.'
+        - The planner cuts the frozen file into shards of about a minute, and counts the rows in each.
+        - The scheduler lends shard 12 to worker 7, with a key that opens only this job.
+        - The kettle's prompt takes a free place in the batch. Its answer takes a token a step, and then the place is free again.
+        - Worker 7 saves its file, and the job store marks shard 12 done, because it wasn't yet.
+        - When every shard is done and the rows add up, the finisher writes the manifest.
+        - Halima reads the files it lists, and sees the cost of the shards that count.
+    - id: flow-reclaim
+      title: 'Live serving takes machines back at 17:00'
+      lines:
+        - 'Live serving gives notice for {{reclaimed_accels}}.'
+        - Their workers take no new shard, and finish the one they are on.
+        - Each marks its shard done and leaves. A shard that didn't make it waits for its lease to end.
+        - 'The workers that stay go on with the job that is due first.'
+        - No promise changes, because the hours were counted with the evening's small pool.
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: slow-shard
+    title: The last slow shard
+    covers: 'a job ends with its last shard; one accelerator at a fifth of the speed turns a minute into five, which matters only near a deadline; a shard well past its expected time, late in a job, is lent to a second worker as well; the first finished try counts, so nothing else changes; one wasted shard at most for each copy'
+    pictures: [last-shard]
+  - id: bad-row
+    title: A row that crashes every worker
+    covers: 'a row that trips a fault takes the whole shard down on each try, forever; after three failed tries the shard is split in half, and half again, until the one row is alone; it gets an error record and the rest run as usual; the halves replace the shard in one transaction, so the counts still add up'
+    pictures: [split-shard]
+  - id: come-back
+    title: 'When a thousand accelerators return at 01:00'
+    covers: 'none has the model loaded; each reading its own copy from the model store takes close to seven minutes for all; one read for each machine, passed on inside it, takes about a minute; with several models, a machine is given one model by the work that is due first, and a change of model costs a load, so workers stay on theirs while they can'
+    pictures: [return-load]
+  - id: cost
+    title: What a million rows costs
+    covers: 'at full speed, at the busy share we plan on, and at the day''s real load with idle lent hours paid for; charged by the tokens of shards that count, so a rerun is ours to pay; when a job''s rows all open with the same long instructions, read them once and reuse their cache within that job only, which can more than double the speed; an 8-bit model, if its answers hold up'
+    pictures: [cost-bars]
+  - id: wrong-forecast
+    title: When live serving takes more than it said
+    covers: 'the forecast changes and every sum is done again; the slack between the busy share and the real one covers a small miss; past that, jobs run by deadline and the ones that no longer fit are told now, with a new time; the same when a job''s rows run longer than its sample; no new promise until the sums fit'
+  - id: lost-parts
+    title: When the job store or the scheduler dies
+    covers: 'the job store answers only once a second copy has the write; a worker that hears nothing sends the same mark again; the scheduler keeps nothing of its own and starts again from the leases; leases are extended by the length of the pause; a job sent twice carries the same request id, so it gets the first answer and one promise'
+  - id: wrong-answers
+    title: An accelerator that computes wrong answers
+    covers: 'it neither crashes nor slows, so leases and counts see nothing; score a small sample of finished shards again on another machine, reading the saved answers back and comparing the probabilities; on a clear mismatch, take the accelerator out, mark its shards since the last good check as not done, and give the team a new manifest if its job was closed'
+  - id: bigger-model
+    title: A model too big for one accelerator
+    covers: 'a worker becomes several accelerators, often a whole machine; the scheduler needs them free together, so it hands out whole machines and never holds part of one while it waits; a shard still takes about a minute, and notice still drains the worker; the lease, the commit and the count don''t change'
+
+pictures:
+  - id: question
+    shows: 'Three teams hand in files of rows; a borrowed pool; result files come back'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: pool-day
+    shows: 'The accelerators we are lent, hour by hour, from 14:00 to 14:00'
+    kind: 'bar chart'
+    look: clean
+    where: numbers
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: every step
+    stages: [together, refill, shards, lease, commit, count, drain, due, promise, share, walls, final]
+  - id: step-read
+    shows: 'One step reads every weight: for the kettle alone, then for many rows'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: together
+    stages: [one, many]
+  - id: row-time
+    shows: 'One row''s time, in weight reads, cache reads and sums, at four batch sizes'
+    kind: 'stacked bar chart'
+    look: clean
+    where: together
+    note: 'Batches of 1, 64, 128 and 256. The bar for 1 is far longer than the rest, so check it stays readable.'
+  - id: places
+    shows: 'Four places over time: run as a group, then refilled at every step'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: refill
+    stages: [group, refilled]
+  - id: frozen-file
+    shows: 'The file frozen, edited at 14:10 as a new version, and the frozen one cut into shards'
+    kind: 'hand-made drawing, three stages'
+    look: sketch
+    where: shards
+    stages: [frozen, edited, cut]
+  - id: silent-worker
+    shows: 'Worker 7 renews, goes silent, and shard 12 goes to worker 9'
+    kind: 'hand-made timeline'
+    look: sketch
+    where: lease
+  - id: two-tries
+    shows: 'Both tries of shard 12: added to one file, then a file each and one mark'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: commit
+    stages: [append, marked]
+  - id: add-up
+    shows: 'Rows counted by the planner against results and errors, for three shards'
+    kind: 'hand-made table'
+    look: sketch
+    where: count
+  - id: reclaim
+    shows: 'Notice at 17:00 with an hour-long shard, then with shards of a minute'
+    kind: 'hand-made timeline, two stages'
+    look: sketch
+    where: drain
+    stages: [hour, minute]
+  - id: two-jobs
+    shows: 'Halima''s and Dov''s jobs on the pool: by arrival, then by deadline'
+    kind: 'hand-made timeline, two stages'
+    look: sketch
+    where: due
+    stages: [arrival, deadline]
+  - id: day-hours
+    shows: 'The room in each hour from 15:00 to 01:00, filled with Rui''s job'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: promise
+    note: 'Two tall hours, then small ones. His job runs past the line at 22:00.'
+  - id: slices
+    shows: 'Wednesday''s hours until 17:00: held by the first asker, then cut into slices'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: share
+    stages: [first-asker, by-team]
+  - id: one-key
+    shows: 'Worker 7 with the key for Dov''s job, in front of two teams'' folders'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: walls
+  - id: flow-kettle
+    shows: 'The kettle''s row, from file to result'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: flow-reclaim
+    shows: 'Live serving takes machines back at 17:00'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: stored
+    shows: 'What the job store keeps for a job, a shard and a promise, and what the object store keeps'
+    kind: 'hand-made tables'
+    look: sketch
+    where: final
+  - id: last-shard
+    shows: 'The last shards of a job, and a second copy of the slow one'
+    kind: 'hand-made timeline'
+    look: sketch
+    where: slow-shard
+  - id: split-shard
+    shows: 'A failing shard cut in half until one row is left'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: bad-row
+  - id: return-load
+    shows: 'Loading the model at 01:00: a read for each accelerator, or for each machine'
+    kind: 'bar chart'
+    look: clean
+    where: come-back
+  - id: cost-bars
+    shows: 'Dollars a million rows: one at a time, at full speed, as planned, at the real load'
+    kind: 'bar chart'
+    look: clean
+    where: cost
