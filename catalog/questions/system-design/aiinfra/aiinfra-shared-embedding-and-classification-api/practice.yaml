@@ -1,0 +1,185 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design one service that turns text into vectors and label scores for many teams. Urgent texts, {{requests_per_day}}, need an answer in
+  {{target_ms}}. Nightly jobs bring {{bulk_tokens}}, due by 6:00. No team may slow the others, each is billed for what it used, and a new
+  model must not break what callers have stored.
+plan:
+- part: 'Scope: who waits, who doesn''t, what callers keep'
+  minutes: 5
+- part: One text, one pass, and strangers beside it
+  minutes: 10
+- part: Nightly jobs on the same accelerators
+  minutes: 12
+- part: Sharing between teams, and their bills
+  minutes: 8
+- part: A new model
+  minutes: 10
+checkpoints:
+- id: vector-and-label
+  case: Search wants a vector for a text, and Reviews wants an abuse label. How many passes does each text take?
+  passes: One. The encoder gives the vector, and a small layer on top turns the same result into a score.
+  steps:
+  - one-pass
+  hints:
+  - What do a vector and a label both need to know about the text?
+  - The label could start from the result of the same pass.
+  - Add a small extra layer for each label on top of one shared encoder.
+- id: three-waiting
+  case: Three texts reach a busy worker during one pass. What does the next pass hold, and when does it start?
+  passes: All three, as soon as the running pass ends. Nothing waits for a pass to fill.
+  steps:
+  - waiting
+  hints:
+  - What does every pass do once, however many texts it holds?
+  - Filling a pass takes {{fill_ms}} even in the busiest hour.
+  - Take whatever is waiting when a pass ends, and start at once.
+- id: long-text
+  case: Two teams each send a thousand texts a second. One team's texts are {{text_tokens}} long, the other's {{longest}}. Is their load the same?
+  passes: No. The work is the tokens, so the second team's load is several times the first's. The pool, the router and the limits all count tokens.
+  steps:
+  - waiting
+  - shares
+  hints:
+  - What grows with a longer text?
+  - Past a small pass, the sums set the time, and the sums follow the tokens.
+  - Count tokens in place of requests, everywhere.
+- id: strangers
+  case: Noor's four words and a two-word review share a pass. Does Noor get the same vector as if the words ran alone?
+  passes: Yes, to within rounding. A table lets each word look only at its own text, and test texts in real passes keep checking it.
+  steps:
+  - apart
+  hints:
+  - What may each word look at, if nobody says otherwise?
+  - Draw a table of six by six, and shut some squares.
+  - Let a token look only at its own text, count positions from its own start, and compare known texts with what they get alone.
+- id: second-pool
+  case: The busiest hour needs {{peak_pool}}, and the jobs alone would need many more at night. How many do you own?
+  passes: Still {{peak_pool}}. At night urgent texts need few, and the jobs fit beside them, {{night_pool}} in all.
+  steps:
+  - one-pool
+  hints:
+  - What does the day's pool do at three in the morning?
+  - Add up both kinds of work for the night, in accelerators.
+  - Size one pool for the larger of the busiest hour and the night.
+- id: just-missed
+  case: Noor's text arrives just after a nightly pass starts. Is the answer back in {{target_ms}}?
+  passes: Yes. The nightly pass runs {{bulk_pass_ms}} at most, then the urgent pass {{cap_ms}} at most, so {{worst_ms}} at the worker.
+  steps:
+  - urgent-first
+  hints:
+  - Can the worker stop the pass that's running?
+  - When is the next moment it can choose?
+  - Run urgent texts first whenever a pass ends, and keep nightly passes short.
+- id: silent-worker
+  case: A worker takes shard 12 and goes silent. Another finishes it. Then the first wakes up and hands in its result. What does Catalog get, and pay?
+  passes: One file and one charge. The first worker lost its hold after {{lease_s}}, so its late file is refused and swept away.
+  steps:
+  - shards
+  - meter
+  hints:
+  - Who may hand in a shard, and until when?
+  - Give each try a number, and a file of its own.
+  - Lend the shard for a while, and list a file only from the worker that holds it now, in one step.
+- id: late-job
+  case: Accepted jobs fill {{bulk_tokens}} of the night. Ads asks for {{catalog_tokens}} twice over, by 6:00. What do you answer?
+  passes: No, at once, and 9:00 instead. Together that's {{late_total}}, over the {{night_room}} we may promise.
+  steps:
+  - deadline
+  hints:
+  - When would Ads like to hear bad news?
+  - How many tokens can the night still give?
+  - Add up all tokens due by each deadline before you accept, and offer the first time that fits.
+- id: early-deadline
+  case: A new job due at 3:00 fits its own deadline. Can you accept it?
+  passes: Only if every later deadline still holds. It would run first, and could push a job due at 6:00 past its time.
+  steps:
+  - deadline
+  hints:
+  - Which job runs first, once it's accepted?
+  - Who loses the room it takes?
+  - Check the sum of tokens at every deadline, not just the new one's.
+- id: longer-reviews
+  case: Reviews sends the same number of texts, each now at the longest. Does Noor's wait grow?
+  passes: No. Reviews' share covers {{reviews_posts}}. The rest borrows idle room, behind the guaranteed texts, or hears "busy, try again".
+  steps:
+  - shares
+  hints:
+  - What did Reviews buy, requests or work?
+  - Count each text's tokens at the door.
+  - Let texts within the share in always, and those past it only when nobody else needs the room.
+- id: borrowed-night
+  case: At 1:00 the pool looks half empty of urgent texts, and Reviews wants to borrow all of it. The night's jobs are due at 6:00. Do you lend it?
+  passes: Only what the accepted jobs don't need by their deadlines. The job service says how much that is.
+  steps:
+  - shares
+  - deadline
+  hints:
+  - Is that room really idle?
+  - Somebody was already promised part of it.
+  - Lend what's left after guaranteed texts and accepted jobs.
+- id: read-twice
+  case: A worker dies after reading Noor's text, and another worker answers. What does Search pay for?
+  passes: Four tokens, once. The gateway charges for the answer it accepts, and the lost reading is our own cost.
+  steps:
+  - meter
+  hints:
+  - Whose failure was it?
+  - Which part knows that Search got one answer?
+  - Charge where the answer is accepted, not where the work is done.
+- id: new-model
+  case: Search has a full index from pebble-2, and pebble-3 is better. A listing changes while Search is moving. Which index gets it?
+  passes: Both. Changed listings are read by both versions until Search switches its index and its queries together.
+  steps:
+  - versions
+  hints:
+  - Can a pebble-3 vector be compared with a pebble-2 one?
+  - Search needs a second index before it can switch.
+  - Run both versions side by side, feed both indexes, and let Search choose the moment.
+- id: same-threshold
+  case: Reviews moves to pebble-3 and still hides at 0.80. On six reviews, two were hidden before. How many now?
+  passes: Two. Each new score is shown as the old score of the same rank, so the same share passes 0.80.
+  steps:
+  - scores
+  hints:
+  - Do the two versions give the same review the same score?
+  - Sort both versions' scores for the same reviews, and compare the lists.
+  - Show the highest new score as the highest old one, the second as the second, and so on.
+- id: small-team
+  case: A team acts on a label seen in {{label_rate}} of its texts, and sends a few thousand texts a day. Can you make its score map this week?
+  passes: Not its own. That takes {{check_texts}}, which is months of its texts. It gets a map made from everyone's texts and is told so, or
+    stays on the old version until it has checked.
+  steps:
+  - scores
+  hints:
+  - How many of its texts reach the threshold in a day?
+  - A count of a handful is mostly chance.
+  - Work out the texts needed, then say plainly what the team is getting.
+self_check:
+  mid:
+  - I ran one encoder for every team, and gave vectors and labels from one pass.
+  - I put waiting texts together in the next pass.
+  - I ran urgent texts before nightly ones.
+  - I gave a new model a name of its own.
+  senior:
+  - I counted tokens, not requests, for the pool and for each team's share.
+  - I sized one pool for the larger of the busiest hour and the night.
+  - I limited a nightly pass, and added up the longest wait.
+  - I checked every deadline before I accepted a job.
+  - I moved an index and its queries together.
+  staff:
+  - I lent idle room only after the accepted jobs were safe.
+  - I charged each answer once, however often the work was repeated.
+  - I kept a threshold's meaning across versions, and said how many texts that takes.
+  - I showed that texts in one pass stay apart, on the running service.
+  - I said which of my inputs were assumptions.
+variants:
+- id: private-texts
+  title: Texts that may not share a machine
+  change: The law now says one team's texts may never share a pass, or an accelerator, with anyone's. What changes in the pool, its cost and
+    its nights?
+- id: bigger-encoder
+  title: An encoder thirty times larger
+  change: The new encoder has thirty times the parameters. Which sums change, and does one pool still serve both the day and the night?
+- id: fast-jobs
+  title: Jobs due in ten minutes
+  change: Some teams now send medium jobs all day, each due ten minutes after it arrives. Which lane do they belong in, and what do you check
+    at the door?

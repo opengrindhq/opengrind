@@ -26,8 +26,8 @@ example:
   story: >-
     A shopping site runs one text encoder for all its teams. Noor, a shopper, types "snow boots for kids", and the Search
     team needs that text as a vector while Noor waits. The Reviews team sends every new review to be labelled for abuse, and
-    hides it when the score reaches 0.80. The Catalog team sends every product listing at 22:00, to have its vectors by
-    6:00. We follow Noor's text, and let the others arrive one at a time: in Noor's pass, on Noor's worker, in the same
+    hides it when the score reaches 0.80. At 22:00 the Catalog team sends every listing that changed that day. Its vectors
+    are due at 6:00, for Search's index. We follow Noor's text, and let the others arrive one at a time: in Noor's pass, on Noor's worker, in the same
     budget. The encoder is called pebble-2. Later comes pebble-3, which is better, and which nobody's stored vectors
     or thresholds were made for.
   small: >-
@@ -53,7 +53,7 @@ scope:
     - you: Which model, and on what hardware?
       them: 'One encoder of {{params}}, at 16 bits. One pass gives a vector and a score for each label asked for. Accelerators have {{acc_memory}} of memory.'
     - you: What do callers do with the answers?
-      them: 'Search and Catalog keep vectors in an index. Reviews acts when a score passes a threshold it chose. A new model comes a few times a year.'
+      them: 'Search keeps the vectors of all listings in an index, and Catalog''s nightly job fills it. Reviews acts when a score passes a threshold it chose. A new model comes a few times a year.'
     - you: What were teams promised?
       them: 'Each bought a share of the room, and may use what others leave idle. Each is billed for what it used.'
   must:
@@ -73,10 +73,10 @@ scope:
 numbers_that_matter:
   - n: peak_tokens
     decides: 'How many accelerators the busiest hour needs, once we know how fast one reads tokens.'
-  - n: target_ms
-    decides: 'How long a nightly pass may hold a worker while an urgent text waits.'
   - n: bulk_tokens
     decides: 'Whether the nightly jobs need accelerators of their own.'
+  - n: target_ms
+    decides: 'How long a nightly pass may hold a worker while an urgent text waits.'
   - n: corpus_tokens
     decides: 'What it costs the callers to move to a new model, and so how long the old one must stay.'
 
@@ -116,14 +116,14 @@ steps:
       kind: number
       n: solo_pool
       against: peak_pool
-      says: 'With one text a pass, the busiest hour needs {{solo_pool}} accelerators. An average pass spends longer reading the weights from memory than doing sums with them, and Noor''s short text hardly uses the sums at all.'
+      says: 'With one text a pass, the busiest hour needs {{solo_pool}} accelerators. Such a pass spends longer reading the weights from memory than doing sums with them. Passes that share the reading need {{peak_pool}}.'
     idea: >-
       When a pass ends, the worker, the server program on one accelerator, takes every text that is waiting, oldest first, and runs them together.
       The weights are read once for all of them. Reading takes {{read_ms}}. From about {{knee}} in a pass, the sums take
-      longer than that, so more tokens just take more time. That tells us two things. The work of a text is its
+      longer than that, so a pass takes about as long as its tokens need. That tells us two things. The work of a text is its
       tokens, whatever team it comes from. And there is no reason to hold a pass back with a timer: a busy
       worker finds more waiting and runs bigger passes, and a quiet one answers at once. One accelerator then reads
-      {{urgent_rate}}, and the busiest hour needs {{peak_pool}} with room to spare. A router sends each text to the worker with the fewest tokens waiting.
+      {{urgent_rate}}, and the busiest hour needs {{peak_pool}}, busy {{plan_use}} of the time. A router sends each text to the worker with the fewest tokens waiting.
     moves: [deciding-number, tiny-example]
     worked: >-
       Quiet: Noor's text arrives alone, and runs alone. Busy: while one pass runs, three texts arrive, and all three go in
@@ -131,13 +131,13 @@ steps:
       would take {{fill_ms}} even in the busiest hour, over half the target.
     cost: 'Texts in one pass finish together, so a short one waits for the long ones beside it. And a pass that has started can''t be stopped.'
     leaves_open: 'Noor''s words now lie beside a stranger''s review in the same pass. Can either touch the other''s answer?'
-    numbers: [solo_pool, read_ms, knee, urgent_rate, peak_pool, pass_cap, fill_ms]
+    numbers: [solo_pool, read_ms, knee, urgent_rate, peak_pool, plan_use, pass_cap, fill_ms]
     term: compute-bound
     pictures: [next-pass, map:waiting]
     ask: Three texts wait at one worker. What goes into the next pass, and should it wait for more?
     wrong:
       - says: Wait until a pass is full, since accelerators like big batches
-        breaks: 'filling one takes over half the target, and past a small pass the sums set the pace, so little is gained'
+        breaks: 'filling one takes over half the target, and what a fuller pass gains isn''t worth that'
       - says: Count requests a second to size the pool
         breaks: 'a text at the longest is several times the work of an average one, so the same count can be several times the load'
     exit: Why does the worker not wait to fill a pass, and what do we count to size the pool?
@@ -150,17 +150,18 @@ steps:
     idea: >-
       Give each pass an attention mask, a table that says which tokens may look at which. A token may look only at tokens
       of its own text, and each text counts its positions from its own first word. Then a text gets the same vector alone or in
-      company, to within rounding. Every answer carries its request's id, and the gateway refuses one that doesn't
-      match the open call. Then show that it holds. A checker sends test texts to every worker, inside real passes, and compares each
-      vector with the one the text gets alone. A text's vector can give away its meaning, so vectors are guarded like
+      company, to within rounding. The worker works out each text in its own block and skips the shut squares. Working them
+      out and throwing them away would add {{mask_waste}} to the largest passes we'll run. Every answer carries its request's id, and the gateway refuses one that doesn't
+      match the open call. Then show that it holds. A checker sends each worker a test text every second, inside real passes, and compares its
+      vector with the one it gets alone. A text's vector can give away its meaning, so vectors are guarded like
       texts, and neither is written to our logs.
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
       Six tokens make a table six by six. Noor's four look only at each other, the review's two only at each other. The other
       sixteen squares are shut.
-    cost: 'The test texts take a little of every worker. And they catch a mask that is wrong all the time, not one odd mix-up, so the id on each answer has to stop that one.'
+    cost: 'The test texts take under a thousandth of each worker. And they catch a mask that is wrong all the time, not one odd mix-up, so the id on each answer has to stop that one.'
     leaves_open: One worker is now fast, and safe to share. Then Catalog arrives with a hundred million listings.
-    numbers: []
+    numbers: [mask_waste]
     term: attention-mask
     pictures: [side-by-side, map:apart]
     ask: Noor's words and a stranger's review share a pass. How do you make sure neither changes the other's answer, and how would you show it?
@@ -179,16 +180,18 @@ steps:
       against: peak_pool
       says: 'Nightly jobs bring {{bulk_tokens}}, due by 6:00. Give them a pool of their own and we have {{two_pools}} accelerators, with the new ones idle all day. Meanwhile the {{peak_pool}} we had do little at night, when shoppers sleep.'
     idea: >-
-      Run both on one pool. Work that can wait fills the time that urgent work leaves, which is called backfill. Add up the night in
-      accelerators. Urgent texts keep about {{night_urgent}} busy and the jobs about {{night_bulk}}. Some time is always lost to
-      moving files and restarts, so we count on {{fill}} of the pool. That makes {{night_pool}}, and the busiest hour already
-      pays for {{peak_pool}}. The jobs are also our standby: when urgent work surges, a pass of nightly work isn't
+      Run both on one pool. Work that can wait fills the time that urgent work leaves, which is called backfill. A nightly
+      pass is always full, so it uses the accelerator better than the small passes urgent texts make: we assume
+      {{bulk_rate}}, to be measured first. Add up the night in accelerators: a few for urgent texts, many for the jobs. Some time is always lost to
+      moving files and restarts, so we count on {{fill}} of the pool. The night then needs {{night_pool}}, and the busiest
+      hour already pays for {{peak_pool}}. The rule is to size for the larger need. It holds whatever the measured speeds are;
+      the {{peak_pool}} may not. The jobs are also our standby: when urgent work surges, the next nightly pass isn't
       started, and that worker is free, with no new machine to wait for.
     moves: [deciding-number, options-with-verdicts]
     options:
       - try: A pool for urgent texts and a pool for jobs
         verdict: works at a cost
-        why: '{{two_pools}} accelerators, and each pool idles for half the day'
+        why: '{{two_pools}} accelerators, and the nightly ones idle for two thirds of the day'
       - try: Move some workers to jobs at 22:00 and back at 6:00
         verdict: works at a cost
         why: 'it uses only the room somebody predicted, and a surge at night meets a smaller pool'
@@ -202,7 +205,7 @@ steps:
       costs {{cost_two}}.
     cost: Urgent texts and nightly jobs now meet on the same worker.
     leaves_open: At 22:00 Catalog's listings pour into the same queues that hold Noor's next search.
-    numbers: [bulk_tokens, two_pools, peak_pool, night_urgent, night_bulk, night_pool, cost_shared, cost_two]
+    numbers: [bulk_tokens, two_pools, peak_pool, bulk_rate, fill, night_pool, cost_shared, cost_two]
     term: backfill
     pictures: [day-and-night, map:one-pool]
     ask: The nightly jobs need many accelerators for a few hours. Where do they run?
@@ -251,21 +254,21 @@ steps:
       kind: number
       n: catalog_hours
       against: window_h
-      says: 'Catalog''s job is {{catalog_tokens}}. One worker would take {{catalog_hours}}, and the job is due in {{window_h}}. So many workers must share it, and over a night one of them will stop with work half done.'
+      says: 'Catalog''s job is {{catalog_tokens}}. One worker would take {{catalog_hours}}, and the job is due by morning. So many workers must share it, and some night one of them will stop with work half done.'
     idea: >-
       Cut the job into shards, pieces of {{shard_docs}} listings, in files in the object store, where the team put them. A job service keeps
       the list of shards. A worker whose urgent lane is empty asks for one and gets a lease, the right to work on it for a
       while. It renews the lease as it goes. If it is silent for {{lease_s}}, the lease ends and the shard goes to
-      another worker with the next attempt number. Results go to a file named by attempt, in Catalog's own folder, which only
-      Catalog's key opens. The job service adds a file to the job's list only from the worker that holds the lease, and does it in one step.
+      another worker with the next attempt number. Each attempt writes a file of its own, in Catalog's folder, which only
+      Catalog's key opens. The job service lists one file for a shard, from the worker that holds the lease. It checks the lease and lists the file in one step.
     moves: [numbered-flow, tiny-example]
     worked: >-
       Worker 7 takes shard 12, attempt 1, and stops. After {{lease_s}} worker 3 gets shard 12, attempt 2, and
-      finishes it. Then worker 7 wakes up and hands in attempt 1. It is refused, and its file is swept away. Catalog sees one
-      file for shard 12.
+      finishes it. Then worker 7 wakes up and hands in attempt 1. It holds the same vectors, but it is refused, and its file is swept away. Catalog sees one
+      file for shard 12, and pays for one.
     cost: 'A lost worker''s shard is read again from its start, about {{shard_s}} of work or a little more. And the job service must keep its list on disk with a second copy, or a restart forgets the night.'
     leaves_open: 'Catalog''s job will survive the night. Will it be done by 6:00, with everyone else''s jobs in the same night?'
-    numbers: [catalog_tokens, catalog_hours, window_h, shard_docs, lease_s, shard_s]
+    numbers: [catalog_tokens, catalog_hours, shard_docs, lease_s, shard_s]
     term: lease
     pictures: [shard-list, map:shards]
     ask: Many workers share Catalog's job, and one goes silent holding a piece of it. What happens to that piece?
@@ -273,8 +276,8 @@ steps:
       - says: Split the job evenly, one part for each worker
         breaks: 'busy workers fall behind, a dead one takes hours of work with it, and the job ends with its slowest part'
       - says: 'If a worker is silent, give its piece away and accept whichever finishes'
-        breaks: 'the slow one can come back and hand in a second result, so the list must know whose turn it is'
-    exit: What is lost when a worker dies at night, and why is a late result refused?
+        breaks: 'the slow one can come back too, so shard 12 is listed twice and charged twice, or two workers write over one file'
+    exit: What is lost when a worker dies at night, and what would go wrong if a late result were listed too?
 
   - id: deadline
     title: Promise a deadline only when the night has room
@@ -282,24 +285,24 @@ steps:
       kind: number
       n: late_total
       against: night_room
-      says: 'Jobs already accepted fill {{bulk_tokens}} of the night. At 23:00 Ads asks for twice Catalog''s job, also due at 6:00. Together that is {{late_total}}, and the whole night holds {{night_room}}. If we just take it, somebody finds out at 6:00.'
+      says: 'Jobs already accepted fill {{bulk_tokens}} of the night. At 23:00 Ads asks for twice Catalog''s job, also due at 6:00. Together that is {{late_total}}, and we can promise {{night_room}}. If we just take it, somebody finds out at 6:00.'
     idea: >-
-      Check at the door. From the day's usual curve we know how many tokens the pool can give to jobs by any hour. For each deadline, add
+      Check at the door. A few sample shards give the new job's tokens. The usual day's curve gives the tokens the pool can spare by any hour,
+      and we promise {{promise_pct}} of them. For each deadline, add
       up all the tokens due by then, the new job's included. If every sum fits, accept. If one doesn't, say no
       now, and offer the earliest time that fits. Then keep the promise by order: a free worker gets a shard of the job
       with the earliest deadline. We check again through the night with what is really done, and tell a team as soon as its job
-      looks late.
+      looks late. A job that turns out bigger than its sample said puts the extra behind the jobs already accepted.
     moves: [deciding-number, tiny-example]
     worked: >-
-      Ads hears at 23:00 that 6:00 can't be met, and is offered a time in the morning, when
-      the day's gaps have made room. Catalog, due at 6:00, goes ahead of it. If Ads asked for 3:00 instead, checking only
+      Ads hears at 23:00 that 6:00 can't be met. The day's gaps would finish its job {{ads_extra_h}} later, so it is offered 9:00. Catalog, due at 6:00, goes ahead of it. If Ads asked for 3:00 instead, checking only
       its own deadline isn't enough: it would run first, and could push Catalog past 6:00. So every later deadline is checked too.
     why_enough: >-
-      The room counts only {{fill}} of the pool as useful. So a night a little busier than usual still fits. A night far
-      busier doesn't, and then the teams that will be late hear it hours ahead.
-    cost: 'Some work is refused that might have fitted on a quiet night. And the forecast can be wrong.'
-    leaves_open: 'The night is shared fairly by promise. By day, the Reviews team has just changed what it sends.'
-    numbers: [bulk_tokens, late_total, night_room, fill]
+      The door stops at {{promise_pct}} of the room we expect. The tenth kept back lets urgent texts run {{night_rise}} above a usual night,
+      all night, before an accepted job runs late. A night busier than that does make jobs late, and their teams hear it hours ahead.
+    cost: 'Some work is refused that might have fitted on a quiet night. And the forecast can be wrong: urgent texts still go first, so it is the jobs that run late.'
+    leaves_open: 'For now, whoever asks first gets the night. And in the busiest hour, the Reviews team has just changed what it sends.'
+    numbers: [bulk_tokens, late_total, night_room, promise_pct, ads_extra_h, night_rise]
     term: earliest-deadline-first
     pictures: [night-room, map:deadline]
     ask: At 23:00 another team brings a large job, also due at 6:00. What do you check before you say yes?
@@ -319,10 +322,12 @@ steps:
       says: 'Reviews still sends {{reviews_rps}}, inside its limit. But each review now comes with its whole thread, {{longest}} in place of {{text_tokens}}. In the busiest hour the pool goes from {{plan_use}} busy to {{reviews_use}}, and Noor waits behind it.'
     idea: >-
       Sell the room in tokens a second, not requests. A text's tokens are counted at the gateway before anything runs,
-      and that count is the whole cost, so it can be charged exactly, at the door. Each team has a guaranteed share. Texts
-      within it are always let in. Texts past it are marked borrowed, and let in only while the pool is under its planned load. In the urgent lane they
+      and that count is the whole cost, so it can be counted against the team's share at the door. Each team has a guaranteed share. Texts
+      within it are always let in. Texts past it are marked borrowed. They are let in only while the pool is under its planned load, and
+      only into room the accepted jobs don't need by their deadlines. In the urgent lane they
       stand behind the guaranteed ones. When there is nothing to borrow, the caller hears "busy, try again in a second" at once. The
-      shares we sell add up to the planned load, no more. A team's share of the night is counted the same way, when its jobs are checked.
+      shares we sell add up to the planned load, no more. The night is shared the same way. Each team's part of it is held until
+      23:00, and then what nobody has claimed is open to anyone.
     moves: [deciding-number, options-with-verdicts]
     options:
       - try: No limits, first come first served
@@ -330,19 +335,19 @@ steps:
         why: 'one team''s long texts fill every pass, and everyone''s wait grows'
       - try: A limit on requests a second for each team
         verdict: breaks
-        why: 'a long text counts the same as a short one, at {{long_ratio}} the work'
+        why: 'a long text counts the same as a short one, at several times the work'
       - try: A hard limit on tokens a second
         verdict: works at a cost
         why: 'safe, but idle room is refused to teams that could use it'
       - try: 'A guaranteed share in tokens, and idle room lent'
         verdict: our pick
     worked: >-
-      Reviews bought {{reviews_pct}} of the planned room. That covered its short reviews. At full length it asks for {{reviews_after}} of that room. Its
-      share now covers {{reviews_posts}}, and the rest is borrowed or refused. Reviews can cut its texts, buy more, or label
-      old threads at night.
-    cost: 'The {{target_ms}} promise covers a team''s share, not what it borrows. A refused review waits, and Reviews must decide what its users see meanwhile. A long borrowed text can still sit in Noor''s pass, though the cap on a pass bounds that. And borrowed room is room the nightly jobs lose.'
+      Reviews bought {{reviews_pct}} of the planned room, which covered its short reviews. At full length its
+      share covers {{reviews_posts}} of them, and the rest is borrowed or refused. Reviews can cut its texts, buy more, or label
+      old threads at night. Ads came at 23:00, when Catalog and the others had claimed their parts, so it was offered what was left.
+    cost: 'The {{target_ms}} promise covers a team''s share, not what it borrows. A refused review waits, and Reviews must decide what its users see meanwhile. A long borrowed text can still sit in Noor''s pass, though the cap on a pass bounds that. And a job larger than its team''s part of the night waits until 23:00 for its answer.'
     leaves_open: Each team has a share it paid for. At the end of the month it asks what it used.
-    numbers: [reviews_rps, longest, text_tokens, plan_use, reviews_use, long_ratio, reviews_pct, reviews_posts]
+    numbers: [reviews_rps, longest, plan_use, reviews_use, reviews_pct, reviews_posts, target_ms]
     term: guaranteed-share
     pictures: [same-count, map:shares]
     ask: Reviews sends no more requests than yesterday, but each one is now as long as the model reads. Who pays for that?
@@ -360,7 +365,7 @@ steps:
       says: 'A worker dies after reading Noor''s text and before answering. The gateway sends the text again. Two workers read it, and Search asked once. And Catalog''s hundred million listings reached the gateway as one request. What goes on each bill?'
     idea: >-
       Charge at the one place that accepts an answer, not where the work is done. For an urgent text that is the gateway. If no answer
-      has come by {{target_ms}}, it tries one other worker, with the next attempt number. It takes the first answer back
+      has come by {{target_ms}}, it tries one other worker, with the next attempt number, for at most one text in twenty, so an overload isn't doubled. It takes the first answer back
       and charges its tokens to the team. For a shard it is the job service, when it adds the shard to the job's list. Both write usage
       records: team, urgent or nightly, version, tokens. A gateway writes one per team each minute, with its own id. The meter adds them up, and
       counts a record that arrives twice only once. Workers report their busy time apart, so work that nobody accepted shows as our own overhead.
@@ -388,18 +393,19 @@ steps:
       says: 'We swap pebble-3 in under the same name. Noor''s words now become a pebble-3 vector, and Search compares it with listings stored by pebble-2. The two models place meanings differently, so the nearest listings are garden hoses. No error appears.'
     idea: >-
       Make every call name an exact version, a pinned version, and never offer a name that means "the newest". Every answer
-      says which version made it. Both versions sit in every worker's memory, {{two_versions}} of it, and each pass runs one of them. A team
-      moves when it is ready. It has its stored texts read again by pebble-3 as a nightly job, builds a second index, and then switches index
-      and queries together. The old version has an end date, months away. The usage records show which teams still call it, and it isn't
-      removed while any do.
+      says which version made it. Both versions sit in every worker's memory, {{two_versions}} of it. Each pass runs one of them, and
+      the two urgent passes share one cap of {{pass_cap}}, so the wait from step 5 holds. Search owns the index, so Search decides when to
+      move. It has the stored listings read by pebble-3 as a nightly job, into a second index. Until it switches, new and changed listings are
+      read by both versions. Then it switches index and queries together, and keeps the old index fed until it is sure. The old version has an end date, months away, set
+      with every team. A team that can't make it asks for longer and pays for what the old version costs to run. After that, a call for pebble-2 gets a clear error, never another model's vector.
     moves: [wrong-answer-failing, deciding-number]
     worked: >-
-      All teams' stored texts are {{corpus_tokens}}, or {{upgrade_hours}} of work. In the room left after
-      urgent texts and the usual jobs, that takes about {{upgrade_days}}, with no new accelerators. If every team
-      wanted it in the same week, the check from step 7 would spread them out.
-    cost: 'We run two models for months. The waiting texts split into two smaller passes, one for each version. And each team has to do some work to move.'
+      All teams' stored texts are {{corpus_tokens}}. If every team moved at once, reading them again would take {{upgrade_days}} of the room left by
+      urgent texts and the usual jobs, with those jobs run for both versions. No accelerator is added, but it runs by day as well as by
+      night, and the check from step 7 spreads the teams out.
+    cost: 'We run two models for months. The waiting texts split into two smaller passes, one for each version. New listings are read twice until a team switches. And each team has to do some work to move.'
     leaves_open: 'Vectors are safe. Reviews keeps no vectors, only a threshold of 0.80. What does it stand to lose?'
-    numbers: [two_versions, corpus_tokens, upgrade_hours, upgrade_days]
+    numbers: [two_versions, pass_cap, corpus_tokens, upgrade_days]
     term: pinned-version
     pictures: [two-spaces, map:versions]
     ask: A better encoder is ready, and Search has a full index of vectors made by the old one. How do you bring it in?
@@ -428,8 +434,8 @@ steps:
     why_enough: >-
       Six reviews show the idea, and are far too few to trust. For a label seen in {{label_rate}} of texts, we want
       {{hits_needed}} that reach the threshold, which takes {{check_texts}}. The count is then good to about a tenth, 19 times
-      in 20. Reviews sends that many in under a minute.
-    cost: 'A small team may need weeks to collect that many. It uses a map made from all teams'' texts, is told so, and can stay on pebble-2 until it has checked. And the map holds for the texts it was made from; if they change, the share moves, as it would have before.'
+      in 20. We take them spread over a week of Reviews' texts, and read them with both versions as a nightly job.
+    cost: 'A small team may need months to collect that many. It uses a map made from all teams'' texts, is told so, and can stay on pebble-2 until it has checked. And the map holds for the texts it was made from; if they change, the share moves, as it would have before.'
     leaves_open: Nothing. This is the final design.
     numbers: [label_rate, hits_needed, check_texts]
     term: quantile-mapping
@@ -475,7 +481,7 @@ go_deeper:
     pictures: [replay]
   - id: repeats
     title: Remembering texts we have already read
-    covers: 'many searches repeat; keep a vector under team, version and a hash of the exact tokens; same answer, no pass; the entry is never shared between teams, since a fast answer would tell one team what another sent; charged as a read, at less; helps searches, hardly reviews; what share must repeat before it pays'
+    covers: 'many searches repeat; keep a vector under team, version and a hash of the exact tokens; same answer, no pass; the entry is never shared between teams, since a fast answer would tell one team what another sent; charged at less; helps searches, hardly reviews; it can take the pool from {{peak_pool}} to {{night_pool}} at most, since the night needs that many'
   - id: lost-site
     title: 'Losing a machine, or a whole site, in the busiest hour'
     covers: 'a machine is a small part of the planned slack; one site of three takes the rest to {{lost_site_use}} busy: nightly passes stop by themselves, borrowed texts are refused, guaranteed ones still run but slower; resends capped so they don''t add load; jobs'' deadlines checked again and late teams told'
@@ -485,7 +491,7 @@ go_deeper:
     covers: 'a team''s share is enforced by several gateways, each holding a part in memory; parts move every few seconds towards where the traffic is; a gateway that can''t reach the others keeps its last part; a team may pass its share for those seconds, bounded by the parts; no lookup for each text'
   - id: growth
     title: 'What fills up first, and what a token costs'
-    covers: 'the night fills first: {{night_bulk}} plus {{night_urgent}} against {{fill}} of the pool; seen as jobs refused at the door; each accelerator added gives {{acc_night}} a night; urgent tokens set the pool''s size so they carry most of the price, nightly ones ride on room already paid for until the night is full'
+    covers: 'the night fills first: {{bulk_tokens}} usual against {{night_room}} promised; seen as jobs refused at the door; each accelerator added promises {{acc_night}} more; above {{turn_eff}} of best speed for urgent passes, the night sets the size; urgent tokens set the pool''s size so they carry most of the price, nightly ones ride on room already paid for until the night is full'
 
 pictures:
   - id: diagram
@@ -516,7 +522,7 @@ pictures:
     note: 'Six by six: four of Noor''s tokens and two of the review''s. Twenty squares open, sixteen shut.'
   - id: day-and-night
     shows: 'Accelerators busy in the busiest hour and at night, urgent and nightly, against the pool'
-    kind: 'stacked bars'
+    kind: 'bands'
     look: clean
     where: one-pool
   - id: wait
@@ -544,7 +550,7 @@ pictures:
     stages: [short, long]
   - id: accepted-once
     shows: 'Noor''s text sent to a worker that dies, sent again, answered, and charged once'
-    kind: 'numbered sequence'
+    kind: 'sequence'
     look: sketch
     where: meter
   - id: two-spaces

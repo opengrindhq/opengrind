@@ -1,0 +1,387 @@
+# Shared Embedding and Classification API's numbers. Each one shows in the story only where a decision turns on it; the
+# outline names which step shows which. The rest are read in the closed "All the numbers" section, so every sum says how it
+# is worked out. The hardware is a round, current accelerator. How much of its best speed a pass reaches is an assumption,
+# to measure first: 30% for urgent passes, 50% for nightly ones.
+given:
+  - id: params
+    label: Parameters of the encoder
+    value: 1200000000
+    unit: parameters
+  - id: model_width
+    label: Numbers the encoder keeps for each token in a layer
+    value: 2048
+    unit: numbers
+  - id: acc_memory
+    label: Memory of one accelerator
+    value: 80000000000
+    unit: bytes
+  - id: acc_read
+    label: How fast one accelerator reads its memory
+    value: 3350000000000
+    unit: bytes/s
+  - id: read_eff
+    label: Share of that reading speed a pass really reaches
+    value: 70
+    unit: '%'
+  - id: acc_math
+    label: Sums one accelerator does a second, at 16 bits
+    value: 990000000000000
+    unit: sums a second
+  - id: urgent_eff
+    label: Share of that sum speed an urgent pass reaches, an assumption to measure
+    value: 30
+    unit: '%'
+  - id: bulk_eff
+    label: Share of that sum speed a full nightly pass reaches, an assumption too
+    value: 50
+    unit: '%'
+  - id: requests_per_day
+    label: Texts sent while somebody waits, from every team
+    value: 4000000000
+    unit: texts a day
+  - id: text_tokens
+    label: Tokens in an average text
+    value: 80
+    unit: tokens
+  - id: longest
+    label: Tokens in the longest text the encoder reads
+    value: 512
+    unit: tokens
+  - id: peak_factor
+    label: Busiest hour against the day's average
+    value: 2
+    unit: times
+  - id: night_share
+    label: Urgent work at night, against the busiest hour
+    value: 25
+    unit: '%'
+  - id: bulk_tokens
+    label: Tokens the nightly jobs bring on a usual night
+    value: 300000000000
+    unit: tokens
+  - id: window_h
+    label: Hours the night's jobs have, from 22:00 to 6:00
+    value: 8
+    unit: hours
+  - id: plan_use
+    label: Share of the pool we plan to use for urgent work in the busiest hour
+    value: 60
+    unit: '%'
+  - id: fill
+    label: Share of the pool that does useful work at night
+    value: 75
+    unit: '%'
+  - id: promise_pct
+    label: Share of the night's room the job service may promise
+    value: 90
+    unit: '%'
+  - id: target_ms
+    label: Target for an urgent answer, 99 times in 100
+    value: 50
+    unit: ms
+  - id: bulk_pass_ms
+    label: Longest a nightly pass may run
+    value: 20
+    unit: ms
+  - id: pass_cap
+    label: Most tokens a worker takes from its urgent lane at once
+    value: 2048
+    unit: tokens
+  - id: catalog_docs
+    label: Listings in Catalog's nightly job
+    value: 100000000
+    unit: listings
+  - id: doc_tokens
+    label: Tokens in one listing
+    value: 400
+    unit: tokens
+  - id: shard_docs
+    label: Listings in one shard
+    value: 20000
+    unit: listings
+  - id: lease_s
+    label: Silence after which a lease ends
+    value: 60
+    unit: seconds
+  - id: reviews_rps
+    label: Reviews sent for a label in the busiest hour
+    value: 10000
+    unit: reviews a second
+  - id: reviews_pct
+    label: Share of the planned room the Reviews team has bought
+    value: 11
+    unit: '%'
+  - id: price
+    label: What one accelerator costs an hour
+    value: 3
+    unit: dollars an hour
+  - id: corpus_tokens
+    label: Tokens of every text whose vector some team has stored
+    value: 2000000000000
+    unit: tokens
+  - id: label_rate
+    label: How often a rare label is really seen
+    value: 0.1
+    unit: '%'
+  - id: hits_needed
+    label: Texts over the threshold needed to trust a score map there
+    value: 400
+    unit: texts
+
+sums:
+  - id: weight_bytes
+    label: Memory for the encoder's weights at 16 bits
+    formula: 2 * params
+    unit: bytes
+    how: 'parameters, times two bytes each'
+  - id: read_ms
+    label: Time to read every weight once
+    formula: 1000 * weight_bytes / (acc_read * read_eff / 100)
+    unit: ms
+    how: 'the weights, over the reading speed a pass really reaches'
+  - id: urgent_rate
+    label: Tokens one accelerator reads a second in urgent passes
+    formula: acc_math * urgent_eff / 100 / (2 * params)
+    unit: tokens a second
+    how: 'sums a second at the assumed share, over two sums a parameter for each token; a text looking at itself adds {{own_look}} at most, left out'
+  - id: bulk_rate
+    label: Tokens one accelerator reads a second in full nightly passes
+    formula: acc_math * bulk_eff / 100 / (2 * params)
+    unit: tokens a second
+    how: 'the same sum, at the share a full pass is assumed to reach'
+  - id: knee
+    label: Tokens in a pass at which the sums take as long as reading the weights
+    formula: read_ms / 1000 * urgent_rate
+    unit: tokens
+    how: 'the time to read the weights, times tokens a second'
+  - id: peak_rps
+    label: Texts a second in the busiest hour
+    formula: requests_per_day / DAY * peak_factor
+    unit: texts a second
+    aside: true
+    how: 'texts a day, over the seconds in a day, times the peak'
+  - id: peak_tokens
+    label: Urgent tokens a second in the busiest hour
+    formula: peak_rps * text_tokens
+    unit: tokens a second
+    how: 'texts a second, times the tokens in an average one'
+  - id: solo_pool
+    label: Accelerators for the busiest hour with one text a pass
+    formula: ceil(peak_rps * read_ms / 1000 / (plan_use / 100))
+    unit: accelerators
+    how: 'texts a second, each holding an accelerator while it reads the weights, over the share we plan to use'
+  - id: peak_pool
+    label: Accelerators for the busiest hour with shared passes
+    formula: ceil(peak_tokens / (urgent_rate * plan_use / 100))
+    unit: accelerators
+    how: 'tokens a second, over what one accelerator reads at the share we plan to use'
+  - id: fill_ms
+    label: Time for one worker's texts to fill a pass in the busiest hour
+    formula: 1000 * pass_cap / (peak_tokens / peak_pool)
+    unit: ms
+    how: 'the tokens of a full urgent pass, over the tokens a second that reach one worker'
+  - id: bulk_pass
+    label: Tokens in a nightly pass of the longest length
+    formula: bulk_pass_ms / 1000 * bulk_rate
+    unit: tokens
+    how: 'how long it may run, times what one accelerator reads in full passes'
+  - id: own_look
+    label: Extra work for a longest text's tokens to look at each other
+    formula: 100 * longest / (6 * model_width)
+    unit: '%'
+    aside: true
+    how: 'four sums a pair of tokens for each number kept, against a layer of about twelve parameters for each number kept, squared'
+  - id: mask_waste
+    label: Extra work if a full nightly pass worked out the shut squares too
+    formula: 100 * bulk_pass / (6 * model_width)
+    unit: '%'
+    how: 'the same sum, with every token of the pass looking at every other'
+  - id: peak_busy
+    label: Accelerators kept busy by urgent texts in the busiest hour
+    formula: peak_tokens / urgent_rate
+    unit: accelerators
+    aside: true
+    how: 'tokens a second, over what one accelerator reads'
+  - id: night_urgent
+    label: Accelerators kept busy by urgent texts at night
+    formula: peak_busy * night_share / 100
+    unit: accelerators
+    how: 'the busiest hour''s, times the share that is left at night'
+  - id: night_bulk
+    label: Accelerators kept busy by the nightly jobs
+    formula: bulk_tokens / (window_h * HOUR * bulk_rate)
+    unit: accelerators
+    how: 'the night''s tokens, over the seconds in the night, over what one accelerator reads in full passes'
+  - id: night_pool
+    label: Accelerators the night needs, for both
+    formula: ceil((night_urgent + night_bulk) / (fill / 100))
+    unit: accelerators
+    how: 'both kinds of work added up, over the share of the pool that does useful work'
+  - id: own_pool
+    label: Accelerators in a pool only for the nightly jobs
+    formula: ceil(night_bulk / (fill / 100))
+    unit: accelerators
+    aside: true
+    how: 'the jobs'' accelerators, over the share that does useful work'
+  - id: two_pools
+    label: Accelerators with a pool for each kind of work
+    formula: peak_pool + own_pool
+    unit: accelerators
+    how: 'the busiest hour''s pool, plus one only for the jobs'
+  - id: cost_shared
+    label: Dollars a billion tokens on one pool, idle time included
+    formula: peak_pool * price * 24 * GB / (requests_per_day * text_tokens + bulk_tokens)
+    unit: dollars
+    how: 'the pool''s price for a day, over the day''s urgent and nightly tokens, for a billion'
+  - id: cost_two
+    label: Dollars a billion tokens on two pools
+    formula: two_pools * price * 24 * GB / (requests_per_day * text_tokens + bulk_tokens)
+    unit: dollars
+    how: 'the same sum, with both pools paid for'
+  - id: night_used
+    label: Accelerators busy at night with both kinds of work
+    formula: night_urgent + night_bulk
+    unit: accelerators
+    aside: true
+    how: 'urgent texts at night, plus the nightly jobs'
+  - id: useful_pool
+    label: Accelerators' worth of useful work at night
+    formula: peak_pool * fill / 100
+    unit: accelerators
+    aside: true
+    how: 'the pool, times the share that does useful work'
+  - id: big_pass_s
+    label: Time for a pass of a thousand listings
+    formula: 1000 * doc_tokens / bulk_rate
+    unit: seconds
+    how: 'a thousand listings'' tokens, over what one accelerator reads in full passes'
+  - id: cap_ms
+    label: Time to read the most a worker takes from its urgent lane at once
+    formula: 1000 * pass_cap / urgent_rate
+    unit: ms
+    how: 'those tokens, over what one accelerator reads in urgent passes'
+  - id: worst_ms
+    label: Longest an urgent text takes at a worker, behind a nightly pass
+    formula: bulk_pass_ms + cap_ms
+    unit: ms
+    how: 'one nightly pass, then a full urgent one'
+  - id: catalog_tokens
+    label: Tokens in Catalog's job
+    formula: catalog_docs * doc_tokens
+    unit: tokens
+    how: 'listings, times the tokens in one'
+  - id: catalog_hours
+    label: Time for one worker to read Catalog's job
+    formula: catalog_tokens / bulk_rate / HOUR
+    unit: hours
+    how: 'its tokens, over what one accelerator reads in full passes'
+  - id: shard_s
+    label: Time to read one shard
+    formula: shard_docs * doc_tokens / bulk_rate
+    unit: seconds
+    how: 'its listings'' tokens, over what one accelerator reads in full passes'
+  - id: night_forecast
+    label: Tokens of nightly work the night has room for
+    formula: (useful_pool - night_urgent) * window_h * HOUR * bulk_rate
+    unit: tokens
+    aside: true
+    how: 'the useful part of the pool, less urgent texts at night, for the whole night'
+  - id: night_room
+    label: Tokens the job service may promise for one night
+    formula: night_forecast * promise_pct / 100
+    unit: tokens
+    how: 'the night''s room for jobs, less the tenth kept back for a busier night'
+  - id: late_total
+    label: Tokens due by 6:00 if Ads' job is taken too
+    formula: bulk_tokens + 2 * catalog_tokens
+    unit: tokens
+    how: 'the jobs already accepted, plus twice Catalog''s'
+  - id: day_gap
+    label: Accelerators' worth of room for jobs in an average hour of the day
+    formula: useful_pool - (requests_per_day * text_tokens / urgent_rate / HOUR - night_urgent * window_h) / (24 - window_h)
+    unit: accelerators
+    aside: true
+    how: 'the useful part of the pool, less the day''s urgent work outside the night, spread over its hours'
+  - id: ads_extra_h
+    label: Hours after 6:00 until Ads' job would be done
+    formula: (late_total - night_room) / (day_gap * bulk_rate * HOUR * promise_pct / 100)
+    unit: hours
+    how: 'what the night can''t promise, over what the gaps of an average daytime hour can'
+  - id: night_rise
+    label: How much urgent work could rise all night before a job runs late
+    formula: 100 * (useful_pool - night_urgent) * (1 - promise_pct / 100) / night_urgent
+    unit: '%'
+    aside: true
+    how: 'the tenth we keep back, in accelerators, against the urgent texts of a usual night'
+  - id: reviews_after
+    label: Share of the planned room Reviews asks for, at the longest texts
+    formula: 100 * reviews_rps * longest / (peak_pool * urgent_rate * plan_use / 100)
+    unit: '%'
+    how: 'its tokens a second, over what the pool reads at the planned load'
+  - id: reviews_use
+    label: How busy the pool is once Reviews' texts are the longest
+    formula: 100 * (peak_tokens + reviews_rps * (longest - text_tokens)) / (peak_pool * urgent_rate)
+    unit: '%'
+    how: 'the busiest hour''s tokens plus the longer reviews, over everything the pool reads'
+  - id: reviews_posts
+    label: Longest reviews a second that Reviews' share covers
+    formula: reviews_pct / 100 * peak_pool * urgent_rate * plan_use / 100 / longest
+    unit: reviews a second
+    how: 'its share of the planned tokens a second, over the tokens in the longest text'
+  - id: two_versions
+    label: Share of a worker's memory two versions take
+    formula: 100 * 2 * weight_bytes / acc_memory
+    unit: '%'
+    how: 'the weights twice, over one accelerator''s memory'
+  - id: upgrade_days
+    label: Days to read every stored text again, with every team moving at once
+    formula: corpus_tokens / bulk_rate / HOUR / (useful_pool * 24 - requests_per_day * text_tokens / urgent_rate / HOUR - 2 * bulk_tokens / bulk_rate / HOUR)
+    unit: days
+    how: 'the work of every stored text, over a day''s room left by urgent texts and the usual jobs, those jobs run for both versions'
+  - id: check_texts
+    label: Texts to read before a score map of a rare label can be trusted
+    formula: hits_needed / (label_rate / 100)
+    unit: texts
+    how: 'the texts we want over the threshold, over how often the label is seen'
+  - id: lost_site_use
+    label: How busy the pool is in the busiest hour with one site of three lost
+    formula: 100 * peak_tokens / (peak_pool * 2 / 3 * urgent_rate)
+    unit: '%'
+    aside: true
+    how: 'the busiest hour''s tokens, over what two thirds of the pool reads'
+  - id: acc_night
+    label: Nightly tokens one more accelerator lets us promise
+    formula: bulk_rate * fill / 100 * promise_pct / 100 * window_h * HOUR
+    unit: tokens
+    aside: true
+    how: 'what it reads in a night, at the share that does useful work, less the tenth kept back'
+  - id: turn_eff
+    label: Share of its best speed at which urgent passes stop setting the pool's size
+    formula: urgent_eff * (peak_busy * 100 / plan_use - night_urgent * 100 / fill) / (night_bulk * 100 / fill)
+    unit: '%'
+    aside: true
+    how: 'where the busiest hour and the night need the same number of accelerators'
+  - id: bulk_b
+    label: The usual night's jobs, in billions of tokens
+    formula: bulk_tokens / GB
+    unit: billion tokens
+    aside: true
+    how: the jobs' tokens, in billions
+  - id: room_b
+    label: What the night can promise, in billions of tokens
+    formula: night_room / GB
+    unit: billion tokens
+    aside: true
+    how: the promised room, in billions
+  - id: forecast_b
+    label: What the night has room for, in billions of tokens
+    formula: night_forecast / GB
+    unit: billion tokens
+    aside: true
+    how: the night's room for jobs, in billions
+  - id: late_b
+    label: Everything due by 6:00 with Ads' job, in billions of tokens
+    formula: late_total / GB
+    unit: billion tokens
+    aside: true
+    how: the jobs' tokens with Ads' job, in billions
