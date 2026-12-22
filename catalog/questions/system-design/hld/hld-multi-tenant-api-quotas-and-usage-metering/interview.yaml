@@ -1,0 +1,222 @@
+# The interviewer's notes for Multi-Tenant API Quotas and Usage Metering, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: A company sells an API that summarises documents, and many customers share it. Each customer has a plan with limits
+  on how much it may call, and a monthly spending cap. Design the layer in front of the API. It decides which calls get in,
+  and it counts what each customer owes. Where would you start?
+clarifications:
+- ask: What does a plan say?
+  answer: A steady rate, a burst after a quiet spell, how many calls may run at once, and a monthly cap the customer sets. The
+    standard plan is {{plan_rate}}, with a burst of {{plan_burst}}, and {{maple_at_once}} at once.
+- ask: What do we charge for?
+  answer: For the words the API writes. So the cost is known only when a call finishes. A call can be told the most words it
+    may write, so it costs {{max_cost}} at most, and about {{typical_cost}} as a rule.
+- ask: Is a failed call billed?
+  answer: No. A call that fails on our side is free.
+- ask: How strict is the cap?
+  answer: Strict. Nobody is billed above it. If calls slip past, we pay for them. The rate can be a little loose for a moment.
+- ask: How much traffic is there?
+  answer: '{{peak_calls}} at the busiest hour. The largest customers send {{harbor_rate}} each. The API can run {{api_room}}
+    at once.'
+  shows: question
+- ask: How long does a call take?
+  answer: Usually {{call_s}}. A very long document can take {{heavy_call_s}}, and no call may take more than {{call_limit}}.
+- ask: How much delay may the check add?
+  answer: At most {{check_budget}}, even for the slowest 1% of calls.
+- ask: Do customers send a call again when they get no answer?
+  answer: Yes. We can ask them to add things to a call, and we give them a client library.
+- ask: How fresh must the usage page be?
+  answer: A couple of minutes old is fine, if the page says so.
+- ask: May we refuse calls when our own layer breaks?
+  answer: A few seconds of "try again" is better than calls nobody pays for.
+- ask: Are answers streamed?
+  answer: No. An answer is sent whole.
+- ask: Is it one region? Do we take the payment?
+  answer: One region for now. Taking the payment and tax are someone else's job. You hand over a correct amount.
+path:
+- phase: 'Scope: what a plan says, when a cost is known, how strict the cap is'
+  minutes: 5
+  steps: []
+- phase: 'The rate: a first design, then many gateways'
+  minutes: 8
+  steps: [plan-rate, one-count]
+- phase: 'Heavy tenants: long calls and a full API'
+  minutes: 8
+  steps: [at-once, take-turns]
+- phase: 'The cap: calls that start together, and one busy row'
+  minutes: 12
+  steps: [hold-first, hand-out-credit]
+- phase: 'The bill: records, resends, the page, a lost node and the invoice'
+  minutes: 12
+  steps: [record-first, same-id, minute-totals, node-stops, close-month]
+probes:
+- step: plan-rate
+  first: One customer's script starts sending ten times what its plan allows. What does your layer do, call by call?
+  push:
+  - The plan also allows a burst after a quiet spell. Where does that show in your count?
+  good: Keeps a token bucket for each tenant, with the plan's rate and burst as its two numbers. Refuses with a 429 and a time
+    to try again. {{first_second}} get in during the first second, then only the refill.
+- step: one-count
+  first: You now need {{gateways}}. What happens to that limit?
+  push:
+  - Two gateways ask about the same customer at the same instant. Walk me through it.
+  - What does your check cost, against the time you have?
+  good: Sees that a count on each gateway lets through {{split_rate}}. Moves the count to a shared store in memory, and refills,
+    checks and takes in one atomic step. One trip takes {{check_ms}} for the slowest 1%.
+- step: at-once
+  first: A large customer keeps to its rate, but its documents get very long. What happens to everyone else?
+  push:
+  - A gateway dies while a call is running. What did it leave behind?
+  good: Multiplies rate by time to get {{harbor_heavy}} at once, against {{spare_room}} spare. Adds a limit on calls running
+    at once, taken in the same step as the token, with a time limit so a lost one frees itself.
+- step: take-turns
+  first: Everyone is inside their limits, and the API is still full. One small customer sends a call. What happens to it?
+  push:
+  - Why not simply sell less?
+  good: Keeps a line for each tenant and gives the next slot to the one using the least of its share, weighted by plan. Bounds
+    the wait at {{queue_wait}} and refuses with a 503 after that. Weighs idle servers against waiting.
+- step: hold-first
+  first: A customer has 10 cents left. Five calls start at the same moment, each costing up to 4 cents. What does your design
+    do?
+  push:
+  - When do you learn what each one really cost?
+  - What stops a call from costing more than you planned for?
+  good: Sets aside the most each call can cost before it runs, in one conditional update, and returns the rest at the end.
+    Two run and three are refused. Passes the word limit on to the API, so a call can't pass its hold.
+- step: hand-out-credit
+  first: Your largest customer sends {{harbor_rate}}. What does that do to the place where its money is kept?
+  push:
+  - Splitting the data by customer doesn't help this one. What would?
+  - Convince me the cap still can't be passed.
+  good: One row takes about {{row_updates}}, and the calls need {{harbor_updates}}. Hands the quota store a piece of the money
+    for a short time, already counted as spent. Every call fits its hold, every hold its lease, every lease the cap. Says a
+    lowered cap waits for the open lease.
+- step: record-first
+  first: A server finishes a call and dies a moment later. Who has what?
+  push:
+  - What if writing it down gets stuck for a minute?
+  good: Saves a record to a log kept on several machines before the answer goes out, so an answered call always has a record.
+    If the server dies first, we pay for lost work. Bounds how late a record may be and still count.
+- step: same-id
+  first: The customer never got the answer, and calls again. What do they pay?
+  push:
+  - Who makes the thing that tells the two apart, and why them?
+  - What if the second copy arrives while the first is still running?
+  good: The client repeats an id. A copy of a running call is told to wait, and a copy of a finished one gets the saved answer.
+    Counts each id once when adding up records, so a call that does run twice is billed once. Says how long ids are kept.
+- step: minute-totals
+  first: A customer opens a page to see what it has spent this month. What does that page read?
+  push:
+  - Could you refuse calls from those same numbers?
+  good: A row for each tenant and minute, built from the log, with each id counted once. The page says up to which minute it
+    is complete, about {{page_lag}} behind. Never enforces the cap from it, since {{lag_over}} could be spent in that time.
+- step: node-stops
+  first: The machine that holds a customer's last few cents stops. Its copy is a few milliseconds behind. What now?
+  push:
+  - When does the customer get the unused part back?
+  - What if the old machine was only cut off, and is still letting calls in?
+  good: The copy takes no money from what it was copied, and asks the database for a new lease. The old one counts as fully
+    spent until the records settle it, about {{lease_stuck}} later. A cut-off node can spend only its own lease. Callers see
+    a 503 for about {{failover_s}}.
+- step: close-month
+  first: It's midnight on the last day of the month. When do you send the invoice, and what is it built from?
+  push:
+  - A call started ten seconds before midnight. Which month is it in?
+  good: Waits until no June record can count any more, then counts again from the saved records and compares with the live
+    totals and the cap. The call belongs to the month whose money paid for it. A sent invoice never changes.
+- step: lost-finish
+  first: A gateway dies in the middle of a call. What happens to the slot and the money it took?
+  good: The slot frees itself after {{call_limit}}. The money stays counted at its most until the records show what the call
+    cost, or show nothing. A late or repeated finish changes nothing.
+- step: open-or-closed
+  first: Your check can't be made at all. Do you refuse, or let calls in?
+  good: Answers separately for the rate and the cap. A small local bucket can stand in for the rate. For the cap, refusing costs
+    a few seconds of errors, and letting in costs up to {{open_cost}} for one node. Picks one and says why.
+- step: page-moves
+  first: A customer is refused at its cap, but its page shows money left. Who is right?
+  good: Both. The page runs behind, and some money is held for running calls. Says so in the refusal, and never lets the page's
+    total go backwards.
+- step: regions
+  first: You open a second region. How does one cap work across both?
+  good: The money keeps one home row. Each region's store takes leases from it, so the check stays local. A region that is cut
+    off runs on its open leases, then refuses.
+wrong_roads:
+- says: Add up each call's cost when it finishes, and refuse once the cap is reached
+  exposes: Calls that start together all see the same free money, so all of them run.
+  shows: ten-cents@at-finish
+- says: Keep a count on each gateway
+  exposes: Each one sees a twentieth of a customer's calls, so none of them refuses.
+  shows: gateway-counts@on-each
+- says: A rate limit is enough to protect the API
+  exposes: A customer inside its rate can still fill the API when each call runs for longer.
+  shows: room@long-calls
+- says: Ask the database for every call
+  exposes: One customer's row takes {{row_updates}}, and the largest needs {{harbor_updates}}.
+  shows: row-writes
+- says: Send the answer, then write down what it used
+  exposes: A crash between the two leaves an answered call that nobody pays for.
+  shows: who-knows@answer-first
+- says: Refuse calls at the cap from the usage totals
+  exposes: They run minutes behind, so a fast customer spends far past its cap first.
+levels:
+  mid: Keeps a bucket for each tenant in a shared store, and checks and takes in one step. Sees that long calls need their own
+    limit. Holds a call's top cost before it runs once shown the 10-cent case, and bills from records with an id on each.
+  senior: Finds the calls that start together without help, and holds money first. Sees that one busy row breaks this, and hands
+    out leases. Saves the record before the answer, counts each id once, and never enforces the cap from the usage page.
+  staff: Shows why the cap can't be passed, through a lost node, a stuck record and a cut-off machine. Settles lost leases from
+    the records, and says when that is safe. Counts the month twice before invoicing. Says what refusing costs against letting
+    calls in, and how much of the API to sell.
+rubric:
+- dimension: requirements
+  strong: Asks when a call's cost is known, how strict the cap is against the rate, and whether calls are sent again. Separates
+    refusing calls from billing them.
+  weak: Designs one rate limiter, and never asks about money or when the cost is known.
+  level:
+    mid: Asks what a plan limits, and how strict each limit is.
+    senior: Sees that the rate may be loose and the cap may not, and that they need different answers.
+    staff: Also asks who pays for calls that slip past, and what to do when the layer itself breaks.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: rate times time against the API''s room, writes against one row, the page''s
+    delay in money.'
+  weak: Opens with storage arithmetic that decides nothing, or never checks a limit against a number.
+  level:
+    mid: Shows that a count on each gateway lets through many times the plan.
+    senior: Works out calls running at once, and one customer's writes against one row.
+    staff: Prices the choices, such as what a few seconds of unchecked calls would cost.
+- dimension: architecture
+  strong: Gateways, a quota store split by tenant, a database that hands out credit, a durable log, a meter, and a second count
+    for the invoice.
+  weak: One database that is read and written on every call, and used for the page and the invoice too.
+  level:
+    mid: Reaches gateways, a shared store and a log of records.
+    senior: Keeps the check to one trip, and builds the page and the invoice from the records.
+    staff: Ties each part to the failure that made it necessary, and leaves out what isn't needed.
+- dimension: deepDive
+  strong: Takes the 10-cent case through holds, leases and a lost node, and the cap stands each time.
+  weak: Says "use Redis" without saying what happens when two calls, or a crash, meet at the last cents.
+  level:
+    mid: Holds the top cost first, once shown calls that start together.
+    senior: Explains why leases keep the cap strict, and what happens to a call sent twice.
+    staff: Says exactly when an old lease may be settled, and why no record can come after that.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: calls refused near the cap, a lowered cap that waits, lost work we pay for, a few seconds
+    of refusals.'
+  weak: Claims the design is exact, fast and always up.
+  level:
+    mid: Names the extra trip the shared store costs.
+    senior: Weighs refusing against letting calls in, and picks one for the cap.
+    staff: Says when a different business would choose the other way, and what it would watch.
+- dimension: communication
+  strong: Follows one customer and a few cents through the design, and names what breaks before each fix.
+  weak: Lists parts, and can't say what happens to one call.
+  level:
+    mid: Explains a call's path when asked.
+    senior: Leads with the failing case, then the change.
+    staff: Keeps time across the phases, and gets to the invoice.
+notes: 'Never hand over a fix. When a candidate is stuck, give a smaller case, such as two calls and 5 cents. Don''t describe
+  a mechanism; the good answers above are for judging, not for saying. Most candidates treat this as a rate limiter. Give them
+  ten minutes on that, then move to the money, which is where the question is. Listen for two moments. The first is calls that
+  start together: do they add up costs at the end, or take them first? The second is a crash: do they say who has the answer
+  and who has the record? Splitting one customer''s money over several rows, or checking near the cap only, can both work at
+  a cost, so ask for the cost and don''t call them wrong. Keeping the balance only in memory fails when a node stops; let the
+  node question show it. A candidate who lets calls in when the check fails is fine if they say who pays. Judge by what they
+  reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, so the bill gets its time.'

@@ -1,0 +1,160 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the layer in front of a shared API that many customers pay for. It lets each call in or refuses it by the customer's
+  rate, calls at once and monthly cap. It counts what each customer owes, shows it within minutes, and gives the month's correct
+  amount. At peak, {{peak_calls}} arrive, and the check may add {{check_budget}}.
+plan:
+- part: 'Scope: what a plan says, and how strict the cap is'
+  minutes: 5
+- part: The rate, on one gateway and on many
+  minutes: 8
+- part: Long calls, and a full API
+  minutes: 8
+- part: The cap, when calls start together
+  minutes: 12
+- part: Records, resends, the page and the invoice
+  minutes: 12
+checkpoints:
+- id: script
+  case: Maple's bucket is full when a script starts sending {{script_rate}}. How many calls get in during the first second, and
+    in the next?
+  passes: '{{first_second}} in the first second, then only the plan''s steady rate. Harbor notices nothing.'
+  steps: [plan-rate]
+  hints:
+  - What has Maple saved up from its quiet spell?
+  - The first second spends what was saved, and what that second adds.
+  - Keep tokens for each customer that refill at the plan's rate, up to the burst. Each call takes one.
+- id: two-gateways
+  case: Maple has one token left. Two gateways each get a call from Maple at the same instant. How many get in?
+  passes: One. The count is shared, and the check and the take are one step.
+  steps: [one-count]
+  hints:
+  - Where is the count that both gateways look at?
+  - If each reads the count and then writes it back, what can go wrong between?
+  - Let one shared store check and take in a single step that nothing can interrupt.
+- id: long-documents
+  case: Harbor keeps to {{harbor_rate}}, but each call now takes {{heavy_call_s}}. How many of its calls run at once in your
+    design?
+  passes: No more than its limit of {{harbor_at_once}}. The rest are refused, and the other customers have room.
+  steps: [at-once]
+  hints:
+  - How many calls start in the time one of them runs?
+  - A rate counts starts. What counts the calls still running?
+  - Give each customer a limit on calls running at once, taken in the same step as the token.
+- id: gateway-dies
+  case: A gateway dies while ten of Maple's calls are running. Does Maple get those ten slots back?
+  passes: Yes. Each slot frees itself after {{call_limit}}. The money is settled from the records.
+  steps: [at-once, lost-finish]
+  hints:
+  - Who would normally give the slots back?
+  - A slot needs a way to end without anyone's help.
+  - Give each slot a time limit, the longest a call may take.
+- id: fair-turn
+  case: A server is full of Harbor's calls, and three more of Harbor's are waiting. Maple sends one. When does it start?
+  passes: At the next free slot, because Maple has nothing running there.
+  steps: [take-turns]
+  hints:
+  - What happens to Maple if calls start in the order they came?
+  - Compare what each customer has running with what its plan is worth.
+  - Keep a line for each customer, and serve the one using the least of its share.
+- id: last-ten-cents
+  case: Maple has 10 cents left. Five calls start together. Each may cost 4 cents, and each will cost 3. What is Maple billed?
+  passes: 6 cents for the two that ran. Three were refused. A sixth call can still run, and brings it to 9.
+  steps: [hold-first]
+  hints:
+  - What does each call see if costs are added at the end?
+  - Treat money the way you treated slots.
+  - Set aside 4 cents before each call, in one step with the check, and give back what wasn't used.
+- id: busy-row
+  case: Harbor sends {{harbor_rate}}. How many writes a second reach the row that holds its money?
+  passes: A write or two every few seconds. Calls take their money from a piece already handed to the quota store.
+  steps: [hand-out-credit]
+  hints:
+  - Every write locks the row for {{row_commit_ms}}. How many fit in a second?
+  - The database doesn't have to hear about every call.
+  - Hand out {{lease_dollars}} at a time, counted as spent already, and take each call's money from that.
+- id: dies-before-record
+  case: An API server writes Maple's summary, and dies before it saves a record. What does Maple have, and what does it owe?
+  passes: No answer, and nothing to pay. A resend runs again.
+  steps: [record-first]
+  hints:
+  - Which leaves your server first, the answer or the record?
+  - One order leaves an answered call that nobody pays for.
+  - Save the record where a crash can't lose it, and only then send the answer.
+- id: sent-twice
+  case: M7 ran and was recorded, but its answer was lost. The client sends M7 again. What runs, and what is billed?
+  passes: Nothing runs again. Maple gets the saved answer, and M7 is billed once.
+  steps: [same-id]
+  hints:
+  - How can you tell a resend from a new call?
+  - Only the client knows it's the same call.
+  - The client repeats an id. Keep the answer under it for a day, and count each id once.
+- id: quick-page
+  case: Harbor opens its usage page near the end of the month. How many rows does the page read?
+  passes: One for each minute so far, at most {{month_minutes}}. Not one for each call.
+  steps: [minute-totals]
+  hints:
+  - How many records does Harbor make in a month?
+  - The page never shows less than a minute.
+  - Let a worker add records into one row a minute as they arrive.
+- id: page-behind
+  case: Maple is refused at its cap, while its page shows 40 cents left. Is something broken?
+  passes: No. The page runs about {{page_lag}} behind, and money is held for calls still running. The refusal says so.
+  steps: [minute-totals, page-moves]
+  hints:
+  - Do the page and the cap read the same numbers?
+  - One of them must be exact now, and the other may be late.
+  - Enforce from the money handed out, show the minute totals, and say how far they have counted.
+- id: node-lost
+  case: Two calls hold 4 cents each of Maple's last 10. The quota node stops, and its copy knows of one. Does a third call get
+    in?
+  passes: No. The copy asks for a new lease, and there's nothing left to hand out until the old one is settled.
+  steps: [node-stops]
+  hints:
+  - What does the copy believe is free, and is it?
+  - The database still counts all 10 cents as handed out.
+  - Never use the copied money. Take a new piece, and settle the old one from the records later.
+- id: across-midnight
+  case: A call starts at 23:59:50 on 30 June and ends in July. Which invoice is it on?
+  passes: June's. Its money came from June, and June closes only once such records can't change it.
+  steps: [close-month, hand-out-credit]
+  hints:
+  - Which month's money was taken when the call was let in?
+  - Money handed out in June must not pay for July's calls.
+  - End every piece of June's money at midnight, and wait for the last calls before you count.
+- id: check-the-sum
+  case: The live totals skipped one of Maple's records in June. Who finds out, and when?
+  passes: The invoice job, before the invoice goes out. It counts the records again, and the two sums differ.
+  steps: [close-month]
+  hints:
+  - How many times has June been added up?
+  - One count can't check itself.
+  - Count the month again from the saved records, compare, and let a person look when they differ.
+self_check:
+  mid:
+  - I kept one shared count for each customer, and checked and took in one step.
+  - I limited calls running at once, apart from the rate.
+  - I took the most a call can cost before it ran.
+  - I kept a record of every call, with an id.
+  senior:
+  - I kept the check to one trip, even for the largest customer.
+  - I saved the record before the answer went out.
+  - I billed a resent call once, and said how long ids are kept.
+  - I never refused calls from the usage page's totals.
+  - I gave small customers a fair turn when the API was full.
+  staff:
+  - I showed why the cap holds when a quota node stops.
+  - I said when a lost piece of money may be given back, and why no record can come after that.
+  - I counted the month twice before the invoice.
+  - I said what refusing costs against letting calls in.
+variants:
+- id: streamed-answers
+  title: Answers sent word by word
+  change: Send each answer as it is written, not whole at the end. When do you save a record, and what does a caller who hangs
+    up half way pay?
+- id: prepaid
+  title: Prepaid credit
+  change: Customers pay first and spend what they bought. What changes when the balance is real money, and a customer can add
+    more in the middle of the day?
+- id: teams
+  title: A cap for each team inside a customer
+  change: A customer wants a cap for each of its teams, and one for the whole company. Both must hold for every call.

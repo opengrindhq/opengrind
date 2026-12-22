@@ -1,0 +1,419 @@
+# Sam's lesson for Multi-Tenant API Quotas and Usage Metering: one entry per outline step, in its
+# order, written ahead for speech. Numbers are {{id}} from numbers.yaml.
+steps:
+- step: plan-rate
+  frame: A company sells an API that summarises documents. Many customers share it. We're building the layer in front, which
+    lets each call in or refuses it, and counts what each customer owes. Maple is a small customer, and a broken script there
+    sends {{script_rate}}. Its plan allows {{plan_rate}}.
+  ask: The plan says a steady {{plan_rate}}, and {{plan_burst}} at once after a quiet spell. What do we count for each customer?
+  answers:
+    right:
+    - 'A token bucket for each customer: it refills at the plan''s rate, and holds a burst. Each call takes a token.'
+    - Tokens that build up slowly to a maximum, and a call is refused when there are none.
+    wrong:
+    - says: Count calls per month, and refuse past the total
+      breaks: A broken script still gets its whole month through in one afternoon, at any speed.
+    - says: Count calls in each clock second
+      breaks: A customer that was quiet for a minute gets no burst. And two seconds' worth can land around one tick.
+    - says: Add servers to the API whenever a customer sends more
+      breaks: We'd pay for a broken script's calls, and the plan's rate would mean nothing.
+    - says: Stop it with the monthly spending cap
+      breaks: The cap stops the script only once it has spent the whole month's money. We need a limit on speed as well. We'll
+        come to the cap in step 5.
+  hint: The plan has two numbers, a steady rate and a burst. What could fill up slowly and empty fast?
+  beats:
+  - say: 'Put a gateway in front of the API: one server that every call passes through. A call carries a key, and the key names
+      the customer. From here on, we call a paying customer a tenant.'
+    board: map@plan-rate
+    note: 'tenant: one paying customer'
+  - say: The gateway reads each tenant's plan from a database, and keeps a copy in memory.
+  - say: For each tenant it keeps a token bucket. Maple's holds up to {{plan_burst}}, and refills at the plan's rate. A call
+      takes one token.
+    board: bucket@full
+    note: 'token bucket: steady refill, saved burst'
+  - say: The script starts with the bucket full. In the first second, {{first_second}} get in. That's the ones saved up, plus
+      the ones that second adds.
+    board: bucket@drained
+  - say: After that, only the refill gets in. The rest are refused with a 429, which means too many requests, and a time to
+      try again.
+    board: bucket@steady
+  - say: Harbor, a large insurer, has a bucket of its own. So the script doesn't touch it.
+  - say: What if the gateway restarts? Every bucket is full again, so a tenant may get one extra burst. We can live with that.
+      The bigger problem is that one gateway can't carry {{peak_calls}}.
+  term: token-bucket
+- step: one-count
+  frame: The peak needs {{gateways}}. A load balancer spreads calls over them, so each one sees only {{script_share}} of the
+    script's calls. That's under the plan's rate, so none of them refuses.
+  ask: Maple's calls now land on {{gateways}}, each with its own bucket. How many calls a second can Maple send, and what do
+    we change?
+  answers:
+    right:
+    - '{{split_rate}}. Keep one bucket for Maple in a store that every gateway asks.'
+    - Move the counts into a shared store in memory, and check and take in one step.
+    wrong:
+    - says: Divide the rate by the number of gateways
+      breaks: Calls don't spread evenly. A tenant with few connections lands on one gateway, and is refused far below its plan.
+    - says: Send all of a tenant's calls to the same gateway
+      breaks: Harbor's whole traffic would sit on one gateway. And buckets move whenever a gateway is added or lost. It can
+        work, at that cost.
+    - says: Let the gateways tell each other their counts every second
+      breaks: Between two updates, each one still lets calls in on its own count. A sudden script gets well past the plan.
+  hint: Each gateway sees a small part of the script. Who could see all of it?
+  beats:
+  - say: With a bucket on each, nobody sees the whole script. Maple's real limit is {{split_rate}}.
+    board: gateway-counts@on-each
+  - say: So move the buckets into one quota store, a store in memory such as Redis. Every gateway asks it before each call.
+    board: gateway-counts@shared
+    note: 'quota store: one count for all'
+  - say: The refill, the check and the take are one atomic step. Nothing else can come between them. Otherwise two gateways
+      could both take the last token.
+    note: 'atomic: check and take together'
+  - say: The trip stays inside our region. It takes {{check_ms}} for the slowest 1% of calls, and we have {{check_budget}}.
+  - say: One node of the store takes {{store_node_steps}}. The next step adds a second trip to every call, so one node would
+      run with little to spare. We split the store by tenant over {{store_nodes}}, each with a copy.
+    board: map@one-count
+  - say: So a tenant's counts all sit on one node. A rate, though, counts how often calls arrive. It says nothing about how
+      long each one runs.
+  term: atomic-step
+- step: at-once
+  frame: One afternoon Harbor's documents get long. It keeps to its rate of {{harbor_rate}}, but the API fills up, and everyone's
+    calls slow down.
+  ask: Harbor stays exactly at its rate, but each call now takes {{heavy_call_s}} instead of {{call_s}}. How much of the API
+    does it hold, and what limit stops that?
+  answers:
+    right:
+    - '{{harbor_heavy}} at once. Limit how many calls each tenant may have running at the same moment.'
+    - The rate times the time. Add a limit on calls running at once, next to the bucket.
+    wrong:
+    - says: Lower Harbor's rate
+      breaks: A rate low enough for its longest calls cuts its short calls to a trickle on every other day.
+    - says: It's within its rate, so nothing is wrong
+      breaks: Its running calls alone are more than all the room the API has to spare.
+      shows: room@long-calls
+    - says: Make Harbor's calls wait while others go first
+      breaks: That helps once calls wait inside the API, and we'll get there in the next step. Without a limit first, one tenant
+        can fill every slot, and the slots free slowly.
+  hint: If a thousand calls start each second, and each runs for 20 seconds, how many are running?
+  beats:
+  - say: Calls running at once are the rate times the time. When a call takes {{call_s}}, Harbor has a thousand running. When
+      it takes {{heavy_call_s}}, it has {{harbor_heavy}}.
+    note: running at once = rate x time
+  - say: The API can run {{api_room}}. A normal peak leaves {{spare_room}} of that spare. Harbor's long calls want far more.
+    board: room@long-calls
+  - say: So each plan also gets a concurrency limit, the most calls a tenant may have running at once. Harbor's is {{harbor_at_once}}.
+    board: room@limited
+    note: 'concurrency limit: calls at once'
+  - say: The quota store keeps that count next to the bucket. In the same step that takes a token, the call takes a slot. If
+      either is missing, it takes neither.
+    board: map@at-once
+  - say: When the call ends, the gateway gives the slot back. What if the gateway dies first? Each slot frees itself after
+      {{call_limit}}, the longest a call may take.
+  - say: The cost is Harbor's. With long calls, it gets only a tenth of its rate. And every tenant has a limit now, but we
+      sell more slots than the API has.
+  term: concurrency-limit
+- step: take-turns
+  frame: On the last afternoon of the quarter, all {{large_tenants}} send long documents. Each keeps to its limit. Together
+    they want {{sold_slots}} at once, and the API can run {{api_room}}.
+  ask: Every tenant is inside its limits, and the API is still full. Maple sends one call. Who should get the next free slot?
+  answers:
+    right:
+    - Maple, because it has nothing running. Keep a line for each tenant, and serve the one using the least of its share.
+    - Whoever is furthest below its fair share, not whoever came first.
+    wrong:
+    - says: Whoever came first
+      breaks: A large tenant's waiting calls all start before Maple's one. Its load becomes everyone's wait.
+      shows: turns@by-arrival
+    - says: The tenant that pays the most
+      breaks: While the large tenants have calls waiting, Maple's call never starts.
+    - says: Sell no more slots than the API has
+      breaks: Nobody would wait. But tenants seldom use their whole limit, so most of the servers we pay for would stand idle.
+  hint: Harbor has four calls running here. Maple has none. Does order of arrival feel fair?
+  beats:
+  - say: Take a tiny server with four slots. Harbor runs four calls and has three waiting. Then Maple's one call arrives. By
+      order of arrival, it waits for three of Harbor's to start.
+    board: turns@by-arrival
+  - say: Instead, each API server keeps a line for each tenant. When a slot frees, it goes to the waiting tenant using the
+      least of its share. That's fair queuing.
+    board: turns@by-share
+    note: 'fair queuing: smallest share goes next'
+  - say: The share comes from the plan. Harbor pays for ten times Maple's limit, so it gets ten times the slots while both
+      are waiting. When Maple has no calls, others use its share.
+  - say: How long is the wait? A real server runs {{server_slots}} at once. Even full of long calls, a slot frees every {{slot_free_s}}
+      on average.
+  - say: A call that has waited {{queue_wait}} is refused with a 503, which means busy, try again. It costs nothing.
+    board: map@take-turns
+  - say: A running call is never stopped, and each server knows only its own calls. So shares are right on average, not exactly.
+      The API is safe now. But nothing in the design knows what a call costs.
+  term: fair-queuing
+- step: hold-first
+  frame: Now the money. Maple set a cap, and it has 10 cents left. Five calls start at the same moment. Each may cost up to
+    4 cents, and each will turn out to cost 3.
+  ask: We learn a call's real cost only at the end. How do we keep Maple under its cap?
+  answers:
+    right:
+    - Set aside the most each call can cost before it runs, and give back what it didn't use.
+    - Hold 4 cents a call. Two fit in 10 cents, and the rest are refused.
+    wrong:
+    - says: Add each call's cost when it finishes, and refuse once the cap is reached
+      breaks: Calls that start together all see the same 10 cents free. All five run, and they come to 15.
+      shows: ten-cents@at-finish
+    - says: Guess the cost from the length of the document
+      breaks: A guess can be low. Then the call goes past what we set aside for it.
+    - says: Let a tenant near its cap run one call at a time
+      breaks: It stays under the cap only if we also know the call can't cost more than is left. And the tenant crawls long
+        before its money is gone.
+  hint: What did we do with slots, before a call ran and after it ended?
+  beats:
+  - say: Count at the finish, and all five calls see 10 cents free. They all run, and they cost 15.
+    board: ten-cents@at-finish
+  - say: 'So do what we did with slots: take it before the call, and give back what wasn''t used. That''s an authorization
+      hold, like a hotel does with your card.'
+    note: 'hold: the most it can cost, first'
+  - say: The database keeps a row for each tenant and month, with the cap, what's spent and what's held. One update checks
+      and holds together, so two calls can't take the same cents.
+  - say: Each call holds 4 cents. Two fit, and the other three are refused with a 402, payment required.
+    board: ten-cents@held
+  - say: Those two finish at 3 cents each, so 6 are spent and 4 are free. One more fits, and costs 3. Now 9 are spent, and
+      the last cent buys nothing.
+  - say: How do we know a call can't cost more than its hold? The call carries the most words it may write, and the API stops
+      there.
+  - say: 'Is it worth it? Counting at the finish could go {{finish_over}} over for Maple. That''s small, but thousands of tenants
+      may be near their caps, and we pay for what slips past.'
+  - say: The cost is a second trip. Every call now waits for a write to its tenant's row. For Maple that's fine. Harbor has
+      only one row too.
+    board: map@hold-first
+  term: authorization-hold
+- step: hand-out-credit
+  frame: Harbor's calls each write its row twice, once to hold and once to finish. A write locks the row for {{row_commit_ms}},
+    until a second machine has it too. So writes to one row go one after another.
+  ask: Harbor's row takes {{row_updates}}. Its calls need {{harbor_updates}}. How do we keep the cap strict?
+  answers:
+    right:
+    - Give the quota store a piece of the money at a time, already counted as spent, and take holds from that.
+    - Reserve credit in larger amounts, so the database is asked rarely.
+    wrong:
+    - says: Split the database by tenant over more machines
+      breaks: One tenant's row is still one row, and Harbor alone is too much for it.
+    - says: Save up the updates and write them once a second
+      breaks: For that second, every new call sees old numbers. Calls that start together pass the cap again.
+    - says: Keep the balance only in the quota store
+      breaks: Its copy runs a few milliseconds behind. When a node stops, its last holds are forgotten, with nothing to correct
+        them.
+    - says: Split Harbor's money over several rows
+      breaks: The writes would fit. But near the cap one row is empty while another has money, and each call still waits for
+        the database.
+  hint: You don't ask your bank before each coin you spend. What do you do instead?
+  beats:
+  - say: Here are the two, to scale. One row can't keep up with Harbor.
+    board: row-writes
+  - say: So the database hands Harbor's quota node a piece of the money, {{lease_dollars}}, good for {{lease_life}}. That's
+      a lease.
+    board: lease@piece
+    note: 'lease: a piece of money, for a while'
+  - say: The database counts it as spent the moment it hands it out. And it hands out only what still fits under the cap.
+  - say: Holds now come out of the lease, in the same step as the token and the slot. So the check is one trip again.
+    board: lease@holds
+  - say: When the lease's last call has ended, the node reports what was spent, and the rest goes back. A busy tenant's next
+      lease is fetched before this one runs out.
+    board: lease@rest
+  - say: Even if every call costs the most it can, a lease lasts Harbor {{harbor_lease_s}}. So its row gets a write or two
+      every few seconds.
+  - say: Why is the cap still safe? All leases fit under the cap. All holds fit in their lease. And no call costs more than
+      its hold.
+    note: call in hold, hold in lease, lease in cap
+  - say: A lease also ends at midnight, at the latest, by the quota node's clock. So each lease belongs to one month.
+  - say: There are costs. A lowered cap waits for the open lease to end. And the first call after a quiet minute waits for
+      the database.
+    board: map@hand-out-credit
+  term: lease
+- step: record-first
+  frame: We know how much money is left. We don't have a list of the calls that used it, and an invoice needs one. Say an API
+    server sends Maple its summary, then dies before it writes down what the call used.
+  ask: A machine can die between any two steps. Which should happen first, the answer to Maple or the record of what it used?
+  answers:
+    right:
+    - The record. Save it somewhere that survives a crash, and only then send the answer.
+    - Record first. If the server dies before that, nobody has an answer and nobody is billed.
+    wrong:
+    - says: Answer first, so the customer waits less
+      breaks: A crash between the two leaves an answered call with no record, so nobody pays for it.
+      shows: who-knows@answer-first
+    - says: Use the money taken from the lease as the bill
+      breaks: It says how much is gone, but not on which calls. No line of the invoice could be explained.
+    - says: Count from the gateways' access logs
+      breaks: A line there is written after the answer, on one machine's disk. It's lost with that machine.
+  hint: Try both orders, and let the server die in the middle. Which one leaves us with a mess?
+  beats:
+  - say: Answer first, and a crash leaves Maple with its summary and us with nothing to bill.
+    board: who-knows@answer-first
+  - say: So turn it around. The API server knows how many words it wrote. It writes a record of that, and only then sends the
+      answer.
+    board: who-knows@record-first
+    note: record first, answer second
+  - say: The record goes to a durable log, such as Kafka. That's a list that only grows, kept on three machines, so losing
+      one loses nothing.
+    note: 'durable log: kept on three machines'
+    board: map@record-first
+  - say: The record says which tenant, when the call was let in, the words, the price, the cost, and which lease paid.
+  - say: Records have a deadline too. The log stamps when it saved each one. It counts only if that's within {{call_limit}}
+      of the call being let in. After that no answer goes out, and the call is free.
+    note: saved in time, or free
+  - say: The wait is small, {{log_ms}} for the slowest 1% of calls, on a call that takes {{call_s}}. If the server dies before
+      the record is saved, the work is lost and we pay for it.
+  - say: And if the log can't be written at all, no answer goes out. Callers get a 503.
+  term: durable-log
+- step: same-id
+  frame: Maple's call M7 ran, and its record was saved. Then the connection dropped, and the answer was lost. Maple's client
+    sends the call again. If it simply runs again, there are two records for one summary.
+  ask: The first call did run and was recorded. How do we bill it once?
+  answers:
+    right:
+    - The client puts an id on the call and repeats it when it tries again. We run and bill each id once.
+    - An idempotency key from the client, with the saved answer sent back for a copy.
+    wrong:
+    - says: 'Drop two records that look the same: same tenant, same words, same second'
+      breaks: Two real calls can look the same. And a resend a minute later looks different.
+    - says: Have our gateway give each call an id as it arrives
+      breaks: The second copy arrives as a new call and gets a new id. So it's billed again.
+    - says: Tell customers not to send calls again
+      breaks: They can't tell a lost answer from a call that never ran. Without a resend they'd have no summary.
+  hint: Only one side knows that the second call is the first one again. Which side?
+  beats:
+  - say: Here's M7. It runs, and its answer is lost on the way.
+    board: resend@lost
+  - say: 'Only the client knows it''s the same call. So the client puts a request id on it, and repeats the id. That''s an
+      idempotency key: many copies, one effect.'
+    note: 'idempotency key: many copies, one effect'
+  - say: The quota store looks at the id first. A new id is marked as running. A copy of a running call takes nothing, and
+      is told to ask again shortly.
+  - say: A copy of a finished call takes nothing either. The gateway sends the saved answer, which the API server stored just
+      before it wrote the record.
+    board: resend@again
+  - say: Where do the answers live? In a store on disk that drops them after {{resend_h}}. One busy day can reach {{answers_day}},
+      too much for memory. After that time, an id counts as a new call.
+    board: map@same-id
+  - say: Two records for M7 can still happen. A server that hears nothing from the log writes again. So the record carries
+      the id, and whoever counts records counts each id once.
+  - say: What if the server running a call dies? The id stays marked until its slot frees, after {{call_limit}}. Then the copy
+      runs, with a new hold, and it's still billed once.
+  term: idempotency-key
+- step: minute-totals
+  frame: The log has everything an invoice needs, but nobody can see it. Harbor opens its usage page to see the month so far.
+    Its log can hold {{month_records}}.
+  ask: Harbor wants its spend this month, now. What do we keep so that the page is quick?
+  answers:
+    right:
+    - Totals for each minute, built as the records come in. The page adds up the minutes.
+    - A worker that reads the log and keeps one row per tenant per minute.
+    wrong:
+    - says: Keep one running total for each tenant
+      breaks: It's quick to read. But it can't show a day or an hour, or say which calls are in it.
+    - says: Since we have totals now, refuse calls from them too
+      breaks: They run minutes behind. A fast tenant spends far past its cap before the total shows it.
+    - says: Show what the quota store has taken from the leases
+      breaks: That counts holds for calls still running. So the number goes down as they finish, and it can't say which days
+        it was.
+    - says: Add up the records when the page opens
+      breaks: That's billions of records for one load of Harbor's page. A database built for sums can do it, at that price every
+        time.
+  hint: The page shows days and hours, never single milliseconds. How small a piece does it need?
+  beats:
+  - say: A worker reads the log as it grows. Let's call it the meter. Here are some records.
+    board: usage-page@records
+  - say: For each tenant, the meter keeps one row a minute. Totals built ahead of time like this are a rollup.
+    board: usage-page@rows
+    note: 'rollup: a row a minute'
+  - say: See the second M8? The log is split by tenant, so both copies reach the same meter. It remembers each id for {{resend_h}},
+      and skips the copy.
+  - say: A month is at most {{month_minutes}} for each tenant. The page adds those up quickly.
+    board: usage-page@page
+  - say: A call counts in the minute it was let in, and its record may come up to {{call_limit}} later. So a minute isn't complete
+      right away, and the page says how far it has counted.
+    note: '"up to 14:05"'
+  - say: The page runs about {{page_lag}} behind. In that time Maple could spend {{lag_over}}. So the cap never reads these
+      totals. It uses the leases.
+    board: map@minute-totals
+  term: rollup
+- step: node-stops
+  frame: Back to Maple's last 10 cents, now in one lease. Two calls hold 4 cents each. Then the quota node stops. Its copy
+    runs a few milliseconds behind, and has seen only the first hold.
+  ask: The copy takes over, and it shows 6 cents free. What may it do about money?
+  answers:
+    right:
+    - Not trust that lease. Ask the database for a new one, since the database counts the old lease as spent.
+    - Start from a new lease, and work out later from the records what the old one really spent.
+    wrong:
+    - says: Carry on. It's only a few milliseconds behind
+      breaks: The hold from those milliseconds is missing. So the same cents are handed out twice, and three calls can cost
+        12.
+      shows: copy-behind@node-gone
+    - says: Wait for a second machine to save every hold before a call starts
+      breaks: No hold is lost if one machine stops. But every call waits for the second machine, and stops when that one is
+        slow.
+    - says: Let every call in until the copy is ready
+      breaks: Nobody is refused. But in {{failover_s}}, one node's calls can cost up to {{open_cost}}, and we pay for any that
+        pass a cap.
+  hint: Who still counts those 10 cents as gone, whatever the node forgot?
+  beats:
+  - say: The node held 8 cents. Its copy knows of 4. Let one more call in, and three calls share 10 cents.
+    board: copy-behind@node-gone
+  - say: 'A copy taking over for a machine that stopped is a failover. The rule here: the copy never uses the lease it was
+      copied. It asks the database for a new one.'
+    board: copy-behind@new-lease
+    note: 'failover: copy takes over, new lease'
+  - say: The database counted the whole old lease as spent. So whatever it hands out now is safe, even if the old node is only
+      cut off and still running.
+  - say: When does Maple get the rest back? The old lease takes no holds after {{lease_life}}, and its last record counts only
+      within {{call_limit}} of that. Once the meter has read past that time, no more can come.
+  - say: The meter adds up the records that name the old lease. That's 6 cents here. The database puts 6 in place of 10, and
+      4 are free again.
+    board: map@node-stops
+    note: settled from the records
+  - say: What do callers see? For about {{failover_s}}, a 503, try again. A tenant near its cap may wait longer, about {{lease_stuck}}
+      in all.
+  term: failover
+- step: close-month
+  frame: It's midnight on 30 June. One of Maple's calls started at 23:59:50 and is still running. And the page's total was
+    added up once, by one worker. If it ever skipped a record, nothing would show it.
+  ask: The usage page has a total for Maple. Can we send it as the invoice?
+  answers:
+    right:
+    - No. Wait until no more June records can count, then count again from the records and compare.
+    - Count the month a second time from the saved records, and send the invoice only if the two agree.
+    wrong:
+    - says: Yes, it comes from the same records
+      breaks: Calls let in before midnight are still running. And a mistake in the live count would go straight onto the invoice.
+    - says: Bill what the leases say was spent
+      breaks: It's a sum with no calls behind it. And a lease lost with its node counts as fully spent until it's settled.
+    - says: Put the late call in July, since it ended in July
+      breaks: June's money paid for it. In July, the cap and the invoice would no longer agree.
+  hint: Once an invoice is sent, it can't change. What would you want to check before you send it?
+  beats:
+  - say: Which month is the late call in? The month whose lease paid for it. That's June, even though it ends in July.
+    board: month-end@night
+  - say: No June lease runs past midnight, and a record counts only within {{call_limit}} of its call. So a minute after midnight,
+      June is fixed.
+    board: month-end@fixed
+    note: June is fixed at a minute past
+  - say: The log's records are also kept as files. {{close_h}} after midnight, those files are complete, and a job counts June
+      again.
+    board: map@close-month
+  - say: It leaves out records that came too late, keeps one per id, and uses the price written in each. So a price change
+      can't rewrite June.
+  - say: Then it compares its sum with the minute totals, and with the cap. Two separate counts, checked against each other,
+      are a reconciliation.
+    note: 'reconciliation: count twice, compare'
+  - say: If they agree, the invoice goes out. If not, a person looks first. And a sent invoice never changes. A mistake found
+      later goes on the next one.
+  term: reconciliation
+recap:
+- say: Here's the whole system. We started with one gateway and a bucket for each tenant.
+  board: map
+- say: 'The first half protects the API: one shared count, a limit on calls at once, and a fair turn when it''s full.'
+- say: 'The money works the same way: take it before the call, and give back what''s left. Leases keep that away from the database.'
+  board: flow-call
+- say: 'The records make it a bill: saved before the answer, one id counted once, and totals for each minute.'
+  board: flow-month
+- say: And when something breaks, a lost node or a month's end, the records settle it.
+- say: If you remember one thing, make it this. Take the money before the call, and let the records decide what it really
+    cost.

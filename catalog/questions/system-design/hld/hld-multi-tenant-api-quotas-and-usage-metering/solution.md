@@ -72,7 +72,7 @@ The peak needs {{gateways}}. A load balancer, which spreads calls over servers, 
 
 > Think first: Maple's calls now land on {{gateways}}, each with its own bucket. How many calls a second can Maple send, and what do we change?
 
-With a bucket on each, Maple's real limit is {{split_rate}}. The gateways need one count between them.
+With a bucket on each, Maple's real limit is {{split_rate}}, in place of {{plan_rate}}. The gateways need one count between them.
 
 | Option | Verdict |
 |---|---|
@@ -110,7 +110,7 @@ Harbor's limit is {{harbor_at_once}}. Now its long calls take a thousand of the 
 
 A gateway can die before it gives a slot back. So each slot frees itself after {{call_limit}}, the longest a call may take. The API stops a call that reaches that limit.
 
-It costs Harbor something: with long calls, it gets only a tenth of its rate. And the gateway now talks to the store twice, before the call and after it. Only the first trip makes the caller wait.
+With long calls, Harbor now gets only a tenth of its rate. And the gateway talks to the store twice, before the call and after it. Only the first trip makes the caller wait.
 
 Each tenant now has a limit. But we sell more slots than the API has.
 
@@ -169,7 +169,7 @@ If the first `UPDATE` changes no row, the call doesn't fit. It's refused with a 
 
 Two calls hold 8 cents, and the other three are refused. The two finish at 3 cents each, so 6 are spent and 4 are free. One more call fits, and costs 3. Now 9 are spent, and the last cent buys nothing.
 
-How bad was counting at the finish? It goes over by at most the calls Maple can run at once: {{maple_at_once}} at {{max_cost}} each, or {{finish_over}}. That's small against a cap of 500 dollars. But some tenants set a cap of 20 dollars, thousands may be near theirs, and we pay for whatever slips past.
+How bad was counting at the finish? Maple can run {{maple_at_once}} at once, so it could go over by {{finish_over}}. That's small against a cap of 500 dollars. But some tenants set a cap of 20 dollars, thousands may be near theirs, and we pay for whatever slips past.
 
 There are two costs. Near the cap, we refuse calls that would have fitted. And the check is now two trips, since every call waits for a write to the database too.
 
@@ -340,7 +340,7 @@ First, which month is that late call in? A call belongs to the month whose lease
 
 {{figure: month-end}}
 
-The log's records are also kept as files, in cheap storage for large files. The month closes {{close_h}} after midnight, once the files that hold that last hour are complete. Then the invoice job reads June's records and counts them again.
+The log's records are also kept as files, in cheap storage for large files. The month closes {{close_h}} after midnight, once the files holding that last minute are complete. Then the invoice job reads June's records and counts them again.
 
 ```sql
 -- June, counted again from the files
@@ -473,7 +473,7 @@ A raised cap works on the next lease. If Maple is being refused, the quota node 
 
 A lowered cap stops new leases at once, and the open one runs out within {{lease_life}}. Calls that already ran are still owed.
 
-Warn before the cap, not at it. When the database hands out a lease that takes a tenant past 80% of its cap, it sends one mail.
+When a lease takes a tenant past 80% of its cap, send it one mail.
 
 Each plan has a version number, and a gateway sends its version with each check. If the quota store has seen a newer one, it answers "read the plan again".
 
@@ -511,7 +511,7 @@ A script that ignores its refusals still costs a trip each time. So when a bucke
 
 Add up what each plan is sure of when everything is full. That must fit in the API with one group of servers lost, at the peak. The limits on calls at once can add up to more, because tenants seldom use them all together.
 
-How much more? Watch how long calls wait in tenants' lines. If the slowest 1% wait more than a second on an ordinary day, we've sold too much. Add servers, or lower the limits of new plans.
+How much more? Watch how long calls wait in tenants' lines. If the slowest 1% wait more than a second on an ordinary day, we've sold too much. Then add servers, or lower the limits of new plans.
 
 ### Several regions, one cap {#regions}
 
