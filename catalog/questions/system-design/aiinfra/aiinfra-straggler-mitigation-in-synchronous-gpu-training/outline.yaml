@@ -1,0 +1,581 @@
+# Straggler Mitigation in Synchronous GPU Training: the story's spine, written before any other file, from the question
+# alone. Every other file of the question names these step ids. A number is an id in numbers.yaml; a picture is an id in
+# figures.yaml (map:<step> is the growing map's stage for that step; <figure>:<group> is a staged figure shown up to
+# that group).
+# Clock times, plan numbers, scores and the machines' names are the worked example's own values, typed here and in
+# figures.yaml's givens.
+outline: 1
+question: aiinfra-straggler-mitigation-in-synchronous-gpu-training
+
+hard: >-
+  A slow machine doesn't fail. It passes every health check, and because every machine waits for it, they all report
+  the same long step, so nobody looks guilty. Healthy machines have slow moments too, hundreds a day across the job.
+  Taking work off the slow one can quietly change what the model learns, and taking the machine out stops all the
+  others for minutes. So each action needs its evidence and its price.
+
+way_in:
+  main: follow-one-thing
+  also: [compare-on-one-input, grow-by-pressure]
+  why: >-
+    The question asks what to do about one slow machine at four moments: noticing it, during the step, in the sums, and
+    when it leaves. Those are one machine's afternoon. So we follow Machine 41 from the minute its fan stops to the day
+    it is allowed back, and add a part each time the last one can't answer what to do next. A second machine, Machine 7,
+    has one bad step and is healthy; both are put through the same test, because telling them apart is the hard part of
+    noticing. The finished LLM inference story grows by pressure on one accelerator's memory, with a number breaking
+    each design. Here one incident moves along a clock, and every step asks what we know now and what it is worth.
+    Breaking every step of a long job, with lost machines and bad checkpoints, belongs to the distributed training
+    platform's question; here that platform already exists and we only ask things of it.
+
+example:
+  story: >-
+    Tara runs a training job on {{machines}}, for {{run_days}}. By 2:00 on Tuesday afternoon a fan in Machine 41 has
+    stopped. Its chips are hot, so they lower their clocks, and all of its work takes a quarter longer. Nothing
+    crashes. Tara only sees the whole job slow down. We follow Machine 41: who names it, what is done in the next
+    minute, how the training stays right, whether it is swapped at the 2:30 checkpoint, and when it may come back.
+    Machine 7 is healthy, and has one very slow step in the same minute.
+  small: >-
+    Each machine runs {{micro}} a step, {{micro_ms}} each. Machine 41 needs {{slow_micro_ms}}. Over four steps, in
+    spreads above the middle machine, Machine 41 scores 25, 24, 26, 25, and Machine 7 scores 0.5, 30, 0.2, -0.5. The
+    running sums go 2.5, 5, 7.5, 10 and 0, 2.5, 1.2, 0. Under the plan, Machine 41 keeps {{kept}}, and Machines 90,
+    130 and 200 take one more each.
+  values:
+    person: Tara, who runs the job
+    slow_machine: Machine 41, a stopped fan
+    hiccup_machine: Machine 7, one slow step
+    receivers: Machines 90, 130 and 200
+    late_machine: Machine 90, which misses a plan
+    link_machine: Machine 9, a link at half its speed
+    switch_machines: Machines 300 to 303, behind one switch
+    spare: Machine 520
+    plan_numbers: 11 is the equal split, 12 moves work off Machine 41
+    clock: '2:00 slow, 2:01 work moved, 2:10 still slow, 2:30 swapped'
+
+scope:
+  asks:
+    - you: How big is the job, and how is the model split?
+      them: 'A model of {{params}} on {{accelerators}}, {{per_machine}} to a machine. Each machine holds one whole copy of the model, split across its accelerators. Every machine trains on its own part of each step.'
+    - you: What does slow look like, and how often does it happen?
+      them: 'A hot chip, a worn link, late data. One machine turns slow and stays slow about every {{machine_slow_h}}. Healthy machines also have a slow step now and then.'
+    - you: May we change what the model learns, to go faster?
+      them: 'No. Every token that teaches counts once, with the same weight, and the size of a step stays as it is. The last digits may differ from a run with no slow machine, but we must be able to replay any stretch exactly.'
+    - you: What does it cost to take a machine out?
+      them: 'The training platform stops the whole job, puts a spare in, loads the last checkpoint and starts again: {{restart_min}}. The new machine''s first steps are slow too, worth about {{warmup_min}}. A checkpoint is saved every {{commit_min}}.'
+    - you: Do machines crash as well?
+      them: 'Yes, each about once every {{machine_crash_h}}, and the platform restarts the job by itself, with fewer machines if it must. A repair takes {{repair_h}}.'
+    - you: Once a machine has been slow for a while, how long does it stay slow?
+      them: 'From past jobs, roughly: if it is still slow after {{persist_min}}, expect about {{more_slow_h}} more.'
+  must:
+    - Name the slow machine within a minute, and say why it is slow.
+    - Lose less time while it is still in the job, from the next steps on.
+    - 'Keep every update the one the equal split would have made, but for rounding.'
+    - Take a machine out only when that costs less than keeping it.
+  well:
+    - 'A healthy machine is wrongly suspected no more than once or twice a day across the job, and nothing is done to it.'
+    - Any stretch of the run can be replayed exactly.
+    - A machine taken out for a fault doesn't come back with it.
+  not_now:
+    - 'Starting the job, saving checkpoints, and replacing machines that crash. The training platform does these.'
+    - Finding accelerators that compute wrong answers.
+    - Choosing where in the building a job runs.
+
+numbers_that_matter:
+  - n: step_s
+    decides: 'How long one step takes with nothing slow. Every loss is measured against it.'
+  - n: wait_loss_h
+    decides: 'What one slow machine costs while everyone waits. It says how fast we must act.'
+  - n: slow_gap_h
+    decides: 'How often this happens in the job. It is ordinary work, so no person should have to be called.'
+  - n: swap_cost
+    decides: 'What taking a machine out costs the whole job. It must buy back more than that.'
+
+steps:
+  - id: copies
+    title: Give every machine a copy, and combine each step
+    reason:
+      kind: number
+      n: solo_years
+      says: 'Tara has {{train_tokens}} to train on. One machine holds the whole model, and would need {{solo_years}}.'
+    idea: >-
+      Put a copy of the model on every machine and share each step's text among them. The text is cut into micro-batches, small
+      pieces of {{micro_tokens}} each. A step has {{step_micro}}, so {{micro}} for each machine. A machine works through
+      its own one after another and averages their gradients, the small changes each one asks for. Then all machines combine: an all-reduce, in two
+      halves. For the updating only, the model is divided into one slice for each machine. First the machines' averages are averaged, which is right while all run the same number. Each machine ends
+      with the result for its slice, and updates it. Then the new slices are passed round, so every copy is the same again. Each machine
+      is the only one that updates its slice and keeps its history, so none can be left out while the job runs.
+    moves: [deciding-number, numbered-flow]
+    worked: >-
+      Inside a machine, each accelerator holds its part of the weights and of the gradient sum: {{slice_bytes}} of its
+      {{acc_memory}}. Nearly all of it crosses its network link each step, since the other machines need their parts, which takes {{combine_s}} of the
+      {{step_s}}. The rest is its {{micro}}, {{micro_ms}} each.
+    cost: 'The combine can''t finish until the last machine''s gradients are in. So every step takes as long as the slowest machine.'
+    leaves_open: 'At 2:00 Machine 41 turns a quarter slower. The step goes from {{step_s}} to {{slow_step_s}} for all {{machines}}, which wastes {{wait_loss_h}}. Which machine is it?'
+    numbers: [train_tokens, solo_years, step_micro, slice_bytes, acc_memory, combine_s, step_s, slow_step_s]
+    term: all-reduce
+    pictures: ['one-step:equal', 'one-step:one-slow', map:copies]
+    ask: One machine would need years. How do hundreds of them train the same model together?
+    wrong:
+      - says: Let each machine train alone, and average the models at the end
+        breaks: 'the copies drift apart, and the average of models that went different ways is not the model one run would give'
+      - says: Let each machine update a shared model whenever it is ready
+        breaks: 'gradients arrive worked out from old weights, so what the model learns depends on who was fast; the question asks for the same training'
+    exit: What do the machines do in one step, and why does one slow machine slow them all?
+
+  - id: busy-time
+    title: Time each machine's own work, not its step
+    reason:
+      kind: example
+      says: 'Tara lists every machine''s step time. All {{machines}} say {{slow_step_s}}, Machine 41 and the fastest alike, because the fast ones spent the difference waiting.'
+    idea: >-
+      Stop timing before the waiting starts. Each machine reports its busy time: how long it worked on its own micro-batches,
+      timed on the accelerators, divided by how many micro-batches it ran. Then compare machines within the same step. They all
+      did the same kind of work at the same moment, so take the median, the machine in the middle, and ask how far above
+      it each one sits. We measure that distance in spreads, the usual gap between healthy machines, about {{spread_pct}}
+      of the busy time. Chips differ a little for good, so first take off each machine's own usual offset, measured when it passed its test; a machine more than {{small_pct}} behind there isn't let in.
+      Anything that slows everyone at once moves the median too, and accuses nobody. The machine is
+      what we name, since its accelerators wait for each other in every layer; each chip's clock and heat say which one.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      The middle machine takes {{micro_ms}} for a micro-batch. Machine 41 takes {{slow_micro_ms}}, which is 25 spreads above.
+      Its step time was the same as everyone's.
+    cost: 'Every machine sends a few timings each step. They go out after the step, and nobody waits for them. A machine that stops reporting is marked unknown, never healthy.'
+    leaves_open: 'In the same minute Machine 7 scores 30 on one step, higher than Machine 41, and it is healthy.'
+    numbers: [machines, slow_step_s, spread_pct, micro_ms, slow_micro_ms]
+    term: busy-time
+    pictures: ['who:step-time', 'who:busy-time', map:busy-time]
+    ask: Every machine reports the same long step. What would you measure instead?
+    wrong:
+      - says: Pick the machine with the longest step
+        breaks: 'they all end the step together, since each waits for the slowest'
+      - says: Compare each machine with its own past
+        breaks: 'anything that slows every machine at once, such as longer text or a save in the background, accuses all of them'
+    exit: Why does step time name nobody, and what do we compare instead?
+
+  - id: running-sum
+    title: Add up the evidence over a few steps
+    reason:
+      kind: number
+      n: single_alarms
+      says: 'A healthy machine has a very slow step about every {{hiccup_gap_h}}: a background task, a burst on the network. If one slow step were enough, the job would accuse {{single_alarms}} a day.'
+    idea: >-
+      Keep a running sum for each machine, a method called CUSUM. Each step, take its score, but count no more than
+      {{cap}} of it, so one wild step can't decide. Take off an allowance of {{allowance}}, which a healthy machine rarely
+      beats. Add what is left to the sum, and never let the sum go below zero. When it reaches {{line}}, the machine is a suspect, and the sum stops there. When it is back at zero, the suspect is cleared, which takes about {{clear_steps}} at normal speed. A hiccup is forgotten in a few steps. A lasting slowdown climbs every step, and the step where the climb
+      began says when it started. A suspicion takes nothing out of the job.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: One step above a line
+        verdict: breaks
+        why: '{{single_alarms}} accused a day, all healthy'
+      - try: The average of the last ten steps
+        verdict: works at a cost
+        why: 'a hiccup of 30 leaves an average of 3, so the bar has to sit above that, and a machine only {{small_pct}} slow is never found'
+      - try: Four steps in a row above 3 spreads
+        verdict: works at a cost
+        why: 'catches Machine 41 just as fast, but a machine only {{small_pct}} slow is under that bar half of the time, and starts again from nothing'
+      - try: A running sum, capped, with an allowance
+        verdict: our pick
+    worked: >-
+      Machine 7 scores 0.5, 30, 0.2, -0.5. Its sum goes 0, 2.5, 1.2, 0. Machine 41 scores 25, 24, 26, 25. Each counts as
+      {{cap}}, less {{allowance}}, so its sum goes 2.5, 5, 7.5, 10. It is a suspect after {{catch_steps}}, about
+      {{catch_s}}. A machine only {{small_pct}} slow takes about twice as long. Hiccups themselves cost the job less than one percent, and nothing is done about them: each is over before anyone could act.
+    cost: 'Three settings to choose, and replayed timings from clean runs to choose them with. A machine less than {{spread_pct}} slow can stay hidden for days, and between that and {{blind_pct}} it is found late. Go deeper says why that is cheap.'
+    leaves_open: Machine 41 is a suspect. We know that it is slow, and not why.
+    numbers: [hiccup_gap_h, single_alarms, cap, allowance, line, catch_steps, catch_s, clear_steps]
+    term: cusum
+    pictures: ['sums:hiccup', 'sums:lasting', map:running-sum]
+    ask: Machine 7 scored 30 once, and Machine 41 scores 25 every step. What test accuses only Machine 41?
+    wrong:
+      - says: Raise the bar until Machine 7 stays under it
+        breaks: 'its one step was higher than any of Machine 41''s, so a bar that spares Machine 7 misses Machine 41'
+      - says: Wait ten minutes and see who is still slow
+        breaks: 'every step in those minutes is slow for the whole job; that wait suits the choice to remove a machine, not the first suspicion'
+    exit: What does one wild step add to the sum, and what does a lasting slowdown add?
+
+  - id: cause
+    title: Ask why it is slow before touching it
+    reason:
+      kind: example
+      says: 'Machine 41''s fan has stopped. Later that afternoon Machine 9''s link drops to half its speed, and Machines 300 to 303 all get their text late. One action can''t fix all three.'
+    idea: >-
+      Report {{timings}}, not one: busy time, the wait for data, and the time of its own sends in the combine. Each has
+      its own running sum against the other machines. Then ask in a fixed order. Are several suspects behind one switch or
+      one store? Then the shared part is at fault, and it goes to a person; no machine is touched. If the suspect is
+      alone, which time grew? The wait for data: a person fixes the loader, the program that reads the text, and work may be moved meanwhile. The sends: the link is worn. A slow
+      receiver also holds up the machines that send to it, so the link's own error count and speed say which end is bad. Busy time, with low clocks and high heat: thermal throttling, a chip
+      slowing itself to cool down. Busy time with a normal clock: the machine itself, cause unknown.
+    moves: [numbered-flow, tiny-example]
+    worked: >-
+      Machine 41 is alone, its busy time grew, and its clock is low and its heat high. So it is throttling: work can be
+      moved off it, and it may be swapped. Machine 9 is alone and its sends grew: the step takes {{link_step_s}}, which costs {{link_loss_h}}, and moving its work won't help, since it sends the same gradients however few micro-batches it runs. Machines 300 to 303 share
+      a switch: nothing to swap.
+    cost: 'More sums mean more chances to be wrong: about {{false_day}} healthy suspects a day over the whole job, measured by replaying clean runs. That is a line in a log, since such a machine is rarely more than a percent or two slow, is soon cleared, and no work is moved below {{gain_pct}}.'
+    leaves_open: 'It is 2:01. The next checkpoint is at 2:30, and until then Machine 41 stays in the job and everyone waits for it.'
+    numbers: [timings, link_step_s, link_loss_h, false_day]
+    term: thermal-throttling
+    pictures: [causes, map:cause]
+    ask: Machine 41 is slow. What do you want to know before you do anything to it?
+    wrong:
+      - says: Swap it, whatever the reason
+        breaks: 'if the switch or the data store is at fault, the spare is just as slow, and the whole job restarted for nothing'
+      - says: Check its heat first
+        breaks: 'four machines behind one bad switch would each be looked at alone; the shared part has to be ruled out first'
+    exit: Name the causes, and what we do for each.
+
+  - id: move-work
+    title: Move a few micro-batches off the slow machine
+    reason:
+      kind: number
+      n: wait_loss_h
+      says: 'Until the 2:30 checkpoint every step takes {{slow_step_s}} in place of {{step_s}}. That wastes {{wait_loss_h}}, half of that by 2:30, and nobody knows yet if the slowness will last.'
+    idea: >-
+      Machine 41 has to take part in every step, but it doesn't have to run all {{micro}}. A planner, one program for the
+      whole job, writes a plan: how many micro-batches each machine runs, and which. It numbers the plan and records it in a log before sending it. Machine 41 keeps {{kept}}, the most it can
+      finish while a fast machine does one extra. The other {{moved}} go to fast machines, one each. Every micro-batch
+      is still run once. A micro-batch is a number in a fixed dataset, so any machine can read any micro-batch, and any random choice in it is set by that number. A second slow machine sends its extra work to other machines, so the step stays
+      one micro-batch longer. When a suspect is cleared, the next plan is the equal split again. A plan starts two
+      steps ahead, so the new owners have the text ready. An extra micro-batch needs no extra memory, since a machine runs
+      its micro-batches one at a time and adds each to the same sum.
+    moves: [options-with-verdicts, deciding-number]
+    options:
+      - try: Wait for the checkpoint
+        verdict: works at a cost
+        why: 'nothing changes in the training, and the job loses {{wait_loss_h}}'
+      - try: Cut Machine 41 off when the others finish
+        verdict: breaks
+        why: 'no time is lost, but {{dropped}} of its share go untrained every step, and each example has to count once'
+      - try: 'Run every micro-batch on two machines, and take the first'
+        verdict: works at a cost
+        why: 'covers any slow machine, for twice the machines'
+      - try: Move a few micro-batches to fast machines
+        verdict: our pick
+    worked: >-
+      Machine 41 runs {{kept}} at {{slow_micro_ms}} each. Machines 90, 130 and 200 run one more than usual at
+      {{micro_ms}}, and finish last, just after it. The step takes {{moved_step_s}}, and the loss falls to
+      {{moved_loss_h}}.
+    cost: 'It saves only {{plan_saves}} by 2:30, a small sum for the two mechanisms it needs next. We keep it for three reasons: it acts in seconds and needs no restart; it is all there is for slowness too short for a swap; and it covers the hours when no spare is free. Below {{gain_pct}} slow it gains nothing, and it can''t help a worn link.'
+    leaves_open: 'Machine 41 now runs {{kept}}, and the others 16 or 17. The combine was written for equal shares.'
+    numbers: [slow_step_s, wait_loss_h, kept, moved, moved_step_s, moved_loss_h, plan_saves, gain_pct]
+    term: load-rebalancing
+    pictures: ['shares:equal', 'shares:moved', map:move-work]
+    ask: Machine 41 can't leave until 2:30. What can you change in the very next steps?
+    wrong:
+      - says: Leave Machine 41 out of the combine
+        breaks: 'it alone updates its slice of the model, so that slice would stop learning, and its micro-batches would be lost'
+      - says: Give all its micro-batches to one fast machine
+        breaks: 'that machine would then be the slowest by far; one extra micro-batch each is the least the step can grow by'
+      - says: Let each slow machine hand off its own work
+        breaks: 'every machine must agree on who runs which micro-batch, or some run twice and some never; one planner decides for all'
+    exit: How many micro-batches does Machine 41 keep, and what sets that number?
+
+  - id: weighting
+    title: Add up the gradients, then divide once
+    reason:
+      kind: number
+      n: overweight_pct
+      says: 'Each machine used to send the average of its micro-batches, and the combine averaged those. Now Machine 41 averages {{kept}} while others average 16 or 17, so each of its micro-batches counts {{overweight_pct}} more than it should. Nothing crashes.'
+    idea: >-
+      Don't average until everything is in. Each machine adds up the gradients of its micro-batches, which is gradient
+      accumulation, and counts the tokens it trained on. The combine adds the sums, and adds the counts. Then each machine
+      divides its slice of the total by the total count, once, before it updates. Every token counts the same, whoever ran
+      it. The update also clips: it shrinks a gradient whose total length, its norm, is over a limit. A machine sees only its own slice, so each adds up the
+      squares of its slice, and one more small combine adds those, with the token counts, for everyone. All then divide, clip and update alike.
+      Count tokens, not micro-batches, because some micro-batches hold padding that teaches nothing.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      A tiny case with one number per micro-batch. Machine A runs 1 micro-batch with gradient 8. Machine B runs 3, each 4. Averaging
+      the averages gives (8 + 4) / 2 = 6. Adding first gives (8 + 12) / 4 = 5, the same as when each ran two. Moving work
+      changed the first answer and not the second.
+    cost: 'One more small combine, a few numbers long, before each update. The order of adding changes with the split, so the last digits of the result can differ from the equal split''s. Go deeper says why we accept that.'
+    leaves_open: 'The sums are right if every machine follows the same plan. A plan is a message, and messages arrive late.'
+    numbers: [overweight_pct, kept]
+    term: gradient-accumulation
+    pictures: ['averages:of-averages', 'averages:sum-first', map:weighting]
+    ask: 'Machine 41 ran {{kept}}, and the others 16 or 17. How do you combine their gradients?'
+    wrong:
+      - says: Average the machines' averages, as before
+        breaks: 'micro-batches on a machine with fewer of them count for more, so the training leans towards them'
+      - says: Weight each machine by the micro-batches the plan gave it
+        breaks: 'the tokens that teach vary from micro-batch to micro-batch, so equal numbers of micro-batches don''t count the same'
+    exit: Why do we add gradients and counts first, and divide only once?
+
+  - id: agree
+    title: Check that every machine used the same plan
+    reason:
+      kind: example
+      says: 'Plan 12 moves a micro-batch from Machine 41 to Machine 90. Machine 90 gets it late and runs plan 11''s share. One micro-batch is trained by nobody, and nothing shows it.'
+    idea: >-
+      Every plan has a number. In the small combine before the update, each machine also puts in the number of the plan it
+      used, how many micro-batches it ran, and a checksum of which ones. A few bytes, combined in full, so every machine sees the
+      same result: the lowest plan number, the highest, the micro-batches run in all, and the checksums added up, which must be the full list's. If all of it matches, all update. If not, none does. They throw the step's gradients away and run it
+      again on the equal split, which every machine knows without being told. The failed plan is dead, and all stay on the equal split until the planner sends the same moves under a higher number. If the equal split fails too, or three plans in a row, plans stop and a
+      person is called.
+    moves: [numbered-flow, wrong-answer-failing]
+    worked: >-
+      Lowest plan 11, highest plan 12, and one micro-batch short of {{step_micro}}. No update happens. The step runs again with
+      {{micro}} on each machine, and the weights never saw the bad sum. The timings record the plan each machine really used,
+      so a replay follows what happened, not what was planned.
+    cost: 'A late plan costs one step run twice, and a few more at the old length until plan 13. The check is cheap, since it rides in a combine we already have.'
+    leaves_open: 'By 2:10 Machine 41 is still slow. The job still loses {{moved_loss_h}}, and swapping it would stop all {{machines}}.'
+    numbers: [step_micro, micro, moved_loss_h]
+    term: consistency-check
+    pictures: ['late-plan:slips', 'late-plan:caught', map:agree]
+    ask: Machine 90 never got the new plan. How do you stop that step from harming the model?
+    wrong:
+      - says: Wait until every machine confirms the plan
+        breaks: 'the word to start is a message that can be late too, and a machine can still run the wrong micro-batches; what it really ran is known only at the combine'
+      - says: Look for a jump in the loss
+        breaks: 'one missing micro-batch among thousands moves the loss far less than its usual wobble'
+    exit: What do the machines compare before an update, and what happens when it doesn't match?
+
+  - id: swap-rule
+    title: Swap it only when that costs less from now on
+    reason:
+      kind: number
+      n: swap_cost
+      against: moved_loss_h
+      says: 'A swap stops every machine for {{restart_min}}, then a new machine settles in: {{swap_cost}}. With its work moved, Machine 41 costs {{moved_loss_h}}. Which is less depends on how long it will stay slow.'
+    idea: >-
+      Look forward, not back. The hours already lost are lost either way. A swap breaks even after {{even_h}} of further
+      slowness. Two things can end it. The machine may get better: one still slow after {{persist_min}} stays slow about
+      {{more_slow_h}} more. Or something crashes: that restarts the job every {{crash_gap_h}} anyway, and a slow machine
+      swapped then costs no extra restart. Either may come early, so the first of the two comes sooner than either alone: about {{ahead_h}} to expect. So the planner compares the
+      loss over those hours with one restart. It uses whatever loss is left, so a worn link, whose work can't be moved,
+      pays a swap back within an hour. If the loss is bigger, the machine goes at the next checkpoint, when a restart
+      throws no training away. If not, it is marked and goes with the next crash. The loss is counted against the slowest healthy machine. All that qualify go in one restart.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: Swap at the first suspicion
+        verdict: works at a cost
+        why: 'quick, but many slowdowns pass in minutes, and some suspects are healthy; each would cost {{swap_cost}}'
+      - try: Never swap, keep its work moved
+        verdict: works at a cost
+        why: 'fine for a few hours; past {{even_h}} it costs more than the swap'
+      - try: Wait for the next crash
+        verdict: works at a cost
+        why: 'right for a machine that costs the job less than {{now_pct}} of its speed'
+      - try: Swap at a checkpoint, when the loss ahead is bigger
+        verdict: our pick
+    worked: >-
+      At 2:10 Machine 41 is still slow and the cause is its own. {{ahead_h}} ahead at {{moved_loss_h}} is {{ahead_cost}}, against {{swap_cost}}. So the planner lists it. The swap still wins if the {{more_slow_h}} from past jobs is five times too long. At the 2:30 checkpoint the platform puts Machine 520 in
+      its place, and the plan goes back to the equal split.
+    cost: 'Every lasting slowdown is paid for until the checkpoint. And the rule is only as good as the history: a new kind of fault that heals by itself would have us swap too often, so the history is worked out again each week.'
+    leaves_open: Machine 520 was standing ready. Someone had to decide how many machines stand ready.
+    numbers: [restart_min, swap_cost, moved_loss_h, even_h, more_slow_h, crash_gap_h, ahead_h, ahead_cost]
+    term: break-even
+    pictures: [hours, map:swap-rule]
+    ask: 'It is 2:10 and Machine 41 is still slow. Do you stop the job to take it out?'
+    wrong:
+      - says: 'Yes, once it has cost us more than a swap'
+        breaks: 'what it has cost is gone either way; a machine about to recover would be swapped, and one with a day ahead of it would be left waiting'
+      - says: 'No, moving its work is enough'
+        breaks: 'the loss that stays adds up to a swap in a few hours, and it is expected to last most of a day'
+    exit: What does the planner compare before a swap, and why does the next crash matter?
+
+  - id: spares
+    title: Hold spares for slow machines too
+    reason:
+      kind: number
+      n: away
+      says: 'A crash takes a machine every {{crash_gap_h}}, a lasting slowdown every {{slow_gap_h}}, and a repair takes {{repair_h}}. So about {{away}} are away at any time, and sometimes many more.'
+    idea: >-
+      Keep hot spares: machines already on, tested, with the software loaded, so a restart rarely waits for one. Size the
+      pool for a bad week, not the average: the number usually away, plus three times its square root, which is about how
+      far such a count swings. Even so, about one run in ten finds the pool empty. Slowdowns count as well as crashes. When the pool is empty, a crash restarts the job with one machine fewer: the slices are cut again and a few machines run one micro-batch more. A hot machine stays with its
+      work moved, which costs the same. A machine with a worn link is left out, since its work can't be moved.
+    moves: [deciding-number, cost-split]
+    worked: >-
+      About {{away}} away gives {{spares}} spares. For crashes alone it would be {{spares_crash}}. With none at all about six would always be missing, at {{moved_loss_h}}, against {{pool_h}} for the pool. If at 2:30 none is free,
+      Machine 41 keeps its {{kept}}, and the job loses {{moved_loss_h}} instead of {{wait_loss_h}} until one is.
+    cost: 'Spares are paid for while they stand idle. By these rates about ten would be cheapest; {{spares}} is right if crashes come twice as often, and the rates are guesses.'
+    leaves_open: 'Machine 41 is out. Overnight it cools down, and by morning it looks healthy.'
+    numbers: [crash_gap_h, slow_gap_h, repair_h, away, spares, spares_crash, pool_h, moved_loss_h]
+    term: hot-spare
+    pictures: ['pool:usual', 'pool:bad-week', map:spares]
+    ask: Machines leave for crashes and for slowness, and repairs take two days. How many spares do you hold?
+    wrong:
+      - says: As many as are away on average
+        breaks: 'about a third of the time more than that are away, and the job runs with a machine missing, at {{moved_loss_h}}'
+      - says: None, start a new machine when it is needed
+        breaks: 'the job would nearly always be about six machines short, and lose more than the pool costs'
+    exit: What sets the size of the pool, and what happens when it is empty?
+
+  - id: return
+    title: Test a machine hot before it comes back
+    reason:
+      kind: example
+      says: 'On Wednesday Machine 41 is cool. Suppose a short check at rest lets it join the spares. On Thursday it is swapped in, heats up, slows down, and costs a second swap, {{swap_cost}}.'
+    idea: >-
+      Test it under the conditions that made it slow. A machine that was taken out runs at full load for {{burn_min}}, a
+      burn-in, with its clocks, heat and links watched against healthy machines, and its answers compared with known ones. Pass, and it joins the spares. Fail, and
+      it goes to repair, then takes the test again. Taken out twice in a week, it goes to repair whatever the test says. The history belongs to the
+      machine, not the job, so it holds across jobs. A machine that has just joined isn't judged for its first
+      {{persist_min}}, since first steps are slow for everyone. The test also marks the planner's work: a machine that was
+      taken out and has nothing wrong counts as a wrong removal, and that count is watched.
+    moves: [wrong-answer-failing, numbered-flow]
+    worked: >-
+      On Wednesday morning Machine 41 starts its {{burn_min}} at full load. Its clocks drop after ten, so it fails, goes to
+      repair and gets a new fan. On Friday it takes the same test, passes, and becomes a spare.
+    cost: 'Each return takes most of an hour of a machine that could have been ready sooner. A fault that shows only once in days still gets through, and the two-in-a-week rule catches it the second time.'
+    leaves_open: Nothing. This is the final design.
+    numbers: [swap_cost, burn_min, persist_min]
+    term: burn-in
+    pictures: ['back-again:loop', 'back-again:tested', map:return]
+    ask: Machine 41 looks fine the next morning. When may it join a job again?
+    wrong:
+      - says: When a quick check passes
+        breaks: 'a cool, idle chip isn''t throttling; the fault shows only under load'
+      - says: Never, throw it away
+        breaks: 'a fan or a cable is a cheap fix, and each machine lost for good has to be replaced in the pool'
+    exit: Why must the test be long and hot, and what else keeps a bad machine out?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-step
+      title: One ordinary step
+      lines:
+        - Each machine reads the micro-batches the current plan gives it from the fixed dataset.
+        - 'It runs them one at a time, and adds up their gradients and their token counts.'
+        - 'The first half of the combine adds the sums, so each machine has the total for its slice.'
+        - 'A small combine gives every machine the token count, the squares for the clip, the plan numbers, and the count and checksum of the micro-batches.'
+        - 'All machines used one plan and the micro-batches are complete, so each divides its slice once, clips it and updates it.'
+        - 'The second half passes the new slices round, and every copy is the same again.'
+        - Each machine sends its timings. The detector adds them to its running sums, and nobody is a suspect.
+    - id: flow-slow
+      title: Machine 41's afternoon
+      lines:
+        - 'At 2:00 its busy time per micro-batch rises a quarter. Four steps later the detector names it, with low clocks and high heat.'
+        - 'The planner writes plan 12 to its log, then sends it: three micro-batches move to three fast machines.'
+        - 'At 2:10 it is still slow. The planner expects the loss ahead to cost more than a restart, and lists it.'
+        - 'At the 2:30 checkpoint the platform asks who should go, and gets Machine 41.'
+        - 'The platform restarts the job with Machine 520 in its place, on the equal split.'
+        - 'Machine 41 fails its hot test the next morning, and goes to repair.'
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: savings
+    title: What each part saves
+    covers: 'over the run, unnamed slow machines cost up to {{unnamed_run}}, since a restart brings them back; named and swapped at the next crash, {{crash_wait_run}}; our rule {{rule_run}} plus {{spares_extra_run}} for the added spares; naming saves most, then swapping at a checkpoint; moving work saves about {{plan_saves}} each time'
+  - id: small-slow
+    title: A machine that is one or two percent slow
+    covers: 'among hundreds of machines the slowest healthy one is already about {{small_pct}} behind the middle, so a machine {{blind_pct}} slow adds almost nothing to a step; the median of its last hour shows it all the same; below a loss of {{now_pct}} it waits for the next crash'
+  - id: every-machine
+    title: When every machine slows down together
+    covers: 'a new data loader slows all; the median moves with them, so nobody is a suspect; compare the median with the run''s own last hours, and with the change made at that minute; roll it back; no work is moved and nothing swapped'
+    pictures: [median-moves]
+  - id: same-digits
+    title: Same training, not the same last digits
+    covers: 'adding in another order changes the last digits; keeping each micro-batch''s gradient apart to add in one order would take {{separate_bytes}} on an accelerator with {{acc_memory}}; so we fix the order for a given plan, run the chips in a repeatable mode, record the plan each machine used, and can replay exactly'
+  - id: prove
+    title: Showing that moving work changes nothing
+    covers: 'a small model trained from one checkpoint, with and without forced plans, several random seeds each; the gap must stay inside the usual gap between seeds; in the real run, every step under a plan passed the check; replay a doubted stretch from the log'
+  - id: pipeline
+    title: When one copy spans several machines
+    covers: 'a bigger model is cut by layers across machines, a pipeline; compare a machine only with those holding the same layers; a slow one holds back its whole copy, so micro-batches move between copies; the pipeline''s fill time is added to each step'
+    pictures: [stages]
+  - id: planner-down
+    title: When the detector or the planner stops
+    covers: 'the job never waits for either; machines keep the last plan; a new detector starts its sums from nothing and needs only a few steps; a new planner reads the last plan from the log; the log takes a plan only from a planner that has seen the last number, so two can''t both decide; no swap is asked for until it is back'
+  - id: not-waiting
+    title: Not waiting at all
+    covers: 'cutting off late work or updating without waiting keeps the speed; it skips examples or uses old weights; some teams accept this for smaller models; what it changes, how to record what was skipped, and why this team said no'
+
+pictures:
+  - id: question
+    shows: 'Hundreds of machines finish a step and wait for one that is still working'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: afternoon
+    shows: 'Tara''s afternoon on a clock: a step gets longer at 2:00, and a checkpoint is saved every half hour'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: numbers
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: every step
+    stages: [copies, busy-time, running-sum, cause, move-work, weighting, agree, swap-rule, spares, return]
+    note: 'New parts, few a step: machines and the combine; timings; detector; causes on the detector; planner and its log; sums and counts in the combine; the check; past slowdowns and the platform; spares; hot test and repair.'
+  - id: one-step
+    shows: 'One step on four machines: working, waiting, combining; then with Machine 41 slow'
+    kind: 'hand-made drawing to scale, two stages'
+    look: sketch
+    where: copies
+    stages: [equal, one-slow]
+  - id: who
+    shows: 'Three machines'' step times side by side, then split into busy and waiting'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: busy-time
+    stages: [step-time, busy-time]
+  - id: sums
+    shows: 'Machine 7''s and Machine 41''s scores and running sums over four steps'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: running-sum
+    stages: [hiccup, lasting]
+  - id: causes
+    shows: 'The questions asked of a suspect in order, with Machines 300 to 303, 9 and 41 dropping out'
+    kind: 'hand-made decision drawing'
+    look: sketch
+    where: cause
+  - id: shares
+    shows: 'Micro-batches as blocks on Machines 41, 90, 130, 200 and 7: sixteen each, then moved'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: move-work
+    stages: [equal, moved]
+  - id: averages
+    shows: 'Machine A with one micro-batch and Machine B with three, combined two ways'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: weighting
+    stages: [of-averages, sum-first]
+  - id: late-plan
+    shows: 'Machine 90 on plan 11 while the rest use plan 12, without and with the check'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: agree
+    stages: [slips, caught]
+  - id: hours
+    shows: 'Hours: until a swap pays, and until the slowness is expected to end'
+    kind: 'bar chart'
+    look: clean
+    where: swap-rule
+  - id: pool
+    shows: 'Machines away for crashes and slowness, against the spares: a usual day, a bad week'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: spares
+    stages: [usual, bad-week]
+  - id: back-again
+    shows: 'Machine 41 going round from job to spares and back, then stopped by the hot test'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: return
+    stages: [loop, tested]
+  - id: flow-step
+    shows: 'One ordinary step'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: flow-slow
+    shows: 'Machine 41''s afternoon'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: median-moves
+    shows: 'Every machine''s busy time rising together, and the median with them'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: every-machine
+  - id: stages
+    shows: 'Two copies cut across four machines each, comparing machines with the same layers'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: pipeline
