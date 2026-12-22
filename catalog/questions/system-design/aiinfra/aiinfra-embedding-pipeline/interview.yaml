@@ -1,0 +1,264 @@
+# The interviewer's notes for Embedding Pipeline, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Our staff search tens of millions of documents, product records and support tickets by meaning, so every one of
+  them has to become vectors. Take ticket 812, from a customer whose stove fills the room with smoke. Agents edit it, move it,
+  and one day delete it. Design the pipeline that makes the vectors, keeps them in step with the sources, and writes them where
+  search can use them.
+clarifications:
+- ask: What do we have to turn into vectors, and how much of it?
+  answer: '{{items}} from three sources: products, documents and support tickets. An average one is {{avg_item_tokens}}. The
+    search team decides where a text is cut, at about {{chunk_tokens}}.'
+  shows: question
+- ask: How do we hear that something changed?
+  answer: Each source has a feed of its changes that we can read again from any point. An event names the item and its version,
+    a number that only grows. It may arrive twice. There are {{changes_per_day}}, and {{text_share}} touch the text.
+- ask: How soon must a change show in search?
+  answer: Within {{freshness_min}}, deletions for privacy above all. Those always come through the feed. We read each feed at least
+    every {{poll_s}}.
+- ask: Does everything come through the feed?
+  answer: No. The ticket system clears very old tickets and says nothing. Those may stay in search for a day or two. Each source
+    can list its ids and versions, but that's heavy for it.
+- ask: What can the vector index do?
+  answer: Another team runs it. It takes {{index_write_rate}}. It can check a number kept on a record in the same step as it
+    writes, and change a record's labels without its vector. It can list one item's records, or everything. Search can be
+    pointed at another index.
+- ask: How fast is an accelerator with this model?
+  answer: The model reads at most {{max_chunk_tokens}} at once. One accelerator encodes about {{acc_tokens_s}}, and is busy {{busy}}
+    of the time. It costs {{price}}.
+- ask: Does work come in bursts?
+  answer: Yes. A team may bring in {{burst_items}} at once from an older system. That should be done within about an hour. People keep
+    editing meanwhile.
+- ask: Who may see what?
+  answer: Some ticket queues are open to a few people only, and a ticket can move between queues. Nobody may find an item they may not open.
+- ask: What happens when the model changes?
+  answer: A few times a year a larger one comes. Search must keep working, must not get worse, and there must be a way back.
+    The new one is about four times slower.
+- ask: What does the index cost?
+  answer: One index stands on {{index_machines}} at {{index_price}} each, so {{index_day_cost}}.
+- ask: What is left out?
+  answer: How the index finds the nearest vectors, where a text is best cut, and how results are ranked.
+path:
+- phase: 'Scope: what there is, how changes are heard, how soon, what the index can do'
+  minutes: 6
+  steps: []
+- phase: "Numbers: one accelerator's speed, a full fill, the index's pace"
+  minutes: 4
+  steps: []
+- phase: 'The first design: chunks, tasks, a bad item, an import'
+  minutes: 10
+  steps:
+  - chunks
+  - lend
+  - halve
+  - lanes
+- phase: Going deep on an update
+  minutes: 12
+  steps:
+  - newer
+  - marker
+  - ledger
+  - access
+- phase: Knowing it is complete
+  minutes: 6
+  steps:
+  - count
+- phase: A new model
+  minutes: 7
+  steps:
+  - beside
+  - switch
+probes:
+- step: chunks
+  first: Ticket 812 is longer than the model can read at once. What exactly ends up in the index for it?
+  push:
+  - How would you name each record?
+  good: Cuts the ticket into chunks of about {{chunk_tokens}}, one vector each, and writes a record per chunk named by ticket and place,
+    such as 812/1. Search turns the query into a vector with the same model. Everything makes {{vectors}}. Sees that one ticket's
+    records must change together.
+- step: lend
+  first: You're filling the index for the first time and one worker dies halfway. What happens?
+  push:
+  - How do you know it's dead, and not just slow?
+  - How many accelerators would you ask for? Why not twice as many?
+  good: 'Everything is {{fill_accel_h}} for one accelerator, so tasks of about {{task_tokens}}, {{task_s}} each, on loans that end after
+    {{lease_s}} without renewal. A task is done only once the index has confirmed its records. Any size from seconds to a few minutes
+    is fine. The index takes {{index_write_rate}}, so a fill lasts {{build_h}} at best and {{fill_accels}} keep pace; more would wait. Knows
+    a slow worker may write twice.'
+- step: halve
+  first: One task has now failed on two healthy workers. What's going on, and what do you do?
+  push:
+  - How long does it take you to find the cause?
+  good: One item crashes the program. Halves the task until the item stands alone, {{halve_rounds}} for about {{task_items}} and about
+    {{halve_min}} of one accelerator, mostly restarts. The good items are written. The bad one goes on a list people look at, with its error, and
+    isn't tried again until it changes. A crash is reported at once by a small program beside the worker.
+- step: lanes
+  first: At 10:00 Support brings in {{burst_items}}. At 10:02 someone fixes a typo in ticket 812. When is it searchable?
+  push:
+  - The import isn't marked as one. How do you tell?
+  - Would more accelerators solve it?
+  good: In one line it waits {{burst_wait_min}} on {{pool_accels}}. Two lines, and a free worker looks at edits first, so it waits at most
+    a task, {{task_s}}. More accelerators don't solve it, since {{rush_accels}} would stand by and the index still needs {{burst_index_min}}
+    to take the import. An unmarked flood is spotted by its rate. Notices that work now finishes out of order.
+- step: newer
+  first: The edit is in the index. Half an hour later the import's own copy of ticket 812 is encoded and written. What does search show?
+  push:
+  - A worker goes silent, someone else does its task, and then the first one wakes up and writes. What happens?
+  - Why not look up the version first, then write?
+  good: 'Without a check, the old text. Puts the source''s version on every record, and the index takes a write only if the version is
+    higher, checked in the same step. Then order and repeats don''t matter, and a refusal counts as done. The silent worker''s
+    writes are equal, so they''re refused. Looking first leaves a gap for a newer write. Uses the source''s number, never a clock''s time.'
+- step: marker
+  first: Version 1 of the ticket had five chunks, and version 2 has three. Walk me through what you write.
+  push:
+  - You removed the last two records. Now a late version 1 arrives. What happens at each place?
+  - The customer asks for the ticket to be deleted. Where else is its text?
+  good: Writes three vectors, then a record with version 2 and no vector at places 4 and 5. An empty place has no version to compare with, so
+    a late version 1 would fill it. Deletion does this at every place, and also removes the saved text and any set-aside copy. The markers are
+    cleared after about a week, long after any task is alive.
+- step: ledger
+  first: Version 2 is planned while version 1 is still waiting to be encoded. How do you know which old places to clear?
+  push:
+  - The program dies after writing two of the five records. Who finishes, and how do they know?
+  - An event for a ticket deleted last month is read again. What happens?
+  good: Keeps its own row for every place ever planned, with version, a fingerprint of the text and whether the index confirmed it. One
+    transaction raises the version if higher, compares places and adds the task. Open rows keep the task open, so the next worker
+    finishes. A deleted ticket's version is kept, so an old event plans nothing. Unchanged, confirmed text isn't encoded again. Costs {{ledger_bytes}},
+    and while it's down no change gets in.
+- step: access
+  first: Ticket 812 moves to a queue only a few people may open. Its text hasn't changed. What does your pipeline do?
+  push:
+  - The vector for that ticket was still being encoded when it moved. What happens?
+  - Someone changes team. Which records do you touch?
+  - How would you show me that nobody sees what they shouldn't?
+  good: Keeps the groups on each record and filters inside the index, so a page isn't left empty. A group change is a new version that rewrites
+    labels only, with no accelerator. An unconfirmed vector is planned again at the new version. People's groups are looked up at each search,
+    so no record changes. Hidden test tickets in closed queues, searched for all day by a program with no access.
+- step: count
+  first: No errors, nothing waiting. Convince me the index is complete.
+  push:
+  - Items keep changing while you compare. Doesn't everything look different?
+  - A source dropped a ticket without telling you. Its version in the index is 5. What do you write?
+  good: 'Compares sources with its own rows daily, and its rows with the index every few hours, by a count and a sum of fingerprints
+    over {{buckets}}. Fixes a time and leaves out what changed after it or isn''t confirmed, since {{hour_changes}} arrive in an hour. Opens only
+    buckets that differ and asks the source. An equal version is refused, so a repair carries a number of its own behind the version.
+    Alarm above {{gap_items}}. Stops when there are too many repairs.'
+- step: beside
+  first: A better model is ready. Get us onto it without search getting worse for a minute.
+  push:
+  - A ticket is deleted while you're filling. Where could it come back?
+  - Why can't old and new vectors share an index?
+  good: Builds a second index, since vectors of two models can't be compared. Sends every change to both first, then fills from the saved
+    text at the versions it has, so a newer edit wins. About {{build_changes}} arrive during a fill, so the order matters. Deletions are noted in both
+    sets of rows. {{new_fill_accels}} for about an hour, {{new_fill_cost}}.
+- step: switch
+  first: The new index is full. What exactly changes, and in what order?
+  push:
+  - Two days later ticket searches look worse. What do you do, and what might come back?
+  - What does this whole change cost, and what's most of it?
+  good: One record names both the index and the model, read whole for every query, and one write changes it. Before it, counts agree and judged
+    searches are no worse for each source. The old index keeps getting every change for about {{keep_days}}, so going back is the same write and
+    brings back nothing deleted. The second index costs {{two_index_cost}}, against {{new_fill_cost}} of encoding, so the wait is the thing to shorten.
+- step: bad-release
+  first: A new release of your worker crashes on a character that two tickets in every hundred contain. What happens overnight?
+  good: Every full task fails, and halving would set aside thousands of good tickets. Watches the share set aside, and past about one in a
+    thousand stops lending tasks, pages someone and goes back to the last release. Plans the set-aside items again as repairs. An edit that is
+    set aside has its old text marked as gone, not left in search.
+- step: lost-day
+  first: The index team restores part of the index from yesterday's backup. What's wrong now, and how do you notice?
+  good: Edits are old and deleted tickets are back, while our own rows say confirmed. The next count shows it, over the repair limit, so a person
+    confirms. Everything confirmed since the backup is planned again as repairs, deletions first. That part stays out of search until the deletions are in.
+- step: better
+  first: The new model scores three points higher overall and three lower on tickets. Do you switch?
+  good: Not yet. With {{eval_queries}} judged, chance alone moves the gap by {{eval_noise}}, and by {{eval_noise_source}} for one source, so both differences are
+    real. Could switch products and documents alone if people search one source at a time. A search across all needs both models and a merge, since
+    distances of two models can't be compared.
+- step: cost
+  first: Finance asks what this costs a day, and what you'd cut first.
+  good: The index is most of it at {{index_day_cost}}, then the accelerators kept ready at {{pool_day_cost}}. The day's own encoding is {{day_text_cost}}. Cuts the
+    wait after a model change first, then the index's size with shorter vectors or fewer bits, checked on judged searches. The index's memory fills
+    first as items grow.
+wrong_roads:
+- says: Encodes everything again each night
+  exposes: A deletion in the morning stays findable all day, and an edit has minutes.
+- says: Keeps one line for all work
+  exposes: An edit waits behind a whole import.
+  shows: lanes@one-line
+- says: Overwrites whatever is in the index
+  exposes: The import's older copy lands last and wins, and nothing corrects it.
+  shows: order@overwritten
+- says: Deletes the extra records and stops there
+  exposes: A late older version finds the places empty and fills them again.
+  shows: places@emptied
+- says: Asks the index which records a ticket has
+  exposes: It doesn't know about a version that is planned and hasn't landed.
+- says: Skips every change whose text is the same
+  exposes: A ticket moved to a closed queue stays visible to everyone.
+  shows: groups@before
+- says: Calls it complete because no task failed
+  exposes: A change nobody announced causes no error, and never becomes a task.
+- says: Replaces the vectors in place when the model changes
+  exposes: Searches compare vectors of two models for as long as it takes, with no way back.
+  shows: two-models@mixed
+levels:
+  mid: Cuts items into chunks, encodes them in batches with retries, and writes a record per chunk. Reads changes from a feed, and replaces and
+    deletes an item's records. Builds a new index for a new model.
+  senior: Makes late and repeated writes harmless with a version on every record. Handles an item that got shorter or was deleted, keeps its own record of what
+    was planned, and lets edits pass an import. Sends changes to both indexes before filling the new one.
+  staff: Finds the cases with no error at all, such as a change nobody announced, a version still on its way, or a move with no new text. Shows completeness with a
+    number and says what it misses. Plans the way back, and knows the index costs more than the encoding.
+rubric:
+- dimension: requirements
+  strong: Asks how changes are heard and whether any aren't, how soon deletions must show, whether an item has a version, who may see what, and what the index can
+    check as it writes.
+  weak: Asks only how many documents there are.
+  level:
+    mid: Asks for the size and how fresh the index must be.
+    senior: Asks whether events repeat or arrive out of order, and how deletions come.
+    staff: Asks what the index can check in one step, and which changes come with no event.
+- dimension: estimation
+  strong: Works out one accelerator's hours for everything, sees that the index's write speed sets the pace, and sizes the wait behind an import.
+  weak: Asks for a large fleet with no sum, or sizes encoders without the index.
+  level:
+    mid: Works out how long a full fill takes.
+    senior: Finds that the index limits the fill, and how long an edit waits behind an import.
+    staff: Puts the cost of a second index beside the cost of encoding.
+- dimension: architecture
+  strong: A planner, small tasks on loan, encoders that only encode, two lanes, its own rows in one transaction, and a check inside the index.
+  weak: A nightly script that reads, encodes and overwrites.
+  level:
+    mid: Separates planning from encoding, with a queue between.
+    senior: Adds a lane for edits and a store of what was planned and confirmed.
+    staff: Adds the comparison of lists and the single record that search follows.
+- dimension: deepDive
+  strong: Walks one ticket through an old version landing last, a shorter version, and a version still waiting, and shows what each place holds.
+  weak: Says "we make it idempotent" with no word on what is compared, or where.
+  level:
+    mid: Explains why a repeated write must do no harm.
+    senior: Explains why an empty place is dangerous.
+    staff: Explains why a repair at an equal version needs something more.
+- dimension: tradeoffs
+  strong: Says what each choice costs, such as a check on every write, rows for every chunk, a listing that loads the sources, and an old index kept for days.
+  weak: Presents each choice as free.
+  level:
+    mid: Names one cost per choice.
+    senior: Weighs strict order against a check on versions.
+    staff: Argues the length of the wait after a switch from its cost and its use.
+- dimension: communication
+  strong: Follows one ticket through its day, and says what a searcher sees at each fault.
+  weak: Lists tools and queues with no item and no example.
+  level:
+    mid: Explains each part clearly.
+    senior: Uses one ticket to show each problem.
+    staff: Spends the time on updates and completeness, and says why encoding needs little of it.
+notes: 'Candidates like to talk about accelerators and batching. Let them have one sum, then ask about the edit during the import. That one question opens versions,
+  places left behind, and versions still on their way.
+
+
+  Bring the faults one at a time, in the path''s order. If they put a version on every record early, go straight to the ticket that got shorter. If they say "delete, then insert", ask what a
+  late write finds.
+
+
+  Strict order for each ticket also gives a right index. It is slower, since an edit waits for the import''s copy of the same ticket. If they choose it, let them defend it.
+
+
+  Leave time for the count. It tells senior from staff.'
