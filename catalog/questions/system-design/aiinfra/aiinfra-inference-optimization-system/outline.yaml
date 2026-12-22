@@ -49,7 +49,7 @@ example:
     all_8_bit_rates: '0.9, 0.9, 1.1 and 3.1% in those groups, 1.1% over the whole set'
     mixed_rates: '0.8, 0.8, 1.0 and 1.1% in those groups'
     loads: '3,600, 3,900, 4,200, 4,400, 4,600 and 4,800 tokens a second'
-    slowest_waits: '22, 24, 26, 28, 33 and 45 ms at those loads'
+    slowest_waits: '22, 24, 26, 28, 33 and 36 ms at those loads'
     loose_runs: '3,900, 4,020, 4,130, 4,240, 4,390, 4,480, 4,650 and 4,810'
     steady_runs: '4,270, 4,360, 4,420, 4,460, 4,480, 4,540, 4,610 and 4,700'
     runtimes: 'chosen on 7 at 4,480; 8 reads 4,210; 9 to 12 read 4,390, 4,310, 4,220 and 4,120'
@@ -57,7 +57,7 @@ example:
 scope:
   asks:
     - you: What kind of model, and what traffic does it get?
-      them: 'Mostly language models. Take one of {{params}}, handed over at 16 bits. An average prompt is {{prompt_tokens}} and an answer {{answer_tokens}}. The fleet reads new prompts a piece at a time, in the same steps that write answers.'
+      them: 'Mostly language models. Take one of {{params}}, handed over at 16 bits. An average prompt is {{prompt_tokens}} and an answer {{answer_tokens}}. The fleet reads new prompts a piece at a time, in the same steps that write answers, and each version can have its own piece size.'
     - you: What does a team ask for?
       them: 'A target. This team wants the most answers from each accelerator, with no more than {{target_ms}} between tokens, even for the slowest one in a hundred.'
     - you: What hardware do we have?
@@ -69,7 +69,7 @@ scope:
     - you: What changes after a version ships?
       them: 'Every few weeks a new runtime comes: the compiler, the driver and the low-level code together. It touches every model. The model registry ships releases, and will ask you first.'
   must:
-    - Take a model and a target, and hand back a faster version for each kind of hardware.
+    - 'Take a model and a target, and hand back a faster version for each kind of hardware, or say why none is worth it.'
     - 'Show that no group of prompts got worse, beyond a bar agreed with the team.'
     - 'Keep every result, and use it again while it still holds.'
     - Stop a slower or different version before it reaches users.
@@ -131,10 +131,10 @@ steps:
       says: '8-bit weights made one answer {{solo_gain}} as fast, and gained nothing in service. Meera''s fleet never runs one answer. Each accelerator writes dozens at once, and a step does work for all of them.'
     idea: >-
       Add answers until the step takes {{target_ms}}, the most Meera allows. The weights are read once, whoever shares
-      the step. Each answer adds its own arithmetic, {{stream_math_ms}}, counting three prompt tokens read for every
-      token written. It also adds a read of its own cache, the notes the model keeps on every earlier token,
-      {{stream_cache_ms}}. Arithmetic and the weight read run side by side, so only the longer one counts. Gaps and cache
-      reads come on top. Whichever parts add up to the step are its bottleneck, and a recipe, one set of changes to a
+      the step. Each answer adds its own arithmetic, {{stream_math_ms}}, the prompts read beside it
+      included. It also adds a read of its own cache, the notes the model keeps on every earlier token,
+      {{stream_cache_ms}}. Arithmetic and the weight read run side by side, so only the longer one counts. Cache reads come
+      on top: the cache is read in its own part of each layer, with little arithmetic to hide behind. So do the gaps. Whichever parts add up to the step are its bottleneck, and a recipe, one set of changes to a
       model, gains only when it shortens one of them. So we can count what every recipe fits before we build it.
     moves: [deciding-number, options-with-verdicts]
     options:
@@ -151,14 +151,14 @@ steps:
         verdict: our pick
         why: 'both parts that count are halved, for {{fit_cache8}}; the first one to build, not yet to ship'
     worked: >-
-      As handed over, {{fit_now}} fit. Their arithmetic takes longer than reading the weights, so the weight read costs
-      nothing extra. That is where the gain went. Going down the list, compiling fits {{fit_compiled}}, 8-bit weights add
+      As handed over, {{fit_now}} fit. Their arithmetic takes {{math_now_ms}}, and reading the weights {{weight_read_ms}} of that
+      same time, so the weight read costs nothing extra. That is where the gain went. Going down the list, compiling fits {{fit_compiled}}, 8-bit weights add
       none, 8-bit arithmetic fits {{fit_math8}}, and an 8-bit cache {{fit_cache8}}.
     cost: 'These are sums, not measurements. They assume a full, even step and arithmetic that really doubles at 8 bits, so they give an order to try things in and never a speed to promise.'
     leaves_open: 'On paper, everything at 8 bits more than doubles the answers. It also rounds every number the model touches. Does it still say what Meera''s model says?'
-    numbers: [solo_gain, target_ms, stream_math_ms, stream_cache_ms, fit_now, fit_compiled, fit_math8, fit_cache8]
+    numbers: [target_ms, stream_math_ms, stream_cache_ms, fit_now, fit_compiled, fit_math8, fit_cache8]
     term: bottleneck
-    pictures: [full-step, map:full]
+    pictures: ['full-step:now', 'full-step:recipes', map:full]
     ask: 'Dozens of answers share each step, up to the target. Which recipes let more of them fit?'
     wrong:
       - says: '8-bit weights, since there is half as much to read'
@@ -225,7 +225,7 @@ steps:
       With {{slice_prompts}}, long documents carry a margin of {{slice_margin}}. So they pass at {{pass_line}} or less.
       The all-8-bit version measures 3.1% there, and is refused. An 8-bit cache rounds every earlier token, and a long
       document has thousands. So we build the mixed version: the cache stays at 16 bits in the half of the layers where
-      rounding did most harm, tested on other prompts. It measures 1.1% on long documents, passes everywhere, and still
+      rounding did most harm, found on long documents outside the frozen set. It measures 1.1% on long documents, passes everywhere, and still
       fits {{fit_mixed}}.
     why_enough: >-
       {{strict_se}} standard errors is strict because many slices and many versions are judged. A slice that truly sits at
@@ -254,7 +254,8 @@ steps:
     idea: >-
       Measure at the promise. A bench runner, a machine that only runs measurements, sends requests with the prompt and
       answer lengths of Meera's traffic. They arrive at random moments and never wait for earlier ones to finish, as real
-      users don't. It raises the load in {{loads}}. At each it records the tail latency: here, the time between tokens
+      users don't. Each
+      version reads prompts in the piece size that suits it. The load rises in steps, {{loads}} in all, set around what the sums predict. At each it records the tail latency: here, the time between tokens
       that only the slowest one in a hundred exceeds. The speed we report is the load where that tail reaches
       {{target_ms}}, read off a straight line between the last load that kept the promise and the first that broke it.
     moves: [wrong-answer-failing, tiny-example]
@@ -262,7 +263,7 @@ steps:
       At 4,400 tokens a second the slowest waits are 28 ms, and at 4,600 they are 33. The line between them crosses
       {{target_ms}} two-fifths of the way, at 4,480. The original, measured the same way, gives 2,460. That is 1.8 times the
       tokens, close to what the sums said, though both land a little under them because real requests come in bunches.
-    cost: 'A full measurement takes hours: every load has to run for minutes, and later more than once.'
+    cost: 'It is slow: every load has to run for minutes, and the next step runs each one more than once.'
     leaves_open: 'The next day we measure the same version again, to be sure. It comes out more than a tenth slower.'
     numbers: [peak_ms, target_ms, loads]
     term: tail-latency
@@ -285,21 +286,22 @@ steps:
       production machines settle to, since a chip slows as it warms. The first minute of each load is thrown away, while
       caches fill. Before each session the machine times a reference model it knows, and leaves the pool if the result is
       off; whatever it measured since its last good check is done again elsewhere. Then we repeat the measurement,
-      {{repeats}} on more than one machine, and keep the average. What remains is a spread of {{run_spread}}. From it comes
+      {{repeats}} in all, half on each of two machines, and keep the average. What remains is a spread of {{run_spread}}, the
+      difference between the two machines included. From it comes
       the noise band, the smallest difference between two results that luck rarely explains: {{band_pct}}.
     moves: [cost-split, deciding-number]
     worked: >-
       Before, eight runs lie between 3,900 and 4,810. Held still, they lie between 4,270 and 4,700, and their average is
       4,480. Two such averages are compared at {{strict_se}} standard errors, which gives the band of {{band_pct}}. A
       difference of 2% could be luck; one of 6% almost never is.
-    cost: '{{loads}}, {{repeats}} and {{point_min}} each make {{bench_h}} on an accelerator for one version. The machines can''t serve anyone meanwhile. A real loss right at the band is still missed half of the time.'
+    cost: '{{loads}}, {{repeats}} at each and {{point_min}} a run make {{bench_h}} of accelerator time for one version. The machines can''t serve anyone meanwhile. A real loss right at the band is still missed half of the time.'
     leaves_open: 'We trust the number, on this kind of accelerator. Meera asks whether the small, cheap kind would do.'
     numbers: [repeats, run_spread, strict_se, band_pct, loads, point_min, bench_h]
     term: noise-band
     pictures: ['eight-runs:loose', 'eight-runs:held', map:steady]
     ask: Two runs of the same version differ by a tenth. What do you hold still, and what do you do about the rest?
     wrong:
-      - says: Run it several times on any free machine and average
+      - says: 'Run it eight times on any free machine, and average'
         breaks: 'a warm hall or a shared machine shifts every run the same way, and an average keeps that shift'
       - says: Keep the best run
         breaks: 'the best run is the luckiest one, and more tries make any version look faster'
@@ -315,13 +317,13 @@ steps:
     idea: >-
       Treat each kind of hardware as its own contest: its own sums, its own versions, its own pool of bench machines with
       their own reference and spread. Quality is checked on each kind too, since its low-level code rounds in its own way.
-      Only one thing is compared across kinds: dollars for a million answer tokens, at the target. A kind that can't meet
+      Only one thing is compared across kinds: what a million answer tokens cost, at the target. A kind that can't meet
       the target at any load says so, and gets no price.
     moves: [deciding-number, tiny-example]
     worked: >-
-      On the small kind, 8-bit weights fit in memory, but reading them takes {{small_w8_ms}}, already past the target. So
-      the 4-bit weights that gained nothing before are the only way in. With them the sums fit {{small_fit}}, at
-      {{cost_small}} a million answer tokens. The mixed version on the large kind costs {{cost_mixed}}. One version is
+      On the small kind, 8-bit weights fit in memory, but reading them takes {{small_w8_ms}}, the whole of the
+      target, with no room left for answers. So the 4-bit weights that gained nothing before are the only way in. With them and 8-bit arithmetic the sums fit {{small_fit}}, at
+      {{cost_small}} a million answer tokens. The mixed version on the large kind costs {{cost_mixed}} by the same sums. One version is
       built and measured to test the sums. Even at twice the predicted speed the small kind would lose, so the search
       there ends.
     cost: 'Each kind of hardware needs its own bench machines, and each model a search for every kind it might run on.'
@@ -332,7 +334,7 @@ steps:
     ask: The mixed version won on the large accelerator. What do you know about the small one?
     wrong:
       - says: 'The same version will win there, only slower'
-        breaks: 'on the small kind it can''t finish reading its weights within the target, even for one answer'
+        breaks: 'on the small kind, reading its weights takes the whole target, with no room left for answers'
       - says: 'It costs less an hour, so it will be cheaper'
         breaks: 'it fits so few answers that each token costs more'
     exit: Why can a recipe be useless on one kind and needed on another, and how do we compare kinds?
@@ -347,11 +349,12 @@ steps:
     idea: >-
       Let a planner choose the order. It works out the extra answers each recipe would fit, then multiplies by the chance
       that such a recipe passes the quality check, taken from past searches. That is its expected gain, and the highest
-      goes first. Each version is built, then checked, then measured, because a check takes {{check_min}} and a measurement
-      takes hours. When one fails, its close relatives become less likely. The search stops when the budget is
-      spent, or when nothing left could beat the best by more than the noise band. The planner writes its plan down
-      before it starts. A job whose worker goes quiet is given out again under a new attempt number, and a late report
-      from the old attempt is dropped.
+      goes first. The planner counts whatever the target names: answers here, or milliseconds, or memory. Each version is
+      built, then checked, then measured, because a check takes {{check_min}} and a measurement takes hours. When a recipe
+      fails, every recipe that rounds all it rounded is struck off, and its close relatives become less likely. The search
+      stops when the budget is spent, or when nothing left could beat the best by more than the noise band. Teams share the
+      bench machines by accelerator-hours, not by versions sent. {{versions_day}} at {{budget_h}} each need {{bench_pool}} of each
+      kind, with a quarter of the pool to spare.
     moves: [deciding-number, tiny-example]
     options:
       - try: Try every recipe
@@ -363,11 +366,13 @@ steps:
       - try: 'Extra answers times the chance of passing, highest first'
         verdict: our pick
     worked: >-
-      All-8-bit would add 91 answers, and half of such versions pass: 45.5. The mixed version adds 63 at seven in ten:
-      44.1. 8-bit arithmetic alone adds 43 at eight in ten: 34.4. All-8-bit goes first and fails its check, so it is never
-      measured. The mixed one drops to six in ten, 37.8, and is still next. It passes. Nothing left could beat it,
-      so the search ends after {{search_h}}, the original's own measurement included.
-    cost: 'A recipe the sums get wrong is tried late or never. So each result is compared with its sum, and a kind of hardware that keeps missing has its sums corrected. A team that sends a dozen versions waits behind its own share, counted in accelerator-hours.'
+      Here is Meera's search again, as the planner would have run it. All-8-bit would add 91 answers, and half of such
+      versions pass: 45.5. The mixed version adds 63 at seven in ten: 44.1. 8-bit arithmetic with a 16-bit cache adds 43 at
+      eight in ten: 34.4. The first two are close, and their order hardly matters: a failed check costs about an hour, and
+      both get tried. All-8-bit goes first and fails its check, so it is never measured. The planner strikes it off, not
+      compiled too, and with 4-bit weights. The mixed one drops to six in ten, 37.8, and is still next. It passes. Nothing left
+      could beat it, so the search ends after {{search_h}}, the original's own answers and measurement included.
+    cost: 'A recipe the sums get wrong is tried late or never. So each result is compared with its sum, and a kind of hardware that keeps missing has its sums corrected.'
     leaves_open: 'At the busiest hour Claims now needs {{fleet_after}}, not {{fleet_now}}, so even a full budget is paid back in {{payback_h}}. Next week Meera sends a retrained model under the same name.'
     numbers: [candidate_h, grid_h, budget_h, check_min, search_h, fleet_after, fleet_now, payback_h]
     term: expected-gain
@@ -377,7 +382,7 @@ steps:
       - says: 'Start with the safest, and add one change at a time'
         works_at_a_cost: 'it gets there, but measures small steps for hours before it reaches the large gains'
       - says: Measure first and check quality last
-        breaks: 'hours go into timing a version that a check of a few minutes would have refused'
+        works_at_a_cost: 'it still finds the version, but hours go into timing one that a check of a few minutes would have refused'
     exit: What two things decide a recipe's place in the order, and why is the check before the measurement?
 
   - id: names
@@ -386,17 +391,18 @@ steps:
       kind: example
       says: 'Meera retrains her model and sends it in, still called "claims". A lookup by name finds last week''s results and says the mixed version passed. It never saw these weights.'
     idea: >-
-      Ask what a result depends on, and put all of it in the name. That is the weights, the recipe, the kind of hardware,
-      the runtime, the frozen prompts, the traffic's lengths and the target. The weights go in as a content hash, a short
+      Ask what a result depends on, and put all of it in the name. That is the weights, the recipe with the settings it runs at, the kind of
+      hardware, the runtime, the frozen prompts, the traffic's lengths and the target. The weights go in as a content hash, a short
       fingerprint worked out from the bytes, so different weights never share one. Each result is a row that is
       never changed; a new measurement adds a new row. The built files are kept under their own hash, so what was checked,
       what was measured and what ships are the same bytes. Then the parts that changed say what work to redo.
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
-      New weights: search again. New prompts: only the check. New lengths or a new target: new sums, so
-      the order may change. A new runtime touches all {{models_active}}, but it barely moves which recipe wins. So we rebuild,
-      check and measure only each model's chosen version, at the two loads around its last crossing. That takes
-      {{recheck_all_h}} for one kind, against {{research_h}} to search everything again.
+      New weights: search again. New prompts: only the check. New lengths or a new target: new sums and
+      new measurements, and the order may change. A new runtime touches all {{models_active}}, but it barely moves which recipe wins. So we rebuild,
+      check and measure only each model's chosen version. We start at the two loads around its last crossing. If both break
+      the target, or both keep it, we step down or up until one does each. That takes about {{recheck_all_h}} for one kind,
+      or a little more when speeds move, against {{research_h}} to search everything again.
     cost: 'Anything left out of the name gives a stale answer that looks right. A few old results are measured again each week to catch that. And a recheck alone misses a recipe that the new runtime has made the best.'
     leaves_open: 'Runtime 8 arrives. The mixed version is rechecked on it, and reads 4,210 tokens a second where it used to read 4,480. Does it ship?'
     numbers: [models_active, recheck_all_h, research_h]
@@ -407,7 +413,7 @@ steps:
       - says: 'Look results up by model name and version number'
         breaks: 'people reuse names and forget to raise numbers; only the bytes say whether the weights are the same'
       - says: Search every model again whenever anything changes
-        breaks: 'a new runtime would then cost ten times the work, mostly to pick the same recipes again'
+        works_at_a_cost: 'nothing stale is left, but each runtime costs ten times the work, more than three weeks of the whole pool, mostly to pick the same recipes again'
     exit: What goes into a result's name, and what is redone when only the runtime changes?
 
   - id: gate
@@ -419,8 +425,8 @@ steps:
       Before the registry ships anything, it asks a regression gate: is this slower, or different, than what we have? The
       gate compares with two fixed points. The last good result is the latest version that passed and really went into
       service; a release slower than it by more than the noise band is blocked. The anchor is the speed on the day the
-      recipe was chosen, and it doesn't move by itself; a release more than {{drift_pct}} below it, twice the band, is blocked
-      too. The quality check runs again as well, since a new runtime rounds differently. An owner may accept a
+      recipe was chosen, and it doesn't move by itself; a release more than {{drift_pct}} below it is blocked
+      too. One band of that is noise. The second is the slow loss we choose to put up with before a fresh search. The quality check runs again as well, since a new runtime rounds differently. An owner may accept a
       known loss. That moves the anchor, with a name and a reason on the row.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
@@ -497,19 +503,19 @@ final:
       lines:
         - 'Meera sends new weights, the target and her traffic''s lengths. The API answers with a plan''s number at once.'
         - 'The planner looks for results with this hash. There are none, so it works out what each recipe would fit.'
-        - 'It writes down the order, best expected gain first, and queues the first build.'
+        - 'It saves the order, best expected gain first. A checker writes the original''s answers, and a bench machine measures its speed.'
         - 'A builder makes the version with a key to Claims'' folder only, and saves it under its hash.'
-        - 'A checker replays the original''s answers, and every group passes.'
-        - 'A bench runner raises the load, and reads the speed where the slowest waits reach the target.'
+        - 'A checker replays the original''s answers and goes quiet. Attempt 2 takes the job, and every group passes. Attempt 1''s late report is dropped.'
+        - 'A bench machine raises the load, and reads the speed where the slowest waits reach the target.'
         - 'The planner saves both rows, sees that nothing left could beat it, and reports the version, its speed and its spread.'
     - id: flow-release
       title: 'A new runtime, one model at a time'
       lines:
         - 'The registry asks the gate whether Claims may move to the new runtime.'
         - 'No result has that runtime in its name, so the gate asks the planner for a recheck.'
-        - 'The chosen version is rebuilt, checked, and measured at the two loads around its last crossing.'
-        - 'The gate compares it with the last good result and the anchor. It is within both, and every group passes.'
-        - 'The registry rolls it out, and reports that it is in service. Only then is it the last good result.'
+        - 'The chosen version is rebuilt and checked. It is measured at the two loads around its last crossing, then further if both land on one side.'
+        - 'The gate compares it with the last good result and the anchor. It is within both, and every group passes. Until the gate can answer, the release waits.'
+        - 'The registry starts with a few machines, and compares their waits with the bench. Then it moves the rest, and reports that the version is in service. Only then is it the last good result.'
 
 recap:
   picture: map:final
@@ -518,7 +524,7 @@ recap:
 go_deeper:
   - id: other-targets
     title: When the order of recipes changes
-    covers: 'at half the target few answers fit, the weight read shows again, and 8-bit weights gain most; short prompts and quiet models do the same; for the first token the work is all arithmetic; when prompts are about to double in length, more cache is read and rounded, so test a new long group before approving, and keep the 16-bit cache ready'
+    covers: 'at half the target the weight read shows again: compiling and 8-bit weights, worth little or nothing at the full target, now take 6 answers to 23, then to 41; for the first token the work is all arithmetic; when prompts are about to double in length, more cache is read and rounded, so test a new long group first'
     pictures: [half-target]
   - id: right-answers
     title: Beyond counting different tokens
@@ -529,7 +535,7 @@ go_deeper:
     pictures: [late-report]
   - id: bench-pool
     title: Sharing the bench machines
-    covers: 'sizing the pool from versions a day and the budget, with a third to spare; shares counted in accelerator-hours, not submissions; after a runtime release, a full recheck fills over a week of spare hours, so releases that are waiting go first and the rest stay on the old runtime'
+    covers: 'sizing the pool from versions a day and the budget, with a quarter of it to spare; shares counted in accelerator-hours, not submissions; after a runtime release, a full recheck fills over a week of spare hours, so releases that are waiting go first and the rest stay on the old runtime'
   - id: fleet-slower
     title: When the fleet is slower than the bench
     covers: 'three checks in order: the same bytes and runtime as measured; how many answers each accelerator really carries, since a fleet with spare copies runs below its limit; the real lengths and clocks against the bench''s; refresh the lengths and measure again if they moved'
@@ -538,7 +544,7 @@ go_deeper:
     covers: 'pruning removes weights and needs training to recover; distillation trains a smaller model to copy the large one; both make new weights, so they get a new hash, their own budget, and the same check and gate; training data must share no prompt with the frozen set'
   - id: small-slips
     title: A loss too small to see in one model
-    covers: 'a runtime that costs every model two percent passes every gate, since it is inside the band; pool the change over all the models on that kind, and noise falls with the square root of their number, so it shows after a few dozen; fix it, or accept it by name'
+    covers: 'a runtime that costs every model two percent passes every gate, since it is inside the band; pool the change over all the models on that kind, and noise falls with the square root of their number, so it shows after a dozen or so; fix it, or accept it by name'
 
 pictures:
   - id: question
@@ -552,7 +558,7 @@ pictures:
     look: sketch
     where: every step
     stages: [alone, full, replay, groups, load, steady, kinds, search, names, gate, teams]
-    note: 'New at each stage: Meera''s model and one accelerator; the sums and a builder; a checker; the frozen set in groups; a bench runner; its reference and pool; a second pool; the API, planner and queue; the results and file stores; the gate and the registry; a key for each job and the probe.'
+    note: 'New at each stage: Meera''s files and one accelerator; the sums and a builder; a checker; the frozen set in groups; a bench runner; its reference and pool; a second pool; the API and the planner''s order; the results store; the gate and the registry; a key for each job and the probe.'
   - id: one-step
     shows: 'One step for one answer: gaps, then the weight read, at 16 and at 8 bits'
     kind: 'hand-made drawing on a time axis, two stages'
@@ -560,10 +566,11 @@ pictures:
     where: alone
     stages: [sixteen, eight]
   - id: full-step
-    shows: 'Five recipes in the same step: gaps, the longer of arithmetic and weight read, cache reads, and the answers that fit'
-    kind: 'bands on a time axis, one row a recipe'
-    look: clean
+    shows: 'The original''s full step, then five recipes in the same step, with the answers that fit'
+    kind: 'hand-drawn bars on a time axis, two stages'
+    look: sketch
     where: full
+    stages: [now, recipes]
   - id: same-words
     shows: 'Two models'' answers written freely, then the new one fed the original''s words'
     kind: 'hand-made drawing, two stages'
@@ -593,7 +600,7 @@ pictures:
     kind: 'hand-made drawing'
     look: sketch
     where: kinds
-    note: 'Three rows, 16, 8 and 4 bits: does it load, and does one read fit in the target. Only 4 bits passes both.'
+    note: 'Three rows, 16, 8 and 4 bits: does it load, and does one read leave room in the target. Only 4 bits passes both.'
   - id: best-bets
     shows: 'The planner''s list: extra answers, chance of passing, expected gain, and what happened'
     kind: 'hand-made drawing'
@@ -627,7 +634,7 @@ pictures:
     look: sketch
     where: final
   - id: half-target
-    shows: 'Answers that fit at the full target and at half of it, with 16-bit and 8-bit weights'
+    shows: 'Answers the compiled version fits at the full target and at half of it, with 16-bit and 8-bit weights'
     kind: 'bar chart'
     look: clean
     where: other-targets
@@ -636,23 +643,3 @@ pictures:
     kind: 'sequence'
     look: sketch
     where: lost-work
-
-# The numbers plan. Givens, 31 of at most 32:
-#   params token_cache acc_memory acc_read acc_math read_eff math_eff price
-#   small_memory small_read small_math small_price
-#   prompt_tokens answer_tokens target_ms gap_ms gap_compiled_ms fleet_now
-#   versions_day budget_h build_h models_active
-#   set_prompts slice_prompts prompt_spread strict_se bar_pct
-#   point_min repeats loads run_spread
-# Listed sums, 30 of at most 32:
-#   weight_bytes weight_read_ms solo_step_ms solo_gain stream_math_ms stream_cache_ms
-#   fit_now fit_compiled fit_math8 fit_cache8 fit_mixed gain_mixed peak_ms
-#   slice_margin pass_line check_min bench_h band_pct drift_pct
-#   small_w8_ms small_fit cost_small cost_mixed
-#   candidate_h grid_h search_h fleet_after payback_h recheck_all_h research_h
-# Aside sums, 15 of at most 16:
-#   solo8_step_ms seq_cache math_now_ms fit_weights8 rate_now rate_mixed peak_batch set_margin
-#   small_w4_ms cost_now bench_pool recheck_days recheck_h half_fit half_fit8
-# Constants kept inside formulas, each said in its "how": two bytes a weight at 16 bits, two operations a weight,
-# 8-bit arithmetic twice as fast, half of the layers, 24 recipes, a recheck's two loads, a tenth of memory kept for
-# working space, a third of the pool to spare.

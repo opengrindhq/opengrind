@@ -1,0 +1,277 @@
+# The interviewer's notes for Inference Optimization System, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Teams in our company train models and serve them to many users. Take Meera, who runs the assistant on an
+  insurance company's Claims team. She hands you her model and wants it to run faster, without changing what it says in
+  any way that matters. Design the system that does this for her, and for every other team that sends a model.
+clarifications:
+- ask: What kind of model, and what traffic does it get?
+  answer: Mostly language models. Take one of {{params}}, handed over at 16 bits. An average prompt is {{prompt_tokens}}
+    and an answer {{answer_tokens}}. The fleet reads new prompts a piece at a time, in the same steps that write answers.
+    You may choose how large a piece.
+  shows: question
+- ask: What does the team ask for?
+  answer: The most answers from each accelerator, with no more than {{target_ms}} between tokens, even for the slowest one
+    in a hundred. Other teams may ask for a shorter wait or less memory.
+- ask: What hardware do we have?
+  answer: Two kinds, and more will come. The large one has {{acc_memory}} and costs {{price}}. The small one has
+    {{small_memory}} and costs {{small_price}}. Both do arithmetic twice as fast at 8 bits as at 16.
+- ask: How fast are they, for a step of this model?
+  answer: The large one reads memory at {{acc_read}} and does {{acc_math}}. The small one reads at {{small_read}} and does
+    {{small_math}}. A real step reaches about {{read_eff}} of the reading and {{math_eff}} of the sums. It also loses
+    {{gap_ms}} in gaps between pieces of work, or {{gap_compiled_ms}} once compiled.
+- ask: How much does the model keep for each earlier token?
+  answer: '{{token_cache}} a token, at 16 bits. Every step reads it back for every answer in the step.'
+- ask: What counts as the same answers?
+  answer: That is yours to propose. Teams give you prompts they care about, {{set_prompts}} in Meera's case. A version
+    that is better on average and worse at one thing they do is not acceptable.
+- ask: How different may a version be?
+  answer: If you count tokens that differ from the original, Meera would accept up to {{bar_pct}}.
+- ask: How many models, and how much may a search spend?
+  answer: About {{versions_day}}, from many teams, and {{models_active}} in service. Each version may spend {{budget_h}} of
+    accelerator time on each kind of hardware. A build takes about {{build_h}}.
+- ask: What changes after a version ships?
+  answer: Every few weeks a new runtime comes, the compiler, the driver and the low-level code together. It touches every
+    model. The model registry ships releases, and will ask you first.
+- ask: Who else uses the machines?
+  answer: Every team's jobs share them. Meera's prompts hold real customers' claims, so no other team may read them, and
+    you must be able to show it.
+- ask: What is left out?
+  answer: Rolling a version out to the fleet, how the fleet batches requests, guessing tokens ahead with a second model, and
+    judging whether a different answer is a better one.
+path:
+- phase: 'Scope: the model, the target, the hardware, the same answers'
+  minutes: 5
+  steps: []
+- phase: What a step waits for, and what each change would gain
+  minutes: 9
+  steps:
+  - alone
+  - full
+- phase: Showing that the answers are the same
+  minutes: 9
+  steps:
+  - replay
+  - groups
+- phase: Measuring speed, on each kind of hardware
+  minutes: 9
+  steps:
+  - load
+  - steady
+  - kinds
+- phase: Choosing what to try, and keeping results
+  minutes: 7
+  steps:
+  - search
+  - names
+- phase: Releases, and keeping teams apart
+  minutes: 6
+  steps:
+  - gate
+  - teams
+probes:
+- step: alone
+  first: One answer is being written, alone on the large accelerator. What does each step spend its time on?
+  push:
+  - You store the weights in 8 bits. How much faster is that one answer, and why not twice?
+  good: Reads all {{weight_bytes}} of weights in {{weight_read_ms}}, plus {{gap_ms}} of gaps, for {{solo_step_ms}}. The
+    arithmetic for one answer hides behind the read. 8-bit weights halve the read only, so the step is {{solo_gain}} as
+    fast. Says rounding moves the answers, and that this must be checked.
+- step: full
+  first: That 8-bit version goes to a test copy of the fleet, under full traffic, and gains almost nothing. Why?
+  push:
+  - Which change would let more answers fit in the target?
+  - How many answers fit before and after, roughly?
+  good: The weights are read once for all answers, while each answer adds {{stream_math_ms}} of arithmetic and
+    {{stream_cache_ms}} of cache read. At {{fit_now}} the arithmetic, {{math_now_ms}}, outlasts the weight read. So 8-bit weights
+    add nothing. Compiling gives {{fit_compiled}}, 8-bit arithmetic {{fit_math8}}, an 8-bit cache {{fit_cache8}}. Calls them
+    sums, not measurements.
+- step: replay
+  first: The new version writes "Your claim has been approved" where the original wrote "Your claim is approved". How do you
+    decide whether the model has changed?
+  push:
+  - Most of these prompts have no right answer on file. Does your test still work?
+  - Could you read each prompt and answer in one fast pass?
+  good: Feeds the new version the original's own answer, and counts the places where it would have picked another token. One
+    difference then can't push the rest out of line, and no answer key is needed. Goes a step at a time, so an 8-bit cache is
+    written and read back. Knows it says different, not worse.
+- step: groups
+  first: A version differs on 1.1% of tokens over all of Meera's prompts. Do you ship it?
+  push:
+  - One kind of prompt is only a few hundred of the {{set_prompts}}. How sure are you of its rate?
+  - Why would long documents suffer most?
+  good: Judges each group on its own, on prompts no version was tuned on. Asks for a margin that grows as the group shrinks,
+    {{slice_margin}} here, so it passes at {{pass_line}} or less. Counts prompts, since tokens of one answer fail together. An
+    8-bit cache rounds every earlier token, so long documents break first, at 3.1%. Keeps a 16-bit cache in the layers that need
+    it, which still fits {{fit_mixed}}.
+- step: load
+  first: Now time the new version. What exactly do you run, and what number do you report?
+  push:
+  - Memory holds far more answers than that. Why not measure with it full?
+  - Your test sends the next request when the last one ends. What does it miss?
+  good: Sends traffic with Meera's lengths at random moments, raises the load, and reports where the slowest one in a hundred
+    reaches {{target_ms}}. That's 4,480 tokens a second against 2,460 for the original. Full memory gives {{peak_ms}} a token, which
+    nobody will accept. Waiting for each answer slows the test down with the model, so long waits never show.
+- step: steady
+  first: You measure the same version again the next day, and it is a tenth slower. What do you do?
+  push:
+  - After all that, two versions differ by 2%. Which one is faster?
+  - Why not keep the best run?
+  good: One job on a machine, a fixed clock, warm-up thrown away, and a model of known speed timed first to catch a bad machine.
+    Then {{repeats}} over two machines, averaged. With {{run_spread}} between runs, a difference under {{band_pct}} may be luck. A
+    full measurement takes {{bench_h}}. The best run is only the luckiest.
+- step: kinds
+  first: Meera asks whether the small accelerator would be cheaper. How do you answer her?
+  push:
+  - Can the version that won on the large one run there?
+  - What single number do you compare the two kinds by?
+  good: Starts again with its own sums, checks and measurements. {{weight_bytes}} doesn't fit in {{small_memory}}, and at 8 bits one
+    read takes about {{small_w8_ms}}, the whole target. With 4-bit weights and 8-bit arithmetic about {{small_fit}} fit, so a
+    million answer tokens cost {{cost_small}} against {{cost_mixed}}. Tests one version, and reports that the small kind isn't
+    worth it here. A model with little traffic may differ.
+- step: search
+  first: There are 24 combinations of the changes we've discussed. You have {{budget_h}}. What do you do first?
+  push:
+  - The first one you try fails its quality check. What does that tell you about the others?
+  - When do you stop?
+  good: One full trial takes {{candidate_h}}, so all of them take {{grid_h}}. Ranks by the extra answers the sums predict, times
+    the chance of passing seen in past searches. Builds, then checks in {{check_min}}, and measures only what passed. A failure
+    strikes off everything that rounds as much, and lowers close relatives. Stops at the budget, or when nothing left could win
+    by more than the noise. Corrects the sums from the results.
+- step: names
+  first: Meera retrains her model and sends it in under the same name. Which of last week's results can you reuse?
+  push:
+  - A new runtime arrives, and {{models_active}} are in service. What do you run again?
+  - What happens if you leave something out of the lookup?
+  good: None, because the weights differ, and only a fingerprint of the bytes shows it. Looks results up by weights, recipe,
+    hardware, runtime, prompts, traffic lengths and target. For a new runtime, rebuilds and rechecks only each chosen version at
+    the loads around its last result, about {{recheck_all_h}} against {{research_h}}. A missing input gives a stale answer that
+    looks right, so a few old results are measured again.
+- step: gate
+  first: A new runtime makes Meera's version 2% slower. Do you let it ship?
+  push:
+  - The next three each lose about 2% as well. Now what?
+  - You can't get a measurement in time. Does it ship?
+  good: 2% is inside what luck explains, {{band_pct}}, so it passes. Also compares with the speed on the day the recipe was chosen,
+    and stops a slide of more than {{drift_pct}}. One band is noise, the other a loss we choose to accept. Compares with
+    a version that really went into service. Checks the answers again. No measurement means the release waits. An owner may accept a
+    loss, by name.
+- step: teams
+  first: Omar's job from the Fraud team runs on the machine Meera's just left. How do you show he can't read her prompts?
+  push:
+  - Omar sends in weights identical to Meera's. Does he get her results?
+  - Does the machine that measures speed need her prompts at all?
+  good: Each job gets a key to its own team's folder that dies with the job, in a fresh environment, and memory and disk are wiped
+    after it. Speed tests get only lengths. Results are found only by the team that owns them, since a quick reply would
+    reveal that Claims has the model. A test job plants marked text and tries to find it from another team. Says it finds only
+    the leaks it looks for.
+- step: other-targets
+  first: Meera's target drops to half. Does your ranking of the changes still hold?
+  good: No. Few answers fit, so the weight read shows again. As handed over only {{half_now}} fit, compiled {{half_fit}}, and with
+    8-bit weights {{half_fit8}}. The sums are the same with a new target. For the first token the work is nearly all
+    arithmetic, so only faster arithmetic helps.
+- step: lost-work
+  first: A machine running a check goes silent halfway. What happens to the job?
+  good: Its claim on the job runs out, and the planner gives it out again as a second attempt. A late report from the first is
+    dropped, since only the current attempt may report. Each attempt writes its own files. The plan is saved before work
+    starts, so a restarted planner carries on. At most a few hours of bench time are lost.
+- step: fleet-slower
+  first: Your report says 4,480 tokens a second, and Meera's fleet does far less. Where do you look?
+  good: First whether the files and the runtime are the ones measured. Then how full each accelerator is, since a fleet
+    with spare room runs below its limit. Then whether the lengths of her traffic, or the clocks, have moved. Measures again
+    with new lengths if they have.
+- step: small-slips
+  first: A runtime costs every model 2%, and every one of them passes. How would you ever notice?
+  good: Averages the change over all the models rechecked on that kind of hardware. The noise falls with the square root of how
+    many there are, so 2% stands out after a dozen or so. The runtime's owners fix it, or someone accepts it by name.
+wrong_roads:
+- says: Expects 8-bit weights to double what the fleet serves
+  exposes: At full load the weight read hides behind the arithmetic of dozens of answers, so halving it gains nothing.
+  shows: full-step@now
+- says: Compares the finished texts of both models
+  exposes: One harmless difference early on changes every word after it, so nearly every version fails.
+  shows: same-words@free
+- says: Ships a version because its average is under the limit
+  exposes: 'A group of {{slice_prompts}} can break and barely move the average.'
+- says: Reports the highest tokens a second the version can reach
+  exposes: At that load every token comes late, so no team will ever run there.
+- says: Times each version once, on whatever machine is free
+  exposes: Two runs of the same version can differ by a tenth, more than some of the gains being compared.
+  shows: eight-runs@loose
+- says: Looks results up by the model's name
+  exposes: A retrained model under the same name gets a pass that was given to other weights.
+- says: Compares each release only with the one before
+  exposes: Four small losses each pass, and together they are a large one.
+- says: Shares a result with any team whose weights match
+  exposes: The quick reply tells one team that another already has those exact weights.
+levels:
+  mid: Names the main ways to make a model faster and says what each one changes. Builds a version, checks its answers against
+    the original's, and times both. Keeps results in a store, and tests again before a release.
+  senior: Explains from the parts of a step why a change gains or doesn't. Compares models on the same words, with a bar for every
+    group. Measures at the target, not the peak, and repeats. Names results by what made them, and compares releases with the
+    last good one.
+  staff: Turns the sums into an order for the search, weighed by the chance of passing, and stops on purpose. Sizes the margin
+    of a small group and the difference two measurements can show. Catches a slow slide as well as a drop, and shows that
+    teams are kept apart rather than promising it.
+rubric:
+- dimension: requirements
+  strong: Asks for the target and which wait it covers, the lengths of the traffic, the kinds of hardware, the budget, and what
+    counts as the same answer.
+  weak: Starts listing tricks before asking what the team wants faster.
+  level:
+    mid: Asks for the target and the hardware.
+    senior: Asks what "the same answers" means, and for the prompts that matter to the team.
+    staff: Asks what changes after a version ships, and who else uses the machines.
+- dimension: estimation
+  strong: Works out the weight read, each answer's arithmetic and cache read, the answers that fit, and the hours a trial takes.
+  weak: Quotes gains from memory, such as "twice as fast", with no sum.
+  level:
+    mid: Works out the size of the weights and the time to read them.
+    senior: Counts the answers that fit for each change.
+    staff: Sizes the margin for a small group, and the smallest difference the runs can show.
+- dimension: architecture
+  strong: A planner that orders the work, builders, checkers and bench machines, a store of results named by their inputs, and a
+    gate in front of the registry.
+  weak: One script that converts a model and prints a speed.
+  level:
+    mid: Separates building, checking and measuring.
+    senior: Checks before measuring, and reuses results safely.
+    staff: Gives each kind of hardware its own pool, and reruns only what a change touched.
+- dimension: deepDive
+  strong: Goes deep on why the weight read hides at full load, or on replaying the original's answer through an 8-bit cache, with the
+    reasons worked out.
+  weak: Says "check quality" and "run a benchmark" with no detail.
+  level:
+    mid: Explains why fewer bits can be faster and can change answers.
+    senior: Explains why free-running texts can't be compared, and why speed is read at the target.
+    staff: Explains what luck can do to each result, and what the design does about it.
+- dimension: tradeoffs
+  strong: Says what each choice costs, a good version refused, a recipe tried late, hours of bench time, a model left on an old
+    runtime.
+  weak: Presents the fastest version as free.
+  level:
+    mid: Names speed against quality.
+    senior: Weighs a strict margin against good versions turned away.
+    staff: Weighs the cost of a search against what it saves, and says when a kind of hardware isn't worth it.
+- dimension: communication
+  strong: Follows Meera's model from the day it arrives to the releases after it, and gives a reason for each version that loses.
+  weak: Lists tools and techniques with no model and no numbers.
+  level:
+    mid: Explains each part clearly.
+    senior: Uses one model's versions to show each problem.
+    staff: Leads the talk from the step's parts to the search, and says what stays unproven.
+notes: 'Let them find out why 8-bit weights gain nothing under load. If they say "twice as fast", ask for one answer alone first,
+  then for dozens. If they ask for speeds, give them the hardware facts and let them do the sum.
+
+
+  Give the 1.1% before the groups. Say 3.1% on long documents only when they ask to split the prompts, or when they are ready
+  to ship.
+
+
+  Both comparing with the last release and comparing only with the first day fail on their own. The first lets small losses
+  add up. The second lets a sudden 6% through, since a slow slide is allowed to go further than that. Don''t say either is enough.
+
+
+  Whether all-8-bit or the mixed version is tried first hardly matters, since both get tried. Accept either with a reason.
+
+
+  If they never bring up other teams'' data, ask the last probe with time to spare.'

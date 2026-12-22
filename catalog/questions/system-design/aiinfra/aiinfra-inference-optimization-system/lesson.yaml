@@ -1,0 +1,426 @@
+# Sam's lesson for Inference Optimization System: one entry per outline step, in its order, written ahead for
+# speech. Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: alone
+  frame: Teams send us models, and we hand back faster versions that answer the same way. We'll follow Meera, on
+    an insurance company's Claims team. She wants her model faster, and there are a dozen known tricks. To pick one,
+    we need to know what the model spends its time on.
+  ask: One answer is being written, a token a step. What does each step wait for?
+  answers:
+    right:
+    - Reading the weights from memory. The arithmetic for one answer is done almost at once.
+    - Memory, mostly, plus small gaps between pieces of work. So storing the weights in fewer bits would help.
+    wrong:
+    - says: The arithmetic, so get a faster chip
+      breaks: For one answer the arithmetic is done long before the weights finish arriving. A faster calculator would
+        just wait longer.
+    - says: 8-bit weights make it exactly twice as fast
+      breaks: The gaps between pieces of work don't shrink, so the step falls by less than half.
+    - says: Run many answers at once
+      breaks: That doesn't make this one answer faster. It does change what the step waits for, and that's our next
+        step.
+  hint: The model is {{weight_bytes}} of numbers. What has to happen to all of them for every token?
+  beats:
+  - say: Here's the picture. A model and a target go in, and a faster version comes out. A token is a piece of a word.
+      Meera's target is at most {{target_ms}} between tokens.
+    board: question
+  - say: An accelerator is a chip built for a model's arithmetic. Put one answer on it, alone, and time one step, one
+      pass over the model that writes one token.
+  - say: First come gaps. The model runs as hundreds of small pieces of work, and the chip waits between them. That's
+      {{gap_ms}}. Then it reads every weight, {{weight_bytes}}, in {{weight_read_ms}}. The arithmetic runs while they
+      arrive, so it never shows.
+    board: one-step@sixteen
+  - say: So the step takes {{solo_step_ms}}, mostly waiting for memory. Quantization means storing each number in
+      fewer bits. Weights at 8 bits are half as much to read.
+    board: one-step
+    note: 'quantization: numbers in fewer bits'
+  - say: The read halves and the gaps stay, so it's {{solo_gain}} as fast. Not twice, since only one part shrank.
+    board: map@alone
+  - say: The cost is that rounding moves every answer a little, and we can't yet say how much is too much. Then we try
+      it on a test copy of Meera's fleet, under full traffic. The gain is gone.
+  term: quantization
+- step: full
+  frame: 8-bit weights made one answer {{solo_gain}} as fast, and gained nothing in service. But Meera's fleet never
+    runs one answer. Each accelerator writes dozens at once, and a step does work for all of them.
+  ask: Dozens of answers share each step, up to the target. Which changes let more of them fit?
+  answers:
+    right:
+    - The ones that shorten what the full step waits for. With dozens of answers that's the arithmetic and the reads
+      of each answer's own notes, not the weights.
+    - 8-bit arithmetic, and an 8-bit cache. The weights are read once for everyone, so that read hides behind the
+      arithmetic.
+    wrong:
+    - says: 8-bit weights, since there is half as much to read
+      breaks: At the target, the arithmetic of all those answers outlasts the weight read. A shorter read changes
+        nothing.
+    - says: 4-bit weights, the smallest there is
+      breaks: It shrinks the same hidden read further, for no gain here, with the most rounding of all.
+    - says: Build every version and time them all
+      breaks: It costs hours for each one, and a sum already rules several out. We'll count the hours in a later step.
+  hint: Which work grows with each answer you add, and which is done once for all of them?
+  beats:
+  - say: Add answers until the step takes {{target_ms}}. The weights are read once, whoever shares the step. Each
+      answer adds its own arithmetic, {{stream_math_ms}}, with the new prompts being read beside it included.
+  - say: Each also adds a read of its own cache, the notes the model keeps on every earlier token. That's
+      {{stream_cache_ms}}.
+  - say: Arithmetic and the weight read run side by side, so only the longer counts. The cache is read in its own part
+      of each layer, with little arithmetic beside it, so it comes on top.
+  - say: As handed over, {{fit_now}} fit. Their arithmetic takes {{math_now_ms}}, and the weights arrive in
+      {{weight_read_ms}} of that same time. We had halved a part nobody was waiting for.
+    board: full-step@now
+  - say: The parts that add up to the step are its bottleneck. A recipe, one set of changes to a model, gains only when
+      it shortens one of them.
+    note: 'bottleneck: what the step really waits for'
+  - say: So count each recipe. Compiling joins the small pieces and removes the gaps, for {{fit_compiled}}. 8-bit
+      weights add none. 8-bit arithmetic gives {{fit_math8}}, and an 8-bit cache {{fit_cache8}}.
+    board: full-step
+  - say: These are sums, not measurements. They give an order to try things in, never a speed to promise.
+    board: map@full
+  - say: Everything at 8 bits more than doubles the answers on paper. It also rounds every number the model touches.
+      Does it still say what Meera's model says?
+  term: bottleneck
+- step: replay
+  frame: We ask both models about one claim. Meera's writes "Your claim is approved". The 8-bit one writes "Your claim
+    has been approved". From there no two words line up, though nothing is wrong.
+  ask: The new version words things a little differently. How do you count real differences, and not the ones that
+    follow from them?
+  answers:
+    right:
+    - Feed the new version the original's own answer, a token at a time, and at each place ask what it would have
+      picked. Count the places that differ.
+    - Keep both on the same words, so one difference can't push the rest out of line.
+    wrong:
+    - says: Check that both models write exactly the same text
+      breaks: After one harmless difference the texts drift apart, so nearly every recipe is refused.
+    - says: Use questions with known answers
+      breaks: Most of Meera's prompts have no answer key, so most of what her users ask would go unchecked. It's a good
+        second test, where a key exists.
+    - says: Read the prompt and the answer in one fast pass
+      breaks: The version would never read its own 8-bit cache back, so the cache's rounding would never show in the
+        count.
+    - says: Ask another model to judge both answers
+      breaks: A judge gives a different opinion from run to run, and we said judging which answer is better is out of
+        scope. First count where they differ.
+  hint: The two texts drift apart after the first difference. What if the new version weren't allowed to drift?
+  beats:
+  - say: Here are the two answers, written freely. After the second word nothing lines up.
+    board: same-words@free
+  - say: So don't let it write. Give it the prompt, then Meera's answer a token at a time. At each place, ask what it
+      would pick next, then carry on from Meera's word anyway. That's teacher forcing.
+    board: same-words
+    note: 'teacher forcing: follow a given answer'
+  - say: Take each word as a token. It would pick "has" in the third place, and agrees on the other six, the amount
+      included. One place in seven.
+  - say: The share of places that differ is the disagreement rate. It needs no right answers, so any prompt Meera cares
+      about can count.
+  - say: Replay a step at a time, as real serving does. That way the version writes its 8-bit cache and reads it back,
+      and that rounding shows too.
+    board: map@replay
+  - say: The cost is that it says different, never worse. A better answer is refused like a bad one. Now, over all of
+      Meera's prompts, the all-8-bit version differs on 1.1% of tokens. We allow {{bar_pct}}. It looks safe.
+  term: teacher-forcing
+- step: groups
+  frame: The all-8-bit version differs on 1.1% of tokens overall, under the bar of {{bar_pct}}. On long claim documents
+    alone it differs on 3.1%. They are {{slice_prompts}} of {{set_prompts}}, so the average hides them.
+  ask: The new version passes on average. What could it still have broken, and how small a group can you judge?
+  answers:
+    right:
+    - A whole group of prompts. Judge each group on its own, and ask a small group to land under the bar by a margin,
+      since its rate moves by luck.
+    - Split the prompts into groups, each with the same bar, and a few hundred prompts in each so the rate means
+      something.
+    wrong:
+    - says: Use ten times as many prompts, and one average
+      breaks: A larger average is still an average. A small group can break completely and barely move it.
+    - says: Fail any group whose rate is over the bar
+      breaks: A group of a few hundred moves by luck. One that is truly over the bar can land just under it and pass.
+    - says: Count tokens, since there are thousands even in a small group
+      breaks: The tokens of one bad answer go wrong together. Hundreds of wrong tokens can be a single accident, so we
+        count prompts.
+  hint: Which of Meera's prompts have the most earlier tokens for an 8-bit cache to round?
+  beats:
+  - say: Here's the whole set. One bar, well under the line.
+    board: group-rates@whole
+  - say: Freeze Meera's prompts into a set no recipe is ever tuned on, and label each with its group. Everyday
+      questions, code, other languages, long documents. A slice is one such group, judged on its own.
+    note: 'slice: a group judged on its own'
+  - say: A small group's rate moves by luck, so it needs a margin. A standard error is how far an average moves from
+      one sample to the next. We ask for {{strict_se}} of them.
+  - say: For {{slice_prompts}}, that's a margin of {{slice_margin}}. So long documents pass at {{pass_line}} or less.
+      All-8-bit measures 3.1%, and is refused.
+    board: group-rates
+  - say: Why there? An 8-bit cache rounds the notes on every earlier token, and a long document has thousands. So we
+      build the mixed version. Half of the layers, the ones where rounding did most harm, keep a 16-bit cache.
+  - say: We find those layers on long documents outside the frozen set. The mixed version measures 1.1% there, passes
+      everywhere, and still fits {{fit_mixed}}.
+    board: map@groups
+  - say: The margin is strict because many slices and versions are judged, and luck gets many tries. The price is that a
+      good version near the line is sometimes refused, and a very rare use can still break unseen.
+  term: slice
+- step: load
+  frame: On paper the mixed version fits {{gain_mixed}} as many answers. We time it with as many as memory holds. The
+    tokens a second look fine, but each user waits {{peak_ms}} for a token, and Meera promised {{target_ms}}.
+  ask: At which load do you measure a version, so that the speed is the one Meera's users get?
+  answers:
+    right:
+    - At the highest load where the slowest waits still meet the target. Raise the load until they reach it.
+    - Send traffic like hers, at random moments, at several loads, and report where the slow waits cross
+      {{target_ms}}.
+    wrong:
+    - says: The most tokens a second it can reach
+      breaks: At that load every token comes late, so no team can run there.
+    - says: Send the next request when the last one finishes
+      breaks: The test slows down whenever the model does, so the long waits never appear. Real users don't wait for
+        each other.
+    - says: Use the average wait
+      breaks: Meera's promise covers the slowest one in a hundred. An average can look fine while they wait too long.
+    - says: Run it several times and average
+      breaks: Averaging the speed at the wrong load is still the wrong speed. We'll need repeats soon, once we know
+        which load to read.
+  hint: If the wait at full load breaks the promise, would anyone ever run it that full?
+  beats:
+  - say: A bench machine only runs measurements. It sends requests with the lengths of Meera's traffic, at random
+      moments, and never waits for earlier ones to finish.
+  - say: The load rises in steps, {{loads}} in all, set around what the sums predict. At each we record the tail latency, the wait
+      only the slowest one in a hundred exceeds.
+    note: 'tail latency: what the slowest few wait'
+  - say: At 4,400 tokens a second the slowest waits are 28 ms. At 4,600 they are 33 ms. The line between them crosses
+      {{target_ms}} at 4,480. That's the speed we report.
+    board: rising-load
+  - say: The original, measured the same way, gives 2,460. So the mixed version writes 1.8 times the tokens, close to
+      what the sums said.
+  - say: How large a piece of a prompt each step reads matters, since large pieces make the slowest steps. Each version
+      runs with the size that suits it, and that's part of its recipe.
+    board: map@load
+  - say: It's slow, since every load runs for minutes. And the next day the same version comes out more than a tenth
+      slower.
+  term: tail-latency
+- step: steady
+  frame: The same mixed version reads 4,480 tokens a second on Monday and 4,020 on Tuesday. That gap is larger than the
+    whole gain from compiling. With runs like these we can't rank anything.
+  ask: Two runs of the same version differ by a tenth. What do you hold still, and what do you do about the rest?
+  answers:
+    right:
+    - Give it a machine of its own with a fixed clock, throw away the warm-up, check the machine on a known model, then
+      repeat and average.
+    - Hold everything still but the version, repeat on more than one machine, and say how much two results may differ by
+      luck.
+    wrong:
+    - says: Run it eight times on any free machine, and average
+      breaks: A warm hall or a shared machine shifts every run the same way, and an average keeps that shift.
+    - says: Keep the best run
+      breaks: The best run is the luckiest one. More tries would make any version look faster.
+    - says: Always use one good machine, so nothing varies
+      breaks: Its own quirks go into every number, and nobody would notice the day it goes slow. We use two, and a
+        known model to check them.
+  hint: What differs between Monday and Tuesday, apart from the version?
+  beats:
+  - say: Here are eight runs on any free machine. They're all over the place.
+    board: eight-runs@loose
+  - say: So hold it still. One job on the machine. Its clock fixed at the speed production machines settle to, since a
+      chip slows as it warms. The first minute of each load thrown away.
+  - say: Before each session the machine times a reference model whose speed we know. If that's off, the machine leaves
+      the pool, and what it measured since its last good check is done again.
+  - say: Then repeat. {{repeats}} at each load, half on each of two machines, and keep the average. What's left is a
+      spread of {{run_spread}}.
+    board: eight-runs
+  - say: From that comes the noise band, the smallest difference between two results that luck rarely explains. Here
+      it's {{band_pct}}. A 2% difference could be luck. 6% almost never is.
+    note: 'noise band: smaller could be luck'
+    board: map@steady
+  - say: The cost. {{loads}}, {{repeats}} at each and {{point_min}} a run make {{bench_h}} for one version. And a real
+      loss right at the band is still missed half of the time.
+  term: noise-band
+- step: kinds
+  frame: Meera asks about the small accelerator, which costs less than a third as much an hour. But it holds
+    {{small_memory}}, and her weights are {{weight_bytes}}. The original doesn't even load.
+  ask: The mixed version won on the large accelerator. What do you know about the small one?
+  answers:
+    right:
+    - Almost nothing. It reads and computes at other speeds, so do the sums, the check and the measurement again, and
+      compare what a million tokens cost.
+    - A different recipe may win there. Treat it as its own contest, then compare the price at the target.
+    wrong:
+    - says: The same version will win there, only slower
+      breaks: On the small kind, reading its 8-bit weights takes the whole target, with no room left for answers.
+    - says: It costs less an hour, so it will be cheaper
+      breaks: It fits so few answers that each token costs more.
+    - says: Split the model over several small ones
+      breaks: Then the pieces have to talk to each other in every layer, over a link, and you pay for several. It's a
+        recipe of its own to sum up, not a way to reuse what we know.
+  hint: How long does the small one need just to read the weights once?
+  beats:
+  - say: Treat each kind of hardware as its own contest. Its own sums, versions, bench machines, reference and spread.
+      Quality is checked again too, since its low-level code rounds in its own way.
+  - say: At 8 bits the weights fit in its memory. But reading them takes about {{small_w8_ms}}, the whole target. So
+      4-bit weights, useless on the large kind, are the only way in.
+    board: small-kind
+  - say: With them and 8-bit arithmetic the sums fit {{small_fit}}. That's {{cost_small}} for a million answer tokens,
+      against {{cost_mixed}} for the mixed version on the large kind, by the same sums.
+  - say: We build and measure one version to test the sums. Even at twice that speed it would lose, so the search there
+      ends, and the report says why.
+    board: map@kinds
+  - say: A model with little traffic could come out the other way, since it can't fill even one accelerator. So we ask
+      again for each model. The cost is a pool of bench machines for every kind.
+- step: search
+  frame: For Meera we picked versions by hand, but {{versions_day}} arrive. Compiled or not, four ways for the weights,
+    three for the cache. That's 24 recipes at {{candidate_h}} each, or {{grid_h}} in all. A model gets {{budget_h}}.
+  ask: There are 24 recipes, and time to judge a handful. Which do you try first, and when do you stop?
+  answers:
+    right:
+    - The one with the most extra answers times its chance of passing the check. Stop when nothing left could beat the
+      best, or the budget is gone.
+    - Use the sums to rank them, weigh each by how often that kind passes, and check quality before measuring.
+    wrong:
+    - says: Start with the safest, and add one change at a time
+      breaks: It costs hours. It gets there, but measures small steps for most of the budget before it reaches the large
+        gains.
+    - says: Measure first and check quality last
+      breaks: It wastes hours timing versions that a check of {{check_min}} would have refused. It still finds the winner,
+        only later.
+    - says: Always take the largest gain on paper
+      breaks: The largest gains round the most, so they fail most often. The size of the gain has to be weighed against
+        the chance of passing.
+  hint: The sums give each recipe's gain. What else do past searches tell you about it?
+  beats:
+  - say: Let a planner choose. For each recipe it works out the extra answers, then multiplies by the chance that such
+      a recipe passes, taken from past searches. That's its expected gain. Highest first.
+    board: best-bets@order
+    note: 'expected gain: how much, times how likely'
+  - say: Replay Meera's search. All-8-bit adds 91 answers at one half, for 45.5. The mixed version adds 63 at seven in
+      ten, for 44.1. They're close, and the order hardly matters, since a failed check costs about an hour.
+  - say: Build, then check, then measure. The check takes {{check_min}}, a measurement takes hours. All-8-bit fails its
+      check and is never measured. Every recipe that rounds all it rounded is struck off too.
+  - say: The mixed version is a close relative, so its chance drops to six in ten. At 37.8 it's still next. It passes.
+      Nothing left could beat it by more than the noise band, so we stop after {{search_h}}.
+    board: best-bets
+  - say: If a team wants a shorter wait or less memory, the planner counts that instead. Teams share the machines by
+      accelerator-hours, not by models sent.
+    board: map@search
+  - say: The cost is that a recipe the sums get wrong is tried late or never. So we compare each result with its sum,
+      and correct the sums.
+  - say: And it pays. At the busiest hour Claims needs {{fleet_after}}, not {{fleet_now}}. A full budget is paid back in
+      {{payback_h}} of that. Next week Meera sends a retrained model, under the same name.
+  term: expected-gain
+- step: names
+  frame: Meera's retrained model comes in, still called "claims". A lookup by name finds last week's results, and says
+    the mixed version passed. It never saw these weights.
+  ask: A retrained model comes in under the old name, and next month a new runtime. Which old results still hold?
+  answers:
+    right:
+    - Only those whose every input is the same. Name a result by the weights' fingerprint, the recipe, the hardware,
+      the runtime, the prompts, the traffic and the target.
+    - Hash the weights. For a new runtime, redo only the chosen version, not the search.
+    wrong:
+    - says: Look results up by model name and version number
+      breaks: People reuse names and forget to raise numbers. Only the bytes say whether the weights are the same.
+    - says: Search every model again whenever anything changes
+      breaks: It costs {{research_h}} for each new runtime, ten times the work, mostly to pick the same recipes
+        again.
+    - says: Throw old results away after a month
+      breaks: A wrong result can be a day old, and a right one a year old. What matters is what went into it, not its age.
+  hint: List everything that would change the result if you changed it.
+  beats:
+  - say: Put everything a result depends on in its name. The weights, the recipe with its settings, the hardware, the
+      runtime, the frozen prompts, the traffic's lengths and the target.
+  - say: The weights go in as a content hash, a short fingerprint worked out from the bytes. Different weights,
+      different fingerprint, whatever people call them.
+    note: 'content hash: a fingerprint of the bytes'
+  - say: Each result is a row in a database that never changes. A new measurement adds a row. The files are kept under
+      their own hash, so what was checked, measured and shipped are the same bytes.
+    board: map@names
+  - say: Now what changed says what to redo. New weights, a new search. New prompts, only the check. New lengths or
+      target, new sums and measurements.
+    board: what-changed
+  - say: A new runtime touches all {{models_active}}, but rarely changes which recipe wins. So redo only each chosen
+      version, at the two loads around its last crossing, and step along if both land on one side.
+  - say: That's about {{recheck_all_h}} for one kind of hardware, against {{research_h}} to search it all again.
+  - say: The cost is what we forget. Anything left out of the name gives a stale answer that looks right, so a few old
+      results are measured again each week. Then runtime 8 arrives, and the mixed version reads 4,210.
+  term: content-hash
+- step: gate
+  frame: On runtime 8 the mixed version is 6% slower than its 4,480. Then runtimes 9 to 12 each lose about 2%, small
+    enough to be luck. Together they lose 8%, and nobody ever said yes to that.
+  ask: A new runtime makes the version a little slower. When is that a reason to stop it?
+  answers:
+    right:
+    - When it's slower than the last good one by more than luck explains, or when small losses have added up too far from
+      where we started.
+    - Compare with two results. The last good one catches a sudden drop, and a fixed starting point catches a slow slide.
+    wrong:
+    - says: Block anything slower than the release before it
+      breaks: Half of all releases that changed nothing would read a little slower, by luck, and be blocked.
+    - says: Compare only with the release before it
+      breaks: Four small losses each pass, and together they are a large one.
+    - says: Compare only with the day the recipe was chosen
+      breaks: A sudden drop of 6% would pass, since we let the slow slide go further than that before we act.
+  hint: Each loss of 2% could be luck. Can four of them in a row be?
+  beats:
+  - say: Here's the drop on runtime 8. From 4,480 to 4,210.
+    board: five-releases@one-drop
+  - say: Before the registry ships anything it asks a regression gate. Is this slower, or different, than what we have?
+      It compares with two results.
+    note: 'regression gate: refuses slower or different'
+    board: map@gate
+  - say: The last good result is the latest version that passed and really went into service. More than {{band_pct}}
+      slower than that is blocked. So runtime 8 is stopped, and Claims stays on 7.
+  - say: The anchor is the speed on the day the recipe was chosen. It doesn't move by itself. More than {{drift_pct}}
+      under it is blocked too. One band of that is noise, the other is the slow loss we choose to put up with.
+    board: five-releases
+  - say: Runtime 9 repairs most of it, at 4,390. Then 4,310, 4,220 and 4,120, each close to the last. That one is 8%
+      under the anchor, so the gate stops it, and Claims gets a fresh search.
+  - say: The quality check runs again too, since a new runtime rounds differently. If the gate can't answer, the release
+      waits. An owner may accept a known loss, by name, and that moves the anchor.
+  - say: The cost. With {{models_active}}, luck blocks a good one or two at each runtime. We measure those again and
+      average both results, never picking the better one.
+  term: regression-gate
+- step: teams
+  frame: Meera's frozen prompts hold real customers' claims, and her weights learned from them. Omar, from the Fraud
+    team, runs next on the same bench machine. The company must be able to show that he can't read either.
+  ask: Omar's job runs on the machine Meera's just left. How do you show that he can't read her prompts?
+  answers:
+    right:
+    - Each job gets a key to its own team's folder that dies with the job, the machine is wiped after it, and a test job
+      keeps trying to read what it shouldn't.
+    - Give a job only what it needs while it runs, wipe afterwards, and plant marked text that a probe must never find.
+    wrong:
+    - says: Only our own workers read the store
+      breaks: A worker runs the team's own model code, which can read whatever the worker is allowed to.
+    - says: Share any result whose hash matches
+      breaks: An instant reply tells one team that another already has those exact weights.
+    - says: Give every team its own machines
+      breaks: It costs a lot. Most of them would sit idle, so it's for a team the law requires it of.
+    - says: Encrypt the files
+      breaks: A running job reads them decrypted, and leaves traces in memory and on the disk. The question is who holds
+        the key, and what is left behind.
+  hint: What does the bench machine need from Meera's prompts, apart from how long they are?
+  beats:
+  - say: Here's Meera's job, with a key to Claims' folder.
+    board: one-machine@claims
+  - say: A job gets only what it needs, and only while it runs. That's least privilege. It starts in a fresh, sealed
+      environment, and its key stops working when it ends.
+    note: 'least privilege: only what the job needs'
+  - say: Then the accelerator's memory and the disk are wiped. Omar's job gets a key to Fraud's folder. It asks for
+      Claims' prompts and is refused, and that's logged.
+    board: one-machine
+  - say: Bench machines never get prompts at all, only their lengths. Random text of the same length takes the same time.
+  - say: If Omar sends the very same weights as Meera, he gets a new search, not her results. A quick reply would tell him
+      that Claims has that model.
+  - say: Then show it. We plant marked text in one team's folder and in a job's memory. A probe job, running as another
+      team, tries to read both and must find nothing.
+    board: map@teams
+  - say: The cost is a little time on every job. And a probe finds only the kinds of leak we thought to look for.
+  term: least-privilege
+recap:
+- say: Here's the whole system. We started with one step for one answer, and let each version of Meera's model fail in
+    its own way.
+  board: map
+- say: A step's parts say which recipes can gain at all. Replaying the original's words, with a bar for every group, says
+    which ones still answer the same.
+- say: Speed is read where the slowest waits meet the target, on a machine held still, with the band stated. Each kind of
+    hardware is its own contest.
+- say: The planner tries the best bets first, and every result is named by all that made it.
+  board: flow-search
+- say: The gate stops a sudden drop and a slow slide. And every job gets one key, then a wipe.
+  board: flow-release
+- say: If you remember one thing, make it this. Work out what the step waits for before you try to make it faster.
