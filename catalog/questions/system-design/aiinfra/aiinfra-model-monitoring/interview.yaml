@@ -1,0 +1,272 @@
+# The interviewer's notes for Model Monitoring, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Our online shop runs thousands of prediction models. Take Returns, which gives each order a chance of being sent
+  back. Orders it calls safe get free returns. Last spring something went wrong with it on a Thursday, and Ines, who looks
+  after it, found out five weeks later from the postage bill. Design a system that watches every model and tells the right
+  team when theirs goes wrong.
+clarifications:
+- ask: How many models are there, and how busy are they?
+  answer: About {{models}}, making {{fleet_preds}} between them. The busiest, Search, makes {{busiest_preds}}. Returns scores
+    {{returns_day}} a day. Many are quiet. Quotes, which prices bulk orders, makes three predictions a minute.
+  shows: question@ask
+- ask: What does a prediction look like?
+  answer: About a hundred inputs and one answer, some {{row_bytes}} in all. Each has a request id, which holds the time it was made.
+- ask: When does a model learn whether it was right?
+  answer: It depends. Search sees a click within minutes. Returns waits up to {{outcome_days}}. Some models, such as Photos, which
+    judges product photos, are never told.
+- ask: How soon must a problem be found?
+  answer: A sudden change in what a busy model answers, within a few hours. A fall in accuracy, as soon as the outcomes allow.
+- ask: Who owns a model, and where is that written?
+  answer: A registry lists every live version, with its team, who is on call, how important it is, its training data, and the table each
+    input comes from.
+- ask: Can an outcome be matched to its prediction?
+  answer: Yes. It comes back with the request id. The same outcome may be sent twice, or corrected later.
+- ask: May we add code to the servers that run the models?
+  answer: A small library, as long as a prediction never waits for it. The servers already count the requests they answer.
+- ask: What may it cost?
+  answer: About a dollar a model a month, on every model, all the time. Shared storage is {{store_price}} a month.
+- ask: How often is a check over its limit by chance?
+  answer: Assume {{trip_pct}} of quiet hours for each check, and that about {{carry_pct}} of odd hours are followed by another. We'd
+    measure both.
+- ask: Who may see what the models were given?
+  answer: The rows hold orders, addresses and incomes. A team may see its own model's rows. What anyone else sees is yours to decide.
+- ask: What is left out?
+  answer: A full record of every request for audits, retraining, rolling a model back, and explaining one prediction.
+path:
+- phase: Scope, when outcomes come, and the cost
+  minutes: 5
+  steps: []
+- phase: What could tell us a model is wrong
+  minutes: 12
+  steps:
+  - outcomes
+  - training
+  - distance
+  - enough-rows
+- phase: What to keep from each model
+  minutes: 6
+  steps:
+  - capped-rows
+- phase: Alerts people will read
+  minutes: 12
+  steps:
+  - usual
+  - few-alarms
+  - one-cause
+- phase: Late outcomes, no outcomes, privacy and the monitor itself
+  minutes: 10
+  steps:
+  - same-age
+  - no-outcomes
+  - own-rows
+  - planted-shift
+probes:
+- step: outcomes
+  first: Ines wants to know whether Returns is still right. What is the simplest thing you could build for her?
+  push:
+  - Its error rate and response time are perfect. Is it healthy?
+  - What does a prediction wait for in your design?
+  good: Saves a row for each prediction, with its request id, time, version, inputs and answer, from a library that sends it after the
+    answer has gone. Joins the outcome by request id, and counts how many safe orders came back. Says the last outcome comes after
+    {{outcome_days}}, so this is right and late, and that some models never hear.
+- step: training
+  first: It's noon on the Thursday, and no order has come back. For 3 orders in 10, one input arrives as zero. What could you notice?
+  push:
+  - Every value is present and in range. What is wrong with it?
+  - What do you work out once, and what every hour?
+  good: Compares the spread of each input, and of the model's answers, with the training data. Fixes bins once when the version ships,
+    keeps training's shares, and counts each hour into the same bins. The lowest bin goes from 10 to 37 in 100. Knows a moved input
+    doesn't prove the model is wrong. Sends rows through a log to counters, which keep small histograms.
+- step: distance
+  first: Returns has {{histograms}} an hour. Nobody will look at them. How does a machine decide which have moved?
+  push:
+  - Why not test whether the two come from the same data?
+  - Your number says it moved. Which way?
+  good: 'Gives the difference a size, bin by bin, with a sum where growing and shrinking both add, such as PSI. On Thursday the input scores
+    {{input_psi}} and the answers {{answer_psi}}, against a limit of {{score_limit}}. With {{rows_hour}} in an hour a significance test calls
+    tiny changes certain. The alert carries both histograms, since the number hides the direction.'
+- step: enough-rows
+  first: Quotes makes three predictions a minute. Do you judge it every hour like the others?
+  push:
+  - How many rows does one check need? Work it out with {{bins}}.
+  - When would Quotes have heard about that Thursday?
+  good: 'With {{quiet_rows_hour}} over {{bins}}, chance alone gives about {{quiet_psi}}, over the limit. Wants chance at about a tenth of the limit, so
+    about {{rows_needed}}. Sets the window by rows, {{quiet_window_h}} for Quotes, and still checks every hour. Its answers would cross the limit
+    after about {{quiet_late_h}}. Rejects a higher limit for quiet models, since it would sit above the break itself.'
+- step: capped-rows
+  first: Search makes {{busiest_preds}}, Quotes three a minute. Which rows do you keep, and what does it cost?
+  push:
+  - An order comes back on day 19. How do you know whether its row was kept?
+  - A sale doubles the traffic within minutes. What happens to your rows?
+  good: 'Keeping all is {{full_cost_model}} a model a month in storage. Caps each model at about {{cap_rows}}, so Quotes keeps all and Search one in
+    {{busiest_one_in}}. Chooses by a hash of the request id under a share set each hour from the last hour''s traffic and written down, so
+    every server agrees and a late outcome can tell. A spike goes over the cap until the next hour. Costs {{kept_cost_model}}. {{rows_hour}}
+    in an hour also covers a part with {{group_pct}} of the traffic. Rare events may leave no rows.'
+- step: usual
+  first: Every Saturday evening Returns goes over its limit, and nothing is wrong. What do you do?
+  push:
+  - One input creeps a little further every week. Does your check see it?
+  - A new version went live this morning. What do you compare it with?
+  - You keep as many rows at 4 in the morning as at the busiest hour. Does that matter when you add up a week?
+  good: 'Compares an hour with the same hour of the last four weeks, so Saturday scores {{saturday_usual_psi}} and Thursday still {{answer_psi}}.
+    Keeps a second comparison, whole weeks against training, for a slow creep. Divides each hour''s counts by its share before adding hours. Leaves
+    hours that look wrong out of usual. Gives a new version the old one''s past, unless it is meant to differ. A higher limit fails: Saturdays score up to
+    {{past_saturday_psi}}. Marks holidays.'
+- step: few-alarms
+  first: Suppose nothing is wrong anywhere. How many alarms does your design raise in an hour?
+  push:
+  - You make each check hold for {{hold_hours}}. Is that enough?
+  - What kind of break does your rule miss, or see late?
+  good: 'Counts: {{checks_hour}}, times {{trip_pct}}, is {{false_hour}}. Holding alone leaves {{all_held_hour}}. Lets one check a model
+    alert, its answers, once it has held, so a model is wrong about once in {{quiet_months}}. Keeps the other checks as evidence, and
+    turns an input that stays moved for a day into a ticket. Knows a smaller break, 25 orders in 100, scores {{smaller_psi}} and waits a day.'
+- step: one-cause
+  first: At 2 on the Thursday, forty-one models are over their limits at once. Who hears, and what does each of them read?
+  push:
+  - Your grouping is wrong, and Returns has a fault of its own. Who finds out?
+  - The part that sends pages stops halfway. Does Kofi's phone ring once, twice or never?
+  good: Waits for the run to finish, looks up each model's team and the source table of its most-moved inputs, and groups models that
+    moved together and share a table. Pages the table's team once with the list, and each model's team once, saying who is on it. Moving together
+    isn't proof, so the owners always hear. Gives each finding one key and resends until it is confirmed, so a page goes out once.
+- step: same-age
+  first: In June a courier starts free pickup. Orders look the same, but more come back. A week later half the outcomes are in. What do you tell
+    Ines?
+  push:
+  - What do you compare a Saturday's orders with?
+  - The order system resends last week's outcomes, and some have changed. What happens to your counts?
+  good: Groups orders by the day they were predicted, and compares each with earlier days at the same age and weekday. 32 back at seven days
+    looks better than a final 40 and is far worse than the usual 20 at that age. Alerts on several days in a row with a margin, tuned on past
+    months, so about ten days after it began. Keeps the latest outcome for each request id. Marks numbers as provisional.
+- step: no-outcomes
+  first: Nobody ever tells Photos whether it was right. What can you still know about it?
+  push:
+  - People check {{review_day}} a day. What can a month of that show, and what can't it?
+  - Someone suggests that a second model does the checking. Do you agree?
+  good: 'Watches a number that moves when it is wrong, such as sellers replacing photos it passed, as a ticket only. Has people judge a small
+    random sample without seeing the answer. {{review_month}} a month pins a model that is right {{right_pct}} of the time to about
+    {{review_err}} either way, so ten points show and two don''t. At {{review_price}} a row it is {{review_cost}} a month, so only for important models.
+    A second model may share the mistake, so people check it first.'
+- step: own-rows
+  first: Kofi, who owns a table, is paged about Ines's model. What can he open, and how would you show that he can open nothing else?
+  push:
+  - You take the names out of the rows. May Kofi see them now?
+  good: Lets names and shares cross between teams, never rows. Locks rows with a key for each model, and asks the registry who the owner is at every
+    read. Hides bins with a handful of rows. A labeller sees only chosen fields. Sensitive inputs are counted and never stored as rows.
+    Shows it with test users who ask for other teams' rows every day, and a record of every read. Knows an address and a time still identify a person.
+- step: planted-shift
+  first: Your monitor has said nothing for a month. What does that tell you?
+  push:
+  - Our library is switched off for one version by mistake. Who notices?
+  - You caught every shift you planted this month. How sure are you now?
+  good: 'Nothing, unless it is tested. Runs {{test_models}} that nobody uses, plants a shift in each every day, and pages its own team
+    if the alert doesn''t come back in time. Something outside watches the planter. Compares rows received with the requests servers counted, so a
+    silent version is found. {{planted_month}} caught puts misses of such shifts under {{miss_pct}}, with 95% confidence, and says nothing of other
+    kinds. Replays past bad days before a change.'
+- step: missing-rows
+  first: The log is down for two hours in the afternoon. What do predictions do, and what does that afternoon look like the next day?
+  good: Predictions never wait. The library's small buffer fills, then rows are dropped and counted. The hours are marked as a gap, not a shift, and
+    judged only if enough rows are left. A counter that dies starts its hour again from the log and overwrites. An outcome whose row was
+    dropped is unknown, not a mistake.
+- step: hidden-outcomes
+  first: A fraud model blocks payments. You only learn what happened to the ones it let through. What does that do to its accuracy?
+  good: A version that blocks more looks better, since its doubtful cases vanish. Shows the share blocked beside accuracy, and lets a small random share
+    of doubtful payments through at a cost the team agrees to, or has people check some of the blocked ones.
+- step: small-group
+  first: A release breaks one input in one country only. Do you see it?
+  good: The whole hardly moves, so the check that alerts stays quiet. The largest parts have histograms of their own and open a ticket after a
+    day. Others are counted from kept rows when asked, over longer windows. Paging on every part brings the false alarms back, so a team
+    promotes the one it needs.
+- step: long-inputs
+  first: Some models read pictures or long texts. What do you put in bins?
+  good: Turns each into a short list of numbers, and watches its distance from the training average and a few fixed directions. Also
+    simple things, such as length, language or brightness. The model's own answer is still the check that alerts.
+wrong_roads:
+- says: Watches error rates and response times
+  exposes: A wrong model raises no error. On Thursday both looked perfect for five weeks.
+- says: Alerts only on accuracy
+  exposes: Returns hears after weeks, and Photos never does.
+  shows: waiting@order
+- says: Uses a significance test on every histogram
+  exposes: With tens of thousands of rows an hour, tiny changes count as certain, so ordinary days fail too.
+- says: Keeps the same share of every model's predictions
+  exposes: A share small enough for Search leaves Quotes almost nothing to judge.
+  shows: kept-rows@traffic
+- says: Alerts on every input that moves
+  exposes: A healthy fleet then raises thousands of alarms an hour, and nobody reads them.
+- says: Compares this week's outcomes with last month's final count
+  exposes: Unfinished always looks better than finished, so a model that is getting worse looks improved.
+  shows: back-so-far@final-count
+- says: Raises the limit until Saturdays pass
+  exposes: An ordinary Saturday scores almost as much as the Thursday break, so the limit lets both through.
+  shows: saturday@training
+- says: Checks that the monitor's machines are up
+  exposes: They are all up on the day no rows arrive.
+levels:
+  mid: Saves predictions and joins outcomes by request id. Compares inputs and answers with training in fixed bins, and knows that
+    outcomes come late or never. Keeps a sample, and sends an alert to the model's team.
+  senior: Works out how many rows a check needs and what a cap costs, and gives a quiet model a longer window. Counts the false alarms of a
+    healthy fleet, and lets one check alert once it has held. Compares with past weeks, and late outcomes at the same age.
+  staff: Judges each rule by when it speaks on a bad day and by its silence on an ordinary one. Finds a shared cause without cutting out the model's
+    owner. Keeps rows with their team and shows it. Tests the monitor every day, and says what those tests don't prove.
+rubric:
+- dimension: requirements
+  strong: Asks when each model learns the outcome, how busy the busiest and quietest are, how soon a problem must be found, what it may cost, and who
+    may see the rows.
+  weak: Treats every model alike, or never asks when outcomes arrive.
+  level:
+    mid: Separates models with outcomes from those without.
+    senior: Asks about quiet models as well as the busiest one.
+    staff: Asks what a false alarm costs, and how the monitor itself is judged.
+- dimension: estimation
+  strong: Works out the rows a check needs, the cost of keeping everything against a cap, and the false alarms of a healthy fleet.
+  weak: Names sampling and limits with no numbers behind them.
+  level:
+    mid: Sees that keeping every row is too much.
+    senior: Gets from bins and a limit to a number of rows, and counts the checks in an hour.
+    staff: Says which figures are guesses, and how a replay would measure them.
+- dimension: architecture
+  strong: A library that never blocks, a log, counters that keep histograms, a checker, a job for outcomes, and a router that knows owners
+    and tables.
+  weak: Has the serving path call the monitor and wait, or scans raw rows for every check.
+  level:
+    mid: Draws the path from a prediction to an alert.
+    senior: Has every check read small histograms, and keeps rows only for joins and people.
+    staff: Adds what keeps it honest, test models, row counts, and keys for each model's rows.
+- dimension: deepDive
+  strong: Goes deep on what moves a histogram, chance, the week's rhythm or a real break, and gives each its own answer.
+  weak: Says "detect drift" without saying against what, or on how many rows.
+  level:
+    mid: Explains why a moved input doesn't prove that the model is wrong.
+    senior: Separates chance from the weekly rhythm.
+    staff: Handles the cap's effect on added-up hours, and a new version with no past.
+- dimension: tradeoffs
+  strong: Says what each choice costs, such as a quiet model told late, a small break that waits a day, a rare event with no rows, or a
+    count that stays provisional.
+  weak: Presents a rule that catches everything and never cries wolf.
+  level:
+    mid: Names one cost per choice.
+    senior: Weighs how soon an alert comes against how often it is false.
+    staff: Says which breaks the design misses, and what would find them.
+- dimension: communication
+  strong: Replays the Thursday and the Saturday through each design, and says what each would have told Ines, and when.
+  weak: Lists tools and metrics without a day on which they would have spoken.
+  level:
+    mid: Explains each part clearly.
+    senior: Uses one bad day and one ordinary day to compare rules.
+    staff: Leads with evidence, then builds the system that carries it.
+notes: 'Most candidates draw a log, a job and an alert, and say they compare with training. Let them, then bring in Quotes, then the Saturday, then
+  the count of false alarms. Each one breaks what they just said.
+
+
+  Don''t do the sums for them. If they ask, a check is wrong in {{trip_pct}} of quiet hours, and each model has {{profiles}}, one for all its traffic and
+  one for each of its largest parts.
+
+
+  For quiet models, a higher limit fails, since it sits above the break. Fewer bins is a fair trade: it needs fewer rows, and hides a move inside a wide bin. If they
+  lengthen the window, ask what it costs.
+
+
+  If they group alerts before cutting the false ones, say that nothing is wrong anywhere, and ask what the groups would hold.
+
+
+  Ask about the silent month with time to spare. It tells senior from staff.'

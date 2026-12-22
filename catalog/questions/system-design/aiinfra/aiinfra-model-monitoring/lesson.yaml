@@ -1,0 +1,398 @@
+# Sam's lesson for Model Monitoring: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: outcomes
+  frame: A large online shop runs thousands of prediction models. Ines looks after one, called Returns. It gives each
+    order a chance of being sent back, and orders it calls safe get free returns. She wants to know if it's still right.
+  ask: How do we find out whether the Returns model is still right?
+  answers:
+    right:
+    - Save every prediction with its request id. When the order comes back, or its time runs out, join the outcome to it and count how
+      often the model was wrong.
+    - Wait and see. Of the orders it called safe, count how many came back.
+    wrong:
+    - says: Watch its errors and its response time
+      breaks: Both look perfect when an input breaks. A zero is a valid input, and the model answers it quickly.
+    - says: Test it again on the data held back in training
+      breaks: That data never changes, so the model scores as well as the day it shipped.
+    - says: Look at whether its inputs have changed
+      breaks: That says the data changed, not whether the model is right. Hold on to it, though. It's where we go
+        next, because the true answer comes late.
+  hint: What will the shop know in a month that it doesn't know today?
+  beats:
+  - say: Here's the picture. Thousands of models answer all day, and each team wants to know if its own has gone wrong.
+    board: question
+  - say: These are the days we'll replay. On a Thursday at 11 a release breaks one input of Returns, and Ines hears five weeks later.
+      On a Saturday evening things only look odd. In June, people really changed.
+    board: replay-days
+  - say: Start simple. For every prediction save a row, with its request id, the time, the version, the inputs and
+      the answer. A request id is a code made for each prediction, and it holds the time it was made.
+    board: waiting@order
+  - say: A small library in the model servers does it. The row goes into a buffer, a little space in memory, and leaves after the answer has gone.
+      So no prediction waits.
+  - say: When the order comes back, the outcome carries the same request id. That's ground truth, what really happened.
+      A daily job joins the two.
+    board: waiting
+    note: 'ground truth: what really happened'
+  - say: Of a thousand ordinary orders, 800 are called safe and 40 come back. After the release, 860 are called safe and 76 come back.
+      The count is plain.
+    board: map@outcomes
+  - say: But it's settled only after {{outcome_days}}. And some models, like one that judges photos, never hear at all.
+  term: ground-truth
+- step: training
+  frame: It's noon on that Thursday, an hour after the release. No order has come back yet. But for 3 orders in 10, the input "how often this item
+    came back before" arrives as zero.
+  ask: No order has come back yet. What could already look wrong at noon on Thursday?
+  answers:
+    right:
+    - The spread of that input. Far more zeros arrive than the model saw in training. Count both and put them side by side.
+    - Compare the inputs, and the model's answers, with the data it learned from.
+    wrong:
+    - says: Check that every input is present and in range
+      breaks: A zero is present and in range. Only its share is wrong.
+    - says: Compare with yesterday
+      breaks: Yesterday may be broken too, and it says nothing of whether the model ever learned from data like this.
+        We'll want past weeks later, for another reason.
+    - says: Check a few rows by hand
+      breaks: One zero looks fine on its own. It takes many rows to see that there are too many of them.
+  hint: What did the model see in training, and does Thursday look like that?
+  beats:
+  - say: When a version ships, cut each input's range into bins, ranges of values, and keep the share of training rows in each.
+      For this input it's 10, 30, 30, 20 and 10 in a hundred.
+    board: shares@learned
+  - say: Now count Thursday's rows into the same bins. It's 37, 21, 21, 14 and 7. The lowest bin has nearly four times its
+      share, and we needed no outcome.
+    board: shares
+  - say: That's data drift. The inputs a model gets now differ from the ones it learned from.
+    note: 'data drift: inputs differ from training'
+  - say: Count the model's answers the same way. The answer is the one thing every model has.
+  - say: The library now sends rows to a log, a queue on disk. Counters read it, store each row, and add it to its hour's
+      histogram, the count for each bin. Later checks read only those.
+    board: map@training
+  - say: Two catches. A moved input says the data changed, not that the model is wrong. And Returns has {{histograms}}.
+      Nobody looks at those every hour.
+  term: data-drift
+- step: distance
+  frame: Returns has {{histograms}} an hour, one for each input and one for its answer. A person can't look at them, so a machine must say which have moved.
+  ask: Two histograms, five bins each. How would you give the difference a size?
+  answers:
+    right:
+    - For each bin, take the change in its share and weigh it so growing and shrinking both count, then add the bins up.
+    - One number for the distance between them, bin by bin, with a limit for "moved".
+    wrong:
+    - says: Test whether they could come from the same data
+      breaks: 'With {{rows_hour}} in an hour the answer is nearly always no, for differences nobody cares about. We want how big, not how
+        sure.'
+    - says: Add up the changes in the shares
+      breaks: They always add to zero. What one bin gains, another loses.
+    - says: Compare the averages
+      breaks: It misses a change that moves rows to both ends at once.
+  hint: If one bin gains ten and another loses ten, what does your sum say?
+  beats:
+  - say: Take each bin's change in share, and multiply it by the logarithm of new over old. If a bin grows, both are positive. If it shrinks,
+      both are negative. So every bin adds.
+  - say: Add the bins, and you have the population stability index, PSI. One number for how far a histogram has moved.
+    board: bin-parts@added
+    note: 'PSI: how far a histogram has moved'
+  - say: On Thursday the lowest bin went from 10 to 37. That one bin gives most of the input's {{input_psi}}.
+  - say: The model's answers move less, from 40 to 58 in their lowest bin. That's {{answer_psi}}.
+    board: bin-parts
+  - say: We say a histogram has moved when its PSI is over {{score_limit}}. It's a common starting point, and we tune it later. The real
+      check uses {{bins}}, not five.
+    board: map@distance
+  - say: The cost is that one number hides which way it moved. So an alert carries both histograms. Now, Returns is busy. What
+      about a model with three predictions a minute?
+  term: population-stability-index
+- step: enough-rows
+  frame: Quotes prices bulk orders. It makes three predictions a minute, so {{quiet_rows_hour}} an hour. We spread them over {{bins}}.
+  ask: Quotes makes three predictions a minute. Can we judge it every hour?
+  answers:
+    right:
+    - Not on one hour of rows. Chance alone moves so few. Look back until there are enough rows, and still check every hour.
+    - Set the window by the number of rows, so a quiet model looks back over more hours.
+    wrong:
+    - says: Give quiet models a higher limit
+      breaks: Chance alone gives Quotes about {{quiet_psi}}, and Thursday's answers score {{answer_psi}}. A limit safely above
+        chance is above the break we want to catch.
+    - says: Skip the quiet models
+      breaks: A model that prices bulk orders is quiet and matters a great deal.
+    - says: Use fewer bins for them
+      breaks: It works at a cost. Fewer bins need fewer rows, so Quotes would hear sooner. But a move inside one wide bin doesn't show at all. Its team may choose that.
+  hint: Roll a die twelve times. Do you get each face twice?
+  beats:
+  - say: Here's one hour of Quotes, with nothing wrong. Each bin should hold the same share, and they don't. Chance alone gives a PSI of about
+      {{quiet_psi}}, over our limit.
+    board: quiet-window@one-hour
+    note: 'sampling noise: what chance does to a few rows'
+  - say: By chance, PSI comes to about the bins, less one, over the rows. We want that at a tenth of the limit. So a check needs
+      {{rows_needed}}.
+  - say: So the window is set by rows. A busy model fills it within the hour. A quiet one is judged on its last {{rows_needed}},
+      however long they took.
+    board: quiet-window
+  - say: The check still runs every hour for everyone. Only how far back it looks differs.
+    board: map@enough-rows
+  - say: The cost is time. Quotes needs {{quiet_window_h}} to fill a window. On that Thursday, its answers would cross the limit only after about
+      {{quiet_late_h}}.
+  term: sampling-noise
+- step: capped-rows
+  frame: A check needs {{rows_needed}}, and we're still keeping everything. Held until the outcomes are in, that costs
+    {{full_cost_model}} a model a month in storage alone. We have about a dollar.
+  ask: Search makes tens of thousands of predictions a second, Quotes three a minute. What do we keep from each?
+  answers:
+    right:
+    - About the same number of rows from each, so the busy ones keep a tiny share and the quiet ones everything. Pick them by a hash of the request id.
+    - A cap for each model, with every server choosing the same rows from the id.
+    wrong:
+    - says: Keep one in a hundred of everything
+      breaks: Quotes would have a row or two an hour, and Search still far more than any check needs.
+    - says: Each server keeps rows at random
+      breaks: When an order comes back on day 19, nothing says whether its row was kept. Every outcome would need a search.
+    - says: Delete rows after a day, the histograms are enough
+      breaks: The outcome on day 19 has nothing to join, and Ines has no row to look at.
+  hint: Does a check care how much traffic there was, or how many rows it has?
+  beats:
+  - say: Here are three models, side by side. A check needs a number of rows, not a share of the traffic.
+    board: kept-rows@traffic
+  - say: So keep about {{cap_rows}} from each. Quotes keeps everything. Search keeps one in {{busiest_one_in}}.
+    board: kept-rows
+  - say: Which rows? Take a hash of the request id, a number that looks random but is always the same for the same id. Keep the row when
+      it falls under the model's share. That's hash-based sampling.
+    note: 'hash-based sampling: the id decides'
+  - say: The share is set every hour, from the requests of the hour before, and written down. So a sudden spike goes over the cap
+      until the next hour.
+  - say: On day 19 the green dress comes back. Its request id gives the hour, the hour gives the share, and the hash says its row was kept.
+      For most outcomes it says no, and they're dropped without a search.
+  - say: Is it enough? It's {{rows_hour}} in an hour. The spare is for parts of the traffic. A country with {{group_pct}} of a model's
+      orders still fills a check every hour.
+    board: map@capped-rows
+  - say: Storage is now {{kept_cost_model}} a model a month. The cost is that something in a tiny part of the traffic may leave no rows.
+      A team can raise its cap and pay for it.
+  term: hash-sampling
+- step: usual
+  frame: Every model is scored each hour now. On Saturday evening people buy party clothes, and more of those come back. Against training, Returns' answers
+    score {{saturday_psi}}. That's over the limit, and nothing is wrong.
+  ask: Returns goes over its limit every Saturday evening. What should Saturday be compared with?
+  answers:
+    right:
+    - Past Saturday evenings, for a sudden break. And still training, but over a whole week, for a slow creep.
+    - The same hour of the week in the last few weeks.
+    wrong:
+    - says: Raise the limit until Saturdays pass
+      breaks: The last four Saturdays score {{past_saturday_psi}}, and Thursday's break {{answer_psi}}. A limit with any room above
+        Saturdays lets Thursday pass too.
+    - says: Compare only with recent weeks, and forget training
+      breaks: A change of a little each week is never far from the last four. The model ends up far from what it learned, and nobody hears.
+    - says: Compare with the hour before
+      breaks: Evenings differ from afternoons every day. And a fault that lasts looks normal by its second hour.
+  hint: Is this Saturday odd for a Saturday?
+  beats:
+  - say: Here's this Saturday beside training. It looks like a break.
+    board: saturday@training
+  - say: Beside the last four Saturdays, it scores {{saturday_usual_psi}}. That's seasonality, changes that come back with the hour, the
+      weekday or the season.
+    board: saturday
+    note: 'seasonality: it comes back every week'
+  - say: So ask two questions. Did something just change? Compare the hour with the same hour in the last four weeks. Has the model left what it
+      learned? Compare each whole week with training.
+    board: map@usual
+  - say: One trap. We keep as many rows at 4 in the morning as on Saturday evening. So before we add hours up, divide each hour's counts by the share
+      that was kept.
+  - say: Hours that already look wrong are left out of usual, so a fault never becomes normal. A new version has no past weeks,
+      so it's compared with the answers the old version gave in the same hours.
+  - say: A public holiday still trips it. Known ones are marked in a calendar, and this comparison sits them out. So a break on a holiday is found a day late.
+  term: seasonality
+- step: few-alarms
+  frame: Each check is fair now. But each model has a set of histograms for all its traffic and one for each of its five largest parts. That's
+    {{checks_hour}}. Say each is over its limit in {{trip_pct}} of quiet hours.
+  ask: The fleet is healthy, and we run millions of checks an hour. How many alarms go off, and which would you allow?
+  answers:
+    right:
+    - Thousands an hour. Let only one check a model raise an alarm, its answers over all its traffic, and only once it has held for a few hours.
+    - '{{false_hour}}. So one check may alert, it must hold, and the rest are evidence.'
+    wrong:
+    - says: Alert on every input that moved, so nothing is missed
+      breaks: That's {{false_hour}} with nothing wrong. By the second day nobody reads them.
+    - says: Alert only when many inputs move together
+      breaks: On Thursday one input broke, and it was enough to make the model wrong.
+    - says: Any check may alert, but it must hold for {{hold_hours}}
+      breaks: Still {{all_held_hour}}, because one odd hour is often followed by another. Holding helps, and it isn't enough alone.
+    - says: Group the alarms into one message
+      breaks: Grouping sends fewer messages, but these alarms have no cause to group by. First stop the false ones. We group next.
+  hint: Multiply. How many checks are there, and how often is one wrong?
+  beats:
+  - say: Work it out. {{checks_hour}}, times {{trip_pct}}, is {{false_hour}} with nothing wrong. That's multiple testing. With enough
+      checks, some are wrong by chance alone.
+    board: alarm-count@any
+    note: 'multiple testing: many checks, some wrong'
+  - say: So only one check of each model may alert, its answers over all its traffic. If an input matters to the model, the answers usually move with it. And it must hold for
+      {{hold_hours}}.
+    board: alarm-count
+  - say: A healthy model now raises a false alarm once in {{quiet_months}}. That rests on how often an odd hour follows another, which
+      we guess. But whatever it is, it's at most {{most_false_year}}.
+  - say: The other checks become the evidence. An alert lists the inputs that moved most.
+    board: map@few-alarms
+  - say: If an input stays moved for a whole day while the answers don't, that's a ticket, a note to read in working hours. A page rings a phone. A
+      model has one open ticket at most.
+  - say: The cost. If the release had broken 25 orders in a hundred, the answers would score {{smaller_psi}}, just under the limit. That waits
+      a day for its ticket.
+  - say: On Thursday the answers are over at noon, at 1 and at 2. So Returns alerts just after 2. And so do forty other models.
+  term: multiple-testing
+- step: one-cause
+  frame: At 2 on Thursday, forty-one models alert in the same run. Dozens of people start looking for a fault in their own model. The fault is one
+    release, in the item table that all of them read.
+  ask: Forty-one models alert in the same hour. Whose phone should ring?
+  answers:
+    right:
+    - The team that owns the table, once, with the list of models. And each model's team once, saying who is on it.
+    - Find what they share, and page its owner. Tell the model teams too, since the grouping may be wrong.
+    wrong:
+    - says: Each model's owner, once for each model
+      breaks: Dozens of people hunt for one fault in the wrong place, and the one who can fix it isn't called.
+    - says: Only the table's team
+      breaks: Returns keeps giving free returns to risky orders until the fix. And if the grouping is wrong, nobody who knows
+        the model has heard.
+  hint: Where is it written which table each input comes from?
+  beats:
+  - say: Here's everyone alerted apart. Forty-one findings, and nobody calls the person who can fix it.
+    board: shared-table@apart
+  - say: Let a router decide who hears. It waits until the run is done, and looks each model up in the model registry, the list of every live version. The registry
+      names the team, and the table each input comes from.
+  - say: Models that moved in the same hours and share a table are put together. That's alert grouping.
+    board: shared-table
+    note: 'alert grouping: one cause, one alert'
+  - say: At about a quarter past 2 Kofi, on call for the item table, gets one page. Ines gets one too. It says Kofi is on it, and she turns
+      free returns off.
+    board: map@one-cause
+  - say: Moving together isn't proof of one cause. That's why each model's own team always hears. It's a page if the model is important, a ticket if
+      not.
+  - say: So Thursday is caught in an afternoon. In June, something changes that no input or answer shows.
+  term: alert-grouping
+- step: same-age
+  frame: In June a courier starts free pickup, and people send back things they would have kept. The orders look the same, so the inputs and the answers
+    don't move. After seven days, about half the outcomes are in.
+  ask: A week of June's outcomes are in, about half of what will come. How do you tell if the model got worse?
+  answers:
+    right:
+    - Compare them with earlier orders when those were seven days old too, not with a finished count.
+    - Group orders by the day they were predicted, and compare groups at the same age.
+    wrong:
+    - says: Compare what has arrived with last month's final count
+      breaks: 32 back against a usual 40 looks like an improvement, while the model is getting worse.
+      shows: back-so-far@final-count
+    - says: Wait until every outcome is in
+      breaks: Each group takes a month to settle, and risky orders get free returns all that time.
+    - says: Double the count, since half are in
+      breaks: That guesses how many are still to come, and June may be the month when that changes. It also gives the same answer as
+        comparing at the same age, with one more guess.
+  hint: Earlier orders were seven days old once. What did they look like then?
+  beats:
+  - say: Of 800 orders called safe, 40 usually come back in the end. June's first group has 32 back after seven days. Beside 40, that looks good.
+    board: back-so-far@final-count
+  - say: But earlier groups had only 20 back at that age. Beside 20, June is far worse.
+    board: back-so-far
+  - say: Such a group is a cohort, the orders of one day followed over time. We count each at set ages, seven days, fourteen, thirty.
+    note: 'cohort: one day''s orders, followed'
+  - say: Saturdays are compared with Saturdays, since party clothes come back more. And each hour's counts are divided by the share kept, as before.
+  - say: This is the second check that may alert. Its rule is three days in a row, each a quarter worse than the worst of its last four same weekdays. We tune that on
+      past months.
+    board: map@same-age
+  - say: A repeated outcome adds nothing, and a correction replaces the old one, because we count the latest for each request id.
+  - say: Ines hears about ten days after pickup began, not after a month. The numbers stay provisional until day thirty.
+  term: cohort
+- step: no-outcomes
+  frame: The Photos model says whether a product photo is good enough to show. Nobody ever reports back. Its answers can keep their usual shape while more
+    and more of them are wrong.
+  ask: Nobody ever tells us if Photos was right. What can we still learn about it?
+  answers:
+    right:
+    - Watch something that moves when it's wrong, such as sellers replacing photos it passed. And have people check a few a day.
+    - Pay people to judge a small random sample, and use a number the team already has as a hint.
+    wrong:
+    - says: Nothing, so leave it out
+      breaks: A share of the fleet would go unwatched. Its inputs and answers can already be compared, and more can be learned.
+    - says: Label the rows the model was least sure of
+      breaks: It finds hard cases, but says nothing of how often the model is wrong over all.
+    - says: Have a second model judge it
+      breaks: It's cheap for each row, but the two may share a mistake. People would have to check the judge first.
+  hint: Who would notice a bad photo, and what would they do about it?
+  beats:
+  - say: First, a proxy metric, a number we can see that moves when the one we care about does. Here it's how often a seller replaces a photo the model passed.
+    note: 'proxy metric: it moves when quality does'
+  - say: Second, people. Each day we take {{review_day}} at random, and someone says what the right answer was, without seeing the model's.
+    board: checked-photos
+  - say: A month gives {{review_month}}. If the model is right {{right_pct}} of the time, chance moves that by up to {{review_err}} either way. So a
+      fall of ten points shows, and a fall of two doesn't.
+  - say: It costs {{review_cost}} a month for one model, so it's for important models whose team pays.
+    board: map@no-outcomes
+  - say: The proxy moves for reasons of its own too. So alone it opens a ticket, and never pages.
+  term: proxy-metric
+- step: own-rows
+  frame: The monitor now holds rows from every model in one place, with orders, addresses and incomes. Kofi was paged about Returns, which isn't his. And a labeller opens it
+    too.
+  ask: Kofi is paged about a model that isn't his. What may he see?
+  answers:
+    right:
+    - The names and the shares. Which input moved, how far, and in which models. Never the rows.
+    - Only what he needs to find the fault, and that's in the histograms. The rows stay with Ines's team.
+    wrong:
+    - says: The rows, he needs them to find the fault
+      breaks: His table is at fault, and the input's name and its shares say where. The rows hold what other people bought.
+    - says: Take the names out of the rows, then share them
+      breaks: An address, a time and a green dress are enough to know who bought it.
+    - says: Give each team a monitor of its own
+      breaks: It keeps them fully apart. But then no router can see that forty-one models share a cause.
+  hint: What on Thursday told us where the fault was, a row or a share?
+  beats:
+  - say: Today anyone who opens the store can read every customer's order.
+    board: three-readers@open
+  - say: Split it. Shares and names cross between teams. Rows never do. That's least privilege, where each person and program may open only what its job needs.
+    board: three-readers
+    note: 'least privilege: only what the job needs'
+  - say: Rows are locked for each model with its own key, and the store asks the registry who the owner is each time. A bin with fewer than twenty rows is hidden.
+    board: map@own-rows
+  - say: Inputs marked as sensitive are counted into histograms and then dropped, never stored as rows. The log holds them for three days, locked the same way.
+  - say: How do we show it holds? Every day a test user from each team asks for another team's row. Any answer but no pages us.
+  - say: The cost is that Kofi may have to ask Ines for an example. And our own jobs can read rows, so few people may change them.
+  term: least-privilege
+- step: planted-shift
+  frame: A settings change turns our library off for one version of Returns. No rows arrive, so no check fails. To Ines it looks exactly like a healthy
+    month.
+  ask: The monitor has said nothing for a month. How do you know it would have?
+  answers:
+    right:
+    - Break something on purpose, on models nobody uses, and see that the alert comes back. And compare the rows that arrive with the requests the servers answered.
+    - Plant a known shift every day, and page ourselves if nobody notices it.
+    wrong:
+    - says: Check that its machines and jobs are running
+      breaks: They're all running on the day the rows stop, with nothing to count.
+    - says: Ask teams to report what it missed
+      breaks: That's how Thursday was found, five weeks late, from a bill.
+  hint: How do you find out that a smoke alarm works?
+  beats:
+  - say: Run {{test_models}} that nobody uses. Made-up rows pass through the same library, log, counters, checks and router. Once a day, a small program called the
+      watcher plants a shift in each.
+    board: test-shift@send
+    note: 'fault injection: break it on purpose'
+  - say: On Tuesday at 3 in the morning it sends zeros for 3 rows in 10. By about a quarter past 6 an alert must be back. If not, our own team is
+      paged.
+    board: test-shift
+  - say: And who watches the watcher? It reports to the paging tool every few minutes, and the tool rings when it stops.
+  - say: For real models, the servers count the requests they answer, library or not. A version that answers requests and sends no rows opens a finding. We can't see
+      this model.
+    board: map@planted-shift
+  - say: '{{planted_month}} a month, all caught, means fewer than {{miss_pct}} of shifts like these are missed, and we can be 95% sure of that. It says nothing of shifts we never thought
+      to plant.'
+  - say: So before any change to the monitor, we replay past bad days through it. Thursday goes first.
+  term: fault-injection
+recap:
+- say: Here's the whole system. We took one Thursday nobody noticed, and asked of each design when it would have spoken.
+  board: map
+- say: The truth comes late, so compare inputs and answers with training, give each difference a size, and wait for enough rows. Keep the same few rows from every
+    model.
+- say: Then make it quiet. Compare with past weeks, let one check a model alert once it has held, and send one alert for one cause.
+  board: flow-thursday
+- say: Late outcomes are compared at the same age. Where none comes, people check a few. Rows stay with their owner.
+  board: flow-june
+- say: Here are the days again, with what each check said. Saturday is the one to be proud of. Nobody's phone rang.
+  board: who-spoke
+- say: If you remember one thing, make it this. A monitor is judged by when it speaks on a bad day, and by its silence on an ordinary one.

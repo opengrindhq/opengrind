@@ -53,7 +53,7 @@ example:
 scope:
   asks:
     - you: How many models are there, and how busy are they?
-      them: 'About {{models}}, making {{fleet_preds}} between them. The busiest, Search, makes {{busiest_preds}}. Many are quiet, with a few a minute.'
+      them: 'About {{models}}, making {{fleet_preds}} between them. The busiest, Search, makes {{busiest_preds}}. Returns scores {{returns_day}} a day. Many are quiet, with a few a minute.'
     - you: When does a model learn whether it was right?
       them: 'It depends. Search sees a click within minutes. Returns has to wait up to {{outcome_days}}. Some models, such as Photos, are never told.'
     - you: How soon must a problem be found?
@@ -75,8 +75,8 @@ scope:
     - 'Tell the right team, once, with the evidence.'
   well:
     - 'A break like Thursday''s reaches a person the same afternoon.'
-    - 'An on-call person gets a false alarm from one model about once a year, not once a day.'
-    - 'About a dollar a model a month, and no more when a model gets busier.'
+    - 'A healthy model gives its team a false alarm about once a year, not once a day.'
+    - 'About a dollar a model a month, and hardly more when a model gets busier.'
     - 'We find out that the monitor missed something before a team does.'
   not_now:
     - 'Keeping a full record of every request, for audits and for looking up one answer.'
@@ -100,10 +100,11 @@ steps:
       kind: requirement
       says: 'Ines wants to know if the Returns model is still right. The simplest way is to wait and see which orders come back.'
     idea: >-
-      Save a row for every prediction: its request id, the time, the model's version, the inputs and the answer. When an
+      Save a row for every prediction: its request id, the time, the model's version, the inputs and the answer. A small library
+      in the model servers does it. It puts the row in a buffer in memory and sends it after the answer has gone, so no prediction waits. When an
       order comes back, or its {{outcome_days}} run out, the order system sends the outcome with the same request id. A daily job joins the two and
       counts one thing Ines cares about: of the orders the model called safe, how many came back. For now we keep every
-      row; one model can afford it.
+      row.
     moves: [tiny-example, wrong-answer-failing]
     worked: >-
       Of 1,000 ordinary orders, 800 are called safe and 40 of those come back. After Thursday's release, 860 are called
@@ -129,8 +130,8 @@ steps:
       says: 'At noon on Thursday no order has come back yet. But 3 orders in 10 carry a zero for how often their item came back before, and the model learned from data where few did.'
     idea: >-
       Compare what arrives now with what the model learned from. Take each input's training values and cut their
-      range into bins once, when the version ships. Keep the share of training rows in each bin. Every hour, count the new rows into the
-      same bins, giving a histogram, and put the two side by side. Do the same for the model's answer, which is the one
+      range into bins once, when the version ships. Keep the share of training rows in each bin. The library now sends its rows to a log, a
+      queue on disk. Counters read the log, put the rows in the store, and count each hour's rows into the same bins, giving a histogram. Put the two side by side. Do the same for the model's answer, which is the one
       thing every model has. The histograms are small, and every later check reads them instead of rows.
     moves: [tiny-example, know-first]
     worked: >-
@@ -201,17 +202,18 @@ steps:
       check still runs hourly for everyone; only how far back it reads differs.
     moves: [deciding-number, tiny-example]
     worked: >-
-      Quotes needs {{quiet_window_h}} to fill a window. Put the same Thursday through it: zeros start at 11:00, the
-      window slowly fills with them, and the PSI climbs until it crosses the limit, before the window is all new.
+      Quotes needs {{quiet_window_h}} to fill a window. Put the same Thursday through it: zeros start at 11:00, and the
+      window slowly fills with them. After about five hours half the window is new, and the input is over the limit, at {{quiet_half_psi}}. The
+      answers move less. They cross only after about {{quiet_late_h}}, near 20:30, when nine tenths of the window is new.
     cost: 'A quiet model is told later. Its page says how long its window is, so its team knows how late.'
     leaves_open: 'We know how few rows a check needs. We are still keeping all of them, and we watch {{models}}.'
-    numbers: [quiet_rows_hour, bins, quiet_psi, noise_margin, rows_needed, quiet_window_h, models]
+    numbers: [quiet_rows_hour, bins, quiet_psi, rows_needed, quiet_window_h, quiet_half_psi, quiet_late_h, models]
     term: sampling-noise
     pictures: ['quiet-window:one-hour', 'quiet-window:enough', map:enough-rows]
     ask: Quotes makes three predictions a minute. Can we judge it every hour?
     wrong:
       - says: Give quiet models a higher limit
-        breaks: 'any limit that chance stays under would let more than half of the breaks like Thursday''s pass, going by the answers in one hour'
+        breaks: 'chance alone gives Quotes about {{quiet_psi}} on average, and Thursday''s answers score {{answer_psi}}. A limit safely above chance is above the break we want to catch'
       - says: Skip the quiet models
         breaks: 'a model that prices bulk orders is quiet and matters a great deal'
     exit: What sets the length of a model's window, and what does a quiet model pay for it?
@@ -221,13 +223,13 @@ steps:
     reason:
       kind: number
       n: full_cost_model
-      says: 'Keeping every prediction writes {{full_day_bytes}} a day. Held until the outcomes are in, storage alone costs {{full_cost_model}} a model a month. We were given about a dollar.'
+      says: 'Keeping every prediction, until its outcome is in, costs {{full_cost_model}} a model a month in storage alone. We were given about a dollar.'
     idea: >-
-      Keep at most {{cap_rows}} from each model. Quotes keeps everything; Search keeps one in {{busiest_one_in}}. The choice is
+      Keep about {{cap_rows}} from each model. Quotes keeps everything; Search keeps one in {{busiest_one_in}}. The choice is
       made by a hash of the request id, a number that looks random but is always the same for the same id. A row is kept when its hash falls
-      under the model's share for that hour. So every server chooses alike, and weeks later an outcome's id tells us whether its row was kept, without a lookup. The library
-      puts kept rows in a small buffer in memory and sends them behind the prediction's back. When the buffer is full it drops rows and
-      counts them. Counters read the rows from a log, a queue on disk, and add up each hour's histograms.
+      under the model's share. The share is set each hour from the requests of the hour before, and written down for each version and hour.
+      So every server chooses alike. Weeks later an outcome's id gives the hour, the hour gives the share, and the hash says whether the row was
+      kept, without looking for it. A sudden spike goes over the cap until the next hour. The library's buffer is small, and when it is full, rows are dropped and counted.
     moves: [deciding-number, options-with-verdicts]
     options:
       - try: Keep every row
@@ -246,10 +248,10 @@ steps:
       traffic: a country with {{group_pct}} of a model's orders still fills a check every hour.
     worked: >-
       The green dress's request id hashes to a number under Returns' share for 11:00, so its row is kept. On day 19 the outcome comes
-      in with the same id, hashes the same way, and is joined. For most outcomes the hash says no, and they are dropped at once.
+      in with the same id, hashes the same way, and is joined. Returns keeps {{returns_keep_pct}} of its orders, so for most outcomes the hash says no, and they are dropped at once.
     cost: 'Something that happens to a tiny part of the traffic may leave no rows. A team can raise its own cap, and pay for it.'
     leaves_open: 'Every model is now counted and scored each hour, for {{kept_cost_model}} a model in kept rows. On Saturday evening, Returns goes over its limit.'
-    numbers: [full_day_bytes, full_cost_model, cap_rows, busiest_one_in, rows_hour, rows_needed, group_pct, kept_cost_model]
+    numbers: [full_cost_model, cap_rows, busiest_one_in, rows_hour, rows_needed, group_pct, returns_keep_pct, kept_cost_model]
     term: hash-sampling
     pictures: ['kept-rows:traffic', 'kept-rows:capped', map:capped-rows]
     ask: Search makes tens of thousands of predictions a second, Quotes three a minute. What do we keep from each?
@@ -269,24 +271,25 @@ steps:
       says: 'On Saturday evenings people buy party clothes, and more of those come back. Against training, the model''s answers score {{saturday_psi}}, over the limit, every Saturday, and nothing is wrong.'
     idea: >-
       Ask two questions, each with its own comparison. Did something just change? Compare the hour with the same hour of the week over the last
-      four weeks, added together. Has the model left what it learned? Compare each whole week with training, where
-      evenings and weekends even out. The first catches a sudden break. The second catches a slow creep, which the last four weeks
-      would creep along with. Hours under an open finding are left out of "usual", so a fault never becomes normal. When a team marks a change as
-      expected, usual starts again from that day.
+      four weeks, added together. A quiet model's window is compared with the same stretch of hours in those weeks. Has the model left what it learned? Compare each whole week with training, where
+      evenings and weekends even out. A capped model keeps as many rows at 04:00 as on Saturday evening, so before hours are added up, each hour's counts are divided by the
+      share that was kept. The first comparison catches a sudden break. The second catches a slow creep, which the last four weeks
+      would creep along with. Hours under an open finding are left out of "usual", so a fault never becomes normal. A new version has no past weeks, so it is
+      compared with the answers the version before it gave in the same hours. If its answers are meant to differ, the team marks that, and usual starts again from that day.
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
       This Saturday's answers are 26, 20, 24, 15 and 15 in 100. Training has 40, 20, 20, 10 and 10, a PSI of
       {{saturday_psi}}. The last four Saturdays have 25, 20, 25, 15 and 15, a PSI of {{saturday_usual_psi}}. Thursday's zeros
-      still stand out: past Thursdays look like training, so its answers still score {{answer_psi}}.
-    cost: 'A public holiday is unlike the last four weeks, and still trips it. Known ones are marked in a calendar and compared with training alone.'
+      still stand out: at 11:00 on past Thursdays the shares are training's, so its answers still score {{answer_psi}}.
+    cost: 'A public holiday is unlike the last four weeks, and still trips it. Known ones are marked in a calendar, and this comparison sits them out, so a break on a holiday is found the day after.'
     leaves_open: 'Each check is now a fair one. There are millions of them every hour.'
-    numbers: [saturday_psi, saturday_usual_psi, answer_psi]
+    numbers: [saturday_psi, saturday_usual_psi, past_saturday_psi, answer_psi]
     term: seasonality
     pictures: ['saturday:training', 'saturday:past-weeks', map:usual]
     ask: Returns goes over its limit every Saturday evening. What should Saturday be compared with?
     wrong:
       - says: Raise the limit until Saturdays pass
-        breaks: 'Thursday''s break scores hardly more than an ordinary Saturday, so a limit with any room above Saturdays lets it pass too'
+        breaks: 'the last four Saturdays score {{past_saturday_psi}} against training, and Thursday''s break {{answer_psi}}. A limit with any room above Saturdays lets it pass too'
       - says: 'Compare only with recent weeks, and forget training'
         breaks: 'a change of a little each week is never far from the last four, and the model ends up far from what it learned'
     exit: Which comparison catches Thursday's release, and which catches a slow creep?
@@ -301,7 +304,8 @@ steps:
       Give the fleet fewer chances to be wrong. Only one check of each model may alert: its answer, over the whole traffic. If a moved
       input matters to the model, the answer usually moves with it. And it must stay over the limit for {{hold_hours}} in a row. The other
       checks still run, and become the evidence: an alert lists the inputs that moved most. An input or a part of the
-      traffic that stays moved for a whole day, with the answer unmoved, opens one ticket for the model, not a page. So does a week that has left training.
+      traffic that stays moved for a whole day, with the answer unmoved, opens a ticket, not a page. So does a week that has left training. A model has one open ticket at most, and
+      later findings are added to it.
     moves: [deciding-number, options-with-verdicts]
     options:
       - try: Alert on any check
@@ -316,11 +320,12 @@ steps:
       - try: 'The answer only, once it has held'
         verdict: our pick
     worked: >-
-      Suppose an odd hour is followed by another {{carry_pct}} of the time, something to measure on our own fleet. With one
-      check a model, held for {{hold_hours}}, a healthy model raises a false alarm once in {{quiet_months}}. On Thursday the answers are over the limit at noon, at 13:00 and at 14:00.
-    cost: 'An alert comes {{hold_hours}} after the break starts. And a wrong input that leaves the answers'' shape alone waits a day for its ticket.'
+      {{trip_pct}} is about nine odd hours a year for one check, once marked holidays are taken out. Suppose an odd hour is followed by another {{carry_pct}} of the time. An alarm
+      is an odd run that reaches its third hour, so with one check a model, a healthy model raises one once in {{quiet_months}}. Both figures are to be measured by replaying past
+      months, but the second hardly matters: whatever it is, a model gives at most {{most_false_year}}. On Thursday the answers are over the limit at noon, at 13:00 and at 14:00.
+    cost: 'An alert comes {{hold_hours}} after the break starts. And a smaller break stays under the limit. With 25 orders in 100 broken, the answers score {{smaller_psi}}. The input is far over, but it waits a day for its ticket. Tickets take time too, so a replay counts them as well.'
     leaves_open: 'Returns alerts just after 14:00. So do forty other models that read the same item table.'
-    numbers: [histograms, checks_hour, trip_pct, false_hour, hold_hours, all_held_hour, carry_pct, quiet_months]
+    numbers: [checks_hour, trip_pct, false_hour, hold_hours, all_held_hour, quiet_months, most_false_year, smaller_psi]
     term: multiple-testing
     pictures: [alarm-count, map:few-alarms]
     ask: The fleet is healthy, and we run millions of checks an hour. How many alarms go off, and which would you allow?
@@ -366,16 +371,16 @@ steps:
       says: 'In June a courier starts free pickup, and people send back things they would have kept. The orders look the same, so the inputs and the answers don''t move for weeks. Only the outcomes know, and after seven days half of them are still to come.'
     idea: >-
       Put orders into groups by the day they were predicted, and count each group again at set ages: seven days old, fourteen, thirty. Compare a
-      group with earlier groups when they were the same age. The early outcomes are never a fair picture of the final count, but they
-      are unfinished in the same way on both sides. The ages fit the model: an hour after a click for Search, days for Returns. A count
-      takes the latest outcome for each request id, so a repeat adds nothing and a correction replaces. If three days' groups in a row are
-      worse than usual for their age, the model's team is alerted. This is the second check allowed to alert.
+      group with the last four groups of the same weekday, when they were the same age. Party clothes come back more, so a Saturday is only fair beside Saturdays. The early outcomes are never a fair picture of the final count, but they
+      are unfinished in the same way on both sides. Each hour's counts are first divided by the share kept. The ages fit the model: an hour after a click for Search, days for Returns. A count
+      takes the latest outcome for each request id, so a repeat adds nothing and a correction replaces. The model's team is alerted when three days' groups in a row are each
+      a quarter worse than the worst of their four. This is the second check allowed to alert, and its rule is tuned by replaying past months.
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
       Of 800 orders called safe, 40 usually come back in the end, 20 of them in the first seven days. The first group after free pickup has 32
       back at seven days. Against the usual final 40, that looks like good news. Against the usual 20 at seven days, it
-      is far worse. A real day's group holds many thousands of kept orders in the same proportions, so this isn't chance. Ines hears about ten days after pickup began, not after a month.
-    cost: 'Numbers stay provisional until the last age. If people only send things back sooner, day seven looks worse and day thirty does not.'
+      is far worse, and so are the next two days beside their own weekdays. A real day's group holds many thousands of kept orders in the same proportions, so this isn't chance. Ines hears about ten days after pickup began, not after a month.
+    cost: 'Numbers stay provisional until the last age. If people only send things back sooner, day seven looks worse and day thirty does not. A model that gets worse by less than a quarter raises no alert, and shows only on its page.'
     leaves_open: 'Returns is told the truth late. Photos is never told at all.'
     numbers: []
     term: cohort
@@ -396,7 +401,7 @@ steps:
     idea: >-
       Two things still tell us something. The first is a proxy, a number that moves when the model is wrong and that the team already has: how
       often a seller replaces a photo the model passed. The second is people. Each day, take {{review_day}} at random from
-      those we kept, and have someone say what the right answer was, without seeing the model's. It costs money for every
+      those we kept, evened out by the share of each hour, and have someone say what the right answer was, without seeing the model's. It costs money for every
       row, so it's offered to important models whose team pays.
     moves: [deciding-number, options-with-verdicts]
     options:
@@ -473,15 +478,15 @@ steps:
       Make silence mean something. We run {{test_models}} that nobody uses, fed with made-up rows through the real
       library, log, counters, checks and router. Once a day each gets a planted shift, at an hour known only to a small separate
       program, the watcher. If the alert doesn't come back in time, the watcher pages our own team. The watcher itself
-      reports to the paging tool every few minutes, and the tool rings when it stops. For real models, each server also reports how many
-      predictions it made. A version that serves and sends too few rows opens a finding: "we can't see this model".
+      reports to the paging tool every few minutes, and the tool rings when it stops. For real models, the servers count the requests they
+      answer whether or not the library is on, and that count already sets the share. A version that answers requests and sends too few rows opens a finding: "we can't see this model".
     moves: [deciding-number, numbered-flow]
     why_enough: >-
       {{planted_month}} in a month. If all are caught, we can be 95% sure that fewer than {{miss_pct}} of shifts like these are missed. It says
       nothing of shifts we never thought to plant, so before any change to the monitor we replay past bad days through it, Thursday first.
     worked: >-
       Tuesday, 03:00: the watcher sends zeros for 3 rows in 10 into one test model. By about 06:15 an alert must
-      be back. The version of Returns with its library turned off is found the same way round: thousands of predictions made, no rows.
+      be back. The version of Returns with its library turned off is found the same way round: thousands of requests answered, no rows.
     cost: 'Test models take a little of everything, and our team is woken for faults that hurt nobody yet.'
     leaves_open: Nothing. This is the final design.
     numbers: [test_models, planted_month, miss_pct]
@@ -512,11 +517,11 @@ final:
     - id: flow-june
       title: 'June''s returns, end to end'
       lines:
-        - 'An order from the first day of free pickup is kept, and called safe. Its inputs and answer look ordinary.'
+        - 'An order from the first day of free pickup is called safe, and its row is kept. Its inputs and answer look ordinary.'
         - 'Five days later it comes back. The outcome carries its request id, and the hash says the row was kept.'
         - The outcome goes into a file for Returns and the day of the order.
         - 'When that day''s orders are seven days old, a job joins rows and outcomes, and counts the safe ones that came back.'
-        - 'The count is compared with earlier days at seven days old. It is worse, and so are the next two days.'
+        - 'The count is compared with the same weekday of the last four weeks, at seven days old. It is far worse, and so are the next two days beside theirs.'
         - 'The router tells Ines, with the count marked as provisional until the group is thirty days old.'
 
 recap:
@@ -530,10 +535,10 @@ go_deeper:
     pictures: [which-fault]
   - id: limits
     title: 'Where a limit comes from, and a version with no past'
-    covers: 'one hour in a thousand can''t be read off four weeks of history; start at the common limit, raise it for a check its team keeps marking false; a new version borrows usual inputs from the old one, and its answers are held against training, by ticket, for its first month; quiet models'' windows overlap, so three hours in a row is weaker evidence'
+    covers: 'one hour in a thousand can''t be read off four weeks; start at the common limit, raise it for a check its team keeps marking false; a new version is held against the old one''s usual hours and may page at once; one meant to differ, or a brand-new model, is held against training by ticket for four weeks; quiet models'' windows overlap, so three hours in a row is weaker evidence'
   - id: missing-rows
     title: When rows go missing
-    covers: 'the log is down: predictions never wait, the buffer fills, rows are dropped and counted; the hour is a gap, not a shift, and is judged only if enough rows are left; a counter that dies starts the hour again from the log and overwrites its histogram; an outcome whose row was dropped counts as unknown, not wrong'
+    covers: 'the log is down: predictions never wait, the library''s buffer fills, rows are dropped and counted; the hour is a gap, not a shift, and is judged only if enough rows are left; a counter that dies starts the hour again from the log and overwrites its histogram; an outcome whose row was dropped counts as unknown, not wrong'
     pictures: [gap]
   - id: alert-once
     title: An alert that arrives once
@@ -684,6 +689,6 @@ pictures:
     where: small-group
   - id: bill
     shows: 'One model''s month: kept rows, the log, cores, histograms and outcomes'
-    kind: 'bands'
+    kind: 'bar chart'
     look: clean
     where: monthly-bill
