@@ -1,0 +1,640 @@
+# Service discovery: the story's spine, written before any other file, from the question alone.
+# Every other file names these step ids. A number is an id in numbers.yaml; a picture is an id in
+# figures.yaml (map:<step> is the growing map's stage for that step).
+outline: 1
+question: hld-service-discovery
+
+hard: >-
+  Keeping a list of addresses is easy: the whole list fits in one machine's memory. The hard part is
+  every moment the list is wrong. An instance dies without a word, runs but can't work, or leaves in
+  the middle of a call. A caller holds an old copy. And when the registry stops hearing a third of
+  the instances, it can't tell whether they died or only the link did.
+
+way_in:
+  main: break-every-step
+  also: [grow-by-pressure]
+  why: >-
+    A newcomer can follow a list of addresses in the first minute: instances write themselves in,
+    callers look them up. Every other part of the design is there because, at some moment, that list
+    said something untrue or couldn't be read. So we start from the list, and break it one moment at
+    a time: a crash, a slow start, a failed call, a planned stop, a lost registry machine, a silent
+    zone. One picture comes back through the story, what is really running beside what a caller
+    believes, and each step closes one gap between the two. Three numbers do the rest: lookups on
+    every call, the wait for news, and the bytes of a big rollout.
+
+example:
+  story: >-
+    The orders service calls the accounts service to learn who a customer is. Nearly every service
+    does the same, so accounts is the most widely called service we have. We follow one caller,
+    orders-3, and the accounts instances it knows. accounts-7 loses power. accounts-8 starts slowly,
+    and is later stopped by a rollout. accounts-9 runs in zone c, which the registry one day stops
+    hearing.
+  small: >-
+    Pictures show three accounts instances out of the real 500: accounts-7 in zone a at 10.0.1.7,
+    accounts-8 in zone b at 10.0.2.8, accounts-9 in zone c at 10.0.3.9. The changes to the accounts
+    list carry numbers in step 8: orders-3 holds 41, gets 42, then gets 44. It knows 43 is missing.
+  values:
+    caller: orders-3
+    service: accounts
+    instances: [accounts-7, accounts-8, accounts-9]
+    zones: [zone a, zone b, zone c]
+
+scope:
+  asks:
+    - you: How many instances are there, and how much do they call each other?
+      them: About 500 services with 20,000 instances, in one region of three zones. At peak they make a million calls a second between them. Each instance calls about eight services.
+    - you: How often do instances come and go?
+      them: All day. An instance lives about six hours. Accounts has 500 instances, and a rollout replaces all of them in ten minutes.
+    - you: How soon must a dead instance be off the list?
+      them: Within about half a minute. But a new call shouldn't fail because of it, even before that.
+    - you: And how soon should a new one get calls?
+      them: Within about two seconds of being ready, and never before it is ready.
+    - you: If callers can't reach the registry, which matters more, a fresh list or calls that keep working?
+      them: Calls that keep working. A list that's a little old is fine.
+    - you: Can every service link a library we give them?
+      them: Nearly all. A few old ones need another way in.
+  must:
+    - Let an instance add itself when it can work, and leave without failing a call.
+    - Take an instance that died off the list.
+    - Give each caller the current list of every service it calls.
+    - Keep calls working when the registry, or its link to a zone, is down.
+  well:
+    - No network trip to find an address during a call.
+    - 'A new instance in callers'' lists within about {{hear_s}}; a crashed one off them in about half a minute.'
+  not_now:
+    - Balancing requests that come from outside the company.
+    - Deploying services, and sharing their settings.
+    - Checking that a service's answers are right.
+
+numbers_that_matter:
+  - n: calls
+    decides: Whether a call can stop to ask the registry for an address (step 2).
+  - n: registry_bytes
+    decides: That the whole list fits in one machine's memory, so we never split it. More machines are only for surviving a failure.
+  - n: accounts_instances
+    decides: How much a rollout has to tell everyone (step 8).
+
+steps:
+  - id: one-registry
+    title: Keep one list of who runs where
+    reason:
+      kind: requirement
+      says: 'orders-3 needs an accounts instance. Every rollout gives accounts 500 new addresses, so none can be written into the code or a settings file.'
+    idea: >-
+      A registry: one server with a table, one row per running instance, holding its service, its
+      address and its zone. When accounts-7 starts, it adds its row. When it shuts down, it removes
+      it. Before each call, orders-3 asks the registry for the accounts rows, picks one at random,
+      and calls that address.
+    moves: [simplest-design, api-call]
+    cost: Every call now makes two trips, one to the registry and one to accounts.
+    leaves_open: The registry answers a question for every call in the company.
+    numbers: []
+    term: service-registry
+    pictures: [map:one-registry, rows]
+    ask: accounts has 500 instances, and their addresses change with every rollout. What's the simplest way for orders-3 to find one?
+    wrong:
+      - says: 'Put the addresses in a settings file'
+        breaks: 'one rollout of accounts changes all 500 addresses, and the file is wrong until every caller gets a new one'
+    exit: Who writes accounts-7's row, and who removes it?
+
+  - id: every-call
+    title: Stop asking on every call
+    reason:
+      kind: number
+      n: calls
+      against: registry_reads
+      says: 'A lookup before each call is ten times what one registry machine answers. And if the registry is down for a second, so is every call.'
+    idea: >-
+      The answer hardly changes: across all 500 services, only about {{replaced_rate}}. So
+      each caller keeps its own copy of the lists it needs, in memory and on its disk. A small library
+      inside orders-3 picks an address from the copy, with no network trip. Every {{poll_s}} it asks the
+      registry for anything new, and mostly hears "nothing new". That is {{asks}} in all, well
+      within one machine. If the registry doesn't answer, the
+      library keeps using the copy it has.
+    moves: [breaking-number, options-with-verdicts]
+    options:
+      - try: 'Ask on every call, and run ten or more registry machines'
+        verdict: works at a cost
+        why: 'the rate now fits, but every call still waits for a lookup, and stops when lookups do'
+      - try: 'A load balancer in front of each service, which passes each call on'
+        verdict: works at a cost
+        why: 'callers know one address, but a million calls a second take an extra hop, through a fleet that can fail too'
+      - try: 'Publish each service as a name in DNS'
+        verdict: works at a cost
+        why: 'every language can use it, but some clients keep an answer long after it expires, and it is a poor place for a zone or a state'
+      - try: 'A copy in each caller, picked from by a library'
+        verdict: our pick
+    cost: Every service must link the library, and a copy can be up to {{poll_s}} old.
+    leaves_open: The copy is only as true as the registry's list. And nothing removes an instance that dies.
+    numbers: [calls, registry_reads, replaced_rate, poll_s, asks]
+    term: client-side-discovery
+    pictures: [map:every-call, lookup-load]
+    ask: A million calls a second each ask the registry first. How often does the answer really change, and what follows from that?
+    wrong:
+      - says: 'Add registry machines until the lookups fit'
+        works_at_a_cost: 'ten or more would answer them, but each call still waits for one more trip, and calls stop whenever lookups do'
+      - says: 'Put a load balancer in front of every service'
+        works_at_a_cost: 'one address to know, but an extra hop on a million calls a second'
+    exit: What does orders-3 do for an address while the registry is down?
+
+  - id: crash
+    title: Remove an instance that crashed
+    reason:
+      kind: example
+      says: 'accounts-7''s machine loses power. It never runs its shutdown code, so its row stays, and every fresh copy still lists it.'
+    idea: >-
+      A row lives only while its instance keeps renewing it. Registering gives accounts-7 a lease of
+      {{lease_s}} with its own id. It renews that lease every {{renew_s}}. When no renewal comes for
+      {{lease_s}}, the registry removes the row. Silence is enough, so a dead machine has nothing to do.
+      The registry's own clock decides, by time elapsed. Renewals stay in its memory: they change
+      nothing a caller reads.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Remove a row at its first missed renewal'
+        verdict: breaks
+        why: 'one lost packet removes a healthy instance'
+      - try: 'The registry calls every instance to check on it'
+        verdict: works at a cost
+        why: 'the same number of messages, but the registry must be able to reach into every machine'
+      - try: 'A lease three renewals long'
+        verdict: our pick
+    why_enough: >-
+      After each renewal, two more are due before the lease runs out, so one can be lost with no harm. A
+      shorter lease removes a crash sooner, but also a healthy instance that only paused for a while.
+    cost: '{{renewals}} for the registry to take, and a crashed instance stays listed for {{removal_min_s}} to {{lease_s}}.'
+    leaves_open: A renewal says the process is running. It doesn't say it can do its work.
+    numbers: [lease_s, renew_s, renewals, removal_min_s]
+    term: lease
+    pictures: [map:crash, 'truth:crash', lease-clock]
+    ask: accounts-7's machine loses power. Who removes its row, and when?
+    wrong:
+      - says: 'Its shutdown code does'
+        breaks: 'a machine without power runs no code'
+      - says: 'Remove it at the first missed renewal'
+        breaks: 'one lost packet takes a healthy instance off every list'
+    exit: Why does the row go {{removal_min_s}} to {{lease_s}} after the crash, and not at one fixed time?
+
+  - id: ready
+    title: List only instances that can work
+    reason:
+      kind: example
+      says: 'accounts-8 starts, registers at once, and renews on time. But it needs {{warmup_s}} to load its data, and until then every call to it fails.'
+    idea: >-
+      accounts-8 checks itself before it says anything. It adds its row only when its own check passes:
+      its data is loaded and it can answer a test request. If the check fails later, it marks its row
+      not ready, and callers skip it. The check covers only what this process owns.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Also check the database accounts uses'
+        verdict: breaks
+        why: 'one slow database marks all 500 not ready at once, even for calls that never touch it'
+      - try: 'Check only what this process owns'
+        verdict: our pick
+    cost: >-
+      The instance is its own judge. It can't see a broken path between a caller and itself. And a check
+      that flips back and forth would change the list each time, so a row that turned not ready stays so
+      for at least {{lease_s}}.
+    leaves_open: A crashed accounts-7 is still listed until its lease runs out, and calls still go to it.
+    numbers: [warmup_s, lease_s]
+    term: readiness-check
+    pictures: [map:ready, 'truth:ready', start-line]
+    ask: accounts-8 is running and renewing, but every call to it fails. What should have kept it off the list?
+    wrong:
+      - says: 'Wait a minute after starting, then register'
+        breaks: 'a guess: too short on a slow day, wasted on a fast one, and no help when it breaks later'
+      - says: 'Test the whole path, database included'
+        breaks: 'one slow database takes all 500 instances off every list'
+    exit: Why does accounts-8's check leave out the database?
+
+  - id: failed-call
+    title: Step around an instance that fails
+    reason:
+      kind: number
+      n: dead_calls
+      says: 'Each accounts instance takes {{accounts_calls_each}}. So accounts-7 can be sent this many calls before its lease runs out.'
+    idea: >-
+      The caller is the first to know. orders-3 tries to connect to accounts-7, and nothing answers
+      within {{connect_ms}}. Nothing was sent, so the library tries another instance at once. It also
+      sets accounts-7 aside in its own copy for {{aside_s}}, then lets one call try it again. This is one caller's
+      opinion: it tells nobody else. And it never sets aside more than half a list.
+    moves: [breaking-number, numbered-flow]
+    why_enough: >-
+      If orders-3's own network card is bad, every instance looks dead to it. Without the limit of half,
+      it would empty its own list. When more than half fail, the fault is probably on its side. For
+      accounts, with 500 to pick from, the second try does nearly all the work. Setting aside matters
+      for a small service, where a caller would meet the same dead instance every few calls.
+    cost: >-
+      Each call that meets a dead instance waits {{connect_ms}} before its second try. A call already sent when the
+      power went may have run, so it is repeated only if repeating is safe. Otherwise it fails.
+    leaves_open: Calls are safe from a crash. But copies are still up to {{poll_s}} old, and that is too slow for good news.
+    numbers: [dead_calls, accounts_calls_each, connect_ms, aside_s, poll_s, lease_s]
+    term: outlier-ejection
+    pictures: [map:failed-call, second-try]
+    ask: accounts-7 is dead but stays listed for up to {{lease_s}}. How do we stop calls failing until then?
+    wrong:
+      - says: 'Make the lease three seconds'
+        works_at_a_cost: 'ten times the renewals, short pauses remove healthy instances, and calls still fail for those seconds'
+      - says: 'Have the caller tell the registry to remove it'
+        breaks: 'one caller with a bad network card would remove healthy instances for everyone'
+    exit: Why may the library repeat a call that never connected, but not every call that timed out?
+
+  - id: sooner
+    title: Tell callers at once
+    reason:
+      kind: requirement
+      says: 'accounts is overloaded and 50 more instances are ready. We promised them calls within about {{hear_s}}, but copies refresh every {{poll_s}}.'
+    idea: >-
+      Each instance keeps one connection open to the registry and names the services it calls. When
+      the accounts list changes, the registry sends the new list down the connections that asked for
+      it. Now 99 in 100 callers have the change within {{hear_s}}, and when nothing changes, nothing is
+      asked. For now, callers keep the ask every {{poll_s}} too, in case a message is lost.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'Ask every second instead'
+        verdict: works at a cost
+        why: 'one machine can answer {{fast_asks}}, but nearly every answer is "nothing new"'
+      - try: 'Keep a connection open and send each change'
+        verdict: our pick
+        why: 'as quick, and work only when something changes'
+    cost: The registry holds {{instances}} open connections, one for each instance.
+    leaves_open: Good news is quick now. But an instance that shuts down still leaves in the middle of its calls.
+    numbers: [hear_s, poll_s, fast_asks, instances]
+    term: watch
+    pictures: [map:sooner, news-delay]
+    ask: Fifty new accounts instances are ready, but callers won't look again for up to {{poll_s}}. How do they hear sooner?
+    wrong:
+      - says: 'Ask every second'
+        works_at_a_cost: 'it fits one machine, but nearly all {{fast_asks}} hear "nothing new"'
+    exit: What does the registry send when no list has changed?
+
+  - id: planned-stop
+    title: Stop an instance without losing a call
+    reason:
+      kind: number
+      n: rollout_lost
+      says: 'accounts-8 has {{in_progress}} in progress when a rollout stops it. If it just exits, they die with it, and so do those of the other 499.'
+    idea: >-
+      Leave in order. First accounts-8 marks its row draining, and callers stop picking it. It keeps
+      answering for {{drain_s}}, longer than the news takes to reach nearly every caller. Then it stops
+      taking new calls and finishes the ones it has. Only then does it remove its row and exit.
+    moves: [numbered-flow, wrong-answer-failing]
+    why_enough: >-
+      99 in 100 callers hear within {{hear_s}}. One that still hasn't after {{drain_s}} finds the door closed
+      before anything is sent, so its library tries another instance, as in step 5.
+    cost: >-
+      Each stop takes a few seconds longer, {{drain_max_s}} at most; a call still running then is cut off.
+      And each replacement is now three changes to the list: added, draining, removed.
+    leaves_open: Three changes for each of 500 instances, each sent to nearly everyone as a whole list.
+    numbers: [rollout_lost, in_progress, drain_s, hear_s, drain_max_s]
+    term: draining
+    pictures: [map:planned-stop, stop-order]
+    ask: A rollout stops accounts-8 while it is answering calls. In what order should it leave?
+    wrong:
+      - says: 'Remove its row, then exit'
+        breaks: 'calls in progress die with it, and some callers go on picking it for {{hear_s}} or so'
+      - says: 'Let callers try again elsewhere, as they do after a crash'
+        breaks: 'a call that was already sent may have run, so many can''t be repeated'
+    exit: Why does accounts-8 keep answering after it has told everyone it is leaving?
+
+  - id: big-rollout
+    title: Send only what changed
+    reason:
+      kind: number
+      n: full_push
+      against: card_rate
+      says: 'During a rollout, the accounts list changes {{rollout_changes}}, and nearly every instance gets all 500 rows each time. One machine''s network card can''t send that.'
+    idea: >-
+      Send only the row that changed. That is safe only if a caller can tell when it missed one, so the
+      registry numbers each service's changes in order. orders-3 holds 41. It gets 42 and applies it.
+      Then it gets 44, so 43 is missing. It holds 44 back and asks for everything since 42. It asks the
+      same after a lost connection. Every few seconds the
+      registry also sends the latest numbers, even when nothing changed. A connection that goes quiet
+      is dead, so the ask on a timer can go.
+    moves: [breaking-number, options-with-verdicts, tiny-example]
+    options:
+      - try: 'Gather one second of changes, then send the whole list once'
+        verdict: breaks
+        why: '{{gathered_push}}, still more than the card sends'
+      - try: 'Send each change without a number'
+        verdict: breaks
+        why: 'a caller that missed one stays wrong, and doesn''t know it'
+      - try: 'Send each change, numbered'
+        verdict: our pick
+        why: '{{change_push}}'
+    cost: The registry keeps the last hour of changes. A caller further behind than that gets the whole list.
+    leaves_open: One machine keeps the rows and hands out the numbers. When it dies, nobody can join.
+    numbers: [full_push, card_rate, rollout_changes, gathered_push, change_push]
+    term: delta
+    pictures: [map:big-rollout, rollout-bytes, missed-change]
+    ask: A rollout of accounts would send {{full_push}}, more than the registry's network card can. What do we send instead?
+    wrong:
+      - says: 'Gather a second of changes, then send the list once'
+        breaks: 'still {{gathered_push}}, more than the card sends'
+      - says: 'Send just the changed rows'
+        breaks: 'one lost message leaves a copy wrong, and nothing tells the caller'
+    exit: orders-3 holds 42 and receives 44. What does it do, and why not just apply 44?
+
+  - id: registry-dies
+    title: Survive losing a registry machine
+    reason:
+      kind: example
+      says: 'The registry''s one machine dies halfway through accounts'' rollout. Calls go on from the copies. But no new instance can register, and callers'' copies get older by the minute.'
+    idea: >-
+      Run five registry machines, two, two and one across the three zones, that keep one log of
+      changes. One of them, the leader, takes every write and gives it its number. A change counts once three
+      of the five have it, so any two machines, or any one zone, can be lost without losing a change.
+      All five send changes to callers, so the open connections are shared out. If the leader dies, the
+      others elect a new one in about {{election_s}}. Only the leader knew when each instance last
+      renewed, so the new one gives every lease a full {{lease_s}} again. Guessing the other way could
+      remove every healthy instance at once.
+    moves: [options-with-verdicts]
+    options:
+      - try: 'One main machine, and a copy that takes over'
+        verdict: works at a cost
+        why: 'changes the copy hadn''t received are lost, and if the two only lose touch, both may take charge'
+      - try: 'Several machines that each take writes, and swap them later'
+        verdict: works at a cost
+        why: 'any machine still up can register an instance, but they share no one order, so our numbers stop working'
+      - try: 'Five machines that agree on one log'
+        verdict: our pick
+        why: 'callers'' copies already keep calls working, so the registry can afford to be strict'
+    cost: >-
+      A write waits for three machines. For about {{election_s}} after a leader dies, nothing can register. And an
+      instance that crashed shortly before can stay listed for up to {{worst_removal_s}}, not {{lease_s}}; callers step around it.
+    leaves_open: The registry can lose a machine now. But it can also lose its hearing, and then healthy instances look dead.
+    numbers: [election_s, lease_s, worst_removal_s]
+    term: quorum
+    pictures: [map:registry-dies, five-machines, new-leader]
+    ask: The one registry machine dies in the middle of a rollout. What still works, what stops, and how do we fix it?
+    wrong:
+      - says: 'Keep a second copy and switch to it'
+        works_at_a_cost: 'the last changes may not have reached it, and if the two only lose touch, both may take charge'
+      - says: 'Let the new leader expire every instance it hasn''t heard from'
+        breaks: 'it has heard from nobody yet, so it would empty every list'
+    exit: Why does a new leader start every lease from full?
+
+  - id: silent-zone
+    title: Doubt a whole zone's silence
+    reason:
+      kind: number
+      n: zone_instances
+      says: 'A wrong firewall rule cuts the registry off from zone c. All of these stop renewing at once, though callers can still reach them. In {{lease_s}}, a third of every list would be gone.'
+    idea: >-
+      Crashes come one at a time. A broken link silences thousands together. So when more than
+      {{pause_line}} of a zone's instances, 15 in 100, miss their renewals at once, the leader stops
+      removing that zone's rows. It marks them unheard and pages an operator. Callers
+      still use them, and find out for themselves which ones answer. Other zones carry on as normal.
+      When renewals come back, the marks go. If the zone is really gone, the operator removes it.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: 'Remove them all when their leases run out'
+        verdict: breaks
+        why: 'nothing is wrong with them, and the accounts instances left go from {{accounts_calls_each}} to {{accounts_calls_after}} each'
+      - try: 'Make every lease ten minutes'
+        verdict: works at a cost
+        why: 'rides out a short break, but every crash stays listed for ten minutes'
+      - try: 'Stop removing when many go quiet together'
+        verdict: our pick
+    why_enough: >-
+      A crashed machine silences only the few instances on it, far under the line. A zone going quiet crosses it
+      in about {{pause_after_s}}, and the first of its leases runs out {{removal_min_s}} after the break. So the
+      leader stops in time.
+    cost: >-
+      During the pause, an instance in zone c that really died stays listed, and callers must step around
+      it. A new instance in zone c can't register until the link is back, and callers there work from
+      copies that are getting old.
+    leaves_open: Nothing. This is the final design.
+    numbers: [zone_instances, lease_s, pause_line, pause_after_s, removal_min_s, accounts_calls_each, accounts_calls_after]
+    term: self-preservation
+    pictures: [map:silent-zone, 'truth:silent-zone', quiet-line]
+    ask: Every instance in zone c stops renewing at the same moment. What do you think happened, and what should the registry do?
+    wrong:
+      - says: 'Remove them when their leases run out'
+        breaks: 'callers can still reach them, and every list loses a third for nothing'
+      - says: 'Stop removing silent instances altogether'
+        breaks: 'then a single crash stays listed for ever, the fault step 3 fixed'
+    exit: How does the leader tell a broken link from a few crashes, and what does it do differently?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-start
+      title: A new instance gets its first call
+      lines:
+        - accounts-8 starts, loads its data, and passes its own check.
+        - It registers with the leader, and gets a lease.
+        - The change gets the next number, and counts once three registry machines have it.
+        - Every registry machine sends that one change to the callers connected to it.
+        - orders-3 checks the number follows its last one, and adds accounts-8 to its copy.
+        - orders-3 picks accounts-8 from its copy and calls it directly.
+    - id: flow-stop
+      title: A rollout stops an instance
+      lines:
+        - accounts-8 marks its row draining.
+        - Callers hear, and stop picking it.
+        - It keeps answering for {{drain_s}}, then closes to new calls.
+        - It finishes the calls it has, removes its row, and exits.
+    - id: flow-crash
+      title: An instance loses power
+      lines:
+        - orders-3 picks accounts-7, and nothing answers within {{connect_ms}}.
+        - It sets accounts-7 aside, and calls accounts-9 instead.
+        - The leader hears no renewal for {{lease_s}}, and few others are quiet, so it removes the row.
+        - The change goes out with its number, and every caller drops accounts-7.
+  stored: stores
+
+interview:
+  minutes: 45
+  path:
+    - phase: What we're building
+      minutes: 6
+      steps: []
+    - phase: A first design
+      minutes: 12
+      steps: [one-registry, every-call, sooner]
+    - phase: When an instance is not what the list says
+      minutes: 14
+      steps: [crash, ready, failed-call, planned-stop]
+    - phase: When the news or the registry fails
+      minutes: 13
+      steps: [big-rollout, registry-dies, silent-zone]
+  pushes:
+    - {asks: 'One orders instance has a broken network card, and every call it makes fails. What changes for everyone else?', answered_in: failed-call}
+    - {asks: 'A process freezes for a minute, is replaced, then wakes up and shuts down cleanly. What happens to the replacement''s row?', answered_in: old-process}
+    - {asks: 'A caller''s connection has been dead for ten minutes and nothing told it. How does it find out?', answered_in: big-rollout}
+    - {asks: 'A broken version passes its own check and fails real calls. Who notices, and how?', answered_in: errors}
+    - {asks: 'This time zone c really lost power. Walk me through the first minute.', answered_in: zone-gone}
+    - {asks: 'The leader froze for forty seconds and has just woken up. What must it do before it removes anyone?', answered_in: cut-off-leader}
+    - {asks: 'Why be strict in the registry at all? Wouldn''t you rather always accept a registration?', answered_in: registry-dies}
+    - {asks: 'A few old services can''t link your library, and next year we open a second region. What changes?', answered_in: other-callers}
+  levels:
+    mid: A registry with leases and a copy in each caller. Says how long a crash stays listed.
+    senior: Without being told, asks what happens to calls until a crash is removed, how a caller knows it missed a change, and how to stop without losing calls.
+    staff: Doubts the registry's own hearing, gives every lease back on a new leader, says why the registry can be strict when callers keep copies, and names what they would watch.
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: which-one
+    title: Which instance to pick
+    covers: 'Why random is a fair start. Two at random, then the one with fewer calls in progress. Preferring the caller''s own zone, and when to spill to the others. Giving a new instance a smaller share for its first half minute.'
+    pictures: [two-choices]
+  - id: fewer-connections
+    title: A caller doesn't need all 500
+    covers: 'Nearly every instance calls accounts, so each accounts instance could hold 20,000 open connections. Give each caller a fixed 20 of the 500 and each holds about 800. How to share the 500 out evenly, and what a caller does when several of its 20 are gone.'
+    pictures: [subset]
+  - id: errors
+    title: An instance that answers, but with errors
+    covers: 'orders-3 makes about 5 accounts calls a second, so it meets the same one of 500 about every 100 seconds: too few to judge an error rate. Callers send counts to the registry, which acts only when many callers agree, with a limit on how many it marks. Why a rollout starts with a few instances, and what to do when most of a list looks bad.'
+    pictures: [error-counts]
+  - id: old-process
+    title: An old process wakes up
+    covers: 'A process frozen past its lease wakes after its replacement registered under the same name. Renewals and removals carry the lease id, so the old one is refused and stops taking calls. The same fault from the caller''s side: an address now used by another service, caught by a certificate that names the service, checked on connecting.'
+    pictures: [old-process]
+  - id: cut-off-leader
+    title: A leader that is cut off, or frozen
+    covers: 'A leader on the smaller side of a split must hear from a majority before it answers a renewal, or step down. Followers that can''t hear the leader stop sending to callers, who reconnect elsewhere. A leader that froze gives every lease its full time back. A removal is a write, so a replaced leader can''t make one.'
+    pictures: [cut-off-leader]
+  - id: reconnect
+    title: Thousands of callers reconnect at once
+    covers: 'A registry machine restarts and its 4,000 callers move to the other four. A random delay of a second or two, asking only for changes since their last number, a machine that is behind catching up before it answers, and a limit on whole lists sent at once.'
+  - id: zone-gone
+    title: This time the zone really died
+    covers: 'Its rows stay, marked unheard. A second try goes to an instance the registry can hear. After three unheard ones in a zone fail in a row, a caller skips that zone''s unheard rows: two views agree. What fails in the first seconds, before the marks arrive. Where to draw the 15 in 100 line, and a second line per service, for a bad library that stops renewing.'
+    pictures: [zone-gone]
+  - id: other-callers
+    title: Old services, and other regions
+    covers: 'A small DNS server that reads the same lists for services without the library: slower news, no setting aside. Or a helper process beside the service that does the library''s job. A registry in each region, and a read-only copy of another region''s lists for services that choose to call across.'
+
+pictures:
+  - id: question
+    shows: 'orders-3 wants accounts; three instances run, and their addresses keep changing'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: 'every step'
+    stages: [one-registry, every-call, crash, ready, failed-call, sooner, planned-stop, big-rollout, registry-dies, silent-zone]
+    note: 'orders-3 and its library left, registry middle, accounts instances right. The lookup before each call leaves at every-call; the ask on a timer leaves at big-rollout; one registry machine becomes five at registry-dies'
+  - id: truth
+    shows: 'What is really running, beside what orders-3''s copy says'
+    kind: 'two rows side by side, one stage per gap'
+    look: sketch
+    where: [crash, ready, silent-zone]
+    stages: [crash, ready, silent-zone]
+    note: 'the picture that comes back: accounts-7 dead but listed, accounts-8 listed but still loading, accounts-9 alive but about to be removed'
+  - id: rows
+    shows: 'The registry''s rows for accounts, and the three requests: add, remove, list'
+    kind: 'table and API calls'
+    look: clean
+    where: one-registry
+  - id: lookup-load
+    shows: 'Lookups on every call, one machine''s limit, and asks on a timer, to scale'
+    kind: 'bar chart to scale'
+    look: clean
+    where: every-call
+  - id: lease-clock
+    shows: 'accounts-7''s renewals, the crash, and the lease running out'
+    kind: timeline
+    look: clean
+    where: crash
+  - id: start-line
+    shows: 'accounts-8 starting: loading, the check passing, then its row'
+    kind: timeline
+    look: clean
+    where: ready
+  - id: second-try
+    shows: 'orders-3 fails to connect to accounts-7, sets it aside, calls accounts-9'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: failed-call
+  - id: news-delay
+    shows: 'One change reaching callers: asking on a timer against an open connection'
+    kind: 'two timelines'
+    look: clean
+    where: sooner
+  - id: stop-order
+    shows: 'accounts-8 leaving: draining, still answering, finishing, gone'
+    kind: 'sequence between accounts-8, the registry and orders-3'
+    look: sketch
+    where: planned-stop
+  - id: rollout-bytes
+    shows: 'Bytes a second in accounts'' rollout: whole lists, gathered lists, changes only, and the card''s limit'
+    kind: 'bar chart to scale'
+    look: clean
+    where: big-rollout
+  - id: missed-change
+    shows: 'orders-3 holds 41, gets 42, then 44, and asks for everything since 42'
+    kind: 'hand-made drawing, step-through'
+    look: sketch
+    where: big-rollout
+  - id: five-machines
+    shows: 'Five machines in three zones, and one change reaching three of them'
+    kind: 'hand-made drawing, animated'
+    look: sketch
+    where: registry-dies
+  - id: new-leader
+    shows: 'The leader dies, a new one is chosen, and every lease starts again'
+    kind: timeline
+    look: clean
+    where: registry-dies
+  - id: quiet-line
+    shows: 'Zone c''s quiet instances after the link breaks, the line, and the first lease running out'
+    kind: 'line chart on a time axis'
+    look: clean
+    where: silent-zone
+  - id: flow-start
+    shows: 'A new instance, from starting to its first call'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-stop
+    shows: 'A planned stop, end to end'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: flow-crash
+    shows: 'A crash, seen by a caller and by the leader'
+    kind: 'numbered flow, animated'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What is kept where: the log on five machines, renewals in the leader''s memory, copies in callers'
+    kind: 'stores and what each holds'
+    look: clean
+    where: final
+  - id: two-choices
+    shows: 'Two instances picked at random, and the less busy one chosen'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: which-one
+  - id: subset
+    shows: 'Callers connected to every instance, then to a fixed few'
+    kind: 'side by side'
+    look: sketch
+    where: fewer-connections
+  - id: error-counts
+    shows: 'Many callers'' small counts added up for one instance'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: errors
+  - id: old-process
+    shows: 'An old process wakes, renews with its old lease id, and is refused'
+    kind: 'sequence'
+    look: sketch
+    where: old-process
+  - id: cut-off-leader
+    shows: 'Two machines with the old leader, three with a new one'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: cut-off-leader
+  - id: zone-gone
+    shows: 'The first seconds after zone c loses power, for one caller'
+    kind: timeline
+    look: clean
+    where: zone-gone
