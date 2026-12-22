@@ -200,9 +200,9 @@ steps:
       against: machine_memory
       says: 'The index is {{index_bytes}}, and one machine keeps {{machine_memory}} of it in memory. Its 32 cores finish about {{machine_broad_rate}} broad searches a second, and we get {{peak_searches}}.'
     idea: >-
-      Split the documents into {{shards}} groups by a hash of the document's id, and
-      give each group a small, complete index of its own. That is a shard, {{shard_bytes}}
-      each, so three fit in one machine's memory. A query service sends a search to
+      Split the documents into {{shards}} by a hash of the document's id. A shard is a
+      small, complete index of its own documents. Each is {{shard_bytes}}, so three fit in
+      one machine's memory. A query service sends a search to
       every shard at the same time. Each shard sends back its best ten, and the query
       service keeps the best ten of those. A document is whole on one shard, so a
       document in the overall best ten is also in its own shard's best ten. A broad search now
@@ -215,15 +215,15 @@ steps:
         why: 'two common words sit on two machines, and a list of up to {{common_list_bytes}} has to cross the network, which takes {{list_move_time}}'
       - try: 'Split by document: each machine holds a full index of some documents'
         verdict: 'our pick'
-    cost: 'Every search asks every shard, so {{peak_searches}} becomes {{shard_asks}}. Step 7 works out the machines for that.'
-    leaves_open: 'Documents don''t sit still. {{peak_changes}} change at peak, and so far the lists are written once.'
-    numbers: [index_bytes, machine_memory, machine_broad_rate, peak_searches, shards, shard_bytes, common_list_bytes, list_move_time, shard_asks, peak_changes]
+    cost: 'Every search now asks every shard, and waits for all of them. Step 7 works out the machines for that, and step 10 the waiting.'
+    leaves_open: 'Documents don''t sit still. They change all day, and so far the lists are written once.'
+    numbers: [index_bytes, machine_memory, machine_broad_rate, peak_searches, shards, shard_bytes, common_list_bytes, list_move_time]
     term: shard
     pictures: [map:split-documents, two-splits]
     ask: 'The index is {{index_bytes}} and one machine holds {{machine_memory}} in memory. Do we split it by word or by document?'
     wrong:
       - says: 'By word, so a search asks only one or two machines'
-        breaks: 'to find documents with two common words, a list of up to {{common_list_bytes}} must cross the network, {{list_move_time}} against a page budget of {{usual_page_ms}}'
+        breaks: 'to find documents with two common words, a list of up to {{common_list_bytes}} must cross the network. That takes {{list_move_time}}, longer than a whole page may'
       - says: 'A bigger machine'
         breaks: 'even four times the cores finish under 900 broad searches a second, and we get {{peak_searches}}'
     exit: Why is it safe for each shard to send back only its best ten?
@@ -237,9 +237,9 @@ steps:
     idea: >-
       Never change a list once it is written. New documents collect in memory. Every
       {{refresh_s}} the shard writes them out as a segment, a small index of its own
-      that never changes, and searches start to read it. An edit is two things: the
-      new text goes into the next segment under a new number, and the old number goes
-      on a short list of deleted ones that searches leave out. Both take effect at the
+      that never changes, and searches start to read it. An edit is two things. The
+      new text goes into the next segment under a new number. The old number goes
+      on a short list of deleted ones, which searches leave out. Both take effect at the
       same moment, so a search finds the old text or the new, never both or neither. A
       delete is only the second part.
     moves: [one-hard-idea, tiny-example, options-with-verdicts]
@@ -291,7 +291,8 @@ steps:
     cost: >-
       Merges use disk and processor time that searches also want, so they run at low
       priority. The largest segments aren't merged by size any more, so one is
-      written again when a fifth of it is marked deleted.
+      written again when a fifth of it is marked deleted. A document deleted while its
+      segment is being merged must be marked in the new segment too.
     leaves_open: Each shard is still on one machine, and that machine has all of its searches to answer.
     numbers: [refresh_s, segments_hour, max_segment, merge_times, live_segments]
     term: segment-merge
@@ -301,7 +302,7 @@ steps:
       - says: 'Write a segment once an hour instead'
         breaks: 'an edit would take up to an hour to show, and we promised a couple of seconds'
       - says: 'Merge everything into one segment each time'
-        breaks: 'it writes {{shard_bytes}} again for a few new documents'
+        breaks: 'it writes the whole shard again for a few new documents'
     exit: How many times is one change copied before it rests, and when does a deleted document leave the disk?
 
   - id: copies-log
@@ -314,8 +315,10 @@ steps:
     idea: >-
       Keep {{copies}} of every shard, each in a different zone, a part of the data
       centre with its own power and network. A search asks any one of them. To keep
-      them the same, put every change in a log first, such as Kafka: a list on disk
-      that is only added to, kept on several machines, with one lane for each shard. Every copy reads its
+      them the same, put every change in a log first, such as Kafka. A log is a list on
+      disk that is only added to, itself kept on several machines. It has one lane for
+      each shard. Ingest workers read the text out of each changed file and add it to the
+      right lane. Every copy reads its
       shard's lane from the front and builds its own segments. No copy leads, and none
       waits for another. A copy saves its segments with its place in the log, so after a
       crash it reads on from there, and the changes it held in memory come back.
@@ -336,7 +339,7 @@ steps:
       copies on the 67 machines that just hold them, losing one zone would ask for more
       cores than are left.
     cost: >-
-      Every document's words are cut {{copies}} over. And copies refresh at different
+      Every document is cut into words once for each copy. And copies refresh at different
       moments, so two searches a second apart can disagree. The query service sends one
       person's searches to the same copies while they are up.
     leaves_open: The log keeps changes in the order they reached it. That isn't always the order people made them.
@@ -439,11 +442,11 @@ steps:
     reason:
       kind: number
       n: slow_share
-      says: 'Say one answer in a hundred is slow, from a pause or a merge. A search needs {{shards}} answers, so {{slow_share}} of searches wait for at least one slow one.'
+      says: 'Say one answer in a hundred is slow, from a pause or a merge. A search asks {{shards}}, so {{slow_share}} of searches wait for at least one slow answer.'
     idea: >-
-      Ask a second copy. When a shard is later than 95 in 100 of its answers usually
-      are, the query service sends the same request to another copy, takes whichever comes
-      first, and cancels the other. This is a hedged request. Now a shard is slow only
+      Ask a second copy. A shard counts as late when it takes longer than 95 in 100
+      of its answers usually do. The query service then sends the same request to another copy,
+      takes whichever comes first, and cancels the other. This is a hedged request. Now a shard is slow only
       when both copies are. Behind it sits a deadline, {{deadline_ms}}. Past
       that, the page shows what came back and says some results may be missing.
     moves: [breaking-number, options-with-verdicts]
@@ -470,10 +473,10 @@ steps:
     numbers: [shards, slow_share, deadline_ms, hedged_slow_share, hedge_pct]
     term: hedged-request
     pictures: [map:slow-shard, late-shard, slow-odds]
-    ask: 'Each shard is slow one time in a hundred, and a search waits for {{shards}} of them. How many searches are slow, and what can we do?'
+    ask: 'Each shard is slow one time in a hundred, and a search waits for {{shards}}. How many searches are slow, and what can we do?'
     wrong:
       - says: 'One in a hundred is rare enough'
-        breaks: 'a search needs {{shards}} answers, so {{slow_share}} of searches wait for a slow one'
+        breaks: 'a search asks {{shards}}, so {{slow_share}} of searches wait for a slow one'
       - says: 'Answer without the late shards'
         works_at_a_cost: 'more than half of all pages would miss some documents'
     exit: Why does one slow answer in a hundred slow down more than half of all searches?
