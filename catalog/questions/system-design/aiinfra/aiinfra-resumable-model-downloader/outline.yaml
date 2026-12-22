@@ -1,0 +1,593 @@
+# Resumable Model Downloader: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in numbers.yaml; a picture
+# is an id in figures.yaml (map:<step> is the growing map's stage for that step; <figure>:<group> is
+# a staged figure shown up to that group).
+#
+# How it differs from its neighbours. LLM Inference Service grows by pressure inside one accelerator's memory and time;
+# this one follows a single download and breaks it, and never touches an accelerator. Large File Upload sends parts to a
+# service that keeps the record; here the machine keeps its own record, on its own disk, and trusts no source. Model
+# Weight Distribution is the whole fleet: machines passing chunks to each other, waves and pauses. Here a machine only
+# ever asks a source, the shared cache is the most we build beside it, and the story ends with one machine that gives up.
+outline: 1
+question: aiinfra-resumable-model-downloader
+
+hard: >-
+  Not the copying. One model is tens of gigabytes, and connections on this network last minutes, so every download is
+  cut several times and the machine itself may restart in the middle. A model with a few wrong bytes doesn't crash: it
+  loads, and answers a little worse. Then a whole region wants the same bytes in the same minute, from a source sized
+  for a fraction of that. And a machine that waits forever looks just like one that is slow.
+
+way_in:
+  main: break-every-step
+  also: [follow-one-thing]
+  why: >-
+    The happy path is one line: ask for the file, write it, load it. Everything worth designing is what happens when
+    that line is cut. So we follow one machine through one download and break it in the order it would really break: the
+    connection drops, the power goes, the model's name is moved, the model server looks too early. Then the other
+    machines of its region ask for the same thing, the source goes silent, everyone retries together, and at last the
+    download never finishes at all. Each break has one fix, and each fix stays in place for the next break. Growing by
+    pressure suits a serving system, where load is the enemy from the start. Here one lone machine already fails in
+    five ways, and load matters only from step 6.
+
+example:
+  story: >-
+    Machine 17 serves an assistant called Quillby in the East region. It is serving version 6. The model team has
+    published version 7, and the scheduler, the service that decides which machine holds which model, tells Machine 17 to
+    fetch it. Lena, on the model team, looks after the name quillby-latest, which people point at whichever version is
+    newest. For the first five steps Machine 17 downloads alone. Then version 7 is placed on every machine in East at
+    9:00. West is the next region. We follow Machine 17 until version 7 is ready to load, or until it says it has failed.
+  small: >-
+    Version 7 is {{version_bytes}}. One connection drops after 31 GB, and 49 GB are left. Later, 700 chunks are in the
+    record when the power goes, with 12 more written since and 10 on their way. In the busy pull, East's cache goes
+    silent at 9:04, when Machine 17 has about 600 of its {{chunks}}.
+  values:
+    machine: Machine 17
+    region: East
+    other_region: West
+    model: Quillby
+    serving: version 6
+    wanted: version 7
+    newer: version 8, published while version 7 is on its way
+    name: quillby-latest
+    person: Lena, on the model team
+    placed_at: '9:00'
+    silent_at: '9:04'
+
+scope:
+  asks:
+    - you: How big is one model, and how many machines fetch it?
+      them: 'Take a model of {{params}} at 16 bits, so {{version_bytes}}, in several files. There are {{regions}}, with {{region_machines}} in each.'
+    - you: How fast is the network, and how often does it drop?
+      them: 'A machine may use {{fetch_bw}} for downloads. One connection to another region carries about {{conn_bw}}. Any connection, near or far, has even odds of lasting {{half_life_min}}.'
+    - you: Where do versions come from, and can one change?
+      them: 'One origin store, away from the serving regions, holds them all and sends up to {{origin_bw}}. A published version never changes. A name such as quillby-latest is moved to newer versions, at any time.'
+    - you: Who decides what a machine fetches, and when it takes traffic?
+      them: 'A scheduler. It names the version, and sends a machine that model''s traffic only once the machine says it is ready.'
+    - you: Do all of a region's machines ever ask at once?
+      them: 'Yes, when a model is placed on a region. The link from a region to the others keeps {{link_bw}} for models. You may add servers inside a region.'
+    - you: How fast must it be?
+      them: 'No fixed target. A waiting machine costs {{machine_price}} and serves nothing. Tell me what one machine gets, and what a whole region gets.'
+    - you: What is on a machine's disk?
+      them: '{{disk_bytes}} is set aside for models, on a disk that logs share. Keep the version that is serving and the one before it.'
+  must:
+    - Fetch one version onto a machine, and carry on after a dropped connection or a restart.
+    - Let nothing load a version until all of it is there and unchanged.
+    - Let a whole region fetch the same version without overloading the source.
+    - 'Say when a version is ready, and say so when it never will be.'
+  well:
+    - A drop or a crash costs seconds of work, never the whole download.
+    - A machine never serves a version it has not checked.
+    - A download that is stuck is known to be stuck within minutes.
+  not_now:
+    - 'Spreading a version over the whole fleet: machines passing it to each other, and rolling it out in waves.'
+    - Loading the weights into the accelerators.
+    - Sending a new version up to the origin.
+    - 'Keeping some models from some machines: for now any machine may hold any model. Go deeper adds it.'
+
+numbers_that_matter:
+  - n: version_bytes
+    decides: 'How long one download takes, and so how many things go wrong during it.'
+  - n: half_life_min
+    decides: 'Any download outlasts its connections. Carrying on after a drop is the normal case.'
+  - n: region_machines
+    decides: 'How many machines ask for the same bytes in the same minute.'
+  - n: link_bw
+    decides: 'How many copies of a version a region can bring in. One is quick; one for every machine takes hours.'
+
+steps:
+  - id: resume
+    title: Ask only for the bytes still missing
+    reason:
+      kind: number
+      n: one_conn_min
+      against: half_life_min
+      says: 'Machine 17 asks for version 7 in one long request, which takes {{one_conn_min}}. A connection has even odds of lasting {{half_life_min}}. If each drop means starting again, it takes {{whole_tries}} on average to get one through.'
+    idea: >-
+      Keep what has arrived, and ask for the rest. A byte-range request names the first and last byte it wants, so after
+      a drop Machine 17 looks at how far it got and asks from the next byte on. A dropped connection then costs a
+      new request, not a new download.
+    moves: [deciding-number, tiny-example]
+    worked: >-
+      The connection drops when 31 GB of version 7 have arrived. Machine 17 opens a new one and asks for everything after
+      those 31 GB. The remaining 49 GB come next, over as many connections as it takes. About {{drops_per_fetch}} cut an
+      average download, and each costs a moment.
+    cost: The source must be able to serve any part of a file, and Machine 17 has to know exactly how far it got.
+    leaves_open: 'It finishes now, but one connection carries only {{conn_bw}}. Machine 17 may use {{fetch_bw}}, and it waits {{one_conn_min}} serving nothing new.'
+    numbers: [one_conn_min, half_life_min, whole_tries, drops_per_fetch]
+    term: byte-range-request
+    pictures: ['drop:again', 'drop:rest', map:resume]
+    ask: The connection drops with 31 GB of version 7 on disk. What does Machine 17 ask for next?
+    wrong:
+      - says: Start again, and retry until it works
+        works_at_a_cost: 'it gets there in the end, after {{whole_tries}} on average, and every failed try loads the source for nothing'
+      - says: Set a longer timeout, so the connection isn't cut
+        breaks: 'the network cuts the connection, not our timeout; waiting longer on a dead connection brings nothing'
+    exit: What does a byte-range request let Machine 17 do after a drop, and why was starting again so slow?
+
+  - id: chunks
+    title: Fetch fixed chunks over many connections
+    reason:
+      kind: number
+      n: conn_bw
+      against: fetch_bw
+      says: 'One far connection carries {{conn_bw}}, and the machine may use {{fetch_bw}}. It needs {{connections}} side by side, and "carry on from where I got to" has no meaning for ten of them in one file.'
+    idea: >-
+      Cut the version into fixed chunks of {{chunk_bytes}}, numbered from 1. That makes {{chunks}}. Each connection takes the next
+      number nobody holds, asks for exactly that chunk's bytes, and writes them at the chunk's own place in the file.
+      When a connection drops, its chunk's number goes back on the pile, and any connection may take it. Each asks for its
+      next chunk a little before the current one ends, so no time goes on waiting.
+    moves: [deciding-number, tiny-example]
+    worked: >-
+      Ten connections take chunks 1 to 10. The one holding chunk 5 drops halfway through it. The one that finishes first takes
+      chunk 5 from the pile, and the next takes 11. With all ten at full speed, the version takes {{alone_s}}, and a drop
+      costs at most one chunk.
+    cost: Chunks land out of order, so a half-fetched file has holes. Its length no longer says how far we got.
+    leaves_open: The agent, the program on Machine 17 that does the fetching, keeps its list of finished chunks in memory. Then the power goes.
+    numbers: [conn_bw, fetch_bw, connections, chunk_bytes, chunks, alone_s]
+    term: chunk
+    pictures: ['ten-lanes:start', 'ten-lanes:drop', map:chunks]
+    ask: One connection can't fill what Machine 17 may use. How do ten share one download, and what does a drop cost?
+    wrong:
+      - says: Cut it into ten equal parts, one for each connection
+        works_at_a_cost: 'it is fast at first, but the slowest part holds up the end while finished connections sit idle, and each part is far too big to throw away'
+      - says: Open as many connections as we can
+        breaks: 'past ten the machine''s allowance is already full, so more connections only cut the same speed into smaller pieces'
+    exit: What happens to chunk 5 when its connection drops, and why can't the file's length tell us how far we got?
+
+  - id: record
+    title: Record a chunk only once it's safely on disk
+    reason:
+      kind: example
+      says: 'The power goes with more than half of version 7 fetched. When Machine 17 comes back its files are there, full of holes, and nothing says which parts are real. All of it would be fetched again.'
+    idea: >-
+      Keep a small record on disk, one mark for each chunk. The order is what matters. A write first lands in the
+      machine's memory, and reaches the disk later. So once a second the agent makes the disk store what was written, a call
+      named fsync. Only then does it write a new record marking those chunks. The new record replaces the old
+      one whole, so a crash leaves one or the other, never half of each. A mark can then be behind the data, never ahead of it.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      The record marks 700 chunks. Since it was written, 12 more were written and 10 are on their way. The power goes.
+      Machine 17 reads the record, keeps the 700 and fetches the other 550. The 22 it had in hand are fetched again. At
+      full speed the most it can lose is about {{crash_loss}}.
+    options:
+      - try: 'Mark a chunk first, then write it'
+        verdict: breaks
+        why: 'a crash in between leaves a mark with nothing behind it, and the hole is never fetched'
+      - try: 'Write the chunk, and mark it at once'
+        verdict: breaks
+        why: 'the chunk may still be only in memory when the mark reaches the disk'
+      - try: 'Make each chunk safe, then mark it, one by one'
+        verdict: works at a cost
+        why: 'it loses only the chunks on their way, and waits on the disk for every chunk'
+      - try: 'Make a second of chunks safe, then replace the record'
+        verdict: our pick
+    cost: Up to about a second of chunks is fetched twice after a crash, and the disk is made to catch up every second.
+    leaves_open: Machine 17 now finishes, whatever drops or restarts. But are these the bytes the model team published?
+    numbers: [crash_loss]
+    term: fsync
+    pictures: ['power-cut:mark-first', 'power-cut:data-first', map:record]
+    ask: The power can go at any moment. In what order do the chunk and its mark reach the disk?
+    wrong:
+      - says: Look for the holes in the file after a restart
+        breaks: 'a hole reads as zeros, and nothing at this point says whether zeros are what the chunk should hold'
+      - says: Mark each chunk as soon as it's written
+        breaks: 'written means in memory; the mark can reach the disk first, and a power cut then leaves a hole marked as done'
+    exit: Why does the record always lag behind the data, and what does Machine 17 fetch again after the power cut?
+
+  - id: manifest
+    title: Check every chunk against a signed list
+    reason:
+      kind: example
+      says: 'Halfway through, Lena points quillby-latest at version 8. Machine 17 was asking for chunks by that name, so its other 625 chunks come from version 8. Every size is right, the model loads, and its answers are quietly wrong.'
+    idea: >-
+      When a version is published, write down exactly what it is. The manifest is that list: the version's ID, its files
+      and sizes, and a cryptographic hash of every chunk, a short fingerprint that changes if any byte does. The publisher signs it,
+      so nobody else can alter it unseen. The scheduler asks for version 7 by ID, never by a name. Machine 17
+      checks the signature and the ID once, then hashes each chunk as it arrives. A chunk that doesn't match is thrown away
+      and asked for again, and only a match is written and marked.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Trust the encrypted connection and the file sizes'
+        verdict: breaks
+        why: 'both versions have the same sizes, and encryption only guards the trip, not what the source holds'
+      - try: One hash for each whole file
+        verdict: works at a cost
+        why: 'it catches any wrong byte, but only at the end, and then the whole file is fetched again'
+      - try: 'A signed list with a hash for each chunk'
+        verdict: our pick
+    worked: >-
+      Asked for by ID, all {{chunks}} come from version 7, whatever Lena does to the name. If a chunk of version 8 slips
+      in by some fault, its hash is not the one listed, so that one chunk is fetched again. Checking at full speed keeps
+      {{hash_core_pct}} of one processor core busy, so every chunk is checked as it lands.
+    cost: The publisher has a key to keep safe. And the list proves the bytes are what was published, not that the model is any good.
+    leaves_open: 'Every chunk was right as it arrived. But the files sit in the folder the model server reads, half finished.'
+    numbers: [chunks, hash_core_pct]
+    term: manifest
+    pictures: ['moved-name:by-name', 'moved-name:by-id', map:manifest]
+    ask: The name moves to version 8 halfway through. How does Machine 17 notice, or never get into it?
+    wrong:
+      - says: Compare the file sizes at the end
+        breaks: 'versions 7 and 8 have the same shape, so every size matches while half the bytes are wrong'
+      - says: 'The connection is encrypted, so the bytes are right'
+        breaks: 'encryption protects bytes on the way; it says nothing about which version the source sent'
+    exit: What is in the manifest, and what happens to a chunk whose hash doesn't match it?
+
+  - id: commit
+    title: Show the version only when it's whole
+    reason:
+      kind: example
+      says: 'The model server restarts when version 7 is 60% fetched. It opens the folder, finds files with the right names, and loads a model that is part weights and part holes.'
+    idea: >-
+      Fetch into a staging folder the model server never opens. When every chunk is marked, read the whole version back
+      from the disk and check each chunk against the manifest once more, since a mark only says what was
+      written, not what the disk kept. Then rename the staging folder into the ready folder. On one disk a rename is a single
+      step, an atomic rename: before it the server sees no version 7, after it a whole one. Only then does the agent tell the scheduler
+      that version 7 is ready.
+    moves: [numbered-flow, wrong-answer-failing]
+    worked: >-
+      Machine 17 has all {{chunks}}. It reads {{version_bytes}} back in {{readback_s}}. One chunk doesn't match, so its mark
+      is cleared, and only that chunk is fetched, checked and read again. Then comes the rename, and "version 7 is ready".
+    cost: 'Every download waits {{readback_s}} longer. Version 7 sits beside version 6 on the disk until the switch.'
+    leaves_open: One machine on its own now does everything we asked. At 9:00 the scheduler places version 7 on all of East.
+    numbers: [readback_s, version_bytes]
+    term: atomic-rename
+    pictures: ['two-folders:in-place', 'two-folders:staging', map:commit]
+    ask: The model server may restart at any moment. When may it see version 7?
+    wrong:
+      - says: Leave a "done" file beside the weights when it finishes
+        works_at_a_cost: 'it holds only while every program that reads the folder remembers to look for it; a rename needs nobody to remember'
+      - says: Every chunk was checked as it arrived, so skip the read-back
+        works_at_a_cost: 'it saves {{readback_s}}, and a chunk the disk damaged after that check gets loaded'
+    exit: What are the last three things Machine 17 does before it says version 7 is ready?
+
+  - id: cache
+    title: Bring one copy into the region, not five hundred
+    reason:
+      kind: number
+      n: no_cache_h
+      against: alone_s
+      says: 'Alone, Machine 17 took {{alone_s}}. Now {{region_machines}} pull their own copies over the one link into East, which carries {{link_bw}}. That takes {{no_cache_h}}.'
+    idea: >-
+      Put a shared cache in the region, {{cache_nodes}} that keep every chunk they fetch, and have machines ask it instead of
+      the origin store. A chunk's version ID and number decide which server keeps it, so everyone who wants that
+      chunk meets at the same one. The first to ask starts one fetch from the origin. Anyone who asks while it is running
+      waits for that same fetch, and all of them get its bytes. This is request coalescing. Machines check chunks
+      against the manifest exactly as before, so the cache needs no trust.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: Every machine asks the origin
+        verdict: breaks
+        why: 'across the regions that is {{direct_requests}} at once, and the origin can send {{origin_conns}} at full speed'
+      - try: A cache that fetches once for every miss
+        verdict: breaks
+        why: 'at 9:00 nothing is in it, so East''s requests all miss together and all go to the origin'
+      - try: Machines pass chunks to each other
+        verdict: works at a cost
+        why: 'it goes further than any cache, but serving machines now also send, and someone must plan who sends to whom; that is the whole fleet''s design, not one machine''s'
+      - try: 'A shared cache where the same miss is fetched once'
+        verdict: our pick
+    worked: >-
+      Machines 17, 18 and 19 ask for chunk 1 within a moment. The first starts a fetch, the others wait for it, and the origin
+      sends chunk 1 once. All of version 7 crosses the link in {{fill_s}}. The cache then shares its sending speed
+      among {{region_machines}}, {{region_share}} each, so East has version 7 in about {{region_pull_min}}. With every region filling at once the
+      origin sees {{merged_requests}}.
+    cost: 'Eight servers to run in every region, used mostly when a version is placed. And every machine in East now depends on them.'
+    leaves_open: 'At 9:04 East''s cache stops sending. The connections stay open, and nothing says anything is wrong.'
+    numbers: [no_cache_h, link_bw, direct_requests, origin_conns, fill_s, region_share, region_pull_min, merged_requests]
+    term: request-coalescing
+    pictures: ['one-copy:each', 'one-copy:shared', map:cache]
+    ask: All of East's machines want chunk 1 at 9:00. How many times should it cross the link?
+    wrong:
+      - says: Give the origin more bandwidth
+        breaks: 'the link into East is still the narrow part, and it would still carry a copy for each machine'
+      - says: Have machines start a few minutes apart
+        works_at_a_cost: 'it calms the origin, but the same copies cross the same link, so the last machine still waits hours'
+    exit: What does the cache do with the second request for a chunk that is still on its way?
+
+  - id: silence
+    title: Leave a source that stops making progress
+    reason:
+      kind: example
+      says: 'At 9:04 Machine 17 has about 600 of its {{chunks}}, and East''s cache goes silent. No connection closes and no error comes, so it waits, and would wait all day.'
+    idea: >-
+      Watch progress, not connections. The agent keeps one clock: the time since a chunk last passed its check, running only while it
+      has requests open. In a busy pull a chunk lands about every {{chunk_gap_s}}. If none does for
+      {{stall_s}}, a stall timeout, the agent drops this source and asks another region's cache, in West, for the chunks it still lacks.
+      The record and the manifest name no source, so 600 chunks from East and the rest from West make one version 7.
+    moves: [tiny-example, cost-split]
+    worked: >-
+      The last chunk from East lands at 9:04. Thirty seconds later the clock runs out. Machine 17 closes East's connections
+      and asks West for the 650 it lacks. A source that sends only bad bytes, or next to nothing, is caught by the same clock, since
+      neither gives a checked chunk in time.
+    why_enough: >-
+      {{stall_s}} is many times the usual gap between chunks, so a slow moment doesn't trip it. It is also short beside the whole pull, so
+      little time is lost before moving.
+    cost: 'West is far away, over the same narrow link. It can carry {{rescue_machines}} at full speed, not a region.'
+    leaves_open: East's cache went silent for all {{region_machines}} at once. Half a minute later they all turn to West together.
+    numbers: [chunk_gap_s, stall_s, rescue_machines]
+    term: stall-timeout
+    pictures: ['quiet-line:gap', 'quiet-line:switch', map:silence]
+    ask: The connection is open and nothing arrives. What tells Machine 17 to give up on East's cache?
+    wrong:
+      - says: Wait for the connection to report an error
+        breaks: 'a server that hangs keeps its connection open, so no error ever comes'
+      - says: Count the bytes that arrive
+        works_at_a_cost: 'it catches silence, but bytes that fail their check, or arrive a few at a time, would count as progress'
+    exit: What does the agent's clock count, and why can the rest of version 7 come from West?
+
+  - id: backoff
+    title: Refuse at the limit, and retry at random times
+    reason:
+      kind: number
+      n: retry_burst
+      against: region_fills
+      says: 'East''s machines each open ten connections to West: {{retry_burst}} at once, over a link that carries {{region_fills}} at full speed. If West takes them all, none gets a chunk in time. If it refuses and they retry every second, the same wave comes back every second.'
+    idea: >-
+      Make it a bargain between a source and those who ask. The source has a limit, set by what it can really send, and answers "busy" at once past it instead of letting a queue
+      grow. In return a refused machine waits as one, not once for each connection. It picks a random wait up to a ceiling that doubles with
+      each refusal, one second, two, four, to at most {{backoff_cap_s}}. This is exponential backoff with jitter: doubling makes a busy source hear less, and the random part
+      breaks up the wave. The origin does the same, with a limit for each region, so one region can't take another's turn.
+    moves: [wrong-answer-failing, deciding-number]
+    worked: >-
+      West lets in {{region_fills}}, and the rest hear "busy". A wait is about half its ceiling on average, so once the ceiling is at its top West
+      hears about {{backoff_rate}}, spread out, and hardly notices. Machine 17's stall clock doesn't run while it
+      waits by choice. Between tries it also asks East's cache again, and goes back when that answers.
+    cost: A machine may wait up to {{backoff_cap_s}} after a place is free. And turning machines away saves West, not them.
+    leaves_open: Most of East's machines still have no version 7. Some never will, and the scheduler is counting on all of them.
+    numbers: [retry_burst, region_fills, backoff_cap_s, backoff_rate]
+    term: exponential-backoff
+    pictures: ['waves:same-second', 'waves:random', map:backoff]
+    ask: West can serve a handful of machines, and all of East asks. What does West answer, and when do they ask again?
+    wrong:
+      - says: Put everyone in a queue at West
+        breaks: 'the queue is hours long, and every machine in it sees only silence, so its stall clock sends it away again'
+      - says: Retry every second until West lets us in
+        breaks: 'machines refused in the same second come back in the same second, wave after wave'
+    exit: What does the doubling do for a busy source, and what does the randomness add?
+
+  - id: give-up
+    title: Fail out loud after a deadline
+    reason:
+      kind: requirement
+      says: 'Machine 17 retries politely, forever. To the scheduler it is a machine that will be ready soon. It costs {{machine_price}}, and nobody comes to help.'
+    idea: >-
+      Give every download a deadline, and report its state all along: fetching, checking, ready or failed, with the
+      chunks done and the source. The deadline is {{slack}} the slowest healthy case, a whole region pulling through an empty cache.
+      The start time is in the record, so a restart doesn't reset it. Past it, the agent says "failed" and why.
+      A readiness probe, the question "can you take traffic for version 7?", gets no until the version is ready, and
+      Machine 17 goes on serving version 6. What waiting can't fix fails at once: a version deleted
+      everywhere, or a chunk that is wrong from two sources.
+    moves: [options-with-verdicts, deciding-number]
+    options:
+      - try: A few times what one machine needs alone
+        verdict: breaks
+        why: 'that is {{tight_limit_min}}, and a healthy region takes up to {{region_ready_min}}, so every machine in it would fail'
+      - try: Retry forever
+        verdict: breaks
+        why: 'slow and stuck look the same, so nobody moves the work'
+      - try: 'A deadline from the slowest healthy pull, and a reported failure'
+        verdict: our pick
+    worked: >-
+      A healthy region is ready within {{region_ready_min}}, so the deadline is {{give_up_min}}. At 9:28 Machine 17 reports "failed: no source",
+      with 600 chunks safe on disk. The scheduler sees most of East fail together, so it blames the region, not the
+      machines: it leaves East on version 6 and asks again once the cache is back. One machine failing alone would
+      have its work moved to another.
+    cost: 'A machine that is truly stuck can waste up to {{give_up_min}} before it says so.'
+    leaves_open: Machine 17 failed, and its 600 chunks are still on its disk, in case version 7 is asked for again. So are the leftovers of other failures.
+    numbers: [tight_limit_min, region_ready_min, give_up_min, slack, machine_price]
+    term: readiness-probe
+    pictures: [deadline, map:give-up]
+    ask: How long may a download take before Machine 17 calls it failed, and who hears about it?
+    wrong:
+      - says: Give up after a few times the usual download
+        breaks: 'one machine alone is quick; when the whole region pulls, every healthy machine would pass that limit'
+      - says: Keep trying, it will work in the end
+        breaks: 'the scheduler can''t tell slow from stuck, so it never moves the work'
+    exit: What is the deadline worked out from, and what does Machine 17 serve while version 7 is failed?
+
+  - id: disk
+    title: Claim the disk before the first byte
+    reason:
+      kind: number
+      n: partials_fit
+      says: 'Beside the two versions it keeps, Machine 17 has room for {{partials_fit}} more. Leftovers of failed downloads take that room, logs share the disk, and the next download stops at 90% with nowhere to write.'
+    idea: >-
+      Settle the space before fetching anything. The agent checks what is really free. If a whole version doesn't fit, it deletes
+      leftovers of versions nobody wants, then the oldest ready version. It never deletes the version that is serving or the
+      one before it. If it still doesn't fit, it fails at once and says why. If it does, the agent claims the full size, which is called preallocation, so
+      logs can't take it later. Leftovers also go when the scheduler drops their version, or after a day untouched.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      Versions 5 and 6 take {{kept_bytes}} of the {{disk_bytes}}. Three old leftovers have claimed the rest. The scheduler asks for
+      version 7 again, whose 600 chunks are one of the three. The agent finds its space already claimed, keeps it, and fetches only the 650 it
+      lacks. When version 8 is asked for next, a leftover nobody wants is deleted first.
+    cost: 'A leftover takes a whole version''s room however little of it was fetched. Deleting one throws away chunks we might have used.'
+    leaves_open: Nothing. This is the final design.
+    numbers: [partials_fit, kept_bytes, disk_bytes]
+    term: preallocation
+    pictures: ['shelf:full', 'shelf:claimed', map:disk]
+    ask: Failed downloads leave their chunks behind. How do we keep them from stopping the next one?
+    wrong:
+      - says: Delete everything as soon as a download fails
+        works_at_a_cost: 'the disk stays clean, but a version asked for again starts from nothing'
+      - says: Clean up when the disk is full
+        breaks: 'by then a download has already failed near its end, and logs may have nowhere to write either'
+    exit: What does the agent do before the first byte, and which two versions does it never delete?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-fetch
+      title: Machine 17 gets version 7
+      lines:
+        - 'The scheduler asks Machine 17 for version 7, by ID.'
+        - 'The agent fetches the manifest and checks its signature and ID.'
+        - 'It claims the space, and starts a record with the time.'
+        - 'It asks East''s cache for chunks. A missing chunk is fetched from the origin once, for everyone waiting.'
+        - 'Each chunk is checked and written to the staging folder. Once a second the disk catches up, and the record is replaced.'
+        - 'With every chunk marked, the agent reads the version back and checks it again.'
+        - 'It renames the staging folder into the ready folder, and says "ready".'
+        - 'The model server loads version 7, and the scheduler sends it traffic.'
+    - id: flow-silent
+      title: East's cache goes silent
+      lines:
+        - 'No chunk passes its check for the length of the stall timeout. The agent leaves East''s cache.'
+        - 'It asks West''s cache for the chunks it lacks. West is at its limit, and answers "busy".'
+        - 'The agent waits a random time, longer after each refusal, and tries East and West again.'
+        - 'If East comes back, it carries on from the record. If the deadline passes first, it reports "failed" and why.'
+        - 'The scheduler sees a region failing, and leaves East serving version 6.'
+  stored: kept-where
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: chunk-size
+    title: How big is a chunk
+    covers: 'small chunks: far more to list, mark and ask for, and {{chunk_wait_pct}} of a connection''s time waiting even at our size, unless the next request goes early; large chunks: more lost at each drop, and one late chunk holds up the end; why a dropped chunk is fetched whole and not finished'
+    pictures: [three-sizes]
+  - id: restart
+    title: 'A restart, moment by moment'
+    covers: 'a lock so two agents never write one staging folder; the record''s own check, and hashing everything on disk when it fails; checking the newest marks again after a power cut; the read-back must skip the copy in memory; how to test it: kill the agent and cut the power at random moments, then count what is fetched twice'
+  - id: bad-chunk
+    title: A chunk that is wrong from everywhere
+    covers: 'wrong from two sources: is it the source or this machine''s own memory; reports counted across machines, two machines blame the source, one alone goes for repair; machines already ready are fine, since they checked their own; a leaked signing key and how it is replaced'
+  - id: cache-servers
+    title: When a cache server is slow or gone
+    covers: 'a score from the chunk''s key and each server picks the owner, so a lost server moves only its own chunks, an eighth; the rest then run at {{node_loss_pct}}; a server at a tenth of its speed never trips the stall clock, so a chunk several times slower than usual is asked of the next server; machines start at different chunks'
+    pictures: [slow-server]
+  - id: change-of-mind
+    title: The scheduler changes its mind
+    covers: 'asked for A, B, A, B, then C in ten minutes; each request carries a number that only goes up, kept on disk, and an older one is ignored; a staging folder and a record for each version, so going back resumes; what is on disk at the end, and what is deleted first'
+  - id: cost
+    title: 'What a waiting region costs, and larger models'
+    covers: 'a region waiting costs {{idle_cache}} of machine time through the cache and {{idle_direct}} without; the cache servers cost {{cache_day}}; a model five times larger stretches the pull, the deadline and the disk; naming chunks by their hash skips those a new version shares with the old'
+  - id: early-load
+    title: Loading before the last chunk arrives
+    covers: 'fetch files in the order the model server loads them; check, read back and rename each file on its own; traffic still waits for the whole version; machines now want the same chunks at the same time, so load on the cache servers is less even'
+  - id: private-models
+    title: Models only some machines may fetch
+    covers: 'a team''s private model in a shared cache; the scheduler gives a machine a short-lived signed pass for one version; the cache checks it before answering, held chunk or not, and before a request joins a fetch; a refusal never says whether the version exists; a test machine with no pass asks every cache all day, and any chunk it gets raises an alarm'
+
+pictures:
+  - id: question
+    shows: 'Machine 17 and its neighbours, far from the one store, over a network that keeps cutting out'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: outlast
+    shows: 'One download on one connection, beside how long a connection lasts'
+    kind: 'bands on a time axis'
+    look: clean
+    where: numbers
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: every step
+    stages: [resume, chunks, record, manifest, commit, cache, silence, backoff, give-up, disk]
+  - id: drop
+    shows: 'The download cut at 31 GB: started again, then carried on'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: resume
+    stages: [again, rest]
+  - id: ten-lanes
+    shows: 'Ten connections taking numbered chunks, and chunk 5 going back on the pile'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: chunks
+    stages: [start, drop]
+  - id: power-cut
+    shows: 'What the disk holds after a power cut, marking first, then writing first'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: record
+    stages: [mark-first, data-first]
+  - id: moved-name
+    shows: 'The chunks Machine 17 ends with when the name moves: asked by name, then by ID with hashes'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: manifest
+    stages: [by-name, by-id]
+  - id: two-folders
+    shows: 'The model server looking at a half-filled folder, then at staging and ready folders'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: commit
+    stages: [in-place, staging]
+  - id: one-copy
+    shows: 'Three machines asking for chunk 1: three copies over the link, then one shared by all'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: cache
+    stages: [each, shared]
+  - id: quiet-line
+    shows: 'Chunks landing on a time line, the silence, then chunks from West'
+    kind: 'hand-made time line, two stages'
+    look: sketch
+    where: silence
+    stages: [gap, switch]
+  - id: waves
+    shows: 'Requests reaching West each second: retried every second, then at random growing waits'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: backoff
+    stages: [same-second, random]
+  - id: deadline
+    shows: 'One machine alone, a whole region from an empty cache, and the deadline, on one time axis'
+    kind: 'bands on a time axis'
+    look: clean
+    where: give-up
+  - id: shelf
+    shows: 'Machine 17''s disk filled by leftovers, then with room claimed for the next version'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: disk
+    stages: [full, claimed]
+  - id: flow-fetch
+    shows: 'Version 7 from the scheduler''s request to ready'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: flow-silent
+    shows: 'East''s cache goes silent, up to a reported failure'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: kept-where
+    shows: 'What the registry, the cache, the record and the disk each keep'
+    kind: 'tables'
+    look: clean
+    where: final
+  - id: three-sizes
+    shows: 'A small, a middle and a large chunk on one connection: the wait, and what a drop loses'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: chunk-size
+  - id: slow-server
+    shows: 'Connections piling up on one slow cache server out of eight'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: cache-servers
