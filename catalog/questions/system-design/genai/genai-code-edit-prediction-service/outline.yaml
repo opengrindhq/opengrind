@@ -1,0 +1,647 @@
+# Code Edit Prediction Service: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in numbers.yaml; a picture
+# is an id in figures.yaml (map:<step> is the growing map's stage for that step; <figure>:<group> is
+# a staged figure shown up to that group). Marit's code, its line numbers, her keys and the scores (70, 45, 22, 8 in 100)
+# are figures.yaml givens, typed here as the worked example's own values. Her four files were run before and after the change.
+outline: 1
+question: genai-code-edit-prediction-service
+
+hard: >-
+  Nobody asks a question. The service must guess, from the last few edits, what a developer will change next and
+  where, often in a file they haven't opened. It has half a second, and the developer keeps typing while it works, so
+  the text under an answer moves. A wrong guess costs a look and breaks a train of thought. And the easy measure, how
+  often people accept, calls an edit a success even when it is undone moments later.
+
+way_in:
+  main: follow-one-thing
+  also: [grow-by-pressure]
+  why: >-
+    We follow one small change that takes four edits. Marit types the first. The service should offer the other three,
+    and each one is out of reach for a new reason: the model can't see what she is doing, then can't see the file, then
+    answers too slowly, then lands on text that has moved. Half a second is the pressure: it decides the answer's
+    shape and which server reads the prompt. The nearest finished question, the code review bot, also follows one change,
+    but a finished one, with minutes to spend, and its work is throwing comments away. Here the change is half done, and the
+    code moves under the answer. Retrieval-Augmented Generation searches for passages with a question; here there is no question, and
+    the editor already knows the places. The older AI Code Assistant question completes the line at the cursor, picks context
+    from thousands of repositories, and tests big changes before they are taken. We leave those out: this one is about the
+    trail of recent edits, edits away from the cursor, and what became of them.
+
+example:
+  story: >-
+    Marit works at Hallvik Parcels, a delivery company. Weights are kept in kilograms, as decimals. She wants whole grams. At
+    10:02 she changes one line of parcel.py: weight_kg: float becomes weight_g: int. Three more places must follow,
+    and each needs different new text. The limit "over 30" becomes 30_000. The label must divide by 1,000. The
+    intake must multiply the scale's reading by 1,000. The editor's rename tool would change the name in all of them, and leave
+    the 30 meaning kilograms. We want each edit offered as she gets to it, taken with one key.
+  small: >-
+    Four files. parcel.py holds the class Parcel: the field is on line 7, and too_heavy, on line 11, returns
+    self.weight_kg > 30. label.py, line 5, prints {parcel.weight_kg} kg. intake.py, line 5, builds a Parcel with
+    weight_kg=scale.read_kg(). pallet.py has its own weight_kg, on lines 6 and 9, in another class, Pallet; those must stay. So
+    the old name is written in six lines, and one was edited, three must follow, and two must not.
+  values:
+    developer: Marit
+    company: Hallvik Parcels
+    first_edit: 'parcel.py line 7: weight_kg: float -> weight_g: int, typed by hand'
+    second_edit: 'parcel.py line 11: self.weight_kg > 30 -> self.weight_g > 30_000'
+    third_edit: 'label.py line 5: {parcel.weight_kg} kg -> {parcel.weight_g / 1000} kg'
+    third_offered: 'label.py line 5: {parcel.weight_kg} kg -> {parcel.weight_g} g'
+    fourth_edit: 'intake.py line 5: weight_kg=scale.read_kg() -> weight_g=round(scale.read_kg() * 1000)'
+    must_stay: 'pallet.py lines 6 and 9: Pallet''s own weight_kg'
+    her_keys: 'backspace, backspace, g, then with float selected: i, n, y, backspace, t (8 keys, one typo)'
+    new_line: 'fragile: bool = False, added under town while a request is out'
+    listed_file: partner_rates.py, on the company's never-send list
+    pasted_key: 'the scale''s access key, pasted into scale.py'
+    scores: {second_edit: 70, third_offered: 45, fourth_edit: 22, blank_line_guess: 8}
+
+scope:
+  asks:
+    - you: How many developers, and how much do they edit?
+      them: 'About {{daily_devs}} a day. At the busiest hour {{peak_share}} of them are editing. Each edits for about {{active_hours}}.'
+    - you: How fast must an edit appear, and how is it taken?
+      them: 'Within {{budget_ms}} of the last key, 95 times in 100. One key takes it. If it is somewhere else, one key goes there first.'
+    - you: Can the next edit be in another file?
+      them: Yes. Those are the ones people forget, so they are worth the most.
+    - you: What does the editor know about the code?
+      them: 'Every key pressed, and for the main languages, where each name is defined and used, unsaved changes included.'
+    - you: May code leave the developer's machine, and may we keep it?
+      them: 'It may come to our service for each request. Nothing with code in it is stored unless the company opted in, and then for a limited time. Some companies list files that must never be sent.'
+    - you: Do we run the model or call a hosted one?
+      them: 'Your choice. We have GPUs, the chips that models run on, at about {{gpu_hour_cost}} each.'
+    - you: What makes a suggestion good?
+      them: 'The developer keeps it. How to count that is up to you.'
+  must:
+    - Predict the next edit from recent edits, near the cursor or far from it, in any open project file.
+    - Show it on the code as it is now, taken with one key.
+    - Drop work that is out of date, and never show an edit that no longer fits.
+    - Never send a file the company has listed.
+    - Tell whether the edits help, from what stays in the code.
+  well:
+    - 'An edit on screen within {{budget_ms}} of the last key, 95 times in 100.'
+    - 'About {{requests_per_s}} at the busiest hour.'
+    - An interruption only when it is likely to be worth a look.
+    - No new model reaches everyone before it is tested on recorded sessions and on a few developers.
+  not_now:
+    - Finishing the line being typed, and chat about code.
+    - Changing a whole project from one written instruction.
+    - 'Pure renames: the editor''s rename tool already does those exactly.'
+    - How a model server shares one GPU between requests.
+
+numbers_that_matter:
+  - n: budget_ms
+    decides: 'Too short to rewrite even a dozen lines, so the model writes only what changes.'
+  - n: requests_per_s
+    decides: 'Asking after a pause already gives this many. Asking on every key would give ten times as many, nearly all wasted.'
+  - n: prompt_tokens
+    decides: 'What the model is given for one edit. Reading all of it each time is too slow, so most of it must already be read.'
+  - n: cost_dev_cents
+    decides: 'What a developer costs us a day on our own GPUs, small enough to run it for everyone.'
+
+steps:
+  - id: at-cursor
+    title: Send the model the code at the cursor
+    reason:
+      kind: requirement
+      says: 'Marit has just changed line 7 of parcel.py. Line 11 must change next. We want to offer that edit, and the simplest way is one call to a model.'
+    idea: >-
+      The editor sends the code around the cursor, about forty lines, to an edit service. The service puts it in a
+      prompt, the text a model is given, and calls a large language model, or LLM: a model that writes text a token at a time, where a token is a
+      piece of a word. It asks for the same lines back with the next edit made. The editor compares the two, shows
+      the difference over the code, and one key takes it. For now the editor asks after every key.
+    moves: [simplest-design, wrong-answer-failing]
+    worked: >-
+      The model reads a field called weight_g on line 7 and self.weight_kg on line 11. The two disagree, and nothing says
+      which one is new. It offers to turn line 7 back into weight_kg: float. That is tidy code, and it undoes the
+      edit Marit just made.
+    cost: 'A model call per key, for now. And writing forty lines back takes {{cursor_rewrite_ms}}, far over our half second. Speed can wait until the edit is right; step 5 fixes it.'
+    leaves_open: The code shows how things are now. It doesn't show what Marit just did, and that is what says where she is going.
+    numbers: [cursor_rewrite_ms]
+    term: llm
+    pictures: [code-seen, map:at-cursor]
+    ask: Marit has changed one line. What is the simplest thing that could offer her the next one?
+    wrong:
+      - says: Use the editor's rename tool
+        breaks: 'it changes the name in every place and leaves "over 30" as it was, so 30 kilograms becomes 30 grams'
+      - says: Complete the text at the cursor, as autocomplete does
+        breaks: 'it can only add text where the cursor is; the next edit replaces text four lines below'
+    exit: The model saw both lines and still offered the wrong edit. What was it missing?
+
+  - id: last-edits
+    title: Show the model her last few edits
+    reason:
+      kind: example
+      says: 'The model offered to undo Marit''s own edit. From the code alone, line 7 could be new and line 11 old, or the other way round.'
+    idea: >-
+      The editor keeps an edit log: her last few edits, in every file, oldest first. Each entry is a diff, the old
+      lines marked with a minus and the new ones with a plus. Keys pressed close together in one place join into one entry. The log goes
+      into the prompt before the code at the cursor. It lives in the editor's memory, up to {{front_tokens}}, and the
+      oldest entries are dropped when it is full.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: Send every key she pressed
+        verdict: works at a cost
+        why: 'nothing is lost, but it is mostly half words and typos, and the model has to replay them to know what the text says now'
+      - try: Send each edited file as it was and as it is
+        verdict: works at a cost
+        why: 'nearly all of it is lines that didn''t change, and it loses which edit came first'
+      - try: Send a short log of diffs, oldest first
+        verdict: our pick
+    worked: >-
+      Marit pressed eight keys: backspace twice, g, then over float: i, n, y, backspace, t. The log keeps one
+      entry: minus weight_kg: float, plus weight_g: int. The typo is gone. Now the model knows that grams are new, and it offers
+      line 11: return self.weight_g > 30_000. She takes it.
+    cost: 'More to read on every request. And joining is a rule of thumb: if she edits line 7, then line 40, then line 7 again, that is three entries, not two.'
+    leaves_open: 'Line 11 was on the screen. The next edit is in label.py, which she hasn''t opened. The model has never seen a line of it.'
+    numbers: [front_tokens]
+    term: diff
+    pictures: ['eight-keys:pressed', 'eight-keys:logged', map:last-edits]
+    ask: What do we add to the prompt so that the model knows which line is new?
+    wrong:
+      - says: Send more of the file around the cursor
+        breaks: 'more code as it is now still doesn''t say which part of it just changed'
+      - says: Send the last commit's version of the file
+        works_at_a_cost: 'it shows what changed since then, all at once and in no order, often a morning''s work; the last few minutes are what matter'
+    exit: Marit pressed eight keys and made one typo. What does the log hold, and what does it tell the model?
+
+  - id: places
+    title: Let the editor find the other places
+    reason:
+      kind: example
+      says: 'After line 11, nothing near the cursor needs to change. label.py and intake.py still say weight_kg, and Marit hasn''t opened either. The model can''t edit text it was never shown.'
+    idea: >-
+      Finding where a name is used isn't a guess, so the model shouldn't make it. The editor's language server, a
+      program that knows where each name in the code is defined and used, lists the places that use what just changed. The editor asks it
+      about the name as it was before the edit, since afterwards the old name no longer leads anywhere. It sends the
+      best {{places_sent}} with the request, a dozen lines each: same file first, then open files, then the rest. The model picks one, or the
+      cursor, or none. When the edit is elsewhere, a small marker says so, and one key goes there.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: Let the model name any file and line
+        verdict: breaks
+        why: 'it would edit text it has never read'
+      - try: Search the project for the text weight_kg
+        verdict: works at a cost
+        why: 'it also finds the two lines about pallets, which must stay; we keep it for languages with no language server'
+      - try: Ask the language server who uses Parcel's field
+        verdict: our pick
+    worked: >-
+      Just after the first edit the old name was still in five lines. The language server returned three: line 11 of
+      parcel.py, line 5 of label.py, line 5 of intake.py. The two in pallet.py belong to another class. With line
+      11 done, two are left. The model picks label.py and offers "{parcel.weight_g} g". It runs, and it looks right.
+    cost: 'Three more pieces of code to read on every request. And the edit can only be as good as the places: one the language server misses is never offered.'
+    leaves_open: 'The editor now sends code by itself, from files Marit never opened. Some of it must not leave her machine.'
+    numbers: [places_sent]
+    term: language-server
+    pictures: ['six-lines:text', 'six-lines:used', map:places]
+    ask: The next edit is in a file the model has never seen. Who already knows where it is?
+    wrong:
+      - says: Send the whole project in the prompt
+        breaks: 'a real project is far larger than a prompt can be, and nearly all of it has nothing to do with this edit'
+      - says: Send only the files she has open
+        works_at_a_cost: 'often enough, but label.py isn''t open, and forgotten files are the edits worth most'
+    exit: The old name was still in five lines. Why were three sent and not five, and who decided?
+
+  - id: never-sent
+    title: Stop secrets before they leave the editor
+    reason:
+      kind: example
+      says: 'A few minutes ago Marit fixed a price in partner_rates.py, a file her company says must never be sent. Then she pasted the scale''s access key into scale.py. Both edits are in the log, and the log goes out with every request.'
+    idea: >-
+      Filter where the text starts, in the editor. A file on the company's list never enters the log and is never a
+      place. In every other file, text that looks like a key or a password is replaced by a mask before it is sent. This is
+      secret scanning. A gateway, the one door into our service, checks again: it knows who she is and her company's list,
+      and refuses a request that names a listed file, so an old editor can't get past. We store no code from a request. Only
+      companies that opted in share recorded sessions, for a limited time.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Three entries: partner_rates.py, scale.py, parcel.py. The first is never logged. The second goes out with the
+      key masked. The third goes as it is.
+    cost: 'The two checks aren''t equally sure. A file list is exact. A pattern for keys misses the odd one, so a company puts files that hold keys on the list as well. Places in listed files are never offered, so she must remember those herself.'
+    leaves_open: 'The request is safe to send and holds the right code. But the model still writes a whole place back, and she is waiting.'
+    numbers: []
+    term: secret-scanning
+    pictures: ['three-entries:logged', 'three-entries:sent', map:never-sent]
+    ask: The log holds a pasted access key and an edit to a file that must never be sent. Where do we stop them?
+    wrong:
+      - says: Tell the model not to repeat secrets
+        breaks: 'the key has already left her machine and reached our servers; the rule was that it never does'
+      - says: Filter in the service, before the model
+        works_at_a_cost: 'the model never sees it, but the code has left the machine; we keep this as the second check'
+    exit: Which of the two checks can miss something, and what is done about it?
+
+  - id: old-new
+    title: Ask for the old text and the new text
+    reason:
+      kind: number
+      n: place_rewrite_ms
+      against: budget_ms
+      says: 'The model writes the place back in full, a dozen lines, {{place_tokens}}. Writing alone takes {{place_rewrite_ms}} of our {{budget_ms}}, and in Marit''s case only one line differs.'
+    idea: >-
+      Ask only for the change. The answer has three parts: which place, the exact old text, and the new text. This
+      search-and-replace form is about {{edit_tokens}}, so writing takes {{write_ms}}. The service checks it before it goes back:
+      the old text must be in that place exactly once, and the new text must differ. If not, nothing is shown. A small model
+      doesn't keep to such a form just because it is told to, so we train one on it ("Go deeper" says how).
+    moves: [deciding-number, tiny-example]
+    worked: >-
+      Place: parcel.py, too_heavy. Old: self.weight_kg > 30. New: self.weight_g > 30_000. The service finds the old
+      text once in that place, so the edit goes back. Had the model written "self.weight_kg >= 30", the old text wouldn't be
+      there, and the edit would be dropped.
+    cost: 'The old text is written out only to be thrown away, about half the tokens. And we now need a model trained for this form. The check proves that the edit fits, not that it is right.'
+    leaves_open: 'One request now fits in the time. But the editor sends one after every key.'
+    numbers: [place_tokens, place_rewrite_ms, budget_ms, edit_tokens, write_ms]
+    term: search-replace
+    pictures: [two-answers, map:old-new]
+    ask: The model writes a dozen lines to change one. What should it write instead?
+    wrong:
+      - says: Answer with a line number and the new line
+        works_at_a_cost: 'shorter still, but small models miscount lines, and a wrong number replaces the wrong line with nothing to show it'
+      - says: Keep the rewrite, and guess the unchanged words ahead
+        works_at_a_cost: 'most of a rewrite is copying, and speculative decoding makes copying fast; but it needs that built into the model server, and time still grows with the place'
+    exit: What are the three parts of an answer, and what can the service check with the old text?
+
+  - id: pause
+    title: Ask after a pause, and keep only the newest
+    reason:
+      kind: number
+      n: keys_per_s
+      against: requests_per_s
+      says: 'A request per key is {{keys_per_s}} at the busiest hour. Marit''s eight keys sent eight, most of them about code that was gone before an answer could arrive.'
+    idea: >-
+      Wait for {{pause_ms}} without a key, then ask. This is a debounce. After she takes an edit there is nothing to wait for, so the editor
+      asks at once, and the next edit of the change is on its way. Each new request names the one it replaces. The
+      service stops that one wherever it is, waiting or half written, and the editor ignores its answer. So
+      each developer has one live request at most.
+    moves: [deciding-number, tiny-example]
+    worked: >-
+      Marit's eight keys: she stops for a moment after g, to select float, and again at the end. Two requests, not
+      eight. Had she been quicker over int, the second would have replaced the first before its answer came. An hour of editing goes
+      from about {{keys_per_hour}} to about {{requests_per_hour}}, so the busiest hour brings {{requests_per_s}}.
+    why_enough: >-
+      Keys inside a word come faster than {{pause_ms}} for most people, so a pause that long usually means a thought has ended. A
+      longer pause would save more requests and eat the time that the model needs. A slow typist triggers more
+      requests, and the newest replacing the last keeps that to one at a time.
+    cost: 'The pause is spent out of the half second. And a stopped request has already used some GPU time.'
+    leaves_open: 'Only a new request stops the last one, and only a pause sends it. So an answer can still arrive while Marit is typing again.'
+    numbers: [keys_per_s, requests_per_s, pause_ms, keys_per_hour, requests_per_hour]
+    term: debounce
+    pictures: [when-sent, map:pause]
+    ask: Eight keys, eight requests, and one that matters. When should the editor ask?
+    wrong:
+      - says: Ask at a fixed time, once a second
+        breaks: 'she waits up to a second after she stops, twice our limit, and it still asks in the middle of words'
+      - says: Ask only when she presses a key for it
+        works_at_a_cost: 'it costs far less, but she has to think of asking, and the edits worth most are the ones she forgot'
+    exit: Which two moments send a request, and what happens to the request before it?
+
+  - id: typed-on
+    title: Fit a late answer to the code as it is now
+    reason:
+      kind: example
+      says: 'The request for line 11 leaves. Marit presses Enter under town and starts a new field, fragile. {{away_ms}} later the answer arrives, and line 11 is now line 12.'
+    idea: >-
+      Every request carries the version of each file it was made from, a count that goes up with each change. The
+      editor keeps the changes made since. When an answer arrives, it moves the answer's place through those changes and
+      looks for the old text there. This is rebasing the edit. If the old text is there, the edit is shown at its
+      new line. If she has begun the same edit, only the rest is shown. If not, it is dropped. The same check runs again, in the
+      editor, when she presses the key to take it.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: Show it where it was meant to go
+        verdict: breaks
+        why: 'line 11 is now the def line of too_heavy, and it would be overwritten'
+      - try: Drop every answer that finds a newer file
+        verdict: works at a cost
+        why: 'always safe, but of every 100 answers {{moved_pct}} find a newer file, and {{rescued_pct}} of those hundred still fit'
+      - try: Move it, find the old text, and drop it only if that is gone
+        verdict: our pick
+    worked: >-
+      A line was added above: self.weight_kg > 30 is found one line lower, so the edit is shown on line 12. In another
+      run, Marit has already changed kg to g there herself. The line says self.weight_g > 30, which is how the new text starts, so
+      only _000 is offered. In a third, she has deleted too_heavy. The old text is gone, so nothing is shown.
+    cost: 'The editor has to keep versions and recent changes for every file it sent. Fitting is about text, not meaning: an edit can fit and be out of date in spirit.'
+    leaves_open: 'The answer lands in the right place whenever it comes. It still has to come within {{budget_ms}}, and reading the prompt is now the slow part.'
+    numbers: [away_ms, moved_pct, rescued_pct, budget_ms]
+    term: rebase
+    pictures: ['on-arrival:changed', 'on-arrival:shown', map:typed-on]
+    ask: The answer is about line 11, and a line was added above it while we worked. What does the editor do?
+    wrong:
+      - says: Cancel the request on every key and ask again
+        breaks: 'while she types steadily no answer ever survives, and edits that still fit are thrown away'
+      - says: Let the service keep her files and move the edit there
+        works_at_a_cost: 'it can, but then we hold everyone''s code, and she types on during the trip back too'
+    exit: Give the three things the editor can do with a late answer, and what decides between them.
+
+  - id: same-server
+    title: Send each developer back to the same server
+    reason:
+      kind: number
+      n: cold_ms
+      against: budget_ms
+      says: 'A prompt is {{prompt_tokens}}. A pause, the trip, reading all of it and writing the edit take {{cold_ms}}. Our limit is {{budget_ms}}.'
+    idea: >-
+      Between two of Marit's requests, about {{request_gap_s}} apart, little changes: the log gains an entry at its end, and the places and the cursor's
+      code are new. A model server can keep what it worked out while reading a prompt and reuse it, up to the first token that
+      differs. This is prefix caching. So the log goes first and what changes goes last. And all her requests must reach the server that holds her log: the service picks
+      one at her first request, and the editor names it on every later one.
+    moves: [deciding-number, tiny-example]
+    worked: >-
+      Only {{new_tokens}} are new, so reading takes about a third of the time. The edit is on screen after
+      {{warm_ms}}. The first request of a session, or the first after its server fails, is read in full and
+      comes late, once.
+    why_enough: >-
+      It also decides the cost. Kept warm, the busiest hour needs {{gpus}}; reading everything each time, {{cold_gpus}}. And
+      each GPU has room for the prompts of all the developers it serves ("Go deeper" has the sum).
+    cost: >-
+      We must choose the server and keep its memory, so we run the model ourselves. Load is less even than sending each request to any free server.
+      Marit's code sits in that memory while she works, reused only for her own session, and is cleared when she stops.
+      And cutting the log changes its front, so it is cut rarely and in one step ("Go deeper").
+    leaves_open: 'An edit now arrives in time at every pause. Most pauses don''t need one.'
+    numbers: [cold_ms, budget_ms, prompt_tokens, request_gap_s, new_tokens, warm_ms, gpus, cold_gpus]
+    term: prefix-caching
+    pictures: ['half-second:any', 'half-second:same', map:same-server]
+    ask: Two requests, seconds apart, are mostly the same text. How do we avoid reading it twice?
+    wrong:
+      - says: Save finished answers and reuse them
+        breaks: 'nearly every request holds code nobody has sent before, so there is no saved answer to find'
+      - says: Shorten the prompt until all of it can be read in time
+        works_at_a_cost: 'it would have to lose about half, the log or the places, which is what made the edit right'
+    exit: What stays the same between two of Marit's requests, and what two things let us use that?
+
+  - id: quiet
+    title: Show nothing unless it's worth a look
+    reason:
+      kind: example
+      says: 'Marit stops at the empty line under fragile to think. The model fills it with a new method nobody asked for. She reads it, says no, and has lost her thread.'
+    idea: >-
+      Showing an edit isn't free: she looks at it either way. A look costs about {{look_s}}, and an edit she keeps saves
+      about {{saved_s}}. So it is worth showing only when more than {{bar_pct}} in 100 such edits are kept. That is
+      the confidence threshold. The model gives a probability to each token it writes, and together they give the edit a raw score. Past
+      edits turn it into a share: of a hundred with a score like this, how many were kept? The model may also answer "no
+      edit".
+    moves: [deciding-number, tiny-example]
+    worked: >-
+      Line 11: 70 in 100, shown. The label: 45, shown. The new method: 8, hidden. The edit in intake.py: 22,
+      hidden, though it is right. Marit opens intake.py and types it herself.
+    why_enough: >-
+      The two times come from recorded sessions and aren't exact. If a look costs one second more, the bar goes
+      up by half, so we test the bar on real developers, as we would a new model.
+    cost: 'Right edits are hidden too. An edit under the bar is never shown, so nobody accepts or refuses it, and its share is hard to learn. And the score belongs to one model: a new model needs its table made again.'
+    leaves_open: 'We assumed we can tell which edits were kept. All we have so far is who pressed the key.'
+    numbers: [look_s, saved_s, bar_pct]
+    term: confidence-threshold
+    pictures: ['four-scores:scored', 'four-scores:bar', map:quiet]
+    ask: The model always has something to offer. When should the editor stay silent?
+    wrong:
+      - says: Show everything, since she can ignore it
+        breaks: 'she can''t ignore what appears over her code; every look costs time, and most pauses need no edit'
+      - says: Ask the model whether it is sure
+        breaks: 'a model''s own word for how sure it is doesn''t match how often it is right; past results do'
+    exit: Why is the bar at one edit in four, and what does that rule get wrong?
+
+  - id: kept
+    title: Count the edits still there a minute later
+    reason:
+      kind: example
+      says: 'Marit took both edits she was shown, so she accepted two out of two. Twenty seconds later she undid the label: customers must see kilograms, and it said grams.'
+    idea: >-
+      After an edit is taken, the editor watches that text for a minute, then reports how much of it is still there: its
+      persistence. We steer by edits kept per hour of editing. A share can be raised by showing only the easiest edits; a
+      total can't. The editor also holds each hidden edit for a minute, unseen. If the developer then types the same thing,
+      it reports a miss: we had it and didn't show it. Every report is a count and an id, never code.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Three predictions. Line 11: taken, and still there. The label: taken, then undone. intake.py: hidden, and
+      typed by hand. By accepts: two out of two. A minute later: one kept, one undone, one missed.
+    cost: 'It is slower and rougher. An edit can be removed for a good reason after a minute, or kept because nobody looked again. A very short edit matches by chance, so those aren''t counted as misses.'
+    leaves_open: 'Now we know how the model we run is doing. A new one is ready. We need to know if it is better before developers meet it.'
+    numbers: []
+    term: persistence
+    pictures: ['minute-later:accepts', 'minute-later:kept', map:kept]
+    ask: Marit accepted every edit she was shown. Did the service help her?
+    wrong:
+      - says: Measure the share of shown edits accepted
+        breaks: 'it calls the label a success, and it goes up when we show fewer, safer edits'
+      - says: Ask developers to rate each edit
+        breaks: 'few will, and a rating is one more interruption'
+    exit: What do accepts say about Marit's three edits, and what does a minute's wait add?
+
+  - id: replay
+    title: Test a new model on recorded sessions
+    reason:
+      kind: requirement
+      says: 'A new model gets Marit''s label right, in kilograms. One change proves nothing. A wrong release would reach {{daily_devs}} on the first day.'
+    idea: >-
+      Build a test set from recorded sessions of developers in companies that opted in, none of whom the model was trained on. Cut one session of each developer
+      just before an edit. That gives {{replay_cases}}. Both models get the same log and code, and an answer is right if it matches an edit the
+      developer made in the next minute and kept. This is offline replay. To be fair, a case comes only from moments when nothing was
+      shown: at random, we hide a few predictions, so the developer's edit is their own.
+    moves: [deciding-number, tiny-example]
+    worked: >-
+      Only the new model is right on {{only_new}} cases, and only the old one on {{only_old}}. If the two were equal, those {{changed}} would be
+      coin tosses, and a lead from luck stays under {{luck}}, 95 times in 100. The lead is {{lead}}, so the new model goes on to one developer in fifty. If
+      they keep more edits an hour, and undo no more, everyone gets it.
+    why_enough: >-
+      Kinds are counted apart too: edits in place, edits elsewhere, "no edit" where none was made. A kind that loses more than
+      luck allows stops the release, even when the total wins. Time and GPU cost are measured in the same run, since a
+      larger model could be right and late. The same hidden moments show how often edits under the bar would have been right.
+    cost: >-
+      Matching is strict. 30000 and 30_000 are made equal first, but a different edit that is just as good counts as wrong.
+      So engineers read {{hand_read}} of the changed cases to see how often that happens. And companies that opt in may not be
+      like the rest, which is why the live test decides.
+    leaves_open: Nothing. This is the final design.
+    numbers: [daily_devs, replay_cases, only_new, only_old, changed, luck, lead, hand_read]
+    term: offline-replay
+    pictures: ['same-cases:rows', 'same-cases:lead', map:replay]
+    ask: A new model looks better on Marit's change. What do we check before anyone gets it?
+    wrong:
+      - says: Give it to everyone and watch the kept edits
+        breaks: 'if it is worse, every developer finds out before we do'
+      - says: Replay moments when the old model's edit was on screen
+        breaks: 'the developer may have just taken it, so the old model marks its own work as right'
+    exit: Why must a test case come from a moment when nothing was shown, and what would stop the release?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-ask
+      title: From Marit's last key to an edit on screen
+      lines:
+        - 'Marit changes line 7 and stops. The editor adds one entry to the log.'
+        - The language server lists the places that use the old field.
+        - 'After the pause, the editor sends the log, the places, the code at the cursor and the file versions, with keys masked.'
+        - 'The gateway checks who she is and her company''s list, and passes the request on.'
+        - The edit service builds the prompt and sends it to the model server that holds her log.
+        - 'The model server reads only what is new, and answers with a place, the old text and the new text.'
+        - 'The edit service finds the old text once in that place, and adds the score.'
+        - 'The editor fits the edit to the code as it is now, and the score is over the bar. Line 11 shows it.'
+    - id: flow-take
+      title: Marit takes it, and the next one is ready
+      lines:
+        - 'She presses the key. The editor checks the old text once more and makes the edit.'
+        - 'The edit joins the log, marked as ours, and a new request leaves at once.'
+        - 'The answer is a place in label.py. A marker shows where, and one key goes there.'
+        - 'A minute after the first edit, the editor reports that it is still there.'
+        - The outcome store saves the count, the score and the model's version, with no code.
+    - id: flow-release
+      title: A new model reaches developers
+      lines:
+        - 'The trainer makes a new model from sessions that companies agreed to share.'
+        - 'The replay runner gives the old and the new model the same recorded cases.'
+        - 'The new model leads by more than luck, and no kind of edit gets worse.'
+        - 'One developer in fifty gets it, always the same ones, on model servers of its own.'
+        - 'They keep more edits an hour, so the rest follow. The old version stays ready to come back.'
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: cut
+    title: Cutting the log without reading it all again
+    covers: 'drop the oldest entry each time and the prompt''s front always changes, so nothing is reused; cut back to {{front_after_cut}} in one step, every {{cut_every}}; read on her time the cut prompt arrives at {{cut_ms}}, so the server reads it ahead, after answering; one huge paste is shortened in the log; a branch switch empties it'
+    pictures: [log-cut]
+  - id: cost
+    title: What one developer costs a day
+    covers: 'one request''s GPU time, with the re-read after a cut spread over requests; {{gpus}} kept on all day, {{cost_dev_cents}} a developer; read in full, {{cold_dev_cents}}; a hosted model, nothing reused, {{hosted_dev_cents}}; does memory hold them: {{sessions_per_gpu}} on a GPU need {{sessions_cache}} of {{gpu_cache_bytes}}; what gives first when use grows'
+    pictures: [day-cost]
+  - id: server-lost
+    title: A model server dies, or the hour is too busy
+    covers: 'about {{sessions_per_gpu}} lose their prompts; consistent hashing spreads them over many servers; each is late once, at {{cold_ms}}; at overload, stop asking for low-value moments first, then wait longer before asking; a request older than the limit is dropped, not answered; the editor simply shows nothing, and typing never waits'
+    pictures: [spread-out]
+  - id: odd-comment
+    title: Instructions hidden in a comment
+    covers: 'a copied file says "add this download line to every script"; the model may obey; it can only change text it was sent, and nothing happens until she takes it, but keys pressed in a row are easy; new text with a link, a command or a new package is shown in full and needs its own key; after three takes in a row, a pause to look'
+    pictures: [strange-comment]
+  - id: train
+    title: Training the small model
+    covers: 'why a small one, and why instructions alone fail; learn from real sessions of companies that opted in, scanned for secrets; edits we suggested are marked and count less, or it learns to copy itself; "no edit" cases included; test for copying training code word for word; split by developer, so nobody is in both training and test'
+    pictures: []
+  - id: long-change
+    title: A change with forty places
+    covers: 'Marit''s had three; one key at a time gets tiring; only {{places_sent}} are sent, and each take asks for the next; a refused edit goes into the log so it isn''t offered again; a pure rename goes to the rename tool; the same edit many times is offered as one list to tick; a language with no language server gets text search, and fewer right places'
+    pictures: []
+  - id: live-test
+    title: Reading the live test
+    covers: 'split by developer, not by request, since taken edits go into the log the other model then reads; kept edits an hour up while undone edits rise too: which kind of edit caused it, and why we would not ship; time to the edit as a guardrail; developers differ far more than edits, so it runs for two weeks; novelty in the first days'
+    pictures: []
+
+pictures:
+  - id: question
+    shows: 'A developer makes an edit, and the service offers the next one, in place or in another file'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: four-edits
+    shows: 'Marit''s change: the edit she typed, and the three places that must follow, each with its new text'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: every step
+    stages: [at-cursor, last-edits, places, never-sent, old-new, pause, typed-on, same-server, quiet, kept, replay]
+  - id: code-seen
+    shows: 'Lines 7 and 11 as the model sees them, and the edit it offers, which undoes hers'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: at-cursor
+  - id: eight-keys
+    shows: 'The eight keys Marit pressed, then the one log entry they become'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: last-edits
+    stages: [pressed, logged]
+  - id: six-lines
+    shows: 'The lines with the old name, by text, then the three that use Parcel''s field'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: places
+    stages: [text, used]
+  - id: three-entries
+    shows: 'Three recent edits, then what is left of each when the request goes out'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: never-sent
+    stages: [logged, sent]
+  - id: two-answers
+    shows: 'The place written back in full, and the old text with the new text, with the time each takes'
+    kind: 'hand-made drawing, side by side'
+    look: sketch
+    where: old-new
+  - id: when-sent
+    shows: 'Eight keys on a time line, the two pauses, and the request each sends'
+    kind: 'marks on a time axis'
+    look: clean
+    where: pause
+  - id: on-arrival
+    shows: 'Three things Marit may have typed meanwhile, then what the editor shows for each'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: typed-on
+    stages: [changed, shown]
+  - id: half-second
+    shows: 'From the last key to the edit: any server, then her own server, against the limit'
+    kind: 'bands on a time axis, two stages'
+    look: clean
+    where: same-server
+    stages: [any, same]
+  - id: four-scores
+    shows: 'Four edits with how often such edits are kept, then the bar'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: quiet
+    stages: [scored, bar]
+  - id: minute-later
+    shows: 'Marit''s three predictions, counted by accepts, then a minute later'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: kept
+    stages: [accepts, kept]
+  - id: same-cases
+    shows: 'A few recorded cases with both models'' answers, then the cases only one got right'
+    kind: 'grid, two stages'
+    look: clean
+    where: replay
+    stages: [rows, lead]
+  - id: flow-ask
+    shows: 'From Marit''s last key to an edit on screen'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: flow-take
+    shows: 'Marit takes it, and the next one is ready'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: flow-release
+    shows: 'A new model reaches developers'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What is kept where: the edit log in the editor, outcomes with no code, recorded cases'
+    kind: 'tables'
+    look: clean
+    where: final
+  - id: log-cut
+    shows: 'What is read again when the log loses an entry each time, and when it is cut in one step'
+    kind: 'bands along the prompt'
+    look: clean
+    where: cut
+  - id: day-cost
+    shows: 'A developer''s day: kept warm, read in full, and on a hosted model'
+    kind: 'bar chart to scale'
+    look: clean
+    where: cost
+  - id: spread-out
+    shows: 'One model server lost, and its developers spread over the others'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: server-lost
+  - id: strange-comment
+    shows: 'A comment that gives orders, the edit it leads to, and where it is stopped'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: odd-comment
