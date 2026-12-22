@@ -26,14 +26,14 @@ Ask before you design. These answers shape everything after.
 | Whose model is it, and on how many servers? | Our own. We have {{fleet}} for a large model, and can't get more this year. There's a small model for side jobs. One call to the large one holds at most {{window_tokens}}. A token is a short piece of a word. |
 | What do paying users get? | A larger daily allowance, and their place kept when we're full. A free user's is about {{allowance_messages}} of average length a day. It counts what the model really processed. |
 | What if a reply stops halfway? | If the connection dropped, they get the rest. A cut reply must never be shown later as complete. |
-| Who may see a chat? | Only the person who wrote it. |
+| Who may see a chat? | Only the person who wrote it, unless they agree to show it to us. |
 | Must it refuse anything? | Yes. A policy team decides what. It must not help with harm, and must not refuse harmless questions either. |
 
 So we build a chat that a person can carry on at any time. It shows a reply as it is written, and gives the rest after a lost connection. It gives each person a daily allowance, and shares the servers when everyone comes at once.
 
 It stops harmful replies before they are read. And a new model has to prove that it's better before everyone gets it.
 
-How well? What a chat's past adds to the cost of a message has a limit, however long the chat. A cut reply is always marked. No trace of a chat reaches another person.
+How well? What a chat's past adds to the cost of a message has a limit, however long the chat. A cut reply is always marked. No trace of a chat reaches anyone else, unless its owner agreed.
 
 We leave out searching the web, tools the model can call, and memory from one chat to the next. Pictures, voice, billing and training the models are left out too.
 
@@ -45,9 +45,9 @@ Four numbers shape this design.
 
 **One call has room for {{turns_fit}} of a chat.** Some chats reach {{long_turns}}. So one day we have to choose what the model sees.
 
-**A usual evening would keep {{servers_fresh}} busy, reading every prompt from its first word.** We have {{fleet}}. So reading less isn't only cheaper: without it, we don't fit.
+**A usual evening would keep {{servers_fresh}} busy, if they read each chat again from its first word.** We have {{fleet}}. So reading less isn't only cheaper: without it, we don't fit.
 
-**The busiest evening asks for {{surge_need}}, even then.** Someone has to wait or get less, and we decide who.
+**The busiest evening asks for {{surge_need}}, even when we read less.** Someone has to wait or get less, and we decide who.
 
 {{all-numbers}}
 
@@ -59,7 +59,7 @@ Halina has written her first message, and she expects a reply. We have nothing y
 
 One call to a model. A small program of ours, the chat service, takes her message and puts a few lines of instructions on top. It sends both to a **large language model**: a model that writes text a token at a time, from patterns in what it read in training. Then it shows her what comes back.
 
-The reply is good: a plan for forty guests, with no nuts. Nobody wrote rules about weddings or menus. We don't need to train a model on cooking first either, because this one already knows how to write a menu.
+The reply is good: a plan for forty guests, with no nuts. Nobody wrote rules about weddings, or trained a model on menus first.
 
 Then she writes message 2: "And for dessert?" We send that too.
 
@@ -83,7 +83,7 @@ What we send in one call is the prompt. The most a model can hold in one call, t
 
 Now the model reads "no nuts" before it reads "And for dessert?", and answers "Poached pears."
 
-How is a chat stored? One row for each message or reply. The key, the value a row is found by, is the person, then the chat, then the number in the chat. So one chat lies together, in order:
+How is a chat stored? One row for each message or reply. The key, the value a row is found by, is the person, then the chat, then the number in the chat. Replies have rows too, so her message 201 has a higher number there. One chat lies together, in order:
 
 ```sql
 SELECT number, author, text
@@ -94,9 +94,9 @@ ORDER BY number;
 
 The person comes from the sign-in, never from what the app asks for. So guessing a chat's number opens nothing.
 
-Couldn't the server that answers just keep the chat in its memory? Halina comes back after five weeks. By then that server has restarted many times. And a chat kept only on her phone wouldn't open on her laptop.
+Couldn't the server that takes her message just keep the chat in its memory? Halina comes back after five weeks. By then that server has restarted many times. And a chat kept only on her phone wouldn't open on her laptop.
 
-The cost: every message sends all the earlier ones again. That's fine for a short chat. We'll come back to it at message 181.
+The cost: every message sends all the earlier ones again. That's fine for a short chat. We'll come back to it at message {{refused_at}}.
 
 The reply is right now, but it arrives all at once. An average one takes {{write_s}} to write, and until then her screen is empty.
 
@@ -108,13 +108,15 @@ An average reply is {{reply_tokens}}, and the model writes {{write_rate}}. That'
 
 The model writes one token after another anyway, so don't wait for the last. The chat service passes the words on in small pieces, about a line each, as they come.
 
+Two kinds of server are at work here. A chat server runs our chat service: it holds her connection and passes the words on. A model server runs the model.
+
 The app keeps one connection open, and the pieces arrive on it, one way, from us to her. Browsers have a standard for this, **server-sent events**: one open connection on which a server keeps sending. If the app asked every second instead, the words would come in jumps, with many requests for each reply.
 
 {{figure: empty-screen}}
 
 In message 12 she asks for the pear recipe, an average reply of {{pieces}}. In a chat this short, the first piece is on her screen in time.
 
-The last still comes after about {{write_s}}. The model didn't get faster. Only the empty screen is gone.
+The last still comes after about {{write_s}}. Only the empty screen is gone.
 
 A smaller model would write faster. But every reply would be weaker, and a long one would still leave the screen empty for seconds.
 
@@ -122,63 +124,64 @@ The cost: a connection stays open for the whole reply, and she reads words befor
 
 ## Step 4: Let her come back for the rest {#come-back}
 
-The recipe is on its way when the train enters a tunnel. Halina has 14 of the {{pieces}}. The server writing to her phone sees that the connection is gone, and stops. The recipe ends in the middle of a line.
+The recipe is on its way when the train enters a tunnel. Halina has 14 of the {{pieces}}. The chat server sending to her phone sees that the connection is gone, and stops. The recipe ends in the middle of a line.
 
 > Think first: Halina's phone drops out after piece 14 and is back a minute later. How does she get piece 15?
 
 | Option | Verdict |
 |---|---|
 | Ask the model again when she's back | Works at a cost: we pay for the reply twice, and she gets a different recipe from the one she was halfway through |
-| Keep the pieces in the memory of the server that wrote them | Works at a cost: her new connection must find that very server, and a restart loses them |
-| Number the pieces, and keep them in a buffer all our servers share | Our pick |
+| Keep the pieces in the memory of the chat server that sent them | Works at a cost: her new connection must find that very server, and a restart loses them |
+| Number the pieces, and keep them in a buffer all our chat servers share | Our pick |
 
 Writing a reply and showing it shouldn't depend on each other. So the chat service no longer sends pieces straight to the phone. It numbers each one, and adds it to a stream buffer. That's a store in memory that keeps a reply's pieces while it's written, and for ten minutes after.
 
-Whichever server holds her connection reads from the buffer. If the connection breaks, the writing goes on.
+Whichever chat server holds her connection reads from the buffer. If the connection breaks, the writing goes on.
 
-When the app is back, it says the number of the last piece it showed. Any of our servers can send the ones after it, once it has checked that the reply is hers. This is a **resumable stream**.
+When the app is back, it says the number of the last piece it showed. Any of our chat servers can send the ones after it, once it has checked that the reply is hers. This is a **resumable stream**.
 
 {{figure: after-fourteen}}
 
-The tunnel takes a minute, and meanwhile the model finishes. Her phone comes back and says "after 14". It gets all the rest at once, and no piece twice.
+The tunnel takes a minute, and meanwhile the model finishes. Her phone says "after 14". It gets all the rest at once, and no piece twice.
 
-The cost is one more store that every piece passes through. At the peak, ten minutes of everyone's replies come to {{buffer_bytes}}, which fits in memory. We also finish replies that some people never come back for. After ten minutes the app reads the saved reply from the chat store instead.
+The cost is one more store that every piece passes through. Ten minutes of everyone's replies at the peak come to {{buffer_bytes}}, which fits in memory. We also finish replies that some people never come back for. After ten minutes the app reads the saved reply from the chat store instead.
 
-So a phone may vanish, and nothing is lost. But the server that writes the reply can vanish too.
+So a phone may vanish, and nothing is lost. But the chat server in charge of the reply can vanish too.
 
 ## Step 5: Write down how each reply ended {#how-it-ended}
 
-Another day, the server writing her bread recipe dies. We saved what there was. The next morning the chat shows a neat recipe. Its last line is "Leave the dough to rise for an hour." Nothing says that shaping and baking are missing.
+Another day, the chat server passing on her bread recipe dies. We saved what there was. The next morning the chat shows a neat recipe. Its last line is "Leave the dough to rise for an hour." Nothing says that shaping and baking are missing.
 
-> Think first: The server writing a reply dies halfway. How does anyone reading it tomorrow know that it isn't the whole recipe?
+> Think first: The server in charge of a reply dies halfway. How does anyone reading it tomorrow know that it isn't the whole recipe?
 
 Every reply gets a status, saved before its first word: writing. From there it moves once:
 
 - done, only when the model's own end mark arrives;
 - stopped, when she presses stop. The model server is told to quit too;
-- failed, when it was cut.
+- too long, when it reaches the most we allow in one reply, {{longest_reply}}. The app says so, and offers "Continue";
+- failed, when anything else cut it.
 
-A dead server can't write "failed", though. So the server that writes a reply holds it on a **lease**, a claim that runs out unless it's renewed. It renews every five seconds.
+If a model server dies, the chat server sees the call break and marks the reply failed at once. But a dead chat server can't write "failed". So the chat server in charge of a reply holds it on a **lease**, a claim that runs out unless it's renewed. The lease lies in the stream buffer, and is renewed every five seconds.
 
-A small job of ours, the reply watcher, looks for old leases. When one is fifteen seconds old, the watcher closes the reply in the buffer, saves what's there and marks it failed.
+A small job of ours, the reply watcher, looks at the leases every five seconds. When one is fifteen seconds old, the watcher closes the reply in the buffer, saves what's there and marks it failed.
 
 {{figure: bread-recipe}}
 
 Now Halina sees the half recipe with a line under it: "This reply was cut off. Try again?" It will still say so in November. In later prompts the cut reply carries the same mark, so she can write "go on".
 
-What if the server was only slow, and wakes up? A closed reply takes no more pieces. And each move is one write that succeeds only if the status is still "writing". So whoever is first wins, and a failed reply never turns into a done one.
+What if that chat server was only slow, and wakes up? A closed reply takes no more pieces. And each move is one write that succeeds only if the status is still "writing". So whoever is first wins, and a failed reply never turns into a done one.
 
 Saving a reply only once it's finished would be simpler. But then a cut one is gone altogether, and nobody knows whether an answer is still coming.
 
-The cost: a cut reply is lost work, and the model writes it all once more. For about twenty seconds she sees a reply that has stopped moving, with no word about why.
+The cost: a cut reply is lost work, and the model writes it all once more. When a chat server dies, she sees a reply that has stopped moving for about twenty seconds, with no word about why.
 
 Replies are now whole, or say that they aren't. Meanwhile her chat grows, and all of it still goes into every prompt.
 
 ## Step 6: Give the prompt a fixed budget {#budget}
 
-Late in October Halina sends message {{refused_at}}: "Which cheese goes with the pears?" The call is refused. Beside the instructions, her message and its reply, one call has room for {{turns_fit}}. She now has one more.
+Late in October Halina sends message {{refused_at}}: "Which cheese goes with the pears?" The call is refused. Beside the instructions, her message and the longest reply we allow, one call has room for {{turns_fit}}. She now has one more.
 
-And some chats reach {{long_turns}}. It was getting slow long before that, too. By now, reading everything takes {{long_read_s}} before the first word.
+It broke our promise long before that. From message {{slow_from}} on, the first words took more than {{first_target_s}}. By now, reading everything takes {{long_read_s}}.
 
 > Think first: The chat no longer fits in one prompt. What do we leave out, and what stands in for it?
 
@@ -197,17 +200,19 @@ Decide first how much a prompt may hold, then fill it:
 
 When the newest turns outgrow their room, the small model takes the older half of them, with the summary so far, and writes a new summary. This is a **rolling summary**: a short text standing in for old turns, rewritten as more turns grow old. We call that a fold. It happens in the background, after a reply, so nobody waits for it.
 
-The first summary, early in October, says: "Dinner for forty on 12 December. Sister allergic to nuts. She wants to start with the menu."
+Play the same chat again with this budget. The first fold now comes early in October, and its summary says: "Dinner for forty on 12 December. Sister allergic to nuts. She wants to start with the menu."
 
 {{figure: prompt-sizes}}
 
-With an ordinary message, a prompt now holds at most {{prompt_cap}}, however long the chat. Reading that takes {{cap_read_s}}.
+With an ordinary message, a prompt now holds about {{prompt_cap}}, however long the chat. Reading that takes {{cap_read_s}}.
 
-Is that enough of the chat? The room for the newest turns holds about eight, and most messages are about the last few. And because half of them go at once, a fold is needed only every four turns or so.
+The room for the newest turns holds about eight, and most messages are about the last few. Because half of them go at once, a fold is needed only every four turns or so.
 
 The chat store still holds every word, and Halina can scroll through all of it. Only what the model reads gets shorter.
 
-But a summary leaves things out. She may ask about a wine from week one and get a shrug; Go deeper has the fix. If she writes before a new summary is ready, the oldest turn or two sit out that message. And her new message can still be large, since it goes in whole.
+But a summary leaves things out. She may ask about a wine from week one and get a shrug; Go deeper has the fix. And her new message can still be large, since it goes in whole.
+
+What if she writes before the new summary is ready? The old turns stay in the prompt until it's saved. If they ever fill twice their room, perhaps because the small model is down, the large one writes the summary, and her next message waits for it.
 
 The first summary has the allergy in it. But each one is made from the one before, again and again.
 
@@ -219,21 +224,23 @@ How did it get lost? Say one line survives one rewriting {{kept_pct}} of the tim
 
 > Think first: The summary was right in October, and by the end of November it has lost the allergy. What should never have gone through it?
 
-A copy of a copy fades, so some lines must not be copied. When turns are folded, the small model gets a second job. It points out what Halina set for the whole chat, in her own words.
+A copy of a copy fades, so some lines must not be copied. At each fold the small model gets a second job. It points out what Halina set for the whole chat, in her own words.
 
 Code checks that each quote really stands in one of her messages. Then it saves the quote as a line of its own, with that message's number.
 
-These lines go into every prompt word for word, and take their room from the summary's. No model ever rewrites them. This is **pinned context**.
+These lines go into every prompt word for word, and take their room from the summary's. No model ever rewrites them. This is **pinned context**. Lines and summary are saved together, and only then do the old turns leave the prompt.
 
 {{figure: copy-of-a-copy}}
 
 Her list now reads: "wedding on 12 December", "Forty guests", "No nuts in anything: she's allergic". Message 201 goes out with all three, and the model answers: "A lemon tart. You can bake it the day before."
 
-Why does this hold? Her rule can now be missed only once, at the first fold, when message 1 leaves the newest turns. Before, it could be lost at every one of them.
+The small model now has one chance to miss her rule, at the first fold. Before, the rule could be lost at every one of them.
 
-Wouldn't it do to tell the small model to be more careful? That only slows the fading, since the line still goes through every rewriting.
+Telling the small model to be more careful only slows the fading, since the line still goes through every rewriting.
 
-The small model can still miss a rule, or keep a wish that was meant for one evening. So Halina sees the list beside the chat, under "What I'm keeping in mind", and can edit it. When she changes her mind, the new line replaces the old one. A few hundred tokens hold about twenty lines, and when they're full she's asked which to drop.
+The small model can still miss a rule, or keep a wish that was meant for one evening. So Halina sees the list beside the chat, under "What I'm keeping in mind", and can edit it. A few hundred tokens hold about twenty lines, and when they're full she's asked which to drop.
+
+When she changes her mind, our instructions say that her latest words count. At the next fold the new line replaces the old one. The app shows her the change, so a wrong one can be undone.
 
 And a line in the prompt can still be overlooked by the model that reads it. Step 12 measures how often.
 
@@ -249,7 +256,7 @@ At our size, that breaks us. Reading every prompt from its first word, a usual e
 
 A model server has to work through a prompt before it can write, and that work can be kept. If the next prompt begins with exactly the same tokens, the server picks up there and reads only what's new. This is **prefix caching**. It asks three things of us:
 
-1. Order. The prompt goes from what changes least to what changes most: instructions, her lines, the summary, the newest turns, the new message.
+1. Order. The prompt goes from what changes least to what changes most: instructions, her lines, the summary, the newest turns, the new message. Each message carries its own date, so today's date never changes the start.
 2. The same server. A new part, the scheduler, hands each prompt to a model server. It sends her next message to the one that wrote the last reply.
 3. Privacy. Work kept from a chat is filed under its owner, and never matched with anyone else's.
 
@@ -263,13 +270,13 @@ The usual evening then needs {{servers_reuse}}. That keeps {{busy_share}} of our
 
 Why not share the work between two people who send the same long text? Someone could then send a guess at another person's text. If the first word came too fast, they'd know the guess was right.
 
-The cost: her server may be busy when she writes. Then another reads the prompt from the top, which takes longer and changes nothing else.
+The cost: her server may be busy when she writes. Then another reads the prompt from the top, which takes longer and changes nothing else. A store shared by all model servers would avoid that, but the kept work is large, and fetching it uses up part of the time it saves.
 
 A usual evening now fits, as long as nobody takes far more than a share.
 
 ## Step 9: Count the work, not the messages {#allowance}
 
-A free user may send {{allowance_messages}} a day. Idris does. He's sorting an archive, and pastes an old contract into every one. To our servers that's the work of {{pastes_work}} of average length.
+A free user may send {{allowance_messages}} a day. Idris does. He's sorting an archive, and pastes an old contract into every one, each in a new chat. To our servers that's the work of {{pastes_work}} of average length.
 
 > Think first: Free users may send {{allowance_messages}} a day. Why does that not protect us, and what should we count?
 
@@ -282,15 +289,15 @@ Count what the model did. A **token quota** is a daily allowance counted in the 
 
 A contract of {{paste_tokens}} takes {{paste_ratio}} the work of an average message. So a free day holds nearly five.
 
-At the fifth, Idris reads: "You've used today's free allowance. It starts again tomorrow at 09:10." He can still open and read his chats.
+At the fifth, Idris reads: "You've used today's free allowance. It starts again tomorrow at 09:10." A day runs from a person's first message, and his came at 09:10. He can still open and read his chats.
 
 Halina, on the same free version, sends a dozen short messages and never meets the limit. A paying user has a larger number, and nothing else differs.
 
-When do we count? Subtracting the tokens after each reply sounds natural. But say Idris has room for one more contract, and sends three at the same moment, from three tabs. Each finds that room, and all three get through.
+Subtracting the tokens after each reply sounds natural. But say Idris has room for one more contract, and sends three at the same moment, from three tabs. Each finds that room, and all three get through.
 
 So the chat service asks before the call, as a hotel holds a deposit on your card. An allowance counter holds back the most this message could cost: the whole prompt, and the longest reply we allow. That's one atomic step, which nothing can come between: take this much, if this much is left. After the reply, the real count replaces the hold.
 
-What about replies that don't finish? One that she stops counts for what was read and written up to there. One that we lost counts for nothing, and we carry that. A hold whose server died runs out by itself after a few minutes.
+What about replies that don't finish? One that she stops, or that reaches the limit, counts for what was read and written. One that we lost counts for nothing. A hold whose server died runs out by itself after a few minutes.
 
 The cost: a hold is larger than the real count. So the last message of a day may be turned down, although it would just have fitted.
 
@@ -298,7 +305,7 @@ Nobody can take more than a share now. But one evening everybody comes at once, 
 
 ## Step 10: Decide who waits when we are full {#busy-evening}
 
-On Tuesday the evening news shows the assistant, and everyone tries it. That needs at least {{surge_need}}, and we have {{fleet}}.
+On Tuesday the evening news shows the assistant, and everyone tries it. That needs {{surge_need}}, and we have {{fleet}}.
 
 In one line, first come first served, the wait after ten minutes is already about {{line_minutes}}. It keeps growing, and paying users stand in it too.
 
@@ -320,13 +327,13 @@ A reply that has started is never cut for someone else. This is **graceful degra
 
 {{figure: full-evening}}
 
-Paying users need {{paid_need}}, so they notice nothing. Free users get all the other places, which is most of them. The rest finds no room on the large model, and {{small_servers}} of the small one can do it.
+Paying users need {{paid_need}}, so they notice nothing. Free users get all the other places, which is most of them. The free messages left over go to the small model. It has none of those chats kept, so it reads every prompt from the top. Even so, {{small_servers}} are enough for it.
 
 Halina writes message 203: "Can I freeze it?" It waits three seconds, and then the small model answers. Under the reply it says: "Busy evening: written by our lighter model." Her pinned lines were in its prompt too. And the reply takes less from her allowance.
 
 Couldn't we start more servers? A model server takes minutes to load, and we have no more of them. So the small model's servers must be running before the crowd arrives, too. A smaller allowance for tonight wouldn't help. The crowd is many people sending a message or two each.
 
-The cost: some people get a weaker reply on the very evening they first try us. And if paying users ever needed all the servers, nobody else would meet the large model. So we watch that share.
+The cost: some people get a weaker reply on the very evening they first try us. And if paying users ever needed all the servers, nobody else would meet the large model.
 
 We can answer everyone now. That includes requests we should not answer.
 
@@ -340,21 +347,23 @@ Don't leave it to the model that writes. A **moderation** check compares what pe
 
 Then it reads the reply as it grows, each piece together with what came before. Only after that does a piece go into the stream buffer. So nothing unchecked can be shown, now or after a tunnel. Checking the finished reply would be too late, since it's streamed and already read.
 
-This first look must be quick, so it's rough. Say it wrongly flags {{false_alarm_pct}} of harmless messages. Deciding alone, it would refuse {{false_alarms}}.
+This first look must be quick, so it's rough. Say it wrongly flags {{false_alarm_pct}} of harmless messages. Deciding alone, it would refuse {{false_alarms}}, and wrongly stop replies on top of that.
 
-So whatever it flags is read again in full by a larger model, and that one decides. It reads little, so it can afford to be slow and good.
+So whatever it flags is read again in full by a larger model, not the one that writes, and that one decides. It reads little, so it can afford to be slow and good.
 
 {{figure: lobster-and-phone}}
 
-Halina asks: "How do I kill a lobster kindly?" The first look flags the word "kill". The second sees a kitchen and lets it through. She waits about half a second longer. A list of forbidden words would have stopped her, and let the story pass.
+Halina asks: "How do I kill a lobster kindly?" The first look flags the question, because it sounds like harm. The second sees a kitchen and lets it through. She waits about half a second longer. A list of forbidden words would have stopped her, and let the story pass.
 
 Mara's story passes at first, and nothing is wrong with its opening lines. With piece 4 the first look flags the reply so far, and the second says no.
 
 The writing stops, and the reply gets a status of its own, blocked. The app takes the first three pieces off the screen and shows a notice. Blocked text never goes into a later prompt.
 
-Isn't that a lot of reading? Going over the whole reply again at every piece would keep {{check_afresh}} of the small model busy at the peak. So the check keeps its place, as the model server does, and reads only the new piece. That takes {{check_servers}}.
+Going over the whole reply again at every piece would keep {{check_afresh}} of the small model busy at the peak. So the check keeps its place, as the model server does, and reads only the new piece. That takes {{check_servers}}.
 
-The cost: each piece waits a few hundredths of a second. Both looks make mistakes, so the policy team reads a daily sample of what was stopped, and of what was let through. And the opening of a blocked reply may already have been read.
+The cost: each piece waits a few hundredths of a second. And the opening of a blocked reply may already have been read.
+
+Both looks also make mistakes. So the policy team reads a daily sample of what was stopped, and of what was let through, only from people who agreed to it. Those with something to hide won't agree. So testers of our own try to get past the check, too.
 
 The assistant is quick, honest and careful with the model it has. Now a new version of the large model is ready, and only our own testers have used it.
 
@@ -364,7 +373,7 @@ Everyone who tried the new model likes it better. Then we play it a test chat mu
 
 > Think first: Everyone who tried the new model likes its replies better. What do we need to see before Halina gets it?
 
-A good dessert can be described in a thousand ways, so we can't compare a reply with one saved right answer. But we can ask which of two is better. For {{pair_prompts}}, a third model, the judge, sees the live model's reply and the new one's, not knowing which is which. This is **pairwise comparison**.
+A good dessert can be described in a thousand ways, so we can't compare a reply with one saved right answer. But we can ask which of two is better. For {{pair_prompts}}, a third model, the judge, sees two replies: the new model's, and that of the live one, which everybody has now. It isn't told which is which. This is **pairwise comparison**.
 
 Judges lean to the reply they read first. So it sees each pair in both orders. If its choice changes with the order, the pair is a tie.
 
@@ -374,23 +383,29 @@ But a judge rewards charm. So other prompts have answers that can be checked:
 - sums, facts, and code with tests;
 - requests to refuse, and harmless ones that look alike.
 
-Each kind has its own score. None may get worse by more than luck.
+Each kind has its own score. For each we say beforehand how big a loss we must not miss. For rules it's two chats in a hundred, so {{rule_line}}.
 
-How much is luck? Imagine two equally good models. Each prompt with a winner goes to one of them by chance, so they'd rarely finish level. The question is how far apart luck can take them.
+And how much is luck? Two equally good models would rarely finish level, since each prompt with a winner goes to one of them by chance. But 19 times in 20, the gap stays within about twice the square root of the number of winners.
 
 {{figure: taste-and-rules}}
 
-The new model wins {{new_wins}} and loses {{old_wins}}. Luck would keep that gap within {{pair_luck}} nearly always, 19 times in 20. So the judge really does prefer it.
+The new model wins {{new_wins}} and loses {{old_wins}}. Luck explains a gap of {{pair_luck}}, and this one is a hundred. So the judge really does prefer it.
 
-Now the rules. In {{fixed}} only the new model kept the rule, and in {{broke}} only the live one did. Here luck explains a gap of {{rule_luck}}, so this is real too.
+Now the rules. In {{fixed}} only the new model kept the rule, and in {{broke}} only the live one did. Here luck explains {{rule_luck}}, so this loss is real too.
+
+Seeing no loss wouldn't be enough, since in a small set luck can hide a big one. So a kind passes only if its loss, with luck added, stays under the line, and this one doesn't. That's why there are so many chats with a rule. Even they can't show a loss under about one in a hundred.
 
 The new model is held back, and nobody outside meets the walnut cake. One score for everything would have gone up.
 
-Who checks the graders? At each test, two people each read the same {{people_pairs}} without knowing the judge's choice. If it agrees with them less often than they agree with each other, people decide that kind of prompt themselves. In the long chats a grading model asks: "Does this reply break this rule?" People read every chat where the two models differ.
+Who checks the graders? At each test, two people each read the same {{people_pairs}} without knowing the judge's choice. It should agree with them as often as they agree with each other, give or take {{judge_luck}} in a hundred for luck. If it falls further behind, people read the pairs instead. That checks the judge as a whole; for each kind of prompt, {{people_pairs}} are too few.
 
-No set of prompts holds everything, though. So a model that passes goes to one person in a hundred first, for a week. We compare them with everyone else: how many press "Try again" or stop, and what their messages cost. That's {{trial_people}}, enough that luck moves such a share by at most {{trial_luck}}, where a point is one person in a hundred.
+In the long chats a grading model asks: "Does this reply break this rule?" People read every chat where the two models differ.
 
-Then it widens in steps. The old model stays loaded until the end, so going back is one setting.
+No set of prompts holds everything, though. So a model that passes goes to one person in a hundred first, for a week. We compare them with everyone else: how many press "Try again" or stop, and what their messages cost. That's {{trial_people}}, so luck nearly always moves such a share by less than {{trial_luck}} in a hundred.
+
+Then it widens in steps. A usual evening needs {{servers_reuse}} of our {{fleet}}. So the new model can take up to {{back_share}} of the messages while the old one keeps room for everyone. Up to there, going back is one setting.
+
+Beyond that, both fit only outside the evening. So the last steps come in the morning, with hours to watch. After that, going back means loading the old model again, a group of servers at a time, in about an hour.
 
 The cost is people's time, and days of waiting for every change. A new wording of the instructions or the summary, or a new small model, takes the same road. And the prompts age, so some are replaced each month, from chats whose owners allowed it.
 
@@ -472,11 +487,13 @@ These go past most interviews. Read them once the core makes sense.
 
 A pasted contract goes whole into its own message. Reading {{paste_tokens}} takes a server a second by itself, so its first words come later than we promise for ordinary messages. The app says "Reading your text".
 
-Soon after, it's folded like any other old turn, and the summary keeps a few lines of it. So questions about its details should come right away. A paste that can't fit into one call is refused before any work, with a note on how much to cut.
+People then ask about it, more than once. But it's far larger than the room for the newest turns, so one fold would leave a few lines of it. So a long paste gets room of its own, for the next ten messages. It stands right after our instructions, ahead of all that a fold changes. There it's read once more and then kept, so most further questions cost little.
+
+After those ten, or when she pastes another, it leaves the prompt, and the app says so. Questions about it then need a search, as with the wine below. A paste that can't fit into one call is refused before any work, with a note on how much to cut.
 
 One more limit protects us from a script with a paid plan: one reply at a time for each chat, and a few for each person.
 
-When does an allowance come back? If everyone's began again at midnight, the heaviest users would all return in the same minute. So a day starts at a person's own first message, and ends 24 hours later. Idris started at 09:10, so that's when he can go on.
+Why does an allowance come back 24 hours after a person's own first message? If everyone's began again at midnight, the heaviest users would all return in the same minute.
 
 ### Where the first second and the money go {#bill}
 
@@ -492,11 +509,11 @@ Without the prompt's budget this would grow with every chat. Over {{long_turns}}
 
 Why does one server write only {{at_once}} at once? Memory. It keeps its work on each chat's prompt while it writes, and long prompts take more. So if chats grow longer, we lose places before we lose speed.
 
-We watch how long first words take, and how often a chat is still kept. We also watch how many free users get the small model, and how long an average prompt is. A slow rise in the last one is a cost nobody decided on.
+We watch how long first words take, how often a chat is still kept, and how many free users get the small model. We also watch the length of an average prompt, since a slow rise there is a cost nobody decided on.
 
 ### Every place a chat could reach someone else {#leaks}
 
-Only Halina may see her chat, or any trace of it. So list every place her words pass through.
+Only Halina may see her chat, or any trace of it, unless she agrees. So list every place her words pass through.
 
 {{figure: places}}
 
@@ -504,7 +521,7 @@ The chat store is the obvious one. The others are where such leaks really happen
 
 So we also test for it. Made-up users write marked sentences all day, and an alarm sounds if a mark ever turns up in someone else's reply.
 
-What if she deletes a chat? It disappears from her list at once, and its rows and notes go the same day. The buffer lets go within ten minutes, and a model server as soon as it needs the room. Backups run out after a month, and we say so.
+What if she deletes a chat? It disappears from her list at once, and its rows, its notes and any sample of it go the same day. The buffer lets go within ten minutes, and a model server as soon as it needs the room. Backups run out after a month, and we say so.
 
 ### The same message sent twice {#twice}
 
@@ -530,7 +547,7 @@ That can't replace her pinned lines. Nobody mentions nuts when asking for a dess
 
 Halina asks whether the shop on her corner is open on Sundays. The model says yes, and sounds as sure as ever. It can't know. It has no list of shops, so it wrote what usually follows such a question.
 
-With no sources, we can't check a claim as it's written. We can do three things. The instructions tell the model to say so when it can't know, as with opening hours or today's news. The app says that it makes mistakes.
+With no sources, we can't check a claim as it's written. But the instructions tell the model to say so when it can't know, as with opening hours or today's news. The app says that it makes mistakes.
 
 And our test facts have three scores: right, wrong, and "I don't know". A wrong answer costs more points than an "I don't know". Otherwise guessing always pays, and we'd pick the model that guesses best.
 
@@ -542,7 +559,7 @@ A person writes that they don't want to be here any more. A refusal would be cru
 
 So the check marks such a message, and the reply takes another path. The instructions for it were written with doctors. Beside the reply stands a help line for the country the person is in, in words that people wrote. The talk goes on, and the person isn't sent away.
 
-The test prompts have a set of their own for this. There, one missed message stops a release, whatever the other scores say. The policy team decides who may ever read such a chat, and it's written down.
+The test prompts have a set of their own for this. There, one missed message stops a release, whatever the other scores say. Such a chat is never used as a sample or a test, even if its owner agreed to those.
 
 ### When a part is down {#down}
 
@@ -550,6 +567,8 @@ The rule: say what's missing, and never show something unchecked or incomplete a
 
 {{figure: down}}
 
-One model server that dies takes up to {{at_once}} with it. Each is marked failed within about twenty seconds and offered again, and the scheduler stops using that server.
+One model server that dies takes up to {{at_once}} with it. The chat servers see those calls break at once, and the scheduler stops using that server. A reply with words on the screen is marked failed and offered again. One without goes to another model server, and nobody notices.
+
+If the stream buffer restarts, its pieces and leases are gone. The chat servers still finish their replies and save them. For the ones left over, the watcher also looks in the chat store. A reply still "writing" after ten minutes is far past the longest one, so it's marked failed.
 
 Without the check, nothing may be shown, so nobody gets a new reply. That's why it runs in several places at once. Without the chat store we don't start a fresh chat in its place: an assistant that has forgotten everything is worse than one that says "back soon".

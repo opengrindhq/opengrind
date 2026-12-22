@@ -106,9 +106,9 @@ given:
     label: Test prompts answered by both models and compared
     value: 2400
     unit: prompts
-  - id: ties
-    label: Pairs with no winner
-    value: 900
+  - id: old_wins
+    label: Pairs the live model wins
+    value: 700
     unit: pairs
   - id: new_wins
     label: Pairs the new model wins
@@ -120,7 +120,7 @@ given:
     unit: pairs
   - id: rule_chats
     label: Test chats with a rule set early on
-    value: 600
+    value: 1200
     unit: chats
   - id: fixed
     label: Test chats where only the new model kept the rule
@@ -148,11 +148,11 @@ sums:
     formula: round(messages_per_day / 86400 * peak_factor)
     unit: messages a second
     how: 'the messages a day, spread over its seconds, times {{peak_factor}}'
-  - id: open_replies
-    label: Replies being written at once, at the peak
-    formula: peak_rate * write_s
-    unit: replies
-    how: the messages a second, times the time a reply takes
+  - id: longest_reply
+    label: The longest reply we allow
+    formula: 8 * reply_tokens
+    unit: tokens
+    how: eight times an average reply, so few ever reach it
   - id: buffer_bytes
     label: Ten minutes of everyone's replies, at the peak
     formula: peak_rate * 600 * reply_tokens * 4
@@ -171,9 +171,9 @@ sums:
     how: 'the turns a server can read in time, with the first piece still to write; this is the first message with more'
   - id: turns_fit
     label: Turns of a chat that fit into one call
-    formula: 'floor((window_tokens - instruction_tokens - message_tokens - reply_tokens) / turn_tokens)'
+    formula: 'floor((window_tokens - instruction_tokens - message_tokens - longest_reply) / turn_tokens)'
     unit: turns
-    how: 'the window, less the instructions, the new message and room for its reply, divided by one turn'
+    how: 'the window, less the instructions, the new message and room for the longest reply, divided by one turn'
   - id: refused_at
     label: The first message that no longer fits with its whole chat
     formula: turns_fit + 2
@@ -292,12 +292,12 @@ sums:
     how: what the evening asks for, less what we have
   - id: small_servers
     label: Servers of the small model that can do that work
-    formula: ceil(overflow * small_pct / 100)
+    formula: ceil(overflow * servers_fresh / servers_reuse * small_pct / 100)
     unit: servers
-    how: 'the same work, at {{small_pct}} of the large model''s effort'
+    how: 'the same messages, each prompt read from its first word because none is kept there, at {{small_pct}} of the large model''s work'
   # checks
   - id: false_alarms
-    label: Harmless messages the first look would refuse, if it decided alone
+    label: Harmless messages the first look would refuse, replies not counted
     formula: messages_per_day * false_alarm_pct / 100
     unit: messages a day
     how: the messages a day, times the share flagged by mistake
@@ -312,11 +312,6 @@ sums:
     unit: servers
     how: 'each message and each reply read once, at a small model''s share of the work'
   # a new model
-  - id: old_wins
-    label: Pairs the live model wins
-    formula: pair_prompts - ties - new_wins
-    unit: pairs
-    how: all the pairs, less the ties and the new model's wins
   - id: pair_luck
     label: The lead that two equally good models stay under, 95 times in 100
     formula: round(1.96 * sqrt(new_wins + old_wins))
@@ -327,6 +322,23 @@ sums:
     formula: round(1.96 * sqrt(fixed + broke))
     unit: chats
     how: about twice the square root of the chats where the two differed
+  - id: rule_line
+    label: The loss of rules that a new model must stay under, luck included
+    formula: rule_chats * 2 / 100
+    unit: chats
+    how: two in a hundred of the test chats with a rule
+    aside: true
+  - id: judge_luck
+    label: How far luck moves how often the judge and people agree
+    formula: 'round(196 * 0.4 / sqrt(people_pairs))'
+    unit: points
+    how: 'twice the usual spread of a share near 80 in 100, for {{people_pairs}}'
+    aside: true
+  - id: back_share
+    label: Messages the new model can take while the old one keeps room for all
+    formula: floor(100 * (fleet - servers_reuse) / servers_reuse)
+    unit: '%'
+    how: 'the servers a usual peak leaves free, as a share of those it needs'
   - id: trial_people
     label: People who get the new model first
     formula: people / 100
