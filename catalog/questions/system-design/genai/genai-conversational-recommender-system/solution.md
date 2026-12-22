@@ -57,17 +57,17 @@ Odile types: "I need a light suitcase for a week away, under $200." We need a re
 
 One call to a model. Our chat service is a small server between her screen and everything else. It sends her message to a **large language model**, or LLM: a model that writes text a piece at a time, from patterns in what it read in training. Whatever comes back goes on her screen.
 
-It understands her at once. "Light", "a week away": few search boxes know what to do with those words.
+It understands her at once. Few search boxes know what to do with "light" or "a week away".
 
 {{figure: made-up}}
 
-It replies: "The Halden Finch is perfect for you: only $179." That reads well. But Cobblecart has never sold a Halden Finch. The name and the price came from somewhere in its training, or from nowhere.
+It replies: "The Halden Finch is perfect for you: only $179." But Cobblecart has never sold a Halden Finch. The name and the price came from somewhere in its training, or from nowhere.
 
-Could we train the model on our catalogue? Prices and stock change all day, and training takes far longer than that. It could also still blend two suitcases into one we don't sell.
+Could we train the model on our catalogue? Prices and stock change all day, and training takes far longer. It could also still blend two suitcases into one.
 
 Could we tell it to name only what we sell? It has no list of what we sell, so it can't tell which names to avoid.
 
-So the model understood the request and invented the answer. The real suitcases are in the shop, where it can't see them.
+The real suitcases are in the shop, where the model can't see them.
 
 ## Step 2: Let the model fill in a search {#form}
 
@@ -90,13 +90,13 @@ Each does the half it's good at. The model reads her message and fills in a form
 
 A model that must answer in a fixed shape, one that code can check, is giving **structured output**. The prompt lists the fields the search can filter on. It also says how much a week needs, which is where the 60 litres come from. For films the list would hold genre and length; for restaurants, cuisine and distance.
 
-Code checks the form, then runs it as a search with filters. A filter lets only matching items through, so a suitcase over the limit is never a result.
+Code checks the form, then runs it as a search with filters. A filter lets only matching items through, so a suitcase the index lists over $200 is never a result.
 
 "Light" fits no limit, since she gave no weight. So it goes along as a loose word. The index matches those two ways: by the words themselves, and by meaning. By meaning, "light" also finds a listing that says "weighs next to nothing".
 
 {{figure: filled-form}}
 
-The search returns the Wisp, the Swift, the Heron and the orange Dunlin. All four are real, and under $200. The Gannet is filtered out. Then a second model call reads those four and writes a sentence or two about them.
+Many suitcases match, and we show the first four: the Wisp, the Swift, the Heron and the orange Dunlin. All four are real, and under $200. The Gannet is filtered out. Then a second model call reads those four and writes a sentence or two about them.
 
 Why not put every suitcase in the prompt, and let the model pick? The shop has far more items than one call can read. And the model could still name one that isn't there.
 
@@ -116,11 +116,11 @@ Something must remember. Here are three ways to do it.
 
 | Option | Verdict |
 |---|---|
-| Send the whole conversation with every message, and fill in the form afresh | Works at a cost: each message pays again for all the ones before it. If the model overlooks a limit this time, it's gone, and nobody is told |
+| Send the whole conversation with every message, and fill in the form afresh | Works at a cost: if the model overlooks a limit this time, it's gone, and nobody is told. And a long chat pays again for every old message |
 | Have the model rewrite a short summary after each message | Works at a cost: it stays short, but what one rewrite leaves out is lost for good |
 | Keep a record, and let the model write only the changes | Our pick |
 
-We keep one record for each conversation. It holds the kind of item, every limit so far, and which items the last reply showed under which letter. In interviews this is called the **dialogue state**: the record of what a person wants so far.
+We keep one record for each conversation. It holds the kind of item, every limit so far, and her loose words. It also holds which items the last reply showed under which letter. In interviews this is called the **dialogue state**: the record of what a person wants so far.
 
 For each message, the model reads the record and the message. It writes only what changes: add this, change that, remove this. Code checks each change against the item's fields, applies it, and runs the search on the whole record.
 
@@ -128,9 +128,9 @@ For each message, the model reads the record and the message. It writes only wha
 
 The model writes two changes: four wheels, and not Fennick. The $200 stays, because nothing removed it. The Wisp has two wheels and the Swift is a Fennick, so both go. She now sees the Heron, the orange Dunlin, the Siskin and the Plover, as A to D.
 
-Where does the record live? In a session store, a small database read and written on every message. So any copy of the chat service can take her next message, and one that restarts loses nothing.
+Where does the record live? In a session store, a small database read and written on every message. So any copy of the chat service can take her next message, and one that restarts loses nothing. After a day without a message the record is deleted. If she comes back later, the chat says that it's starting afresh.
 
-The model can still misread her, and a wrong limit hides good suitcases quietly. So the record shows on her screen as small tags above the items: "under $200", "four wheels", "not Fennick". She can remove one with a tap. Not everyone looks, but anyone can.
+The model can still misread her, and a wrong limit hides good suitcases quietly. So the record shows on her screen as small tags above the items: "under $200", "four wheels", "not Fennick". She can remove one with a tap.
 
 The record holds what she wants. It has no place yet for an item she doesn't want.
 
@@ -154,9 +154,9 @@ A short handle is true of the whole product, whatever its colour. So we leave ou
 
 She sees the Heron, the Siskin, the Plover and the Curlew.
 
-Her reason also says what she does want. Handle length is no field in this shop, so "long handle" joins the loose words. If it were a field, it would join the record.
+Her reason also says what she does want. Handle length is no field in this shop, so "long handle" joins the loose words in the record. If it were a field, code could filter on it.
 
-Why not leave the search alone, and tell the model that writes the reply not to mention B? The search would still return it. It would take one of the four places on screen, whatever the words say.
+Why not leave the search alone, and tell the model that writes the reply not to mention B? The search would still return it. It would take one of the four places on screen.
 
 A "no" read too widely hides suitcases she might like. So it shows as a tag too: "not the Dunlin". And the group is only as good as the catalogue. The same suitcase listed by another seller as a new product still comes through; Go deeper has a fix.
 
@@ -164,11 +164,11 @@ Everything left fits her limits. But which one suits Odile best? A search that o
 
 ## Step 5: Let a wish reorder the list, never empty it {#leanings}
 
-Odile adds: "Green would be nice." Keep that as a limit, and the Heron is hidden, because it's blue. It's the lightest suitcase left. Make "light" a limit too, at 2.3 kg or less, and none of the suitcases we've been following is left.
+Odile adds: "Green would be nice." Keep that as a limit, and the Heron is hidden, because it's blue. It's the lightest suitcase left. Make "light" a limit too, at 2.3 kg or less, and none of our suitcases is left. The Heron is the only one that light, and green has already hidden it.
 
 > Think first: She says green "would be nice". What should happen to a blue suitcase?
 
-It should stay, a little lower. So the record keeps two kinds of thing. A limit must hold: a price, a size, "only", "no". A wish is a leaning: "light", "ideally", "would be nice". When in doubt, it's a wish, because a wrong wish moves an item and a wrong limit hides it.
+It should stay, a little lower. So the record keeps two kinds of thing. A limit must hold: a price, a size, "only", "no". A wish is a leaning: "light", "ideally", "would be nice". So her loose words are wishes too. When in doubt, it's a wish, because a wrong wish moves an item and a wrong limit hides it.
 
 Limits filter the search. A wish only makes an item count for more, and it does that twice.
 
@@ -178,17 +178,19 @@ Then in the order. The shop already has a **ranker**: a model that scores items 
 
 {{figure: green-points@history}}
 
-From Odile's history, it puts the Heron first and the Siskin third. But it has never seen this conversation. So we add points for how well each item meets each wish.
+From Odile's history, it puts the Heron first and the Siskin third. But it has never seen this conversation. So we add points for how well each item meets each wish that has a field, such as weight or colour. "Long handle" and "week away" have none. They help in the search, and earn no points.
 
-Green is worth 10 points. Light is worth up to 20. The lightest of the four gets them all, and each extra kilo takes 20 away. So the Siskin, 0.2 kg heavier than the Heron, loses 4.
+Green is worth 10 points. Light is worth up to 20. The lightest match gets them all, here the Heron, and each extra kilo takes 20 away. So the Siskin, 0.2 kg heavier than the Heron, loses 4.
 
 {{figure: green-points}}
 
 The Siskin is green, and nearly as light as the Heron. It earns points for both wishes, and comes first. The Heron is second, still on screen, though it's blue.
 
-Who says green is worth 10? It's a setting. We try several values on past purchases, and keep the one that puts what people bought highest. Too few points, and she feels that nobody listened. Too many, and the wish is a limit again.
+Who says green is worth 10? It's a setting. We try several values on past chats that ended in a purchase, since their records hold the wishes. We keep the one that puts what people bought highest. Too many points, and the wish is a limit again.
 
-Couldn't the language model read the 500 and choose? It weighs wishes well. But it would read them all on every message, it knows nothing of her history, and it gives no score to tune.
+Couldn't the language model read the 500 and choose? It weighs wishes well. But it knows nothing of her history, and it gives no score to tune.
+
+Two more rules shape the four. One product takes one place, in the colour that scores best. And a small share of places goes to new items, which the ranker can't judge yet.
 
 The order is only as good as what we know. For something she has said almost nothing about, thousands match, and we know little to order them by.
 
@@ -206,7 +208,7 @@ The search can return more than items. It can also say how many matches have eac
 
 Take the type. If she answers, she keeps one group. If she doesn't, she keeps them all.
 
-When people are asked for the type, {{type_answer_pct}} answer. On average that leaves {{type_left}}, about half.
+When people are asked for the type, {{type_answer_pct}} answer. An answer leaves {{answered_left}} on average, since most people keep a large group. Count the ones who don't answer too, and it's {{type_left}}, about half.
 
 Colour happens to split them into groups of the very same sizes. But only {{colour_answer_pct}} answer that one, since most don't mind. It leaves {{colour_left}}. And "wireless or not" would help even less, because nearly every pair is wireless.
 
@@ -216,11 +218,11 @@ So code asks the best question, on two conditions. More than 20 items must match
 
 Here it asks about the type, and she taps "Over-ear".
 
-Why not let the model ask when a request sounds vague? It judges the words, and it can't see the counts. It might ask about wireless. And nothing would stop it from asking again.
+Why not let the model ask when a request sounds vague? It can't see the counts, so it might ask about wireless. And nothing would stop it from asking again.
 
-One thing we must learn: how often people answer. We only know that for questions we've asked. So a small share of the time we ask another useful one, to keep learning.
+We only know how often people answer the questions we've asked. So a small share of the time we ask another useful one, to keep learning.
 
-She has four over-ear pairs that fit. The price beside each one is the search index's copy.
+The best four over-ear pairs are ready to show. The price beside each one is the search index's copy.
 
 ## Step 7: Read the price again before showing it {#price-now}
 
@@ -240,11 +242,13 @@ In rank order, the headphones are the Moorhen, the Rook, the Teal, the Wigeon an
 
 Code draws each card, the box with an item's picture, name, price and stock. The model never types a price.
 
-Is this worth the trouble? Trusting the index would put about {{stale_cards_day}} a day on screen with an old price or stock. That assumes every change takes the full {{index_lag_min}} and falls on all items evenly.
+Is this worth the trouble? Yes: a wrong price is the worst failure on our list, and the fix is one short read. Trusting the index would put about {{stale_cards_day}} a day on screen with an old price or stock. That assumes every change takes the full {{index_lag_min}} and falls on all items evenly.
 
 Why not just update the index faster? The gap gets shorter and never closes. And we'd pay for every change to every item, shown or not.
 
-Reading only the best {{live_checked}} comes to {{live_reads}} in the busiest hour. That's three times what we show, so a few can drop out. If too many do, code reads the next {{live_checked}}.
+Reading only the best {{live_checked}} comes to {{live_reads}} in the busiest hour. A dozen is three times what we show, so a few can drop out. If too many do, code reads the next {{live_checked}}.
+
+If the read isn't back in {{find_s}}, she gets the four names with no prices, and a line: "I couldn't check price or stock." We never fill in the index's price.
 
 What still slips through? A pair whose price just fell under $100 is missed until the index hears. And a price can move after the card is drawn, so the basket reads it once more.
 
@@ -260,9 +264,9 @@ We ground the reply. **Grounding** means that every fact the model states comes 
 
 The first is what the model reads. The call that writes the reply gets each item's letter and its checked fields. It never gets the seller's title or description.
 
-Telling it to ignore boasts would be weaker, since a model sometimes repeats what's in its prompt. What it never reads, it can't repeat. So the 60 is gone.
+Telling it to ignore boasts would be weaker. What it never reads, it can't repeat. So the 60 is gone from the reply. The title still stands on the card, marked as the seller's words.
 
-The second is what it says. A model can still slip on what it did read. So it hands back each sentence with a list of the facts in it: the letter, the field and the value. Code holds the sentence until it ends, and compares each fact with that item's field.
+The second is what it says. A model can still slip on what it did read. So it hands back each sentence with a list of the facts in it: the letter, the field and the value. Code waits for the whole sentence, then compares each fact with that item's field.
 
 {{figure: battery-claim@written}}
 
@@ -270,19 +274,21 @@ The second is what it says. A model can still slip on what it did read. So it ha
 
 {{figure: battery-claim}}
 
-Code also drops a sentence with a price, with a letter nobody saw, or with a number that isn't on its list. The cards stay, so a dropped sentence never hides an item.
+Code also drops a sentence with a price, or with a letter or a number that isn't on its list. So listing the 40 as B's doesn't help: the sentence says A. The cards stay, so a dropped sentence never hides an item.
 
 Couldn't code fill in the numbers itself, as it does the price? For a plain number that's stricter still. But "it folds flat" is a fact with no number to fill in, so the list and the check are needed anyway.
 
-What still gets through? Praise. "Great for a long flight" lists no fact and holds no number. So a turn log keeps every message and reply, and a second model reads a thousand replies a day against the fields. People check one in ten of its verdicts.
+What still gets through? A false fact that the model leaves off its list, such as "A is waterproof". And praise, such as "great for a long flight". Code can't see either.
 
-Say ten of the thousand are bad on a usual day. Luck alone rarely takes that past sixteen or so. At twenty, we put the last change of prompt or model back.
+So a turn log keeps every message and reply, and a second model reads a thousand replies a day against the fields. It makes mistakes too. So people read every reply it calls bad, and a hundred that it calls good.
+
+Say people confirm ten bad ones on a usual day. Luck alone rarely takes that past sixteen or so. At twenty, we put the last change of prompt or model back.
 
 The reply is right now. But reading, searching, writing and checking happen one after the other, and Odile is waiting.
 
 ## Step 9: Show the items before the words {#cards-first}
 
-Go back to the moment she typed "Now headphones, under $100." Reading her message, finding the items and writing the reply take {{done_s}} in a row. She was promised items in about {{target_s}}.
+Go back to the moment she typed "Now headphones, under $100." Reading her message, finding the items and writing the reply take {{done_s}} in a row. We promised items in about {{target_s}}.
 
 > Think first: The whole reply takes longer than Odile will wait. What can she see first?
 
@@ -302,13 +308,13 @@ So only one model call stands between Odile and the cards: the reading. That one
 | A small model, with nothing behind it | Works at a cost: about {{retry_pct}} of messages fail code's checks, and those shoppers must say it again |
 | A small model, and a large one reads again what it fails on | Our pick: the usual message has its cards at {{cards_s}} |
 
-Those {{retry_pct}} miss the target, and the chat says that it's still reading. A misreading that passes the checks never reaches the large model at all. Then the tags are what she has.
+Those {{retry_pct}} miss the target, and the chat says that it's still reading. We promise {{target_s}} for 95 messages in 100, and time every one, the slow ones too. A misreading that passes the checks never reaches the large model at all. Then the tags are what she has.
 
 A tap skips the reading call. "Over-ear" is already a field and a value.
 
 We now have two models to test, and a bill of {{day_cost}}. Go deeper splits it into parts.
 
-The assistant is quick, honest and remembers. Tomorrow someone improves a prompt. From one chat, nobody can say whether it got better.
+Tomorrow someone improves a prompt. From one chat, nobody can say whether it got better.
 
 ## Step 10: Replay past purchases with a stand-in shopper {#replay}
 
@@ -326,7 +332,7 @@ It knows the fields of what was bought: a suitcase, 70 litres, $150, blue. It's 
 
 The replay asks one thing: does the bought item appear within five messages? The purchase is the right answer, so nobody has to label anything.
 
-The old and the new version both play every visit, on a frozen copy of the catalogue. The ranker used here has learned nothing from that visit or after it. Otherwise it would already know what was bought. And these visits are not the ones we tuned the points on.
+The old and the new version both play every visit, on a copy of the catalogue from that day. The ranker used here has learned nothing from that visit or after it. Otherwise it would already know what was bought. And these visits are not the ones we tuned the points on.
 
 {{figure: stand-in}}
 
@@ -337,17 +343,17 @@ Could it be luck? If the change did nothing, each of those {{flips}} would be a 
 Two more counts guard the release:
 
 - An item outside the record's own limits, or one already turned down, is a bug in our code. One is enough to block the change.
-- With each line, the stand-in notes the limit it had in mind. An item outside that limit is a misreading. Every version has some, so the rule is: in no more visits than today's version.
+- With each line, the stand-in notes the limit it had in mind. An item outside that limit is a misreading. Every version has some, and luck moves the count. So we take the visits where only one version misreads, and do the same coin-toss sum. The new one fails if it has more of them than luck explains.
 
 The new prompt passes both.
 
-To test the reading alone, people have written the right changes for {{labelled_turns}} from real chats. A share measured on those may be off by up to {{labelled_margin}}, where a point is one in a hundred. That catches a bad prompt, not a slightly worse one.
+To test the reading alone, people have written the right changes for {{labelled_turns}} from real chats. The share it reads right may be off by up to {{labelled_margin}}, 19 times in 20. A point is one in a hundred. That catches a bad prompt, not a slightly worse one.
 
 Why not ask a model to grade how good the replies sound? A warm reply about the wrong suitcase sounds fine.
 
-The stand-in is a model too. Each month we compare its answers with what real shoppers said to the same questions. When the two part, its verdicts count for less. The bought item is also only one good answer of several.
+The stand-in is a model too. Each month we compare its answers with what real shoppers said to the same questions. Where they differ, we fix its instructions before we trust it again. The bought item is also only one good answer of several.
 
-And the stand-in always answers. It never gets bored, and never closes the window. It can say that an item was found. It can't say that a person would have bought it.
+And the stand-in always answers, and never closes the window. It can say that an item was found. It can't say that a person would have bought it.
 
 ## Step 11: Let real shoppers decide {#purchases}
 
@@ -359,7 +365,7 @@ A new version asks two questions before it shows any item. In the replay it find
 
 We run an **A/B test**: two versions, given to two random groups of real people, and compared on one number. Shoppers who open the chat are split at random, and each keeps one version for a whole week.
 
-The number is chosen before the start. It's the share of them who bought something that week, through the chat or not. Someone who chats, then buys through the ordinary search, was still helped.
+The number is chosen before the start. It's the share of them who bought something that week, through the chat or not. Someone who chats, then buys through the search, was still helped.
 
 Each group has {{arm_shoppers}}. With today's version {{buy_pct}} buy, and with the new one {{trial_buy_pct}}. The gap is {{trial_gap}}.
 
@@ -369,13 +375,15 @@ Luck alone would pass {{trial_luck}} only about 1 time in 20. So the change is d
 
 Then the replay learns from it. The visits where people left after a question go into the stand-in's instructions, so that it sometimes leaves too.
 
-We also watch how long people take from opening the chat to buying, because we set out to help them choose sooner. Returns and the wait for the cards are watched as well. None of the three may get worse.
+We also watch how long people take from opening the chat to buying, because we set out to help them choose sooner. Returns and the wait for the cards are watched as well. Luck moves all three, so each gets a margin before the start, wider than luck alone would give. A version that's worse by more than that is dropped.
 
 Could we count thumbs-up, or purchases of items the chat showed? Few people press a thumb, and it rates the tone. And many would have bought those items anyway, so that count rewards showing bestsellers.
 
 There's a bigger question: does the chat help at all? That needs a second test, and it counts other people. One group is never offered the chat, so nobody in it opens one. So in both groups we count everyone who came to a page where it could be offered.
 
-Of those, only {{open_pct}} open it. Its effect is spread ten times thinner, and seeing the same gain takes {{thin_times}} as many people. So we run that test rarely, for months, and expect it to show only a large effect.
+Of those, only {{open_pct}} open it. Its effect is spread ten times thinner. Luck shrinks only with the square root of the number of people, so seeing the same gain takes {{thin_times}} as many.
+
+And keeping the chat from half the shop would cost too much. So only one shopper in a hundred is never offered it. A group that small needs months, and even then shows only a large effect.
 
 A week for each change is slow, and some shoppers get the worse version meanwhile. That's why only changes that pass the replay get here. This is the final design.
 
@@ -414,7 +422,7 @@ Spend your time on what's kept between messages, and on what the search must obe
 | 9 | Steps 7 to 9: prices read again, claims checked, items before words |
 | 8 | Steps 10 and 11: the replay, then real shoppers |
 
-Say Odile's next message before each fix. Every part here exists because one more message broke the design.
+Say Odile's next message before each fix.
 
 Expect a push on a change of mind, on nothing matching, or on a seller who writes to the assistant in a title. Others ask what a chat costs, or what she sees when the model is down. Go deeper answers each.
 
@@ -431,7 +439,7 @@ We started with one model call, and let each message break the design.
 3. A forgotten budget: a record for each chat, and the model writes only the changes.
 4. B comes back: a list of what she turned down, by product when the reason is about the product.
 5. An empty list: limits filter, wishes only add points.
-6. Thousands of matches: ask the question whose answer leaves the fewest, or none.
+6. Thousands of matches: ask the question that leaves the fewest, or ask nothing.
 7. An old price: find with the index, show from the catalogue.
 8. A seller's boast: the model reads only checked fields, and code checks each fact.
 9. A slow reply: tags, then cards, then words.
@@ -458,15 +466,13 @@ The model writes one change: the price is $250, in place of $200. It must be a "
 
 What carries over to a new kind? A ruled-out brand does, since "no Fennick" is about the maker. A size or a budget doesn't. If we guess wrong, the tags show it.
 
-What if she sends two messages quickly? Both load the same version of the record.
-
-Each save says which version it started from. The store checks that and writes in one step, so the second save is refused. That message is then read again, on the newer record.
+What if she sends two messages quickly? Both load the same version of the record. Each save says which version it started from. The store checks that and writes in one step, so the second save is refused. That message is then read again, on the newer record.
 
 ### When nothing fits {#nothing-fits}
 
 Odile asks for over-ear headphones under $100, "only green", with at least 60 hours. Nothing matches.
 
-We never loosen a limit silently. She would see a black pair, and think we hadn't listened. Instead, code runs one more search for each limit, with that limit left out. These only count, so they're cheap, and they run side by side.
+We never loosen a limit silently. Instead, code runs one more search for each limit, with that limit left out. These only count, so they're cheap, and they run side by side.
 
 {{figure: one-limit-out}}
 
@@ -496,7 +502,7 @@ Neither of our calls reads it. The reading call gets the record and her words. T
 
 Some questions need the description, such as whether A comes with a pouch. A separate call reads it, and quotes it as the seller's own words. That call can change neither the record nor the cards. So the worst a hidden line can do is spoil one quoted sentence.
 
-The search still matches titles. A title stuffed with popular words can win a place among the 500, as it can in any shop search. The search team fights that, and the ranker helps.
+The search still matches titles. A title stuffed with popular words can win a place among the 500, as it can in any shop search.
 
 And a shopper who tries tricks reaches only their own search.
 
@@ -504,9 +510,7 @@ And a shopper who tries tricks reaches only their own search.
 
 Odile turned down the Dunlin. An hour later another seller lists the same suitcase, under a new product id. Nothing in the catalogue joins the two, so the product group doesn't catch it.
 
-So code compares each of the best {{live_checked}} with what she turned down. Same brand, nearly the same title, and the same size and weight: it's treated as the same product, and left out of this chat. The pair is also reported, so that the catalogue can join them for everyone.
-
-Too loose a match would hide a different suitcase. So it takes all of those signs, and anything short of that is shown.
+So code compares each of the best {{live_checked}} with what she turned down. Same brand, nearly the same title, and the same size and weight: it's treated as the same product, and left out of this chat. The pair is also reported, so that the catalogue can join them for everyone. Anything short of all those signs is shown, since a loose match would hide a different suitcase.
 
 ### What a chat costs {#cost}
 
@@ -516,22 +520,26 @@ One message costs about {{turn_cost}}, and a chat about {{session_cost}}. Here's
 
 Reading is the largest part, because the prompt carries the fields, the record and the instructions. The second readings are only {{retry_pct}} of messages, but at {{large_times}} the price they're a sixth of the bill. A large model for both calls would cost {{large_day_cost}}, about ten times as much.
 
-The cost of a message doesn't grow with the chat, because the record stays small. If we sent the whole conversation each time, a long chat would pay for its first message again and again.
+The cost of a message doesn't grow with the chat, because the record stays small.
 
-Much of each prompt is the same for everyone: the instructions, and the field list. So we put that part first. Many providers keep the work done on a start they've just seen, and charge less for it.
+Much of each prompt is the same for everyone: the instructions, and the field list. So we put that part first. Many providers charge less for a start they've just seen.
 
 The replay and the daily reading of replies use a large model too. They run on their own budget and their own limit, so a big test can't slow down shoppers.
 
 ### When a part is slow or down {#outages}
 
-The rule: she always gets items if we can find any, and never a price we haven't confirmed. In the busiest hour we handle {{peak_turns}}, so every part gets a time limit.
+The rule: she never gets a price we haven't confirmed, and she's told what's missing. In the busiest hour we handle {{peak_turns}}, so every part gets a time limit.
 
 {{figure: down}}
 
-If the small model hasn't finished reading within {{target_s}}, her words go to the plain search, under the limits the record already holds. The record doesn't change, and the chat says: "I searched for your words. Tell me again if these are off."
+If the small model hasn't finished reading within {{target_s}}, the last cards and tags stay on screen. The chat says: "I couldn't read that. Send it again, or search the shop for these words." Taps still work, since they need no reading.
 
-A message read twice has its cards at {{twice_cards_s}}. If the large model is down as well, it takes the same path to the plain search.
+That search is an offer, because it's a poor substitute. The suitcase's limits would spoil a search for headphones, so it keeps only what holds for every kind: no Fennick, and nothing she turned down. And it can't act on "Not B", which is only words to it.
+
+A message read twice has its cards at {{twice_cards_s}}. If the large model fails as well, she gets the same line and the same offer.
 
 The cards don't need the reply call at all. When it fails, she gets four cards and a line that code wrote: "Here are four that fit."
 
-The session store is the one we can't work around. Without the record we'd forget what she turned down. So the chat says that it lost its place, and asks her to start again.
+What if the session store is down? Her screen holds a copy of the record, sent with the tags. Her next message brings that copy along, and the chat runs on it until the store is back. Only a second device would start empty.
+
+A provider also limits how many calls we make. The busiest hour needs {{peak_calls}}, so we reserve that ahead. Past it, the reply call is the first thing we skip, since the cards can do without it.
