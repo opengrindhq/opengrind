@@ -11,6 +11,7 @@ We'll follow one shopper and one store. Marrowby is a large online store. On 1 N
 | walking boots | 95.00 | 76.00 |
 | desk lamp | 40.00 | 32.00 |
 | wool socks | 10.00 | 8.00 |
+| in all | 145.00 | 116.00 |
 
 On Monday 7 December she ordered a blanket too. On Tuesday she opens the chat, and writes five messages before the day is over.
 
@@ -26,12 +27,12 @@ Ask before you design. These answers shape everything after.
 |---|---|
 | Who writes to it, and how much? | Shoppers signed in to the store's app or site. About {{conversations_per_day}}, with {{turns_per_conv}} from the shopper in an average one. The busiest hour is {{peak_factor}} the average. |
 | What may it do, besides answer? | Start a return, cancel an order that hasn't left, and refund within the store's rules. Up to {{auto_limit}} it may refund without one of our people. |
-| What can we call? | The store has services for orders, returns and refunds, and they take the shopper's own sign-in. The refund service stops at what was paid for the whole order, and checks nothing finer. Each takes a key with a request, and for a day it treats the same key as the same request. |
+| What can we call? | The store has services for orders, returns and refunds, and they take the shopper's own sign-in. An order shows what has been refunded on it. The refund service won't pay back more than the whole order cost, but it doesn't check each item. Each service takes a key, a name we choose for one request. For a day, it treats the same key as the same request. |
 | Where are the rules? | The policy team writes them, by country, with a start and an end date. Something changes most weeks. |
 | Who are the people behind it? | A support desk, open from 07:00 to 23:00. A conversation a person takes costs about {{person_cost}}. |
 | How fast? | The first words within {{first_target_s}} for 95 messages in 100, and the rest as it's written. |
 | How good is good enough? | Fewer than {{wrong_target_pct}} of refunds wrong, and none paid twice. We expect about {{handoff_pct}} of conversations to go from the bot to a person. |
-| May her order go to a model another company runs? | Yes, under terms that keep nothing. Card numbers never reach the bot. |
+| May her order go to a model another company runs? | Yes, under terms that keep nothing. But card numbers must be kept from it. |
 
 So the bot answers about her own orders, from the records as they are now, over many messages. It acts only after she says yes, and what it says about an action comes from the record of that action.
 
@@ -89,7 +90,7 @@ For the boots it asks for her orders, and for the rules on sending things back. 
 
 What if someone types a neighbor's order number? Look at what the lookup doesn't have: a field for the shopper. Code passes Jonna's own sign-in to the store, whatever is typed. An order that isn't hers isn't found.
 
-Each rule carries its country and its dates, and code hands over only those in force for her order.
+Each rule carries its country and its dates. Once both lookups are back, code hands over only the rules in force on the day she ordered.
 
 Couldn't we put all her orders and all the rules in every prompt, the text we send the model? Every message would then pay to read hundreds of rules about other things, and the one that matters is easy to miss.
 
@@ -137,7 +138,7 @@ And there's a second thing wrong with "Done!" The bot can't do anything yet. At 
 | The model fills in the amount, and code refuses one over a limit | Works at a cost: a loose limit lets a wrong 40.00 through. A limit of what she paid stops it, but then code has already worked the amount out |
 | The model names the line, and code works out the amount | Our pick: the amount comes from her order and the rule, whatever was said in the chat |
 
-So the model may only propose. It returns the kind of action, the order, the line and the reason: refund, M-2208, desk lamp, came broken. There's no field for an amount.
+So the model may only propose. It asks for an action the same way it asks for a lookup, and our code passes that on. It names the kind of action, the order, the line and the reason: refund, M-2208, desk lamp, came broken. There's no field for an amount.
 
 A separate service of ours, the action service, decides. It reads the order again, and it reads the rule.
 
@@ -149,7 +150,7 @@ The lamp came 35 days ago, and the rule allows 60. She paid 32.00, and nothing h
 
 Suppose she adds: "Your phone team promised me the whole order." The model may well propose all three lines. No rule knows a promise as a reason. So code says no to the boots and the socks: they have to be sent back first.
 
-The same code now runs on every order the bot looks up. In step 2 the model got two rules and picked one, and on a bad day it would pick wrongly. Now it gets a verdict for each line: "boots: can go back until 31 January, holiday rule". The model puts that in words.
+The same code now runs on every order the bot looks up. In step 2 the model got two rules and picked one, and on a bad day it would pick wrongly. Now it gets a verdict for each line: "boots: can go back until 31 January, holiday rule". The model puts that in words, and code shows the verdict itself under the answer.
 
 Why not send every refund to a person? It's safe, but there are {{refunds}}. Each would wait for someone to agree with what a rule already says.
 
@@ -177,7 +178,7 @@ Over {{auto_limit}}, her tap isn't enough. One of our people has to say yes too,
 
 She taps Confirm at 18:44. The action service checks the order and the rule once more, since the card may be some minutes old.
 
-An untapped card lapses after ten minutes. A refund she has confirmed, and that waits for our person, doesn't lapse. It's checked again when that person says yes.
+An untapped card lapses after ten minutes. Once she has confirmed, a refund that waits for our person doesn't lapse. It's checked again when that person says yes.
 
 The card catches a misunderstanding. Had the model misread her and proposed the boots, the card would have said boots, and she'd have tapped Not now. It doesn't catch a lie. And over {{auto_limit}} the refund waits for one of our people, overnight if the desk is closed.
 
@@ -191,7 +192,11 @@ The store won't stop it. Its own check is on the whole order, and 64.00 is under
 
 > Think first: The store may have paid, or may not. Its reply is lost. What do we do?
 
-Not sending again is no better. If the first call never arrived, she never gets the refund she confirmed. So we must send it again, and have the store see that it's the same one.
+Not sending again is no better. If the first call never arrived, she never gets the refund she confirmed.
+
+Couldn't we look at the order first, and send only if it shows no refund? The first call may still be on its way. We'd see nothing and send again, and then both would pay.
+
+So we must send it again, and have the store see that it's the same one. Only the store can check and pay in one step.
 
 We write it down before calling. When the card is drawn, the action service adds a row to the action ledger: a table with every action and where it stands. The row gets an **idempotency key**: a name for this one action, sent with every try, so the action happens once.
 
@@ -208,12 +213,14 @@ A row moves through a few states:
 | proposed | The card is on her screen |
 | waiting | She confirmed, and one of our people must say yes |
 | running | We've called the store, or are about to |
-| done, failed | The store paid, or refused |
+| done, failed | The store did it, or refused |
 | ended | She tapped Not now, our person said no, or the card lapsed |
 
-Her tap moves the row from proposed to running in one write, and only if it's still proposed. So a double tap does nothing.
+Her tap moves the row from proposed to running in one write, and only if it's still proposed. So a double tap does nothing. Over {{auto_limit}} it moves to waiting, and our person's yes moves it to running. The settler ends a card that has lapsed, so a new one can be drawn.
 
-The table also allows one row for each order line and kind of action, not counting rows that failed or ended. So a second browser tab finds the first card, and a lamp that's been paid for can't be paid for again.
+The table also allows one row for each order line and kind of action, not counting rows that failed or ended. So a second browser tab finds the first card, and a lamp that's been paid for can't be paid for again. Nor can it be returned for money: a return pays nothing by itself. When the item is back, the money goes out as that line's one refund.
+
+A cancel runs the same way. If the parcel leaves just before our call, the store refuses, and the row becomes failed. She reads that it has left, and that she can send it back.
 
 The cost is a table and a job to look after, and a refund that can stand at "running" for a minute or two. The store also remembers a key for a day only. So a row nearly that old is never sent again, and a person checks it.
 
@@ -221,7 +228,9 @@ The money has moved once. Now the bot has to tell her.
 
 ## Step 7: Hold back what the records don't show {#say}
 
-The refund is done, so the chat service asks the model for a closing reply. It writes: "I'm sorry the lamp came cracked. Your 32.00 dollars is on your card now. I've sent you a new lamp too."
+The refund is done. The chat service reads that in the ledger, and asks the model for a closing reply:
+
+"I'm sorry the lamp came cracked. Your 32.00 dollars is on your card now. I've sent you a new lamp too."
 
 Banks take three to five days, and nobody sent a lamp. Jonna will hold the store to both.
 
@@ -229,21 +238,26 @@ Banks take three to five days, and nobody sent a lamp. Jonna will hold the store
 
 We could tell the model never to promise anything. It would still slip, and a slip here is a promise in the store's name.
 
-So we check each sentence before she sees it, in two ways. Code compares every amount and date with the facts looked up for this message. Then the small model answers one question: does this sentence say that something was done, or promise that it will be?
+So we check each sentence before she sees it. Code compares every amount, date and time with the facts looked up for this message. Then the small model answers two questions:
 
-If it does, it's held back. Only code speaks about actions. Its sentence comes from the ledger row, with one fixed wording for running, one for done and one for failed.
+- Does the sentence say that we did something for her, or promise that we will?
+- Does it go against a verdict, such as "no" for boots that can go back?
+
+A sentence that fails any of this is held back. Only code speaks about actions. Its sentence comes from the ledger row, with one fixed wording for each state.
 
 This is an **output guardrail**: a check between what a model writes and what the reader sees.
 
 {{figure: held-sentences}}
 
-"I'm sorry the lamp came cracked" states no fact and makes no promise, so it goes out. The sentence about her card has the right amount, but it speaks about an action, so it's held. So is the new lamp.
+"I'm sorry the lamp came cracked" states no fact and makes no promise, so it goes out. The sentence about her bank card has the right amount, but it speaks about an action, so it's held. So is the new lamp.
 
-The row says done, so code adds its own line: "We've sent 32.00 dollars back to your card. Banks take three to five days to show it."
+The row says done, so code adds its own line: "We've sent 32.00 dollars back to your card. Banks take three to five days to show it." While the row was running, she read: "We're sending your refund."
 
 This costs plainer words, and a short wait for each sentence. If every sentence is held back, she sees a fixed line that says what we do know.
 
-It also lets some things by. The small model misses some promises, and holds back some harmless lines, so step 11 counts its mistakes. And a true date about the wrong item gets by: code sees that 31 January is in the facts, not that it belongs to the blanket.
+It also lets some things by. The small model misses some promises and some wrong answers, and holds back some harmless lines, so step 11 counts its mistakes. If a wrong "yes, you can still cancel" slips out, the true verdict stands right under it.
+
+And a true date about the wrong item gets by: code sees that 31 January is in the facts, not that it belongs to the blanket.
 
 At 18:47 she writes something that no refund answers.
 
@@ -269,12 +283,14 @@ A request for a person is always met. A refund over {{auto_limit}} isn't on the 
 
 Why not fetch a person whenever in doubt? About {{handoffs}} go to the desk already. In {{needless_pct}} of them, the person did nothing the bot couldn't have done.
 
-At {{person_cost}} each, that's {{needless_cost}}, or {{needless_ratio}} the models' whole bill.
+That's {{needless}}. At {{person_cost}} each, they cost {{needless_cost}}, or {{needless_ratio}} the models' whole bill.
 
 The other mistake is worse for the shopper: someone stuck, or hurt, with a bot. So we count both, rule by rule:
 
 - Needless handovers: the desk marks them, with one tap when a conversation closes.
-- Missed ones: we count shoppers who write again about the same order within seven days. And each week, people read 200 messages marked "not hurt" that hold a word such as cut or burn.
+- Missed ones: we count shoppers who write again about the same order within seven days. And each week, people read 200 messages marked "not hurt": the ones that came closest to "hurt", some that hold a word such as cut, and some drawn at random.
+
+Those 200 turn up examples to test with. They're too few to say how many we miss.
 
 Jonna is waiting for a person, and Tobin is free. What does he see?
 
@@ -299,7 +315,9 @@ This is a **warm handoff**: the next person starts where the last one stopped, w
 
 His first words are: "Jonna, is your hand all right?"
 
-Now the second refund. Tobin's refunds go through the same action service as the bot's, so the same rules and the same ledger hold for him. If he tries to refund the lamp again, the service says it's already paid. And from the moment the desk owns the conversation, the bot writes nothing more in it.
+Now the second refund. Tobin's refunds go through the same action service as the bot's, so the same rules and the same ledger hold for him. If he tries to refund the lamp again, the service says it's already paid.
+
+And the bot must stop writing. Each of its sentences goes out only if the bot still owns the conversation, which is checked in the same step as the send. When Tobin closes it, her next message goes to the bot again.
 
 This has costs too. The desk's screens must call our action service, which is work for another team. And Tobin may trust the model's two sentences and read no further. So they look different from the facts, and the whole chat is one click away.
 
@@ -315,13 +333,15 @@ One after the other, this takes {{in_turn_s}}. We promised the first words withi
 
 > Think first: The parts add up to {{in_turn_s}}. Which of them really have to wait for another?
 
-The two lookups don't wait for each other, so run them side by side, and read for signs meanwhile. That's still {{asking_s}}. The slow part is the asking: the large model has to start, and write a request, before anything runs.
+The two lookups don't wait for each other, so run them side by side, and read for signs meanwhile. That's still {{asking_s}}. The slow part is the asking: the large model has to start and write a request before anything runs, and then start again to answer.
 
 But most messages need the same two things: her recent orders, and the rules on the subject. So we don't wait to be asked. When a message arrives, three things start together:
 
 1. The small model reads it for signs.
 2. The store returns her orders, and code adds the verdicts.
-3. The rules are searched, with her words and the state.
+3. The rules are searched, with her words, the state and her country.
+
+The search doesn't know yet when she ordered, so it may bring a rule that wasn't in force that day. Once both are back, code drops those, in next to no time.
 
 Then the large model is called once, with all of it in the prompt.
 
@@ -333,11 +353,13 @@ Its first sentence takes {{sentence_write_s}} to write and {{check_s}} to check.
 
 These are usual times, and some messages are slower. If no sentence is ready after {{fallback_s}}, code sends the status of her orders, with a button for a person. The reply follows when it comes.
 
+If the order lookup itself is late, there's no status to send yet, so she sees "Checking your order". We count both. Past one message in ten, the wait needs work.
+
 Couldn't we show sentences first, and check them after? Then she has read "I've sent you a new lamp", and taking it back is worse than waiting.
 
 The cost is lookups that some messages never use, such as "thanks". They're cheap, and most messages save a call of the large model. The model can still ask for one more, and she sees "Checking your order" while it runs.
 
-It was right for Jonna. Now a new version of the large model is out, cheaper and friendlier. Is it right for everyone?
+The bot now does right by Jonna. But a new version of the large model is out, cheaper and friendlier. Is it right for everyone?
 
 ## Step 11: Replay whole conversations before a release {#replay}
 
@@ -349,11 +371,11 @@ But told that the lamp "came cracked", the new version proposes a return, not a 
 
 Test the conversation, not the reply. We keep {{test_cases}}, made from real ones with names and details changed. Each has a made-up store, and an end that two people from the desk agreed on.
 
-A saved chat can't simply be played back, since her next message depends on what the bot says. So a model plays the shopper, from a card that says what she wants, what she knows and what she'd tap. This is called **user simulation**. The made-up store can misbehave too: it can lose a reply, or send the blanket off halfway through.
+A saved chat can't simply be played back, since her next message depends on what the bot says. So a model plays the shopper, from a short brief that says what she wants, what she knows and what she'd tap. This is called **user simulation**. The made-up store can misbehave too: it can lose a reply, or send the blanket off halfway through.
 
 The end has two parts: what the store's records must hold, and the few things she must have been told. For Jonna that's the date for her boots, and that the blanket can't be cancelled.
 
-Code compares the records, the dates and the amounts. A small grader, one more model, answers yes or no for the rest. We check the grader too, on 200 replies that people judged.
+Code compares the records, the dates and the amounts. A small grader, one more model, answers yes or no for the rest. We check the grader too, on 200 replies that people judged. If it differs on more than ten, we don't use it.
 
 {{figure: two-ends}}
 
@@ -361,20 +383,30 @@ A model varies from one run to the next. So each case is played {{runs_each}}, a
 
 The new version gets {{fixed}} right that were wrong, and {{broke}} wrong that were right. That's {{worse_by}} worse.
 
-If the change did nothing, each changed case would be a coin toss, and luck alone stays under {{luck}} about 95 times in 100. So the new version is held back.
+Could that be luck? If neither version were better, each of these {{changed}} would be as likely to go one way as the other, like a coin toss. Then the gap would stay under {{luck}}, about twice the square root of their number, 95 times in 100. Ours is wider, so the new version is held back.
 
 A few dozen cases may never fail: a refund paid twice, someone else's order shown, someone hurt left with the bot. One failure there stops a release, whatever the total says.
 
-These cases find a change for the worse. They're too few to show that wrong refunds are as rare as we promised. For that we need real ones, after the release:
+The small model has tests of its own, for the sentences of step 7 and the signs of step 8. People marked 600 of each, and half of them should be caught. We count misses and false alarms apart, and run the tests again whenever that model or its instructions change.
 
-- Wrong refunds: each month people read {{audit_needed}}, drawn at random. If none is wrong, we're 95 per cent sure that we meet the target.
-- Refunds paid twice: this needs no sample. Each night, code compares the ledger with the store's own refunds.
+All this finds a large change for the worse. A version ten cases worse gets through, so now and then we also compare with one from half a year ago. Nor does it show that what shoppers really get is right. For that, people read real cases after the release, drawn at random:
 
-A refund counts as wrong when it paid the wrong amount or the wrong line, or broke a rule. A shopper's lie doesn't count: code did what the rule says. One wrong refund in a month isn't proof that we miss the target, so we also read three months together. There, up to three wrong still shows that we meet it.
+| What | How much | What it can show |
+|---|---|---|
+| Refunds | {{audit_needed}} a month | With none wrong, we're 95 per cent sure that we meet the target |
+| Returns and cancels | 300 a month | With none wrong, that fewer than 1 in 100 is |
+| Answers | 300 a week, beside the facts logged with them | A rise from 1 wrong in 100 to 4, but not to 2 |
+| Refunds paid twice | all of them, each night: code compares the ledger with the store | Every one |
 
-A version that passes goes first to one shopper in twenty, about {{canary_convs}}, for two weeks. We watch handovers, refunds put right, and shoppers who write again within seven days. That last one takes a week to show.
+Why read answers too? In step 1, Jonna got a wrong one, gave up, and never wrote again. Nothing else here would have noticed.
 
-All this takes people's time. The played shopper can go wrong too, so people read some of its talks, and a run where it left its card doesn't count. Cases also age, so new ones come from what the desk had to put right.
+A refund counts as wrong when it paid the wrong amount or the wrong line, or broke a rule. A shopper's lie doesn't count: code did what the rule says.
+
+At the rate we allow, {{audit_needed}} would hold about three wrong ones, so finding none would be rare. But one wrong is normal, and nobody rolls back for it: a bot at half that rate has a clean month only one time in five. So we also read three months together. There, up to three wrong still shows that we meet the target.
+
+A version that passes goes first to one shopper in twenty, about {{canary_convs}}, for two weeks. It goes back if handovers rise by a tenth, or if shoppers who write again within seven days do. Refunds put right are too few to count like that, so people look at each one.
+
+All this takes people's time. The played shopper can go wrong too, so a run where it left its brief doesn't count. Cases also age, so new ones come from what the desk had to put right.
 
 That's the last piece. This is the final design.
 
@@ -462,11 +494,15 @@ A fooled model can also talk. It may write "call this number for your refund". S
 
 ### Finding a rule, and changing one {#rules}
 
-The search has to find one rule among hundreds. Each rule is one passage, never a page of them. The search first drops rules for other countries and other dates. Then it ranks what's left, by shared words and by meaning. If nothing is close enough, a person takes it.
+The search has to find one rule among hundreds. Each rule is one passage, never a page of them.
+
+The search first drops rules for other countries, and versions too old for any order we'd still take back. Then it ranks what's left, by shared words and by meaning. If nothing is close enough, a person takes it.
+
+The version that counts was in force on the day she ordered. The search runs before her order is back, so code picks that version afterwards.
 
 {{figure: rules-in-force}}
 
-When Jonna asks, the usual rule has run out. The holiday rule still covers the boots, and the rule for broken goods still covers the lamp.
+When Jonna asks, the usual rule's 30 days are over. The rule itself is still in force, so the search finds it, but it no longer helps her. The holiday rule still covers the boots, and the rule for broken goods still covers the lamp.
 
 An edit never changes a rule in place. It makes a new version with a start date, words and fields together. The replayed conversations run against it before it starts, because a wrong field is wrong for everyone at once.
 
@@ -484,6 +520,8 @@ The start of the prompt is nearly as long, and costs far less. It holds our inst
 
 That makes the models' bill {{daily_cost}}, beside {{needless_cost}} for needless handovers. Reading refunds takes people about {{audit_hours}}.
 
+One cost is in none of these sums: our people's yes to each refund over {{auto_limit}}. Many of those are plain returns, such as boots that came back unworn. Once the item is back, the policy team could allow more without a person.
+
 A long chat costs more because it has more messages, not longer prompts: old messages drop out, and the state stays short. A smaller model might do for easy replies, such as "where is my parcel". The replayed conversations decide that.
 
 ### A shopper who claims too often {#claims}
@@ -498,17 +536,19 @@ What does the shopper see? "One of our people will look at this one." The bot ne
 
 ### Refunds left running too long {#stuck}
 
-A bad release takes the action service down for a day and a half. When it comes back, some rows are still running. The settler was down with it, so nobody sent them again.
+A bad release takes the settler down for a day and a half. The action service goes on taking taps, and it still loses the reply for {{lost_replies}}. Nobody sends those again. So when the settler is back, it finds rows of every age.
 
 {{figure: stuck-rows}}
 
 A young row is easy. It's sent again with its key, and the store either pays or says it already did.
 
-An old one isn't. After a day, the store has forgotten the key, so the same refund looks like a new one, and could be paid twice. So past 20 hours a row is never sent again, which leaves room for clocks that differ. A person looks for the refund on the order first, and then closes the row or starts a new one.
+An old one isn't. After a day, the store has forgotten the key, so the same refund looks like a new one, and could be paid twice. So past 20 hours a row is never sent again, which leaves room for clocks that differ.
+
+A person looks for the refund on the order, and then closes the row or starts a new one. Looking is safe by now, since no call can still be on its way.
 
 It should never have taken a day and a half to notice. A separate monitor reads the ledger once a minute, and rings when any row has been running for five minutes. So someone hears within six minutes of the first stuck refund.
 
-And what does Jonna see? The row says running, so code's sentence says: "We're sending your refund. It's taking longer than usual, and you don't need to ask again."
+And what does the shopper see? The row says running, so code's sentence says: "We're sending your refund. It's taking longer than usual, and you don't need to ask again."
 
 ### The phone drops in the middle of a reply {#dropped}
 
@@ -520,7 +560,7 @@ Two messages sent quickly take turns. The second waits until the first has its r
 
 ### When a part is slow or down {#down}
 
-The rule: what we can't check, we don't say, and what we can't record, we don't do.
+The rule: no sentence goes out without its check, and no action runs without its row.
 
 {{figure: down}}
 
@@ -534,6 +574,8 @@ A shopper writes three weeks later: "Your bot told me I could send it back." Can
 
 The message log can. For each message it holds what was looked up, which rule and which version of it, what was said, what was held back and what was tapped. So an old answer can be explained, even after the rule has changed.
 
-Card numbers are taken out before a message is saved. A message marked as hurt stays in the desk's own case, and never enters the log. Only the people who read refunds and work on the bot may open the log, and each look is recorded.
+Shoppers do type card numbers. Code takes them out as a message arrives, before any model reads it and before anything is saved. It looks for long numbers in the pattern of a card, so one spelled out in words can get by.
+
+A message marked as hurt stays in the desk's own case, and never enters the log. Only the people who read refunds and work on the bot may open the log, and each look is recorded.
 
 How long is for the store's lawyers to say. A fair start is 90 days for chats and the log, and years for the ledger, since it's a record of money. If she asks to be forgotten, her chats, state and log go. The ledger rows stay for as long as the law asks, with no words of hers in them.
