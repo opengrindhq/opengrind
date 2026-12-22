@@ -408,11 +408,11 @@ And "ends soonest" can name the score that was stored a moment ago, if that one 
 
 From the left, TtlCache passes each call to one of two classes. CacheStore holds the scores, and LoadCoordinator holds the loads. Each has a lock of its own.
 
-Here's the missing derby from the start, through all of it.
+Here's the missing derby again.
 
 {{figure: missed-score}}
 
-Omar isn't in the picture. At 11 his get goes straight to the store.
+Omar isn't in the picture, because his get goes straight to the store. TtlCache only passes calls on, so it's left out too.
 
 ## In the interview {#interview}
 
