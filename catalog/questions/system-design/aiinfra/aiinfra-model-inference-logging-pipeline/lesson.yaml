@@ -1,0 +1,454 @@
+# Sam's lesson for Model Inference Logging Pipeline: one entry per outline step, in its order, written ahead for
+# speech. Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: record
+  frame: Quillmarket is a large online shop. On 3 March Hesper asks to pay for a bicycle in parts, and a model called
+    Credit says no. In June she asks why. Osric looks after Credit. He opens her profile, and it says she has been
+    a customer for 75 months. Nothing there explains a no.
+  ask: Osric wants to know in June what the model saw in March. Where, and when, do we write that down?
+  answers:
+    right:
+    - Inside the model server, the moment it answers. Only there do the exact inputs, the version, the answer and
+      the time taken exist together.
+    - Save the inputs just as the model was given them, when it answers, and never look them up again.
+    wrong:
+    - says: Save the request, and look the inputs up again when somebody asks
+      breaks: The profile has changed since. And it never showed what the model was given, if something went wrong
+        on the way.
+    - says: Record it at the front door, which sees every request and answer
+      breaks: It sees what the shopper sent. It doesn't see what the model server fetched by itself, or filled in.
+    - says: Save only the answer and the version
+      breaks: Then Osric knows which version said no, and still not why. The inputs are the reason.
+    - says: Have the server send it to a queue
+      breaks: That's about how it travels, and we'll get there. First, where do all the facts exist together?
+  hint: Which part of the system is the only one that knows exactly what the model was given?
+  beats:
+  - say: Here's the picture. Hesper is refused in March. Osric asks in June, with only her request id, the name her
+      request was given. What do we keep, and where?
+    board: question
+  - say: Here's her profile in June. 75 months a customer.
+    board: two-dates@june
+  - say: And here's what the model was given. 0 months. Her orders, income and account number came with the request.
+      Her months didn't. Server 88 had to fetch them from the profile service on the main site, couldn't reach it,
+      and filled in a 0.
+    board: two-dates
+  - say: No other system knows about that 0. So we save the inputs exactly as the model was given them, when it answered.
+      An input is also called a feature, so this is feature logging.
+    note: 'feature logging: inputs as the model saw them'
+  - say: The simplest design writes each record as one small file, named by its request id, in a file store. That's
+      cheap shared storage for files.
+    board: map@record
+  - say: The cost. Every input is copied again. An average record is {{whole_record}}, mostly because a few predictions
+      carry a photo or a long text.
+    board: weight
+  term: feature-logging
+- step: hand-over
+  frame: Writing that file is a trip across the network, about {{trip_ms}}. A whole prediction takes {{predict_ms}}
+    at most, for all but one in a hundred. So Hesper would wait more than twice as long. And if the store stops for
+    two seconds, so does every prediction.
+  ask: The model has its answer. What may the thread that serves Hesper do for the record, and what must it never
+    do?
+  answers:
+    right:
+    - Copy it into a fixed piece of memory and move on. Another thread sends it. If the memory is full, count the
+      loss and move on. Never wait.
+    - Hand it to a background thread through a buffer with a limit, and drop when it's full.
+    wrong:
+    - says: Send the record, and don't wait for the reply
+      breaks: Something still has to hold the bytes while the network is slow. With no limit, that eats the server's
+        memory. So give it a limit, and say what happens at the limit.
+    - says: Wait for room when the buffer is full, so nothing is lost
+      breaks: It's full because the sending is stuck. So every shopper now waits for the store.
+    - says: Write it to the machine's own disk first
+      breaks: Even a disk stalls now and then, and the prediction would stall with it. It's a good second stop, though,
+        and it's our next step.
+    - says: Put it on a queue such as Kafka
+      breaks: That's still a trip across the network for each prediction. And when the queue is slow, who waits?
+  hint: 'If the place where records wait fills up, who should notice: the shopper, or a counter?'
+  beats:
+  - say: Here's the thread, one line of work inside the program, doing everything. The model takes {{predict_ms}}
+      and the write {{trip_ms}}. Her answer leaves only after both.
+    board: threads@one
+  - say: Now it copies the record into a buffer, a fixed piece of memory set aside when the server starts. That takes
+      {{handoff_us}}. Then her answer leaves.
+    board: threads
+    note: 'bounded buffer: fixed memory, never wait'
+  - say: A prediction takes {{wait_ratio}} that, so nobody can measure it. A photo takes a few times longer to copy,
+      and you still can't see it.
+  - say: A second thread, in the background, packs {{batch_s}} of records into a batch, and sends it as one file.
+      It gives way to the model when the machine is busy.
+  - say: And if the buffer is full? Her thread adds one to a count and moves on. It never waits, since waiting would
+      pass the trouble on to shoppers.
+  - say: 'All this is a small library in every model server. We''ll call it the recorder. The cost: if the program
+      crashes, a few seconds of records are gone. And what doesn''t fit is lost.'
+    board: map@hand-over
+  term: bounded-buffer
+- step: disk
+  frame: At 14:00 Server 88 loses its link to the main site, where the store is. The front door is on its own site,
+    so shoppers still get answers. At the peak its buffer holds {{buffer_s}} of records. Hesper is refused at 14:07,
+    and the link comes back at 15:30.
+  ask: Server 88 can't reach the store for an hour and a half. Where is Hesper's record at 14:30?
+  answers:
+    right:
+    - In a file on the machine's own disk. A sender sends it when the link is back, and deletes it only when the other
+      side says it has it.
+    - Write every batch to local disk first, and send from there.
+    wrong:
+    - says: In a bigger buffer
+      breaks: An hour and a half of records is {{cut_off_bytes}} of memory, which the models need. And a crash loses
+        all of it.
+    - says: On another machine nearby
+      breaks: That's another trip, and another part that can fail. The machine's own disk is there already.
+    - says: Delete each file as soon as it's sent
+      breaks: A batch lost on the way is then gone from both ends. Wait until the other side says it has it.
+  hint: What does every machine have that holds far more than memory, and needs no network?
+  beats:
+  - say: Here's the hour and a half. The buffer is full in seconds, and after that every record is lost, Hesper's
+      too.
+    board: cut-off@memory
+  - say: So the background thread writes each batch to the machine's own disk. Batches that wait there to be sent
+      are called a spool.
+    board: cut-off
+    note: 'spool: batches waiting on local disk'
+  - say: A third thread, the sender, reads the oldest first and sends it. It deletes a batch only when the other side
+      says it has it. So Hesper's batch waits, and goes at 15:31.
+  - say: What survives a crash of the program? Everything on the disk. Only what was still in memory is gone.
+  - say: The cost. Each machine gives up {{disk_bytes}}. A disk that dies takes its unsent batches with it. And records
+      may reach the store hours after they were made.
+    board: map@disk
+  term: spool
+- step: big-inputs
+  frame: At the peak that disk is full after {{whole_h}}. It covers this cut, but not a bad day. So look at what fills
+    it. Only {{heavy_pct}} of predictions carry a photo or a long text, and those are {{heavy_part}} of the bytes.
+  ask: A few predictions carry most of the bytes. What do we keep of a photo?
+  answers:
+    right:
+    - A small version of every one, with its size and a fingerprint, and a few kept whole. Each team can choose its
+      own rule.
+    - Cut the big inputs down by a rule, and keep the ordinary inputs in full.
+    wrong:
+    - says: Keep one prediction in ten, whole
+      breaks: Nine shoppers in ten who ask why get no answer. It's the photos that are big, not the predictions.
+    - says: Compress the photos harder
+      breaks: A photo arrives already compressed. Packing it again saves almost nothing. Making it smaller is another
+        thing, and that's close to our answer.
+    - says: Keep only a link to the product's own photo
+      breaks: It's free, and the product may delete or replace the photo before anyone asks.
+    - says: Keep every photo, disk is cheap
+      breaks: It works, at {{bill_whole}} in place of {{bill_cut}}. And the disk on each machine fills over three
+        times as fast.
+  hint: Corwin asks why the model misread a lamp. Does he need every pixel?
+  beats:
+  - say: Here's one. A customer sends the Repairs team a photo of a cracked lamp, and Corwin's model, Damage, reads
+      it.
+    board: photo@whole
+  - say: Of every photo we keep its size, a fingerprint, which is a short code that tells if two photos are the same,
+      and a small version. {{keep_pct}} are also kept whole. That's payload sampling.
+    board: photo
+    note: 'payload sampling: a few big inputs kept whole'
+  - say: Which ones are kept whole? A sum over the request id picks them, so it's fair, and anyone can repeat it.
+  - say: The rule is written in the schema, the list of inputs that comes with each version of a model. The background
+      thread applies it before anything reaches the disk.
+    board: map@big-inputs
+  - say: The average record on the disk falls from {{whole_packed}} to {{cut_packed}}, and the disk lasts {{cut_h}}
+      at the peak. Ordinary inputs are always kept in full.
+  - say: The cost. Most photos can never be fed to the model again just as they were. A team that must keep them all
+      says so in its schema, and pays.
+  term: payload-sampling
+- step: give-up
+  frame: Now the store is away for a whole day. At the peak the disk is full after {{cut_h}}. After that, whole predictions
+    vanish, and nothing says so.
+  ask: The store is down all day, and the disk is nearly full. What do you give up first?
+  answers:
+    right:
+    - The inputs. Keep a tiny record of every prediction, and count what was given up.
+    - Keep part of the disk for records without inputs, drop whole records only when that's full too, and count both.
+    wrong:
+    - says: Delete the oldest records to make room
+      breaks: It keeps the newest, but each one you delete is a prediction with no record at all. What could you take
+        out of the new ones?
+    - says: Drop records at random, so what's left is a fair sample
+      breaks: Averages survive. But a shopper who asks may have no record.
+    - says: Stop answering until there's room
+      breaks: Then recording has broken the shop. A prediction must never fail for it.
+    - says: Add more disk
+      breaks: It moves the hour when it's full. An outage can always be longer, so the order still has to be decided.
+  hint: Which part of a record is large, and which part would you hate to lose most?
+  beats:
+  - say: Here's one disk through a long outage. While there's room, whole records.
+    board: long-day
+  - say: 'When only {{reserve_pct}} is left, records without inputs: ids, version, answer, time. They''re tiny, so
+      that last part outlasts all the rest. {{full_h}} of whole ones, then {{slim_h}} of small ones.'
+    note: 'load shedding: inputs go before records'
+  - say: That's {{covered_h}} at the peak with a record for every prediction. Only then do whole records go. This
+      order of giving things up is called load shedding.
+  - say: Every loss is added to a count, by model, version and minute. There's always room kept for the counts, and
+      they're sent first. So Osric can tell "never happened" from "given up".
+  - say: And no model may take all the room. Each has its own share of the buffer and of the disk, in bytes. A burst
+      of photos costs Damage its inputs, not Credit.
+    board: map@give-up
+  - say: The cost. After such a day, Osric could learn that Hesper was refused, and by which version, but not why.
+      On 3 March the disk never got that full.
+  term: load-shedding
+- step: gather
+  frame: At 15:31 Hesper's batch leaves Server 88. It holds every model on that machine, mixed together. {{machines}}
+    send such a file every {{batch_s}}. That's {{mixed_files}} a day, and a question about Credit's March would open
+    millions of them.
+  ask: Each machine's batch mixes every model it runs. How do Credit's records end up together?
+  answers:
+    right:
+    - Send the batches to a queue that's split by model. Programs behind it collect each model's records into large
+      files.
+    - Sort by model before the files are made, with something in the middle that holds the records meanwhile.
+    wrong:
+    - says: Let each machine write a separate file for each model
+      breaks: That's even more files, and each one is smaller.
+    - says: Let the small files land, and merge them later
+      breaks: It works at a cost. Every record is written twice, and reading is slow until the merge has run. Many
+        teams start there.
+    - says: Run each model on its own machines
+      breaks: Then one machine's batch has one model. But the models share machines to keep them busy, and it's still
+        thousands of small files.
+  hint: Where could records from all the machines meet, before anyone writes a file?
+  beats:
+  - say: Here are three machines' batches. C is Credit, D is Damage, S is Search. Every batch mixes them.
+    board: piles@mixed
+  - say: So the senders send to a log, such as Kafka. A log is a queue that keeps what it's given for a while, here
+      a day, in {{log_copies}} on different machines.
+  - say: It's cut into parts. A record's model and request id decide its part. That's partitioning. A busy model has
+      several parts, and quiet ones share.
+    note: 'partitioning: the model and id pick the part'
+  - say: Programs called writers read the parts, and collect each model's records into large files, by model, version
+      and hour.
+    board: piles
+  - say: When may a machine delete its batch? Once the log has it. And if a writer stops, another carries on from
+      the place it had reached.
+    board: map@gather
+  - say: The cost. One more system to run. And a record waits up to ten minutes for its file to close.
+  term: partitioning
+- step: columns
+  frame: 'Credit''s March is in its own files now. Osric''s second question: how many people with more than 10 orders
+    were refused with 0 months as a customer? For an average model a month is {{month_rows}}. Stored one record after
+    another, all of it is read, for three values from each.'
+  ask: Osric's question needs two of the inputs and the answer, over a month. How should the files be laid out?
+  answers:
+    right:
+    - Keep all the values of one input together, then all of the next. A question then reads only the columns it names.
+    - Turn the files on their side, a column for each input.
+    wrong:
+    - says: Load the records into a database and index those inputs
+      breaks: The next question names two others. An index on every input would be larger than the records.
+    - says: Add more machines, so it reads faster
+      breaks: It gets there. But every question pays for reading all that it didn't ask about.
+    - says: Work out the common answers ahead of time
+      breaks: It's quick for questions you guessed. Osric's came from one complaint, and nobody guessed it.
+  hint: On the disk, what stands next to Hesper's months now? What would you like to stand there?
+  beats:
+  - say: Here are four of Credit's predictions, one whole record after another. To count, you read all of it.
+    board: four-rows@rows
+  - say: 'Now the same four as columns. Months: 26, 0, 0, 0. Orders: 40, 31, 12, 0. Answers: yes, no, no, no.'
+    board: four-rows
+    note: 'columnar file: one column after another'
+  - say: Read those three and count. Hesper and Tarn, so 2. Wells joined that day, so that 0 is true.
+  - say: That's a columnar file. Values in one column are alike, so they pack smaller too. For an average month, three
+      columns are {{month_columns}}.
+  - say: A query engine, a program that spreads one question over many files, reads just those.
+    board: map@columns
+  - say: The cost. Writers hold many records in memory before they write. And one whole record is now scattered, a
+      value in each column.
+  term: columnar-file
+- step: stamp
+  frame: At 15:31 Server 88 sends Hesper's batch, and the reply is lost. At 15:32 it sends the batch again. Filed
+    as they arrive, there are two Hespers in the hour from 15:00, and none in the hour from 14:00. Osric's count reads
+    3.
+  ask: The same batch arrives twice, an hour and a half late. How is Hesper stored once, and in which hour?
+  answers:
+    right:
+    - The record carries its own number and the time it was made. File it by that time, and skip a number you've seen.
+    - Put a unique number on each record where it's made, and use the time in the request id.
+    wrong:
+    - says: Send each batch exactly once
+      breaks: When the reply is lost, Server 88 can't tell a batch that arrived from one that didn't. So it has to
+        send again.
+    - says: Skip any request id you've seen before
+      breaks: One request may be scored by two models. The second is a different prediction, and you'd drop it.
+    - says: Compare whole records, and drop equal ones
+      breaks: It works, but it means keeping or hashing every record. A short number does the same.
+    - says: Clean the copies up at night
+      breaks: Until then every count is wrong. And how would the job know which two are the same?
+  hint: What could the record itself carry, so it doesn't matter when it arrives, or how often?
+  beats:
+  - say: Here's what happens if we file by arrival.
+    board: two-copies@arrival
+  - say: When was it made? The request id starts with the time, so a writer files the record by that.
+  - say: 'Which one is it? The recorder gives each record a number: the machine, the moment its program started, and
+      a count. So a restart never gives one twice. Hesper''s is 88-5120, for short.'
+  - say: A writer remembers the numbers that came in the last hour, and skips one it has seen. That's deduplication.
+      Both copies reach the same writer, since the log sorts by model and request id.
+    board: two-copies
+    note: 'deduplication: skip a number already seen'
+  - say: Can a writer crash halfway? It publishes its files and its place in the log in one step, or not at all. The
+      one that takes over starts from that place. It first reads the last hour again, just to learn the numbers.
+  - say: The cost. An hour can grow after somebody has read it. And a copy that comes more than an hour after the
+      first gets past the writer. The next step catches it.
+    board: map@stamp
+  term: deduplication
+- step: find
+  frame: Hesper's record is stored once, in the right hour. Osric types in her request id, which starts with 14:07.
+    From 14:00 to 14:10, {{slot_preds}} were made across all models, {{slot_bytes}} of files. He wants one of them,
+    in under a second.
+  ask: Osric has one request id, and a year holds trillions. Where do you look?
+  answers:
+    right:
+    - The time in the id names the ten minutes. Keep one sorted list of ids for each ten minutes, which says the file
+      and the row.
+    - Use the time first, then a small index for that slice of time, in the same cheap store.
+    wrong:
+    - says: Name a file after each request id, as at the start
+      breaks: That's a file for every prediction, billions a day, and Osric's other question would open all of them.
+    - says: Keep a database entry for every id
+      breaks: It works at a cost. {{kv_bill}} in disk alone, more than the {{bill_columns}} for the records themselves.
+    - says: Look in Credit's files for that hour
+      breaks: Fine for a small model you already know. A busy one has far more ids, and the id alone doesn't say which
+        models scored it.
+    - says: Read the ids of all ten minutes
+      breaks: That's {{slot_list}} for each question. In a second, it takes a crowd of machines for one person.
+  hint: What does the request id tell you before you've read anything?
+  beats:
+  - say: 'The time in the id cuts a year down to ten minutes. So we only need to search ten minutes. When they''re
+      over, an index maker sorts their ids into one list: request id, record number, file, row.'
+    board: ten-minutes@list
+    note: 'sorted index: a list in order'
+  - say: A lookup takes four trips. The table at the end of the list. One block of ids. The table at the end of the
+      file it names. Then the row's values, all at once. About {{lookup_ms}}.
+  - say: But that list was made just after 14:10, and Hesper's record came at 15:31. A late record goes into a small
+      extra list for the same ten minutes. The lookup reads both, side by side.
+    board: ten-minutes
+  - say: There she is. Credit, version 12, months 0, orders 31, no. That's why she was refused.
+  - say: Sorting puts second copies side by side too. All but one are marked, and every reader skips the marked ones.
+  - say: 'A year of these lists costs {{list_bill}}. The cost is a wait: a prediction can''t be looked up for up to
+      a quarter of an hour.'
+    board: map@find
+  term: sorted-index
+- step: lock
+  frame: Osric has his answer. He's also looking at Hesper's income and account number. They lay readable on Server
+    88's disk for an hour and a half, then in the log, and now in the files. We promised to protect them everywhere
+    they're written.
+  ask: Her income is about to be written to a disk. What happens to it first, and which key is used?
+  answers:
+    right:
+    - Lock it in the recorder, before the disk, with a key the machine makes itself. Lock that key so only the key
+      service can open it.
+    - Mark each input in the schema, lock the personal ones in the process, and drop what must never be kept.
+    wrong:
+    - says: Replace each income with a hash
+      breaks: A hash is a code worked out from the value. There are few enough incomes to work out every code and
+        compare.
+    - says: Ask the key service to lock each record
+      breaks: That's {{peak_preds}} at the peak. And Server 88 couldn't reach it at all.
+    - says: The file store encrypts its files already
+      breaks: It opens them for anyone who may read the file. And it never covered the machine's disk, or the log.
+    - says: Use Hesper's own key, so she can be deleted later
+      breaks: That's where we're going, but not here. A model server would have to fetch a key for every shopper,
+        and Server 88 is cut off.
+  hint: Server 88 can't reach anything on the main site. Whose key could it use?
+  beats:
+  - say: Here's her record as the model was given it.
+    board: labels@plain
+  - say: 'Every input is marked in the schema: plain, personal, or never keep. A version with an unmarked input can''t
+      go live.'
+  - say: Plain stays. Personal is locked, along with photos and typed text. Never keep is dropped, such as a card
+      number. An input that isn't in the schema is dropped too, and counted.
+    board: labels
+  - say: Which key? The recorder makes one for itself each hour. It locks that key so that only the key service can
+      open it, and sends it with the batch. That's envelope encryption.
+    note: 'envelope encryption: a key locks the key'
+  - say: So no prediction waits for a key, and a machine that's cut off can still lock. And we had counted {{personal_bytes}}
+      of personal fields at full size all along, because locked bytes don't pack smaller.
+    board: map@lock
+  - say: The cost. Somebody marks every input, and a wrong mark is a leak. Locked fields can't be searched or averaged.
+  term: envelope-encryption
+- step: forget
+  frame: In September Hesper asks to be deleted. Her predictions lie across a year of files, {{year_store}} in all,
+    a row here and a row there. Others ask every day. And so far every lock uses a machine's key. None is hers.
+  ask: Hesper asks to be deleted, and her rows are in files all over the year. What do you change?
+  answers:
+    right:
+    - Not the files. Give each person a key of their own, and destroy hers.
+    - Lock each person's fields with that person's key, so deleting the key deletes the fields in every copy.
+    wrong:
+    - says: Hide her rows from readers
+      breaks: Her income is still in the files, for anyone who reads them another way.
+    - says: Rewrite the files she's in
+      breaks: Fine for a few people a year. With many a day, the same large files are rewritten again and again, for
+        a row or two.
+    - says: Rewrite everything once a month, without those who asked
+      breaks: It works, but it reads the whole year each time. That's {{rewrite_rate}} without pause, from a store
+        that charges for reading.
+    - says: Use one key for everybody, and change it
+      breaks: Changing it means locking every file again. Keeping it means nobody was deleted.
+  hint: What's the smallest thing you could destroy, so that all of her fields become noise?
+  beats:
+  - say: Here are her rows in three of the year's files, and her own key, which opens them.
+    board: one-person@before
+  - say: Where does her key come in? The writer handles every record anyway. The key service opens the machine's lock,
+      and the writer locks each personal field again with that person's key. It asks for thousands in one call.
+  - say: The row holds a key number, and only the key service knows whose it is. Even the number is locked, so it
+      looks different on every row. Otherwise it would tie her rows together.
+  - say: To delete her, destroy the key and her entry. Writers forget it within ten minutes. Her fields are noise
+      in every copy, and no file was touched. That's crypto-shredding.
+    board: one-person
+    note: 'crypto-shredding: destroy the key'
+  - say: Machine keys go too, after about a week. And is it a lot of keys? {{people}}, and only {{keys_bytes}}.
+    board: map@forget
+  - say: The cost. The key service must never lose a key by accident. And the request id stays in the row, so the
+      order system has to delete its side.
+  term: crypto-shredding
+- step: readers
+  frame: Every team's records sit in one store now, behind one query engine. A query by Corwin, on Repairs, must never
+    return a Credit record. Osric shouldn't browse incomes. And the company has to be able to show it.
+  ask: Corwin and Osric use the same query engine. How do you stop Corwin reading Credit's records, and how would
+    you show it?
+  answers:
+    right:
+    - Lock each model's files with a key for that model, and give it only to a team that may read it. Then keep testing
+      with planted records.
+    - A key per model, a reason and a line in a log for each personal field, and a test that asks as the wrong team.
+    wrong:
+    - says: Give each team its own folder, with permissions
+      breaks: A good first wall. But the query engine reads every folder, so a mistake there crosses it unseen.
+    - says: Give each team its own pipeline and store
+      breaks: Right for a team the law keeps apart. For {{models}}, most would sit nearly idle.
+    - says: Let Osric open any field, since Credit is his model
+      breaks: He needs one income for one complaint. Nobody could tell that from reading them all.
+  hint: If a setting is wrong one day, what still stands between Corwin and Credit's files?
+  beats:
+  - say: Each model's files are locked with a key for that model. The query engine and the lookup have to ask the
+      key service for it, and get it only if the person's team may read the model.
+    board: who-reads@gate
+  - say: So a wrong path or a mistaken query returns noise. Saved query results are kept by model as well, and checked
+      again for each reader.
+  - say: A personal field has a second gate. It's opened one record at a time, by someone with that right, who gives
+      a reason. Each opening adds a line to an audit log, which its readers can't change.
+    note: 'audit log: who opened what, when, why'
+  - say: Now show it. Put made-up shoppers with a marker into every model's records. Once an hour, a test asks for
+      them as every other team. If a marker comes back, an alarm rings. Reports leave them out.
+    board: who-reads
+  - say: The test tries only the paths somebody thought of. So the keys are what prevent a leak. The test may tell
+      us when they've failed.
+    board: map@readers
+  - say: The cost. Every read needs the key service, so it has to be up.
+  term: audit-log
+recap:
+- say: Here's the whole system. We started from a question asked in June, and followed one record until it could answer.
+  board: map
+- say: 'Inside the server: record what the model saw, copy it into a buffer, let it wait on the disk. Photos by a
+    rule, and inputs go before records.'
+- say: 'On the main site: a log sorted by model, large files, a column for each input. A number and a time on each
+    record, so late and twice does no harm.'
+  board: flow-keep
+- say: 'To find one: the time in the id, a sorted list for ten minutes, four trips.'
+  board: flow-find
+- say: Personal fields are locked before they reach a disk, each person has a key that can be destroyed, and each
+    model has a key that only its team gets.
+- say: If you remember one thing, make it this. The prediction never waits, and whatever is lost is counted.
