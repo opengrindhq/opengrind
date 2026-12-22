@@ -29,7 +29,7 @@ A few words first. A **token** is a piece of a word, the unit a model reads and 
 
 So we build a service that takes a file of rows, a model and a deadline, and answers yes or no within about a minute. It runs every row on the shared pool, and gives back exactly one result or one error for each. A team can see how far its job is, and then gets the files and the cost.
 
-How well? The accelerators spend their time on rows that count, at a cost we can state. An accepted deadline is met, as long as live serving lends what it said it would. Machines go back within the notice, and losing one costs minutes of work, never a row. And no team can use up another's deadlines, or read its rows.
+How well? We can state what a million rows cost. An accepted deadline is met, as long as live serving lends what it said it would. Losing a machine costs minutes of work, never a row. And no team can use up another's deadlines, or read its rows.
 
 We leave out live requests, training or choosing the model, and invoices. We only keep the count invoices are made from.
 
@@ -114,7 +114,7 @@ Couldn't we sort the file by length instead? That cures the padding, but nobody 
 
 The cost: rows come out in a different order than they went in. So each result carries its row's number, its place in the file. And a small program beside the accelerator has to plan each step's batch.
 
-What did sharing save? At the {{busy_pct}} busy share we plan on, Halima's job now costs {{job_cost}}, where a row at a time cost {{alone_job_cost}}. That's {{million_cost}} for each million rows. One accelerator now does what it can, {{rows_per_s}} whatever the lengths, and it would still need {{one_accel_days}} for her file.
+What did all this save? At the {{busy_pct}} busy share we plan on, Halima's job now costs {{job_cost}}, where a row at a time cost {{alone_job_cost}}. That's {{million_cost}} for each million rows. One accelerator now does what it can, {{rows_per_s}} whatever the lengths, and it would still need {{one_accel_days}} for her file.
 
 ## Step 3: Freeze the file, then cut it into shards {#shards}
 
@@ -132,7 +132,7 @@ Then cut it. A **planner** reads the frozen file once, and cuts it into ranges o
 
 {{figure: frozen-file}}
 
-Something must remember who has what. The planner writes one line for each shard in the **job store**, a database. The line holds the shard's range, how many rows it has, and its state: waiting, taken or done.
+The planner writes one line for each shard in the **job store**, a database. The line holds the shard's range, how many rows it has, and its state: waiting, taken or done.
 
 A **worker** is a program that runs one accelerator. When it's free, a **scheduler** finds a waiting shard, marks it taken and hands it over. Shards go out as soon as they're cut, so work starts before the planner has read the whole file.
 
@@ -141,7 +141,7 @@ Worker 7 gets shard 12, and the kettle is in it. Whoever reads shard 12, and whe
 | Option | Verdict |
 |---|---|
 | One equal part for each worker | Works at a cost: the job ends when its slowest worker does, so one at half speed doubles the wait |
-| A queue with a message for each row | Works at a cost: a billion messages to track, when a line for a range does the same |
+| A queue with a message for each row | Works at a cost: a billion messages to track |
 | Many shards, and each free worker takes the next | Our pick |
 
 The cost is small: the old version is stored until the job is done, and one program reads the whole file once, just to cut and count.
@@ -231,11 +231,11 @@ When every shard is done, a **finisher** closes the job:
 3. It writes the **manifest**, the list of files that count.
 4. It marks the job closed, with its cost.
 
-A team reads only the files the manifest lists, and it's written last. So a team that has a manifest has the whole job.
+A team reads only the files the manifest lists. It's written last, so a team that has one has the whole job.
 
-The same lines show progress while the job runs. Halima's page adds up the rows in shards marked done, against the rows in her file.
+The same lines show progress while the job runs: the rows in shards marked done, against the rows in the file.
 
-The cost is a wait. Halima gets nothing official until the last shard is done, though most files are ready long before.
+The cost is a wait: nothing is official until the last shard is done.
 
 One job now runs correctly on a pool that holds still. This pool doesn't: at 17:00 live serving wants its machines back.
 
@@ -257,7 +257,7 @@ On notice, a worker drains. **Draining** means taking no new work, and finishing
 
 Is there time? A worker on notice has at most about a minute of rows left to start. The last one in may write the longest answer, which takes under half a minute even at the slowest step a full memory allows. That's {{drain_s}} in all, inside {{notice_s}}.
 
-A slow accelerator can still miss it. So can a shard whose answers run far longer than the sample's. Then we lose that one shard, about a minute of one worker's work, and the lease passes it on as before. A machine that dies with no warning costs about the same.
+A slow accelerator can still miss it. So can a shard whose answers run far longer than the sample's. Then we lose that one shard, and the lease passes it on as before. A machine that dies with no warning costs each of its workers about a minute.
 
 | Option | Verdict |
 |---|---|
@@ -295,13 +295,13 @@ His job runs from 14:30 to about 14:36. The work it displaced is done in the eve
 | An equal part of the pool for each job | Works at a cost: Dov makes it here, but with a hundred jobs the urgent one gets a hundredth, and misses |
 | The job that is due first | Our pick |
 
-The cost: a job due late can be passed again and again. While everything fits, that only moves its end later. When it doesn't fit, someone misses.
+The cost: a job due late can be passed again and again. While everything fits, that only moves its end later.
 
 Going by deadline meets nearly every deadline that can be met. It does nothing for one that can't.
 
 ## Step 9: Promise a deadline only if the hours have room {#promise}
 
-At 15:00 Rui asks for {{huge_job_rows}} by 22:00. On the day's average pool, that looks fine. But from 17:00 only {{peak_accels}} are left. Run it anyway, and he finds out at 22:00 that his results aren't there.
+At 15:00 Rui asks for {{huge_job_rows}} by 22:00. On the day's average pool, that looks fine. But from 17:00 only {{peak_accels}} are left. Say yes, and he finds out at 22:00.
 
 > Think first: Rui wants {{huge_job_rows}} by 22:00. What do you work out before you say yes?
 
@@ -402,7 +402,7 @@ And 17:00, when live serving takes its machines back.
 
 {{figure: flow-reclaim}}
 
-The job store holds a line for each job, shard and promise. The object store holds the files.
+And here's what is kept where.
 
 {{figure: stored}}
 
@@ -454,7 +454,7 @@ These are the pushes that come after the core.
 
 A job ends when its last shard does. Say one accelerator runs at a fifth of its speed. It still writes tokens, so its lease is renewed, and its minute of work takes five.
 
-In the middle of a job nobody notices. At the end, the whole job waits for it. So late in a job, when no shard is left to hand out, the scheduler looks for one well past its expected time. It lends that shard to a second worker as well.
+At the end of a job, everything waits for it. So late in a job, when no shard is left to hand out, the scheduler looks for one well past its expected time. It lends that shard to a second worker as well.
 
 {{figure: last-shard}}
 
@@ -462,7 +462,7 @@ This is **speculative execution**: running a second copy of slow work, and keepi
 
 ### A row that crashes every worker {#bad-row}
 
-One listing holds a strange string that trips a fault in the model's software. It crashes the worker, and its whole shard with it. The next try crashes too, and so would every try after that.
+One listing holds a strange string that crashes the worker, and its whole shard with it. So does every try after that.
 
 So count the tries. After three failed ones, the scheduler cuts the shard in half, and each half runs as a shard of its own. The half without the bad row finishes. The other fails, and is cut again, this time after a single failure.
 
@@ -490,11 +490,11 @@ An accelerator costs {{price}} an hour. With every hour full of rows that count,
 
 The real figure is higher. The day's rows use {{pool_load_pct}} of what the pool could finish, and we pay for the lent hours either way. With those in, a million rows costs {{real_cost}}. Jobs that need no promise can fill the gap.
 
-Teams are charged by the tokens in shards that count. A rerun is ours to pay, since the team did nothing to cause it.
+Teams are charged by the tokens in shards that count. A rerun is ours to pay.
 
 What brings the price down? Many jobs open every prompt with the same long instructions. **Prefix caching** keeps the KV cache of that shared opening, so it's read once and not for every row. If {{opening_tokens}} of each prompt are shared, one accelerator does {{opening_gain}} the rows a second. The kept opening stays inside its own job, for the reason step 11 gives.
 
-A model stored at 8 bits is another way. Our time goes mostly to sums, so it helps only where the accelerator does 8-bit sums faster. Answers change a little, so each team tries it on its own rows first.
+A model stored at 8 bits helps too, where the accelerator does 8-bit sums faster. Answers change a little, so each team tries it on its own rows first.
 
 ### When live serving takes more than it said {#wrong-forecast}
 
@@ -502,7 +502,7 @@ A news event keeps live serving busy, and at 01:00 it returns only half of what 
 
 Some deadlines may no longer fit. A job that can't make it anyway would pull others down with it, if it still ran first. So its team is told now, with a new time, and the job takes its place by that new time. Until the sums fit again, no new promise is made.
 
-The same happens when a job's rows run longer than its sample said. The scheduler sees it early, from the time its first shards take. The extra work comes out of its own team's slice.
+A job whose rows run longer than its sample said is treated the same way. The first shards show it early, and the extra work comes out of its own team's slice.
 
 ### When the job store or the scheduler dies {#lost-parts}
 
@@ -512,7 +512,7 @@ A worker that hears nothing sends the same mark again.
 
 The scheduler keeps nothing of its own. A new one reads the shards and leases from the job store and carries on. While it was gone, nobody could renew. So it first extends every lease by the length of the pause, or it would hand out thousands of shards that are still being worked on.
 
-Requests can arrive twice as well. Halima's program sends the job, loses its connection and sends it again. Both carry the same **idempotency key**, an id the sender picks so a request sent twice counts once. The job service finds the first one, and gives back the same answer and the same promise.
+Halima's program may send the job, lose its connection and send it again. Both carry the same **idempotency key**, an id the sender picks so a request sent twice counts once. The job service finds the first one, and gives back the same answer and the same promise.
 
 ### An accelerator that computes wrong answers {#wrong-answers}
 
@@ -520,14 +520,14 @@ This one neither crashes nor slows down. Every row number is there once, and the
 
 So check a small sample of finished shards on another machine. We don't compare the text, since two honest runs can word an answer differently. The second machine reads the prompt and the saved answer, and works out how likely the model is to write each of its tokens. A healthy accelerator reported nearly the same probabilities when it wrote them.
 
-On a clear mismatch, take the accelerator out. Every shard it marked since its last good check goes back to waiting, and runs again elsewhere. If a job was already closed, its team is told, and gets a new manifest.
+On a clear mismatch, take the accelerator out. Every shard it marked since its last good check runs again elsewhere. If a job was already closed, its team gets a new manifest.
 
 One shard an hour from each accelerator costs under 2% of its time, and leaves about an hour of suspect shards.
 
 ### A model too big for one accelerator {#bigger-model}
 
-A larger model is split over several accelerators, often a whole machine. Then a worker is that group, working as one.
+A larger model is split over several accelerators, often a whole machine, and a worker is that group.
 
-The scheduler needs the whole group free at the same moment. If it collected accelerators one by one, two large workers could each hold half a machine and wait for the other. So it hands out whole machines.
+The scheduler needs the whole group free at once. If it collected accelerators one by one, two large workers could each hold half a machine and wait for the other. So it hands out whole machines.
 
 Little else changes. A shard is still about a minute of the worker's time. The lease, the mark and the tick list don't care how many accelerators stand behind a try.

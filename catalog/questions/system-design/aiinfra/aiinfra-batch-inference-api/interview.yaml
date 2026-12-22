@@ -1,0 +1,242 @@
+# The interviewer's notes for Batch Inference API, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Teams in our company have files of rows and want a model's answer for every row. Take Halima, whose team runs a
+  marketplace. On Tuesday at 14:00 she sends {{big_job_rows}}, and wants a description of each by 14:00 on Wednesday. Design the
+  service that takes her file, runs it on machines we borrow, and gives back exactly one result a row, as cheaply as you can.
+clarifications:
+- ask: Which model, and what does a row look like?
+  answer: One language model of {{params}} at 16 bits to start with. An average row has a prompt of {{prompt_tokens}} and gets
+    {{output_tokens}} back. The limits are {{max_prompt_tokens}} in and {{max_output_tokens}} out.
+  shows: question@ask
+- ask: How fast is an accelerator, and how is the model built?
+  answer: It has {{accel_mem}} of memory, and reads it at {{accel_read}}. It does {{accel_math}} at 16 bits, and this work reaches
+    about {{math_eff}} of that. It keeps {{runtime_bytes}} for its own working space. The model has {{layers}}, and each keeps
+    {{kv_width}} for every token.
+- ask: How big are jobs, and how much comes in a day?
+  answer: From a few thousand rows to {{big_job_rows}}. All teams together send {{daily_rows}}.
+- ask: What hardware do we have?
+  answer: It's lent by live serving. You have {{trough_accels}} most of the day, and {{peak_accels}} from 17:00 to 01:00. There are
+    {{accels_per_machine}} in a machine.
+- ask: How are machines taken back, and how often do they fail?
+  answer: You hear {{notice_s}} before one is taken back. They also just die sometimes, with no word, about once every
+    {{machine_hours}} for each machine.
+- ask: May we refuse a deadline?
+  answer: Yes, when the job is sent in. Once you say yes, the team plans on it.
+- ask: If a row runs twice, must both answers match?
+  answer: No. The team must see exactly one answer for each row. Which run it comes from is up to you.
+- ask: What does an accelerator cost, and how much of its time can we count on?
+  answer: '{{price}} an hour. Plan on {{busy_pct}} of its time going to rows that count. Loads, lost work and slow machines take the rest.'
+- ask: What does a team get back?
+  answer: One result or one error for every row, in files in our object store, and what the job cost.
+- ask: How fast does the model load?
+  answer: The model store gives out {{store_read}} to all readers together.
+- ask: What is left out?
+  answer: Live requests where a person waits, training or choosing the model, and invoices.
+path:
+- phase: Scope, the borrowed pool, and what a team is promised
+  minutes: 5
+  steps: []
+- phase: One accelerator, and what a million rows costs
+  minutes: 8
+  steps: [together, refill]
+- phase: One job on many workers, and exactly one result a row
+  minutes: 14
+  steps: [shards, lease, commit, count]
+- phase: Machines that leave, and deadlines
+  minutes: 11
+  steps: [drain, due, promise]
+- phase: Many teams on one pool
+  minutes: 7
+  steps: [share, walls]
+probes:
+- step: together
+  first: One accelerator runs Halima's rows one at a time. How long does her job take, and what is the accelerator doing?
+  push:
+  - How many rows do you run together, and what decides that?
+  - What would twice as many give you?
+  good: 'About {{alone_years}}, at {{alone_rows_per_s}}. Each token reads all the weights, {{weights_read_ms}}, and its sums take under a
+    hundredth of that. Shares each read across {{batch}}, for {{rows_per_s}}. Sizes for rows at both limits: {{longest_bytes}} of
+    {{free_bytes}} free. Twice as many adds {{double_gain_pct}}, since a row''s own sums, {{row_sums_ms}}, can''t be shared.'
+- step: refill
+  first: Halima's listings run from a few words to a whole page. What does that do to your batch?
+  push:
+  - Could you sort the file by length first?
+  - What does a million rows cost now?
+  good: Padding to the longest prompt and waiting for the longest answer brings it to {{group_rows_per_s}}. Makes the batch up again at
+    every step, so a finished row's place goes to the next one. Sorting cures only the padding. Caps each answer's length, and results
+    carry the row's number. {{million_cost}} for a million rows, {{job_cost}} for her job.
+- step: shards
+  first: One accelerator still needs {{one_accel_days}} for her file. How do {{trough_accels}} share it?
+  push:
+  - At 14:10 her team uploads the file again, with one row edited. What happens?
+  - Why not give each worker one equal part?
+  good: Freezes a version of the file for the job, cuts it into ranges of whole rows, and keeps a line for each in a database, waiting, taken
+    or done. Free workers take the next one, so a slow worker takes fewer. The edit makes a new version this job never reads.
+- step: lease
+  first: Worker 7 stops answering, two minutes before the end of its shard. What happens?
+  push:
+  - The machine answers when you ask it, but nothing gets written. Do you notice?
+  - How long until somebody else has the shard?
+  good: Lends each shard for a short time, such as {{lease_s}}, renewed every {{renew_s}}. When renewals stop, the next free worker gets it as a
+    new try, from the first row. Renewals carry progress, so a stuck worker loses it too, after about a minute. A machine dies somewhere every
+    {{pool_failure_h}}.
+- step: commit
+  first: Worker 7 had only lost its network. It comes back and finishes the shard, and so does worker 9. What does Halima see?
+  push:
+  - They finish in the same second. What decides?
+  - Worker 7 asks to be counted, and never hears back. What does it do?
+  good: One result a row. Each try writes a file under its own name, and one step in the database marks the shard done with one file, only if
+    it isn't done yet. Either try is fine, since both ran the same rows. Asking again is safe, as it finds its own file there. A check
+    followed by a write lets both through. Charges only the file that counts.
+- step: count
+  first: Every shard says done. How do you know no row is missing?
+  push:
+  - A faulty worker writes one row twice and drops another. Do you catch it?
+  - When may Halima start to read her results?
+  good: A row that can't run gets an error record. The worker ticks off every row number in its range, each exactly once, before the shard is marked,
+    since a total alone misses one row twice and another dropped. At the end the totals are checked against the whole file. The list of
+    files that count is written last, and teams read only what it lists.
+- step: drain
+  first: At 17:00 live serving takes {{reclaimed_accels}} back, with {{notice_s}} of warning. What do you lose?
+  push:
+  - How do you know how long a range of rows will take?
+  - Show me that a worker can finish in time.
+  good: With shards of an hour, {{reclaim_loss_h}}, every day. Cuts shards of about a minute, {{shard_rows}}, using prompt lengths and a
+    random sample's answers. On notice a worker takes nothing new, finishes and leaves. A minute of rows, then the longest answer at the
+    slowest step, is {{drain_s}}. The pool then marks {{commits_per_s}}, which one database takes.
+- step: due
+  first: At 14:30 Dov sends {{small_job_rows}}, due at 17:30. Halima's job came first. What happens?
+  push:
+  - Do you stop any of Halima's running shards?
+  - What does it cost Halima?
+  good: A free worker takes a shard of the job that is due first. Dov's needs {{small_job_min}} of the full pool. Nothing is stopped, since a worker
+    frees up every {{free_every_ms}}. Halima ends about 13 minutes later, because the displaced work is done in the evening on a third of the
+    pool. If only these jobs run, she would have ended at about 19:00.
+- step: promise
+  first: At 15:00 Rui asks for {{huge_job_rows}} by 22:00. Do you say yes?
+  push:
+  - What about the deadlines you already promised?
+  - Two jobs ask for the last room in the same second. What happens?
+  - Live serving takes more than it said it would. What do you tell the teams?
+  good: 'Adds up the forecast hour by hour at the busy share: {{evening_room_rows}} by 22:00, so no. The rest needs {{late_by_h}} more, so offers
+    about 00:30. Checks every later deadline too, since his job runs first; Halima''s still fits, at about 03:30. A sample of
+    {{sample_rows}} gives the time a row takes. Check and booking are one transaction. A changed forecast means new sums, and teams told at once.'
+- step: share
+  first: On Wednesday at 9:00 Rui sends twelve jobs, {{ads_job_rows}} each, all due at 17:00. At 10:00 Dov brings {{small_job_rows}} due at 13:00. What does Dov hear?
+  push:
+  - What do you count a team's use in?
+  - Safety sends nothing all morning. What happens to its room?
+  good: 'Sees that Rui''s jobs all pass and leave only {{wed_left_rows}}, so Dov hears no. Gives each team a slice of every hour, and runs the same
+    check against that slice. If Ads has 30%, three of the twelve fit. Counts accelerator time, since a long row takes {{long_row_ratio}} an
+    average one. Unused room runs work with no promise. What is due first still runs first, on the whole pool.'
+- step: walls
+  first: The same worker runs Halima's rows, then Dov's fraud reports. How could they mix, and how would you show that they don't?
+  push:
+  - A bug makes the worker write to the wrong folder. What stops it?
+  - Your leak tests have found nothing for a month. What does that tell you?
+  good: Names files and memory. A key for one job, short-lived, handed over with each shard, so a wrong path is refused and logged. One job's rows
+    in a batch, caches cleared between jobs. A test team's marked rows run all day, and each job's results are scanned for them. Silence rules
+    out a frequent leak that moves text, not a single one. A change of job costs seconds, up to half a minute.
+- step: slow-shard
+  first: Everything is done but one shard, on an accelerator at a fifth of its speed. What do you do?
+  good: Lends the shard to a second worker as well, only late in a job and only when it's well past its expected time. The first finished
+    try counts, so nothing else changes. At most one wasted shard for each copy.
+- step: bad-row
+  first: One row crashes every worker that runs it. What happens to its shard?
+  good: Counts failed tries. After three, splits the shard in half, and again after each failure, about a dozen times, until the row is alone.
+    It gets an error record, and the rest run. The halves replace the shard in one transaction, so every row is still covered once.
+- step: come-back
+  first: At 01:00 live serving gives back {{reclaimed_accels}}, with no model loaded. What happens?
+  good: A read for each accelerator takes {{load_each_s}} from the model store. One for each machine, passed on inside it, takes
+    {{load_machine_s}}. With several models, a machine gets the model of the work that is due first, and changes as seldom as it can.
+- step: cost
+  first: Finance asks what a million rows costs, and how to halve it.
+  good: '{{full_cost}} with every hour full, {{million_cost}} at the busy share, {{real_cost}} with idle hours paid for, since the day''s rows use
+    {{pool_load_pct}} of the pool. Fills idle hours with work that has no promise. Reads an opening that all of a job''s rows share only once: with
+    {{opening_tokens}} shared, {{opening_gain}} the speed. Reruns aren''t charged to teams.'
+wrong_roads:
+- says: Runs a row at a time on more accelerators
+  exposes: Each one still spends its time reading the weights for one row, so the bill doesn't move.
+  shows: step-read@one
+- says: Tries to make sure a shard never runs twice
+  exposes: A silent worker and a dead one look the same from outside. Either the shard waits forever, or it sometimes runs twice.
+- says: Checks whether the shard is done, and then writes
+  exposes: Two workers can both check, both see nothing, and both write.
+  shows: two-tries@append
+- says: Compares only the totals at the end
+  exposes: A row written twice and another dropped still add up.
+  shows: add-up@faults
+- says: Keeps shards long, to have fewer of them
+  exposes: At 17:00 every machine that leaves throws away half a shard on average.
+  shows: reclaim@hour
+- says: Accepts every deadline and runs the most urgent first
+  exposes: Rui finds out at 22:00 that his job never fitted, and may take a promised one down with it.
+  shows: day-hours@room
+- says: Shares the pool by giving teams equal turns
+  exposes: Turns ignore deadlines, so a promised job can miss while a team with days to spare takes its turn.
+- says: Gives workers one key to every team's files
+  exposes: One wrong path writes a team's rows into another team's folder, and nothing stops it.
+levels:
+  mid: Runs many rows together, splits the file into pieces that workers take from a list, and runs a piece again when its worker dies.
+    Knows a second run must not add its rows twice, and shows a team its progress.
+  senior: Works out rows a second and the cost of a million rows. Freezes the file, lends pieces for a short time, and lets one step in the
+    database decide which try counts. Checks every row number, and sizes the pieces to fit the warning. Runs what is due first.
+  staff: Promises a deadline from the forecast, hour by hour, and protects the promises already made. Gives teams slices in accelerator time
+    without splitting the pool. Limits what a worker can open, looks for leaks, and says what silence does and doesn't show.
+rubric:
+- dimension: requirements
+  strong: Asks who owns the machines, how they're taken back, whether a deadline may be refused, and what a team sees when a row runs twice or
+    can't run.
+  weak: Treats it as a live service with a queue in front, and asks about response times.
+  level:
+    mid: Asks about job sizes and deadlines.
+    senior: Asks how much warning there is, and what counts as one result a row.
+    staff: Asks what a promise means when the hardware is borrowed.
+- dimension: estimation
+  strong: Works out a row's time from reads and sums, then rows a second, the cost of a million rows, the time a job needs, and how long a shard may be.
+  weak: Counts requests a second, or sizes everything for the average row.
+  level:
+    mid: Sees that one accelerator is far too slow.
+    senior: Turns rows a second into a cost and a shard's size.
+    staff: Adds up the pool hour by hour for a deadline.
+- dimension: architecture
+  strong: A job service, a planner that cuts a frozen file, a scheduler that lends shards, workers, one database that decides what counts, and a finisher.
+  weak: A queue of rows and workers that append to one output file.
+  level:
+    mid: Draws the split, the workers and the results.
+    senior: Keeps every state change in one place, and makes each step safe to repeat.
+    staff: Adds the forecast, the booked hours and the keys, each where it's needed.
+- dimension: deepDive
+  strong: Walks two tries of one shard to the end, in every order, and shows that each row counts once.
+  weak: Says "exactly once" and names a product.
+  level:
+    mid: Runs a failed piece again.
+    senior: Handles the worker that comes back, and the row dropped inside a shard.
+    staff: Says which faults the checks can't see, such as wrong answers, and how to look for them.
+- dimension: tradeoffs
+  strong: Says what each choice costs, work done twice, more lines for short shards, jobs told no, room in a slice nobody books.
+  weak: Presents each choice as free.
+  level:
+    mid: Names one cost for a choice.
+    senior: Weighs a shard's length against the marks and the work lost.
+    staff: Weighs firm promises against a busy pool.
+- dimension: communication
+  strong: Follows Halima's job and the kettle's row from the file to the result, breaking one step at a time.
+  weak: Lists parts with no job running through them.
+  level:
+    mid: Explains each part clearly.
+    senior: Uses worker 7 and worker 9 to show each failure.
+    staff: Leads from one accelerator to one job to many teams, and says what stays unknown.
+notes: 'Start with one job on a pool that holds still. Bring in the 17:00 notice only after they have a shard, a retry and one result a row.
+  Then Dov''s job, then Rui''s. If they bring in teams early, note it and ask for one job first.
+
+
+  The heart is two tries of one shard. If they say "exactly once", ask what happens when worker 7 comes back. Refusing the late worker because its
+  time ran out also gives one result a row, so accept it, and ask what it wastes. A check followed by a write fails.
+
+
+  Saving progress inside a long shard is a fair answer to the notice. Ask what a new try has to know. Short shards are simpler, not the only way.
+
+
+  In the promise, two answers both fail: comparing with an average hour, and checking only Rui''s own deadline. In the story these teams'' jobs are
+  the only ones on Tuesday afternoon.'

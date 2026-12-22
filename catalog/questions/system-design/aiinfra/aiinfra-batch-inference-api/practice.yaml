@@ -1,0 +1,163 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the service that runs a model over files of up to {{big_job_rows}}, each file with a deadline. The accelerators are lent by live
+  serving, {{trough_accels}} most of the day and {{peak_accels}} from 17:00 to 01:00, and can be taken back with {{notice_s}} of warning. Give back
+  exactly one result or one error for each row, keep the deadlines you accept, and say what a million rows costs.
+plan:
+- part: 'Scope: the rows, the borrowed pool, what a team is promised'
+  minutes: 5
+- part: One accelerator, and what a million rows costs
+  minutes: 8
+- part: One job on many workers, and exactly one result a row
+  minutes: 14
+- part: Machines that leave, and deadlines
+  minutes: 11
+- part: Many teams on one pool
+  minutes: 7
+checkpoints:
+- id: one-at-a-time
+  case: One accelerator runs Halima's rows one at a time, and her job would take {{alone_years}}. What brings the cost down?
+  passes: Many rows in each step, sharing one read of the weights. {{batch}} at a time gives {{rows_per_s}}, where one gave {{alone_rows_per_s}}.
+  steps: [together]
+  hints:
+  - What does the accelerator spend its time on?
+  - Every token reads all the weights. Who else could use that read?
+  - Let many rows take part in each step, as many as fit when all of them are the longest allowed.
+- id: long-rows
+  case: One listing in a batch gets an answer of {{max_output_tokens}}, and the kettle beside it gets {{output_tokens}}. What does the kettle's place do next?
+  passes: The next row from the file takes it at the next step, because the batch is made up again at every step.
+  steps: [refill]
+  hints:
+  - Must all rows in a batch end together?
+  - Each step can be built fresh.
+  - Let a row leave after its last token, and give its place to the next row.
+- id: edited-file
+  case: At 14:10 Halima's team uploads the file again, with the kettle edited. Which text does her running job use?
+  passes: The text from 14:00. The job reads a frozen version, so a shard holds the same rows whoever reads it, and whenever.
+  steps: [shards]
+  hints:
+  - What if a shard runs again an hour later?
+  - A range of rows only means something if the file holds still.
+  - Keep the version she sent until the job is done, and let the edit make a new one.
+- id: silent-worker
+  case: Worker 7 dies two minutes before the end of shard 12, and nobody reports it. When does another worker get the shard?
+  passes: Within about {{lease_s}}, when its lease runs out. The next free worker takes it as a new try.
+  steps: [lease]
+  hints:
+  - Who would notice, and how?
+  - Lend the shard for a short time instead of giving it.
+  - Have the worker renew every {{renew_s}} with its progress. When renewals stop, lend the shard again.
+- id: stuck-worker
+  case: Worker 7 still renews its lease, but its accelerator hangs and no token has come for a minute. What happens?
+  passes: The scheduler refuses to renew, because the count of tokens hasn't moved, and lends the shard to someone else.
+  steps: [lease]
+  hints:
+  - What does a renewal say, besides "I'm here"?
+  - Being alive and making progress are different things.
+  - Put the tokens written so far in each renewal, and stop renewing when the count stands still.
+- id: two-finish
+  case: Workers 7 and 9 finish shard 12 in the same second. How many descriptions does the kettle have?
+  passes: One. Each try has its own file, and the job store marks the shard done for one of them only, checking and writing in one step.
+  steps: [commit]
+  hints:
+  - Where could a single step decide?
+  - Let both write, each under its own name.
+  - Mark the shard done with one file, only if it isn't done yet. The second one is refused.
+- id: lost-reply
+  case: Worker 7 asks for its shard to be marked done, and the reply never arrives. What should it do?
+  passes: Ask again. The shard is already done with this worker's own file, so nothing changes and nothing is counted twice.
+  steps: [commit]
+  hints:
+  - Was the mark made or not? The worker can't tell.
+  - What happens if it asks a second time?
+  - The mark names the file that counts, so asking twice is safe.
+- id: missing-row
+  case: A faulty try of shard 40 writes one row twice and drops another. The total is right. Do you catch it?
+  passes: Yes. The worker ticks off every row number in the shard's range before it asks for the mark, and each must be there exactly once.
+  steps: [count]
+  hints:
+  - What does a total not show?
+  - The planner knows which row numbers belong to the shard.
+  - Check that each number is there exactly once, as a result or an error. If not, run the shard again.
+- id: early-reader
+  case: Halima's program looks in the results folder while the job is still running. How does it know which files to trust?
+  passes: It reads only the files in the manifest, and that is written last, once every shard is done and the rows add up.
+  steps: [count]
+  hints:
+  - The folder also holds files of tries that didn't count.
+  - Something has to say "these files, and no others".
+  - Write the list of files that count at the very end, and read nothing without it.
+- id: notice
+  case: At 17:00 {{reclaimed_accels}} get {{notice_s}} of warning. How much work is lost?
+  passes: Almost none. A shard is about a minute, so each worker finishes the one it holds, in {{drain_s}} at worst, and takes no new one.
+  steps: [drain]
+  hints:
+  - How long is a shard, and how long is the warning?
+  - Finishing is easier than moving.
+  - Cut shards of about a minute, and on notice take nothing new.
+- id: urgent-job
+  case: Dov's {{small_job_rows}} arrive at 14:30, due at 17:30, while Halima's job holds the whole pool. Does Dov make it?
+  passes: Yes, by about 14:36. Free workers take shards of the job that is due first, and a worker frees up every {{free_every_ms}}.
+  steps: [due]
+  hints:
+  - Who loses anything by waiting?
+  - Which job has the nearest deadline?
+  - Give each free worker a shard of the job that is due first. No running shard has to stop.
+- id: impossible-deadline
+  case: At 15:00 Rui asks for {{huge_job_rows}} by 22:00. What does he hear, and when?
+  passes: No, within about a minute, with an offer of 00:30. By 22:00 the pool can finish only {{evening_room_rows}}. Every later promise is checked too.
+  steps: [promise]
+  hints:
+  - How many accelerators are there at 20:00?
+  - Add up the hours one by one, not as an average.
+  - Check that all work due by each deadline fits in the hours before it, his own and every later one.
+- id: first-asker
+  case: Rui books twelve jobs until 17:00 on Wednesday. An hour later Dov needs {{small_job_rows}} by 13:00. Does Dov get a yes?
+  passes: Yes. Each team books only its own slice of every hour, counted in accelerator time, so Rui can't book Dov's room.
+  steps: [share]
+  hints:
+  - Whose room did Rui book?
+  - Part of every hour could belong to one team.
+  - Run the same check on the team's own slice, and let unpromised work use what nobody books.
+- id: wrong-folder
+  case: A bug makes worker 7 save Dov's results in Halima's folder. What stops it, and who can see it happened?
+  passes: The worker's key opens only Dov's job, so the save is refused, and the object store's log shows the attempt. The shard runs again.
+  steps: [walls]
+  hints:
+  - What can the worker open right now?
+  - It needs one job's files, for a few minutes.
+  - Hand over a short-lived key for one job with each lease, and log every use.
+- id: poison-row
+  case: One row crashes every worker that runs it. Does the rest of its shard ever finish?
+  passes: Yes. After three failed tries the shard is cut in half, again and again, until the row is alone and gets an error record.
+  steps: [bad-row]
+  hints:
+  - How many tries tell you the rows are at fault, not the machine?
+  - Most of the shard's rows are fine.
+  - Cut a failing shard in half until one row is left, and give that row an error.
+self_check:
+  mid:
+  - I ran many rows in each step, and said why it helps.
+  - I cut the file into pieces that free workers take.
+  - I ran a piece again when its worker went silent.
+  - I made sure a second run doesn't add its rows twice.
+  senior:
+  - I worked out rows a second and the cost of a million rows.
+  - I froze the file for the job.
+  - I let one step in the database decide which try counts.
+  - I checked every row number, and wrote the list of files last.
+  - I sized shards to fit the warning, and ran what is due first.
+  staff:
+  - I added up the pool hour by hour before saying yes to a deadline.
+  - I checked the promises already made, in the same transaction.
+  - I gave each team a slice in accelerator time, without splitting the pool.
+  - I limited what a worker can open, and said what a quiet leak test does and doesn't show.
+variants:
+- id: images
+  title: Rows that are pictures
+  change: The model now sorts pictures into categories and writes no text. What changes in the batch, the shards and the worst time to leave a machine?
+- id: no-notice
+  title: Machines that go without warning
+  change: Live serving now takes machines back with no notice at all. What do you lose each day, and would you change the length of a shard?
+- id: results-as-they-come
+  title: Results as they come
+  change: A team wants to use its results while the job still runs. What can you show it safely, and what must it be told?

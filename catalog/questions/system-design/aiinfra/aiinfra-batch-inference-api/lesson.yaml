@@ -1,0 +1,390 @@
+# Sam's lesson for Batch Inference API: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: together
+  frame: Teams hand us files of rows, and want a model's answer for each. Nobody waits on any one row. We'll follow
+    Halima, who sends {{big_job_rows}} on Tuesday at 14:00, due the next day at 14:00. One row is a blue kettle.
+    The simplest design is a loop, a row at a time, and one accelerator would need {{alone_years}}.
+  ask: One accelerator runs one row at a time. What is it doing for most of that time?
+  answers:
+    right:
+    - Waiting for its memory. It reads all the weights for every token, and the sums for one token take almost no time.
+    - Reading the model. So let many rows share each read, and give each of them a token.
+    wrong:
+    - says: Use more accelerators
+      breaks: The bill stays the same. Each one still spends its time reading the weights for one row, so her job ends
+        sooner and costs just as much.
+    - says: Fill the memory with rows
+      breaks: Long rows would run out of memory. The average row leaves room for hundreds more, but the sums already
+        take most of a row's time, so the extra rows add little.
+    - says: Send the rows to the live service
+      breaks: That service keeps its steps short and room spare for people who wait, and we'd pay for both. It's fine for a few
+        thousand rows.
+  hint: What does a step have to read before it can write one token?
+  beats:
+  - say: Here's the picture. Teams send files of rows, a small one or a huge one, and get one result for each row. The
+      accelerators are chips built for a model's sums, and they're only lent to us.
+    board: question
+  - say: A token is a piece of a word. The model writes one a step, and each step reads all its weights, the learned
+      numbers, from memory. That's {{weights_read_ms}}. The sums for the kettle's one token take under a hundredth of it.
+    board: step-read@one
+  - say: So let many rows share each step. The weights are read once, and every row gets a token. That group of rows is a
+      batch.
+    board: step-read
+  - say: Each row keeps its own KV cache, short lists of numbers for each token it has so far, so the prompt isn't read
+      again. It sits in memory beside the weights.
+    note: 'KV cache: what each row keeps in memory'
+  - say: We run {{batch}} at a time. Even if every one were at both length limits, their caches take {{longest_bytes}},
+      and {{free_bytes}} are free. We size for the longest rows, not the average one.
+  - say: Now a row costs {{row_ms}}, where alone it cost {{row_alone_ms}}. Most of what's left is its own sums, so
+      twice the batch adds only {{double_gain_pct}}.
+    board: row-time
+  - say: So one accelerator goes from {{alone_rows_per_s}} to {{rows_per_s}}. That's for rows of average length, though.
+    board: map@together
+  term: kv-cache
+- step: refill
+  frame: The plain way to batch is a rectangle. Every prompt is padded to the longest one, and the group runs until its
+    longest answer ends. With one row at both limits in the group, that gives {{group_rows_per_s}}, hardly better than
+    one row at a time.
+  ask: One long listing sits in a group with 127 short ones. What do the short ones' places do?
+  answers:
+    right:
+    - They sit empty until the long one ends. Give each place to the next row as soon as its row finishes.
+    - Nothing. So make the batch up again at every step.
+    wrong:
+    - says: Sort the whole file by prompt length first
+      breaks: The waiting stays. Sorting cures the padding, but nobody knows how long an answer will be until it ends.
+    - says: Give long rows an accelerator of their own
+      breaks: We can't tell which rows those are. Long prompts show in the file, long answers don't.
+    - says: Use smaller groups
+      breaks: Fewer rows then share each read of the weights, and each group still waits for its longest answer.
+  hint: Does a step need the same rows as the step before it?
+  beats:
+  - say: Here are four places over time. The kettle writes {{output_tokens}} and is done. The sofa writes a thousand, and
+      the other places wait for it.
+    board: places@group
+  - say: So drop the rectangle, and make the batch up again at every step. A row leaves after its last token, and the
+      next row takes its place at the next step. That's continuous batching.
+    board: places
+    note: 'continuous batching: join and leave at any step'
+  - say: Each prompt is read at its own length. A long one is read in slices, beside the rows that are writing, so it
+      doesn't hold them up for long.
+  - say: Every answer stops at {{max_output_tokens}}, so no row holds a place forever.
+  - say: The cost. Rows finish in a different order than they came, so each result carries its row's number, its place in
+      the file.
+    board: map@refill
+  - say: What did we save? At the {{busy_pct}} of time we plan on, her job falls from {{alone_job_cost}} to
+      {{job_cost}}. That's {{million_cost}} for a million rows.
+  term: continuous-batching
+- step: shards
+  frame: One accelerator still needs {{one_accel_days}}, and Halima wants the job tomorrow. The pool has
+    {{trough_accels}}, so they must share one file. And at 14:10 her team uploads the file again, with the kettle's
+    listing edited.
+  ask: Fifteen hundred workers must share one file. How does each know which rows are its own?
+  answers:
+    right:
+    - Keep one version of the file fixed for the job, cut it into ranges of rows, and hand each free worker the next range.
+    - A database with a line for each range, saying whether it's waiting, taken or done.
+    wrong:
+    - says: Let each worker take the next thousand rows from the live file
+      breaks: The file can be edited while the job runs, so the same range can hold other rows an hour later. Some rows
+        would run twice, and some never.
+    - says: One equal part for each worker
+      breaks: The job ends when its slowest worker does, and nothing evens out. One at half speed doubles the wait.
+    - says: A queue with a message for each row
+      breaks: That's a billion messages to track, when a line for a range of rows does the same.
+  hint: What has to hold still before "rows one to a thousand" means anything?
+  beats:
+  - say: First, make the file hold still. A job service takes her request and freezes the file. It keeps this version
+      until the job is done. The edit at 14:10 makes a new version, which this job never reads.
+    board: frozen-file@edited
+  - say: Then a planner reads the frozen file once, and cuts it into ranges of whole rows. Each is a shard, the piece one
+      worker takes at a time. The kettle is in shard 12.
+    board: frozen-file
+    note: 'shard: a range of whole rows'
+  - say: The planner writes a line for each shard in the job store, a database. The line has the range, the number of rows,
+      and whether it's waiting, taken or done.
+  - say: A worker is a program that runs one accelerator. When it's free, a scheduler finds a waiting shard, marks it
+      taken and hands it over. Worker 7 gets shard 12.
+    board: map@shards
+  - say: For now a shard is about an hour of work, so her job is {{hour_shards}}. Shards go out as soon as they're cut, so
+      nobody waits for the whole read.
+  term: shard
+- step: lease
+  frame: Worker 7 has shard 12, and the job store says taken. But somewhere in the pool a machine dies every
+    {{pool_failure_h}}, with {{accels_per_machine}} in it, and nobody reports it. The shard would say taken forever.
+  ask: Worker 7 stops answering in the middle of shard 12. How do we find out, and what happens to the shard?
+  answers:
+    right:
+    - Lend the shard for a short time, and have the worker renew. When renewals stop, give it to another worker.
+    - The worker reports every few seconds that it's making progress. If the reports stop, the shard goes back.
+    wrong:
+    - says: Give a shard a time limit of two hours
+      breaks: A worker that dies in the first minute leaves its shard untouched for two hours.
+    - says: Ask the machine whether it's alive
+      breaks: A machine can answer while its accelerator hangs. Only progress on the shard shows that work goes on.
+    - says: Pick up from the row where it stopped
+      breaks: The dead machine took its place in the shard with it, so nobody knows that row. We could save progress often, but there's
+        a simpler way to lose less, and we'll come to it with the evening.
+  hint: What if the shard were lent, and not given?
+  beats:
+  - say: Lend it. Worker 7 gets a lease, the right to run shard 12 for {{lease_s}}, and renews it every {{renew_s}}.
+    note: 'lease: a right that runs out'
+  - say: At 14:58 worker 7 renews for the last time, two minutes before the end of its shard, and goes silent.
+    board: silent-worker@silent
+  - say: "{{lease_s}} later its lease is over. Worker 9 is the next to come free, so it gets shard 12 as try 2, and starts from
+      the first row."
+    board: silent-worker
+  - say: A worker can also be alive and stuck. So each renewal says how many tokens it has written. After a minute with
+      no new one, the scheduler refuses to renew.
+    board: map@lease
+  - say: The cost is that up to an hour of work is done twice. We'll shrink that. And there's a catch. Silent doesn't mean
+      dead.
+  term: lease
+- step: commit
+  frame: Worker 7 had only lost its network, and it worked on. At 14:59 it's back, with a minute of shard 12 to go. Worker 9
+    is running the same shard. If both add answers to the results as they go, the kettle gets two descriptions.
+  ask: Workers 7 and 9 both finish shard 12. Whose answers does Halima get?
+  answers:
+    right:
+    - The first to finish. Each writes its own file, and the database marks the shard done only once, with one file.
+    - Either is fine, as long as exactly one counts. One step in the job store decides.
+    wrong:
+    - says: Before writing, check that nobody else has finished
+      breaks: Both can check, both see nothing, and both write. The check and the mark must be one step.
+    - says: Refuse worker 7, because its lease ran out
+      breaks: That throws away a finished shard for nothing. It also gives one answer a row, but worker 7 ran the same
+        frozen rows on the same model.
+    - says: Let the second file overwrite the first
+      breaks: A late try can swap the file after the team has read it, and both tries still get charged.
+    - says: Make sure two workers never run the same shard
+      breaks: We can't. From outside, a silent worker and a dead one look the same.
+  hint: If two copies will exist now and then, where could one small step decide between them?
+  beats:
+  - say: Here's what goes wrong if both add to one file. Two kettles, and Halima pays for both.
+    board: two-tries@append
+  - say: So each try writes a file under its own name, the job, the shard and the try. A file alone means nothing.
+  - say: When it's complete, the worker asks the job store to mark the shard done with this file. The store does it only if
+      the shard isn't done yet, and it checks and writes in one step. That's a conditional write.
+    board: two-tries
+    note: 'conditional write: only if not done yet'
+  - say: Worker 7 asks first, so its file counts. Worker 9 hears at its next renewal that the shard is done, and stops.
+  - say: If worker 7 never hears the answer, it asks again, and finds the shard done with its own file. A restart of the
+      job store changes nothing, since the mark is saved.
+    board: map@commit
+  - say: Halima is charged once, for the file that counts. The wasted minutes are ours, and a cleaner deletes the other files
+      once the job is closed.
+  term: conditional-write
+- step: count
+  frame: Each shard now counts once. But one listing in shard 40 has a prompt of 2,600 tokens, over the limit. The worker
+    skips it and finishes. Every shard says done, and Halima is missing a row nobody told her about.
+  ask: Every shard says done. How does Halima know that no row is missing?
+  answers:
+    right:
+    - A row that can't run gets an error record, and each shard is checked row by row against the planner's range.
+    - Every row number must be there exactly once, as a result or an error, before the shard is marked.
+    wrong:
+    - says: Count the rows in the result files at the end
+      breaks: A total can hide a fault. One row written twice and another dropped still add up. We keep the total, but only
+        as a last check.
+      shows: add-up@faults
+    - says: Stop the job at the first bad row
+      breaks: One bad listing in a billion would cost her all the others.
+    - says: Try the row again until it works
+      breaks: It never will. The prompt is over the limit on every try, so the row needs an answer that says so.
+  hint: The planner knows which row numbers belong to shard 40. What can a worker do with that?
+  beats:
+  - say: First, nothing vanishes in silence. A row that can't run gets an error record with the reason, in the same file as
+      the results.
+  - say: Here are two faulty files. One has a row missing. The other has the right total, but row 2 is there twice and row 3
+      is lost.
+    board: add-up@faults
+  - say: So the worker ticks off every row number in its range. Each must be there exactly once, as a result or an error.
+      If not, it doesn't ask for the mark, and the shard runs again.
+    board: add-up
+  - say: When every shard is done, a finisher adds up results and errors, and compares them with the planner's count of the
+      whole file. Then it writes the manifest, the list of files that count.
+    note: 'manifest: the files that count, written last'
+    board: map@count
+  - say: The manifest is written last, and a team reads only what it lists. So a team that has one has the whole job. Until
+      then, its page shows the rows done so far.
+  term: manifest
+- step: drain
+  frame: One job now runs correctly on a pool that holds still. But at 17:00 live serving takes {{reclaimed_accels}} back.
+    With shards of an hour, each worker is on average halfway, so {{reclaim_loss_h}} of work are thrown away, every day.
+  ask: Live serving gives two minutes of warning, and each worker is somewhere inside an hour of work. What do you change?
+  answers:
+    right:
+    - Make shards short, about a minute, so a worker can finish the one it holds and leave.
+    - Cut smaller pieces that fit inside the warning, and take no new one after it.
+    wrong:
+    - says: Ask live serving to wait until the shards end
+      breaks: Its users are arriving now, and they're waiting for their answers.
+    - says: Move the half-done rows to another machine
+      breaks: Two thirds of the pool leaves at once, and the machines that stay are already full.
+    - says: Save each shard's progress every minute
+      breaks: It loses as little, but then there are two kinds of piece to track, and a new try has to pick up where another
+        stopped. Short shards need nothing new.
+    - says: Shards of a second
+      breaks: That's sixty times the files and marks, to save under a minute of work for each machine.
+  hint: How long is the warning, and how long is a shard?
+  beats:
+  - say: Here's an hour-long shard when the notice comes. Half is done, and all of it is lost.
+    board: reclaim@hour
+  - say: So aim for shards of about a minute, {{shard_rows}} on average. The planner needs to know how long rows take. So when a
+      job arrives, a small random sample of its rows runs first, and shows how long the answers tend to be.
+  - say: On notice, a worker drains. It takes no new shard, finishes what it holds, marks it done and leaves.
+    board: reclaim
+    note: 'draining: no new work, finish what is held'
+  - say: Is there time? About a minute of rows still to start, then the longest answer, under half a minute at the slowest step.
+      That's {{drain_s}}, inside {{notice_s}}. A shard that misses it runs again elsewhere.
+  - say: Short shards would leave the batch empty at each end. So a worker takes the next shard of the same job a little early.
+  - say: The cost is more lines. Her job is now {{minute_shards}}, and the pool marks {{commits_per_s}} done. One database
+      takes that easily.
+    board: map@drain
+  term: draining
+- step: due
+  frame: At 14:30 Dov, of the Safety team, sends {{small_job_rows}}, due at 17:30. Halima's job came first, and holds the whole
+    pool until about 19:00. Dov's job needs the pool for only {{small_job_min}}, and it misses.
+  ask: Halima's job has the whole pool until about 19:00. Dov's small job is due at 17:30. Who gets the next free worker?
+  answers:
+    right:
+    - Dov's job, because it's due first. Halima has until tomorrow.
+    - Always the job with the nearest deadline. Shards are short, so workers free up all the time.
+    wrong:
+    - says: Smallest job first
+      breaks: A stream of small jobs due next week would run ahead of a large one due tonight. It only happens to save Dov today.
+    - says: Keep part of the pool free for small jobs
+      breaks: That part stands idle whenever no small job is there, and we pay for it all the same.
+    - says: Stop Halima's running shards to make room
+      breaks: That throws away work for nothing. A worker frees up every {{free_every_ms}} anyway.
+    - says: Split the pool evenly between the jobs
+      breaks: An even split ignores the clock. With a hundred jobs, the urgent one gets a hundredth, and misses.
+  hint: Who loses anything if Halima waits a few minutes?
+  beats:
+  - say: Here are the two jobs in the order they came. Dov waits hours for a few minutes of work.
+    board: two-jobs@arrival
+  - say: So go by the deadline. A free worker gets a shard of the job that's due first. That's called earliest deadline first.
+    board: two-jobs
+    note: 'earliest deadline first'
+  - say: Nothing running is stopped. A shard is about a minute, so somewhere a worker frees up every {{free_every_ms}}. Dov has the
+      whole pool in little more than a minute, and he's done at about 14:36.
+  - say: The work he displaced is done in the evening, on a third of the pool. So Halima ends about 13 minutes later, still
+      hours before her deadline.
+    board: map@due
+  - say: This meets nearly every deadline that can be met. It does nothing for one that can't.
+  term: earliest-deadline-first
+- step: promise
+  frame: At 15:00 Rui, of the Ads team, asks for {{huge_job_rows}} by 22:00. On the day's average pool that looks fine. But from
+    17:00 only {{peak_accels}} are left. If we just say yes, he finds out at 22:00.
+  ask: Rui wants {{huge_job_rows}} by 22:00. What do you work out before you say yes?
+  answers:
+    right:
+    - Add up what the pool can do hour by hour until 22:00, and compare. And check the deadlines already promised.
+    - How long his rows take, and how much room is left before his deadline and before every later one.
+    wrong:
+    - says: Compare his rows with what the pool does in an average hour
+      breaks: The evening isn't average. Two thirds of the pool is gone from 17:00.
+    - says: Check only that his own job can make it
+      breaks: His job would run ahead of every later deadline, and could push one we already promised past its time.
+    - says: Say yes, and run his job first
+      breaks: Going first doesn't make hours. Even with the whole pool to itself, the job doesn't fit by 22:00.
+    - says: Ask live serving for more machines
+      breaks: The evening is when live serving needs them. We can only plan with what it says it will lend.
+  hint: How many accelerators does he have at 16:00, and at 20:00?
+  beats:
+  - say: Decide when the job is sent in. That's admission control. It takes two sums.
+    note: 'admission control: decide on arrival'
+  - say: First, the work. The sample we already run, {{sample_rows}}, says how long his rows really take. The file's size over the
+      size of an average row says how many there are.
+  - say: Second, the room. Live serving gives a forecast, hour by hour. We count {{busy_pct}} of those hours. Two tall hours, then small ones.
+    board: day-hours@room
+  - say: By 22:00 that's {{evening_room_rows}}. It falls short. The rest needs {{late_by_h}} more, so we say no to 22:00 now, and
+      offer 00:30. He takes it.
+    board: day-hours
+  - say: His job runs ahead of later deadlines, so check each of those too. Halima now ends at about 03:30, well before
+      14:00, so her promise stands.
+  - say: Then the promise is written down, in the same transaction as the check, so two jobs can't both take the last room. If the
+      forecast changes, the sums are done again, and a team hears at once.
+    board: map@promise
+  term: admission-control
+- step: share
+  frame: On Wednesday at 9:00 Rui sends twelve jobs, {{ads_job_rows}} each, all due at 17:00. Each passes the check, and only
+    {{wed_left_rows}} of room are left. At 10:00 Dov brings {{small_job_rows}} due at 13:00, and hears no.
+  ask: Rui's jobs all pass the check, and Dov hears no. What should the check have counted?
+  answers:
+    right:
+    - What each team has already booked, against a part of the pool that's its own.
+    - Give each team a slice of every hour, counted in accelerator time, and check a job against its team's slice.
+    wrong:
+    - says: Let the scheduler give each team's shards an equal turn
+      breaks: Turns ignore the clock, so a job we promised can miss while another team, with days to spare, takes its turn.
+    - says: Let Safety go first, since its jobs are small
+      breaks: Small today isn't small tomorrow, and then nobody's promise is safe from Safety.
+    - says: A limit on jobs, or on rows, for each team
+      breaks: One job can be a thousand rows or a billion. And a row with a long prompt takes several times as long as an average one.
+    - says: Break one of Rui's promises to make room
+      breaks: Then a yes means nothing. The room has to be kept before anyone books it.
+  hint: Who decided that Rui could have the whole day?
+  beats:
+  - say: Here's Wednesday. Rui asked first, and holds nearly all the room until 17:00.
+    board: slices@first-asker
+  - say: So give each team a fixed part of every hour, its guaranteed share. The check stays the same, but it runs on the team's own
+      slice and what it has booked there.
+    board: slices
+    note: 'guaranteed share: room only one team can book'
+  - say: Ads and Listings have 30% each, and Safety 10%. Three of Rui's twelve jobs fit in his slice, and the rest are offered later
+      times. Dov's job fits in his, whatever Rui sent.
+  - say: The slice is counted in accelerator time. A row with a prompt of 1,600 tokens takes {{long_row_ratio}} the time of an average
+      one, so rows don't measure it.
+  - say: Machines aren't split up. The scheduler still runs what's due first on the whole pool. If each team fits its slice, all of
+      them fit the pool.
+    board: map@share
+  - say: And when no promised shard is waiting, any team may run unpromised work, the one that has used least of its slice
+      first. So the free time isn't wasted.
+  term: guaranteed-share
+- step: walls
+  frame: At 14:30 on Tuesday, worker 7 was writing Halima's descriptions. A minute later it reads Dov's fraud reports. One mix-up, and
+    Halima's results hold a line about a suspect. The company must be able to show that this can't happen quietly.
+  ask: The same worker runs Halima's rows, then Dov's. Where could they mix, and how would you show that they don't?
+  answers:
+    right:
+    - In the files and in memory. Give the worker a key that opens one job only, never batch two jobs' rows, and look for leaks with
+      marked test rows.
+    - Limit what a worker can open to the job it's on, clear its memory between jobs, and keep a log of every access.
+    wrong:
+    - says: Trust the worker's code to use the right folder
+      breaks: The one bug that matters is the one the tests missed. With an open key, nothing else would stop it.
+    - says: Encrypt every team's files
+      breaks: The worker has to read them in the clear to run them, and that's where they would mix.
+    - says: Give each team its own machines
+      breaks: Every team then pays for its idle machines. It's right where the law asks for it.
+  hint: What does worker 7 need to open while it runs Dov's shard, and what doesn't it need?
+  beats:
+  - say: Start with files. With each lease comes a key that reads this job's frozen file and writes in its results folder, and
+      nothing else. It stops working after a few minutes. That's a scoped credential.
+    board: one-key@folders
+    note: 'scoped credential: a key for one job'
+  - say: Say a bug has worker 7 save Dov's file in Halima's folder. The key doesn't open it, so the save fails, and the
+      store's log shows the attempt. The shard runs again.
+    board: one-key
+  - say: Now memory. A batch never holds two jobs' rows. Before another job's shard, the worker finishes its rows, drops the old
+      key and clears every cache.
+  - say: Then look for leaks. A test team's jobs run all day. Each row holds a secret marker, and asks the model to repeat it. Before a
+      job closes, the finisher scans its results for them.
+    board: map@walls
+  - say: A quiet alarm isn't proof. It finds a leak that happens often and moves text. The key and the empty batch are what prevent
+      one.
+  - say: The cost comes when a worker changes jobs. Its batch runs empty and fills again, a few seconds, or up to half a minute after a
+      long answer.
+  term: scoped-credential
+recap:
+- say: Here's the whole system. We started with a loop on one accelerator, and let each thing that broke push the design.
+  board: map
+- say: Many rows share each read of the weights, and a finished row's place goes to the next one. That set the cost.
+- say: A frozen file is cut into shards. Each is lent for a short time, the first finished try counts, and every row number is ticked off.
+  board: flow-kettle
+- say: Shards last about a minute, so machines can leave on notice.
+  board: flow-reclaim
+- say: What's due first runs first, a deadline is promised only if the hours have room, and each team has its own slice and its own keys.
+- say: If you remember one thing, make it this. Some work will run twice. Don't fight it. Decide which run counts.
