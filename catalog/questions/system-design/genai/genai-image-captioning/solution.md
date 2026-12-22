@@ -74,7 +74,7 @@ The captioner writes: "A black sweater on a hanger." Two things are wrong. The l
 
 Ida searches photos for "navy cardigan", and photo 1 isn't among them. The listing does say navy and rust, but it can't say which photo shows which. Owen hears black, and may buy the cardigan for that.
 
-How often does this happen? Before launch, people judged some of the captions against their photos. From the photo alone, one caption in {{alone_one_in}} names a wrong color, type or count.
+How often does this happen? Before launch, people judged {{golden_photos}} and their captions. From the photo alone, one caption in {{alone_one_in}} names a wrong color, type or count.
 
 Could people write the captions instead? Even a short look at each photo is {{rate_all_hours}} of work.
 
@@ -114,7 +114,9 @@ How do we hold the model to that? We ask it to fill in a form with those four fa
 
 {{figure: banner}}
 
-The words for type and color come from a list we keep for each of our {{groups}}. Then plain code, which we'll call the checker, reads the sentence. The colors and types in it must be the form's. Any material, brand, size, price or offer, and the sentence is refused.
+The words for type and color come from a list we keep for each of our {{groups}}. It also says which plain color a seller's word stands for, so "midnight" counts as navy.
+
+Then plain code, which we'll call the checker, reads the sentence. The colors and types in it must be the form's. Any material, brand, size, price or offer, and the sentence is refused.
 
 For photo 2, the form says folded, cardigan, navy, one. The sentence is "A navy cardigan, folded." Had the banner slipped in, the checker would have refused it: cashmere is a material, and half price is an offer.
 
@@ -150,9 +152,9 @@ Where does the photo reader learn? From photos of listings sold in a single colo
 
 Couldn't we ask the captioner whether its caption is right? It has the same listing in front of it and the same habit, so it often agrees with itself. A larger model as judge catches some, at about the price of writing the captions again.
 
-Is the check enough? The listing can't see the photo, and the photo reader can't know what's sold. So they seldom make the same mistake.
+Is the check enough? The listing can't see the photo, and the photo reader can't know what's sold. So most mistakes fool only one of them.
 
-About one wrong caption in {{miss_one_in}} still gets through. That turns one in {{listing_one_in}} into one in {{live_one_in}}, inside the target of one in {{target_one_in}}.
+On the photos people judged, one wrong caption in {{miss_one_in}} still got through. That turns one in {{listing_one_in}} into one in {{live_one_in}}, inside the target of one in {{target_one_in}}. It's an average, though. Step 10 checks each group.
 
 It's also cautious. It stops {{stopped_day}}, and only {{caught_day}} of those were wrong. So what does a stopped photo get?
 
@@ -168,19 +170,23 @@ So each stopped caption gets one more try, and this time the model is told what 
 
 - They leave one color. The new caption uses it. Photo 3 becomes "The front of a rust cardigan, on a hanger."
 - They leave no color, or more than one. The caption goes without. Photo 4 becomes "A cardigan on a shelf."
-- The second try is stopped too. No caption goes live. The page and the screen reader use the listing's own words: "Button-front cardigan, photo 4 of 5".
+- The second try is stopped too. No caption goes live. The page and the screen reader use the listing's own words.
 
 {{figure: four-photos}}
 
-When would a second try fail? Mostly when the photo shows some other thing, such as a mug in a cardigan's listing. Then the witnesses leave no type, and there's nothing safe to call it.
+When would a second try fail? Mostly when the photo shows some other thing. Say another shop's listing sells a wool cardigan, and its photo 2 is a mug. Then the witnesses leave no type, and there's nothing safe to call it.
+
+So Owen hears "Wool cardigan, photo 2 of 3". Those words name the listing, and say nothing about the photo. When a title holds a color, a brand or an offer, we use the plain type instead: "Cardigan, photo 2 of 3".
 
 When a photo and its listing clash, we also ask the seller to look. Nell gets a note: photo 4 looks gray, and this listing has no gray.
 
 Why not trust one side? If we trust the listing, Owen hears navy over a gray cardigan, and the slip was in the upload itself. If we trust the photo reader, it can be fooled by a lamp, and photo search would offer a gray cardigan nobody sells.
 
+What does saying less cost? A striped sweater really has two colors, and it gets a caption with none.
+
 One caption in {{flag_one_in}} is now written twice. About {{fallback_day}} end up with only the listing's words, and photo search can't find those by what they show. So we watch that share in each group: a caption that says less is safe, and less useful.
 
-Every photo now has words that are safe to read out. But Nell's upload has been waiting for all of this.
+Every photo now has words, and none names a color we couldn't support. But Nell's upload has been waiting for all of this.
 
 ## Step 6: Answer the upload, caption after {#later}
 
@@ -194,7 +200,7 @@ Answer her first, and caption afterwards. The upload service stores the photo an
 
 A caption worker is a program that takes jobs from that line. It reads the photo, and the listing as it is now. Then it does what the upload service did in the first five steps, and saves the caption.
 
-Until then, the page uses the listing's own words: "Button-front cardigan, photo 1 of 5". A few seconds later the caption takes their place, and Ida can find the photo.
+Until then, the page uses the listing's own words: "Button-front cardigan, photo 1 of 5". A few seconds later the caption takes their place. Photo search adds it to its index, the list it looks words up in, and Ida can find the photo.
 
 What if we captioned inside the upload and gave up after a second? Uploads would survive. But in a rush most photos would give up, and something must still caption those later. That something is this queue.
 
@@ -202,9 +208,11 @@ Jobs can go wrong, so three rules keep them safe:
 
 - A worker that dies leaves its job unfinished, and the queue hands it to another.
 - A photo that fails three times is set aside for a person to look at, so it can't block the line.
-- A job can be lost before it reaches the queue. So every minute, a sweep looks for new photos that have waited two minutes with no caption, and queues them once more. That's still inside {{caption_target_min}}.
+- A job can be lost before it reaches the queue. So the upload service marks each photo once the queue has its job. Every minute, a sweep finds photos still unmarked after two minutes, and queues them. That's inside {{caption_target_min}}.
 
-Two workers may then caption the same photo. That only writes its row twice.
+The sweep goes by the mark, not by a missing caption. A photo in a long line has no caption yet, and one left with the listing's words may never get one. Both are marked, so neither is queued again.
+
+If only the mark is lost, two workers may caption the same photo. That only writes its row twice.
 
 The queue takes jobs as fast as sellers send them. In the busiest hour that's {{peak_rate}}. How many GPUs keep up?
 
@@ -222,7 +230,7 @@ And while it writes one word for one photo, most of the GPU sits idle. It could 
 
 So a worker takes a few dozen jobs from the queue, whatever listings they belong to, and captions them together. It never waits more than a second for a batch to fill.
 
-Reading costs each photo the same as before. Writing is shared, so each photo's part of it shrinks to {{write_shared_ms}}. In all, a photo now takes {{photo_ms}} of GPU time, with second tries and the photo reader counted in.
+Reading costs each photo the same as before, since it already keeps the GPU busy. Writing is shared, so each photo's part of it shrinks to {{write_shared_ms}}. In all, a photo now takes {{photo_ms}} of GPU time, with second tries and the photo reader counted in.
 
 Here's the sum that sets our fleet, the GPUs we keep running. {{peak_rate}}, times {{photo_ms}} each, keeps {{busy_gpus}} busy without a pause.
 
@@ -257,7 +265,7 @@ A free worker fills its batch from the first lane. Any room left goes to the sec
 
 The lane comes from how a photo came in, the listing page or the import page. It never comes from anything the seller writes.
 
-But what if a seller sends a huge import through the listing page, one photo at a time? In the first two lanes, sellers take turns. So that seller mostly delays their own photos.
+But what if a seller sends a huge import through the listing page, one photo at a time? In the first two lanes, sellers take turns. So that seller mostly delays their own photos. Real imports, a lane behind, lose some time too.
 
 Nell's photos usually wait for a batch that is already running, and then for their own: about {{two_batches_s}}. A second try adds one more batch. The import takes the room that's left. In the busiest hour it's done in {{import_done_min}}, and sooner at any other time.
 
@@ -265,7 +273,7 @@ Would turns alone be enough, with no lanes? They'd save Nell from one import. Bu
 
 The cost is that imports wait, and the last lane can wait for days. If new listings alone ever filled the fleet, the other lanes would stop. So we raise an alarm on the age of the oldest job in each lane, and add GPUs when an import would pass the hours we promised.
 
-Captions are on time now. But photo 1's still says "round buttons", and Nell's cardigan closes with toggles, small wooden bars. No check of ours looks at buttons.
+Captions are on time now. But photo 1's still says "round buttons". Nell's cardigan closes with toggles, small wooden bars, though she titled it button-front, as shoppers do. No check of ours looks at buttons.
 
 ## Step 9: Keep the seller's words {#correct}
 
@@ -279,7 +287,7 @@ A model's caption is then saved with a **conditional write**: a save that goes t
 
 {{figure: two-writes}}
 
-Follow it on photo 1. A worker reads the row at version 3 and starts writing. Nell saves "with toggles", and that makes it version 4, written by the seller.
+The two can also meet. Say Nell only gets to photo 1 while next month's run is captioning it. A worker reads the row at version 3 and starts writing. Nell saves "with toggles", and that makes it version 4, written by the seller.
 
 The worker then tries to save over version 3. The store refuses, and Nell's words stay.
 
@@ -305,13 +313,15 @@ Only a person who looks can find this one. The person sees the photo, and the li
 
 People can't judge every photo. So each day we draw {{rated_group_day}} from each category group, and every photo in the group has the same chance. That's a **random sample**: a draw where every photo has the same chance of being picked. Its share of wrong captions then stands for the whole group.
 
+Why the same number from each? The target holds in every group. One draw over all photos would bring a small group only a handful, and it could be bad for a year unseen.
+
 The judge doesn't see our caption, so it can't sway them. They write down the true color, type and count, or "can't tell". They also note any other wrong detail they saw, such as buttons that are toggles.
 
 How many is enough? Knitwear gets {{rated_group_month}} in a month. A group just at the target would have {{at_target}} wrong among them, and our usual rate gives about {{healthy}}.
 
 {{figure: month-of-knitwear}}
 
-Counts like these move by luck, by about their square root. So where do we raise an alarm? We put the line three square roots above our usual count, at {{alarm_line}}.
+Where do we raise an alarm? Counts like these move by luck, by about their square root. So we put the line three square roots above our usual count. For {{healthy}} that adds about {{alarm_room}}, so the line is at {{alarm_line}}.
 
 Why three? We count {{groups}} at once, and each could cross the line by luck. At three, that happens a few times a year over all of them. A group twice as bad as the target shows about {{double}}, and crosses in nearly every month.
 
@@ -319,11 +329,17 @@ A tenth of the draw wouldn't do. A usual group would show one wrong or none, and
 
 People slip too, about once in {{slip_one_in}} judgments. In one group's month that's {{slips_group}}, enough to drown the few we're looking for. So whenever a judge's answer and the live caption disagree, a second person looks before it counts as wrong. Over all groups that's about {{looks_day}} a day, under half an hour.
 
-The draw takes {{rating_hours_day}} of people's time. Photos with no live caption stay in it, so the hard ones aren't missing.
+The draw takes {{rating_hours_day}} of people's time. Photos with no live caption stay in it. They can't count as wrong, but we'll need their answers in the next step.
 
-What do we do when a group crosses? A person reviews its wrong captions. If the fault is real, that group's captions go without a color until it's fixed.
+What do we do with the wrong ones? Each is written again from what the judge saw.
 
-A month is slow, though. A sudden fault shows sooner in what the check stops, about {{stopped_group_day}} in an average group. A jump of a tenth there is far more than luck, and we see it the same day. And a group only a little over the target can stay unseen for a while.
+When a group crosses, a person reviews them. If the fault is real, say in the color, that group's captions leave colors out until it's fixed. Then its live ones are captioned again.
+
+A month is slow, though. A sudden fault shows sooner, in the share of captions the check stops. That's one in {{flag_one_in}}, or about {{stopped_group_day}} in an average group. If the share rises by a tenth, it's far more than luck, and we see it the same day.
+
+We watch the share because the count rises on any busy day. A large import is counted apart, since one seller's photos can move the share too. And a group only a little over the target can stay unseen for a while.
+
+The listing's other photos settled this one, so couldn't the captioner see them too? It would have about five times the photo to read, and one photo's color may slip into another's caption.
 
 Couldn't we count the sellers' corrections instead? Most sellers never look, and a misled shopper never tells us. Corrections show that something is wrong, never how often.
 
@@ -347,13 +363,19 @@ Over all groups, the new version fixes {{version_fixed}} and breaks {{version_br
 
 Now knitwear. There it fixes {{knit_fixed}} and breaks {{knit_broke}}, most of them navy called black. The old version leads by {{knit_lead}}, and luck would almost never pass {{knit_luck}}. So knitwear got worse, and that's real too.
 
-It doesn't ship. The check would stop most of those captions, but not all, and knitwear must meet the target like any other group.
+It doesn't ship. The check would stop most of those captions, but not all, and knitwear must meet the target like any other group. We could ship it everywhere else, and run two versions from then on. We'd rather fix knitwear first.
 
 That line, {{knit_luck}}, is three times the square root of the photos the two versions differ on. It's three for the same reason as in step 10: we look at many groups at once.
 
 There's one more rule. A version that says nothing is never wrong. So a new one must also name a color and a type as often as the old one did.
 
-A run costs {{golden_cost}} of GPU time. So every change gets one: a new model, a new prompt, a word list, a photo reader. A small loss in one group can still slip through, until its monthly count shows it.
+A run costs {{golden_cost}} of GPU time. So every new model, prompt and list of types or colors gets one.
+
+A new photo reader changes no form, so this test can't see it. It gets its own, on the same photos and group by group. How often is the true color among those it returns? And how often does it return so many that the caption loses its color?
+
+A new list of refused words is tested too: how many right captions does it now stop?
+
+A small loss in one group can still slip through, until its monthly count shows it.
 
 The golden set doesn't score the wording. For that, people compare a few hundred pairs of captions, without knowing which version wrote which.
 
@@ -458,6 +480,10 @@ Nell stops selling rust, and changes the listing at 16:00. Photo 3's live captio
 
 The caption's row keeps what the photo reader saw. So the check can run again at once, on plain servers, with no GPU. The photo reader said rust and the listing now has only navy. They clash, so the caption comes down to the listing's words, and Nell is asked about the photo.
 
+A new caption job follows. By step 5's rule it leaves the color out: "The front of a cardigan, on a hanger".
+
+Photo search's index takes each change a few seconds later. Until then, a search for rust still finds photo 3.
+
 A worker may have read the old listing just before the change. So a model's save also names the listing version it used, and the store refuses it if there's a newer one. The job then runs again with the new listing.
 
 ### Run the model or rent it {#own-or-hosted}
@@ -470,7 +496,7 @@ The two are close. Some hosts also charge about half for work that can wait an h
 
 Control does. On our own GPUs the model changes only when we say, after its golden run. And our lanes decide what a GPU does next, where a host's rate limit would decide for us.
 
-With a tenth of the photos, we'd rent. We'd pin one version, so it can't change under us, and keep everything else in this design.
+With a tenth of the photos, both bills would be a tenth. But the people who look after a fleet cost much the same at any size, so we'd rent. We'd pin one version, so it can't change under us, and keep everything else in this design.
 
 ### Caption the whole catalogue again {#all-again}
 
@@ -478,7 +504,11 @@ There are {{photos_total}} already listed. They need captions at launch, and aga
 
 This is the work the last lane is for. The fleet is sized for the busiest hour, so at other hours it has room. Using every free hour, one pass takes {{again_days}} at best, and longer when imports come. It uses {{again_cost}} of GPU time, but we already pay for those hours.
 
-Take the most viewed photos first, so most shoppers see the change in the first days. Skip any caption a seller wrote. If we stop halfway, both versions are live, and that's fine. Each row names the model that wrote it.
+Take the most viewed photos first, so most shoppers see the change in the first days. Skip any caption a seller wrote. If the new version's caption is stopped twice, the old one stays, as long as it still passes the check.
+
+A worker runs one version, and takes only that version's jobs. A golden run is short, so it goes ahead in the last lane.
+
+If we stop halfway, both versions are live, and that's fine. Each row names the model that wrote it. That's also our way back: the old version stays ready, and only the rows a bad version wrote are captioned again.
 
 ### What many corrections say {#corrections}
 
@@ -504,7 +534,7 @@ To find out, we plant a mistake. Take photos that people judged navy, and hand t
 
 Then count how often the caption says green. A model that looks says navy.
 
-We run this for every new version, beside the golden set. If it copies more than the old one did, it doesn't ship. The check would stop many of its captions, and more photos would end up saying less.
+We run this for every new version, on a few thousand golden photos. As in step 11, we count the photos where only one version copies. If the new one copies more, by more than luck, it doesn't ship. The check would stop many of its captions, and more photos would end up saying less.
 
 ### When a part is down {#outages}
 
@@ -516,4 +546,6 @@ Captions that miss their {{caption_target_min}} come late, and until then pages 
 
 The photo reader is a small model, so we keep a spare one running. If both stop, the jobs wait.
 
-If the queue is down, the upload service still stores the photo and answers Nell. The sweep finds her photos when the queue returns.
+If the queue is down, the upload service still stores the photo and answers Nell. Her photos never got their mark, so the sweep finds them when the queue returns.
+
+Photo search's index can also fall behind. Then Owen hears a new caption on the page before Ida can find the photo by it.
