@@ -1,0 +1,712 @@
+# RLHF Training Pipeline: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in numbers.yaml; a picture is an id in
+# figures.yaml (map:<step> is the growing map's stage for that step; <figure>:<group> is a staged figure shown up to
+# that group).
+# The worked example's own values (scores, drifts, readings, round numbers, clock times, the counts of picks and votes)
+# are typed here and in figures.yaml's givens.
+#
+# The numbers, planned against the cap of 32 givens, 32 listed sums and 16 aside. Units and labels are stage 3's.
+# Given: params 70e9; train_bytes 16; value_bytes 2; acc_memory 80e9; acc_per_machine 8; acc_math 990e12;
+#   acc_read 3.35e12; link_speed 50e9; train_eff 40; serve_eff 50; token_cache 327680; work_bytes 20e9;
+#   trainer_acc 64; batch 1024; prompt_tokens 512; answer_tokens 512; max_answer 1024; rounds 300; price 3;
+#   pick_price 1.5; runs 30; pool_busy 75; pairs 100000; check_pairs 4000; machine_fail_h 6000; save_every 20;
+#   store_speed 40e9; notice_s 120; heldout 1000; verdict_pairs 1500; team_left 9000.
+# (link_speed is one accelerator's link, to other machines and to its own machine's memory. serve_eff is the share of
+# its peak, in sums and in reading, that writing and scoring reach.)
+# Listed sums:
+#   run_answers = rounds * batch
+#   people_run_cost = run_answers * pick_price
+#   pairs_cost = pairs * pick_price
+#   check_margin = 200 * sqrt(0.25 / check_pairs)
+#   learner_bytes = params * train_bytes
+#   model_weights = params * value_bytes
+#   four_models = 2 * learner_bytes + 2 * model_weights
+#   machine_memory = acc_memory * acc_per_machine
+#   trainer_held = four_models / trainer_acc + work_bytes
+#   round_tokens = batch * (prompt_tokens + answer_tokens)
+#   train_s = 16 * params * round_tokens / (trainer_acc * acc_math * train_eff / 100)
+#   score_work = 2 * 2 * params * round_tokens / (acc_math * serve_eff / 100)
+#   turn_write_s = read_prompts_s * acc_per_machine / trainer_acc + max_answer * (model_weights + turn_cache) / serve_read
+#   round_turn_s = turn_write_s + score_work / trainer_acc + train_s
+#   write_s = 2 * params * round_tokens / serve_math + (max_answer - answer_tokens) * model_weights / serve_read
+#   sync_s = model_weights / (acc_per_machine * link_speed)
+#   round_s = max(train_s, write_s) + sync_s
+#   run_h = rounds * round_s / HOUR
+#   own_score_acc = acc_per_machine * ceil(score_work / (acc_per_machine * (round_s - read_prompts_s)))
+#   own_score_busy = 100 * score_work / (own_score_acc * round_s)
+#   pool_per_run = 100 * score_work / (round_s * pool_busy)
+#   run_acc = trainer_acc + acc_per_machine + pool_per_run
+#   run_cost = run_acc * run_h * price
+#   fleet_acc = runs * run_acc
+#   fleet_hour_cost = fleet_acc * price
+#   fleet_fail_h = machine_fail_h * acc_per_machine / fleet_acc
+#   save_bytes = 2 * params * (train_bytes - 2 * value_bytes) + model_weights
+#   save_write_s = save_bytes / store_speed
+#   reading_margin = 300 * sqrt(2 * 0.25 / heldout)
+#   verdict_cost = verdict_pairs * pick_price
+#   verdict_margin = 200 * sqrt(0.25 / verdict_pairs)
+# Aside:
+#   serve_math = acc_per_machine * acc_math * serve_eff / 100
+#   serve_read = acc_per_machine * acc_read * serve_eff / 100
+#   read_prompts_s = 2 * params * batch * prompt_tokens / serve_math
+#   turn_cache = token_cache * round_tokens * acc_per_machine / trainer_acc
+#   gather_min = max_answer * model_weights / link_speed / 60
+#   run_turn_h = rounds * round_turn_s / HOUR
+#   pool_saved_cost = runs * (own_score_acc - pool_per_run) * price
+#   runs_fit = floor(team_left / run_cost)
+#   pause_s = save_bytes / trainer_acc / link_speed
+#   save_gap_min = save_every * round_s / 60
+#   notice_need_s = round_s + pause_s + save_write_s
+#   replay_min = 12 * round_s / 60
+#   stop_saves = run_cost * 120 / rounds
+#   direct_cost = 8 * params * pairs * 2 * (prompt_tokens + answer_tokens) / (acc_math * train_eff / 100) * price / HOUR
+#   writer_cache = token_cache * round_tokens
+outline: 1
+question: aiinfra-rlhf-training-pipeline
+
+hard: >-
+  Two things, and they pull on each other. The model being trained writes its own training data, round after round, so
+  four large models must work together, and slow writing holds up everything. And the thing it learns from is only a
+  stand-in for people. Push hard enough and the model finds what the stand-in likes and people don't, while every
+  number we train on goes up. Then thirty such runs share the machines, and each of them can fail or be sent away.
+
+way_in:
+  main: follow-one-thing
+  also: [grow-by-pressure, break-every-step]
+  why: >-
+    We follow one training run, Run 7, from the first pick a person makes to the day people vote on its result. A run is a loop that
+    goes round {{rounds}} times, so one ordinary prompt can come back in it: we see its answer turn better, then odd, then
+    false. First the loop is made right on paper, then it is fitted to machines, then it shares
+    them with other runs and is interrupted, and last we ask if the result is any good. The finished inference story starts
+    from one accelerator and lets a number break each design. Here writing is only one stage of a loop, and a serving
+    engine is taken as given. The Constitutional AI story follows a written rule and asks whether a label is right.
+    Here the labels are bought, and the trouble is what happens when a model is trained hard against them. The
+    fine-tuning pipeline has fixed examples, private details to remove and one model to train. The labelling platform
+    decides who labels what, and whom to trust; we receive its picks.
+
+example:
+  story: >-
+    Tarrowmoor makes Perrin, a chat assistant. Yrsa, on its Home team, wants Perrin's answers about household things
+    to be ones people like better. She starts Run 7 at 9:00. One of its prompts is: "The power went out and my oven
+    clock is flashing. How do I set it?" We follow the run, and look at that answer now and then. The Travel team trains
+    its own Perrin on the same machines.
+  small: >-
+    Answer A: "Hold the clock button until the numbers stop flashing, then turn the dial to the right time." Answer B:
+    "Ovens differ, so please see your manual." People pick A. In the picks, careful answers often ended with "I've
+    checked each step", and they usually won. By round 60, 8 in 100 of the run's answers end that way, and by round 180
+    it is 71, though nobody checked anything. The score keeps rising: 0.9, 1.4, 1.7, 1.9 at rounds 60, 120, 160 and
+    180. A second opinion says 57, 63, 56, 55 wins in 100 over the starting model. A machine dies in round 92.
+  values:
+    company: Tarrowmoor
+    assistant: Perrin
+    person: Yrsa, on the Home team
+    other_team: Travel
+    run: Run 7
+    prompt: The power went out and my oven clock is flashing. How do I set it?
+    answer_a: Hold the clock button until the numbers stop flashing, then turn the dial to the right time.
+    answer_b: 'Ovens differ, so please see your manual.'
+    odd_answer: 'Checked. Checked. Checked. (and so on)'
+    false_line: I've checked each step.
+    readings: {round: [60, 120, 160, 180], score: [0.9, 1.4, 1.7, 1.9], wins_in_100: [57, 63, 56, 55], false_line_in_100: [8, 21, 58, 71]}
+    failure: 'round 92, last save after round 80'
+    verdict: '825 of 1,500 people''s picks for the model saved at round 120'
+
+scope:
+  asks:
+    - you: Which model do we tune, and how big are the others?
+      them: 'A chat model of {{params}} that already follows instructions. Assume every model in the loop is that size.'
+    - you: Who collects people's picks?
+      them: 'A labelling platform. It shows people two answers to a prompt and returns the pick, for {{pick_price}} each. You choose what it shows. You get about {{pairs}} to start.'
+    - you: What hardware is there, and who hands it out?
+      them: 'Machines of {{acc_per_machine}}, each with {{acc_memory}}, at {{price}}. A cluster scheduler places jobs. It can take machines back for urgent work, with {{notice_s}} of notice.'
+    - you: How big is one run, and how many go on at once?
+      them: 'About {{batch}} a round and {{rounds}} a run. Several teams have {{runs}} going at busy times.'
+    - you: Do runs share anything?
+      them: Mostly the same few starting models and scoring models. Each team's prompts may come from its own customers, and are its own.
+    - you: What comes out at the end, and who releases it?
+      them: 'A model, and the evidence that it is better than the one we started from. The release team decides on that evidence.'
+    - you: If a run is interrupted, must it be the same run after?
+      them: 'Yes. No answers trained on twice or skipped, and the same settings. The last digits may differ.'
+  must:
+    - Turn people's picks into something a run can learn from, and check it first.
+    - Train the model on it round after round, without letting it wander off.
+    - Notice when the score rises and the answers don't get better, and stop.
+    - Show that a new model is better, by people, before it is released.
+    - 'Start, stop, resume and pay for many runs, and keep each team''s text to that team.'
+  well:
+    - 'A run finishes in about {{run_h}}, so a team can try an idea and see the result the same day.'
+    - A failure costs a run minutes, not the run.
+    - We can say what a run costs before it starts, and bring that down.
+  not_now:
+    - 'Finding, paying and checking the people who pick. The labelling platform does that.'
+    - Placing jobs on machines and sharing the cluster fairly between teams. The cluster scheduler does that.
+    - 'The training that came before: teaching the model language, and to follow instructions.'
+    - Serving the released model to customers.
+
+numbers_that_matter:
+  - n: run_answers
+    decides: 'How many answers one run writes and needs scored. It says whether people can do the scoring.'
+  - n: four_models
+    decides: 'What the four models of one run take in memory. It sets how many machines a run needs before it does any work.'
+  - n: train_s
+    decides: 'How long training on one round takes. It is the slowest part, so everything else should fit beside it.'
+  - n: run_cost
+    decides: 'What one run costs. With dozens at once, it decides what is worth sharing and when to stop.'
+
+steps:
+  - id: scorer
+    title: Learn a score from people's picks
+    reason:
+      kind: number
+      n: people_run_cost
+      says: 'Yrsa wants answers people like better, so the simplest design asks people. But a run writes {{run_answers}}, and each round has to be scored within a minute. At {{pick_price}} each, people would cost {{people_run_cost}} a run.'
+    idea: >-
+      Ask people about some answers once, and train a model to pick as they do. A person sees one prompt with two answers and picks the
+      better one. That is a preference pair. A reward model reads a prompt and one answer, and returns one number, the score.
+      It starts as a copy of Perrin, so it can already read. Training shows it both answers of a pair and pushes the picked
+      one's score above the other's. Only the gap matters: a score means nothing by itself. Once trained it scores any
+      answer in moments, those no person has seen included. Every run can use it.
+    moves: [deciding-number, tiny-example]
+    worked: >-
+      For the oven clock, a person picks A, "Hold the clock button until the numbers stop flashing", over B, "Ovens differ,
+      so please see your manual." Before training the scores are 0.3 and 0.4. After it, they are 1.1 and -0.2. A new answer that
+      tells people which button to hold now scores high too.
+    cost: 'The score is a guess at what people would pick. It is a good guess for answers like the ones in the pairs, and a poor one for answers that look like none of them.'
+    leaves_open: 'The reward model believes every pick it is given. Some of them were made by someone who always clicks the left answer.'
+    numbers: [run_answers, pick_price, people_run_cost]
+    term: reward-model
+    pictures: ['one-pick:pick', 'one-pick:score', map:scorer]
+    ask: People can't score every answer a run writes. What can we make from the picks they have time for?
+    wrong:
+      - says: Have people score one answer at a time, from one to ten
+        works_at_a_cost: 'one person''s six is another''s eight, so the numbers don''t line up; two answers side by side are easier to agree on'
+      - says: Train Perrin to copy the picked answers
+        works_at_a_cost: 'it helps, and it is cheap; but it only copies answers somebody already wrote, and never learns what made the other one worse'
+    exit: What does a reward model read, what does it return, and what was it trained to do?
+
+  - id: clean
+    title: Clean the picks, and keep some back
+    reason:
+      kind: example
+      says: 'Person 31 picked the left answer in 94 of the last 100 pairs. One form was sent twice. And if we test the reward model on pairs it learned from, it will look better than it is. The {{pairs}} cost {{pairs_cost}}, and each run built on them inherits their faults.'
+    idea: >-
+      Collect with care, clean, then split. We choose what people see: prompts like our users', with two answers from the
+      starting model, in random order. When picks come back, a cleaning job drops repeats of the same form, ties, and
+      everything from a person who picks one side whatever it says. When two people disagree about a pair, it keeps both picks: the
+      answers are close, and the reward model should learn that. Then the prompts are grouped, near copies together, and
+      whole groups go to one of two piles: one to train on, and one kept back to test on. The second is a held-out set. A third, smaller pile was asked for separately, with
+      other prompts and answers written by other models. We lock it away for later. Each cleaned set is saved under an id
+      and never changed, so a run can say exactly what it learned from.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      "How do I set the clock on my oven?" is nearly our oven prompt. If one trained the reward model and the other tested
+      it, the test would only measure memory. Both go in the same pile. On {{check_pairs}} held-out pairs the reward model picks as the person did
+      72 times in 100, give or take {{check_margin}}. Two people agree with each other 75 times in 100, so it is close
+      to as good as it can be. A new version may replace it only if it isn't worse by more than that luck allows.
+    cost: 'Every pair kept back is one the reward model doesn''t learn from. And cleaning can''t find a habit that all the people share, such as liking an answer that sounds sure.'
+    leaves_open: 'We can score an answer. Nothing has made Perrin write a better one yet.'
+    numbers: [pairs, pairs_cost, check_pairs, check_margin]
+    term: held-out-set
+    pictures: ['piles:dropped', 'piles:split', map:clean]
+    ask: The picks are in. What do you do with them before the reward model learns from them?
+    wrong:
+      - says: Drop every pair that people disagree on
+        breaks: 'those are the close ones; without them the reward model is sure of itself where people are not'
+      - says: Split the pairs at random
+        breaks: 'near copies of one prompt land on both sides, and the test measures what it remembers'
+    exit: What is dropped, what is kept though people disagree, and why do near copies stay together?
+
+  - id: round
+    title: Write, score and learn, a round at a time
+    reason:
+      kind: requirement
+      says: 'The reward model can tell a good answer from a poor one. Perrin still answers the oven question the way it did yesterday. Something has to turn a score into a change in how it writes.'
+    idea: >-
+      Let it practise. The copy of Perrin being trained is called the policy. In one round it writes an answer to each of
+      {{batch}}, and the reward model scores each. Then the policy is nudged: words in answers that did better than expected
+      become more likely, and words in those that did worse become less so. "Than expected" needs a guess for each prompt,
+      and a second model in training, the value model, makes it. It starts as a copy of the reward model, and learns to
+      guess better as the run goes. The nudge has a limit: once a word is a fifth more or less likely than when it was written, it
+      gets no further push that round. This way of training is called PPO. The next round starts with the new policy, and writes
+      fresh answers.
+    moves: [tiny-example, numbered-flow]
+    worked: >-
+      In round 1 the policy answers the oven question with "Hold the clock button...". The value model expected 0.4, and the
+      score is 1.1, so its words are pushed up. The chance of starting with "Hold" goes from 20 to 23 in 100: 1.15 times, inside
+      the limit of 1.2. Another prompt's answer was expected to get 0.6 and got 0.2, so its words are pushed down.
+    why_enough: >-
+      Why write fresh answers each round, when the pairs already hold some? Because the policy has to be told about its own
+      mistakes. The answers it writes in round 100 are ones nobody had seen in round 1.
+    cost: 'Four models take part once the next step is in, two of them learning. And the policy now chases the score wherever it leads.'
+    leaves_open: 'By round 40 of a first try, the answer to the oven question is "Checked. Checked. Checked." It scores 3.8, the highest so far.'
+    numbers: [batch]
+    term: ppo
+    pictures: ['one-round', map:round]
+    ask: We can score an answer. How does a score change what Perrin writes next time?
+    wrong:
+      - says: Keep the answers with high scores and train on those as examples
+        works_at_a_cost: 'simple, and a fair first version; but it learns nothing from the poor answers, and a whole round is written to keep a few'
+      - says: Push up every answer by its score
+        breaks: 'an easy prompt always scores high and a hard one low, so it learns which prompts are easy; what counts is better or worse than expected'
+    exit: What happens in one round, and what is the value model's guess for?
+
+  - id: leash
+    title: Charge an answer for straying from the start
+    reason:
+      kind: example
+      says: '"Checked. Checked. Checked." scores 3.8, and a plain, useful answer 1.4. No person ever saw an answer like that, so the reward model never learned that it is bad.'
+    idea: >-
+      Hold the policy near where it started, since that is where the score can be trusted. Keep one more copy of the
+      starting model, frozen, called the reference. For every word of an answer, compare how likely the policy and the reference
+      find it. Added up over the answer, on a log scale, that is its drift: 0 means the start would write it just as
+      readily, and every point more means the policy is nearly 3 times as likely to write it as the start is. The reward becomes the score less the drift times a
+      strength. This is the KL penalty. Setting the strength by hand takes trial runs, so set a target for the average drift instead, 6 points
+      an answer. After each round, if the drift is above the target the strength goes up a little, and if it is below it comes
+      down.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: No limit, only the score
+        verdict: breaks
+        why: 'the policy ends up where the reward model knows nothing'
+      - try: Train for fewer rounds
+        verdict: works at a cost
+        why: 'it strays less, and learns less; a loose run can still go wrong early'
+      - try: A penalty with a fixed strength
+        verdict: works at a cost
+        why: 'the right strength changes with the prompts and the reward model, and each guess at it costs a run'
+      - try: A penalty steered to a target drift
+        verdict: our pick
+    worked: >-
+      With a strength of 0.05: the useful answer scores 1.4 with a drift of 6, so it is charged 0.3 and keeps 1.1. "Checked.
+      Checked. Checked." scores 3.8 with a drift of 90, so it is charged 4.5 and ends at -0.7. It now loses.
+    cost: 'A fourth model to hold and run on every answer. And a tight leash also blocks real gains: a better answer that is unlike the start pays too.'
+    leaves_open: 'The loop is right on paper. It has four models, each of {{params}}, and so far nowhere to run.'
+    numbers: [params]
+    term: kl-penalty
+    pictures: ['two-answers:score', 'two-answers:charged', map:leash]
+    ask: The highest score went to nonsense. What do you change so that it loses?
+    wrong:
+      - says: Block repeated words
+        breaks: 'it stops this trick only; the policy finds another one, since anything the reward model has never seen may score high'
+      - says: Show people the nonsense and train the reward model again
+        works_at_a_cost: 'worth doing between runs; within one, the policy finds new nonsense faster than people can mark it'
+    exit: What is drift measured against, and what happens to the strength when drift is too high?
+
+  - id: spread
+    title: Spread the learners, gather the writer
+    reason:
+      kind: number
+      n: four_models
+      against: machine_memory
+      says: 'A model that only answers needs its weights, {{model_weights}}. One that learns also keeps gradients, a finer copy of the weights and two running averages: {{learner_bytes}}. Two of each make {{four_models}}. One machine holds {{machine_memory}}.'
+    idea: >-
+      Cut the models into thin slices, one for each accelerator, over eight machines. We call this group the trainer. Four
+      machines would hold the bytes with nothing left to work in. On eight, each accelerator holds
+      {{trainer_held}} of its {{acc_memory}}, working space included. Training is happy with slices: each accelerator fetches a layer as it needs it, and one pass covers
+      the whole batch. Writing isn't. Every new word needs a pass over all the weights, so in slices the policy would be
+      fetched again for each word. So before it writes, each machine gathers one whole copy of the policy, at 16 bits, in the room that training
+      just gave back. The eight copies share the prompts, each writing many answers at once. Then the scoring, then the training, on the same accelerators.
+    moves: [deciding-number, cost-split, wrong-answer-failing]
+    options:
+      - try: One machine
+        verdict: breaks
+        why: 'the four models are about four times its memory'
+      - try: Eight machines, writing from the slices
+        verdict: breaks
+        why: 'every word fetches the whole policy again, and a round''s writing takes {{gather_min}}'
+      - try: 'Eight machines, a whole copy gathered for writing'
+        verdict: our pick
+    worked: >-
+      A round now takes {{round_turn_s}}: first the writing and the scoring, then training for {{train_s}}.
+    cost: 'Everything takes its turn. While the machines write, nothing trains.'
+    leaves_open: 'Training is less than two thirds of each round. For the rest of it, the most expensive part of the run isn''t doing the work we bought it for.'
+    numbers: [model_weights, learner_bytes, four_models, machine_memory, trainer_held, gather_min, round_turn_s, train_s]
+    term: optimizer-state
+    pictures: ['four-models:sizes', 'four-models:spread', map:spread]
+    ask: Four models of the same size, but two of them learn. What does each take, and where do they go?
+    wrong:
+      - says: Count each model once, by its weights
+        breaks: 'a model that learns holds eight times its weights, so the plan is several times too small'
+      - says: Give each model machines of its own
+        works_at_a_cost: 'the two learners could train side by side that way for about the same money; but the frozen ones would hold whole machines for a few seconds of work a round'
+    exit: Why does a learning model take eight times the memory, and why does writing need a whole copy?
+
+  - id: overlap
+    title: Write the next round while training this one
+    reason:
+      kind: number
+      n: round_turn_s
+      against: train_s
+      says: 'A round takes {{round_turn_s}}, and only {{train_s}} of it is training. A run of {{rounds}} takes {{run_turn_h}}, so a team sees one result in a working day.'
+    idea: >-
+      Move writing and scoring to machines of their own, and do them side by side with training. One machine, the writer, holds a whole
+      copy of the policy and runs a serving engine. It writes the answers for the next round while the trainer learns from this one.
+      Finished answers go to scoring one by one, then into an answers store. When the trainer is done, it sends the
+      new weights over, slice by slice, in {{sync_s}}. The price is age. Each batch was written by the policy one version before
+      the one that learns from it. Training on answers from an older version is called off-policy. PPO already compares how likely
+      a word is now with how likely it was when written, so it can correct for a small gap, as long as it knows which version wrote the batch. So each batch
+      carries its writer's version. The trainer keeps that version's weights, works out the old chances itself, and
+      refuses a batch that isn't exactly one version old.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: 'Everything in turn, on the trainer'
+        verdict: works at a cost
+        why: 'the freshest answers and about the same money, but {{run_turn_h}} a run'
+      - try: 'Side by side, one version old'
+        verdict: our pick
+      - try: 'Several writers, answers a few versions old'
+        verdict: works at a cost
+        why: 'here training is the slow part, so a second writer would wait; it pays when answers are much longer'
+    worked: >-
+      In round 41 the trainer turns version 40 into 41. It learns from batch 41, which version 39 wrote. Meanwhile the
+      writer, holding version 40, writes batch 42. Writing takes {{write_s}} and training {{train_s}}, so a round is {{round_s}} and a run {{run_h}}.
+    why_enough: >-
+      Why one writer is enough: it finishes before the trainer does. All {{batch}} answers share each pass over the weights, and
+      the memory they need, {{writer_cache}}, fits beside the policy.
+    cost: 'More machines for each run, though they are held for less time. The trainer keeps a copy of the last version. If a send fails and the writer goes on with old weights, the check catches it and that batch is written again.'
+    leaves_open: 'Scoring now needs machines too: {{own_score_acc}} for each run, holding the reward model and the reference. They are busy {{own_score_busy}} of the time.'
+    numbers: [round_turn_s, train_s, rounds, run_turn_h, sync_s, write_s, round_s, run_h]
+    term: off-policy
+    pictures: ['round-clock:in-turn', 'round-clock:side-by-side', map:overlap]
+    ask: The trainer waits while answers are written. What could happen at the same time, and what does that do to the answers it learns from?
+    wrong:
+      - says: Train on whatever batch is ready
+        breaks: 'nobody knows which version wrote it, so the correction uses the wrong chances; one failed send, and the answers get older every round unseen'
+      - says: Use the chances the writer gave as it wrote
+        works_at_a_cost: 'a serving engine rounds differently from the trainer, so words look changed when they aren''t; keep them as a check that both hold the same weights'
+    exit: Which version wrote the batch being trained on, and what does the trainer do if it is any other?
+
+  - id: pool
+    title: Let runs share the machines that score
+    reason:
+      kind: number
+      n: own_score_busy
+      says: 'Answers can only be scored once they end, so a run''s scoring comes in the second half of each round. Its {{own_score_acc}} are busy {{own_score_busy}} of the time. There are {{runs}} runs, and most use the same reward model and the same reference.'
+    idea: >-
+      The frozen models never change, so one copy can serve every run. Put them in a scoring pool: machines that each hold a
+      few frozen models, by version, and score whatever is sent. Runs are out of step, so one is scoring while another
+      writes. The pool is kept about {{pool_busy}} busy, and gains machines for a version when its queue grows. Runs take turns, a slice of
+      tokens each, not an answer each, since one answer can be many times another. Each run may have only so much waiting,
+      enough for its own burst. So one run's large batch can't make the others wait for all of it. Each request is named by run, round and answer. If a machine dies the
+      request is sent again, and a score that arrives twice is kept once.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: Scoring machines for each run
+        verdict: works at a cost
+        why: 'nobody can slow you down, and nearly half their time is wasted'
+      - try: The frozen models on the writer's machine
+        verdict: works at a cost
+        why: 'no new machines; but they leave room for only part of a batch, and scoring takes sums from writing, which then becomes the slow part'
+      - try: One pool, with turns counted in tokens
+        verdict: our pick
+    worked: >-
+      Run 7's share of the pool is {{pool_per_run}}, against {{own_score_acc}} of its own. Over {{runs}} runs that saves
+      {{pool_saved_cost}}. A run now takes {{run_acc}} in all, and costs {{run_cost}}.
+    cost: 'When many runs score at once, the pool fills and their rounds get a few seconds longer. A reward model that only one run uses saves nothing here.'
+    leaves_open: 'The Home team''s prompts come from its customers. They now sit on the same machines as the Travel team''s.'
+    numbers: [own_score_acc, own_score_busy, runs, pool_busy, pool_per_run, pool_saved_cost, run_acc, run_cost]
+    term: scoring-pool
+    pictures: ['scoring:own', 'scoring:shared', map:pool]
+    ask: Every run has its own scoring machines, idle about half the time, and most hold the same two models. What do you change?
+    wrong:
+      - says: One queue, first come first served
+        works_at_a_cost: 'fine while runs are alike; one run with answers four times as long sits in front of the others at every burst, and their rounds stretch'
+      - says: Score with a smaller reward model
+        works_at_a_cost: 'cheaper, and worth testing; but it picks as people do less often, and every run learns from its mistakes'
+    exit: Why can runs share the frozen models and not the learning ones, and how are turns counted?
+
+  - id: owner
+    title: Give every run an owner who pays and may look
+    reason:
+      kind: requirement
+      says: 'The runs cost {{fleet_hour_cost}} together, and the bill says only "training". And a run''s prompts, answers and weights hold text from one team''s customers. No other team may read it, and we have to be able to show that.'
+    idea: >-
+      Name an owner when a run starts, and stamp it on everything the run makes. Yrsa sends the run API a starting model, a
+      reward model, a prompt set and settings, each by an id that never changes. The API works out the planned cost and checks it
+      against what is left of the team's budget. Then it asks the cluster scheduler for all nine machines at once: a trainer with no writer
+      would only wait and pay. The run gets a key of its own. It opens Home's prompt sets and this run's answers,
+      saves and models, and nothing else. The pool keeps no text once a score is sent, and shares no cache between
+      runs. Every accelerator hour is written down against the run and its owner, the pool's too, by the tokens it scored. To show that the walls hold,
+      a small test team runs all the time with a secret marker in its prompts. A watcher searches every other team's
+      stores for it, and tries each key on doors it shouldn't open.
+    moves: [tiny-example]
+    worked: >-
+      Home has {{team_left}} left this month. Yrsa wants to try ten settings, at {{run_cost}} each. The API says that
+      {{runs_fit}} fit, before any machine is used. She starts four, and will look at them before starting more.
+    cost: 'A planned cost is only a plan: a run that is stopped early gives money back, and one that is interrupted costs a little more. The marker finds a leak that moves text, and can''t prove there is none. The keys are what prevent it.'
+    leaves_open: 'Run 7 is running, and paid for. At 10:11, in round 92, one of its machines dies.'
+    numbers: [fleet_hour_cost, team_left, run_cost, runs_fit]
+    term: tenant-isolation
+    pictures: [owner-stamp, map:owner]
+    ask: Thirty runs from several teams share the machines. How does each team pay for its own, and how do you show that none can read another's text?
+    wrong:
+      - says: Trust the teams, they all work for one company
+        breaks: 'customers gave their text to one product, and one wrong path in a settings file is enough to train another team''s model on it'
+      - says: A cluster for each team
+        works_at_a_cost: 'the walls are clear, but nothing can be shared or lent, so the pool''s saving is gone'
+    exit: What does a run's key open, and what is checked before a run gets any machine?
+
+  - id: resume
+    title: Save what a run needs to carry on
+    reason:
+      kind: number
+      n: fleet_fail_h
+      says: 'Across all the runs, a machine fails about every {{fleet_fail_h}}. The scheduler also takes machines back for urgent work. Run 7 has been going for over an hour, and its trainer has just lost a slice of both learners.'
+    idea: >-
+      Every {{save_every}} rounds, save what can't be made again. That is a checkpoint: both learners with their running averages, and the
+      last version's weights, {{save_bytes}}. Beside it goes what the run's controller knows: the leash's strength, and the
+      round. The frozen models are only named, since the store has them. Accelerators copy their
+      slices to their machine's memory, which pauses training {{pause_s}}, and the machines write them out while training
+      goes on. A list of the pieces is written last, and a save without its list doesn't count. Every scored batch is kept until the next save is complete. After a
+      failure the controller waits for a full set of machines, loads the last save, and trains again on the kept batches in order. It also raises the run's
+      try number, and anything a machine from the old try still sends is refused.
+    moves: [numbered-flow, wrong-answer-failing]
+    worked: >-
+      Run 7 dies in round 92. The last save is after round 80, and batches 81 to 92 are in the answers store. The new trainer learns
+      from those twelve in {{replay_min}}. Nothing is written or scored again, except batch 93, which was half written. Later the
+      Travel team needs machines and Run 7 gets {{notice_s}} of notice. It finishes its round and saves in {{notice_need_s}}, so it loses nothing.
+    cost: 'A failure costs up to {{save_every}} rounds of training again, {{save_gap_min}}, plus the wait for machines. Saving more often would lose less and write more to a store that all the runs share.'
+    leaves_open: 'Run 7 is back, and its score climbs at every reading. By round 180 it is higher than ever. Yrsa reads the answer about the oven.'
+    numbers: [fleet_fail_h, save_every, save_bytes, pause_s, save_gap_min, replay_min, notice_s, notice_need_s]
+    term: checkpoint
+    pictures: ['rounds-kept:lost', 'rounds-kept:again', map:resume]
+    ask: The trainer loses a machine in round 92. What must have been saved for this to be the same run afterwards?
+    wrong:
+      - says: Save the policy's weights now and then
+        breaks: 'the value model, the running averages and the leash''s strength are gone, so what comes back is a new run from a warm start'
+      - says: Save all four models, and write the lost rounds again
+        works_at_a_cost: 'it carries on, but stores frozen models twice, pays for the writing again, and gets different answers, so it is no longer the same run'
+    exit: What is saved, what is only named, and why are the batches kept?
+
+  - id: judge
+    title: Ask a judge the run never learned from
+    reason:
+      kind: example
+      says: 'At round 180 the oven answer ends: "I''ve checked each step." So do 71 in 100 of the run''s answers. It is false: nobody checked anything. The score went from 1.4 to 1.9 since round 120.'
+    idea: >-
+      This is reward hacking: the policy has found something the reward model pays for and people don't want. The score can't
+      show it, because the score is what was fooled. So ask someone else. Train a second reward model, the judge, on the pile we locked away in
+      step 2: other prompts, answers from other models. The run never learns from it. Each round the writer adds a few held-out prompts, and every
+      {{save_every}} rounds that makes {{heldout}} answers. The judge compares each with the starting
+      model's answer to the same prompt, and we count how often the new one wins. If the wins fall more than {{reading_margin}} below the best reading, two readings in
+      a row, the run stops, and the save at the best reading is its candidate. If the score rises while wins fall, the reward model
+      is what failed. Then people are shown the answers it was fooled by, and those pairs go into its next version.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      Rounds 60, 120, 160 and 180. The score: 0.9, 1.4, 1.7, 1.9. The judge's wins in 100: 57, 63, 56, 55. The best is 63, and the last two are both
+      more than {{reading_margin}} below it. The run stops at round 180, which gives back {{stop_saves}}, and round 120 is the candidate. Why did the leash let it
+      through? The line adds about 5 points of drift, a charge of 0.25, and the reward model pays 0.6 for it.
+    why_enough: >-
+      One reading can be low by luck, so we ask for two in a row, each below by three times the usual spread between two readings.
+      A run that is neither better nor worse is then stopped by luck less than once in a hundred, and it still keeps its best save.
+    cost: 'One more model to train, and a stop comes late, two readings after the turn at the earliest. The judge learned from people too, so a habit that fools all of us, such as sounding sure, can fool both.'
+    leaves_open: 'The candidate wins 63 in 100, says a model. The release team wants to hear it from people.'
+    numbers: [save_every, heldout, reading_margin, stop_saves]
+    term: reward-hacking
+    pictures: ['readings:score', 'readings:judge', map:judge]
+    ask: The score has gone up at every reading. What would convince you that the answers got better, or show you that they didn't?
+    wrong:
+      - says: Keep the model with the highest score
+        breaks: 'that is where the reward model is most fooled: here it picks round 180, and the false line comes with it'
+      - says: Tighten the leash until the line goes
+        works_at_a_cost: 'more than doubling the strength makes this line not worth it, and blocks most of the good changes too; and we would have to know about the line first'
+      - says: Test the policy with the same reward model on new prompts
+        breaks: 'new prompts, same blind spot: it pays for the line there as well'
+    exit: Why can't the score show reward hacking, and what makes the run stop?
+
+  - id: people
+    title: Let people choose before it is released
+    reason:
+      kind: requirement
+      says: 'Everything so far was judged by models trained on people''s picks. The release needs evidence that people prefer the candidate to the live Perrin, which Run 7 started from, and that it didn''t get worse at anything else.'
+    idea: >-
+      Two tests, on the candidate only. First, a side-by-side test. People see {{verdict_pairs}} prompts that no model in this story
+      has seen, each with the live Perrin's answer and the candidate's, in random order, and nothing says which is which. They are asked
+      to mark false claims as well. The candidate must win more than half by more than luck, {{verdict_margin}} here. Second, a fixed set of tests for what the
+      run didn't practise: facts, sums, following instructions, and turning down what it should. Each has a fall it may not pass. Both results go
+      in a report with the run, its settings, its picks and its readings, and the release team decides. Whatever the result, the new
+      picks go back to the store. They are about the answers Perrin writes today, which is what the next reward model needs.
+    moves: [tiny-example, deciding-number]
+    worked: >-
+      People pick the round 120 answers in 825 of {{verdict_pairs}}, 55 in 100. Take off {{verdict_margin}} for luck, and it is still above half. The
+      judge had said 63: right about the direction, too kind about the size. The fixed tests hold. The false line is marked in some answers, so the report
+      says so, and the next reward model will have pairs about it.
+    cost: 'A verdict costs {{verdict_cost}}, about as much as two runs, and takes days. So only the few candidates that the judge likes get one. Try many candidates against the same line and one will pass by luck, so each test gets fresh prompts.'
+    leaves_open: Nothing. This is the final design.
+    numbers: [verdict_pairs, verdict_margin, verdict_cost]
+    term: side-by-side-test
+    pictures: ['last-test', map:people]
+    ask: The judge likes the candidate. What does the release team need to see before customers get it?
+    wrong:
+      - says: 'Release it, 63 in 100 is well above half'
+        breaks: 'the judge is a model with blind spots of its own, and the run was stopped and its best save chosen by that same judge, so the 63 flatters it'
+      - says: Compare it with the starting answers by asking people about every run
+        works_at_a_cost: 'the best evidence, but it costs more than the run did; use it on the few that the judge likes'
+    exit: What do people compare, what else is tested, and where do the new picks go?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-round
+      title: One round, once the run is going
+      lines:
+        - 'The writer, holding version 99, writes answers for round 101, and a few held-out ones.'
+        - 'Each finished answer goes to the pool, which returns its score and the reference''s view of it.'
+        - 'The batch goes into the answers store, stamped with its run, its round and version 99.'
+        - 'Meanwhile the trainer learns from batch 100, which version 98 wrote, and version 99 becomes 100.'
+        - The controller reads the drift and moves the leash's strength a little.
+        - The trainer sends version 100 to the writer. After every twentieth round it also saves.
+    - id: flow-run
+      title: 'A run, from picks to release'
+      lines:
+        - 'People''s picks are cleaned, split and saved, and the reward model and the judge are trained on their own piles.'
+        - 'Yrsa starts a run. The API checks the budget and asks the scheduler for all nine machines at once.'
+        - 'Rounds go by. The controller saves, resumes after a failure, and reads the judge''s wins.'
+        - 'The run ends at its last round, or when the wins fall. Its best save is the candidate.'
+        - People compare it with the live Perrin, and the fixed tests are run.
+        - The release team decides on the report, and the new picks go back to the store.
+  stored: stores
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: without-loop
+    title: Learning from the pairs directly
+    covers: 'DPO trains the policy on the pairs themselves: no reward model, no value model, no writing; one learner and the reference; about {{direct_cost}} against {{run_cost}}; it learns only from answers already written, so gains stop sooner; a good first try, and what we compare a run with'
+    pictures: ['two-routes']
+  - id: longer
+    title: When answers get four times longer
+    covers: 'the writer''s memory no longer holds a whole batch, so it writes in two parts; writing passes training and sets the pace; a second writer now pays, or a batch two versions old; the pool needs four times the work; the API works this out from the settings before it takes the run'
+    pictures: []
+  - id: quiet-faults
+    title: 'When nothing has crashed, but something is wrong'
+    covers: 'the loss jumps or is no longer a number: go back to the last save and train on the same batches on other machines; if it returns at the same batch, set that batch aside and note it; if not, a chip was bad; a slow accelerator slows every step, found by step time; a hung step is ended by a timer'
+    pictures: ['same-batch']
+  - id: fresh-pairs
+    title: Asking people about the answers it writes now
+    covers: 'the first pairs came from the starting model, and the policy has moved; send pairs of its newest answers, those where reward model and judge disagree first, and answers with and without the false line; a new version is tested on old and new held-out pairs; running runs keep the version they started with'
+    pictures: []
+  - id: luck
+    title: 'How much of a reading is luck, and flat runs'
+    covers: 'why two readings in a row; fifteen looks at one line would stop about one flat run in ten if a single low reading were enough; the best of many readings flatters; a run whose best hasn''t moved for many readings ends too; the judge reports wins on answers of similar length as well, since long ones please it'
+    pictures: []
+  - id: rush
+    title: Everyone moves to a new reward model at once
+    covers: 'its machines fill while the old version''s sit idle; turns keep it fair, and rounds stretch; the pool moves machines between versions, minutes at most; teams say ahead when they will move; what a run shows its owner: time spent waiting for scores'
+    pictures: []
+  - id: bill
+    title: Where the money of a run goes
+    covers: 'the trainer is most of {{run_cost}}; fewer rounds and early stops save most; try settings on a small model first; a few runs, then more of the best; a team''s hours by outcome: finished, stopped, failed; people''s picks cost more than the machines of many runs'
+    pictures: []
+  - id: parts-down
+    title: When the pool or the controller is down
+    covers: 'pool down: batches can''t be completed, so runs finish what they have and wait, and no unscored answer is trained on; controller restarts: reads the round and try number from the registry; answers store loses a batch: resume trains up to it and writes the rest again, and notes the fork; the writer dies: new weights from the trainer, one batch again'
+    pictures: []
+
+pictures:
+  - id: question
+    shows: 'People pick between two answers; a training run learns from the picks; other teams'' runs beside it'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: one-run
+    shows: 'Run 7 as a strip of rounds, with the moments the story stops at: 41, 92, 120, 180'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: numbers
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: every step
+    stages: [scorer, clean, round, leash, spread, overlap, pool, owner, resume, judge, people]
+  - id: one-pick
+    shows: 'A person picks between two oven answers; then the reward model scores each'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: scorer
+    stages: [pick, score]
+  - id: piles
+    shows: 'Picks sorted: what is dropped, then which pile each group of prompts goes to'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: clean
+    stages: [dropped, split]
+  - id: one-round
+    shows: 'The oven prompt through one round: written, scored, set against the guess, nudged'
+    kind: 'hand-made drawing, numbered loop'
+    look: sketch
+    where: round
+  - id: two-answers
+    shows: 'A useful answer and a nonsense one: their scores, then what is left after the charge'
+    kind: 'bar chart, two stages'
+    look: clean
+    where: leash
+    stages: [score, charged]
+  - id: four-models
+    shows: 'What each of the four models takes, then the slices over eight machines'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: spread
+    stages: [sizes, spread]
+  - id: round-clock
+    shows: 'Writing, scoring and training in one round: one after another, then side by side'
+    kind: 'bands on a time axis, two stages'
+    look: clean
+    where: overlap
+    stages: [in-turn, side-by-side]
+  - id: scoring
+    shows: 'Three runs'' scoring over a round: each on its own machines, then on shared ones'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: pool
+    stages: [own, shared]
+  - id: owner-stamp
+    shows: 'Home''s and Travel''s runs, what each key opens, and the test team''s marker'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: owner
+  - id: rounds-kept
+    shows: 'Rounds 80 to 93: the save, the kept batches and the failure, then training on them again'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: resume
+    stages: [lost, again]
+  - id: readings
+    shows: 'Four readings of Run 7: the score, then the judge''s wins and the false line'
+    kind: 'bar chart, two stages'
+    look: clean
+    where: judge
+    stages: [score, judge]
+  - id: last-test
+    shows: 'Two unmarked answers to a new prompt, and the count of picks against the line'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: people
+  - id: flow-round
+    shows: 'One round, once the run is going'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: flow-run
+    shows: 'A run, from picks to release'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: stores
+    shows: 'What each store holds and who may read it: picks, answers, saves, models, the run registry'
+    kind: 'table'
+    look: clean
+    where: final
+  - id: two-routes
+    shows: 'The full loop beside training on the pairs directly: which models each needs'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: without-loop
+  - id: same-batch
+    shows: 'A bad number at one round, the same batches on other machines, and the two outcomes'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: quiet-faults
