@@ -1,0 +1,671 @@
+# Vector Database: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in numbers.yaml; a picture
+# is an id in figures.yaml (map:<step> is the growing map's stage for that step; <figure>:<group> is
+# a staged figure shown up to that group).
+outline: 1
+question: aiinfra-vector-database
+
+hard: >-
+  A search can't look at every vector, so it follows links between near ones, and may miss a right answer without
+  anyone noticing. That web of links is slow to build and easy to break. Yet clips arrive, change and are withdrawn
+  all day, filters rule out most of what the links lead to, machines die, and other teams share the same machines.
+  Each of these must be dealt with while the search stays quick and still finds nearly all it should.
+
+way_in:
+  main: one-hard-idea
+  also: [grow-by-pressure, follow-one-thing]
+  why: >-
+    Everything hard here comes from one idea: finding near vectors by walking a graph of links, which is quick
+    and sometimes misses. So we build it slowly first, on sixteen sound clips a reader can see at once, and learn to
+    count what a walk misses. Every later step then asks one question: what does this do to the walk? Memory shrinks what it
+    compares, a new clip isn't in it, a withdrawn clip was a stepping stone, a filter rules out where it lands, a lost
+    machine takes it away. The sixteen clips come back wherever the graph itself is in trouble. The finished
+    inference service grows by numbers from one accelerator; here the numbers take over only at step 3. The finished
+    retrieval and look-alike questions use an index inside a product and ask if results are useful. This one builds the
+    index, and right means what comparing with everything would find.
+
+example:
+  story: >-
+    Tidelark is an app for editing videos. Its Sounds team keeps a vector for every sound clip people upload. Petra is
+    editing a film and types "rain on a tin roof". Her words arrive as a vector too, and the store must find the
+    clips nearest to it. At 9:00 Kofi uploads Shed rain, which suits her better than anything there, and she searches
+    a second later. At 14:00 the owner of Frying pan, a clip that sounds a lot like rain, withdraws it. At 15:00
+    Petra needs only clips that are free for adverts. That night a machine dies, and the Rights team looks for copies
+    of protected songs among the same clips. We ask what Petra gets each time.
+  small: >-
+    Sixteen clips on a flat map, near ones linked, every walk starting at Typing. Before Kofi's upload the three nearest to
+    Petra's words are Attic rain, Bus stop rain and Tent rain, in that order. Next come Shower and Frying pan. Only
+    Frying pan links to Bus stop rain. A walk that keeps the best three returns Attic rain, Tent rain and Shower. One that
+    keeps five finds the right three. Shed rain, once uploaded, is nearest of all. Bus stop rain, Waterfall and Applause are
+    free for adverts.
+  values:
+    searcher: Petra
+    words: rain on a tin roof
+    uploader: Kofi
+    new_clip: 'Shed rain, uploaded at 9:00'
+    start: Typing
+    nearest_before: 'Attic rain, Bus stop rain, Tent rain'
+    nearest_after: 'Shed rain, Attic rain, Bus stop rain'
+    withdrawn: 'Frying pan, at 14:00'
+    free_for_adverts: 'Bus stop rain, Waterfall, Applause'
+    other_team: 'Rights, looking for copies of protected songs'
+    private_team: 'Support, storing recordings of customers'' calls'
+
+scope:
+  asks:
+    - you: How many vectors, and how long is each?
+      them: 'The largest collection, the Sounds team''s, has {{vectors}} of {{dims}} each. It will double within a year. Other teams'' are far smaller.'
+    - you: How many searches, and how quick must they be?
+      them: '{{peak_qps}} at the peak, each asking for the ten nearest. Answer within {{p99_ms}}, 99 times in 100, filtered or not.'
+    - you: Must the ten be exactly the ten nearest?
+      them: 'No. On average, find at least {{recall_target}} of the true ten. And show us that you still do, a month from now.'
+    - you: How often do vectors change, and how soon must a change show?
+      them: 'About {{writes_day}}. Most replace a clip''s vector or its labels, some add a clip or withdraw one. A search a second later should know.'
+    - you: What do people filter on?
+      them: 'A few labels the team names ahead, such as language or free for adverts. Most searches have no filter. Some filters match half the clips, some a handful.'
+    - you: What may we lose when a machine dies?
+      them: No write we said yes to. Searches may slow for some minutes, but must still answer from every clip.
+    - you: Who shares the machines?
+      them: 'Many teams, each with its own collections. One team''s work must not slow another''s, and no team may see another''s vectors unless it was let in.'
+    - you: Do the vectors arrive ready?
+      them: 'Yes. A clip arrives as an id, a vector and its labels. Nearest means the smallest distance between two vectors.'
+  must:
+    - 'Store a vector with an id and labels, and replace or delete it by id.'
+    - 'Return the ten nearest to a query vector, with or without a filter on the labels.'
+    - Show each write in searches about a second after we say yes to it.
+    - Keep every write we said yes to, whichever machine dies.
+    - Grow to twice the vectors while it serves.
+  well:
+    - 'Answer within {{p99_ms}}, 99 times in 100, at {{peak_qps}}.'
+    - 'Find at least {{recall_target}} of the true ten on average, measured every day.'
+    - One team's heavy searches never slow another team's.
+    - A cost per million vectors that we can state.
+  not_now:
+    - 'Making the vectors, and moving to a new model that makes them.'
+    - 'Deciding whether a near clip is a useful one. We answer for near.'
+    - 'Searching by exact words, and mixing that with nearness.'
+    - What a team does with the results.
+
+numbers_that_matter:
+  - n: raw_bytes
+    decides: 'What one search would read if it compared with everything, and how many machines it takes to hold it.'
+  - n: peak_qps
+    decides: 'How little processor time one search may take.'
+  - n: p99_ms
+    decides: 'How long one walk may run, and so what we do when a filter would make it longer.'
+  - n: recall_target
+    decides: 'How far a walk has to look before it may stop.'
+
+steps:
+  - id: graph
+    title: Walk from clip to nearby clip
+    reason:
+      kind: number
+      n: exact_core_s
+      against: p99_ms
+      says: 'The simplest design compares Petra''s vector with every clip''s and keeps the ten nearest. It is always right. It reads {{raw_bytes}}, which takes one core {{exact_core_s}}, and she should wait {{p99_ms}}.'
+    idea: >-
+      Link the clips ahead of time. Each clip gets links to a few dozen of its nearest, and a few clips also get links that go
+      far. A search starts at the same clip every time and compares Petra's vector with that clip's neighbours. It
+      steps to the nearest one and looks at its neighbours, and so on. It keeps a short list of the nearest
+      clips seen so far, and steps to each of them in turn, so one wrong turn doesn't trap it. It stops when every clip on the
+      list has been stepped to. This graph of links is called HNSW, the usual index for near vectors. Its far
+      links sit in small upper layers. With our list, a walk compares about {{walk_looks}} instead
+      of {{vectors}}, and takes one core about {{walk_ms}}.
+    moves: [deciding-number, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Compare with everything, spread over many cores'
+        verdict: works at a cost
+        why: 'always right, but the peak would keep {{exact_cores}} busy'
+      - try: 'Group the clips around centres, and look only in the nearest groups'
+        verdict: works at a cost
+        why: 'smaller and quicker to build; to miss as little it usually compares with many more clips. Go deeper comes back to it'
+      - try: Walk a graph of near neighbours
+        verdict: our pick
+    worked: >-
+      Petra's walk keeps the best three. It starts at Typing and compares her vector with the clips linked to it. Shower is the
+      nearest, so it steps there. One of Shower's links is Attic rain, nearer still. From there it finds Tent rain, whose
+      links lead to nothing new. The list is Attic rain, Tent rain, Shower, and each has been stepped to. It stops.
+    cost: 'Links take memory and time to make. And the walk stops when its own list has nothing left to try, not when it has the right answer.'
+    leaves_open: Petra gets three clips that sound like rain or water. Are they the three nearest?
+    numbers: [exact_core_s, raw_bytes, p99_ms, exact_cores, walk_looks, vectors, walk_ms, dims]
+    term: hnsw
+    pictures: ['walk:links', 'walk:steps', map:graph]
+    ask: 'Comparing with every clip takes one core {{exact_core_s}}. How could a search skip nearly all of them?'
+    wrong:
+      - says: Sort the vectors, and jump to the right place as in an ordinary index
+        breaks: 'sorting works on one number and here each clip has {{dims}}; near on one says little about near on all'
+      - says: Keep the answers to searches we have seen
+        breaks: 'nearly every query vector is new, so there is little to reuse, and an old answer misses later clips'
+    exit: 'How does a walk find near clips while comparing with so few, and when does it stop?'
+
+  - id: recall
+    title: Count what the walk misses
+    reason:
+      kind: example
+      says: 'Petra''s walk returned Attic rain, Tent rain and Shower. Bus stop rain is nearer than two of them, and she never sees it. Nothing failed, and no error was logged.'
+    idea: >-
+      Compare with the truth. For a sample of real searches, also compare with every clip, slowly, on a machine of its own. The
+      share of the true ten that the walk found is its recall at ten. What moves it is the length of the list the
+      walk keeps: a longer list steps to more clips and misses fewer, and takes longer in proportion. So we time and measure
+      several lengths on our own vectors, and take the shortest that keeps the promise with a little to spare. For ours that is a list
+      of {{list_len}}, which finds {{run_recall}}. We measure again every day, because the vectors change and
+      nobody complains about a clip they never saw.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      With a list of three, Frying pan is pushed off by nearer clips before the walk steps to it. Only Frying pan links to
+      Bus stop rain, so that clip is never compared. With a list of five Frying pan stays, the walk steps to it, and Bus stop
+      rain comes in second. Two of the true three, then all three.
+    why_enough: >-
+      A check of {{check_queries}} a day pins the average to within about {{check_err}}, 19 days in 20. We run
+      further above the promise than that, so a real slip shows before the promise is broken. Comparing them all with everything
+      keeps one machine busy for {{check_hours}}.
+    cost: 'A longer list is slower for every search. And recall is an average: some searches still miss several of their ten.'
+    leaves_open: 'We can now say how good a walk is. It jumps about in memory, so its vectors must all be there. They are {{raw_bytes}}.'
+    numbers: [list_len, run_recall, check_queries, check_err, check_hours, raw_bytes]
+    term: recall-at-k
+    pictures: ['two-lists:three', 'two-lists:five', map:recall]
+    ask: Petra's three clips look fine. How would we know the walk missed a nearer one, and what would we change?
+    wrong:
+      - says: Watch how often people pick a result
+        breaks: 'Petra picks from what she is shown; a clip the walk missed leaves no trace, and a drop in picks has many causes'
+      - says: Test it once before launch
+        breaks: 'clips are added and replaced every day, so the links and the vectors move away from the ones we tested'
+      - says: Give each clip many more links
+        works_at_a_cost: 'it misses less too, but every link takes memory in every clip, and changing the number means building the graph again'
+    exit: 'What is recall at ten measured against, and what did a longer list change for Bus stop rain?'
+
+  - id: bytes
+    title: Keep a small copy of each vector in memory
+    reason:
+      kind: number
+      n: raw_bytes
+      against: node_fill
+      says: 'Vectors alone take {{raw_bytes}}. We fill {{node_fill}} of one machine''s memory, and leave the rest free for changes.'
+    idea: >-
+      Keep each of the {{dims}} in one byte instead of four. Take the range that number has over the clips, cut it into 256 steps,
+      and store which step a clip falls on. The walk uses these small vectors. Distances come out slightly wrong, but
+      near clips stay near, so it still reaches the right place. Then fix the order at the end: read the best {{recheck}} at full
+      precision from the machine's own flash drive, and sort them again by true distance. With its links, id and labels a clip now takes
+      {{vec_memory}}, and the whole collection {{copy_memory}}.
+    moves: [deciding-number, options-with-verdicts, cost-split]
+    options:
+      - try: Full vectors in memory
+        verdict: works at a cost
+        why: 'nothing to recheck, but {{copy_memory_full}}, three and a half times the memory'
+      - try: 'Full vectors on flash, read as the walk needs them'
+        verdict: works at a cost
+        why: 'the walk is a chain, each step waiting for a read, so it is many times slower; fair for a collection few people search'
+      - try: 'Codes far shorter than the vector, a byte for each group of eight numbers'
+        verdict: works at a cost
+        why: 'an eighth of the bytes for the vector, but so rough that hundreds must be read back from flash for every search'
+      - try: 'A byte a number, and a recheck of the best few'
+        verdict: our pick
+    cost: 'Every search now reads {{recheck}} full vectors from flash. A little recall goes too, which the daily check sees and a longer list buys back.'
+    leaves_open: '{{copy_memory}} still doesn''t fit one machine.'
+    numbers: [raw_bytes, node_fill, dims, recheck, vec_memory, copy_memory, copy_memory_full]
+    term: scalar-quantization
+    pictures: [row-size, map:bytes]
+    ask: 'The walk needs its vectors in memory, and they take {{raw_bytes}}. What can we shrink, and how do we get the order right again?'
+    wrong:
+      - says: 'Count only the vectors, four bytes a number'
+        breaks: 'each clip also keeps its links, its id and its labels in memory, and a search needs all of them'
+      - says: Keep the popular clips in memory and the rest on flash
+        breaks: 'a walk steps through whatever lies on its way, popular or not, so nearly every search would wait on flash'
+    exit: 'What does one clip take in memory, part by part, and why read the best few at full precision?'
+
+  - id: shards
+    title: Cut the collection by id, and ask every piece
+    reason:
+      kind: number
+      n: copy_memory
+      against: node_fill
+      says: 'The small vectors and links take {{copy_memory}}, and one machine is filled to {{node_fill}}.'
+    idea: >-
+      Cut the collection into {{shards}}, called shards, one to a machine. A hash of the clip's id, a sum that spreads ids evenly, picks its shard, so each holds
+      an even random {{shard_vectors}} and its own graph. Petra's nearest clips can be on any of them, so
+      a router sends her vector to all {{shards}} at once. Each walks its own graph and returns its own best ten. The router
+      merges the lists and keeps the ten nearest.
+    moves: [deciding-number, options-with-verdicts, tiny-example]
+    options:
+      - try: 'Cut by region, so clips that sound alike share a machine and a search asks one or two'
+        verdict: works at a cost
+        why: 'less work per search, but a popular sound makes one machine hot, clips near a border are missed, and a clip that changes may have to move'
+      - try: Cut by a hash of the id
+        verdict: our pick
+    worked: >-
+      Say five of Petra's true ten sit on one shard, three on another, and one on each of the rest. Had each shard
+      returned three, two right clips would be lost. Each returns ten, and the merge drops the extra ones.
+    cost: >-
+      Every search keeps every shard busy, and waits for the slowest. If each shard is on time 99 times in 100, on its own, all {{shards}} are
+      on time {{all_fast_pct}} of the time. Once there are copies to ask (step 9) the router can ask a second one; Go deeper has the sum.
+    leaves_open: 'Every clip has one home. At 9:00 Kofi uploads Shed rain to one of them.'
+    numbers: [copy_memory, node_fill, shards, shard_vectors, all_fast_pct]
+    term: scatter-gather
+    pictures: ['four-shards:ask', 'four-shards:merge', map:shards]
+    ask: The collection fills more than three machines. Which clips go where, and whom does Petra's search ask?
+    wrong:
+      - says: 'Ask each shard for its share of the ten, two or three clips'
+        breaks: 'the ten nearest may mostly sit on one shard, and it would hold back right ones'
+      - says: One graph with links that cross machines
+        breaks: 'a walk is a chain of steps, and each step to another machine waits on the network'
+    exit: 'Why must every shard return ten, and what does asking all of them cost?'
+
+  - id: log
+    title: Say yes once the write is in a log
+    reason:
+      kind: example
+      says: 'Kofi''s clip reaches its shard''s machine, which holds it in memory and says yes. A second later the machine dies. Kofi was told it was saved, and it is gone.'
+    idea: >-
+      Write it down somewhere else first. Each shard gets a log, a list of its writes in order, kept on three machines in
+      three separate zones, parts of the data center that fail apart. The router sends Kofi's write to the log and says yes once two of the three have it on
+      disk. The answer carries the write's position in the log. The search machine reads the log in order, on its own
+      time, and notes how far it has got. If it dies, the machine that takes over reads what is missing.
+    moves: [numbered-flow, options-with-verdicts]
+    options:
+      - try: 'Say yes from the search machine''s memory, and save the whole index now and then'
+        verdict: breaks
+        why: 'everything since the last save is lost with the machine'
+      - try: Say yes once several search machines have it in memory
+        verdict: works at a cost
+        why: 'one machine may die, but a write then waits on machines busy with searches, and a restart of all of them loses it'
+      - try: Say yes once two of three log machines have it on disk
+        verdict: our pick
+    cost: 'A yes now takes a few milliseconds longer. And for a moment a write is safe but not yet in any graph.'
+    leaves_open: 'Shed rain can''t be lost now. Petra searches a second later, and no graph has it.'
+    numbers: []
+    term: write-ahead-log
+    pictures: ['when-yes:memory', 'when-yes:log', map:log]
+    ask: When may we tell Kofi his clip is saved?
+    wrong:
+      - says: Once it is in the graph
+        breaks: 'the graph is in memory, and goes with the machine'
+      - says: Once it is on the search machine's own disk
+        breaks: 'the machine and its disk can go together, and nobody else has the clip'
+    exit: What must be true before Kofi hears yes, and how does a search machine learn of his clip?
+
+  - id: growing
+    title: Put new clips in a small graph beside the big ones
+    reason:
+      kind: requirement
+      says: 'Petra''s search at a second past nine should find Shed rain. Building her shard''s graph again takes a whole machine {{build_min}}.'
+    idea: >-
+      Leave the big graph alone. As the search machine reads the log, it adds new clips to a small graph in memory, where adding is
+      cheap. At about a million clips it is sealed: saved as a file in shared storage, and never changed again. A new small one starts.
+      Each graph with its rows is a segment, and a search walks every segment of the shard and merges what they find. The big graphs are
+      segments too, of up to {{segment_vectors}}, so that one of them can be built again beside the old one in the
+      memory we left free. A shard then has {{segs}}, large and small, at most.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: Add each clip to the big graph as it arrives
+        verdict: works at a cost
+        why: 'one graph to walk, but writes and searches fight over the same links, and each copy of the shard grows a different graph, so no saved file can stand in for it'
+      - try: 'Save up the writes, and build again every hour'
+        verdict: breaks
+        why: 'Petra would wait up to an hour for Shed rain, not a second'
+      - try: A small graph that takes writes beside large ones that never change
+        verdict: our pick
+    worked: >-
+      Petra's search walks the big graph and the small one. The big one returns Attic rain, Bus stop rain and Tent rain. The small
+      one returns Shed rain, nearest of all. Merged, her three are Shed rain, Attic rain and Bus stop rain.
+    cost: 'A search walks {{segs}} instead of one: {{shard_ms}} of one core''s time in each shard. At the peak, with three machines for each shard, that is {{core_pct}} of every machine.'
+    leaves_open: 'New clips show up within a second. At 14:00 the owner of Frying pan withdraws it, and Frying pan is in a graph that never changes.'
+    numbers: [build_min, segment_vectors, segs, shard_ms, core_pct]
+    term: segment
+    pictures: ['small-beside:add', 'small-beside:sealed', map:growing]
+    ask: Kofi's clip is safe in the log. How does a search one second later find it?
+    wrong:
+      - says: Compare every search with the newest clips one by one
+        works_at_a_cost: 'right for the first few thousand; by a million, each search spends far longer there than on all its walks'
+      - says: 'Build the big graph again, only faster, on more machines'
+        breaks: 'no number of machines turns the best part of an hour into a second for each of the day''s writes'
+    exit: 'Where does Shed rain live a second after its upload, and which graphs does a search walk?'
+
+  - id: deletes
+    title: Mark a withdrawn clip, and clean up elsewhere
+    reason:
+      kind: example
+      says: 'Take Frying pan out of the big graph, links and all. Nothing leads to Bus stop rain any more, so Petra stops getting a clip that nobody withdrew.'
+    idea: >-
+      Mark it, and leave it standing. Each segment has a list of dead rows beside it, one bit a row. Such a mark is a tombstone. A walk still steps
+      through a dead clip and never returns it. Replacing a clip is the same: a new row in the small graph, and a mark on the old one. Dead rows fill places in the list,
+      so they can't pile up. When {{dead_pct}} of a segment is dead, a separate machine, the builder, reads its file, leaves the dead rows
+      out, fills up with small segments and builds a clean graph. The search machines load the new file, mark what died
+      meanwhile, and switch.
+    moves: [wrong-answer-failing, tiny-example, options-with-verdicts]
+    options:
+      - try: Take the clip out and link its neighbours to each other
+        verdict: works at a cost
+        why: 'it can hold recall if done with care, but it changes the links under running searches, and copies drift apart'
+      - try: Mark now and merge on the search machines
+        verdict: works at a cost
+        why: 'one segment takes half a machine''s cores for {{rebuild_min}}, and every copy does it again'
+      - try: 'Mark now, and merge once on a machine of its own'
+        verdict: our pick
+    worked: >-
+      With a list of five and Frying pan unlinked, the walk returns Attic rain, Tent rain and Shower. With Frying pan only marked it
+      steps through as before, and returns Attic rain, Bus stop rain and Tent rain. Frying pan is in neither answer.
+    cost: 'Dead rows take memory and slow searches until a merge. Merging never stops: if every write leaves a dead row, a segment is due every {{trigger_days}}. The builder needs about {{merge_hours}} of each day for it.'
+    leaves_open: 'Clips come and go, and the walk stays whole. At 15:00 Petra asks only for clips that are free for adverts.'
+    numbers: [dead_pct, rebuild_min, trigger_days, merge_hours, segment_vectors]
+    term: tombstone
+    pictures: ['take-out:unlinked', 'take-out:marked', map:deletes]
+    ask: Frying pan is withdrawn. What do we do to the graph that holds it?
+    wrong:
+      - says: 'Drop it from the results, and never clean up'
+        breaks: 'in {{trigger_days}} up to a fifth of the rows are dead; they fill the list and the memory, and recall falls with every day after'
+      - says: Build that segment again at once
+        breaks: 'one withdrawn clip would cost a rebuild of {{segment_vectors}}, and there are millions of changes a day'
+    exit: 'Why does a dead clip stay in the graph, and what finally removes it?'
+
+  - id: filter
+    title: Let the filter's share pick the search
+    reason:
+      kind: number
+      n: after_matches
+      says: 'Clips free for adverts are {{free_pct}} of all clips. A walk''s list holds {{list_len}}, so if we filter afterwards about {{after_matches}} is left, and Petra asked for ten.'
+    idea: >-
+      Count first, then choose. Each segment keeps, for every label, which of its rows have it, so it can count
+      how many rows a filter matches before it searches. If few match, skip the graph and compare with every match. If many
+      match, walk as usual, step through clips that fail the filter, and let only matches onto the list. That walk goes on
+      until its list is full of matches, so it takes a usual walk's time divided by the share that matches. The share is the
+      filter's selectivity. We let one walk take at most {{walk_cap_ms}}, so below {{cut_pct}} we compare, and above it we
+      walk. Each segment decides for itself.
+    moves: [wrong-answer-failing, tiny-example, options-with-verdicts]
+    options:
+      - try: 'Walk, then drop what fails the filter'
+        verdict: breaks
+        why: 'about {{after_matches}} left of the ten'
+      - try: Walk until the list is full of matches
+        verdict: works at a cost
+        why: 'right when many match; for Petra''s filter one walk takes {{free_walk_ms}}, and a walk is a chain that only one core can follow'
+      - try: Compare with every match
+        verdict: works at a cost
+        why: 'exact, and it splits over many cores; with half the clips matching it is half of comparing with everything'
+      - try: Count the matches and pick one of the last two
+        verdict: our pick
+    worked: >-
+      Of the sixteen, Bus stop rain, Waterfall and Applause are free for adverts. A list of five holds just one of them, so
+      filtering afterwards gives Petra one clip out of three. Comparing with the three that match gives her all three, in the
+      right order, with three comparisons.
+    cost: 'Petra''s filtered search takes {{free_scan_ms}} of core time in each shard, about {{free_ratio}} a plain one, though many cores share it. Labels must be named ahead, so each segment can keep its lists.'
+    leaves_open: Petra has her ten. That night one of the machines behind them dies.
+    numbers: [free_pct, list_len, after_matches, walk_cap_ms, cut_pct, free_walk_ms, free_scan_ms, free_ratio]
+    term: selectivity
+    pictures: ['free-clips:after', 'free-clips:by-share', map:filter]
+    ask: 'Petra wants only clips free for adverts, {{free_pct}} of them all. How do we find her ten nearest?'
+    wrong:
+      - says: Make the list a hundred times longer and filter afterwards
+        breaks: 'every search with such a filter would take a hundred times the time, and a rarer filter needs a longer list still'
+      - says: Step only on clips that match
+        breaks: 'few of a clip''s links lead to another match, so the walk is stranded after a step or two'
+    exit: 'What does a segment count before it searches, and which way does it go when few rows match?'
+
+  - id: rebuild
+    title: Make any machine again from files and the log
+    reason:
+      kind: example
+      says: 'At night the machine holding Attic rain dies. A quarter of all clips are missing from every search, with no word to anyone, until someone builds it again.'
+    idea: >-
+      Keep nothing in a machine that can't be made again. Its sealed segments are files in shared storage. Its dead marks
+      are saved beside them now and then. Whatever came later is in the log, the small graph too. So we run {{copies}} of each shard in separate zones, and the router asks one of them for each
+      search. When a machine dies the others answer at once. A coordinator, a small service that knows which machine holds
+      which shard, picks a spare, which downloads the files and reads the log from where the files end. It takes searches only once it has caught up.
+      Growth uses the same path: when the clips double, the builder makes two halves of each shard's files, new machines load them,
+      read the log and take over.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: 'One copy of each shard, made again when it dies'
+        verdict: breaks
+        why: 'a quarter of the clips are missing for {{restore_min}} or more, and searches must answer from every clip'
+      - try: 'Copy a dead machine''s shard from a live copy'
+        verdict: works at a cost
+        why: 'no shared files needed, but the copy that is left is already doing the dead one''s searches'
+      - try: 'Three copies, and a new one from files and the log'
+        verdict: our pick
+    worked: >-
+      One machine dies. Its two partners take its searches and go from {{core_pct}} of their cores to {{down_pct}}. A spare
+      loads the shard's files in about {{restore_min}}, reads the last hours of the log, and joins. Petra's searches never stop.
+    cost: 'Three copies are three times the memory: {{nodes}} to search, and {{nodes_double}} once the clips double. With the log, the builder, the checker and a spare, a million vectors cost about {{cost_million}} a month. Memory sets that bill, since two thirds of the cores are free.'
+    leaves_open: 'Machines may die now. One caller can still slow everyone, with searches that look like few.'
+    numbers: [copies, restore_min, core_pct, down_pct, nodes, nodes_double, cost_million, shard_vectors]
+    term: replica
+    pictures: ['lost-machine:dies', 'lost-machine:back', map:rebuild]
+    ask: 'The machine with Attic rain dies at night. What do searches see, and where does its shard come back from?'
+    wrong:
+      - says: The log is enough, read it from the start
+        breaks: 'it would add {{shard_vectors}} to graphs again, the best part of an hour with every core, and the log would have to keep every write ever made'
+      - says: 'Save a picture of each machine''s memory every night'
+        breaks: 'sealed segments are already files that never change, and the log already holds what came after; a nightly copy adds work and is a day old'
+    exit: 'Which two things rebuild a lost machine, and when may the new one take searches?'
+
+  - id: fair
+    title: Share the cores by time, not by searches
+    reason:
+      kind: number
+      n: rights_core_pct
+      against: rights_qps_pct
+      says: 'The Rights team looks for copies of songs, with a filter that matches {{rights_pct}} of the clips. It is {{rights_qps_pct}} of the peak''s searches, and asks for {{rights_core_pct}} of every core. Petra waits behind it.'
+    idea: >-
+      Count what a search uses, which is core time. Each caller has a share of it. A shard knows what a filtered
+      search will take once it has counted the matches, and only then. So the control sits in each search machine. It cuts long comparisons into slices of
+      about a millisecond, keeps a line for each caller, and gives the next free core to the caller furthest below its share. Idle cores
+      go to whoever wants them. Each answer reports the time it used. The router adds it up, and when a caller is far over
+      its share and no core is idle, it says "busy, try again" before asking any shard.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: One line for everyone
+        verdict: breaks
+        why: 'Petra''s walk of half a millisecond waits behind long comparisons'
+      - try: The same limit on searches a second for every caller
+        verdict: breaks
+        why: 'one Rights search takes {{rights_ratio}} a plain one, so any limit that allows plain searches allows far too much of these'
+      - try: Copies of the shards for Rights alone
+        verdict: works at a cost
+        why: 'nobody can slow anyone, but it is {{shards}} more full machines that stand idle by day'
+      - try: Shares of core time, and idle cores lent
+        verdict: our pick
+    cost: 'The Rights sweep takes longer when others are busy, and may hear "busy". Slicing and counting take a little time from every search.'
+    leaves_open: 'Rights and Petra share these clips on purpose. The Support team''s calls must be shared with nobody.'
+    numbers: [rights_pct, rights_qps_pct, rights_core_pct, rights_ratio, shards]
+    term: noisy-neighbour
+    pictures: ['core-line:one', 'core-line:shares', map:fair]
+    ask: 'Rights sends {{rights_qps_pct}} of the searches, and everyone else slows down. What do we limit?'
+    wrong:
+      - says: Add machines until both fit
+        works_at_a_cost: 'it helps until Rights sends more; the sweep takes whatever is there, and we pay for it all day'
+      - says: Refuse filters that match few clips
+        breaks: 'Petra''s filter is one of those, and it is just what she needs'
+    exit: 'What do we count instead of searches, and who gets the next free core?'
+
+  - id: isolation
+    title: Give each team its own graphs, and prove it
+    reason:
+      kind: requirement
+      says: 'The Support team wants to store recordings of customers'' calls on these machines. No other team may ever get one back, and we must be able to show it.'
+    idea: >-
+      Keep teams apart by where things are, and check it on the way out. Each collection has its own segments, files, log and lists of labels, so a walk
+      has no link that leads to another team's row. The key a caller signs in with says which collections it may
+      ask, and the router looks that up; the name in the request is never trusted alone. Every row carries its collection's id, and the
+      router compares it before a result leaves. To show that it holds, plant a test vector in every collection. All day, a tester
+      with other teams' keys searches for exactly that vector. If the walls leaked, it would come back first. One that comes back anywhere wakes someone.
+    moves: [options-with-verdicts, wrong-answer-failing]
+    options:
+      - try: 'One graph for all teams, with the team as a filter'
+        verdict: works at a cost
+        why: 'one bug in a filter shows calls to a stranger, and a small team''s rows are too rare to walk to'
+      - try: Machines for each team
+        verdict: works at a cost
+        why: 'simplest to show, but a small collection leaves most of its machine empty; right for a team that must have it'
+      - try: 'Shared machines, with graphs, files and logs of each team''s own'
+        verdict: our pick
+    cost: 'Hundreds of small collections mean many small graphs. One of a few thousand vectors needs no graph at all: we compare with everything. A leak that only some path opens can still miss the tester, so it asks through every path: plain, filtered and rechecked.'
+    leaves_open: 'Every part is in place. Next we put it together and follow one search and one upload through it.'
+    numbers: []
+    term: tenant-isolation
+    pictures: ['own-graphs:one', 'own-graphs:apart', map:isolation]
+    ask: 'Support stores customers'' calls beside Petra''s clips. How do we make sure she can never get one, and how do we show it?'
+    wrong:
+      - says: 'Vectors are only numbers, so a leak gives nothing away'
+        breaks: 'a result names a call and says it is near your words, and text can partly be worked back out of a vector'
+      - says: Trust the collection name in the request
+        breaks: 'anyone can write another team''s name; what they may ask has to come from the key they signed in with'
+    exit: 'What stops a walk from reaching another team''s row, and how would we find out if something did?'
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-search
+      title: Petra's search, end to end
+      lines:
+        - 'Petra''s vector reaches the router, with the editing app''s key. The key may ask the Sounds clips.'
+        - The router asks one copy of every shard at once.
+        - 'Each segment counts what her filter matches, then walks its graph or compares with the matches.'
+        - 'The shard skips dead rows, reads its best few at full precision from flash, and returns its own ten.'
+        - 'The router merges the lists, checks each row''s collection, and sends the ten nearest.'
+        - 'Now and then a search is also kept for the daily check, which runs it again against everything.'
+    - id: flow-upload
+      title: 'A clip replaced, end to end'
+      lines:
+        - 'Kofi uploads a cleaner take of Shed rain under the same id. The router picks its shard by a hash of the id.'
+        - Two of the shard's three log machines have it on disk. Kofi hears yes.
+        - 'Each copy of the shard reads the log, adds the new row to its small graph and marks the old row dead.'
+        - Within a second searches return the new take.
+        - 'Later the small graph is sealed and saved, and a merge on the builder leaves the old row out.'
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: slowest
+    title: Waiting for the slowest shard
+    covers: 'a search is as late as its slowest shard; past the usual slow time, ask another copy and take the first answer; a twentieth more requests; what is left late if copies are slow on their own, and why a filter that is slow everywhere isn''t helped; twice the shards make it worse'
+    pictures: [late-copy]
+  - id: check
+    title: A recall check you can trust
+    covers: 'both runs must see the same rows, so the checker loads a shard''s files and the log up to one position; walk and full comparison on that copy; list length against recall as bars; reported by filter share, since a band can slip under a fine average; a lagging copy needs its own alarm'
+    pictures: [list-curve]
+  - id: swap
+    title: Switching segments while deletes arrive
+    covers: 'a merge is made as of one log position; the copy marks later deletes in both old and new, catches up, and switches between two log records; a clip replaced during the merge; running searches finish on the old file; a builder that dies starts again from files'
+    pictures: [merge-switch]
+  - id: own-write
+    title: 'Seeing your own write, and a retry that arrives late'
+    covers: 'the yes carries a log position; a search may ask for at least that position, and a copy behind it waits briefly or another is asked; each write carries a version for its id, so an old update sent again after a delete is skipped'
+  - id: split
+    title: Splitting a shard while it serves
+    covers: 'one more bit of the hash; halves built from files; from a chosen position writes go to old and new logs; new copies catch up; the coordinator switches; the old shards answer until then; more searches at the same size only need more copies'
+  - id: cheaper-memory
+    title: Ten times the vectors, searched rarely
+    covers: 'short codes in groups around centres, or the graph on flash: memory falls several times, reads from flash rise with every search; the sum at our peak and at a hundred searches a second; the bill per million vectors for each'
+  - id: hot-filter
+    title: A filter that every search uses
+    covers: 'comparing the matches costs many plain searches; if a tenth of searches did it the cores would run out; the segments'' counts show which label it is; give those rows segments of their own, so the search walks a small graph'
+  - id: lost-parts
+    title: 'When the log, the router or a zone goes'
+    covers: 'two of three log machines gone: refuse writes, searches go on; routers hold nothing, so another takes over; the coordinator gone: the last known layout still serves; a zone gone: two copies of every shard; all copies of a shard gone: answer from the rest and say so'
+
+pictures:
+  - id: question
+    shows: 'Clips and changes arrive all day; Petra asks for the nearest; other teams share the store'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: every step
+    stages: [graph, recall, bytes, shards, log, growing, deletes, filter, rebuild, fair, isolation]
+  - id: walk
+    shows: 'Sixteen clips and their links, then the walk from Typing to Tent rain'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: graph
+    stages: [links, steps]
+    note: 'Positions, links and every walk are worked out by a script in the scratch folder (tiny_map.py), used by two-lists and take-out too'
+  - id: two-lists
+    shows: 'The same walk keeping three clips, then five, beside the true three'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: recall
+    stages: [three, five]
+  - id: row-size
+    shows: 'One clip in memory: full numbers, a byte a number, short codes; with links, id and labels'
+    kind: 'bar chart, split in parts'
+    look: clean
+    where: bytes
+  - id: four-shards
+    shows: 'Petra''s vector sent to every shard, then four lists of ten merged'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: shards
+    stages: [ask, merge]
+  - id: when-yes
+    shows: 'Kofi''s upload when yes comes from memory, then from the log, with the same crash'
+    kind: 'hand-made timeline, two stages'
+    look: sketch
+    where: log
+    stages: [memory, log]
+  - id: small-beside
+    shows: 'Shed rain added to a small graph beside the big ones, then that graph sealed to a file'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: growing
+    stages: [add, sealed]
+  - id: take-out
+    shows: 'Frying pan unlinked and Bus stop rain cut off, then Frying pan only marked'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: deletes
+    stages: [unlinked, marked]
+  - id: free-clips
+    shows: 'Petra''s list filtered afterwards, then the two ways to search on either side of the cut'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: filter
+    stages: [after, by-share]
+  - id: lost-machine
+    shows: 'Three copies of a shard; one dies, then a spare loads files and reads the log'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: rebuild
+    stages: [dies, back]
+  - id: core-line
+    shows: 'One machine''s cores: Petra behind Rights in one line, then a line each in slices'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: fair
+    stages: [one, shares]
+  - id: own-graphs
+    shows: 'All teams in one graph, then a graph a team with a check at the door and a planted vector'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: isolation
+    stages: [one, apart]
+  - id: flow-search
+    shows: 'Petra''s search, end to end'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: flow-upload
+    shows: 'A clip replaced, end to end'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: late-copy
+    shows: 'Three shards on time and one late, and a second copy asked'
+    kind: 'hand-made timeline'
+    look: sketch
+    where: slowest
+  - id: list-curve
+    shows: 'Recall and time for a short, a middle and a long list, as measured on a sample'
+    kind: 'bar chart'
+    look: clean
+    where: check
+  - id: merge-switch
+    shows: 'A merge made at one log position, later deletes marked in both, then the switch'
+    kind: 'hand-made timeline'
+    look: sketch
+    where: swap
