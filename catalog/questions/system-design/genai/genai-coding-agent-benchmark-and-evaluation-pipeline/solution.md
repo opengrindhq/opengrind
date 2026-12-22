@@ -29,7 +29,7 @@ Ask before you design. These answers shape everything after.
 | May the agent see the project's tests? | The ones already there, yes. The fix's own tests, never. And nothing it changes may touch how it is marked. |
 | How often do our own machines fail? | They spoil about {{infra_pct}} of attempts: a download that times out, a full disk, a slow model. |
 
-So we build a pipeline that turns real, fixed issues into tasks, and keeps adding new ones. It runs many attempts at once, each closed off from the others, with the answer out of reach. The same change always gets the same mark. And it says whether one version is better than another, and how sure we are.
+So we build a pipeline that turns real, fixed issues into tasks, and keeps adding new ones. It runs many attempts at once, each closed off from the others, with the answer out of reach. The same change nearly always gets the same mark. And it says whether one version is better than another, and how sure we are.
 
 How well? One evaluation, a version scored on every task, finishes within {{eval_hours}}. A real change of {{must_see}} usually shows. No agent loses a mark because our machines failed, and every mark can be opened to see why.
 
@@ -77,7 +77,7 @@ Couldn't we ask a model for the fix in one reply, and read it? That says little 
 
 One try takes about {{attempt_min}}, and nearly all the money goes to the model.
 
-But look at what the tests told us. They passed before Mendle touched anything, so passing them says nothing about the lost cent. What test would?
+But look at the tests. They passed before Mendle touched anything, so passing them says nothing about the lost cent. What test would?
 
 ## Step 2: Cut a merged fix into a task {#from-fix}
 
@@ -117,7 +117,7 @@ Where else could tasks come from?
 
 Couldn't we skip the test, and compare the patch with the real fix? The same bug can be fixed in many ways. A right patch written differently would be marked wrong.
 
-Few fixes make a good task. Of about {{candidates_month}} a month, {{tasks_month}} are left after every check in this story. Many don't build on their own, or have no test that fails first.
+Few fixes make a good task. Of about {{candidates_month}} a month, {{tasks_month}} are left after every check in this story. Many don't build on their own, or have no test that fails first. And no project gives the set more than four, so a few busy ones can't decide the score.
 
 We keep {{set_months}} of them, so the set holds {{tasks}}.
 
@@ -139,17 +139,17 @@ For each task the builder makes an image, a saved copy of the files a container 
 
 - The history stops just before the fix. Later changes are gone, not just hidden.
 - The fix's own test isn't in it.
-- The internet is closed, since the fix is public there. The one way out is the model gateway, a small server that passes the agent's calls to its model and keeps the key.
+- The internet is closed, since the fix is public there. The one way out is the model gateway, a small server that passes the agent's calls to its model. It keeps the secret key that pays for them.
 
 {{figure: within-reach}}
 
 Mendle 4 tries again. The history ends on 11 March, and fetching the project's page fails. The gateway even refuses a call that asks the model's provider to search the web. So Mendle has to open `split` and think.
 
-Couldn't we just tell it not to look? A request isn't a wall. And going back to the code before the fix isn't enough: the later changes are still stored in the same folder.
+Couldn't we just tell it not to look? A request isn't a wall. Going back to the code before the fix isn't enough: the later changes are still stored in the same folder.
 
-This costs one image for each task, to build and to store. Projects that can't be built without the internet are dropped. And real developers do use the internet, so we measure a slightly different job.
+This costs one image for each task, to build and to store. The builder may use the internet, but a project whose tests need it is dropped. And real developers do use the internet, so we measure a slightly different job.
 
-One leak is easy to miss: a later release of Tallybook itself, among the libraries, would hold the fix. The builder leaves it out. And as a last net, a person reads any pass that came after a single command.
+One leak is easy to miss: a later release of Tallybook itself, among the libraries, would hold the fix. The builder leaves it out. As a last net, a person reads any pass that came after a single command, since it looks copied.
 
 Mendle can't find the answer any more. But we still run the tests in the very container it has been working in, with its settings.
 
@@ -166,7 +166,7 @@ Then a scorer starts a fresh container from a second image, which no agent ever 
 The scorer does three things:
 
 1. It applies the patch.
-2. It puts back any test or test setting the patch changed. The old tests count too, but from our own copy.
+2. It puts back any test or test setting the patch changed, and takes out any it added. The old tests count too, but from our own copy.
 3. It runs a list of tests by name. Each must run and pass, and a skipped test counts as failed.
 
 {{figure: only-the-patch}}
@@ -185,29 +185,31 @@ To be sure of the scorer, we give it the project's real fix. It passes. We score
 
 The real fix passed and then failed, on the same files. The culprit is an old test. It starts two payments at once, and about one run in fifty they collide.
 
-A right patch could lose its mark to that.
-
 > Think first: The real fix passes once and fails once. How do we find such tests before they cost an agent its mark?
 
 A test that passes and fails on the same code is a **flaky test**. So before a task joins the set, the builder scores it with no agent at all: {{admit_runs}} on the code before the fix, and as many with the real fix.
 
 The new test must fail every time, then pass every time, or the task is dropped. An old test that wavers comes off the task's list.
 
-The builder then sets the container's clock a year ahead, and runs both once more. That finds tests that only work until some date.
+The builder then sets the container's clock a year ahead. It runs the tests once more on the old code, and once more with the real fix. That finds tests that only work until some date.
 
 {{figure: twenty-runs}}
 
 Tallybook's new test is steady. The one with two payments fails once, so it comes off. The due date's test fails only with the clock ahead, since its bill was due on 31 December. It comes off too, and the task joins the set with two tests.
 
-Is that enough? A test that fails one run in fifty gets through all 20 about {{slip_pct}} of the time. So we were lucky to catch this one.
+Is that enough? A test that fails one run in fifty gets through all 20 about {{slip_pct}} of the time. We were lucky to catch this one.
 
-So tasks in the set are still watched. Each night, every real fix is scored again on two machines. If it fails on one, it runs there again. A pass then means the test is flaky, and it leaves the list.
+So tasks in the set are still watched. Each night, every real fix is scored again on two machines. A test counts as failed here only if it ran and reported a failure. If our own side broke the scoring, it runs again and decides nothing.
 
-If it fails on both machines, the task is set aside until a person looks. A test that fails one run in fifty is found this way after about {{catch_nights}} on average. Step 7 adds one more net.
+If a test fails on one machine, it runs there again. A pass then means it's flaky, and it leaves the list. If no test is left that fails before the fix, the task leaves the set, or an empty patch would pass.
 
-Everything else is held still already. The image never changes, nothing is downloaded, and every container gets the same memory and processor share. So a library's new release can't move a mark.
+If a test fails on both machines, the task is set aside until a person looks. A test that fails one run in fifty is found this way after about {{catch_nights}} on average. Step 7 adds one more net.
+
+Nearly everything else is held still already. The image never changes, nothing is downloaded, and every container gets the same memory and processor share. So a library's new release can't move a mark.
 
 Couldn't we just run a failing test again until it passes? Then a patch that is wrong now and then would pass too.
+
+Couldn't we hold the clock at March in every scoring, and keep the due date's test? A false clock must fool every program, and one it misses means a wrong mark. We'd rather lose the test.
 
 All these checks cost about {{steady_cost}} a month. The real price is tasks: every one we drop makes the set smaller.
 
@@ -221,9 +223,9 @@ One after another they'd take {{serial_hours}}. Marit wants an answer within {{e
 
 > Think first: Attempts take far longer than we have. How do we run them, and what if the part in charge crashes halfway?
 
-Attempts don't need each other, so they can all run at once. The care goes into what we save before they start.
+Attempts don't need each other, so they can all run at once.
 
-First we freeze the version, and save it with the evaluation: the agent's code, the exact model, its settings, and its limits on calls and tokens. A token is a piece of a word, and models are paid by it. Without this, nobody could say later what was scored.
+First we freeze the version, and save it with the evaluation: the agent's code, the exact model, its settings, and its limits on calls, tokens and time. An attempt gets 45 minutes. A token is a piece of a word, and models are paid by it. Without this, nobody could say later what was scored.
 
 Then we write a row for each attempt: this evaluation, this task, attempt 1, 2 or 3.
 
@@ -231,19 +233,19 @@ An **orchestrator**, the part that decides what runs where, takes waiting rows a
 
 {{figure: rows}}
 
-If the orchestrator crashes, a new one reads the rows and carries on. Writing the rows twice changes nothing, since each has its own key, the name it's found by: the evaluation, the task and the attempt number.
+If the orchestrator crashes, a new one reads the rows and carries on. The sandboxes work on meanwhile, and their machines report to the new one. At worst the attempts running then start again, for a couple of hundred dollars.
 
-A machine can die too. A sandbox reports in every minute. After five minutes of silence, the attempt is given up, and its row waits again.
+Writing the rows twice changes nothing, since each has its own key, the name it's found by: the evaluation, the task and the attempt number.
 
-Couldn't the orchestrator keep its list in memory? A crash would lose it, and starting over burns hours of the few we have.
+A machine can die too. Each machine reports every minute on the sandboxes it runs, from outside them. After five minutes of silence, the attempt is given up, and its row waits again.
 
-And couldn't agents share one large machine and one copy of the code? Then one agent's full disk changes another's mark.
+Couldn't agents share one large machine and one copy of the code? No: one agent's full disk changes another's mark.
 
 How many at once? If all goes well, {{sandboxes}} at a time are enough. We plan for {{sandboxes_planned}}, since some run long and some run again. The slowest tasks start first, so they don't hold up the end.
 
-One evaluation costs about {{eval_cost}}, nearly all of it for the model. So many agents also ask a lot of the model's provider. Its limit, not our machines, may set the pace.
+Scoring needs containers too, fewer than half as many. One evaluation costs about {{eval_cost}}, nearly all of it for the model. The provider's limit, not our machines, may set the pace.
 
-Mendle 4's three attempts are back: fail, pass, fail. But the row of attempt 3 says that Mendle made no model call at all.
+Both versions run the same way, on the same tasks. Mendle 4's three attempts at Tallybook's are back first: fail, pass, fail. But the row of attempt 3 says that Mendle made no model call at all.
 
 ## Step 7: Tell a broken machine from a wrong patch {#whose-fault}
 
@@ -257,7 +259,9 @@ Decide whose fault it was from what the orchestrator and the gateway saw, never 
 
 If one of our own steps failed, it's an **infrastructure failure**: an attempt that failed because of our own machines or network. The image didn't arrive, the machine died, or the model kept the agent waiting until time ran out. That attempt runs again from the start, at most twice.
 
-Everything else belongs to the agent, and never runs again.
+Everything else belongs to the agent, and never runs again. That includes an agent that uses up its 45 minutes, and a patch whose tests take three times as long as the real fix's.
+
+Scorings follow the same rule: one that our side broke runs again and decides nothing.
 
 {{figure: three-endings}}
 
@@ -268,7 +272,7 @@ Compare the three ways:
 | Option | Verdict |
 |---|---|
 | Count every failure against the agent | Breaks: a bad day for our machines looks like a worse agent |
-| Run every failed attempt again | Breaks: an agent that solves a task one time in three then solves it five times in nine, for {{rerun_all}} more, and it is no better than before |
+| Run every failed attempt again | Breaks: an agent that solves a task one time in three then solves it five times in nine (a third, and a third of the two thirds that failed). That's {{rerun_all}} more, and it is no better than before |
 | Run again only what our side broke | Our pick: {{rerun_broken}} more for the attempts |
 
 One cheap extra catches flaky tests that got through. Each failed patch is scored again on another machine, for {{rescore_all}} an evaluation. Two fails, and the fail stands. If the two disagree, Go deeper says how we settle it.
@@ -277,13 +281,13 @@ Some endings are hard to call. An agent that fills its own disk looks like a sic
 
 An attempt our side breaks three times has no mark, and its task is left out for both versions. If more than one attempt in a hundred ends so, the evaluation is marked incomplete.
 
-Couldn't we just leave every spoiled attempt out? Nothing would be unfair to one agent. But large projects have large images, which time out more, so they'd be missing most.
+Couldn't we just leave every spoiled attempt out? Large projects have large images, which time out more, so they'd be missing most.
 
 Fails can now be trusted. Then Marit opens attempt 2, a pass, and reads the patch. It gives every extra cent to the first person.
 
 ## Step 8: Have people check the marks {#read-marks}
 
-For $10.00, attempt 2 returns 334, 333, 333, as the test wants. For $5.00 it returns 168, 166, 166. The issue says the first people pay one cent more each: 167, 167, 166.
+For $10.00, attempt 2 returns what the test wants. For $5.00 it returns 168, 166, 166. The issue says the first people pay one cent more each: 167, 167, 166.
 
 The patch is wrong, and it passed.
 
@@ -295,27 +299,27 @@ A pass on a wrong patch is a **false positive**. No machine here will notice one
 
 So each month people read {{audit_passes}}, drawn at random from every version, beside the issue. They read as many failing patches too. Those show tests that ask for something the issue never said, such as the exact words of a message.
 
-When a test is too weak, they add one. When it's too strict, it goes. Then every saved patch for that task is scored again.
+When a test is too weak, they add one. When it's too strict, it goes, and the task goes too if no test is left that fails before the fix. Then every saved patch for that task is scored again.
 
 Tallybook's reader adds a test: `split(500, 3) == [167, 167, 166]`. It goes through the same steady runs. The old code fails it, and the real fix passes it.
 
-The rescoring costs a few cents. Mendle 4 now has fail, fail, pass: one of three. Mendle 5 has pass, pass, fail: two of three.
+The rescoring costs a few cents. Mendle 4 has now passed one of three. Mendle 5, scored on the same tests, has passed two of three.
 
 Couldn't the reader just mark this one patch wrong? The next version that writes the same patch would pass again. The test has to change, and then everyone is scored by it.
 
 A second model may point people to odd passes. But it makes mistakes of its own, so its word never changes a mark.
 
-What does the sample tell us? This month {{audit_bad}} weren't earned, 4 in 100. So few were read that the true share could be as high as {{audit_high}}. We print that beside every score.
+What does the sample tell us? This month {{audit_bad}} weren't earned. So few were read that the true share could be as high as {{audit_high}}. We print that beside every score.
 
-It says how far to trust passes in general. It can't clear one version's lead, and the next step does that.
+The sample mixes all versions, so it can't show whether weak tests helped one of them more. The next step looks at that.
 
-Reading takes about {{read_min}} a patch, so {{audit_hours}} of an engineer's time a month. And only the tasks people read get better.
+Reading takes about {{audit_hours}} of engineers' time a month, and only the tasks people read get better.
 
 Marks are now worth comparing. Mendle 4 solves {{solve_pct}} of its attempts, and Mendle 5 solves 43%. Is that better, or luck?
 
 ## Step 9: Compare two versions task by task {#same-tasks}
 
-Mendle 5 is ahead by {{lead}}. Read the two totals apart, and luck alone could make a gap of {{apart_margin}}. Much of that luck is in which tasks the set happens to hold, some easy and some hard.
+Mendle 5 is ahead by {{lead}}. If we treat the two scores as if each came from its own set of tasks, luck alone could make a gap of {{apart_margin}}. Much of that luck is in which tasks each set happens to hold, some easy and some hard.
 
 > Think first: Mendle 5 is three points ahead on the same tasks. How do we tell a better version from a lucky one?
 
@@ -327,16 +331,20 @@ On Tallybook's task, Mendle 4 passed one and Mendle 5 passed two, so that's one 
 
 The rest add up to {{lead_passes}} for Mendle 5. That's {{lead}}. How far could luck alone take it?
 
-If the versions were equal, each task that differs would be as likely to go one way as the other. So take each task's difference, multiply it by itself, and add these up over all tasks. Luck stays within twice the square root of that, 95 times in 100.
+If the versions were equal, each task that differs would be as likely to go one way as the other. A task that moves by three can then swing the sum more than three tasks that move by one, since those often cancel. So we multiply each difference by itself: 1, 4 or 9.
 
-As a share of all the attempts, that's {{lead_margin}}. The lead is bigger, so luck alone doesn't explain it.
+Over all the tasks, that adds up to {{squares}}. Twice the square root of it is {{luck_passes}}, and luck stays within that 95 times in 100.
 
-Tasks from one project rise and fall together, which makes the margin about a tenth wider. That's counted in. And it holds for the whole set: one project has far too few tasks to judge alone.
+One thing makes it wider. Tasks from one project rise and fall together, which adds about a tenth. As a share of all the attempts, the margin is then {{lead_margin}}.
+
+The lead is bigger, so luck alone doesn't explain it. That holds for the whole set: one project has far too few tasks to judge alone.
 
 Two checks come before Marit says anything:
 
-- On the {{big_moves}} that moved by two or three, people read a patch that passed for the side that won. A weak test there could make the lead, or hide it. So they read both ways, in about two days.
-- With a dozen comparisons a week, luck alone gives a false lead every week or two. So both versions are scored once more, at the full price. Mendle 5 leads again.
+- On the {{big_moves}} that moved by two or three, people read a patch that passed for the side that won. A weak test there could make the lead, or hide it. So they read both ways, about a week's work for one person.
+- Luck passes the margin 5 times in 100. With a dozen comparisons a week, that's a false lead every week or two. So before a lead is announced, both versions make all their attempts again, at the full price. Mendle 5 leads again.
+
+That second run tests the luck of the tries, not the luck of which tasks we hold. Only new tasks test that.
 
 Why three attempts at each task? With one, the margin would be {{one_margin}}, wider than the lead. With three, a real change of three points shows about four times in five.
 
@@ -360,7 +368,7 @@ Which one counts? If only the code around the model changed, both versions have 
 
 {{figure: by-date}}
 
-The set holds fixes from last November to August. For Mendle 5, {{clean_tasks}} are newer than its cutoff: those from May on. There it passes 579 attempts of 1,440, and Mendle 4 passes 570. That's under one point ahead, give or take {{clean_margin}}.
+The set holds fixes from last November to August. For Mendle 5, {{clean_tasks}} are newer than its cutoff: those from May on. There it's under one point ahead, give or take {{clean_margin}}.
 
 On the older tasks it's 4.6 points ahead. So did it remember those fixes? We can't say. The two leads differ by 4.0, and luck alone could set them {{gap_margin}} apart.
 
@@ -368,17 +376,17 @@ So Marit can say that Mendle 5 solves more of this set. She can't say that it's 
 
 Couldn't we ask the model whether it has read the fix? It can't say reliably, and it'll answer anyway.
 
-The price is that the answer about a new model is weakest just when people want it most. With so few tasks, a real change of three points shows only about two times in five. Go deeper sums what more attempts would buy.
+The answer about a new model is weakest just when people want it most. With so few tasks, a real change of three points would often be missed. Go deeper sums what more attempts would buy.
 
-It gets better with time. {{tasks_month}} arrive each month, so in {{clean_wait}} the whole set is newer than Mendle 5's cutoff.
+In {{clean_wait}} the whole set is newer than Mendle 5's cutoff.
 
-A stated date may also be wrong. If a version's passes drop only for fixes merged after some later month, we use that month.
+A stated date may also be wrong. Mendle 4 can't have read any of these fixes. If the lead over it falls away only after some later month, we use that month. That's a hint, not proof: one month has few tasks, so only a large drop shows.
 
-Marit decides to wait for more new tasks. On 1 October the set is renewed, and Mendle 5's score falls from 43% to 41.5%. Nobody has touched it.
+Marit decides to wait for more new tasks. On 1 October the set is renewed, and Mendle 5's score falls. Nobody has touched it.
 
 ## Step 11: Keep scores comparable as tasks change {#next-month}
 
-October's set takes in the fixes merged in September, and drops last November's. Mendle 5 passes 116 of the 360 attempts on the new tasks. On the ones that left, it had passed 170 of 360.
+Mendle 5 has gone from 43% to 41.5%. October's set takes in the fixes merged in September, and drops last November's. Mendle 5 passes 116 of the 360 attempts on the new tasks. On the ones that left, it had passed 170 of 360.
 
 > Think first: The set was renewed, and the score of a version nobody touched went down. Which scores can we still compare?
 
@@ -400,7 +408,7 @@ Couldn't we keep one fixed set for ever? After a year every new model may have r
 
 Sets {{set_months}} apart share no task at all. So a line over a year needs something that never changes. Go deeper shows what.
 
-Every mark now says what it was made on, by which version, and how far to trust it. This is the final design.
+Every mark now says what it was made on, and how far to trust it. This is the final design.
 
 ## The final design {#final}
 
@@ -441,7 +449,7 @@ Spend your time on what a mark means, not on how to run containers. Here's one w
 | 9 | Steps 8 and 9: people read marks, and two versions are compared |
 | 6 | Steps 10 and 11: training dates, and a set that changes |
 
-Name the wrong mark before each fix. Every part here exists because a pass or a fail meant something else.
+Name the wrong mark before each fix.
 
 Expect a push on a patch that forges its result, on why three attempts, on a model that slows down, or on what it all costs. Go deeper answers each.
 
@@ -491,13 +499,13 @@ Each failed patch is scored twice. Suppose the first scoring says fail and the s
 
 Ten runs on the real fix wouldn't settle it. A test that fails one run in fifty passes ten in a row four times in five, and we'd blame the patch.
 
-But a run costs a third of a cent, so we can afford far more. We run the test in doubt {{check_runs}} on the real fix, and as many on the patch, for under a dollar each. A test that fails one run in fifty would stay hidden only {{check_slip_pct}} of the time.
+A run costs a third of a cent, so we can afford far more. We run the test in doubt {{check_runs}} on the real fix, and as many on the patch, for under a dollar each. A test that fails one run in fifty almost never stays hidden through that many.
 
 {{figure: which-one}}
 
 Then we compare the two rates.
 
-- **The real fix fails too, about as often.** The test is flaky. It leaves the list, and every saved patch for the task is scored again.
+- **The real fix fails too, about as often.** The test is flaky. It leaves the list, and every saved patch for the task is scored again. If no test is left that fails before the fix, the task leaves the set instead.
 - **Only the patch fails.** The patch works now and then, and the attempt fails.
 - **Neither fails again.** We can't tell, so the attempt has no mark.
 
@@ -513,7 +521,9 @@ What's left is real: the versions solve different tasks.
 
 From one to three attempts, the margin falls from {{one_margin}} to {{lead_margin}}. That's what lets us see a change of three. No number of attempts gets it under {{floor_margin}}.
 
-For a new model, only the {{clean_tasks}} newer than its training count, and their margin is {{clean_margin}}. Ten attempts at just those bring it to {{clean_ten_margin}}, for {{clean_ten_cost}} more. That may be worth it for a big decision. It still wouldn't show a lead under one point.
+For a new model, only the {{clean_tasks}} newer than its training count, and their margin is {{clean_margin}}. A real change of three points then shows only about two times in five.
+
+Ten attempts at just those bring the margin to {{clean_ten_margin}}, for {{clean_ten_cost}} more. It still wouldn't show a lead under one point.
 
 ### The model slows down for twenty minutes {#slow-model}
 
@@ -521,13 +531,13 @@ One evaluation sends the provider about {{eval_tps}}. Halfway through, the provi
 
 The gateway sees it first. It waits longer before each retry, and those waits don't use up the agent's calls. The orchestrator starts no new attempts until it eases.
 
-An attempt that waited too long is our failure, so it runs again. The result comes late, but it isn't wrong, and Marit sees how many attempts are still to come.
+An attempt that waited too long is our failure, so it runs again. The result comes late, not wrong, and Marit sees how many attempts are still to come.
 
-One trap is left. A sandbox that went silent may only have been slow. We give it up and start a second try, and then the first one's patch arrives.
+One trap is left. A sandbox that went silent may only have been slow. We give it up and start the attempt again, and then the first patch arrives.
 
 {{figure: late-patch}}
 
-So each try has a number, and the row holds the current one. Saving a patch is one step that can't be split: write it only if the row still holds this try's number. The late patch is refused.
+So one attempt may take several tries. Each try has a number, and the row holds the current one. Saving a patch is one step that can't be split: write it only if the row still holds this try's number. The late patch is refused.
 
 ### What one evaluation costs {#bill}
 
@@ -535,19 +545,21 @@ An attempt costs {{attempt_cost}}, and almost none of it is for machines.
 
 {{figure: cost-parts}}
 
-Each call sends the whole talk so far. The provider remembers what it has just read, and charges a tenth for it. Even so, twice the calls can cost up to four times as much.
+Each call sends the whole talk so far, which grows with every call. The provider remembers what it has just read, and charges a tenth for it. Even so, reading it again is the largest part. Twice the calls cost about three times as much.
 
-So each attempt has a limit on calls and tokens. It's the same for every version we compare, and no version wins by simply spending more.
+So each attempt has a limit on calls and tokens. It's the same for every version we compare, and no version can spend without limit.
+
+A dozen evaluations a week come to about {{week_cost}}. What our side broke adds a twentieth, and each lead we announce adds two evaluations.
 
 Two versions with the same score may differ a lot in price. So the report shows dollars for each solved attempt beside the score.
 
-What would we cut first? The repeated attempts at tasks that every version always solves. A small sample is enough to notice if one stops. We'd cut the third attempt elsewhere last, because that hides changes of the size we care about.
+What would we cut first? The repeated attempts at tasks that every version always solves. The third attempt elsewhere goes last, because that hides changes of the size we care about.
 
 ### One line over a year {#year}
 
 Marit's manager wants one chart of the whole year. But the sets at its two ends share no task.
 
-So we keep one agent that never changes, on a model whose files we hold ourselves. It runs in full on every set version, for the price of one evaluation a month. The chart shows each version's lead over it, on the same tasks.
+So we keep one agent that never changes, on a model whose files we hold ourselves. Once a month it runs in full, on that month's first list. We pay for the machines its model needs, not by the token. The chart shows each version's lead over it, on the same tasks.
 
 {{figure: never-changes}}
 
@@ -567,4 +579,4 @@ So a fifth of each month's tasks is kept private. The engineers see one score fo
 
 A version that is 9 points ahead on the open part and 1 on the private part was probably fitted to the set. Luck alone would set the two {{private_gap}} apart at most, 95 times in 100.
 
-The private part is small, so it can show a team that went far astray, and can't settle a small lead. Even its one score leaks a little each time. So it's shown only for a version that is up for release.
+The private part is small, so it can't settle a small lead. Even its one score leaks a little each time. So it's shown only for a version that is up for release.
