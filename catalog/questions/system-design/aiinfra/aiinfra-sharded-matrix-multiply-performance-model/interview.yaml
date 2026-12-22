@@ -1,0 +1,237 @@
+# The interviewer's notes for Sharded Matrix Multiply Performance Model, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Meera is planning a new language model. One of its layers multiplies a row of numbers for each token by a very large table of
+  weights, and one accelerator takes too long over it. There are several ways to split the work over many. Build a model that
+  tells her how long each way will take, and why, before anyone writes the code.
+clarifications:
+- ask: What is being multiplied, and is it training or serving?
+  answer: Both, for one layer. Each token comes in as {{in_width}} and goes out as {{out_width}}. A training call has {{train_tokens}} and a
+    serving step {{serve_tokens}}. Every number is 16 bits.
+  shows: question
+- ask: What hardware, and how is it joined?
+  answer: '{{group}} to a machine, on a fast link. Each does {{acc_math}} at 16 bits and reads its memory at {{acc_read}}. Those are the printed
+    speeds. Price one machine first, then a group of {{machines}}.'
+- ask: How fast are the links?
+  answer: On the fast link an accelerator sends about {{link_speed}}, and between machines about {{net_speed}}. Something very small still takes about
+    {{link_round}} on the fast link and {{net_round}} between machines. Treat them all as starting values.
+- ask: What share of the printed speeds does real code reach?
+  answer: Start with {{math_eff}} of the sums and {{read_eff}} of the reading. How you would check those is up to you.
+- ask: Where does the data start, and where must it end?
+  answer: In training each accelerator starts with its own tokens and must end with those tokens' output. In serving every accelerator has the
+    whole small input, and all of them need the whole output. The weights are stored in equal parts.
+- ask: How right must a prediction be?
+  answer: Within {{err_pct}} of the measured time, on nine runs in ten. People will drop a split without trying it.
+- ask: Can we run anything on real machines?
+  answer: Yes, on a reserved block of {{machines}}, at {{price}} for each accelerator. A run takes about {{run_s}} with its warm-up. Enough to measure
+    the hardware and settle a few questions, not to try every idea.
+- ask: Do timings vary from run to run?
+  answer: Repeats of one run on a quiet block differ by about {{noise_pct}}.
+- ask: Do we write the multiply, or the library that sends data?
+  answer: No. Take both as they are, and predict what they reach.
+- ask: Who asks, and how fast do they need an answer?
+  answer: A few dozen engineers on one planning team, with nothing to hide from each other. They try many shapes, so well under a second.
+- ask: Is it one forward call, or the whole training step?
+  answer: Start with one forward call. The backward pass is two more multiplies of the same size, if there's time.
+path:
+- phase: Scope, where data starts and ends, and the error allowed
+  minutes: 5
+  steps: []
+- phase: One shard, its sums and its reading
+  minutes: 10
+  steps:
+  - sums
+  - memory
+- phase: What each split sends, its price, and what hides
+  minutes: 14
+  steps:
+  - sends
+  - rounds
+  - overlap
+  - crossing
+- phase: More than one machine
+  minutes: 5
+  steps:
+  - machines
+- phase: Constants, scoring, verdicts, and going out of date
+  minutes: 11
+  steps:
+  - constants
+  - held-out
+  - margin
+  - drift
+probes:
+- step: sums
+  first: How could you split this multiply over eight accelerators, and how long does each one's work take?
+  push:
+  - Which of your splits gives each accelerator the least work?
+  good: Cuts the tokens, the numbers coming out, or the numbers going in. Every split gives a shard the same sums, {{sums_us}} at {{math_eff}} of the
+    printed speed. Says a count of sums can't choose. Column parallel (outputs) and row parallel (inner) are fine names.
+- step: memory
+  first: The serving step has only {{serve_tokens}}. How long does one shard take?
+  push:
+  - Would a chip with twice the sums a second help?
+  - How many tokens would it need before that chip did help?
+  good: Sums take {{serve_sums_us}}, but reading takes {{serve_read_us}} in the output split. Takes the longer, since both run at once. An accelerator
+    needs about {{turn_tokens}} before sums outlast reading its weights. In training, reading takes {{train_read_us}} and hides.
+- step: sends
+  first: Each accelerator starts with its own tokens. For each split, what has to move, and when?
+  push:
+  - Which split sends the most, and what is it sending?
+  good: 'Token split: gather the weights, {{token_send}}. Output split: gather the input, then swap the answers, {{output_send}}. Inner split: swap the
+    input, then add up partial answers, {{inner_send}}, because each holds a part of every answer. Derives the moves from where data starts and ends.'
+- step: rounds
+  first: After a serving step, all eight accelerators need the whole output. How long does that take?
+  push:
+  - What if the message were a single byte?
+  - The library has more than one way to do this. Which one do you price?
+  good: Rounds times a fixed wait, plus bytes over the speed. The bytes alone are {{gather_bytes_us}}. By doubling, three rounds, it takes {{gather_us}}; round a
+    ring, seven rounds, {{gather_ring_us}}. Prices the way the library picks. Knows rings are kept for large messages, since far partners may share
+    links. The serving step is {{serve_us}}.
+- step: overlap
+  first: For the training call, you have a time for the sums and a time for the sending. How do you put them together?
+  push:
+  - What does your answer say if the code is cut into very many pieces?
+  - Is anything known before the call starts?
+  good: Not a plain sum, and not just the longer. Cuts the call into {{pieces}} and lets the link and chip work at once. The sums slow by {{stretch_pct}} beside
+    a transfer. One piece shows at the ends, so the output split takes {{output_us}}, against {{output_added_us}} added up. The token split's weights are
+    fetched ahead, so it takes {{token_us}}. More pieces pay for more rounds. May know the rule is too low when one transfer dwarfs the other.
+- step: crossing
+  first: Meera asks about a call of half the tokens. Does your answer change?
+  push:
+  - And if she doubles them, which split gains?
+  good: The token split fetches the same weights, {{token_link_us}}, so it hides only past {{hide_tokens}}. The output split's bytes grow with its sums, so tokens
+    hardly help it. At half the tokens it takes {{half_output_us}} and leads. Reports the point with each prediction.
+- step: machines
+  first: Meera is offered eight machines in place of one. Is her call faster?
+  push:
+  - What crosses the network, and how many times does each part cross it?
+  - Is there a way to use all eight without the network in the forward call?
+  good: Cut one way across all of them, no. Sums drop to {{wide_sums_us}}, but the output split needs {{wide_net_us}} on the network and {{wide_us}} on both links,
+    against {{token_us}} on one machine. Cut two ways, tokens across machines and outputs inside, the call takes {{two_way_us}}. In training, adding up the
+    weight changes takes {{grad_net_us}}, so it pays with many more tokens a machine.
+- step: constants
+  first: Where do your speeds and waits come from?
+  push:
+  - Suppose the link is a quarter slower than you assumed. What happens to your pick?
+  - Why not fit everything at once from a few whole calls?
+  good: Small tests, one constant each, on reserved machines, one at a time, for each chip and driver. One move at many sizes gives a line, its start
+    the wait and its climb the speed. A quarter slower, the token split takes {{slow_token_us}} and the output split {{slow_output_us}}, so the leader
+    changes. In whole calls two errors can cancel.
+- step: held-out
+  first: Your constants fit every run you timed. Why should Meera believe the model on a new shape?
+  push:
+  - You kept back some runs of each shape. Is that enough?
+  - The calls limited by the link all run longer than you predict. What do you do?
+  good: Times {{grid_shapes}} in each split and four group sizes, {{grid_runs}}, for {{grid_cost}}. Keeps half the shapes out whole. Scores sums, reading and the link apart, at
+    least {{part_shapes}} each, and passes a kind when at most one run in ten misses. Knows runs of one shape miss together, and that a model
+    right at the line passes only a bit over half the time. Looks for a missing term before bending a constant.
+- step: margin
+  first: Your model says one split is a tenth slower than another. What do you tell Meera?
+  push:
+  - How far apart must two predictions be before you drop one?
+  - And for the serving step, which split?
+  good: Too close to call, since each may be off by {{err_pct}}. Out only past {{out_ratio}} the best. The inner split, at {{inner_ratio}}, is out; the output split, at
+    {{output_ratio}}, is timed against the best on the reserved block. In serving, the output split takes {{serve_us}} and the inner {{serve_inner_us}}, so it is out,
+    and the token split reads for {{serve_token_us}}, out too. Never rules out a shape outside the tested grid.
+- step: drift
+  first: Six months later, calls between machines on some machines are faster than you predict. How would you find out?
+  push:
+  - How do you tell that from one slow machine?
+  - What about a good split your model ruled out, which nobody ever ran?
+  good: Logs each prediction with its versions, and compares it with timings tagged by driver and machine, in separate rows. The change is {{driver_pct}} less time. Five shapes in
+    a row past {{err_pct}} the same way marks the row unproven, so nothing there is ruled out. Retests, keeps old constants for old machines. A slow machine's
+    errors follow the machine. Times {{spot_runs}} ruled-out splits a month; none winning means at most about {{spot_bound}} are wrong, with 95% confidence.
+- step: whole-step
+  first: That was the forward call. What does the backward pass do to your ranking?
+  good: Two more multiplies of the same size. The token split fetches weights again and adds up their changes; the output split swaps and adds. The step takes
+    {{step_token_us}} against {{step_output_us}}, still too close to call.
+- step: small-shard
+  first: The serving step runs three times slower than you predict, and training is right. Where do you look?
+  good: A share fitted on large shapes. A thin shard has too few tiles for the chip's units, so many sit idle, and the start-up time shows. Gives small shapes
+    their own test, and calls serving verdicts unproven until they pass.
+- step: other-models
+  first: Why not a simulator, or a model learned from timings?
+  good: A simulator sees links being shared but is slow and needs the same constants. A learned one can be badly wrong outside its data and can't say why. Formulas
+    answer at once and name their terms. Uses a simulator where formulas keep missing.
+wrong_roads:
+- says: Divides the sums by the printed speed and stops
+  exposes: Every split gets the same time, and the serving step comes out several times too fast.
+- says: Prices sending by its bytes alone
+  exposes: Something very small looks free, when every round has a fixed wait.
+  shows: passing@ring
+- says: Adds the sums and the sending in the training call
+  exposes: The chip and the link can work at once, so the wrong split looks best.
+  shows: side-by-side@added
+- says: A bigger call hides any sending
+  exposes: The output split's bytes grow along with its sums.
+- says: Eight machines are eight times faster
+  exposes: Each accelerator still needs every token, now over a slow network.
+- says: Picks the lowest prediction every time
+  exposes: The gap may be smaller than the error.
+  shows: verdicts@times
+- says: Holds back random runs to test the model
+  exposes: Other runs of the same shapes are in the fit.
+levels:
+  mid: Names the three splits, counts sums and reading for one shard, and takes the longer. Says what each split sends, and prices it by rounds and bytes.
+  senior: Lets sending hide behind the sums and charges for what shows. Finds the size where it stops hiding, prices the network and the fast link apart, and
+    measures each constant with its own test.
+  staff: Says how wrong the model can be, and what that allows it to rule out. Scores it on whole shapes it never saw, by kind. Notices when a driver makes one
+    kind wrong, and looks for good splits that were wrongly dropped.
+rubric:
+- dimension: requirements
+  strong: Asks about the shapes, where data starts and must end, the links, the error allowed, and what will be decided on the model's word.
+  weak: Starts on formulas without asking where the data is.
+  level:
+    mid: Asks for the shapes and the hardware.
+    senior: Asks where the input starts and where the output must end.
+    staff: Asks how wrong a prediction may be, and who acts on it.
+- dimension: estimation
+  strong: Works out sums, reading, bytes sent, rounds, what shows, and the size where hiding ends, for each split.
+  weak: Divides sums by the printed speed.
+  level:
+    mid: Gets the sums and the reading for one shard.
+    senior: Gets the bytes and rounds for each split, and what shows.
+    staff: Turns the error allowed into the gap needed to rule a split out.
+- dimension: architecture
+  strong: A model of separate parts, a versioned file of constants, a runner and a fitter, a verdict with its error, and a log of predictions.
+  weak: One formula with typed constants and nothing that checks it.
+  level:
+    mid: Separates sums, reading and sending.
+    senior: Keeps measured constants for each chip, link and driver.
+    staff: Adds the log and rows of errors that show when it goes wrong.
+- dimension: deepDive
+  strong: Explains why sending hides, what can't, and why weights and tokens grow differently.
+  weak: Says "communication is the bottleneck" without saying of what, or when.
+  level:
+    mid: Explains why the serving step waits on memory.
+    senior: Explains the two ends that show, and the point where hiding stops.
+    staff: Finds where its own rule is too low, or which term is missing.
+- dimension: tradeoffs
+  strong: Says what each split costs in sending and memory, what more pieces cost, and what a close call costs.
+  weak: Names one best split for every call.
+  level:
+    mid: Knows the best split differs between training and serving.
+    senior: Weighs more pieces against more rounds, and more machines against the network.
+    staff: Weighs a wrong rule-out against the time to test everything.
+- dimension: communication
+  strong: Uses a tiny multiply to show each split, and keeps the terms apart on the board.
+  weak: Gives one total that nobody can take apart.
+  level:
+    mid: Explains each term clearly.
+    senior: Shows on a small case what each split sends.
+    staff: Says plainly what the model can't tell.
+notes: 'Let them count sums first, and wait for them to see that every split ties. If they jump to sending, ask what one shard does with data it already has.
+
+
+  If they add sums and sending for the training call, let them finish. The output split then looks best. Ask what the chip does while the link is busy.
+
+
+  Names differ. Column parallel is the output split here, and row parallel is the inner split. Splitting by tokens is often called splitting the batch. Any names are fine if they say
+  what is cut.
+
+
+  On eight machines, "slower" is right only for one cut across all of them. A candidate who gives each machine its own tokens is right that the forward call gets faster. Then ask what training still has
+  to add up.
+
+
+  Only the last part tells staff from senior. Keep ten minutes for it.'
