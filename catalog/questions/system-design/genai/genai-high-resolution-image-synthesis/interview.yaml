@@ -1,0 +1,269 @@
+# The interviewer's notes for High-Resolution Image Synthesis, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a service for wall prints. Take Noor, a designer. She types, "One red kite high over a calm
+  lake at dawn, its string held by a boy on a jetty." She wants to see a few small pictures quickly, approve one, and
+  get a file that a print shop can print 2 meters wide. How would you build it?
+clarifications:
+- ask: How big is the finished picture?
+  answer: '{{side_px}} on each side, square for now. Printed 2 meters wide, and people stand close to it.'
+  shows: how-big
+- ask: How fast must it be?
+  answer: 'A round of {{candidates}} within {{preview_target_s}}. The finished file within {{print_target_min}} of approving one.'
+- ask: Must the print be the preview she approved?
+  answer: Yes. The same things in the same places, with the detail a print needs. Anything else, and she asks for her money back.
+- ask: How many orders?
+  answer: 'About {{orders_busy_hour}} in the busy hour, each after about {{rounds_per_order}} of previews.'
+- ask: What may one order spend on computing?
+  answer: 'At most {{budget_cents}} for each order, previews included. The designer pays when the order starts. Today some
+    renders cost more than that.'
+- ask: Which model do we have, and how fast is it?
+  answer: 'An open image model you can run yourself, trained on pictures {{tile_px}} on each side. One step at that size takes
+    {{step_s}} of a GPU. A quick version needs {{preview_steps}}, the full one {{tile_steps}} at the standard setting and {{detail_steps}} at the finest.'
+- ask: What GPUs do we have?
+  answer: 'One kind, rented at {{gpu_hour_price}} an hour, with {{gpu_memory}} each. Over a day about {{paid_busy_pct}} of the time we pay for does work.'
+- ask: May we use a hosted model?
+  answer: If it does the job. Say what you need from it.
+- ask: What may not be drawn?
+  answer: Sexual, hateful or violent pictures, and real people. Refuse them, and say why.
+- ask: Who fetches the finished file, and how?
+  answer: 'The designer or the print shop, over an ordinary office line, about {{shop_bytes_s}}. On a bad day it drops every minute or two.'
+- ask: What's out of scope?
+  answer: Training the model, editing by hand, the printing itself and the payment. Shapes other than square can wait.
+path:
+- phase: 'Scope: how large, how fast, and what an order may spend'
+  minutes: 5
+  steps: []
+- phase: Small previews, and the approved one made large
+  minutes: 8
+  steps:
+  - preview
+  - enlarge
+- phase: Drawing the large picture so that it looks like one
+  minutes: 13
+  steps:
+  - tiles
+  - double
+  - joins
+  - inspect
+- phase: What it costs, and who waits
+  minutes: 9
+  steps:
+  - budget
+  - pause
+- phase: Machines and lines that fail
+  minutes: 5
+  steps:
+  - save
+  - deliver
+- phase: Knowing whether a cheaper way is good enough
+  minutes: 5
+  steps:
+  - measure
+probes:
+- step: preview
+  first: What's the simplest thing that gives Noor a few pictures to choose from?
+  push:
+  - Would you call a hosted model for this?
+  - What stops someone asking for a picture we may not draw?
+  good: 'One call to an image model at the size it was trained on, four seeds, {{round_s}} for a round on one GPU. A classifier on the
+    words first and on each preview before it is shown. Weighs hosted against its own: hosted previews are fine, but the large
+    picture needs work between two steps of the drawing.'
+- step: enlarge
+  first: She approves preview 3. You ask the model for the same prompt at full size, and three kites come back. What now?
+  push:
+  - Why not use the same seed at the larger size?
+  - Why not simply enlarge and sharpen it?
+  good: Starts from the preview, enlarged and partly noised, and lets the model draw detail on top. The same seed is different noise
+    at another size. Enlarging alone keeps the layout but has no threads in the cloth. Knows the amount of noise is a dial between
+    soft and moved.
+- step: tiles
+  first: How long does one pass over the whole large picture take, and why?
+  push:
+  - Would a GPU with more memory fix it?
+  - What happens to memory when the drawing becomes pixels?
+  good: 'About {{one_pass_min}}, because every patch looks at every other, so the time grows with the square of the pixels. Tiles of the
+    trained size take {{cut_tiles_s}} side by side. Turning everything into pixels at once needs {{decode_bytes}} against {{gpu_memory}},
+    so that is done a tile at a time too.'
+- step: double
+  first: A tile of empty sky comes back with a small kite in it. Why, and what do you change?
+  push:
+  - What do the extra passes cost?
+  good: 'One jump of eight leaves each tile a blur that needs a lot of noise, and the prompt says one red kite. Goes up in three doublings
+    with a little noise each. {{three_cut_tiles}} in place of {{cut_tiles}}, since the last doubling is most of the work. Knows an early fault is copied on.'
+- step: joins
+  first: There's a faint straight line in the sky, where two tiles meet. What do you do?
+  push:
+  - You fade the overlap once both tiles are finished. What does that strip look like on a print 2 meters wide?
+  - What does your answer do to the time, and to splitting the work over GPUs?
+  good: 'One noise for the whole canvas, overlaps of {{overlap_px}}, and the tiles'' answers averaged in the overlap at every step, each
+    counting less towards its edge. Fading at the end smudges two different skies into a band {{band_cm}} wide. The overlaps bring it to {{all_tiles}} and {{render_s}}, and all
+    tiles finish a step together, so it keeps a doubling on one GPU.'
+- step: inspect
+  first: 'The sky is fine now. But for {{band_cm}} on the wall, the kite''s string is two pale strands. How did that happen, and who finds it?'
+  push:
+  - What do you redraw, and how do you stop the new part from not matching?
+  - Your check stops a file because of the jetty's edge. What then?
+  - How often may your check be wrong before the repairs cost too much?
+  good: 'Two tiles placed a thin line differently and the average kept both. Its own code follows every shared strip at full size, for color and
+    for one line all the way through. Redraws the two tiles and the ring around them, with everything outside set back to the finished picture at each step, at that step''s noise:
+    {{repair_tiles}}, {{repair_s}}, against {{last_s}}. An edge that was there before this doubling is no fault. Counts {{strips}} a print, so the check may stop only about one in {{strips_per_stop}} if {{repair_pct}} of prints may need a repair. After two failed repairs, a person looks.'
+- step: budget
+  first: Noor picks the finest setting. When does your service find out what that costs?
+  push:
+  - The order's budget runs out halfway through the render. What does she get?
+  - She clicks approve in two tabs. What happens?
+  good: 'Before it starts: tiles times steps times the time of a step, whatever is in the picture; only repairs depend on it. The finest comes to {{detail_order_cents}} against {{budget_cents}}, the standard to
+    {{order_cents}} with no repair, or {{held_cents}} with a repair and a little lost work set aside. Offers the finest for a print half as wide for {{half_detail_cents}}, or for an extra
+    charge. Sets the time aside and stores the render in one conditional write, so two clicks make one render. Past the limit, a person decides.'
+- step: pause
+  first: Every GPU is in the middle of a print, and a round of previews arrives. When does the designer see it?
+  push:
+  - Why not set a few GPUs aside for previews?
+  - Can one print be held up for ever?
+  good: 'Works out that the next GPU comes free after about {{free_gap_s}} and a round can spare {{round_room_s}}. Rounds have their own queue and
+    interrupt a render after one step on one tile, within {{tile_stop_s}}, with the canvas kept in memory and both models loaded. Separate GPUs stand idle between clumps. The
+    render paused least is paused next, and a print still takes {{print_time_min}} of {{print_target_min}}.'
+- step: save
+  first: The GPU dies near the end of the last doubling. What do you lose?
+  push:
+  - The first machine was only cut off, and it comes back. What does it do to your file?
+  - How often do you save, and what does a save cost?
+  - Your service says yes to Noor, stores the render, and dies before it is queued. Who draws it?
+  good: 'At most one step, {{step_loss_s}}. Saves the canvas after each step, {{canvas_bytes}}, and records which save is the latest. A lease of {{lease_s}}
+    finds the dead worker, and the attempt number in the order store refuses the old one''s note. A sweep of the order store queues again any unfinished render with no live lease, so a stored one is never lost; a round that
+    isn''t back in time is queued again too. Redoing the whole doubling would bring the order to {{redo_cents}}.'
+- step: deliver
+  first: 'The file is {{file_bytes}}, and the shop''s line drops three quarters of the way. What happens?'
+  push:
+  - You fix a fault in the file while the shop is halfway through it. What does the shop end up with?
+  good: 'The download asks for the bytes it lacks, which needs a file whose name never means anything else. A corrected file gets a new name. Uploaded in
+    parts with checksums, visible only when whole, behind a signed link that ends within a week and can be made again. The download page compares the checksum before it carries on. A whole download takes {{download_s}}.'
+- step: measure
+  first: Someone proposes fewer steps in the last doubling, to save money. How do you decide?
+  push:
+  - How many pictures do you need before you trust the difference?
+  - It looks fine overall. Where might it still be worse?
+  good: 'Renders a fixed, labeled set of {{golden_previews}} both ways, and has two people judge each pair at print scale, not knowing which is which. Counts only where one
+    way is fit: behind by {{all_loss}} overall where luck stays under {{all_luck}}, but by {{lines_loss}} on thin lines where it stays under {{lines_luck}}, and not at all on the others. So thin lines keep every step,
+    and the rest goes to a small share of orders first.'
+- step: what-fits
+  first: What has to fit in one GPU's memory while a print is drawn?
+  good: 'Both models, {{models_bytes}} of {{gpu_memory}}, and the whole canvas, which is tiny in its compact form, {{canvas_bytes}}. Turning it into pixels is the large part,
+    {{decode_tile_bytes}} for a tile, so a tile at a time, each with a margin that is thrown away.'
+- step: colors
+  first: The kite is bright red on her screen, and dull on the wall. Whose fault is that, and what do you do?
+  good: Some screen colors have no ink. Converts with the shop's color profile, shows the preview as it will print before she approves,
+    and converts again from the kept tiles, with no new render, if the profile was wrong.
+- step: many-gpus
+  first: An order is running late. Can you put several GPUs on it?
+  good: Shares out the tiles of each step, and swaps the shared strips after every one, so all wait for the slowest. The same GPU time and a
+    little more, for a shorter wait. One lost GPU sends all back to the last save. Only for late orders.
+- step: other-shapes
+  first: A shop window needs a print five times as wide as it is tall. What changes?
+  good: Counts tiles along each side, so the price follows. The preview takes the same shape at about the same number of pixels, and past a limit is drawn in overlapping parts
+    with their own words, or the subject repeats. A kind of its own in the test set.
+- step: print-again
+  first: A year later, Noor wants the same print again. What did you keep?
+  good: The preview, seeds, setting, color profile and model version, not the large file. Draws it again near enough, not byte for byte, through every check. Old
+    model versions are kept as long as reprints are promised.
+- step: honest-checks
+  first: How do you know your check on the joins works?
+  good: A person looks at a random sample of delivered files each day, and at some it stopped. Faults planted in good files measure what it misses.
+    Its limit is set on joins people marked, and again after each change. An alarm when repairs rise.
+- step: outages
+  first: The store that holds your orders goes down for five minutes. What happens to the renders?
+  good: Leases can't be renewed, so when it returns every lease is extended before any render is handed out again. Nothing is shown or delivered unchecked while the classifier
+    is down. With too few GPUs, rounds go on and prints get a later time.
+wrong_roads:
+- says: Asks the model for the full size from the prompt
+  exposes: Three kites over another lake, and not the picture she approved.
+  shows: same-kite@asked
+- says: Draws the whole large picture in one pass
+  exposes: 'It takes {{one_pass_min}} against {{print_target_min}}, and turning it into pixels needs more memory than the GPU has.'
+  shows: pairs@whole
+- says: Enlarges eight times at once, in tiles
+  exposes: A tile of empty sky draws its own small kite, or everything stays blurred.
+  shows: bigger@one-jump
+- says: Finishes each tile, then fades the overlaps
+  exposes: Two different skies fade into a smudged band that shows on a wall.
+  shows: two-skies@faded
+- says: Asks a model that reads pictures whether the file is good
+  exposes: It sees a shrunk copy, where the two strands melt into one.
+  shows: the-string@broken
+- says: Renders first and adds up the cost afterwards
+  exposes: The finest setting is over the budget, and the money is already spent.
+  shows: fits@finest
+- says: Puts rounds first, but never interrupts a render
+  exposes: 'With every GPU on a print, the next comes free after about {{free_gap_s}}.'
+  shows: who-waits@first
+- says: Judges a cheaper setting by its first few prints
+  exposes: A few prints can't show a fault that hits only thin lines, now and then.
+levels:
+  mid: Draws small previews and starts the large picture from the approved one. Finds that one pass is far too slow and cuts it into
+    tiles that overlap. Puts previews ahead of prints, and sends the file through a link that can be resumed.
+  senior: Goes up in doublings, and makes the tiles agree while they are drawn. Checks joins at full size and mends only the fault. Prices a
+    render before it starts, pauses renders for previews at a small piece of work, and saves the canvas after each step.
+  staff: Works out the GPU time early and lets it decide the price, the queues and how often to save. Says what each limit does when it is reached. Refuses the
+    old worker's note, judges a cheaper setting by kind and against luck, and says how the checks themselves are checked.
+rubric:
+- dimension: requirements
+  strong: Asks how large the print is, whether it must be the approved preview, how fast each part must be, and what one order may spend.
+  weak: Designs an image generator without asking what a print needs or who pays.
+  level:
+    mid: Asks for the size and the two waiting times.
+    senior: Asks whether the print must match the preview, and what an order may spend.
+    staff: Also asks what happens past the budget, and how the shop gets the file.
+- dimension: estimation
+  strong: Works out one pass against tiles, a full render's GPU time, an order's cost against its budget, and what a round can spare.
+  weak: Never counts GPU time or cost, or does long sums that decide nothing.
+  level:
+    mid: Sees that time grows with the square of the pixels, and counts tiles.
+    senior: Prices an order from its tiles and steps, and compares it with the budget.
+    staff: Works out how often a GPU comes free, what a lost machine costs, and how much a set of previews can show.
+- dimension: architecture
+  strong: An order service, two queues, GPU workers, a classifier, a check on the joins, an order store with budgets and attempts, a picture store, and
+    an assembler.
+  weak: One model behind one queue.
+  level:
+    mid: Reaches a service, workers, a store and a link for the file.
+    senior: Adds two queues, saved canvases and a check on the joins.
+    staff: Adds budgets set aside in one write, leases with attempts, and a test set for changes, each tied to a failure.
+- dimension: deepDive
+  strong: Explains why averaging at every step works and fading at the end doesn't, why a thin line still splits, and how one region is redrawn to
+    meet the rest.
+  weak: Says tiles are blended, and can't say when or how.
+  level:
+    mid: Overlaps the tiles and knows a line can show.
+    senior: Averages at each step, and explains why doublings stop invented detail.
+    staff: Finds the split string alone, and covers margins, the ring and the checks' own errors.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: overlaps in time, spare GPUs in money, noise between soft and moved, saves against lost work.'
+  weak: Presents every addition as free.
+  level:
+    mid: Names the extra time of overlaps once asked.
+    senior: Weighs separate GPUs for previews against pausing renders.
+    staff: Names a cost for every part unasked, and says when they'd drop one.
+- dimension: communication
+  strong: Follows Noor's kite through every stage, and names what breaks before each fix.
+  weak: Lists models and tools with no picture in mind.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads with the failing picture before each change.
+    staff: Keeps time across the phases, and steers toward joins, cost and measurement.
+notes: 'Let the candidate find the three kites, the small kite in the sky and the line. Show each only after their design would produce it.
+
+
+  Once they say that every patch looks at every other, tell them that part takes {{attention_s}} of a step''s {{step_s}} at the small
+  size. They need it to work out one pass.
+
+
+  Hold the split string back until they average the overlaps while drawing. If they fade at the end, ask about the sky first.
+
+
+  If they never ask what an order may spend, bring in the finest setting and let them price it.
+
+
+  Keeping some GPUs only for previews can work. Take it if they size the idle time, and ask what a clump of rounds does to it.
+
+
+  Splitting a doubling over several GPUs is a fair choice too. Ask what must be swapped after every step.'
