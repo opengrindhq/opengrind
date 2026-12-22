@@ -1,0 +1,278 @@
+# Straggler Mitigation in Synchronous GPU Training's numbers. Each one shows in the story only where a decision turns on
+# it; the outline names which step shows which. The rest are read in the closed "All the numbers" section, so every sum
+# says how it is worked out. Units are written as words, so prose reads them aloud well.
+# The hardware is a round, current accelerator, and the model has 70 billion parameters. The rates of faults and the
+# hours a slowdown lasts are assumed; a team works them out from its own past jobs.
+given:
+  - {id: params, label: Parameters of the model, value: 70000000000, unit: parameters}
+  - {id: ops_per_token, label: 'Sums for each parameter and each token trained on, forward and backward', value: 6, unit: sums}
+  - {id: accelerators, label: Accelerators in the job, value: 4096, unit: accelerators}
+  - {id: per_machine, label: 'Accelerators in one machine, which hold one copy of the model', value: 8, unit: accelerators}
+  - {id: acc_math, label: 'Sums one accelerator does a second, at 16 bits', value: 990000000000000, unit: sums a second}
+  - {id: math_eff, label: 'Share of that sum speed a whole step reaches, its combine included', value: 40, unit: '%'}
+  - {id: acc_memory, label: Memory of one accelerator, value: 80000000000, unit: bytes}
+  - {id: link, label: 'What one accelerator''s network link was measured to carry', value: 50000000000, unit: bytes/s}
+  - {id: weight_bytes, label: 'Bytes for one weight, at 16 bits', value: 2, unit: bytes}
+  - {id: grad_bytes, label: 'Bytes for one number of a gradient sum, at 32 bits', value: 4, unit: bytes}
+  - {id: micro, label: Micro-batches each machine runs in a step when nothing is slow, value: 16, unit: micro-batches}
+  - {id: micro_tokens, label: Tokens in one micro-batch, value: 2048, unit: tokens}
+  - {id: train_tokens, label: Tokens the run trains on, value: 5000000000000, unit: tokens}
+  - {id: price, label: What one accelerator costs an hour, value: 3, unit: dollars an hour}
+  - {id: slow_pct, label: 'How much longer Machine 41''s work takes once its fan stops', value: 25, unit: '%'}
+  - {id: spread_pct, label: 'One spread, the usual gap between healthy machines, of a micro-batch''s time', value: 1, unit: '%'}
+  - {id: cap, label: 'The most of one step''s score the running sum counts, in spreads', value: 4, unit: ''}
+  - {id: allowance, label: 'What is taken off each step''s score before it is added, in spreads', value: 1.5, unit: ''}
+  - {id: line, label: 'The running sum that makes a machine a suspect, in spreads', value: 10, unit: ''}
+  - {id: hiccup_gap_h, label: 'Hours between two very slow steps of one healthy machine', value: 24, unit: hours}
+  - {id: timings, label: 'Timings each machine reports, each with its own running sum', value: 3, unit: timings}
+  - {id: false_gap, label: 'A healthy machine''s steps between false suspicions, for one timing (assumed)', value: 20000000, unit: steps}
+  - {id: persist_min, label: How long a suspect must stay slow before a swap is weighed, value: 10, unit: minutes}
+  - {id: commit_min, label: Time between two saved checkpoints, value: 30, unit: minutes}
+  - {id: restart_min, label: 'Time a swap stops the job: put a spare in, load the checkpoint, start', value: 6, unit: minutes}
+  - {id: warmup_min, label: 'What a new machine''s slow first steps cost, in time of the whole job', value: 1.5, unit: minutes}
+  - {id: more_slow_h, label: 'More hours of slowness after that (assumed, from past jobs)', value: 20, unit: hours}
+  - {id: machine_crash_h, label: Hours one machine runs between crashes, value: 6000, unit: hours}
+  - {id: machine_slow_h, label: 'Hours one machine runs between lasting slowdowns (assumed, from past jobs)', value: 15000, unit: hours}
+  - {id: repair_h, label: Hours to repair a machine and test it, value: 48, unit: hours}
+  - {id: burn_min, label: How long a machine runs at full load before it may come back, value: 45, unit: minutes}
+
+sums:
+  - id: machines
+    label: Machines in the job, each with one copy of the model
+    formula: accelerators / per_machine
+    unit: machines
+    how: 'accelerators, eight to a machine'
+  - id: step_micro
+    label: Micro-batches in one step, over the whole job
+    formula: machines * micro
+    unit: micro-batches
+    how: 'the machines, times the micro-batches each one runs'
+  - id: step_tokens
+    label: Tokens in one step
+    formula: step_micro * micro_tokens
+    unit: tokens
+    how: 'the step''s micro-batches, times the tokens in each'
+  - id: step_s
+    label: One step with nothing slow
+    formula: ops_per_token * params * step_tokens / (accelerators * acc_math * math_eff / 100)
+    unit: seconds
+    how: 'six sums for every parameter and token, over what all the accelerators really do a second'
+  - id: slice_bytes
+    label: 'Weights and gradient sum one accelerator holds, and sends in each step'
+    formula: params / per_machine * (weight_bytes + grad_bytes)
+    unit: bytes
+    how: 'an eighth of the parameters, at two bytes for the weight and four for its gradient sum'
+  - id: combine_s
+    label: 'Time for the combine, both halves'
+    formula: slice_bytes / link
+    unit: seconds
+    how: 'gradients out in the first half and new weights out in the second, over one link''s speed'
+  - id: micro_ms
+    label: One micro-batch on a healthy machine
+    formula: 1000 * (step_s - combine_s) / micro
+    unit: ms
+    how: 'the step without its combine, shared by the micro-batches one machine runs'
+  - id: solo_years
+    label: The whole run on one machine
+    formula: train_tokens / micro_tokens * micro_ms / 1000 / YEAR
+    unit: years
+    how: 'all the micro-batches, one after another'
+  - id: run_days
+    label: The whole run on every machine, with nothing slow and nothing lost
+    formula: train_tokens / step_tokens * step_s / DAY
+    unit: days
+    how: 'all the tokens, over the tokens in a step, times one step'
+  - id: job_hour
+    label: What the whole job costs an hour
+    formula: accelerators * price
+    unit: dollars an hour
+    how: 'every accelerator, at its hourly price'
+  - id: slow_micro_ms
+    label: One micro-batch on Machine 41 once its fan stops
+    formula: micro_ms * (1 + slow_pct / 100)
+    unit: ms
+    how: a healthy machine's time and a quarter more
+  - id: slow_step_s
+    label: One step while everyone waits for Machine 41
+    formula: step_s + micro * (slow_micro_ms - micro_ms) / 1000
+    unit: seconds
+    how: 'an ordinary step, plus what Machine 41 takes longer over all its micro-batches'
+  - id: wait_loss_pct
+    label: Share of the job's time lost while everyone waits for Machine 41
+    formula: 100 * (1 - step_s / slow_step_s)
+    unit: '%'
+    how: 'one less an ordinary step over a slow one'
+  - id: wait_loss_h
+    label: What that wait costs an hour
+    formula: job_hour * wait_loss_pct / 100
+    unit: dollars an hour
+    how: 'the job''s hourly cost, times the share lost'
+  - id: single_alarms
+    label: Healthy machines accused a day if one very slow step were enough
+    formula: machines * 24 / hiccup_gap_h
+    unit: machines
+    how: 'every machine, times the very slow steps each has in a day'
+  - id: catch_steps
+    label: Steps until the running sum makes Machine 41 a suspect
+    formula: ceil(line / (cap - allowance))
+    unit: steps
+    how: 'the line, over what one step can add at most: the cap less the allowance'
+  - id: catch_s
+    label: Time those steps take
+    formula: catch_steps * slow_step_s
+    unit: seconds
+    how: 'those steps, each a slow one'
+  - id: clear_steps
+    label: Normal steps until a suspect at the line is cleared
+    formula: ceil(line / allowance)
+    unit: steps
+    how: 'the line, over the allowance, which is what a step at the median takes off'
+  - id: false_day
+    label: 'Healthy machines suspected a day, over the whole job'
+    formula: machines * DAY / step_s * timings / false_gap
+    unit: suspects
+    how: 'every machine''s steps in a day, times its timings, over the steps between false suspicions'
+  - id: kept
+    label: Micro-batches Machine 41 keeps under the plan
+    formula: floor((micro + 1) / (1 + slow_pct / 100))
+    unit: micro-batches
+    how: 'the most it finishes while a healthy machine runs one more than usual'
+  - id: moved
+    label: 'Micro-batches moved off it, one each to healthy machines'
+    formula: micro - kept
+    unit: micro-batches
+    how: 'an equal share, less what it keeps'
+  - id: moved_step_s
+    label: One step under the plan
+    formula: step_s + micro_ms / 1000
+    unit: seconds
+    how: 'an ordinary step, plus one micro-batch on a healthy machine'
+  - id: moved_loss_h
+    label: What the slowness still costs an hour under the plan
+    formula: job_hour * (1 - step_s / moved_step_s)
+    unit: dollars an hour
+    how: 'the job''s hourly cost, times the share of a step the extra micro-batch takes'
+  - id: swap_cost
+    label: What one swap at a checkpoint costs
+    formula: job_hour * (restart_min + warmup_min) / 60
+    unit: dollars
+    how: 'the whole job''s cost for the restart and the slow first steps'
+  - id: even_h
+    label: Hours of slowness under the plan that cost as much as a swap
+    formula: swap_cost / moved_loss_h
+    unit: hours
+    how: 'the swap''s cost, over what an hour of slowness costs'
+  - id: crash_gap_h
+    label: 'Hours between crashes, somewhere in the job'
+    formula: machine_crash_h / machines
+    unit: hours
+    how: 'one machine''s hours between crashes, over the machines'
+  - id: slow_gap_h
+    label: 'Hours between lasting slowdowns, somewhere in the job'
+    formula: machine_slow_h / machines
+    unit: hours
+    how: 'one machine''s hours between slowdowns, over the machines'
+  - id: ahead_h
+    label: 'Hours of slowness to expect before it ends by itself or a crash restarts the job'
+    formula: 1 / (1 / more_slow_h + 1 / crash_gap_h)
+    unit: hours
+    how: 'whichever comes first, when both come at random: one over the two rates added'
+  - id: ahead_cost
+    label: What those hours cost under the plan
+    formula: moved_loss_h * ahead_h
+    unit: dollars
+    how: 'the hours ahead, times what each one costs'
+  - id: away
+    label: 'Machines away for repair at any time, on average'
+    formula: repair_h / crash_gap_h + repair_h / slow_gap_h
+    unit: machines
+    how: 'the repair time over the gap between crashes, plus the same for slowdowns'
+  - id: spares
+    label: Spares we hold
+    formula: ceil(away + 3 * sqrt(away))
+    unit: spares
+    how: 'the number usually away, plus three times its square root, about how far such a count swings'
+  - id: small_pct
+    label: 'A machine a little slow, as an example'
+    formula: 2 * allowance * spread_pct
+    unit: '%'
+    aside: true
+    how: 'twice the allowance, so each step adds the allowance once'
+  - id: blind_pct
+    label: Slowness below which the running sum climbs only by luck
+    formula: allowance * spread_pct
+    unit: '%'
+    aside: true
+    how: 'the allowance, in spreads of one percent'
+  - id: gain_pct
+    label: Slowness below which moving a micro-batch gains nothing
+    formula: 100 / micro
+    unit: '%'
+    aside: true
+    how: 'one extra micro-batch, against the ones a machine runs'
+  - id: link_step_s
+    label: One step when one link runs at half its speed
+    formula: step_s + combine_s
+    unit: seconds
+    aside: true
+    how: 'an ordinary step, plus the combine a second time'
+  - id: link_loss_h
+    label: What one link at half its speed costs an hour
+    formula: job_hour * (1 - step_s / link_step_s)
+    unit: dollars an hour
+    aside: true
+    how: 'the job''s hourly cost, times the share of the step that is lost'
+  - id: dropped
+    label: Micro-batches lost a step if Machine 41 were cut off when the others finish
+    formula: micro - floor(micro / (1 + slow_pct / 100))
+    unit: micro-batches
+    aside: true
+    how: 'its share, less the whole ones it has finished by then'
+  - id: overweight_pct
+    label: 'Extra weight of a micro-batch on Machine 41, if machines'' averages were averaged'
+    formula: 100 * (micro / kept - 1)
+    unit: '%'
+    aside: true
+    how: 'an equal share, over what it keeps'
+  - id: now_pct
+    label: Loss of speed at which a swap now and a wait for the next crash cost the same
+    formula: 100 * swap_cost / (job_hour * ahead_h)
+    unit: '%'
+    aside: true
+    how: 'the swap''s cost, over the job''s cost for the hours ahead'
+  - id: spares_crash
+    label: Spares for crashes alone
+    formula: ceil(repair_h / crash_gap_h + 3 * sqrt(repair_h / crash_gap_h))
+    unit: spares
+    aside: true
+    how: 'the same sum, with crashes only'
+  - id: spares_extra_run
+    label: 'What the spares added for slowdowns cost, over the run'
+    formula: (spares - spares_crash) * per_machine * price * run_days * 24
+    unit: dollars
+    aside: true
+    how: 'the added machines'' accelerators, at their price, for every hour of the run'
+  - id: plan_saves
+    label: What moving work saves in one slowdown that ends at a checkpoint
+    formula: (wait_loss_h - moved_loss_h) * commit_min / 60
+    unit: dollars
+    aside: true
+    how: 'the two hourly losses, one less the other, for the time between two checkpoints'
+  - id: rule_run
+    label: 'What lasting slowdowns cost over the run, with everything here'
+    formula: (wait_loss_h * catch_s / 3600 + moved_loss_h * commit_min / 60 + swap_cost) * run_days * 24 / slow_gap_h
+    unit: dollars
+    aside: true
+    how: 'for each one, the steps before it is named, half an hour under the plan and one swap, times the slowdowns in a run'
+  - id: crash_wait_run
+    label: 'What they would cost if each waited for a crash, with no work moved'
+    formula: wait_loss_h * ahead_h * run_days * 24 / slow_gap_h
+    unit: dollars
+    aside: true
+    how: 'for each one, the full wait for the hours ahead, times the slowdowns in a run'
+  - id: separate_bytes
+    label: Memory to keep the gradient of every micro-batch apart on one accelerator
+    formula: params / per_machine * grad_bytes * micro
+    unit: bytes
+    aside: true
+    how: 'an eighth of the parameters, four bytes each, once for every micro-batch'

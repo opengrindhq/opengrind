@@ -1,0 +1,180 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design what keeps a large training job fast when a few of its {{machines}} run slow. Every step waits for the slowest
+  machine, and one slow machine wastes {{wait_loss_h}}. Name it within a minute, lose less while it stays, and take it out only
+  when that pays. Every token that teaches must still count once, with the same weight.
+plan:
+- part: 'Scope: the job, what slow looks like, what may not change'
+  minutes: 5
+- part: One shared step, and finding the slow machine
+  minutes: 13
+- part: Losing less time, with the training unchanged
+  minutes: 14
+- part: Taking a machine out, and letting it back
+  minutes: 13
+checkpoints:
+- id: one-slow
+  case: Machine 41 takes a quarter longer for its work. The other machines are fine. How long is a step now, for them?
+  passes: '{{slow_step_s}} in place of {{step_s}}, for everyone. The combine needs every machine''s gradients, so all wait for Machine 41.'
+  steps:
+  - copies
+  hints:
+  - What must happen before the next step can start?
+  - The combine adds up gradients from every machine.
+  - A step takes as long as its slowest machine, then the combine.
+- id: same-times
+  case: All {{machines}} report a step of {{slow_step_s}}. Which one is slow?
+  passes: You can't tell from that. Time each machine's own work, with waiting left out. Machine 41 takes {{slow_micro_ms}} for a
+    micro-batch, and the middle machine {{micro_ms}}.
+  steps:
+  - busy-time
+  hints:
+  - What are the fast machines doing while they wait?
+  - Stop each machine's clock before the waiting starts.
+  - Compare the time for one micro-batch with the machine in the middle, in the same step.
+- id: longer-text
+  case: One step holds unusually long text, and every machine takes longer. Whom does your design accuse?
+  passes: Nobody. Each machine is compared with the median in the same step, and the median moved too.
+  steps:
+  - busy-time
+  hints:
+  - Is any machine slower than the others?
+  - Comparing a machine with its own past would accuse them all.
+  - Compare within the step, against the machine in the middle.
+- id: one-bad-step
+  case: Machine 7 scores 30 on one step, then close to zero. Machine 41 scores 25 every time. Does your test accuse only
+    Machine 41?
+  passes: Yes. One step counts for at most {{cap}}, so Machine 7's sum reaches 2.5 and falls back. Machine 41 climbs by 2.5 each step and
+    is a suspect after {{catch_steps}}.
+  steps:
+  - running-sum
+  hints:
+  - A higher bar would miss Machine 41, so what else differs between them?
+  - Let evidence add up over steps, and let no single step count for much.
+  - Keep a sum with a cap on each step and an allowance taken off, never below zero.
+- id: well-again
+  case: Machine 41 was slow for five minutes, and now runs normally. When does it get its full share back?
+  passes: After about {{clear_steps}} at normal speed its sum is back at zero, since the sum stopped at {{line}}. The suspect is
+    cleared, and the next plan is the equal split.
+  steps:
+  - running-sum
+  - move-work
+  hints:
+  - How high could the sum have climbed in five minutes?
+  - If the sum may grow forever, it takes forever to fall.
+  - Stop the sum at the line, clear the suspect at zero, then plan equal shares again.
+- id: four-at-once
+  case: Machines 300 to 303 all become suspects in the same minute. How many of them do you swap?
+  passes: None. They share a switch, and their wait for text grew. The shared part is at fault, so a person is told.
+  steps:
+  - cause
+  hints:
+  - What do these four have in common?
+  - Four machines rarely fail in the same minute by chance.
+  - Look for a shared switch or store before you blame a machine.
+- id: worn-link
+  case: Machine 9's network link runs at half speed, and a step takes {{link_step_s}}. Does moving its work help?
+  passes: No. It sends just as many gradients, however few micro-batches it runs. Only a swap helps, and it pays back within an hour.
+  steps:
+  - cause
+  - swap-rule
+  hints:
+  - Which part of the step got longer?
+  - Does a machine send less when it runs less?
+  - The gradient has one number for each weight, so only a swap helps.
+- id: next-step
+  case: It's 2:01, and the next checkpoint is at 2:30. What does Machine 41 run in the next steps, and how long is a step?
+  passes: It keeps {{kept}}. The other {{moved}} go to fast machines, one each. A step takes {{moved_step_s}}.
+  steps:
+  - move-work
+  hints:
+  - It has to take part, but how much must it run?
+  - Someone fast can run one more. How many can Machine 41 finish in that time?
+  - Move just enough that it finishes while a fast machine runs one extra.
+- id: eight-and-four
+  case: Machine A ran one micro-batch with gradient 8. Machine B ran three with 4 each. What should the combine give?
+  passes: 5, the sum of all four divided by four. The average of the two averages is 6, which counts Machine A's three times too much.
+  steps:
+  - weighting
+  hints:
+  - What would it be if each machine had run two of the same four?
+  - When is an average of averages wrong?
+  - Add up sums and counts first, then divide once.
+- id: whole-length
+  case: Training shortens the gradient when it's too long as a whole. Each machine holds only its own slice. Can they all
+    shorten it by the same amount?
+  passes: Yes. Each adds up the squares of its slice, and one small combine gives everyone the total, with the token count. Then all
+    divide, clip and update alike.
+  steps:
+  - weighting
+  hints:
+  - What would happen if each machine used the length of its own slice?
+  - The length of the whole comes from the squares of all its numbers.
+  - Combine one number from each machine, the sum of its squares, before the update.
+- id: late-message
+  case: Machine 90 gets plan 12 late, and runs its old share. Does the model learn from that step?
+  passes: Not from the bad sum. The machines compare plan numbers and what they ran before any update. They differ, so nobody updates, and
+    the step runs again on the equal split.
+  steps:
+  - agree
+  hints:
+  - What did nobody run in this step?
+  - Every machine already meets the others once before it updates.
+  - Put the plan's number, the count and a checksum into the small combine, and update only if they match.
+- id: ten-past-two
+  case: It's 2:10. Machine 41 has cost very little so far, and is still slow. Swap it at 2:30, or keep it?
+  passes: Swap it. About {{ahead_h}} of slowness lie ahead, or {{ahead_cost}}, against {{swap_cost}} for the swap. What it has cost so
+    far doesn't matter.
+  steps:
+  - swap-rule
+  hints:
+  - Which of the costs can you still avoid?
+  - The slowness ends when the machine recovers or when a crash restarts the job.
+  - Compare the loss over the hours ahead with the cost of one restart.
+- id: empty-pool
+  case: At 2:30 every spare is in use. What happens to Machine 41, and to the job?
+  passes: Nothing restarts. Machine 41 keeps its smaller share and waits for the next spare. The job loses {{moved_loss_h}} rather than
+    {{wait_loss_h}}.
+  steps:
+  - spares
+  hints:
+  - What would a restart achieve without a spare?
+  - Machine 41 still works, only slowly.
+  - Keep its work moved, and put it in line for the next spare.
+- id: cool-morning
+  case: On Wednesday Machine 41 is cool, and a short check finds nothing. Does it go back to the spares?
+  passes: Not yet. It runs at full load for {{burn_min}} first. There its clocks drop, so it goes to repair and takes the same test again.
+  steps:
+  - return
+  hints:
+  - When was it slow, and when does it look fine?
+  - The test has to bring back the conditions of Tuesday afternoon.
+  - Run it at full load for most of an hour, and send it to repair if it slows.
+self_check:
+  mid:
+  - I said why every machine shows the same step time.
+  - I measured each machine's own work, and compared it with the others.
+  - I didn't accuse a machine for one bad step.
+  - I kept spares, and tested a machine before it came back.
+  senior:
+  - I added evidence up, and said how fast a slow machine is found.
+  - I asked for the cause before acting.
+  - I moved just enough work, and kept every token's weight the same.
+  - I weighed a swap by the hours ahead, not the hours lost.
+  - I sized the spares for a bad week, with slowness counted.
+  staff:
+  - I caught a late plan before any machine updated.
+  - I said what moving work really saves, and why it is there.
+  - I counted the next crash into the choice to swap.
+  - I said how to replay a stretch, and how to show that training didn't change.
+  - I checked my own rules for healthy machines taken out.
+variants:
+- id: too-big-for-one
+  title: A model too big for one machine
+  change: Each copy is now cut by layers across four machines. Whom do you compare a machine with, and where does its work go?
+- id: no-spares
+  title: No spare machines at all
+  change: The cluster is full, and a repaired machine is the only one you can get. What do you do with a slow machine now?
+- id: small-job
+  title: A job on eight machines
+  change: The same model trains on eight machines. Which parts of your design still pay for themselves, and is the median still
+    a good guide?

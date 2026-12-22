@@ -1,0 +1,256 @@
+# The interviewer's notes for Straggler Mitigation in Synchronous GPU Training, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Tara runs a training job for a large language model, on thousands of accelerators. They all take each step
+  together, and the next step starts only when everyone has finished. This afternoon the whole job got slower, though
+  nothing crashed. Design what keeps a job like this fast for the weeks it runs, without changing what the model learns.
+clarifications:
+- ask: How big is the job, and how is the model split?
+  answer: A model of {{params}} on {{accelerators}}, {{per_machine}} to a machine. Each machine holds one whole copy, split
+    across its accelerators. Each accelerator has {{acc_memory}}, and a network link that carries {{link}}.
+  shows: question
+- ask: What does one step look like?
+  answer: With nothing slow it takes {{step_s}}. Each machine runs {{micro}} of {{micro_tokens}} each, one after another. Then
+    all machines combine what they learned, which takes {{combine_s}}. The job trains on {{train_tokens}} and costs
+    {{job_hour}}.
+- ask: What does slow look like, and how often does it happen?
+  answer: A hot chip, a worn network link, text that arrives late. One machine turns slow and stays slow about every
+    {{machine_slow_h}}. A healthy machine also has one very slow step about every {{hiccup_gap_h}}.
+- ask: May we change what the model learns, to go faster?
+  answer: No. Every token that teaches counts once, with the same weight. The size of a step stays as it is. The last digits
+    may differ, but we must be able to replay any stretch exactly.
+- ask: What does it cost to take a machine out?
+  answer: The platform stops the whole job, puts a spare in and loads the last checkpoint. That takes {{restart_min}}, and the
+    new machine's slow first steps cost about {{warmup_min}} more. A checkpoint is saved every {{commit_min}}.
+- ask: Do machines crash as well?
+  answer: Yes, each about once every {{machine_crash_h}}. The platform restarts the job by itself. A repair takes {{repair_h}}.
+- ask: How long does a slow machine stay slow?
+  answer: Many get better within minutes. From past jobs, one that is still slow after {{persist_min}} stays slow for about
+    {{more_slow_h}} more.
+- ask: How steady are healthy machines?
+  answer: They differ by about {{spread_pct}} of the time for one piece of work, from step to step. Some chips are always a
+    little slower than others.
+- ask: Can every machine read all of the text?
+  answer: Yes. The dataset is fixed, and each piece of it has a number. Fetching one takes a step or two.
+- ask: What is left out?
+  answer: Starting the job, saving checkpoints and replacing crashed machines. The platform does these. Also accelerators that
+    compute wrong answers, and where in the building a job runs.
+path:
+- phase: Scope, what slow looks like, and what may not change
+  minutes: 5
+  steps: []
+- phase: One shared step, and finding the slow machine
+  minutes: 13
+  steps:
+  - copies
+  - busy-time
+  - running-sum
+  - cause
+- phase: Losing less time, with the training unchanged
+  minutes: 14
+  steps:
+  - move-work
+  - weighting
+  - agree
+- phase: Taking a machine out, and letting it back
+  minutes: 13
+  steps:
+  - swap-rule
+  - spares
+  - return
+probes:
+- step: copies
+  first: Walk me through one step of this job. Where do the machines depend on each other?
+  push:
+  - Could the others go on without the slow one?
+  - What does each accelerator send over its link in a step?
+  good: 'A copy on every machine, {{micro}} each, then a combine in two halves: each machine gets the result for its own slice and
+    updates it, then the new slices are passed round. The combine needs everyone, and each machine alone updates its slice,
+    so none can be left out. Each accelerator holds and sends {{slice_bytes}}, about {{combine_s}} of a step. One machine
+    alone would need {{solo_years}}.'
+- step: busy-time
+  first: Tara lists every machine's step time. What does she see, and what would you measure instead?
+  push:
+  - A longer batch of text slows every machine at once. Does your design accuse anyone?
+  - One chip has always been a little slower than the rest. Is it a suspect?
+  good: 'All {{machines}} show {{slow_step_s}}, because the fast ones wait. Times each machine''s own work with waiting left out, for
+    one micro-batch, and compares it with the median in the same step. Machine 41 takes {{slow_micro_ms}} against {{micro_ms}}.
+    When all slow down, the median moves and nobody is accused. A chip''s own usual offset is taken off first. A machine that
+    stops reporting is unknown, not healthy.'
+- step: running-sum
+  first: Machine 7 was very slow for one step, slower than Machine 41 ever is. How do you accuse only Machine 41?
+  push:
+  - How long until you're sure about Machine 41?
+  - The machine recovers. How does your design find out?
+  good: 'Adds scores up over steps, counts at most {{cap}} of each, takes off {{allowance}}, never goes below zero, and suspects at
+    {{line}}. Machine 41 is named after {{catch_steps}}, about {{catch_s}}. A one-step rule would accuse {{single_alarms}} a day.
+    The sum stops at the line, so it falls to zero after about {{clear_steps}} at normal speed. Knows a machine about one percent
+    slow is found late or not for days, and that it costs little.'
+- step: cause
+  first: Now you have three suspects. Machine 41 is hot, Machine 9's cable is worn, and four machines behind one switch get
+    their text late. What do you do with each?
+  push:
+  - Machine 9's neighbour also shows slow sends. How do you know which one is at fault?
+  good: 'Separate timings for work, waiting for text and sends. Several suspects behind one shared part means that part, so a
+    person is told and no machine is touched. Machine 41: low clocks and high heat, so move work or swap. Machine 9 costs
+    {{link_loss_h}}, and less work doesn''t help, since it sends just as many gradients. The link''s error count says which end
+    is bad.'
+- step: move-work
+  first: Machine 41 can't leave for half an hour. What can you do about the very next step?
+  push:
+  - How much does that save you, in dollars? Is it worth building?
+  - Then a second machine turns slow. What happens?
+  good: 'Moves work: Machine 41 keeps {{kept}}, and {{moved}} go to fast machines, one each. A step takes {{moved_step_s}}, and the loss
+    falls from {{wait_loss_h}} to {{moved_loss_h}}. One planner decides, numbers the plan and starts it two steps later. Admits it
+    saves only {{plan_saves}} by the checkpoint, and says why it is still useful: no restart, short slowness, no spare free. Nothing
+    is gained below {{gain_pct}} slow. A second one sends its work to other machines.'
+- step: weighting
+  first: Machine 41 ran fewer pieces than the others this step. How do you put the machines' gradients together?
+  push:
+  - Some pieces of text end in filler. Does that change anything?
+  - Training limits the size of the whole gradient. How does a machine know that size when it sees only its slice?
+  good: 'Adds gradients and token counts, and divides once. Averages of averages would count each of Machine 41''s pieces
+    {{overweight_pct}} more. Counts tokens, because filler teaches nothing. Each machine adds up the squares of its slice, and one
+    small combine gives everyone the total and the token count, so all limit and update alike.'
+- step: agree
+  first: Machine 90 never got the message that it has extra work. What happens to that step?
+  push:
+  - Nothing crashed. How would anyone know?
+  - The machines agree that something is wrong. What do they do next?
+  good: 'One piece would be trained by nobody. In the small combine each machine also puts in its plan''s number, how many pieces it
+    ran and a checksum of which. All see the same lowest and highest number. If they differ or anything is missing, nobody
+    updates, and the step runs again on the equal split, which needs no message. Costs one step. A second failure turns plans
+    off and calls a person. Timings record the plan really used.'
+- step: swap-rule
+  first: Ten minutes have gone, and Machine 41 is still slow. Do you stop {{accelerators}} to replace one machine?
+  push:
+  - You based that on a guess of how long it stays slow. What if the guess is far too long?
+  - The job crashes every so often anyway. Does that change your answer?
+  - What about Machine 9, with the worn cable?
+  good: 'Compares the loss ahead with one restart, never the loss so far. A swap costs {{swap_cost}} and pays back after {{even_h}}.
+    Slowness ends by itself after about {{more_slow_h}}, or a crash every {{crash_gap_h}} allows a free swap, so expect
+    {{ahead_h}}, or {{ahead_cost}}. Swaps at the next checkpoint, all in one restart. Still wins if the guess is five times too long.
+    Machine 9 pays back within an hour. One that costs less than {{now_pct}} waits for a crash.'
+- step: spares
+  first: Where does the replacement come from, and how many of them do you keep?
+  push:
+  - It's 2:30, and none is free. What happens to Machine 41?
+  good: 'About {{away}} are away on average, counting a crash every {{crash_gap_h}} and a slowdown every {{slow_gap_h}}, with
+    {{repair_h}} a repair. Adds three square roots for a bad week: {{spares}}, against {{spares_crash}} for crashes alone. With none
+    free there is no restart for slowness. Machine 41 keeps less work and waits, at {{moved_loss_h}}. A worn link goes first in
+    line.'
+- step: return
+  first: The next morning Machine 41 looks fine. Do you use it again?
+  push:
+  - It passes your test, and two days later it's slow again. Now what?
+  - How would you find out that your rules take out healthy machines?
+  good: 'Runs it at full load for {{burn_min}}, with clocks, heat and links watched, since the fault shows only when it''s hot. Fails:
+    repair, then the same test. Taken out twice in a week: repair, whatever the test says. The history belongs to the machine, not
+    the job. A new machine isn''t judged for {{persist_min}}. Counts machines that were taken out and pass at once, since they mark
+    the rules'' own mistakes.'
+- step: small-slow
+  first: One machine is one and a half percent slow, for good. Do you care?
+  good: 'Hardly. Among hundreds of healthy machines the slowest is already about {{small_pct}} behind the middle in any step, so this one
+    hides among them and adds almost nothing. The median of its last hour shows it. It is marked, and goes with the next crash.'
+- step: every-machine
+  first: Every machine gets ten percent slower at the same minute. What does your design do?
+  good: 'Names nobody, which is right. Watches the median against the run''s own last hours, lists what changed that minute, such as a
+    new loader, and tells a person, who takes it back. Moves no work and swaps nothing.'
+- step: prove
+  first: A researcher says your moving of work made the model worse. How do you answer?
+  good: 'Many small runs from one checkpoint, half with work moved all the time, each with its own seed. The gap between the groups must be no bigger
+    than chance gives, and says how small a harm that could show. In the real run, every update passed the comparison of plans,
+    and any stretch can be replayed exactly.'
+- step: pipeline
+  first: The next model is too big for one machine, so each copy is cut by layers across four. What changes?
+  good: 'Compares a machine only with those that hold the same layers. A slow one holds back its whole copy, so work moves from copy to
+    copy, not to a neighbour. The time to fill the line of machines is added to each step, whatever the share of work.'
+wrong_roads:
+- says: Looks for the machine with the longest step
+  exposes: Every machine shows the same step, since the fast ones wait.
+  shows: who@step-time
+- says: Alarms on any single slow step
+  exposes: Healthy machines have such steps every day, so hundreds would be accused, and Machine 7 before Machine 41.
+- says: Drops the slow machine's gradients when the others are done
+  exposes: '{{dropped}} a step go untrained, and it is always the same machine''s. The question asks for unchanged training.'
+- says: Lets each machine update when it is ready
+  exposes: Gradients come from old weights, so what the model learns depends on who was fast. Some teams accept that. This one said
+    no.
+- says: Averages the machines' averages after moving work
+  exposes: Pieces on the slow machine count for more, and nothing crashes to show it.
+  shows: averages@of-averages
+- says: Swaps the machine as soon as it is suspected
+  exposes: Many slowdowns pass in minutes, and each swap stops every machine.
+- says: Swaps once the machine has cost more than a restart
+  exposes: That money is gone either way. Only the hours ahead can be saved.
+- says: Puts the machine back once it has cooled down
+  exposes: It is slow only under load, so it comes back, heats up and costs a second swap.
+  shows: back-again@loop
+levels:
+  mid: Explains why one slow machine slows every step, and that step time can't name it. Measures each machine's own work, compares it
+    with the others, and doesn't act on one bad step. Replaces a machine that stays slow, and keeps some spares.
+  senior: Adds evidence up over steps and says how fast it finds a slow machine. Tells a hot chip from a worn link and a shared switch.
+    Moves a little work, adds sums and counts so the training stays the same, and weighs a swap by what the slowness will still cost.
+  staff: Gives each action the evidence that its price deserves. Catches a late plan before any update, and says how to replay and to show
+    that training is unchanged. Admits how little moving work saves and why it is still kept. Sizes the spares for a bad week, and
+    checks the rules' own mistakes.
+rubric:
+- dimension: requirements
+  strong: Asks what may not change in the training, what slow looks like, how long it lasts, and what taking a machine out costs.
+  weak: Treats a slow machine as a crashed one, or never asks if text may be skipped.
+  level:
+    mid: Asks how the job is split and what a restart costs.
+    senior: Asks how long slowness lasts and how often healthy machines have a slow step.
+    staff: Asks what must be replayed or proved afterwards.
+- dimension: estimation
+  strong: Works out what one slow machine costs an hour, how much work to move, when a swap pays, and how many spares a bad week needs.
+  weak: Says "a lot" for the loss, and picks thresholds and spares without a sum.
+  level:
+    mid: Works out how much longer a step gets.
+    senior: Compares the hourly loss with the cost of a restart.
+    staff: Counts the next crash into the hours ahead, and tests how wrong the guess may be.
+- dimension: architecture
+  strong: Timings sent after each step, a detector, one planner with numbered plans, a check inside the combine, a platform that asks who
+    should go, spares and a test.
+  weak: A monitor that kills slow machines, with nothing between.
+  level:
+    mid: Separates measuring, deciding and swapping.
+    senior: Has one planner decide, and never makes the job wait for it.
+    staff: Says what happens when the detector or the planner stops.
+- dimension: deepDive
+  strong: Goes deep on telling one bad step from a lasting slowdown, and on keeping the sums right when shares are unequal.
+  weak: Says "use anomaly detection" or "rebalance the load" and stops there.
+  level:
+    mid: Needs several slow steps before accusing a machine.
+    senior: Caps each step's weight, and divides once by the tokens.
+    staff: Handles a late plan, the limit on the whole gradient, and a slow machine that hides in the crowd.
+- dimension: tradeoffs
+  strong: Says what each action costs, and why moving work is kept though it saves little. Weighs a swap now against the next crash.
+  weak: Presents a swap, or skipping late work, as free.
+  level:
+    mid: Knows that a swap stops everyone.
+    senior: Knows that skipping late work changes the training.
+    staff: Matches the evidence each action needs to its price.
+- dimension: communication
+  strong: Follows one machine from two o'clock to its return, and says at each point what is known and what isn't.
+  weak: Lists techniques with no machine and no clock.
+  level:
+    mid: Explains each part clearly.
+    senior: Uses Machine 7 and Machine 41 to show each choice.
+    staff: Leads with what each action costs, and says what stays unknown.
+notes: 'Let them find that every machine shows the same step time. If they say "look at the slowest machine", ask what each machine''s
+  step time would be, and wait.
+
+
+  Bring in Machine 7 only after they have a way to measure. It is healthy, and its one bad step is worse than any of Machine 41''s. That
+  is on purpose, so that a higher bar can''t be the answer.
+
+
+  If they propose to skip the slow machine''s work or to update without waiting, both fail here for one reason: the training would
+  change. Don''t say that either could work.
+
+
+  Moving work saves little when a spare is free. A candidate who works that out and wants to leave it out is making a good point. Ask what
+  they would do when no spare is free, and accept a clear answer.
+
+
+  Never use a name for a method before the candidate does.'
