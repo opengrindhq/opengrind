@@ -1,0 +1,387 @@
+# Large-Scale LLM Pretraining Pipeline's numbers. Each one shows in the story only where a decision turns on it; the
+# outline names which step shows which. The rest are read in the closed "All the numbers" section, so every sum says how
+# it is worked out. Units are words, so the prose reads them aloud well.
+# The hardware is a round, current accelerator. The shares, rates and prices are assumptions to measure on the real run.
+given:
+  - id: params
+    label: Parameters of the model
+    value: 70000000000
+    unit: parameters
+  - id: layers
+    label: Layers of the model
+    value: 80
+    unit: layers
+  - id: hidden
+    label: Width of each layer, numbers for one token
+    value: 8192
+    unit: numbers
+  - id: seq_len
+    label: Tokens in one training sequence
+    value: 4096
+    unit: tokens
+  - id: optimal_ratio
+    label: Tokens a parameter at the compute-optimal point
+    value: 20
+    unit: tokens a parameter
+  - id: overtrain
+    label: How far past that point the researchers train
+    value: 3
+    unit: times
+  - id: ops_per_token
+    label: Sums for each parameter and token, forward and back
+    value: 6
+    unit: sums
+  - id: accelerators
+    label: Accelerators the run gets
+    value: 2048
+    unit: accelerators
+  - id: per_machine
+    label: Accelerators in one machine, on its fast link
+    value: 8
+    unit: accelerators
+  - id: stages
+    label: Machines in a row, one stage each, in the pipeline
+    value: 4
+    unit: stages
+  - id: slices
+    label: Slices of layers each accelerator holds in the pipeline
+    value: 5
+  - id: peak_flops
+    label: Sums one accelerator does a second at its peak, at 16 bits
+    value: 990000000000000
+    unit: sums a second
+  - id: busy_eff
+    label: Share of the peak an accelerator reaches while it computes
+    value: 44
+    unit: '%'
+  - id: hbm_bytes
+    label: Memory of one accelerator
+    value: 80000000000
+    unit: bytes
+  - id: net_bw
+    label: How fast one accelerator sends to other machines
+    value: 50000000000
+    unit: bytes/s
+  - id: price
+    label: What one accelerator costs an hour
+    value: 2
+    unit: dollars an hour
+  - id: wg_bytes
+    label: 'Bytes for a parameter''s 16-bit weight and gradient'
+    value: 4
+    unit: bytes
+  - id: opt_bytes
+    label: 'Bytes for its optimizer state: a 32-bit master weight, two averages'
+    value: 12
+    unit: bytes
+  - id: act_coeff
+    label: 'Bytes the backward pass keeps for a token, a unit of width, a layer'
+    value: 44
+    unit: bytes
+  - id: global_seqs
+    label: Sequences in one step, set by the researchers for learning
+    value: 1024
+    unit: sequences
+  - id: machine_fail_h
+    label: Hours one machine runs, on average, between failures
+    value: 6000
+    unit: hours
+  - id: restart_min
+    label: 'Time to put a spare in and reload, after a failure'
+    value: 10
+    unit: minutes
+  - id: store_bw
+    label: How fast the store takes a save
+    value: 40000000000
+    unit: bytes/s
+  - id: save_every_min
+    label: Time between saves
+    value: 10
+    unit: minutes
+  - id: rewinds
+    label: 'Loss spikes that did not settle, in earlier runs of this size'
+    value: 8
+  - id: skip_batches
+    label: Batches a rewind leaves out
+    value: 500
+    unit: batches
+  - id: web_size
+    label: Tokens of web text in the corpus
+    value: 3600000000000
+    unit: tokens
+  - id: code_size
+    label: Tokens of code in the corpus
+    value: 500000000000
+    unit: tokens
+  - id: curated_size
+    label: 'Tokens of books, papers and worked mathematics'
+    value: 150000000000
+    unit: tokens
+  - id: code_epochs
+    label: Passes the plan makes over the code
+    value: 2
+    unit: passes
+  - id: curated_epochs
+    label: Passes allowed over the curated text
+    value: 4
+    unit: passes
+  - id: eval_tokens
+    label: Held-out tokens one evaluation reads, across the sources
+    value: 20000000
+    unit: tokens
+
+sums:
+  - id: train_tokens
+    label: Tokens the run trains on
+    formula: optimal_ratio * params * overtrain
+    unit: tokens
+    how: 'tokens a parameter at the optimum, times the parameters, times how far past it'
+  - id: total_ops
+    label: Sums the whole run does
+    formula: ops_per_token * params * train_tokens / 1000000000000
+    unit: trillion sums
+    how: 'six sums for each parameter and each token'
+  - id: solo_years
+    label: Years one accelerator would take
+    formula: total_ops * 1000000000000 / (peak_flops * busy_eff / 100) / YEAR
+    unit: years
+    how: 'the run''s sums, over what one accelerator really does a second'
+  - id: batch_tokens
+    label: Tokens in one step
+    formula: global_seqs * seq_len
+    unit: tokens
+    how: 'sequences a step, times their length'
+  - id: steps
+    label: Steps in the run
+    formula: train_tokens / batch_tokens
+    unit: steps
+    how: 'the run''s tokens, over a step''s'
+  - id: compute_s
+    label: 'One step''s sums on the whole cluster, with no waiting'
+    formula: ops_per_token * params * batch_tokens / (accelerators * peak_flops * busy_eff / 100)
+    unit: seconds
+    how: 'a step''s sums, over every accelerator at the share it reaches'
+  - id: compute_days
+    label: The whole run with no waiting at all
+    formula: steps * compute_s / DAY
+    unit: days
+    how: 'steps, times a step''s sums alone'
+  - id: state_bytes
+    label: 'Training state: weights, gradients and optimizer state'
+    formula: params * (wg_bytes + opt_bytes)
+    unit: bytes
+    how: 'sixteen bytes a parameter'
+  - id: machines
+    label: Machines in the cluster
+    formula: accelerators / per_machine
+    unit: machines
+    how: 'accelerators, eight to a machine'
+  - id: micro_s
+    label: One sequence's sums on one machine
+    formula: compute_s * machines / global_seqs
+    unit: seconds
+    how: 'a step''s sums, spread over the machines, for each of their sequences'
+  - id: tp_traffic_s
+    label: 'The swaps for one sequence, if a layer were cut across machines'
+    formula: layers * 4 * seq_len * hidden * 2 * 2 * (per_machine - 1) / per_machine / net_bw
+    unit: seconds
+    aside: true
+    how: 'four swaps a layer, forward and back, of a sequence''s 16-bit numbers, over the network'
+  - id: tp_state
+    label: 'Training state on each accelerator, split eight ways'
+    formula: state_bytes / per_machine
+    unit: bytes
+    how: 'the whole state, over a machine''s eight'
+  - id: opt_per_acc
+    label: Optimizer state on each accelerator once shared out
+    formula: params * opt_bytes / accelerators
+    unit: bytes
+    how: 'the optimizer state, over every accelerator'
+  - id: act_bytes
+    label: 'What one sequence''s backward pass needs kept, on one accelerator'
+    formula: layers * act_coeff * seq_len * hidden / per_machine
+    unit: bytes
+    how: 'bytes for a token, a unit of width and a layer, over a machine''s eight'
+  - id: flat_mem
+    label: 'One accelerator''s memory used, with the optimizer state shared out'
+    formula: params * wg_bytes / per_machine + opt_per_acc + act_bytes
+    unit: bytes
+    how: 'an eighth of the weights and gradients, its part of the optimizer state, and one sequence''s activations'
+  - id: flat_traffic_s
+    label: 'Gradients and weights each accelerator swaps a step, copies of one machine'
+    formula: params * wg_bytes / (per_machine * net_bw)
+    unit: seconds
+    aside: true
+    how: 'its eighth of the gradients out and the new weights back, two bytes each, over the network'
+  - id: flat_exposed_s
+    label: 'Wait a step for that swap, with copies of one machine'
+    formula: flat_traffic_s - micro_s
+    unit: seconds
+    how: 'the swap, less what hides under one sequence''s sums'
+  - id: flat_mfu
+    label: 'Utilisation with copies of one machine'
+    formula: busy_eff * compute_s / (compute_s + flat_exposed_s)
+    unit: '%'
+    how: 'the share while computing, times the step''s sums over its whole length'
+  - id: copies
+    label: 'Copies of the model, four machines each'
+    formula: accelerators / (per_machine * stages)
+    unit: copies
+    aside: true
+    how: 'accelerators, over eight times four'
+  - id: micro
+    label: Sequences each copy runs a step
+    formula: global_seqs / (accelerators / (per_machine * stages))
+    unit: sequences
+    how: 'a step''s sequences, over the copies'
+  - id: plain_bubble_s
+    label: 'Idle time a step in a pipeline of one block each'
+    formula: (stages - 1) * compute_s / micro
+    unit: seconds
+    how: 'three stages'' worth of one sequence, at the start and the end'
+  - id: plain_mfu
+    label: 'Utilisation with a pipeline of one block each'
+    formula: busy_eff * compute_s / (compute_s + plain_bubble_s + params * wg_bytes / (per_machine * stages * net_bw) - compute_s / micro)
+    unit: '%'
+    aside: true
+    how: 'the same, with the plain pipeline''s idle time and its wait on the network'
+  - id: bubble_s
+    label: 'Idle time a step, five slices each'
+    formula: (stages - 1) * compute_s / (slices * micro)
+    unit: seconds
+    how: 'the plain pipeline''s idle time, over five'
+  - id: exposed_s
+    label: 'Wait a step on the network, with four stages'
+    formula: params * wg_bytes / (per_machine * stages * net_bw) - compute_s / micro
+    unit: seconds
+    how: 'a quarter of the swap, less what hides under one sequence''s sums'
+  - id: send_s
+    label: 'Sends between stages a step, mostly hidden'
+    formula: slices * micro * 2 * seq_len * hidden * 2 / (per_machine * net_bw)
+    unit: seconds
+    how: 'a sequence''s 16-bit numbers out and back at each slice''s edge, an eighth on each accelerator'
+  - id: step_s
+    label: One step with the pipeline
+    formula: compute_s + bubble_s + exposed_s
+    unit: seconds
+    how: 'the sums, the idle time and the wait on the network'
+  - id: mfu
+    label: 'Utilisation with four stages of five slices'
+    formula: busy_eff * compute_s / step_s
+    unit: '%'
+    how: 'the share while computing, times the step''s sums over its whole length'
+  - id: mem_used
+    label: 'One accelerator''s memory used in the pipeline'
+    formula: params * wg_bytes / (per_machine * stages) + opt_per_acc + act_bytes * (1 + (stages - 1) / (stages * slices))
+    unit: bytes
+    aside: true
+    how: 'a quarter of the eighth, its part of the optimizer, and activations with more in flight'
+  - id: pipeline_saves
+    label: 'Dollars the pipeline saves over the run'
+    formula: steps * (flat_exposed_s - bubble_s - exposed_s) / HOUR * accelerators * price
+    unit: dollars
+    aside: true
+    how: 'seconds saved each step, over every step, at the cluster''s price'
+  - id: train_days
+    label: Days of training steps
+    formula: steps * step_s / DAY
+    unit: days
+    how: 'steps, times a step'
+  - id: fail_gap_h
+    label: 'Hours between failures, somewhere in the cluster'
+    formula: machine_fail_h / machines
+    unit: hours
+    how: 'one machine''s hours between failures, over the machines'
+  - id: failures
+    label: Failures expected in the run
+    formula: train_days * 24 / fail_gap_h
+    aside: true
+    how: 'the run''s hours, over the gap between failures'
+  - id: save_bytes
+    label: 'One save: master weights and the optimizer''s averages'
+    formula: params * opt_bytes
+    unit: bytes
+    how: 'twelve bytes a parameter'
+  - id: write_s
+    label: Time to write one save to the store
+    formula: save_bytes / store_bw
+    unit: seconds
+    how: 'a save, over how fast the store takes it'
+  - id: young_min
+    label: 'Interval that balances stopping to write against work lost'
+    formula: sqrt(2 * write_s * fail_gap_h * HOUR) / 60
+    unit: minutes
+    aside: true
+    how: 'the square root of twice the write time times the time between failures'
+  - id: sync_lost_h
+    label: 'Cluster hours lost over the run, stopping to write'
+    formula: failures * (young_min / 2 + restart_min) / 60 + train_days * DAY / (young_min * 60) * write_s / HOUR
+    unit: hours
+    how: 'half an interval and a restart per failure, plus every pause to write'
+  - id: bg_lost_h
+    label: 'Cluster hours lost over the run, writing in the background'
+    formula: failures * (save_every_min / 2 + restart_min) / 60
+    unit: hours
+    how: 'half an interval and a restart per failure'
+  - id: rewind_lost_h
+    label: 'Cluster hours rewinds lose over the run, at most'
+    formula: rewinds * (2 * save_every_min + restart_min) / 60
+    unit: hours
+    aside: true
+    how: 'for each rewind, up to two intervals of steps and a reload'
+  - id: skipped_tokens
+    label: Tokens rewinds leave out over the run
+    formula: rewinds * skip_batches * batch_tokens
+    unit: tokens
+    how: 'rewinds, times the batches each leaves out, times a batch'
+  - id: wall_days
+    label: 'Days on the cluster, failures and rewinds included'
+    formula: train_days + (bg_lost_h + rewind_lost_h) / 24
+    unit: days
+    how: 'training days, plus the hours lost'
+  - id: run_cost
+    label: 'What the run costs, the evaluator''s machine included'
+    formula: (accelerators + per_machine) * price * wall_days * 24
+    unit: dollars
+    how: 'every accelerator and one more machine, for the days on the cluster'
+  - id: naive_epochs
+    label: 'Passes over the curated text, if it were a third of every batch'
+    formula: train_tokens / 3 / curated_size
+    aside: true
+    how: 'a third of the run''s tokens, over the source''s size'
+  - id: web_epochs
+    label: Passes over the web text
+    formula: (train_tokens - code_size * code_epochs - curated_size * curated_epochs) / web_size
+    unit: passes
+    aside: true
+    how: 'what code and curated text leave of the run, over the web''s size'
+  - id: web_per_batch
+    label: Web sequences in each batch
+    formula: (train_tokens - code_size * code_epochs - curated_size * curated_epochs) * global_seqs / train_tokens
+    unit: sequences
+    aside: true
+    how: 'the web''s share of the run''s tokens, times a batch'
+  - id: code_per_batch
+    label: Code sequences in each batch
+    formula: code_size * code_epochs * global_seqs / train_tokens
+    unit: sequences
+    aside: true
+    how: 'two passes over the code, as a share of the run, times a batch'
+  - id: curated_per_batch
+    label: Curated sequences in each batch
+    formula: curated_size * curated_epochs * global_seqs / train_tokens
+    unit: sequences
+    aside: true
+    how: 'four passes over the curated text, as a share of the run, times a batch'
+  - id: read_mb_s
+    label: 'What the whole run reads, at four bytes a token'
+    formula: batch_tokens * 4 / step_s / 1000000
+    unit: MB a second
+    aside: true
+    how: 'a step''s tokens, four bytes each, every step'
+  - id: eval_s
+    label: 'One evaluation of held-out loss, on one machine'
+    formula: eval_tokens * 2 * params / (per_machine * peak_flops * busy_eff / 100)
+    unit: seconds
+    aside: true
+    how: 'two sums for each parameter and held-out token, on eight accelerators'

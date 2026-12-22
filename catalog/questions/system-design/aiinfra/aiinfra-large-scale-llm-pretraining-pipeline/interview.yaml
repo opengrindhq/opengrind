@@ -1,0 +1,238 @@
+# The interviewer's notes for Large-Scale LLM Pretraining Pipeline, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Our research team wants to train one large language model from scratch, a dense model of {{params}}, on
+  {{accelerators}}. Ines leads the run, and before we book the cluster she needs a date and a price. Design the
+  pipeline that plans the run, splits the model, feeds it data, and keeps it correct for the weeks it takes.
+clarifications:
+- ask: What is the model, and how many tokens does it see?
+  answer: '{{layers}}, each {{hidden}} wide, on sequences of {{seq_len}}. The researchers chose {{train_tokens}},
+    {{overtrain}} the compute-optimal {{optimal_ratio}}, because the model will be served a lot. Each step is
+    {{global_seqs}}, fixed for learning.'
+  shows: question
+- ask: What hardware, and what does it cost?
+  answer: '{{accelerators}}, {{per_machine}} to a machine on a fast link. Each has {{hbm_bytes}} of memory and
+    {{peak_flops}} at 16 bits, and sends {{net_bw}} to other machines. While computing, our chips reach about
+    {{busy_eff}} of their peak. An accelerator costs {{price}}.'
+- ask: How much memory does training need for each parameter?
+  answer: '{{wg_bytes}} for the 16-bit weight and gradient, and {{opt_bytes}} for the optimizer: a 32-bit master copy
+    and two running averages. The backward pass keeps about {{act_coeff}} for each token, unit of width and layer.'
+- ask: What data is there?
+  answer: 'A finished corpus in token shards: {{web_size}} of web text, {{code_size}} of code and {{curated_size}} of
+    books, papers and worked mathematics. It doesn''t change during the run.'
+- ask: Who handles broken machines?
+  answer: 'The cluster''s tools find a dead or slow machine and put a spare in; a restart with the reload takes
+    {{restart_min}}. Each machine fails about every {{machine_fail_h}}. Saving the run is yours. The store takes
+    writes at {{store_bw}}.'
+- ask: Has a run like this gone wrong before?
+  answer: 'Earlier runs at this size had about {{rewinds}} loss spikes that didn''t settle by themselves. The hardware
+    was fine each time.'
+- ask: Must a restart reproduce the run exactly?
+  answer: 'No. The data each step trained on must be known exactly, and never repeated or skipped by accident. The last
+    bits of the sums may differ.'
+- ask: How do researchers want to follow the run?
+  answer: 'While it goes, not at the end. They want to judge its quality and stop or adjust it. They can set aside
+    {{eval_tokens}} of held-out text across the sources.'
+- ask: What is left out?
+  answer: Building and cleaning the corpus, finding and swapping broken machines, choosing the model's shape, and
+    fine-tuning afterwards.
+path:
+- phase: Scope, and the run as one sum
+  minutes: 10
+  steps:
+  - work
+- phase: Splitting the model, and what a step waits for
+  minutes: 15
+  steps:
+  - split-layers
+  - share-state
+  - pipeline
+- phase: Feeding the run, and knowing what it read
+  minutes: 8
+  steps:
+  - mixture
+  - sampler
+- phase: Failures, spikes and recovery
+  minutes: 12
+  steps:
+  - save
+  - skip
+  - rewind
+- phase: Judging the model while it trains
+  minutes: 5
+  steps:
+  - evaluate
+probes:
+- step: work
+  first: Before we book the cluster, how long will this run take, and what does it cost?
+  push:
+  - Which number in that sum are you least sure of, and how would you find out early?
+  good: 'Works out about {{ops_per_token}} for each parameter and token, {{total_ops}}, and divides by the cluster
+    at a measured share of the peak, not the peak. One accelerator would take {{solo_years}}; the cluster with no
+    waiting {{compute_days}}. Says each second a step waits adds a million seconds, and measures utilisation from the
+    first step.'
+- step: split-layers
+  first: The training state is far bigger than one accelerator. How do you split the model?
+  push:
+  - There are {{global_seqs}} a step and {{accelerators}}. What does that force?
+  - Why not cut each layer across machines?
+  good: 'Counts {{state_bytes}} against {{hbm_bytes}}. Cuts every layer across the eight accelerators of one machine,
+    which swap partial results in every layer over the fast link. Over the network those swaps would take
+    {{tp_traffic_s}} a sequence, against {{micro_s}} of sums. Gets one copy on each of {{machines}}, and notices each chip still
+    holds {{tp_state}}.'
+- step: share-state
+  first: Each accelerator still holds {{tp_state}}. What do you do about it?
+  push:
+  - Would you work the activations out again in the backward pass?
+  good: 'Sees most of it is optimizer state, the same in every copy, and shares it out: each copy updates its part, then
+    sends new weights round. Holds {{opt_per_acc}} of optimizer state and {{flat_mem}} in all, so nothing needs to be
+    worked out twice. Counts the swap, {{flat_traffic_s}}, of which {{flat_exposed_s}} shows: {{flat_mfu}}.'
+- step: pipeline
+  first: Each step waits {{flat_exposed_s}} on the network. Can you do better, and how would you know?
+  push:
+  - At the start of a step, what is the last machine in your row doing?
+  - Why not eight machines in a row?
+  good: 'Puts the layers on four machines in a row, so each swaps a quarter of the gradients and only {{exposed_s}}
+    shows. Counts the idle time while the row fills and drains, {{plain_bubble_s}} with one block each, and cuts it to
+    {{bubble_s}} with five slices on each chip. A step of {{step_s}}, {{mfu}}. Knows eight stages look a quarter point
+    better before the sends between stages, which double, and that the gain needs measuring.'
+- step: mixture
+  first: Tomas wants a third of every batch to be the curated text. What do you say?
+  good: 'At a third it would be read {{naive_epochs}} times and likely memorised. Budgets each source in passes: curated
+    {{curated_epochs}}, code {{code_epochs}}, the web the rest, {{web_epochs}} of it. Fixed shares of every batch:
+    {{web_per_batch}}, {{code_per_batch}} and {{curated_per_batch}}.'
+- step: sampler
+  first: A week from now, Tomas asks which rows were in batch 412,000. Can you tell him?
+  push:
+  - A machine died yesterday and the run restarted. Does the next batch hold the same rows as it would have?
+  good: 'Works every batch out from the mixture, the seed and the batch number alone: running totals per source give the
+    places and draw numbers, a keyed shuffle per pass gives the sequence, and an index gives shard and row. A save keeps
+    only the batch number. Notes reading is only {{read_mb_s}}.'
+- step: save
+  first: A machine dies somewhere about once a day. What does your run do?
+  push:
+  - How long does a save pause the run?
+  - A machine dies halfway through writing a save. Which save do you load?
+  good: 'A failure every {{fail_gap_h}}. Saves the optimizer state and the batch number, {{save_bytes}}, which takes
+    {{write_s}} to write. Copies it to machine memory between updates and writes it in the background, every
+    {{save_every_min}}; a save counts only once a last marker is written. Loses {{bg_lost_h}} over the run, against
+    {{sync_lost_h}} stopping to write. A failure mid-write falls back one save.'
+- step: skip
+  first: On day ten, batch 412,000's gradient is nine times its usual size. What happens?
+  push:
+  - Who takes the decision, and on what number?
+  good: 'Checks inside the step, before the update, on one number every chip holds: a small combine of the squares of
+    every part gives the norm. Above four times the median of recent steps, or not a number, every copy skips at once, so
+    the whole model takes the update or none of it. Knows clipping alone still lets one batch steer an adaptive optimizer.'
+- step: rewind
+  first: Two more batches are skipped in the next few steps, and the loss stays up. What now?
+  push:
+  - You load the save. What does the run read next?
+  - The run crashes in the middle of your recovery. What survives?
+  good: 'Says the skipped batches never moved the weights, so earlier updates did the harm, and reloading with the same
+    data very likely repeats the spike. A monitor with a fixed rule records a new attempt and a gap of {{skip_batches}}
+    in one write, then every copy loads the save before the first sign and reads after the gap. Shows the gap covers
+    the save to the notice, and goes to an older save if the spike returns. {{rewinds}} rewinds cost at most
+    {{rewind_lost_h}} and leave out {{skipped_tokens}}.'
+- step: evaluate
+  first: The training loss falls smoothly. How do the researchers know the model is getting better at code?
+  good: 'Scores saves on one machine of its own, loading only the master weights. Measures each source''s loss on text
+    never trained on, {{eval_tokens}} in {{eval_s}}, plus benchmarks. Files scores by attempt and batch number, and
+    plots each curve beside the one predicted from smaller runs.'
+- step: tokens
+  first: Why train three times past the compute-optimal point?
+  good: Says serving cost grows with parameters and the model is served for a long time, so a smaller model trained
+    longer is cheaper over its life, even though two thirds of the run's work buys less than a larger model would.
+- step: bigger-cluster
+  first: We double the cluster. Is the run twice as fast?
+  good: With the batch fixed, each copy runs half the sequences, so the idle time and the network wait stay the same
+    length beside half the computing. A little under twice as fast, unless the batch can grow. Machines fail twice as
+    often too.
+- step: monitor-down
+  first: The monitor is down for twenty minutes and the norm passes its bound three times. What happened?
+  good: The skips still happened, inside the step. The rewind waits; a new monitor reads the missed steps from the
+    metrics store and applies the rule. Writes from an older attempt are refused.
+wrong_roads:
+- says: Plans the run as a month on every accelerator
+  exposes: Nobody can say whether a month is enough until it's over, or which number to fix.
+- says: Picks a layout because it fits
+  exposes: Three layouts fit; they differ in what a step waits for, which is days of the cluster.
+  shows: pipeline-fill@block
+- says: Gives the best source a big share of every batch
+  exposes: A small source read many times is likely memorised.
+  shows: passes@by-weight
+- says: Streams shuffled data with no way to rebuild a batch
+  exposes: Nobody can name a past batch's rows, or leave a range out.
+- says: Lets each accelerator decide alone to skip an update
+  exposes: Some parts skip and others apply, so the model takes half an update, and a norm wild only in total passes.
+  shows: one-norm@alone
+- says: Reloads the last save after a spike and carries on
+  exposes: The same batches from the same weights very likely lead back into the same spike.
+  shows: spike-trace@same-data
+- says: Evaluates only at the end
+  exposes: A source that stopped improving is found after the money is spent.
+levels:
+  mid: Works out the run's sums and days from a share of the peak. Splits the model so it fits, saves the run, and
+    restarts after a failure. Knows a spike needs going back to a save.
+  senior: Counts memory per accelerator with the optimizer state, shares that state out, and works out what a step
+    waits for. Budgets sources in passes, works batches out from their number, saves in the background, and skips on
+    one norm every copy holds.
+  staff: Chooses the layout by adding up the idle time and the network wait, and says what the gain rests on. Makes a
+    rewind leave a recorded gap written before anything loads, shows the gap is long enough, and scores saves on
+    held-out text by attempt.
+rubric:
+- dimension: requirements
+  strong: Asks the model's size, the tokens, the hardware and its price, the data's sources and sizes, who owns failures,
+    and how researchers follow the run.
+  weak: Starts drawing machines without asking about tokens, data or budget.
+  level:
+    mid: Asks the model's size and the hardware.
+    senior: Asks the data's sources and sizes, and who owns failures.
+    staff: Asks what must be known about each step's data after a restart.
+- dimension: estimation
+  strong: Works out the run's sums, days at a stated share of the peak, dollars, memory per accelerator, and the step's
+    parts.
+  weak: Gives days with no share of the peak, or sizes memory by the weights alone.
+  level:
+    mid: Works out the sums and days.
+    senior: Counts memory per chip with the optimizer state and activations.
+    staff: Splits the step time into sums, idle time and network wait.
+- dimension: architecture
+  strong: The run, a sampler, a corpus with an index, a save store, a metrics store, a monitor, a registry of attempts
+    and gaps, and an evaluator.
+  weak: One box for the cluster and one for the data, with spikes left to people.
+  level:
+    mid: Draws the run, the data and the saves.
+    senior: Adds the sampler and the metrics store.
+    staff: Adds the monitor, the registry and the evaluator, and says what each keeps.
+- dimension: deepDive
+  strong: Goes deep on the layout by what a step waits for, the sampler, and recovery from a spike.
+  weak: Names a layout with no sums, or restarts after a spike with the same data.
+  level:
+    mid: Explains why the model is split.
+    senior: Explains the pipeline's idle time and the background save.
+    staff: Explains why the rewind's gap is long enough and written first.
+- dimension: tradeoffs
+  strong: Says what each choice costs, the best text capped, good data lost in a gap, a small pipeline gain that rests on
+    a measured share.
+  weak: Presents each choice as free.
+  level:
+    mid: Names one cost per choice.
+    senior: Weighs saving often against the work lost.
+    staff: Says which assumption each gain rests on, and how to measure it first.
+- dimension: communication
+  strong: Leads with the plan as a sum, and follows batch 412,000 from its rows to the rewind.
+  weak: Lists techniques with no numbers and no example.
+  level:
+    mid: Explains each part clearly.
+    senior: Uses the example batch to show each problem.
+    staff: Keeps the board's numbers and the talk in step.
+notes: 'Push first for the plan as a sum. A candidate who can''t say what a second of waiting costs hasn''t planned the
+  run.
+
+
+  On the layout, let them reach memory first, then ask what a step waits for. A plain row of machines loses to copies
+  of single machines here, so a candidate who says that is right, until they add slices.
+
+
+  Bring batch 412,000 in only after saves. If they reload the save and carry on, ask which batch the run reads next, and
+  wait.'
