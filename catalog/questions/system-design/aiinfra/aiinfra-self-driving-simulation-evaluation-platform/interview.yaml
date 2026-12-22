@@ -1,0 +1,262 @@
+# The interviewer's notes for Self-Driving Simulation Evaluation Platform, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: We make the model that drives our delivery cars. Before a new one goes on the road, it is driven through thousands of
+  simulated scenes. Several teams send in new models all day, and the cluster has a fixed size, so it can't run every scene for
+  every model. Take Bodil, who has changed how the car lets a merging van in. Design the platform that runs her model and says
+  whether it is safe to ship.
+clarifications:
+- ask: What is one run, and what does it need?
+  answer: One scenario, played with the model driving. It is {{steps}} of a tenth of a second. Drawing a step takes {{render_ms}} and
+    the model about {{model_ms}}, after {{setup_s}} of loading. It fills {{run_memory}} of an accelerator's {{acc_memory}}.
+  shows: question
+- ask: How big are the library and the cluster?
+  answer: '{{scenarios}} in the library. The cluster is fixed: {{accels}} of one kind, at {{price}} each. Plan to fill {{busy}} of it.'
+- ask: How many candidates come, and when do teams need an answer?
+  answer: About {{candidates}} a day, nearly all inside {{work_hours}}. They want to hear in minutes if something is badly broken, and
+    get a real answer the same day. A release can wait a night.
+- ask: What does safe to ship mean?
+  answer: No worse than the model on the road. And on the {{critical}} we call critical, fewer than 1 at-fault collision in
+    {{target_odds}} runs, said with 95% confidence. Critical means people on foot, cyclists or cars crossing.
+- ask: What changes, besides the model?
+  answer: Scenarios are edited every day. The simulator changes about once a week, and so do the sensor models, the parts that work
+    out what a camera or laser scanner would see. Scoring rules
+    change too.
+- ask: Does the same run come out the same twice?
+  answer: Not always. We have seen one pass on one machine and fail on another. Nobody has measured how often. If you need a number,
+    start from 1 in {{mismatch_odds}} once the big causes are fixed.
+- ask: Do we know which scenarios matter?
+  answer: '{{always}} have caught a real fault before. Each scenario says what it tests, so for merging there are {{merges}} more. We keep how often
+    each one failed lately.'
+- ask: How often do two equally good models differ?
+  answer: In at most about {{noise_pct}} of runs, one of them fails where the other doesn't. That works the same both ways.
+- ask: Can we make every run repeat exactly?
+  answer: You can force the sums of drawing into one order. Drawing then takes {{ordered_slow}} as long.
+- ask: What is left out?
+  answer: Training the model, turning road recordings into scenarios, how the simulator draws, and driving a real car after this.
+path:
+- phase: Scope, the size of everything, and what safe to ship means
+  minutes: 6
+  steps: []
+- phase: One run, and making it mean something
+  minutes: 10
+  steps:
+  - drive
+  - spread
+  - lockstep
+- phase: Choosing the runs, the line, and the comparison
+  minutes: 11
+  steps:
+  - pick
+  - smoke
+  - pair
+- phase: Reusing results, and changes underneath
+  minutes: 10
+  steps:
+  - key
+  - pin
+  - replay
+- phase: Other people's code, and the release
+  minutes: 8
+  steps:
+  - walls
+  - claim
+probes:
+- step: drive
+  first: Bodil wants to know if her model lets the van in. What happens on a machine when you find out?
+  push:
+  - We have thousands of hours of road recordings. Why not play those to the model?
+  - What do you keep from a run?
+  good: 'The world reacts: each step draws a picture, the model steers or brakes, everyone moves. A recording can''t react once the model
+    brakes. One run holds one accelerator for {{run_s}}, mostly drawing, and two don''t fit. A scorer reads the log on an ordinary
+    processor. Keeps the log, {{log_bytes}}, not the pictures, {{frames_run}}.'
+- step: spread
+  first: The whole library for one model is {{full_runs}}. How do you spread it over the cluster?
+  push:
+  - A machine goes silent halfway, then wakes up an hour later with a result. What happens?
+  - One scenario crashes every machine it lands on. What does the team see?
+  good: A row for each run, written before any starts. {{serial_days}} on one accelerator, {{full_min}} on all. A run is lent for about half a
+    minute and renewed. If that stops, it goes elsewhere as a new attempt, and only the current attempt may write, checked and written in
+    one atomic step. After about three lost attempts it is marked "no result", and an answer with that gap is never a yes.
+- step: lockstep
+  first: The same model, scene and seed passed on an idle machine and hit the van on a busy one. What went wrong?
+  push:
+  - How long after its picture should an answer act, and why?
+  - Your fix lets a very slow model drive well. Is that a problem?
+  good: The simulated clock ran on without the model, so a late answer acted later. A step late at 6 metres a second is 0.6 metres, more than
+    the 0.4 to spare. The world waits for the answer, which always acts one step later, as on the car. Chance comes from the seed, with a list for
+    each actor. Speed is timed apart on the car's computer, a model over one step is refused, and a hung run is stopped as a lost attempt.
+- step: pick
+  first: Every scenario for every model, three times each. Does it fit?
+  push:
+  - Which scenarios does Bodil's model get, since she changed merging?
+  - Her model fails 11 of the runs you chose. How many would it fail in the whole library?
+  good: '{{ask_runs}} against {{day_runs}}, {{over}} too much. Always runs the {{always}} that caught faults, draws the rest, one
+    run each, with higher chances for recent
+    failures and for what changed, never zero, and writes each chance down. Such as 1 in {{merge_odds}} of merges and 1 in {{other_odds}} of the rest,
+    {{tier_runs}} for {{tier_cost}}. Counts each failure as one over its chance, about {{est_fails}} if 4, 6 and 1 failed in the
+    three groups. Calls that rough. The library runs at night.'
+- step: smoke
+  first: At 14:00 one team sends {{burst}}. Bodil sends hers five minutes later. When does she hear anything?
+  push:
+  - Would you keep some accelerators free for her?
+  - After the first answer, who gets the next free accelerator?
+  good: In one line she waits most of {{burst_min}}. A quick set of about {{smoke}} telling runs goes before everyone's other work. The cluster ends
+    {{runs_min}}, so it starts within seconds and she hears in {{smoke_s}}, with nothing stopped or kept empty. {{burst}} at once hear in about {{smoke_burst_min}}. Then the team
+    that has used the least accelerator time goes next. Says what failing the quick set means, against the release.
+- step: pair
+  first: Her model failed 11 of its runs. Do you block it?
+  push:
+  - The release failed 9 of the same runs. Three scenes were failed only by her model. Now?
+  - A model is a little worse everywhere, but no single scene stands out. Do you catch it?
+  - At night you do this over the whole library. Does the same rule hold?
+  good: 'Runs the release on the same scenes and seeds, and looks at scenes only hers fails. An equal model shows about {{chance_fails}} by luck, so
+    reruns those for both on new seeds, about {{recheck_seeds}}, and blocks on a clear gap, such as six ({{luck_half}} by luck at
+    worst). Also compares the two counts against luck, about the square root of their sum. At night luck gives up to {{night_only}},
+    so needs a gap twice. Says what gets through: one night blocks such a fault only {{caught_night}} of the time.'
+- step: key
+  first: Comparing with the release doubles the runs, {{paired_day}} in a working day that holds {{workday_runs}}. What do you do?
+  push:
+  - This morning someone moved the van in that scene. What does your lookup find?
+  - The rule for hard braking changes. Do you run anything again?
+  good: Keeps results and looks before running, filed by a code of everything that went in, model, scenario, simulator, sensor models, software and seed. The verdict's
+    code adds the scoring rules, so a new rule only reads logs again. A moved van finds nothing and is run again. The run can't load
+    anything not in its code. Candidates use the release's seeds. Needs {{workday_need}}, and after {{burst}} at once a backlog of about {{burst_h}}.
+- step: pin
+  first: A fix to the simulator's tyres lands at 14:10, while Bodil's model is halfway through. What happens to her runs?
+  push:
+  - When does the next candidate use the new tyres?
+  - Which kinds of change cost almost nothing?
+  good: She finishes on the versions she started with, and so does the release beside her. A new set waits until the release has run on it, then
+    becomes current for later candidates. All {{full_runs}} for a simulator change, so at night, in {{full_min}}. Three runs for one edited scene.
+    None for a scoring rule. New candidates that day are judged on the old tyres.
+- step: replay
+  first: You've fixed the clock and the seeds, and a run still fails on one machine and passes on another. Which result do you believe?
+  push:
+  - How would you find out how often this happens, and why?
+  - Why not make every sum exact?
+  good: 'The failure counts: a pass never clears it, or running often enough would pass anything. Sends the scene to new seeds.
+    Rounds pictures and answers, so few runs part. Keeps a short code of each step in the log, and reruns a small share, such as one
+    in {{replay_odds}}, about {{replays_day}} a day, to see how often and where runs part.
+    One order of sums would leave {{ordered_fit}} in the day against {{workday_need}} needed. Watches the share for each simulator version.'
+- step: walls
+  first: A team's model passes every parking scene. It turns out it was reading the walls from the simulator's memory. What do you change?
+  push:
+  - How do you show that no model can do that, or read another team's model?
+  good: The model runs in a closed space beside the simulator. Pictures in, steering and braking out, no network, no tables, no other files. It
+    isn't told the scene or seed. The worker writes the log. The space is thrown away and memory cleared after each run. A test candidate
+    tries every way out on every machine daily. If one works, the machine stops and its results since the last good test are run again.
+- step: claim
+  first: On its night run the model has no at-fault collision in {{critical_night}} on critical scenes. Can the safety lead sign?
+  push:
+  - How many clean runs would convince you?
+  - One of those runs has a collision, in a very good model. What now?
+  - Which runs may count toward the number?
+  good: 'No: a model at 1 in {{target_odds}} would look clean {{night_luck}} of the time. None in {{zero_runs}} gives 95%, but a
+    model ten times safer passes that only {{zero_good}} of the time. Allowing one needs more runs: in {{claim_runs}} it passes
+    {{claim_good}}, and one at the limit {{claim_bad}}, under 1 in 20. New secret seeds, the same number
+    for each critical scene, no runs drawn by risk. Also nothing blocks it and no run is missing. Holds for these scenes in this simulator. {{claim_cost}}.'
+- step: real-road
+  first: Your platform says yes. Why should anyone believe the simulator?
+  good: Plays scenes that a real car drove, with the same model and start, and compares where the car ended up. Compares what the model saw in real and drawn
+    pictures. Watches both gaps for each simulator version. Weighs scenes by how often the road shows them. Real cars with a safety driver still
+    follow.
+- step: many-tries
+  first: A team's model is right at the limit. They send it for release again and again. What happens?
+  good: It passes one try {{claim_bad}} of the time, and one of three {{tries_bad}}. So tries are counted for each release, not each model, with new secret
+    seeds each time and about one try a week. The report lists the failed ones.
+- step: bad-machine
+  first: One accelerator has been adding wrongly for a week. How do you find it, and what about its old results?
+  good: One fixed run with known codes, its sums in one order so healthy machines agree, on every machine daily and after any
+    software change. A machine that differs is taken out, and its runs since its last
+    good test are run again. A third machine settles a disagreement. New software goes to a few machines first.
+- step: full-day
+  first: Half the cluster is lost for a day. What gives way?
+  good: An order chosen before. The drawn part shrinks first, with its chances written down, so the estimate gets rougher and stays fair. Then night picks wait. A
+    release claim keeps its place and its length. Quick first answers and the always-run scenes stay. With all idle time in the bill, a candidate costs
+    {{cost_each}}.
+wrong_roads:
+- says: Plays recordings to the model and compares its answers
+  exposes: Once the model brakes, the recording drives on, so no mistake is followed to its end.
+  shows: recording@played
+- says: Reruns a run that ended two ways and takes the majority
+  exposes: If most machines are idle, the wrong answer wins, and every run costs three.
+- says: Runs only the scenes for what the team changed
+  exposes: A merging change can break braking elsewhere, and nobody looks there.
+- says: Reports the plain share of failures from runs chosen by risk
+  exposes: Those were picked because they fail more. 11 in 2,000 would say {{raw_fails}} in the library, against about {{est_fails}}.
+- says: Blocks a model because it failed more runs than the release
+  exposes: A gap of 11 to 9 is what two equal models show, so good models go back every day.
+  shows: four-boxes@counts
+- says: Files results under the model's and the scenario's names
+  exposes: An edited scenario keeps its name, so an old result answers a new question.
+  shows: label@by-name
+- says: Lets a second, passing run clear a failure
+  exposes: Then a model that fails now and then gets through if it is run often enough.
+- says: Signs after one clean night
+  exposes: A model right at the limit has a clean night {{night_luck}} of the time.
+levels:
+  mid: Runs scenarios with the model driving, shares them over the cluster with a table and a scheduler, and survives a lost machine. Sees that
+    everything for everyone doesn't fit, and picks a smaller set with a quick first answer. Compares with the model on the road.
+  senior: Makes a run end the same way on any machine. Draws by risk and keeps each chance, so the sample speaks for the library. Reruns
+    differences on new seeds, files results by what went into them, and holds each candidate to one set of versions.
+  staff: Asks what a verdict rests on. Lets a failure count when it doesn't repeat, and measures how often that happens. Treats the model as a stranger's
+    program and tests the walls. Works out how many fresh runs a rare collision needs, and says what the claim doesn't cover.
+rubric:
+- dimension: requirements
+  strong: Asks what one run needs, how big the library and cluster are, what safe to ship means, what changes, and whether runs repeat.
+  weak: Treats it as a job queue, and never asks what the verdict must prove.
+  level:
+    mid: Asks for the sizes and when teams need an answer.
+    senior: Asks what changes underneath, and whether a run repeats.
+    staff: Asks for the collision rate and the confidence, and what they apply to.
+- dimension: estimation
+  strong: Works out one run, the cluster's day, everything for everyone, the working day with reuse, and the runs a rare collision needs.
+  weak: Never compares what is asked with what the cluster holds.
+  level:
+    mid: Finds that everything takes about ten times the day.
+    senior: Shows that pairs don't fit the working day until results are reused.
+    staff: Turns 1 in {{target_odds}} and 95% into a number of runs, and says what one allowed collision buys.
+- dimension: architecture
+  strong: A planner, a run table, a scheduler, workers with logs, a scorer apart from them, a judge, and a release gate, each with one job.
+  weak: One service that runs scenes and prints a score.
+  level:
+    mid: Has the table, the scheduler and the workers.
+    senior: Separates logs from verdicts, and plans from runs.
+    staff: Adds the parts that watch the platform itself, repeats and escape tests.
+- dimension: deepDive
+  strong: Explains why a busy machine changed the ending, and goes deep on what goes into a result's key or on what a sample can say.
+  weak: Says "use a seed" and "cache results" with no word on what they miss.
+  level:
+    mid: Explains why a recording isn't enough.
+    senior: Fixes the clock and the seeds, and names what goes into a key.
+    staff: Explains luck in one scene, across a night of scenes, and in a release.
+- dimension: tradeoffs
+  strong: Says what each choice costs, a rough estimate, small faults that get through, a day on the old tyres, an hour of the cluster for a release.
+  weak: Presents each choice as free.
+  level:
+    mid: Names one cost per choice.
+    senior: Weighs quick answers against sure ones.
+    staff: Weighs blocking good models against passing bad ones, with numbers.
+- dimension: communication
+  strong: Follows Bodil's model and one scene from sending to a signature, and lets each failure lead to the next part.
+  weak: Lists parts with no run and no example.
+  level:
+    mid: Explains each part clearly.
+    senior: Uses the van scene to show each problem.
+    staff: Says plainly what a yes does and doesn't mean.
+notes: 'Let them size everything for everyone before they design the queue. If they start with a queue, ask how many runs a day it carries.
+
+
+  Bring in the run with two endings only after they have workers and a lost machine. Say only that one machine was idle and one was busy. Let them
+  find the clock. If they say "fix the seed", tell them the seed was the same.
+
+
+  Rerunning for a majority fails, and so does an empty machine for each run: the car still brakes when the machine is ready. Say so if they ask
+  which of the two is better.
+
+
+  Their thresholds may differ from ours. Six in twenty is one good choice. What matters is that they check it against luck, in one scene and over a
+  whole night.
+
+
+  Keep eight minutes for the last phase. The question about signing after a clean night tells senior from staff.'
