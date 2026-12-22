@@ -3,20 +3,9 @@
 # numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
 # stage for that step; <figure>:<group> is a staged figure shown up to that group).
 #
-# For the writer, the numbers' values. Given: peak_lookups 50,000 a second; entries 500,000;
-# entry_bytes 4,000; spellings_per_entry 3; db_reads 10,000 a second; server_memory 16 GB;
-# server_cores 8; server_lookups 15,000 a second (six cores at 2,500 each, two left free);
-# servers 6; zones 3; far_trip 200 ms; near_trip 20 ms; server_time 20 ms (99 in 100);
-# instant 100 ms; typo_share 5%; compare_ns 40; keys_per_spelling 50; key_bytes 12;
-# suggest_ms 1; flood_typos 60,000 a second; pool_cores 2; suggest_wait 50 ms;
-# canary_share 5%; trial_min 30 minutes; cdn_keep 1 day; lookup_limit 2 s.
-# Worked out: entries_bytes 2 GB; spellings 1.5 million; zone_lost_lookups 60,000 a second (4 servers);
-# far_wait 220 ms; typo_rate 2,500 a second; scan_ms 60 ms; scan_cores 150; all_cores 48;
-# typo_keys 75 million; typo_key_bytes 0.9 GB; edition_bytes 2.9 GB; suggest_cores 2.5;
-# flood_cores 60; pool_rate 12,000 a second; two_editions 5.8 GB.
-# Tried on a list of 275,000 English words: 49 keys a word with up to two letters out, 36 ns a
-# comparison, and at most 0.5 ms and 1,636 candidates for a typo.
-# Typos in the examples were run too: recieve is one edit from receive and from relieve.
+# Tried on a list of 275,000 English words: 49 pieces a word with up to two letters out, 31 to 36 ns
+# a comparison, at most 0.5 ms and 1,636 candidates for a typo (0.04 ms for a typical one), and
+# 0.75 ms for a typical typo on a tree of letters. The typos in the examples were run too.
 outline: 1
 question: hld-word-dictionary-service
 
@@ -62,8 +51,8 @@ example:
     shared_pieces: { receive: [receve, recive], relieve: [reieve] }
     new_word: doomscroll
     editions: [Edition 7, Edition 8]
-    place_of_receive: { 'Edition 7': 6020, 'Edition 8': 6021 }
-    place_6020_in_edition_8: receipt
+    place_of_receive: { 'Edition 7': 360020, 'Edition 8': 360021 }
+    place_360020_in_edition_8: receivable
     zones: [Zone A, Zone B, Zone C]
 
 scope:
@@ -76,6 +65,8 @@ scope:
       them: 'An education app and a writing tool, with readers all over the world. At peak, {{peak_lookups}}.'
     - you: How fast is "almost at once"?
       them: 'A common word within {{instant}}, wherever the reader is. A rare word may take a little longer.'
+    - you: Are some words asked for far more than others?
+      them: Yes. A few thousand common words make up most of the lookups.
     - you: How many lookups find nothing?
       them: 'About {{typo_share}}, nearly all of them typos.'
     - you: How often does the dictionary change?
@@ -89,9 +80,9 @@ scope:
   well:
     - '{{peak_lookups}} at peak, with one zone down.'
     - 'A common word within {{instant}} of the tap, on a connection that is already open.'
-    - Known words stay fast whatever happens to suggestions.
+    - Known words stay fast when typos pile up.
   not_now:
-    - Searching inside the definitions.
+    - Searching inside the definitions, or suggesting words while someone types.
     - Languages other than English. Go deeper says what each one adds.
     - The editors' own tools.
 
@@ -294,7 +285,7 @@ steps:
     worked: >-
       "recieve" to "receive" is one edit: swap i and e. To "relieve" is also one:
       change c to l. To "reprieve" is two. Receive is looked up far more often than
-      relieve, so the list is receive, relieve, reprieve.
+      relieve. So of our three words, the list is receive, relieve, reprieve.
     cost: Every typo is compared with every spelling, all {{spellings}} of them.
     leaves_open: Is that affordable at our size?
     numbers: [spellings]
@@ -315,8 +306,8 @@ steps:
       n: scan_cores
       against: all_cores
       says: >-
-        One typo against {{spellings}} spellings takes {{scan_ms}} of a core. At
-        {{typo_rate}}, that's {{scan_cores}} cores. Our six servers have
+        One typo against {{spellings}} spellings takes {{scan_ms}} of a core. At peak, with
+        {{typo_rate}} finding nothing, that's {{scan_cores}}. Our six servers have
         {{all_cores}} between them.
     idea: >-
       Two words that are one edit apart become the same once each loses a letter,
@@ -332,34 +323,37 @@ steps:
       Take one letter out of "recieve": ecieve, rcieve, reieve, receve, recive,
       reciee, reciev. Take one out of "receive": it also gives receve and recive.
       Take one out of "relieve": it gives reieve. So two words are found, and
-      nobody compared "recieve" with "zebra".
+      nobody compared "recieve" with "zebra". Reprieve is two edits away, so it takes two
+      letters: without p and r it is "reieve" too.
     options:
       - try: 'More servers'
         verdict: 'works at a cost'
-        why: 'about nineteen more servers, busy only with typos, and each typo is still slow'
+        why: 'another {{scan_servers}}, busy only with typos, and each typo is still slow'
       - try: 'Store the spellings as a tree of letters, and follow only branches within two edits'
         verdict: 'works at a cost'
-        why: 'far less memory and a fair answer, but each typo still walks many branches'
+        why: 'far less memory, and it would carry an ordinary day. But a typical typo took over ten times as long when we tried both. We have the memory, so we buy the speed'
       - try: 'Store every spelling with letters missing'
         verdict: 'our pick'
         why: 'a typo becomes a few dozen quick lookups, paid for with memory we have'
     why_enough: >-
-      A typo now takes a small part of the time it did, so all of them together
-      take {{suggest_cores}} cores out of {{all_cores}}.
+      A typo now takes at most about {{suggest_ms}} of a core. We tried it on 275,000
+      words. So all of them together take {{suggest_cores}} out of {{all_cores}}.
     cost: >-
-      Dozens of pieces for each spelling. They add
+      About {{keys_per_spelling}} for each spelling, at {{key_bytes}} each: a short hash
+      of the piece and a word's number, not the text. They add
       {{typo_key_bytes}} to the file and to each server's memory, so the
       dictionary is now {{edition_bytes}}. A word more than two edits away isn't found.
+      Short words lose only one letter, so some of their two-edit matches are missed too.
     leaves_open: A typo still costs more than a known word does, and both run on the same servers.
-    numbers: [spellings, scan_ms, typo_rate, scan_cores, all_cores, suggest_cores, typo_key_bytes, edition_bytes]
+    numbers: [scan_ms, scan_cores, all_cores, suggest_ms, suggest_cores, keys_per_spelling, key_bytes, typo_key_bytes]
     term: deletion-key
     pictures: [typo-cores, 'pieces:closest', 'pieces:shared', candidates, 'memory-use:shared-pieces', map:shared-pieces]
-    ask: Comparing each typo with every spelling needs {{scan_cores}} cores, and we have {{all_cores}}. How could we compare it with only a few?
+    ask: Comparing each typo with every spelling needs {{scan_cores}}, and we have {{all_cores}}. How could we compare it with only a few?
     wrong:
       - says: 'Compare only words with the same first letter'
         breaks: 'it is cheap enough, but a mistake in the first letter hides the word: "nowledge" never meets knowledge'
       - says: 'Add servers until it fits'
-        works_at_a_cost: 'about nineteen more servers for one twentieth of the lookups'
+        works_at_a_cost: 'another {{scan_servers}} for one twentieth of the lookups'
     exit: How does "recieve" lead to "receive" without being compared with every word?
 
   - id: known-first
@@ -369,9 +363,9 @@ steps:
       n: flood_cores
       against: all_cores
       says: >-
-        The writing tool ships a bug: it looks up every half-typed word. Now
-        {{flood_typos}} reach our servers and match nothing. Suggestions
-        take {{suggest_ms}} of a core each, so these would take {{flood_cores}} cores. We have {{all_cores}}.
+        The writing tool ships a bug: it loses the spaces, and looks up "childrenran". Nearly every
+        one is new, so {{flood_typos}} get past the CDN and match nothing. Suggestions for them
+        take {{flood_cores}}. Looking them up, with the peak's known words, takes {{flood_lookup_cores}} more. We have {{all_cores}}.
     idea: >-
       Suggestions are help. The entry is the job. So suggestions run only on the
       two cores we left free, with a short waiting line. A lookup checks the
@@ -393,13 +387,14 @@ steps:
         why: 'the same protection on the servers we have'
     why_enough: >-
       Two cores on each server give suggestions to {{pool_rate}}, against
-      {{typo_rate}} on an ordinary day.
+      {{typo_rate}} at an ordinary peak. The other six on every server take
+      {{all_server_lookups}} together. The peak and the flood are {{flood_lookups}}.
     cost: >-
       During the flood, most typos get no suggestions, Maya's perhaps among them.
-      This limits the extra work of a typo, not the lookups themselves: a far
-      bigger flood also needs a limit per app.
+      This limits the extra work of a typo, not the lookups themselves. A much
+      bigger flood, or this one with a zone down and an empty CDN, also needs a limit per app.
     leaves_open: Both kinds of lookup now work. Then the editors finish Edition 8.
-    numbers: [flood_typos, suggest_ms, flood_cores, all_cores, suggest_wait, pool_rate, typo_rate]
+    numbers: [flood_typos, flood_cores, flood_lookup_cores, all_cores, suggest_wait, pool_rate, all_server_lookups, flood_lookups]
     term: load-shedding
     pictures: ['two-lines:ordinary', 'two-lines:flood', map:known-first]
     ask: One app's bug sends us {{flood_typos}} that match nothing. What should a reader looking up "children" notice?
@@ -407,7 +402,7 @@ steps:
       - says: 'Let typos wait in line until there''s room'
         breaks: 'they arrive faster than they''re answered, so the line only grows, and Maya has typed on long before her answer'
       - says: 'Run enough servers for the flood'
-        works_at_a_cost: 'more than twice the servers, idle until the next bug'
+        works_at_a_cost: 'another {{flood_servers}}, idle until the next bug, and a bigger bug still wins'
     exit: What does a reader see when the line for suggestions is full?
 
   - id: switch
@@ -416,9 +411,9 @@ steps:
       kind: example
       says: >-
         A server copies Edition 8 over Edition 7 while it answers. "doomscroll" is
-        new, so every later word moves down one place: "receive" goes from 6,020 to 6,021. The
+        new, so every later word moves down one place: "receive" goes from 360,020 to 360,021. The
         spelling list is still the old one, and the entries are already the new
-        ones. Maya asks for "receive" and gets "receipt".
+        ones. Maya asks for "receive" and gets "receivable".
     idea: >-
       Never change an edition that's in use. The build job writes Edition 8 as a new file, with
       a checksum, a short code that shows whether any byte is wrong. Each server
@@ -468,7 +463,8 @@ steps:
       people look up most, and lists every word whose answer got worse. An editor
       reads that list. Then the server gets {{canary_share}} of the lookups for
       {{trial_min}}, and the job compares its errors, its speed and its share of
-      "not found" with the other five. This is a canary release. If all is well,
+      "not found" with the other five. The CDN keeps none of the trial server's replies, so a bad
+      one ends with the trial. This is a canary release. If all is well,
       the rest switch. If not, the server switches back. Each server
       keeps Edition 7 loaded until the next edition needs the room, so going back is
       one more switch.
@@ -478,12 +474,15 @@ steps:
       trial server would hardly see that word. Asking for the common words finds it.
       But only real readers show that the education app can't read a new kind of
       pronunciation. The trial finds that.
+    why_enough: >-
+      Even in a quiet hour, the trial server answers {{trial_lookups}}. That's plenty to
+      see errors go up. It's too few to notice one rare word.
     cost: >-
-      A release takes most of an hour, not a minute. Some readers do see a bad
+      A release takes {{release_min}}, not one. Some readers do see a bad
       edition during the trial. A mistake in one rare word passes both checks,
       and is fixed in the next edition.
     leaves_open: All six servers are on Edition 8. Maya looks up "doomscroll" again, and still gets "not found".
-    numbers: [canary_share, trial_min]
+    numbers: [canary_share, trial_min, trial_lookups, release_min]
     term: canary-release
     pictures: [trial, release-time, map:one-server-first]
     ask: The file is undamaged, but the words in it may be wrong. How do we find out before every reader does?
@@ -506,8 +505,8 @@ steps:
       Each reply is tagged with its edition. Once the last server has switched, the
       release job waits {{lookup_limit}}, the longest a lookup may run, so that no Edition 7 reply is still on
       its way. Then it tells the CDN to drop every copy tagged Edition 7. That's a
-      cache purge. The order matters: servers first, copies after. If a trial goes
-      badly, the same call drops the copies tagged Edition 8.
+      cache purge. The order matters: servers first, copies after. If we go back
+      after every server has switched, the same call drops the copies tagged Edition 8.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
       - try: 'Purge first, then switch the servers'
@@ -520,7 +519,7 @@ steps:
         verdict: 'our pick'
         why: 'copies can live long, and still go when an edition does'
     why_enough: >-
-      After the purge the CDN is empty, and up to {{peak_lookups}} can reach our
+      After the purge the CDN has lost most of its copies, and up to {{peak_lookups}} can reach our
       servers at once. Step 4 sized them for that, even with a zone down.
     cost: >-
       For a short time common words are slow for far readers, until the copies are
@@ -554,7 +553,7 @@ final:
       lines:
         - If the CDN has no copy, the lookup reaches a server. The spelling list has no "recieve".
         - The lookup joins the short line for suggestions.
-        - On one of the two suggestion cores, the server takes letters out and looks up each piece.
+        - On one of its two suggestion cores, the server takes letters out and looks up each piece.
         - It checks the edit distance of each word it finds, and puts the common ones first.
         - The reply is "not found", with receive first in the list of suggestions.
     - id: flow-edition
@@ -566,31 +565,6 @@ final:
         - The other five load it, check it and switch, and keep Edition 7 loaded.
         - The release job waits for the last old lookups, then purges the copies tagged Edition 7.
   stored: stores
-
-# A draft for interview.yaml. It moves there, and goes from here, once that file exists.
-interview:
-  minutes: 45
-  path:
-    - { phase: 'What we are building', steps: [look-up, word-forms] }
-    - { phase: 'The numbers that matter', steps: [in-memory, copies] }
-    - { phase: 'A first design', steps: [in-memory, copies, near-readers] }
-    - { phase: 'Deep dive: misspellings', steps: [closest-words, shared-pieces, known-first] }
-    - { phase: 'Deep dive: a new edition', steps: [switch, one-server-first, old-copies] }
-  pushes:
-    - { ask: 'Why no database in the read path?', answered: in-memory }
-    - { ask: 'The next edition is a third larger. Does your release still work?', answered: bigger-dictionary }
-    - { ask: 'What does one typo cost you, and what do ten thousand a second cost?', answered: shared-pieces }
-    - { ask: 'Your suggestions share a machine with lookups. Who suffers first?', answered: known-first }
-    - { ask: 'Someone types a word the way it sounds. Do you find it?', answered: sound-alikes }
-    - { ask: 'A definition is offensive and must be gone today, not next quarter.', answered: urgent-fix }
-    - { ask: 'A server restarts halfway through a release. Which edition does it load?', answered: release-trouble }
-    - { ask: 'You find the fault a week after the release. How do you go back?', answered: release-trouble }
-    - { ask: 'Rare words are slow in Mumbai, and now that matters.', answered: regions }
-    - { ask: 'We add Turkish. What changes?', answered: languages }
-  levels:
-    mid: The working path, from a table to a full copy in memory on several servers, and suggestions by edit distance.
-    senior: Sizes the dictionary before choosing storage, puts a bound on a typo's work, and releases an edition with no mixed replies.
-    staff: Orders the release and the purge, sizes for an empty CDN, and says what each check can't catch and what to watch.
 
 recap:
   picture: map:final
@@ -613,8 +587,8 @@ go_deeper:
     covers: 'why nobody edits a live edition; a small corrected edition, 7.1, on the same path with a shorter trial and a purge of the old copies; the time from the fix to the last reader, added up along the way; apps told to keep a reply only briefly'
     pictures: [fix-time]
   - id: regions
-    title: 'When rare words must be fast too'
-    covers: 'the same file and the same servers in a second region, each region sized to stand alone; readers sent to the nearest; releasing one region at a time, and two regions on different editions for a while'
+    title: 'A second region'
+    covers: 'the same file and the same servers in a second region, each region sized to stand alone; readers sent to the nearest; releasing one region at a time, and two regions on different editions for a while; what still works when Virginia is down'
   - id: bigger-dictionary
     title: 'When the dictionary grows'
     covers: 'a third larger still fits twice in memory; near three times it does not. Then load it alone on one server at a time, out of use, and give up the quick way back; drop the pieces for rare words; split by word only when one edition no longer fits'
@@ -700,7 +674,7 @@ pictures:
     where: known-first
     stages: [ordinary, flood]
   - id: mixed-edition
-    shows: 'The old spelling list pointing into the new entries: receive leads to receipt'
+    shows: 'The old spelling list pointing into the new entries: receive leads to receivable'
     kind: 'two lists with an arrow'
     look: sketch
     where: switch
