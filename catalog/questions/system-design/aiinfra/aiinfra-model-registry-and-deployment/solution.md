@@ -45,11 +45,11 @@ Four numbers shape this design.
 
 **{{versions_day}} to save.** That's one every eight or nine minutes, so a single ordinary database holds every record. The platform is small. What matters is that it's right.
 
-**{{ready_s}} to get ready.** That's reading a version's files, checking them, building the model in memory and warming it up. It's far too long to do while customers wait, on the way in or on the way back.
+**{{ready_s}} to get ready.** Reading and checking a version's files is quick. Building the model for this accelerator and warming it up with trial requests takes the rest. It's far too long to do while customers wait, on the way in or on the way back.
 
 **{{two_copies}} for two versions.** A server has {{server_memory}}, so they fit side by side, and both the release and the way back are built on that.
 
-**{{step_need}} to judge a step.** That's how many a new version must answer before we can tell that its failures doubled. It sets how long a release takes.
+**{{step_need}} to judge one stage of a release.** A new version gets a few of the customers first. That's how many requests it must answer before we can tell that its failures doubled. It sets how long a release takes.
 
 {{all-numbers}}
 
@@ -77,7 +77,7 @@ The record says version 8, and it points at a folder. Somebody can still write i
 
 ## Step 2: Name the files by what is in them {#contents}
 
-At 23:00 on Monday something does. The scheduler, which starts the training jobs, never got the message that Mirela's job was done. So it runs the job again, and the second run writes into version 8's folder.
+At 23:00 on Monday something does. The scheduler, which starts the training jobs, never got the message that Mirela's job was done. So it runs the job again, with the same settings. Those already hold the number 8 and its folder, so the second run writes into version 8's folder.
 
 Training never gives quite the same weights twice. Now the test report is about files that no longer exist, and the record looks just as before.
 
@@ -91,7 +91,7 @@ A version is usually several files. So we write a *manifest*, the list of a vers
 
 {{figure: same-folder}}
 
-The second run's files come out as `e09`. When that run asks to save them as version 8, the number already belongs to `7c1`, so the registry says no. They may be saved as a version of their own.
+The second run's files come out as `e09`. That run too asks to save them as version 8, but the number belongs to `7c1`, so the registry says no. They may be saved as a version of their own.
 
 The number is for people, and the digest is for machines. A server is told both. While it reads the files, it computes the digests again, and stops if one differs. So it can't load `e09` by mistake.
 
@@ -123,7 +123,7 @@ If one part fails, the version isn't saved, and the answer says which.
 
 {{figure: four-arrivals}}
 
-The lineage is a record of its own, kept beside the files. It can't be one of the files, since the test report in it was written about `7c1`, after `7c1` existed. So the record names `7c1`, and it gets a digest of its own: `d52`.
+The lineage is a record of its own, kept beside the files. It can't be one of the files, since the test report in it is about `7c1`, a name the training run works out when the files are done. (The registry works it out again, to check.) So the record names `7c1`, and it gets a digest of its own: `d52`.
 
 The cost is that a team in a hurry is turned away, and a model converted on a laptop has to be made again by a recorded job. They can't add the missing parts later, because by then the table has changed.
 
@@ -159,7 +159,7 @@ At 9:30 version 8 is approved.
 
 A yes names both digests, `7c1` and `d52`. So it can't move to other files, or to another story about the same files.
 
-The check, the yes and the change to "approved" are one transaction, a single step in the database that happens whole or not at all. Two people pressing at once can't slip past the rules. Going back to a version that was approved before needs no new yes.
+The check, the yes and the change to "approved" are one transaction, a single step in the database that happens whole or not at all. Two people pressing at once can't slip past the rules. Going back to a version that was approved before, and never taken back as bad, needs no new yes.
 
 The cost is waiting until two busy people have read a report. And the rules stop one person, not two who agree to cheat. So every change of state is also added to a log that nobody edits, and Go deeper shows how to prove that.
 
@@ -167,7 +167,7 @@ The yes is a row in a database, though. The servers never see it. They load what
 
 ## Step 5: Let each server check the yes itself {#signed}
 
-A release script has a typing mistake, and tells the servers "load fraud, e09". Those files are whole, so the digest check passes. Nobody approved them.
+A release script has a typing mistake, and tells the servers "load fraud, e09". Those are the second run's files, saved later as a version of their own. They're whole, so the digest check passes. Nobody approved them.
 
 {{figure: at-the-door@order}}
 
@@ -179,21 +179,25 @@ Give the server something it can check without trusting the messenger. That is a
 
 First, each approver's yes is signed through the company's sign-in service. Then a small separate service, the *signer*, does its own counting.
 
-The signer holds the secret key. It checks those yeses against the risk group's own list, not against the registry's word. If they hold, it signs a short *release note*: fraud, version 8, files `7c1`, lineage `d52`, approved, valid for a week.
+The signer holds the secret key, and doesn't take the registry's word. It asks the training platform who made the version, and reads the risk group's own list of who may approve which model. If the yeses hold, it signs a short *release note*: fraud, version 8, files `7c1`, lineage `d52`, approved, valid for a week.
 
-On each server an *agent*, a small helper beside the model, does the loading. The note comes with the order to load, and the agent checks two things: the signature on the note, and then each file against `7c1` as it reads. The mistaken order says `e09` and its note says `7c1`. The agent refuses, and reports it.
+On each server an *agent*, a small helper beside the model, does the loading. The note comes with the order to load, and the agent checks two things: the signature on the note, and then each file against `7c1` as it reads.
+
+The script fetched version 8's note, and only the name typed by hand is wrong. So the order says `e09` and the note says `7c1`. The agent refuses, and reports it.
 
 {{figure: at-the-door}}
 
-Why does the note name the lineage record too? Say someone later edits that record, to claim that version 8 learned from other data. The edited record has another digest, so it no longer matches what was signed, and an auditor sees it. The note ties together the files, their story and the yes.
+Why does the note name the lineage record too? If someone later edits that record, to claim that version 8 learned from other data, its digest no longer matches what was signed.
 
 Why not ask the registry at each load? A changed row would give a wrong answer, and a server that restarts couldn't load anything while the registry is down.
 
-A note lasts a week, so one for a withdrawn version soon runs out. For a version that is live, or kept as the way back, the signer renews it every day and the agent keeps it on disk. So a server can restart while the registry is down, for days if it must. Only new releases stop.
+A note lasts a week. After that the version won't load, though one that's already running goes on. For a version that is live, or kept as the way back, the signer renews the note every day and the agent keeps it on disk. So a server can restart while the registry is down, for days if it must.
 
-The cost is a key to guard. If it leaks, someone can sign anything until the servers stop trusting it. The order of the repair matters: make a new key, check and sign the live versions again, send the new key out, and only then drop the old one.
+The cost is a week in which a note can't be called back: if we withdraw an approval, its note still opens the door, should someone send the order.
 
-Now the server knows that these are the approved files. It doesn't know that they're harmless, and loading a model can run code that came with it.
+And there's a key to guard. If it leaks, someone can sign anything until the servers stop trusting it. The order of the repair matters. Make a new key, check and sign the live and kept versions again, send the new key out, and only then drop the old one.
+
+Now the server knows that these are the approved files. But are they harmless? Loading a model can run code that came with it.
 
 ## Step 6: Open a model's files in a closed room {#closed-room}
 
@@ -217,14 +221,14 @@ Two more places could leak.
 | Option | Verdict |
 |---|---|
 | Trust it, because it was approved | Breaks: the approvers read a report, not every library |
-| Separate machines and a separate store for each team | Works at a cost: right where the law asks for it, but most teams would leave most of theirs idle |
-| A closed process for each version, one team on an accelerator, and a test that tries to escape | Our pick |
+| Separate machines and a separate store for each team | Works at a cost: right where the law asks for it, but each team must own enough for its busiest day, and most of that sits idle |
+| A closed process for each version, one team at a time on an accelerator, and a test that tries to escape | Our pick: all teams draw on one pool, and a server goes to another team once its memory is cleared |
 
 How do we show that it holds? With a test model that tries to get out.
 
 Before a server joins, and once a day after that, the agent loads this model. It asks for the fraud model's files, calls an outside address, and reads the accelerator's memory for traces of the last model. Every try must fail. If one works, the server is taken out and somebody is called.
 
-The cost is that a small model has an accelerator to itself, and leaves most of it idle. And the test finds only the ways out that someone thought of.
+The cost is that a small model, while it's live, has an accelerator to itself and leaves most of it idle. And the test finds only the ways out that someone thought of.
 
 Opening the room takes time: reading, building and warming up. Payments keep coming while it does.
 
@@ -249,17 +253,17 @@ So moving customers to version 8 is a new table, and never a restart.
 | Option | Verdict |
 |---|---|
 | Restart every server at once | Breaks: {{lost_restart}} with no answer |
-| Restart one server at a time | Works at a cost: the others carry its load for {{one_by_one_min}}. Then every customer is on a version nobody has measured, and the way back is just as slow |
+| Restart one server at a time | Works at a cost: {{one_by_one_min}}, then everyone is on a version nobody has measured, and the way back is just as slow |
 | A second set of servers, then switch | Works at a cost: twice the servers during each release, right for a model too big to load twice |
 | Both versions on every server | Our pick |
 
-The cost is memory. Every server keeps room for a second copy all year, for the days when there is a release. A model that grows past half a server has to be released another way, and Go deeper shows it.
+The cost is memory. Every server keeps room for a second copy all year. A model that grows past half a server has to be released another way (Go deeper).
 
-Version 8 is loaded, warm, and has answered nobody. It did well on Sunday's payments. This is Tuesday.
+Version 8 is loaded, warm, and has answered nobody.
 
 ## Step 8: Send it copies of real payments {#copies}
 
-The test report is about Sunday's snapshot. Today's payments come from today's customers, with inputs read live. Nobody knows yet if version 8 is slow, or breaks, on those.
+Version 8's test report is about Sunday's payments, and this is Tuesday. Nobody knows yet if it's slow, or breaks, on today's payments and inputs read live.
 
 > Think first: Version 8 did well on Sunday's data. How can it meet today's payments without anyone getting hurt?
 
@@ -273,13 +277,13 @@ Each copied payment gives a pair, two answers to the same question. From the pai
 
 Version 8 is allowed to differ, since that's why it was trained. So the test report also says how much it should differ, and the approvers saw that. Anything beyond it stops the release.
 
-In {{shadow_min}}, {{shadow_pct}} of the payments give {{shadow_pairs}}. Version 7 would block {{shadow_blocks}} of them, and version 8 blocks about as many, as the report said.
+In {{shadow_min}} that's {{shadow_pairs}}, at {{shadow_pct}} of the traffic. Version 7 would block {{shadow_blocks}}, and version 8 about as many, as the report said.
 
 A copy must never act. It blocks nobody, and writes nothing except the log.
 
 The cost is a little more work for the servers while it runs. And copies can't show what happens when the answer is used. The payments service might not be able to read it, or might give up waiting.
 
-Someone has to be the first to get version 8's answer for real. How many customers, and for how long?
+Someone has to be the first to get its answer for real. How many customers, and for how long?
 
 ## Step 9: Move customers in steps sized by requests {#enough}
 
@@ -289,31 +293,31 @@ An ordinary version has one or two failures in that many. One that is twice as b
 
 {{figure: how-many-fail@minutes}}
 
-> Think first: Version 8 gets a small share of the payments. How long do we wait before giving it more?
+> Think first: A new version gets a small share of the requests. How long do we wait before giving it more?
 
 Start small, and let the count end the step, not the clock. This is a **canary release**: a new version gets a small share of the customers first, then more.
 
-What do we count? The thing copies couldn't show: failures as the payments service sees them. An answer it can't read counts, and so does one that comes too late. In {{step_need}}, version 7 has {{healthy_fails}}.
+What do we count? The thing copies couldn't show: failures as the payments service sees them. An answer it can't read counts, and so does one that comes too late. In {{step_need}}, a healthy version has {{healthy_fails}}.
 
 A step has three rules:
 
 1. It lasts until version 8 has answered {{step_need}}, and a few minutes at least.
-2. It fails if version 8's share of failures is one and a half times version 7's over the same minutes. In the first step that comes to {{stop_fails}}.
+2. It fails if version 8's share of failures is one and a half times what version 7's was over its last day. In the first step that comes to {{stop_fails}}.
 3. If it passes, the share grows: {{canary_pct}}, a quarter, half, nearly all. If it fails, version 8's share goes to zero and its owner is called.
 
 {{figure: how-many-fail}}
 
-Is that enough to tell? Chance moves a count by about its square root, so the limit is a little over three of those above the healthy count. A healthy version crosses it about once in five hundred steps. A doubled one stays under it about once in a hundred.
+Why its last day, and not the same minutes? Near the end of a release version 7 has few requests left, and too few failures to compare with. We ask those minutes one thing: is version 7 failing too? Then the cause is elsewhere, and the step waits.
 
-At {{canary_pct}} the fraud model collects its count in {{step1_min}}. Version 8 has 43 failures, so it goes on. Each card is placed by a hash, a fixed scramble of its number, so a customer stays on one version.
+Is that enough to tell? Chance moves a count by about its square root, so the limit is a little over three of those above the healthy count. A healthy version crosses it once in five hundred steps at most. A doubled one stays under it about once in a hundred.
 
-What if the payments service can't read *any* of its answers? Then we can't wait for the step to end. So a quick rule runs from the first customer on. At five times the ordinary count of failures it stops the release at once, unless version 7 is failing too.
+It's the {{healthy_fails}} that make this work, so a model that fails ten times less often needs ten times as many answers.
 
-A version that fails every payment is caught after {{quick_s}}.
+At {{canary_pct}} the fraud model is done in {{step1_min}}. Version 8 has 43 failures, so it goes on. Each card is placed by a hash, a fixed scramble of its number, so a customer stays on one version.
 
-What about small models? At the same share, the address checker would need {{small_step1_h}} for its first step. So it copies all its traffic first, which costs little for a small model, and then starts at a quarter. Its first step takes {{small_quarter_min}}.
+What if the payments service can't read *any* of its answers? Then we can't wait for the step to end. So a quick rule runs from the first customer on. It stops the release once version 8's last {{step_need}}, or fewer, hold five times the failures of a whole healthy step, unless version 7 is failing too. A version that fails every payment is caught after {{quick_s}}.
 
-It pays with customers. If only the caller can see the fault, a quarter of them meet it, not one in fifty.
+What about small models? At the same share, the address checker would need {{small_step1_h}} for its first step. So it copies all its traffic first, which costs little for a small model, and then starts at a quarter. Its first step takes {{small_quarter_min}}. The price is that more customers meet a fault that only the caller can see: a quarter of them, not one in fifty.
 
 The whole release takes {{release_min}}. Chance also stops a healthy release now and then, at most about one a week across all the teams, and someone has to look. And a fault in one small country can hide in the total, so we count each named group alone too. Go deeper works that out.
 
@@ -331,7 +335,7 @@ Then going back is only a new routing table, and every router has it within {{ro
 
 {{figure: ways-back}}
 
-Releasing version 7 again, through every step, would take {{release_min}} for a version that was approved long ago. With a new table, only {{switch_bad}} still go to version 8 while the routers change.
+Releasing version 7 again, through every step, would take {{release_min}}. With a new table, only {{switch_bad}} still go to version 8 while the routers change.
 
 But a version that sits idle can break without anyone seeing it, for example when a table it reads is retired. So the registry keeps the inputs of both versions from being retired.
 
@@ -343,37 +347,39 @@ We can go back in seconds. But somebody has to notice, and at 18:00 on Tuesday n
 
 ## Step 11: Compare the two, and go back without asking {#send-back}
 
-At 18:00 the table of what each shop usually sells for is refreshed, and it comes out half empty. Only version 8 reads it. Ordinary payments now look strange to it, and it blocks three in a hundred, where one is usual. There are no errors, no delays and no alarm.
+At 18:00 the table of what each shop usually sells for is refreshed, and it comes out half empty. Only version 8 reads it. Ordinary payments now look strange to it, and it blocks three in a hundred, where one is usual. There are no errors and no delays, so the quick rule, which still runs, sees nothing.
 
 At 18:01 Pilar's shoes are refused.
 
 > Think first: Version 8 blocks three times as many payments, and nothing fails. How could the platform notice, and be sure that version 8 is the cause?
 
-Compare the two versions, all day. Every answer in the log carries the version that gave it. So the release controller can count what each version blocked in the last {{window_min}}. Version 7's small share sees the same kind of payments, at the same moment.
+Compare the two versions, all day. Every answer in the log carries the version that gave it, so the release controller can count what each one blocked. Version 7's small share sees the same kind of payments, at the same moment.
 
-If version 8's share is twice version 7's or more, or half or less, the controller goes back by itself. It gives every payment to version 7, calls Kofi, and doesn't try again. This is an **automatic rollback**: going back by a rule that no person has to start.
+If version 8's share is twice version 7's or more, or half or less, the controller goes back by itself. It gives every payment to version 7, calls Kofi, and doesn't send version 8 any more by itself. This is an **automatic rollback**: going back by a rule that no person has to start.
 
-Why half or less? Too few blocks is as bad as too many. A half-empty table could as easily have let thieves through.
+Why half or less? A half-empty table could as easily have let thieves through. And we count blocks because this model's test report names them as the answer to compare. Every report names one.
 
 {{figure: two-lines}}
 
-Here is Tuesday evening. In {{window_min}} version 7's small share sees {{holdback_seen}} and blocks {{holdback_blocks}}.
+How far back do we look? Again the count decides, not the clock: until version 7's small share has blocked {{holdback_blocks}}, and {{window_min}} at least. At 18:00 traffic is near its peak: in {{window_min}} that share sees {{holdback_seen}}, which is enough.
 
 The window still holds good minutes from before 18:00, so version 8's share climbs slowly. It reaches double after about {{notice_s}}. At 18:02:30 the controller writes a new table, and seconds later every payment goes to version 7.
 
-Couldn't we look at one minute, to be quicker? In one minute the small share blocks only {{minute_blocks}}. By chance alone that halves about once in two hundred minutes, several times a day. Over the longer window it almost never happens.
+Couldn't we look at one minute, to be quicker? In one minute the small share blocks only {{minute_blocks}}. By chance alone that halves about once in two hundred minutes. Version 8 then looks twice as bad, and a healthy version is sent back. With the full count it almost never happens.
 
-Why not a fixed limit? On a day of real fraud, both versions block more. A fixed limit would send version 8 back for doing its job. Compared with each other, nothing happens, and that's right.
+Why not a fixed limit? On a day of real fraud, both versions block more, and a fixed limit would send version 8 back for doing its job. Compared with each other they stay close, if both know this kind of fraud. If only version 8 knows it, the rule takes the better model off. For a model this risky we accept that: version 7 is well known, and Kofi is called.
 
-What if version 7 is the one that broke? Before it goes back, the controller checks that version 7 blocks about its own usual share. If it doesn't, going back won't help. The controller calls people and leaves the traffic alone.
+What if version 7 is the one that broke? Before it goes back, the controller checks that version 7 blocks about its usual share. If it doesn't, the controller calls people and leaves the traffic alone.
 
 After going back, the registry marks version 8 as *withdrawn*. The controller won't order a withdrawn version, so version 8 can't come back with a new table. When the shop table is mended, it needs a new yes and every step again.
 
-The cost is that a quiet fault runs for a few minutes, because evidence takes time. A small model needs {{small_window_h}} for the same count, so it leaves a larger share on the old version. A fault that starts after the hold isn't seen here: that's the monitoring system's work.
+The cost is that a quiet fault runs for a while, because evidence takes time. At night, with a tenth of the payments, the window is {{quiet_window_min}} long. A small model needs {{small_window_h}} even at its peak, so it leaves a larger share on the old version.
 
-And what if the controller itself stops? The routers keep the last table, so payments go on, and a second controller takes over. Go deeper shows how the two don't fight.
+Two faults aren't seen here: one that blocks half as many again, which stays under double, and one that starts after the hold. Those are the monitoring system's work.
 
-Each link of the chain has been broken once, and mended. One thing is left. Pilar's payment is still blocked, and the first section of Go deeper finds it.
+And if the controller itself stops? The routers keep the last table, so payments go on, and a second controller takes over (Go deeper).
+
+Each link of the chain has been broken once, and mended. But Pilar's payment is still blocked. The first section of Go deeper finds it.
 
 ## The final design {#final}
 
@@ -395,7 +401,7 @@ And Tuesday evening, when it came off again.
 
 ## In the interview {#interview}
 
-Tell it as one chain: save, approve, load, move traffic, go back. Break each link once. Here's one way to use 45 minutes.
+Tell it as one chain, and break each link once. Here's one way to use 45 minutes.
 
 | Minutes | What to cover |
 |---|---|
@@ -405,7 +411,7 @@ Tell it as one chain: save, approve, load, move traffic, go back. Break each lin
 | 12 | Steps 7 to 9: beside the old one, copies, steps sized by requests |
 | 8 | Steps 10 and 11: keep the old one loaded, compare, go back alone |
 
-Work one sum on the board: how many failures a step expects, against how many stop it. It shows why five minutes at a small share prove nothing for a small model.
+Work one sum on the board: how many failures a step expects, against how many stop it.
 
 Expect pushes on a model too big to load twice, on models that retrain every night, on a fault that hits both versions, and on a controller that dies halfway. Go deeper answers each.
 
@@ -435,7 +441,7 @@ Check yourself:
 
 ## Go deeper {#go-deeper}
 
-These are the pushes that come after the core.
+
 
 ### Finding every answer the bad version gave {#undo}
 
@@ -445,13 +451,13 @@ The answer log makes this fixable. Each line has the payment, its inputs, the sc
 
 {{figure: log-page@answers}}
 
-When the controller goes back, the registry writes down a *bad window*: version 8, from when, until when. Start it where the five minutes that tripped the rule start, at 17:57:30. That's a little early on purpose, since a few good answers inside it do no harm. For a slower fault, the model's owner moves the start further back.
+When the controller goes back, the registry writes down a *bad window*: version 8, from when, until when. It starts where the five minutes that tripped the rule start, at 17:57:30. A few good answers inside it do no harm. For a slower fault, the model's owner moves the start further back.
 
 {{figure: log-page}}
 
 Three readers use it:
 
-- **Kofi's team** mends each one. Version 7 is still loaded, so it scores the {{redo_blocks}} blocked in the window again, and lets most of them through. Pilar's is one. The shop is told to try again, and her shoes are paid for.
+- **Kofi's team** mends each one. Version 7 is still loaded, so it scores the {{redo_blocks}} blocked in the window again, and lets about half of them through. Pilar's is one. The shop is told to try again, and her shoes are paid for.
 - **Training jobs** leave the window out. Otherwise version 9 learns that Pilar is a thief.
 - **Services that kept version 8's answers** for later throw them away.
 
@@ -465,13 +471,15 @@ One small country sends {{slice_pct}} of the payments. On the new version its pa
 
 {{figure: one-group}}
 
-So the release names a few groups that matter, such as countries and kinds of card, and each is counted alone too. In the step at a half, that country sends {{slice_seen}}. We expect {{slice_fails}} and see {{slice_bad_fails}}, which chance doesn't explain.
+So the release names a few groups that matter, such as countries and kinds of card, and each is counted alone too. In the step at a half, that country sends {{slice_seen}}. We expect {{slice_fails}}, from that country's own share on version 7's last day, and see {{slice_bad_fails}}.
 
-The first step brings too few from there to judge, so a fault in one country is caught later. And each extra count is one more chance to stop a healthy release. So groups get a stricter limit: here, two and a half times the expected failures.
+Each extra count is one more chance to stop a healthy release, so groups get a stricter limit: here, two and a half times the expected failures. A healthy country crosses that about once in a hundred thousand times. This fault slips under it about once in five hundred.
+
+That limit fits a group with {{slice_fails}} expected. The earlier steps bring fewer from there, so a small country is judged late, and a smaller one would need a longer step.
 
 ### A model too big to load twice {#too-big}
 
-The help assistant is a large language model of {{big_bytes}}. Two copies need {{big_two}}, and one of its servers has {{big_memory}}.
+The help assistant is a large language model. Its weights alone take {{big_bytes}} of a server's {{big_memory}}, and the rest is needed for the conversations it's having. Two copies would be {{big_two}}.
 
 So we load the new version on new servers, beside the old ones. This is a **blue-green deployment**: two full sets of servers, one old and one new, with the traffic moved between them. We still move it in steps, and never all at once.
 
@@ -479,25 +487,25 @@ So we load the new version on new servers, beside the old ones. This is a **blue
 
 What changes is the price of the way back. Keeping the old servers for a day costs {{big_hold_cost}} a release.
 
-Its owner may choose a shorter hold of a few hours, when most faults show. After that, going back means loading the old version again, {{big_ready_s}} once a server is free.
+Its owner may choose a shorter hold of a few hours, when most faults show. After that, going back means loading the old version again, at least {{big_ready_s}} once a server is free.
 
 ### Models that retrain every day {#every-day}
 
 Teams save {{versions_day}}, most of them from scheduled jobs. Nobody can read that many reports.
 
-So a low-risk model may have its *pipeline* approved, once: this code, this data source, and test scores inside these bounds. A version that stays inside them is approved by the rule, and the signer checks the rule like any yes. One that falls outside waits for a person. Every later step still runs: the copies, the count, the hold.
+So a low-risk model may have its *pipeline* approved, once: this code, this data source, and test scores inside these bounds. A version inside them is approved by the rule, and the signer checks the rule like any yes. One outside waits for a person. Every later step still runs.
 
 Who is the maker when a schedule starts the run? Whoever owns the schedule, and whoever changed its code since the last approved version.
 
-A high-risk model never gets this. A person says yes to each version of the fraud model that goes live.
+A high-risk model, such as the fraud model, never gets this.
 
 ### The controller dies, or two of them act {#two-controllers}
 
 The controller writes down each release's state before it acts on it: which step, which share, since when. When it stops, a second one takes over.
 
-It takes over under a **lease**, a right to act that runs out by itself unless it's renewed. The second controller waits for the first one's lease to end. Then it reads the state, and starts the current step's count again. A release loses a few minutes. During the hold it simply goes on comparing.
+It takes over under a **lease**, a right to act that runs out by itself unless it's renewed. The second controller waits for the first one's lease to end. Then it reads the state, and starts the current step's count again. During the hold it simply goes on comparing.
 
-But the first may only have been frozen. It wakes up, still believes it's in charge, and sends its old table. That would undo a rollback.
+But the first may only have been frozen. It wakes up and sends its old table, which would undo a rollback.
 
 {{figure: two-tables}}
 
@@ -515,15 +523,15 @@ An auditor asks who approved version 8. The registry's database can answer, but 
 
 An admin could still rewrite every later entry too, or cut off the end. So once an hour the newest digest is signed and copied to a store that nobody can overwrite, not even an admin. Now a rewritten log doesn't match the copy.
 
-Entries newer than the last copy could still be changed. If an hour is too long, copy after every approval.
+Only entries newer than the last copy could still be changed.
 
 ### When the old version has the same fault {#both-bad}
 
 Both versions read a feed of card details, and it breaks. Both block too much. Going back would change nothing, so the controller leaves the traffic alone and calls Kofi.
 
-What can Kofi do? If the payments service has a simple rule to fall back on, such as blocking only very large payments, switch the model off and use that.
+If the payments service has a simple rule to fall back on, such as blocking only very large payments, Kofi switches the model off and uses that.
 
-A fix still has to go out fast. It's released under an incident number, with one yes from someone who didn't write it. The second yes must follow within a day. There are always steps, since a hurried fix is the likeliest to be wrong. The log marks the release, and it's reviewed afterwards.
+A fix still has to go out fast. It's released under an incident number, with one yes from someone who didn't write it. The second yes must follow within a day. It still goes through steps, since a hurried fix is the likeliest to be wrong, and it's reviewed afterwards.
 
 ### When the new version answers in a new shape {#new-shape}
 
