@@ -189,12 +189,6 @@ sums:
     formula: '2 * 2 * params * round_tokens / (acc_math * serve_eff / 100)'
     unit: 'accelerator seconds'
     how: 'two sums a parameter and token for each frozen model, over what one accelerator really does'
-  - id: serve_math
-    label: 'Sums one machine really does a second while it answers'
-    formula: 'acc_per_machine * acc_math * serve_eff / 100'
-    unit: 'sums a second'
-    aside: true
-    how: 'eight accelerators at the share that writing reaches'
   - id: serve_read
     label: 'How fast one machine really reads its memory'
     formula: 'acc_per_machine * acc_read * serve_eff / 100'
@@ -203,21 +197,21 @@ sums:
     how: 'eight accelerators at the share that writing reaches'
   - id: read_prompts_s
     label: 'Time for one machine to read a round''s prompts'
-    formula: '2 * params * batch * prompt_tokens / serve_math'
+    formula: '2 * params * batch * prompt_tokens / (acc_per_machine * acc_math * serve_eff / 100)'
     unit: 'seconds'
     aside: true
-    how: 'two sums a parameter and token, over what the machine does'
-  - id: turn_cache
-    label: 'Cache on each of eight machines while they write'
-    formula: 'token_cache * round_tokens * acc_per_machine / trainer_acc'
+    how: 'two sums a parameter and token, over what eight accelerators really do'
+  - id: writer_cache
+    label: 'What the writer keeps for a round''s answers, at the average length'
+    formula: 'token_cache * round_tokens'
     unit: 'bytes'
     aside: true
-    how: 'an eighth of the round''s tokens, times what one token keeps'
+    how: 'the round''s tokens, times what one token keeps'
   - id: turn_write_s
     label: 'Time to write one round on all eight machines'
-    formula: 'read_prompts_s * acc_per_machine / trainer_acc + max_answer * (model_weights + turn_cache) / serve_read'
+    formula: 'read_prompts_s * acc_per_machine / trainer_acc + max_answer * (model_weights + writer_cache * acc_per_machine / trainer_acc) / serve_read'
     unit: 'seconds'
-    how: 'reading an eighth of the prompts, then a pass over the weights and the cache for each token of the longest answer'
+    how: 'reading an eighth of the prompts, then a pass over the weights and an eighth of the cache for each token of the longest answer'
   - id: turn_scored_s
     label: 'When scoring ends, if everything takes its turn'
     formula: 'turn_write_s + score_work / trainer_acc'
@@ -230,7 +224,7 @@ sums:
     how: 'writing and scoring, then training, on the same accelerators'
   - id: write_s
     label: 'Time for one machine to write a round'
-    formula: '2 * params * round_tokens / serve_math + (max_answer - answer_tokens) * model_weights / serve_read'
+    formula: '2 * params * round_tokens / (acc_per_machine * acc_math * serve_eff / 100) + (max_answer - answer_tokens) * model_weights / serve_read'
     unit: 'seconds'
     how: 'the sums for every token, then the last long answers, each step a pass over the weights'
   - id: sync_s
@@ -379,9 +373,15 @@ sums:
     unit: 'dollars'
     aside: true
     how: 'one pass over both answers of every pair, for one learner and the reference'
-  - id: writer_cache
-    label: 'What the writer keeps for a round''s answers, at the average length'
-    formula: 'token_cache * round_tokens'
-    unit: 'bytes'
+  - id: least_machines
+    label: 'Fewest machines that hold the four models and room to work'
+    formula: 'ceil(four_models / (acc_memory - work_bytes) / acc_per_machine)'
+    unit: 'machines'
     aside: true
-    how: 'the round''s tokens, times what one token keeps'
+    how: 'the four models, over what each accelerator has left beside its working space, in whole machines'
+  - id: run_least_h
+    label: 'How long a run takes on the fewest machines'
+    formula: 'rounds * (max(train_s * trainer_acc / (least_machines * acc_per_machine), write_s) + sync_s) / HOUR'
+    unit: 'hours'
+    aside: true
+    how: 'training stretched over fewer accelerators, still the longest part of a round, times the rounds'
