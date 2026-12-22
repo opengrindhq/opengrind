@@ -160,7 +160,8 @@ The caller is the first to know. orders-3 tries to connect to accounts-7, and no
 1. The library picks accounts-7 from its copy.
 2. It tries to connect. Nothing answers within {{connect_ms}}.
 3. It sets accounts-7 aside in its own copy for {{aside_s}}. After that, one call may try it again.
-4. It sends the call to accounts-9 instead, and the answer comes back.
+4. It picks accounts-9 instead, and sends the call there.
+5. The answer comes back, a little late.
 
 Setting an instance aside after it fails is called **outlier ejection**. It's one caller's opinion, so the caller tells nobody else. If it could take accounts-7 off the registry's list, one caller with a bad network card would remove healthy instances for everyone.
 
