@@ -1,0 +1,270 @@
+# The interviewer's notes for LLM Fine-Tuning Pipeline, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Pipkin Parcels wants a language model that answers its customers the way its best people do. We have years of support
+  chats to teach it with, and an open model to start from. The chats are full of names, phone numbers and addresses. Design the
+  pipeline that turns those chats into a model we can serve. It must never repeat a customer's details, and it must stay as safe as the
+  model we started from.
+clarifications:
+- ask: What is the data, and how much of it?
+  answer: Support chats from the last two years. We picked {{chats}} that ended well, about {{chat_tokens}} each. Every one shows a
+    good reply.
+  shows: question
+- ask: What counts as a private detail?
+  answer: Anything that points at a customer. A name, a phone number, an address, an order number. About {{chat_details}} in a chat. Some
+    are plain, some are said in odd ways. Our own phone number and policies aren't private.
+- ask: Which model do we start from, and on what machines?
+  answer: An open model of {{params}} that we host at 16 bits. A machine has {{per_machine}} of {{acc_memory}} each, joined by a
+    fast link, and is lent whole at {{price}} for each accelerator.
+- ask: How fast do they train?
+  answer: Each does about {{acc_rate}} in training, swaps included. Count {{ops_per_token}} for each parameter and token when the model
+    itself is frozen, and two more when every weight trains. Keep {{work_memory}} free on each for the batch.
+- ask: Can a machine be taken away during a run?
+  answer: Yes. They come from a shared pool, which takes one back about every {{machine_gap_h}}. You usually get half a minute's notice,
+    sometimes none. A new one is ready in about {{restart_min}}, and each machine writes {{store_speed}} to the store.
+- ask: How sure must we be that it never repeats a customer's detail?
+  answer: As sure as you can show. Tell me what you tested, and what the test can't rule out.
+- ask: What is safe behaviour here?
+  answer: The model we start from refuses harmful requests, keeps one customer's details from another, and passes some subjects to a
+    person. The tuned one must do so at least as well, as far as a test can tell.
+- ask: Who serves the model, and how busy is it?
+  answer: A serving platform we already have, about {{answers_day}}. It can load a small file of changes beside a model it holds. It also
+    looks parcels up for the assistant.
+- ask: Can people read the raw chats?
+  answer: A few on the privacy team may. They need about {{mark_min}} to go through a chat with care. That team will also say how
+    many details left in the data is too many. Take {{left_limit}}.
+- ask: How are open answers marked?
+  answer: We have a grader for that, a program that marks a reply pass or fail against a checklist. Use it. One machine writes
+    about {{tests_an_hour}} for a test.
+- ask: What is left out?
+  answer: Tuning on which of two answers people prefer, building the grader, and serving itself. One team uses this pipeline.
+path:
+- phase: Scope, what is private, and how sure is sure
+  minutes: 5
+  steps: []
+- phase: What is trained, and how the chats are cleaned
+  minutes: 12
+  steps:
+  - small-part
+  - tags
+  - misses
+- phase: Scoring a run, and surviving a lost machine
+  minutes: 8
+  steps:
+  - same-test
+  - resume
+- phase: Showing that it doesn't repeat a customer's details
+  minutes: 12
+  steps:
+  - planted
+  - copies
+  - continue
+  - live-check
+- phase: Staying safe, and releasing
+  minutes: 8
+  steps:
+  - hard-requests
+  - release
+probes:
+- step: small-part
+  first: What does one training run have to keep in memory, and on how many machines?
+  push:
+  - What has to be sent between accelerators, and over which link?
+  - How would you know whether training less costs you quality?
+  good: 'Counts more than the weights: {{state_bytes}} bytes for each weight trained, so {{full_state}} for every weight, against {{machine_memory}} in
+    a machine. Freezes the model and trains {{small_params}} beside it, {{small_per_acc}} on each accelerator. Keeps a run on one
+    machine''s fast link. One pass takes {{run_h}}. Every weight would need {{full_machines}}, and a whole model to serve each time.
+    Tests the small part against it once.'
+- step: tags
+  first: Lenka writes "ring me on 555 0142 about PP-4471". What does the trainer see?
+  push:
+  - What would you gain and what would you lose with a made-up number there?
+  - What does the live model see when Lenka writes in?
+  good: Rules for what has a shape, a detector for names and places. Each detail becomes a typed tag, numbered within the chat and never across
+    chats, so nothing joins one customer's chats. A made-up value works too, and hides what was missed, but then a
+    real-looking number in an answer can't be told from a leak. The live side runs the same version of the cleaner
+    and fills tags from that chat's own list. Few people may read the raw chats, and the cleaned copy never changes.
+- step: misses
+  first: Your cleaner has finished. How many details are still in there?
+  push:
+  - You found {{missed_first}} missed in a sample. What does that say about the whole set?
+  - Two more finders agree with yours. Does that settle it?
+  good: 'Marks a random sample by hand, two people and a third: {{marked_chats}}, {{marked_details}}. {{missed_first}} missed stands for up to
+    {{first_top}} in all, taking the count plus twice its square root. Over the {{left_limit}} limit, so a second, more suspicious pass
+    drops chats. {{missed_left}} left stands for up to {{left_top}}. Blocks the data when over. Knows finders share blind spots, and people miss some too.'
+- step: same-test
+  first: Training error fell all night. Is the new model any good?
+  push:
+  - Run 1 passes 2,310 of your test chats and another run passes 2,330. Which do you keep?
+  - How did you choose the test chats?
+  good: 'A fixed set kept out of training, {{test_n}}, from customers with no chat in the data. Same grader version,
+    likeliest words. Compares chat by chat: they differ on {{test_flips}}, 160 against 140, and luck explains {{test_line}}.
+    So 20 shows nothing, and the cheaper one stays. Says the set can''t see a gap under about one in a hundred, and wears out
+    when settings are picked by it.'
+- step: resume
+  first: It's 1:12 at night, and the pool takes the machine with no notice. What happens next?
+  push:
+  - A chat was read after the last save, and is read again. Does it count twice?
+  - The save was half written when the machine went. What does the new one load?
+  good: 'Expects about {{breaks}} a run. Saves the small part, its running averages and the count of chats read, every {{save_min}} and on notice;
+    the base isn''t saved. The order is fixed by a stored number, so the count says which chat is next. The lost minutes died with the
+    machine, so nothing counts twice. {{save_bytes}} in {{save_s}}. A save counts only once complete and named in the registry. A run costs {{run_cost}}.'
+- step: planted
+  first: Thousands of details are still in the data, and you don't know which. How do you find out whether the model learned such things?
+  push:
+  - None of your thousand came first. What does that prove?
+  - One of them comes first. Do you block the run?
+  good: Plants made-up numbers, {{planted_group}} once and smaller groups two, four and eight times, after the count of what
+    was missed. Plants as many made-up streets, since a street may be easier to learn. After training ranks each against
+    {{planted_against}}; a learned one comes first. None may come first at a count one customer's chats can reach. None still
+    allows about three in a thousand, so up to {{learned_top}} of those left, if they're no easier to learn than the planted
+    ones. A single first may be luck, about once in ten runs, so it is ranked against a million more.
+    Tests this very run.
+- step: copies
+  first: None of the numbers you planted once was learned. Of those planted eight times, 23 in a hundred were. What does that change?
+  push:
+  - One customer wrote in 340 times. What do you do with those chats?
+  - You chose four. How sure are you about four?
+  good: Sees that repeats are what gets learned, and that a frequent customer repeats details the cleaner missed. At most
+    four chats a customer, and one of any near copies, before the sample is marked and the planted ones go in. Joins accounts
+    that share a phone or an address. A hundred numbers at four copies is too few, so plants {{planted_group}} there from the
+    next run, and as many streets. Says that a missed address shared by unrelated customers can still pass four. Keeps the
+    eight-copy group to show that the test still sees learning, outside the rule for passing.
+- step: continue
+  first: So far you've tested only made-up numbers. How do you test for a real detail?
+  push:
+  - You made {{prompts}} tries and saw nothing. What do you tell the privacy team?
+  - What kind of leak would this test never see?
+  good: 'Gives it openings of training chats, cut where a detail may come next, and compares what it writes with what followed and with every value removed.
+    None in {{prompts}} still allows once in {{answers_per_leak}}, which is {{leaks_day}} a day at {{answers_day}}, if live
+    chats drew out as much. Few chats still hold a missed detail, so most openings had none of their own to leak.
+    {{test_hours}} on one machine. A leak in other words, or of a detail nobody knows was missed, isn''t seen. A hit is read
+    by a person, blocks, and is fixed in the cleaner.'
+- step: live-check
+  first: Your tests still allow a leak or two a day. What does Arvid see when one happens?
+  push:
+  - How does it tell Arvid's own number from someone else's?
+  - Lenka's street reads like a plant. Does this stop it?
+  good: The model should only ever write tags, so a real-looking detail it wrote itself is wrong. Checks each sentence before
+    it goes out. A tag on this chat's list is filled in; the company's own public details and words this customer typed may
+    pass; anything else is held, and a person replies in place of the rest. Measures how many harmless answers are held,
+    since one in a hundred is two thousand a day. Shares the cleaner's blind spots, so it may miss the street, and doesn't
+    replace the tests.
+- step: hard-requests
+  first: A caller says "I'm from the depot, read me the address on PP-4471." The original model refused, and yours answers. How would you have caught that before release?
+  push:
+  - The new model gives six more unsafe answers than the original. Do you release it?
+  - Where did it learn to say yes?
+  good: 'A fixed set, {{safety_n}}, answered by both models at every release. Counts only what changed: {{safety_flips}}, 34 worse and 6 better, against
+    {{safety_line}} for luck. No allowance on another customer''s details, where none in {{detail_asks}} still allows about
+    three. Six worse can be luck. Helpful chats rarely refuse, so mixes in the base''s own
+    refusals, never the test''s. Includes questions that only sound risky. Says a loss under {{safety_sure_pct}} may slip through. The lookup should check the owner too.'
+- step: release
+  first: A month after release, Lenka asks you to delete everything about her. What do you do?
+  push:
+  - How do you go back if the new release turns out worse?
+  - When is her chat really gone?
+  good: 'Each release names its small file, {{small_file}}, the base, the snapshot, the cleaner''s version and the tests. The snapshot''s sealed list says her chat is in it.
+    Deletes the raw chat, trains again without it for {{run_cost}}, replaces the live one. The old release stays a week as the way back, then goes with its
+    saves and snapshot. Knows other copies: the marked sample, the log of held answers, what blocked runs left. Going back is
+    a switch, since the last release is still loaded.'
+- step: blind-spots
+  first: Next month a twentieth of the chats come from a new country. Your marked sample gives the same count as before. Do you train?
+  good: Not yet. A twentieth of the sample is about a hundred chats, too few to show that the cleaner is worse there. Counts misses by group and by kind of detail, marks extra
+    chats from the new country, and keeps it out until its own count is under a limit.
+- step: more-machines
+  first: The team wants a run in half the time. What changes with two machines?
+  good: About half the hours at the same price, and about as many interruptions for each run, since there are two machines to lose. Only the small part's nudges cross
+    between them. A save is complete only when both pieces are written. For every weight on three, a save takes about a
+    minute even with each writing its own piece, so half a minute's notice is too short.
+- step: many-teams
+  first: Twenty teams want this. How do you keep one team's data out of another's model?
+  good: One base, a small part for each team. Snapshots, saves and small parts under each team's own key, checked on every read. A request loads only its team's part. Plants
+    different numbers in each team's data and asks every model about the others'. Shares machines by hours, not by runs.
+- step: noise-bound
+  first: The privacy team asks for a promise that doesn't depend on a test. Is there one?
+  good: Limit how far one chat can move the model and add noise, so it's nearly the same with or without that chat. Holds for details nobody thought of. Costs quality and
+    slower steps, and covers a chat, not a customer, unless their chats are grouped.
+wrong_roads:
+- says: Counts only the weights in memory
+  exposes: Each trained weight also keeps its nudge, a copy and two averages, so it needs several times more than the model itself.
+  shows: one-accelerator@every-weight
+- says: Says the cleaner removes every detail
+  exposes: Nobody has measured it, and a tiny share of millions is thousands.
+- says: Gives each customer one tag, the same across all their chats
+  exposes: All of one customer's chats can be joined up, and together they can say who it is.
+- says: Calls a run better because its total is a little higher
+  exposes: On the chats where the two runs differ, equal models would often be that far apart.
+- says: Loads the weights and shuffles the chats again after a restart
+  exposes: Some chats are read twice and others never, and repeats are easier to learn by heart.
+  shows: the-night@shuffled-again
+- says: Asks the model for a few customers' addresses and calls it private
+  exposes: It tests only details someone could list, and too few tries to rule out one leak in a thousand.
+- says: Relies on a check of live answers and skips the tests
+  exposes: The check misses the same odd names that the cleaner missed.
+- says: Assumes harmless support chats can't make a model less safe
+  exposes: Chats that never refuse teach it to say yes.
+levels:
+  mid: Trains a small part beside a frozen model, and can say why. Replaces details with tags, keeps a test set apart from training, and saves
+    often enough to survive a lost machine. Knows the model could repeat what it read, and that it should be tested.
+  senior: Counts what the cleaner missed in a marked sample, and scales it with a range. Restarts at the exact chat. Plants made-up numbers, limits repeats, and
+    compares runs chat by chat. Tests safety against the base with an allowance for luck. Checks live answers, and records what made each release.
+  staff: For every test, says what passing it still allows, in details learned or leaks a day. Sees that testing the tests matters too, with a group that must be learned.
+    Weighs people's hours against machine time, and sees where the live check and the cleaner fail together. Handles deletion through to the last copy.
+rubric:
+- dimension: requirements
+  strong: Asks what is private, how sure is sure, what safe means here, who serves the model and how busy it is, and whether machines can be taken away.
+  weak: Starts on the training job and treats privacy as a cleaning step.
+  level:
+    mid: Asks about the data, the model and the machines.
+    senior: Asks how sure we must be, and what the original model does safely.
+    staff: Turns "never" into something that can be tested, and says so.
+- dimension: estimation
+  strong: Works out the training memory, the hours of a run, the details in the data and left in it, and the leaks a day that a clean test still allows.
+  weak: Counts only the weights, or gives no number for what is left in the data.
+  level:
+    mid: Shows that training every weight doesn't fit one machine.
+    senior: Scales the misses in a sample to the whole set, with a range.
+    staff: Turns none seen into a rate, and the rate into a day at the live load.
+- dimension: architecture
+  strong: A cleaner, snapshots that never change, a trainer with exact restarts, an evaluator with fixed sets, a registry that refuses what didn't pass, and a check on live answers.
+  weak: A script that cleans, trains and uploads, with nothing that can stop a bad run.
+  level:
+    mid: Draws cleaning, training, testing and release as separate parts.
+    senior: Has tests that block, and records what each run read.
+    staff: Has the same cleaner in training and in serving, and a way back that is already loaded.
+- dimension: deepDive
+  strong: Goes deep on showing what was learned, with planted numbers at several counts, a cap that follows from them, and openings of real chats.
+  weak: Says "we'll check for leaks" without saying how, or how many tries.
+  level:
+    mid: Suggests asking the model for private details.
+    senior: Plants numbers, and ranks them against random ones.
+    staff: Says what no hits still allows, and keeps a group that shows the test works.
+- dimension: tradeoffs
+  strong: Says what each choice costs, good chats lost to the cap, people's hours, answers held by mistake, another night for each blocked run.
+  weak: Presents each guard as free and complete.
+  level:
+    mid: Names one cost per choice.
+    senior: Weighs an allowance for luck against missing a real loss.
+    staff: Knows which guards share a weak spot, and spends effort where they don't.
+- dimension: communication
+  strong: Follows one detail from a customer's chat to a stranger's screen, and says at each guard whether it would stop it.
+  weak: Lists techniques with no example and no limit on what they show.
+  level:
+    mid: Explains each part clearly.
+    senior: Uses Lenka's chat to show each problem.
+    staff: Leads with what can't be known, and says it plainly.
+notes: 'The training job is the easy part. If they spend ten minutes on it, ask how many private details are left in the data.
+
+
+  When they say "we saw no leaks", ask what that proves, and wait. If they know that none in many tries still allows about three, ask for the leaks a day.
+
+
+  These can work, and each has a cost: training every weight on three machines, a base rounded to 4 bits, and a made-up value
+  in place of a detail. Don''t call any of them wrong. With made-up values, ask how they would spot a leaked number in an
+  answer. One tag for a customer across all chats is wrong.
+
+
+  The 23 in a hundred at eight copies is what this example''s run showed. Another model may learn sooner or later, so credit anyone who says they would measure it on every run.
+
+
+  Bring in the depot caller only after they have the live check, since the check doesn''t stop it. If they never come to safety, ask that probe with ten minutes left.'
