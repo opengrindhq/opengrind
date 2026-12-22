@@ -2,22 +2,6 @@
 # Every other file of the question names these step ids. A number is an id in numbers.yaml; a picture
 # is an id in figures.yaml (map:<step> is the growing map's stage for that step; <figure>:<group> is
 # a staged figure shown up to that group).
-#
-# For numbers.yaml. Given: items 40M; avg_item_tokens 600; chunk_tokens 300; max_chunk_tokens 512;
-# enc_params 400M; new_params 1.5B; peak_flops 990T dense at 16 bits; mfu 0.35 (an assumption to
-# measure, and say so: runs of 1B encoders measured on such hardware reach about a quarter; at 0.25 every sum below grows
-# by 1.4 and no decision changes, except that an import wants a third accelerator to finish in the hour); busy 0.8; price $2.50; task_tokens 4M;
-# lease_s 30; burst_items 3M; pool_accels 2; freshness_s 300; poll_s 30; changes_per_day 4M; text_share 30%;
-# index_write_rate 20,000 vectors/s; rec_bytes 2,250; index_mem 96 GB; 3 copies; index_price $3;
-# buckets 4,096; gap_share 0.01%; keep_old_h 72; ledger_row_bytes 100.
-# Worked out: tok_s = peak x mfu / (2 x params) = 433,000; fill_accel_h = 24B tokens / (tok_s x busy) = 19.2;
-# fill_cost $48; build_h = 80M vectors / 20,000 = 1.1; fill_accels = ceil(17.3) = 18; task_s 9.2; task_items 6,700;
-# halve_rounds = ceil(log2 task_items) = 13; halve_s = task_s x (2 whole tries + 2 for all the halves) = 37;
-# burst_wait_min = 3M x 600 / (2 x tok_s x busy) = 43; burst_index_s = 6M vectors / 20,000 = 300;
-# rush_accels = 1.8B tokens / (tok_s x busy x 270 s) = 20, rush_day_cost $1,200 against pool_day_cost $120;
-# same_text_day 2.8M; ledger_bytes 8 GB; bucket_items 9,800; gap_items 4,000; new_fill_accels 65;
-# new_fill_cost $180; build_changes = changes_per_day x build_h / 24 = 185,000; index_machines 6;
-# index_day_cost $432; two_index_cost = 6 x $3 x (build_h + 72) = $1,316.
 outline: 1
 question: aiinfra-embedding-pipeline
 
@@ -63,13 +47,13 @@ scope:
     - you: What do we have to turn into vectors, and how much of it?
       them: '{{items}} from three sources: products, documents and support tickets. An average one is {{avg_item_tokens}}. The search team decides where a text is cut.'
     - you: How do we hear that something changed?
-      them: 'Each source has a feed of its changes that we can read again from any point. An event names the item and its version, a number that only grows. It may arrive twice.'
+      them: 'Each source has a feed of its changes that we can read again from any point. An event names the item and its version, a number that only grows. It may arrive twice. There are {{changes_per_day}}, and only {{text_share}} touch the text.'
     - you: How soon must a change show in search?
-      them: 'Within {{freshness_s}}, deletions for privacy above all. Those always come through the feed.'
+      them: 'Within {{freshness_min}}, deletions for privacy above all. Those always come through the feed.'
     - you: Does everything come through the feed?
       them: 'No. The ticket system clears very old tickets and says nothing. Those may stay in search for a day or two.'
     - you: What can the vector index do for us?
-      them: 'Another team runs it. It takes {{index_write_rate}}, and can check a number kept on a record before it writes. Search can be pointed at another index.'
+      them: 'Another team runs it. It takes {{index_write_rate}}. It can check a number kept on a record in the same step as it writes, and change a record''s labels without its vector. It can list one item''s records, or everything in bulk. Search can be pointed at another index.'
     - you: What happens when the model changes?
       them: 'A few times a year a larger one comes. Search must keep working, must not get worse, and there must be a way back.'
   must:
@@ -78,7 +62,7 @@ scope:
     - Move to a new model without breaking search, with a way back.
     - Show that the index holds what the sources hold.
   well:
-    - 'A change shows in search within {{freshness_s}}, also while millions of items are being brought in.'
+    - 'A change shows in search within {{freshness_min}}, also while millions of items are being brought in.'
     - 'One dead encoder or one bad item holds up only its own small piece of work.'
     - Nobody finds an item they may not open.
   not_now:
@@ -87,7 +71,7 @@ scope:
     - 'The service that turns a search into a vector, and the ranking of results.'
 
 numbers_that_matter:
-  - n: freshness_s
+  - n: freshness_min
     decides: 'How long a change may take, from its source to search. It rules out a nightly run over everything.'
   - n: fill_accel_h
     decides: 'Everything once is hours of work for one accelerator, so the work is split, and a failure must not lose all of it.'
@@ -105,7 +89,7 @@ steps:
       against: max_chunk_tokens
       says: 'Maud should find ticket 812 by its meaning. An encoder, a model that turns text into a list of numbers, reads at most {{max_chunk_tokens}} at once. An average item is {{avg_item_tokens}}.'
     idea: >-
-      Cut the ticket into chunks, short pieces the encoder can read whole, and number them by their place. The encoder turns each
+      Cut the ticket into chunks, short pieces the encoder can read whole, and number them by their place. We cut at about {{chunk_tokens}}, so an average item makes two, and everything makes {{vectors}}. The encoder turns each
       chunk into one vector, its embedding: texts that mean similar things get vectors that lie close together. A worker, one
       program with an accelerator, reads the feed, fetches the ticket, cuts it, encodes the chunks, and writes a record for each to the
       index. A record is named by the ticket and the place, such as 812/1, and holds the vector. Maud's words become a
@@ -116,7 +100,7 @@ steps:
       Lunete's phone number. Maud types "room fills with smoke" and 812/1 comes back, with no word in common needed.
     cost: One ticket is now several records, and they have to change together.
     leaves_open: 'This handles one ticket. Before any change arrives, the index has to be filled once with everything we have.'
-    numbers: [max_chunk_tokens, avg_item_tokens]
+    numbers: [max_chunk_tokens, avg_item_tokens, chunk_tokens, vectors]
     term: embedding
     pictures: [cut, map:chunks]
     ask: Ticket 812 is longer than the encoder can read. How does it become something Maud can find?
@@ -176,19 +160,19 @@ steps:
       says: 'Ticket 640 has a broken file pasted into it, and reading it crashes the encoder''s program every time. Its task fails on every encoder that borrows it, and about {{task_items}} fail with it.'
     idea: >-
       Try a failed task once more, in case the machine was at fault. If it fails again, cut it into two halves and put
-      both on the list. The half without the bad ticket finishes. The other fails and is cut again, until the bad ticket
-      stands alone. Such an item is called a poison item. Set it aside on a list that people look at, with its error, and don't lend it out
+      both on the list. The half without the bad ticket finishes. The other fails, and is cut again at that first failure, until
+      the bad ticket stands alone. Such an item is called a poison item. Set it aside on a list that people look at, with its error, and don't lend it out
       again until it changes. A small program beside each encoder reports a crash at once, so only a dead machine is found by its silence.
     moves: [tiny-example, wrong-answer-failing]
     worked: >-
       Eight tickets, one of them bad. The halves are four and four, then two and two, then one and one. Three cuts, seven good
-      tickets written, one set aside. A full task of {{task_items}} needs {{halve_rounds}} cuts, about {{halve_s}} of
-      one accelerator's time in all, plus a restart after each crash.
+      tickets written, one set aside. A full task of {{task_items}} needs {{halve_rounds}}, about {{halve_min}} of
+      one accelerator's time in all. Most of that is starting the encoder's program again after each crash, {{reload_s}} a time.
     cost: >-
       A ticket set aside is missing from search until someone fixes it. That is fine for a few a day. If many tickets
       are set aside at once, the fault is ours, not theirs (Go deeper).
-    leaves_open: 'A fault now costs seconds. But so far everything waits in one line.'
-    numbers: [task_items, halve_rounds, halve_s]
+    leaves_open: 'One bad ticket now costs a few minutes, whatever it stands beside. But so far everything waits in one line.'
+    numbers: [task_items, halve_rounds, halve_min, reload_s]
     term: poison-item
     pictures: ['halves:whole', halves, map:halve]
     ask: The same task has now failed on two healthy encoders. What do we do with it?
@@ -204,8 +188,8 @@ steps:
     reason:
       kind: number
       n: burst_wait_min
-      against: freshness_s
-      says: 'At 10:00 Support brings in {{burst_items}}. At 10:02 Ishaan edits ticket 812. The import is {{burst_wait_min}} of work for our {{pool_accels}} accelerators, and his edit stands behind it. It has {{freshness_s}}.'
+      against: freshness_min
+      says: 'The fill is done, and its borrowed accelerators went back. {{pool_accels}} stay for daily work. At 10:00 Support brings in {{burst_items}}, {{burst_wait_min}} of work for them. At 10:02 Ishaan edits ticket 812, and stands behind it all. He has {{freshness_min}}.'
     idea: >-
       Keep two lines. Single edits and deletions go in the fast lane, imports and other bulk work in the slow one. A free encoder looks
       in the fast lane first. The source marks the events of an import; when one comes unmarked, a source that suddenly sends far more than
@@ -218,18 +202,18 @@ steps:
         why: 'the edit waits {{burst_wait_min}}'
       - try: Enough accelerators to finish any import in time
         verdict: breaks
-        why: 'it takes {{rush_accels}} standing by, {{rush_day_cost}} a day; and the index alone needs {{burst_index_s}} to write the import'
+        why: 'it takes {{rush_accels}} standing by, {{rush_day_cost}} a day; and the index alone needs {{burst_index_min}} to write the import'
       - try: 'Two lanes, edits first'
         verdict: our pick
     why_enough: >-
       Two accelerators stand ready because an import should be done within the hour. A day's edits keep one of them busy
-      for a small part of the day, so edits going first hardly slow an import.
+      for {{edit_busy_pct}} of the day, so edits going first hardly slow an import.
     worked: >-
       Ishaan's edit reaches the fast lane. At worst both encoders have just borrowed an import task, so it waits
       {{task_s}} and goes next. The import hardly notices.
     cost: 'Work no longer finishes in the order it came. The import''s own copy of ticket 812 is still in the slow lane.'
-    leaves_open: 'Ishaan''s version 2 is in the index a few seconds later. Version 1, from the import, is encoded half an hour after it.'
-    numbers: [burst_items, burst_wait_min, freshness_s, pool_accels, task_s, rush_accels, rush_day_cost, burst_index_s]
+    leaves_open: 'Ishaan''s version 2 is in the index within a minute. Version 1, from the import, is encoded half an hour after it.'
+    numbers: [burst_items, burst_wait_min, freshness_min, pool_accels, task_s, rush_accels, rush_day_cost, burst_index_min, edit_busy_pct]
     term: priority-lane
     pictures: ['lanes:one-line', 'lanes:two', map:lanes]
     ask: Three million tickets are in line, and Ishaan has just saved an edit. How does it reach search in time?
@@ -248,7 +232,7 @@ steps:
     idea: >-
       Stop caring about order. Every record carries the version of the ticket it was made from. The index takes a write
       only if its version is higher than the one it holds, and checks that in the same step as the write. This is a conditional
-      write. Now the highest version wins, whichever lands first, and landing twice changes nothing. The version is the
+      write. Now the highest version wins, whichever lands first, and landing twice changes nothing. A refusal counts as done, since something as new or newer is there. The version is the
       source's own number, never a clock's time: two edits can share a millisecond, and clocks drift.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
@@ -285,7 +269,8 @@ steps:
       Write to those places too. For each place version 2 no longer has, write a record with the version and no vector:
       a tombstone, which says "nothing here since version 2". Search never returns one, and like any record it beats a lower
       version. A deletion is the same thing at every place: version 4 leaves five tombstones. New chunks are written
-      first and tombstones after, so the ticket is never missing in between. For now we ask the index which places ticket 812 has.
+      first and tombstones after, so the ticket is never missing in between. A deletion needs no accelerator, so a writer, a small
+      program of its own, takes it. It also removes the chunks' saved text, and any copy on the set-aside list: those hold the phone number too. For now we ask the index which places ticket 812 has.
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
       Version 2 deletes places 4 and 5 outright. The encoder that froze with version 1 wakes (step 2) and
@@ -315,7 +300,7 @@ steps:
       Keep our own list, a ledger, in the same database as the tasks. It has a row for each ticket with its newest
       version, and a row for each place ever planned: its version, a fingerprint of its text, and whether the index has
       confirmed it. The planner does each change in one transaction, all of it or none: raise the ticket's version if the new one is higher, compare the new
-      chunks with the rows, and add the task. An older version plans nothing. A place that is gone gets a tombstone, whether or not
+      chunks with the rows, and add the task. An older version plans nothing, and a deleted ticket keeps its version here for good, so an old event read again can't bring it back. A place that is gone gets a tombstone, whether or not
       it ever landed. A chunk whose text is unchanged, and confirmed, needs no encoder.
     moves: [tiny-example, numbered-flow]
     worked: >-
@@ -345,9 +330,8 @@ steps:
     idea: >-
       Store on each record the groups that may open its item, and let the index return only records that Maud's groups
       may open. This is a metadata filter. A change to those groups is a change like any other: version 3 rewrites them on each of the
-      ticket's records, under the same check, and leaves the vectors alone. It needs no accelerator, so a writer, a small
-      program of its own, takes it, and takes deletions too. If a chunk's vector isn't confirmed yet, version 3 plans it again
-      whole, or the late vector would be refused as older. Then test it: hidden tickets with a secret sentence sit in each closed queue, and a
+      ticket's records, under the same check, and leaves the vectors alone. It needs no accelerator, so the writer takes it. If a chunk's vector isn't confirmed yet, version 3 plans it again
+      whole, or the late vector would be refused as older. Maud's own groups are looked up at each search, so when she changes team no record changes. Then test it: hidden tickets with a secret sentence sit in each closed queue, and a
       program without access searches for them all day. One hit raises an alarm.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
@@ -364,9 +348,9 @@ steps:
       812 is gone for her. Ishaan, who is in the Safety group, still finds it.
     cost: >-
       Most changes, {{same_text_day}}, alter no text. Those that touch a filtered field now write to the index, which is still far below what it can take. Until the write
-      lands, within {{freshness_s}}, the old groups count.
+      lands, within {{freshness_min}}, the old groups count.
     leaves_open: 'Every change we hear of is now handled. What about the ones we never hear of?'
-    numbers: [same_text_day, freshness_s]
+    numbers: [same_text_day, freshness_min]
     term: metadata-filter
     pictures: ['groups:before', 'groups:after', map:access]
     ask: A ticket moves to a closed queue and not one word changes. What must happen in the index?
@@ -383,11 +367,13 @@ steps:
       kind: example
       says: 'At night the ticket system clears its oldest tickets and sends no event. No task failed and both lanes are empty. The index still has them, and nothing we built will ever notice.'
     idea: >-
-      Compare what should be there with what is, which is called reconciliation. Spread the items over {{buckets}} buckets by a hash of their id, a
-      sum that scatters them evenly. For each bucket keep two numbers: how many items, and the sum of a fingerprint of
-      each id and version. Once a day each source lists its ids and versions, and we compare its buckets with the ledger's. Every hour
-      we compare the ledger's rows with the index's records in the same way. Only buckets that differ are opened. For each item that differs, ask the source itself,
-      since it may have changed a moment ago, then repair it like any change.
+      Compare what should be there with what is, which is called reconciliation. Spread the items over {{buckets}} by a hash of
+      their id, a sum that scatters them evenly. For each bucket keep two numbers: how many items, and the sum of a fingerprint of
+      each id and version. Once a day each source lists its ids and versions, and we compare its buckets with the ledger's. Every few
+      hours we compare the ledger's with the index's. Changes keep coming, {{hour_changes}} in an hour, so nearly every bucket would
+      differ. So we fix a time first, and leave out on both sides every item that changed after it or isn't confirmed yet. Only buckets that
+      still differ are opened, and the source is asked about each item that differs. A repair clears the item's confirmed marks and writes it again under
+      its version with a repair number behind it, which the check compares too: version 5, repair 1, beats version 5.
     moves: [tiny-example, options-with-verdicts]
     options:
       - try: 'No errors and empty lanes, so it is complete'
@@ -400,16 +386,16 @@ steps:
         verdict: our pick
     worked: >-
       Bucket 7 has one item fewer at the source than in the ledger. We open its {{bucket_items}}, not all {{items}}, and
-      find ticket 97. The ticket system says it is gone, so it gets tombstones.
+      find ticket 97. The ticket system says it is gone. The index holds it at version 5, so its tombstones go in as version 5, repair 1, and are taken.
     why_enough: >-
-      Some difference is normal while changes are on their way. We raise an alarm when more than {{gap_items}} are still missing or
-      old after the second look, or when a single deleted ticket is still found.
+      A few differences are normal: a change the source has made and we haven't heard of yet. We raise an alarm when more than {{gap_items}} are still missing or
+      old after the second look, when a row stays unconfirmed for an hour, or when a single deleted ticket is still found.
     cost: >-
       A listing loads the sources, so it runs once a day, and a silent loss can last that long. A bad listing could make
       us delete good items, so repairs stop and ask a person when there are too many. And a count can't see a wrong vector under a
       right version, so a small sample is encoded again each day and compared.
     leaves_open: 'We can now say the index is complete, with a number. All of it was made by one model, and a better one is coming.'
-    numbers: [buckets, bucket_items, items, gap_items]
+    numbers: [buckets, hour_changes, bucket_items, items, gap_items]
     term: reconciliation
     pictures: ['buckets:side-by-side', 'buckets:opened', map:count]
     ask: Nothing failed and nothing is waiting. How would you show that nothing is missing?
@@ -458,7 +444,7 @@ steps:
       Put both names in one record, an alias called "live", and have search read it whole for each query: this index, with this model. The
       switch is one write to that record, so every query sees the old pair or the new pair. Before it, three things must
       hold: the count agrees, the new model answers a fixed set of judged searches no worse, for each source too, and the
-      service that reads queries already runs it. After it, keep sending changes to the old index for {{keep_old_h}}. Going back is the same write.
+      service that reads queries already runs it. After it, keep sending changes to the old index for {{keep_days}}. Going back is the same write.
     moves: [wrong-answer-failing, deciding-number]
     worked: >-
       Maud's query reads "live" just before the switch and is answered by the old pair. Her next one reads the
@@ -468,7 +454,7 @@ steps:
       A second index from the fill to the end of that wait costs {{two_index_cost}}, several times the encoding. The
       length of the wait is what to argue about.
     leaves_open: Nothing. This is the final design.
-    numbers: [keep_old_h, two_index_cost]
+    numbers: [keep_days, two_index_cost]
     term: alias
     pictures: ['pair:apart', 'pair:together', 'swap-cost', map:switch]
     ask: The new index is ready. How do we move every search to it, and back if we must?
@@ -500,7 +486,7 @@ final:
         - Borrowed accelerators backfill the new one from the saved text.
         - 'The count agrees with the ledger, and the judged searches are no worse.'
         - 'One write points "live" at the new index and the new model.'
-        - 'After {{keep_old_h}} with no reason to go back, the old index goes.'
+        - 'After {{keep_days}} with no reason to go back, the old index goes.'
 
 # A draft for the review. It moves into interview.yaml, and goes from here once that file exists.
 interview:
@@ -512,7 +498,7 @@ interview:
     - 'Knowing it is complete: [count]'
     - 'A new model: [beside, switch]'
   pushes:
-    - 'The first encoder was only slow, and hands its work in after the second did. [marker]'
+    - 'The first encoder was only slow, and hands its work in after the second did. [newer]'
     - 'Two versions of one ticket finish in the wrong order. [newer]'
     - 'The ticket got shorter. [marker], and the older version has not landed yet. [ledger]'
     - 'The program dies between two writes of one ticket. [ledger]'
@@ -535,21 +521,21 @@ go_deeper:
     pictures: [padded]
   - id: bad-release
     title: When the encoder itself is at fault
-    covers: 'a new release crashes on a character in two tickets of a hundred, so every full task fails and halving would set thousands aside; watch the share set aside, and past one in a thousand stop, page, go back to the last release, then plan the set-aside items again; when an edit is set aside, its old text gets tombstones rather than staying'
+    covers: 'a new release crashes on a character in two tickets of a hundred, so every full task fails and halving would set thousands aside; watch the share set aside, and past one in a thousand stop, page, go back to the last release, then plan the set-aside items again as repairs; when an edit is set aside, its old text gets tombstones rather than staying'
   - id: freshness
     title: How late is the index right now?
-    covers: 'time from the source''s commit to the index''s yes, for each source; the feed''s {{poll_s}}, a task, a silent encoder''s {{lease_s}}, against {{freshness_s}}; a silent source looks healthy, so a test item in each is edited every minute and searched for; a planted gap shows that the count itself works'
+    covers: 'time from the source''s commit to the index''s yes, for each source; the feed''s {{poll_s}}, a task, a silent encoder''s {{lease_s}}, {{late_s}} against {{freshness_min}}; a silent source looks healthy, so a test item in each is edited every minute and searched for; a planted gap shows that the count itself works'
     pictures: [lateness]
   - id: source-versions
     title: A source whose versions can't be trusted
-    covers: 'a clock''s time ties and drifts, so use the feed''s own counter; a source restored from a backup reuses numbers, so put a restart number in front; a repair at the same version needs a repair number behind it; a lagging copy may return older text than the event says, so ask which version was read and try again'
+    covers: 'a clock''s time ties and drifts, so use the feed''s own counter; a source restored from a backup reuses numbers, so put a restart number in front; a lagging copy may return older text than the event says, so ask which version was read and try again'
   - id: moved-chunks
     title: One new paragraph moves every chunk
     covers: 'a line added at the top shifts every later place, so all of a long document is encoded again; cut at boundaries found in the text and name chunks by their content, and only the touched ones change; names no longer count up, so the ledger must list them, and a text that returns needs its own version check'
     pictures: [shifted]
   - id: lost-day
     title: The index loses a day
-    covers: 'a part of the index is restored from yesterday''s backup, so edits are old and deleted tickets are back; the hourly count shows it and is over the repair limit; clear the confirmed marks written since the backup and write them again, tombstones first; a day''s changed text is cheap to encode'
+    covers: 'a part of the index is restored from yesterday''s backup, so edits are old and deleted tickets are back; the next count shows it and is over the repair limit; plan everything confirmed since the backup again, as repairs, tombstones first; a day''s changed text is cheap to encode'
   - id: better
     title: Is the new model really better?
     covers: 'judged searches the model never saw; how far a score moves by chance with {{eval_queries}}, and more for one source; better overall and worse on tickets means no switch; an alias for each source works while people search one source at a time, and a search across all needs both models and a merge'
@@ -659,8 +645,8 @@ pictures:
     stages: [one-pass, by-length]
   - id: lateness
     shows: 'Where the minutes go for a change whose encoder dies, against the target'
-    kind: 'bands on a time axis'
-    look: clean
+    kind: 'hand-made drawing on a time axis'
+    look: sketch
     where: freshness
   - id: shifted
     shows: 'A paragraph added at the top, with chunks named by place and then by content'
@@ -670,8 +656,8 @@ pictures:
     stages: [by-place, by-content]
   - id: per-source
     shows: 'The new model against the old, overall and for each source'
-    kind: 'bar chart'
-    look: clean
+    kind: 'hand-made bars, old beside new'
+    look: sketch
     where: better
   - id: costs
     shows: 'Dollars a day: the index, the standing accelerators, a day of changes'
