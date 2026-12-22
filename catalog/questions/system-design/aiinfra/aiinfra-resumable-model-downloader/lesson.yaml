@@ -1,0 +1,417 @@
+# Sam's lesson for Resumable Model Downloader: one entry per outline step, in its order, written ahead for
+# speech. Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: resume
+  frame: We're putting large model files onto serving machines, over a network that keeps dropping. We'll follow
+    Machine 17, in the East region. It serves an assistant called Quillby, on version 6, and it has been told to
+    fetch version 7 from the origin store, the one place that holds every version.
+  ask: Machine 17 asks for version 7 in one long request. The connection drops with {{first_cut}} on disk. What
+    does it ask for next?
+  answers:
+    right:
+    - Only the bytes it doesn't have, from the next one on.
+    - Carry on from where it got to, on a new connection.
+    wrong:
+    - says: Start again, and retry until it works
+      breaks: The whole thing takes {{one_conn_min}}, and a connection has even odds of lasting {{half_life_min}}.
+        On average that's {{whole_tries}}, and each failed one loads the source for nothing.
+      shows: drop@again
+    - says: Set a longer timeout
+      breaks: The network cuts the connection, not our timeout. Waiting longer on a dead connection brings nothing.
+    - says: Open several connections at once
+      breaks: Each of them drops too, and something still has to say which bytes are missing. Get one to carry on
+        first. We'll add more in the next step.
+    - says: Compress the model first
+      breaks: Weights are close to random numbers, so they barely shrink. The download still lasts longer than its
+        connections.
+  hint: What does Machine 17 already have, and is any of it wrong?
+  beats:
+  - say: Here's the question in one picture. Many machines, one large version, and a network that cuts out.
+    board: question
+  - say: A version is {{version_bytes}}, and one connection takes {{one_conn_min}} to bring it. A connection has even
+      odds of lasting {{half_life_min}}. So every download gets cut. That's the normal case.
+    board: outlast
+  - say: Start again each time, and it takes {{whole_tries}} on average. The odds halve with every {{half_life_min}},
+      more than four times in a row.
+    board: drop@again
+  - say: So keep what arrived, and ask only for the rest. That's a byte-range request. It names the first and last
+      byte it wants.
+    board: drop
+    note: 'byte-range request: part of a file'
+  - say: The program that does this on each machine is the download agent. The scheduler tells it which version to
+      fetch.
+    board: map@resume
+  - say: Now a drop costs a moment. But one connection carries only {{conn_bw}}, and Machine 17 may use {{fetch_bw}}.
+  term: byte-range-request
+- step: chunks
+  frame: Machine 17 finishes now, but slowly. One far connection carries {{conn_bw}}, and the machine may use
+    {{fetch_bw}}. And "carry on from where I got to" has no meaning when many connections fill one file.
+  ask: One connection can't fill what Machine 17 may use. How do ten share one download, and what does a drop cost?
+  answers:
+    right:
+    - Cut the version into fixed numbered pieces. Each connection takes the next free number, and a dropped one goes
+      back.
+    - Many small pieces, taken from a shared list, each written at its own place in the file.
+    wrong:
+    - says: Cut it into ten equal parts, one for each connection
+      breaks: The slowest part holds up the end while finished connections sit idle. And each part is far too big to
+        throw away at a drop.
+    - says: Open as many connections as we can
+      breaks: Past ten the machine's allowance is already full. It finishes no sooner, and the source serves more
+        requests for nothing.
+    - says: Put a cache nearer the machine
+      breaks: That helps when many machines want the same bytes, and we'll get there. One machine on its own still
+        needs to fill what it may use.
+  hint: What if no connection owned a fixed part of the file?
+  beats:
+  - say: Cut the version into chunks of {{chunk_bytes}}, numbered from one. A chunk is one fixed piece, with a number
+      of its own. That makes {{chunks}}.
+    note: 'chunk: one fixed, numbered piece'
+  - say: The numbers nobody holds sit in a pile. Each connection takes the next, fetches that chunk, and writes it at its
+      own place in the file.
+    board: ten-lanes@start
+  - say: The connection with chunk five drops. Five goes back on the pile, and the first one free takes it. So a drop
+      costs one chunk at most.
+    board: ten-lanes
+  - say: With ten at full speed, the version takes {{alone_s}}. Each one asks for its next chunk a little early, so
+      nobody waits.
+    board: map@chunks
+  - say: The catch is that chunks land out of order. The file has holes, and its length tells us nothing. For now, the
+      list of finished chunks is in memory.
+  term: chunk
+- step: record
+  frame: Machine 17 loses power with more than half of version 7 fetched. When it comes back, the files are there,
+    full of holes. The list of finished chunks was in memory, and it's gone.
+  ask: The power can go at any moment. In what order do the chunk and its mark reach the disk?
+  answers:
+    right:
+    - The chunk first, made safe on the disk itself. Only then the mark.
+    - Write the chunk, wait until the disk really has it, then record it.
+    wrong:
+    - says: Mark it first, then write it
+      breaks: A power cut in between leaves a mark with nothing behind it. After the restart the hole is never fetched.
+      shows: power-cut@mark-first
+    - says: Mark it as soon as it's written
+      breaks: Written means in memory. The mark can reach the disk before the chunk does, and we're back to a marked
+        hole.
+    - says: Look for the holes in the file after a restart
+      breaks: A hole reads as zeros. Nothing at this point says whether zeros are what the chunk should hold.
+    - says: Hash every chunk after a restart to see what's good
+      breaks: Hash it against what? We have no list of right answers yet. That's the next step, and even then a record
+        saves reading everything.
+  hint: If the two could be caught apart by a power cut, which one would you rather have lost?
+  beats:
+  - say: Keep a small record on disk, a mark for each chunk. Now see what happens if the mark goes first. The power
+      cuts in, and the record says done where there's only a hole.
+    board: power-cut@mark-first
+  - say: So the chunk goes first. But a write lands in the machine's memory, and reaches the disk a little later. The
+      call that waits for the disk itself is fsync.
+    note: 'fsync: wait until the disk has it'
+  - say: Chunk safe, then the mark. Now the worst case is a chunk with no mark. It's fetched once more, and nothing is
+      wrong.
+    board: power-cut
+  - say: Doing that chunk by chunk is slow. So once a second, make that second's chunks safe, then swap the old record
+      for a new one, whole. A crash leaves one or the other.
+    board: map@record
+  - say: Machine 17's record marks {{recorded}}. After the restart it fetches the other {{refetch}}. The few it had in
+      hand come twice.
+  - say: At full speed the most it can lose is about {{crash_loss}}, or a little more if the disk is slow. That's under two
+      seconds of work.
+  term: fsync
+- step: manifest
+  frame: Machine 17 finishes now, whatever drops. But halfway through, Lena on the model team points the name
+    quillby-latest at version 8. Machine 17 was asking by that name. And one chunk arrived with a flipped byte.
+  ask: The name moves to version 8 halfway through. How does Machine 17 notice, or never get into it?
+  answers:
+    right:
+    - Ask for a fixed version by its ID, and check every chunk's hash against a list the publisher signed.
+    - Never fetch by a name that moves. And have a signed list that says what each chunk should be.
+    wrong:
+    - says: Compare the file sizes at the end
+      breaks: Versions 7 and 8 have the same shape. Every size matches, and half the bytes are wrong.
+      shows: moved-name@by-name
+    - says: The connection is encrypted, so the bytes are right
+      breaks: Encryption guards the bytes on their way. It says nothing about which version the source sent.
+    - says: Hash the whole file at the end
+      breaks: It would catch the mix, but only at the end, and then you can't tell which chunk is bad. The whole file
+        comes again.
+    - says: Lock the name while anyone is downloading
+      breaks: Then one slow machine stops the model team from releasing. And a flipped byte still gets through.
+  hint: What could the model team write down, at the moment they publish?
+  beats:
+  - say: Asked by name, the first half is version 7 and the second half is version 8. Every size is right. The model
+      loads, and its answers are quietly wrong.
+    board: moved-name@by-name
+  - say: So the scheduler asks by ID, and an ID never moves. That deals with Lena.
+  - say: Then the manifest. It's a signed list of the version's files and sizes, with a hash for every chunk. A hash
+      here is a short fingerprint that changes if any byte does.
+    note: 'manifest: signed, a hash per chunk'
+  - say: The agent hashes each chunk as it lands. A match is written. Anything else is thrown away and asked for again,
+      just that chunk.
+    board: moved-name
+  - say: The hashing takes {{hash_core_pct}} of one core at full speed. So every one of the {{chunks}} is checked on
+      arrival.
+    board: map@manifest
+  - say: It proves these are the bytes that were published. It doesn't prove the model is any good. And the signing key
+      has to be kept safe.
+  term: manifest
+- step: commit
+  frame: Every chunk is right as it arrives. But the files sit in the folder the model server reads. The model server
+    is the program that loads a model and answers with it, and it restarts when version 7 is 60% fetched.
+  ask: The model server may restart at any moment. When may it see version 7?
+  answers:
+    right:
+    - Only when it's whole. Fetch it somewhere else, check it, then move it into place in one step.
+    - After every chunk is there and checked on disk, by renaming the folder.
+    wrong:
+    - says: Leave a "done" file beside the weights when it finishes
+      breaks: It holds only while every program that reads the folder remembers to look for it. A rename needs nobody
+        to remember.
+    - says: Every chunk was checked on arrival, so skip checking again
+      breaks: The disk can damage a chunk after that check. Then the server loads a changed version, and that's the
+        one thing we said must not happen.
+    - says: Tell the model server to wait
+      breaks: Something has to tell it when to stop waiting, after any crash of either one. The folder itself can say
+        it.
+  hint: What if the half-finished files lived somewhere the server never looks?
+  beats:
+  - say: Here's the server opening the folder too early. The right names, and holes inside.
+    board: two-folders@in-place
+  - say: So fetch into a staging folder the server never opens. When every chunk is marked, three things are left.
+  - say: First, read the whole version back from the disk, and check it again. From the disk itself, not the copy still in
+      memory. It takes {{readback_s}}, with {{readback_cores}} checking.
+  - say: Second, rename the staging folder into the ready folder. On one disk that's a single step, an atomic rename.
+      Before it, no version 7. After it, a whole one.
+    board: two-folders
+    note: 'atomic rename: all at once'
+  - say: Third, make the disk store the rename too, and tell the scheduler it's ready.
+    board: map@commit
+  - say: If a chunk fails the read-back, its mark is cleared, and only that chunk is fetched again.
+  term: atomic-rename
+- step: cache
+  frame: One machine works. Now it's 9:00, and the scheduler places version 7 on all of East. {{region_machines}} pull
+    their own copies over the one link into East, which keeps {{link_bw}} for models. The last one is done after
+    {{no_cache_h}}.
+  ask: Three machines in East want the same chunk at the same moment. How many times should it cross the link?
+  answers:
+    right:
+    - Once. A cache in the region fetches it, and everyone waiting gets that same copy.
+    - One time, with the others waiting for the first one's fetch.
+    wrong:
+    - says: Give the origin more bandwidth
+      breaks: The link into East is still the narrow part. It would still carry a copy for each machine.
+    - says: Have machines start a few minutes apart
+      breaks: It calms the origin. But the same copies cross the same link, so the last machine still waits hours.
+    - says: A cache that fetches whatever it doesn't have
+      breaks: At 9:00 it has nothing. Three requests for one chunk are three misses, and three copies cross the link.
+        It needs one thing more.
+    - says: Let the machines pass chunks to each other
+      breaks: It works, and for a whole fleet it goes further than a cache. But serving machines must then send too, and
+        someone plans who sends to whom. We leave that out here.
+  hint: What does the second machine to ask need, if the first one's fetch is already running?
+  beats:
+  - say: Three machines, one chunk, three copies over the narrow link. Now multiply by the region.
+    board: one-copy@each
+  - say: Put a shared cache in East, {{cache_nodes}} that keep a copy of what they fetch. The chunk's version and number
+      decide which server keeps it, so everyone meets at the same one.
+  - say: The first to ask starts one fetch. Anyone who asks while it runs waits for it, and all of them get its bytes.
+      That's request coalescing.
+    board: one-copy
+    note: 'request coalescing: one fetch, shared'
+  - say: Now version 7 crosses the link once, in {{fill_s}}. Then each machine gets {{region_share}} from the cache, and
+      East is done in about {{region_pull_min}}.
+    board: map@cache
+  - say: One detail. If all began at chunk one, they'd crowd the same few servers. So each starts at a random place in
+      the list.
+  - say: And with every region filling at once, the origin sees {{merged_requests}}, in place of {{direct_requests}}. It can
+      send {{origin_conns}} at full speed.
+  - say: The machines still check each chunk against the manifest, so nobody has to trust the cache for the right bytes.
+  term: request-coalescing
+- step: silence
+  frame: At 9:04 Machine 17 has about {{done}} of its {{chunks}}, and East's cache goes silent. No connection closes. No
+    error comes.
+  ask: The connection is open and nothing arrives. What tells Machine 17 to give up on East's cache?
+  answers:
+    right:
+    - A clock on progress. If no good chunk lands for a while, leave and ask somewhere else.
+    - Time since the last chunk that passed its check.
+    wrong:
+    - says: Wait for the connection to report an error
+      breaks: A server that hangs keeps its connection open. No error ever comes.
+      shows: quiet-line@gap
+    - says: Count the bytes that arrive
+      breaks: It catches silence. But bytes that fail their check would count as progress, and so would a trickle.
+    - says: Ask the cache if it's healthy
+      breaks: A server can answer "I'm fine" and still send no chunks. What matters is whether chunks land here.
+  hint: What does Machine 17 see many times a minute when all is well?
+  beats:
+  - say: In a busy pull a chunk lands about every {{chunk_gap_s}}. Then, nothing.
+    board: quiet-line@gap
+  - say: So keep one clock, the time since a chunk last passed its check. It runs only while requests are open. If it
+      reaches {{stall_s}}, leave. That's a stall timeout.
+    board: quiet-line
+    note: 'stall timeout: no progress, so leave'
+  - say: '{{stall_s}} is many times the usual gap, so a slow moment doesn''t trip it. And it''s short beside the whole
+      pull.'
+  - say: Machine 17 goes to West's cache, which already holds version 7, for the {{missing}} it lacks. The scheduler's
+      request lists the caches to try.
+    board: map@silence
+  - say: The record and the manifest name no source. So chunks from East and West make one version 7.
+  - say: The clock misses one case, a source that sends one good chunk just in time, every time. A limit on the whole
+      download catches that, two steps from now.
+  - say: But West is far, over the same narrow link. It carries {{rescue_machines}} at full speed.
+  term: stall-timeout
+- step: backoff
+  frame: East's cache went silent for everyone at once. Half a minute later all of East turns to West with
+    {{retry_burst}}. If West took them all, one chunk would take {{swamped_s}}, and every stall clock would run out
+    first. So West gives a place to {{rescue_machines}} at a time, and tells the rest "busy".
+  ask: West is full and tells all of East "busy". When does each machine ask again?
+  answers:
+    right:
+    - After a random wait that gets longer with every refusal.
+    - Not all together. Double the wait each time, and pick a random moment inside it.
+    wrong:
+    - says: Retry every second until West lets us in
+      breaks: Machines refused in the same second come back in the same second. The same wave hits West again and again.
+      shows: waves@same-second
+    - says: Double the wait each time
+      breaks: That's half of it. They were all refused together, so they all double together, and come back as one wave,
+        only less often.
+    - says: Put everyone in a queue at West
+      breaks: Serving all of East over that link takes {{rescue_all_h}}. A machine deep in the queue would hear nothing for
+        most of that.
+    - says: Send them to the origin instead
+      breaks: The narrow part is the link into East, and that's the same from anywhere. And every region's cache fills from
+        the origin.
+  hint: What do the refused machines all have in common?
+  beats:
+  - say: Here's the wave. Refused together, back together, every second. West's own machines wait behind it.
+    board: waves@same-second
+  - say: So each machine waits up to a ceiling that doubles with each refusal. One second, two, four, to at most
+      {{backoff_cap_s}}. A busy source hears less.
+  - say: And the wait is random under that ceiling, which breaks up the wave. Together that's exponential backoff with
+      jitter.
+    board: waves
+    note: 'backoff doubles, jitter spreads'
+  - say: A refused machine asks with one request, not ten. Soon West hears about {{backoff_rate}}, and hardly notices.
+    board: map@backoff
+  - say: Between tries Machine 17 also asks East's cache, and goes back if it answers. Its stall clock doesn't run while it
+      waits by choice.
+  - say: Be honest about what this buys. It protects West. It doesn't rescue East. West can finish about {{late_served}} in
+      the next twenty minutes or so.
+  term: exponential-backoff
+- step: give-up
+  frame: So most of East has no version 7. Machine 17 retries politely, forever. The scheduler counts it as a machine that
+    will soon serve version 7. It never will, and nobody comes to help.
+  ask: How long may a download take before Machine 17 calls it failed, and who hears about it?
+  answers:
+    right:
+    - A few times the slowest healthy pull, which is a whole region from an empty cache. Then it tells the scheduler.
+    - Set a deadline from the worst case that is still healthy, and report failed with the reason.
+    wrong:
+    - says: A few times what one machine takes alone
+      breaks: That's {{tight_limit_min}}. A healthy region takes up to {{region_ready_min}}, so every machine in it would fail.
+      shows: deadline
+    - says: Keep trying, it will work in the end
+      breaks: The scheduler can't tell slow from stuck. So nobody moves the work, and nobody looks at East.
+    - says: Let the scheduler decide when it's been too long
+      breaks: It could, but it would need the same number. And the agent knows why it's stuck, so it should be the one to
+        say.
+  hint: What is the slowest pull that you'd still call healthy?
+  beats:
+  - say: One machine alone is quick. But a whole region from an empty cache is healthy too, and it takes up to
+      {{region_ready_min}}. The fill, the pull, then the read-back.
+    board: deadline@healthy
+  - say: So the deadline is {{slack}} that, {{give_up_min}}. The start time is in the record, so a restart doesn't reset
+      it. A new request does.
+    board: deadline
+  - say: The agent reports all along. Fetching, checking, ready or failed, and why. At 9:28 Machine 17 says failed, no
+      source.
+    board: map@give-up
+  - say: The scheduler asks each machine a readiness probe. Can you take traffic for this version? It hears no until the
+      version is in the ready folder.
+    note: 'readiness probe: can you take traffic?'
+  - say: So Machine 17 keeps serving version 6, and its users notice nothing. Most of East failed together, so the
+      scheduler blames the region and calls a person.
+  - say: Some things don't need the wait. If the version was deleted everywhere, it fails at once.
+  term: readiness-probe
+- step: disk
+  frame: Machine 17's chunks are still on its disk, in case version 7 is asked for again. So are the leftovers of other
+    failures. Beside the two versions it keeps, there's room for {{partials_fit}} more. The next download stops near its
+    end, with nowhere to write.
+  ask: Failed downloads leave their chunks behind. How do we keep them from stopping the next one?
+  answers:
+    right:
+    - Check the space before starting, delete what nobody wants, and claim the full size first.
+    - Reserve room for the whole version up front, and never delete the version in use.
+    wrong:
+    - says: Delete everything as soon as a download fails
+      breaks: The disk stays clean, but a version asked for again starts from nothing.
+    - says: Clean up when the disk is full
+      breaks: By then a download has already failed near its end. And the logs may have nowhere to write either.
+      shows: shelf@full
+    - says: Delete the older ready version
+      breaks: That's the one we go back to if version 7 turns out bad. The one serving and the one before it stay.
+  hint: When is the cheapest moment to find out there's no room?
+  beats:
+  - say: Two versions kept, leftovers beside them, and logs sharing the disk. The next one runs out of room.
+    board: shelf@full
+  - say: So settle it before the first byte. If a whole version doesn't fit, delete leftovers nobody wants, then the oldest
+      ready version, but never the last two. If it still doesn't fit, fail at once.
+  - say: Then claim the full size. That's preallocation. Logs can't take the room later.
+    board: shelf
+    note: 'preallocation: claim it all first'
+  - say: When version 7 is asked for again, its {{done}} are still there, with the room already claimed. The agent starts a
+      new deadline, and fetches only the {{missing}} it lacks.
+    board: map@disk
+  - say: Leftovers also go when the scheduler drops their version, or after a day untouched.
+  term: preallocation
+- step: isolation
+  frame: One hole is left. The Payroll team has a private model, and it sits in East's cache beside Quillby. Machine 90
+    may never hold it. But it can ask for its chunks by ID, and the cache answers anyone.
+  ask: Machine 90 asks East's cache for a chunk of Payroll's private model. What should the cache check, and when?
+  answers:
+    right:
+    - A signed pass that names the machine and the version, checked before every answer, even for a chunk it already
+      holds.
+    - That the scheduler allowed this machine to have this version, on every request.
+    wrong:
+    - says: Nothing, the version ID is long and random
+      breaks: IDs turn up in logs and on dashboards. Knowing one isn't permission.
+    - says: Check only when the cache has to fetch from the origin
+      breaks: Then a chunk it already holds goes out unchecked. So does one that's on its way for somebody else.
+      shows: two-askers@anyone
+    - says: The manifest is signed, so we're safe
+      breaks: That signature says the bytes are right. It doesn't say who may have them.
+    - says: Ask the scheduler about every request
+      breaks: It works, and it's always up to date. But every chunk waits on the scheduler, and downloads stop when it
+        does.
+  hint: Who already knows which machine may hold which model, and how could it tell the cache?
+  beats:
+  - say: Here are two machines asking for the same chunk. One may have it, one may not. The cache can't tell.
+    board: two-askers@anyone
+  - say: The scheduler can. So with each request it hands the machine an access token, a signed pass for one machine, one
+      version, and a time it runs out.
+    note: 'access token: who may fetch what'
+  - say: The cache checks it first. Before it hands out a chunk it holds, and before a request joins a running fetch. West's
+      cache does the same.
+    board: two-askers
+  - say: Each machine also proves who it is when it connects. So a copied token is no use to anyone else.
+  - say: How do we show it holds? A checker asks every cache server, every minute, for a test model it may not have. No
+      token, an old one, the wrong version, someone else's. Any chunk it gets rings an alarm.
+    board: map@isolation
+  - say: It tests the rule, not every request. And a machine that loses its right can still fetch until its token runs out,
+      up to {{give_up_min}}.
+  term: access-token
+recap:
+- say: Here's the whole system. We started with one line, fetch the file and load it, and broke it eleven times.
+  board: map
+- say: On one machine. Ask for what's missing, in chunks. Mark a chunk only when the disk has it. Check it against a signed
+    list. Read it all back, then rename.
+  board: flow-fetch
+- say: In a region. One copy over the link, shared by everyone who asks. Leave a source that stops, and retry at random
+    times.
+- say: And when it can't work, a deadline, and a clear "failed". The machine serves the old version, and somebody hears.
+  board: flow-silent
+- say: The disk is claimed first, and the cache answers only a machine with the right token.
+- say: If you remember one thing, make it this. Never let a mark, a name or a folder say more than what's really on the disk.

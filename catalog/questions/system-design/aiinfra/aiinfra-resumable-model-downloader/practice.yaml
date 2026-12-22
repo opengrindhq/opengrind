@@ -1,0 +1,176 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design what puts a model version of {{version_bytes}} onto a serving machine, over a network where a connection has even odds of
+  lasting {{half_life_min}}. It carries on after a cut or a crash, proves the bytes, and says ready or failed. Then let
+  {{region_machines}} in one region fetch the same version at once, over a link that keeps {{link_bw}} for models. Some models are private.
+plan:
+- part: 'Scope: sizes, drops, who decides, who may fetch what'
+  minutes: 5
+- part: Carrying on after a drop and after a crash
+  minutes: 10
+- part: The right bytes, and when the server may see them
+  minutes: 8
+- part: A whole region, and a source that stops
+  minutes: 12
+- part: Giving up, the disk, and who may fetch what
+  minutes: 10
+checkpoints:
+- id: first-cut
+  case: The connection drops with {{first_cut}} of version 7 on Machine 17's disk. What happens next?
+  passes: It opens a new connection and asks only for the other {{left_bytes}}, from the next byte on.
+  steps:
+  - resume
+  hints:
+  - Is anything wrong with what has already arrived?
+  - A request can name the first byte it wants.
+  - Look at how far you got, and ask for everything after it.
+- id: ten-at-once
+  case: One connection carries {{conn_bw}}, and Machine 17 may use {{fetch_bw}}. One of its connections drops halfway through its piece. What is
+    lost?
+  passes: One chunk at most. Its number goes back on the pile, and the next free connection takes it.
+  steps:
+  - chunks
+  hints:
+  - How could ten connections share one file?
+  - Cut it into fixed, numbered pieces that belong to no connection.
+  - Each connection takes the next free number, and a dropped number goes back.
+- id: power-cut
+  case: The power goes just after chunk 701 was written, and before its mark. Then it goes again, the other way round. Which case can your
+    design reach?
+  passes: Only the first. A chunk without a mark is fetched once more. A mark without a chunk can't happen, because the chunk is safe on the
+    disk before it's marked.
+  steps:
+  - record
+  hints:
+  - Which of the two mistakes would never be noticed?
+  - A write is in memory before it's on the disk.
+  - Make the chunks safe with fsync, then swap in a new record.
+- id: moved-name
+  case: Lena points quillby-latest at version 8 while Machine 17 is halfway through version 7. What does Machine 17 end up with?
+  passes: All of version 7. It asked by ID, and every chunk is checked against version 7's manifest.
+  steps:
+  - manifest
+  hints:
+  - What did Machine 17 ask for, a name or a version?
+  - Versions 7 and 8 have the same sizes, so sizes won't tell.
+  - Ask by an ID that never moves, and check each chunk against a signed list.
+- id: flipped-byte
+  case: One chunk of version 7 arrives with a single wrong byte. How much is fetched again?
+  passes: That one chunk. Its hash doesn't match the manifest, so it's thrown away before it's written or marked.
+  steps:
+  - manifest
+  hints:
+  - When could you find out, at the end or as it lands?
+  - What would you need to know about each chunk in advance?
+  - Hash each chunk on arrival, and compare it with the publisher's list.
+- id: early-look
+  case: The model server restarts when version 7 is 60% fetched. What does it load?
+  passes: Version 6. Version 7 is still in the staging folder, and it appears in the ready folder only by one rename, after the read-back.
+  steps:
+  - commit
+  hints:
+  - Which folder does the server open?
+  - The unfinished files could live somewhere else.
+  - Fetch to one side, read it back, then rename it into place.
+- id: tired-disk
+  case: The disk damages one chunk an hour after it was fetched and checked, before the download ends. Does it get loaded?
+  passes: No. Before the rename the whole version is read back from the disk and checked again. The bad chunk is fetched once more.
+  steps:
+  - commit
+  hints:
+  - What does a mark in the record really say?
+  - It says what was written, not what the disk still holds.
+  - Read everything back from the disk itself before you show it.
+- id: whole-region
+  case: Version 7 is placed on all {{region_machines}} in East at 9:00. How many copies cross the link into East?
+  passes: One. The region's cache fetches each chunk once, and everyone who asks while it's on its way waits for that fetch.
+  steps:
+  - cache
+  hints:
+  - What does the link carry if each machine fetches for itself?
+  - At 9:00 a new cache is empty, so everyone misses together.
+  - Let the first miss start a fetch, and let the others wait for it.
+- id: open-and-quiet
+  case: East's cache stops sending, but every connection stays open. How long does Machine 17 wait?
+  passes: '{{stall_s}} with no checked chunk. Then it asks West''s cache for the {{missing}} it lacks, and keeps the rest.'
+  steps:
+  - silence
+  hints:
+  - Will an error ever come?
+  - What lands every moment when all is well?
+  - Keep a clock since the last chunk that passed its check.
+- id: all-turn-west
+  case: All of East asks West at the same second, and most hear "busy". What does West hear a minute or two later?
+  passes: A thin, even trickle, about {{backoff_rate}}. Each machine waits a random time under a ceiling that doubles with every refusal.
+  steps:
+  - backoff
+  hints:
+  - They were all refused together. When do they all come back?
+  - Longer waits help, but they'd still be the same for everyone.
+  - Double the ceiling each time, and pick a random moment under it.
+- id: slow-or-stuck
+  case: A healthy region takes {{region_ready_min}} from an empty cache. Machine 17 has been trying since 9:00. When does it give up, and what
+    do its users see?
+  passes: After {{give_up_min}}, at 9:28, it reports failed and why. It served version 6 all along, so its users see no change.
+  steps:
+  - give-up
+  hints:
+  - Would a few times one machine alone be fair to a busy region?
+  - Start from the slowest pull you'd still call healthy.
+  - Take three times that, keep the start time on disk, and report it.
+- id: no-room
+  case: Two ready versions and three leftovers fill the disk of Machine 17. The scheduler asks for version 8. What happens before the first byte?
+  passes: The agent deletes a leftover nobody wants, never the two kept versions, and claims version 8's full size.
+  steps:
+  - disk
+  hints:
+  - When should you find out there isn't room?
+  - Which of the five can go, and which two can't?
+  - Free the space first, then claim all of it so logs can't take it.
+- id: asked-again
+  case: East's cache is back, and version 7 is asked for again. Machine 17 has {{done}} from this morning. What does it fetch?
+  passes: Only the {{missing}} it lacks. The leftover's space is already claimed, its record says what's there, and a new deadline starts.
+  steps:
+  - disk
+  - give-up
+  hints:
+  - What did the failed download leave behind?
+  - The record doesn't care when the chunks came.
+  - Keep the staging folder and its record, and carry on from them.
+- id: private-model
+  case: Machine 90 knows the ID of Payroll's private version, and East's cache already holds it. What does Machine 90 get?
+  passes: A refusal. The cache checks the access token before any answer, even for a chunk it holds, and this one is for another version. A
+    checker asks every server each minute to show that none forgets.
+  steps:
+  - isolation
+  hints:
+  - Is knowing an ID the same as being allowed?
+  - Who knows which machine may hold which model?
+  - Have the scheduler sign a pass for one machine and one version, and check it before every answer.
+self_check:
+  mid:
+  - I asked only for the missing bytes after a drop.
+  - I fetched numbered chunks over several connections.
+  - I checked every chunk against a hash.
+  - I put a cache in the region.
+  senior:
+  - I made a chunk safe on disk before I marked it.
+  - I asked for a version by ID, with a signed list.
+  - I read the version back, and showed it with one rename.
+  - I shared one fetch between machines that miss together.
+  - I left a silent source, and retried at random times.
+  - I checked who may have a chunk before every answer.
+  staff:
+  - I worked out the tries, the region's pull and the deadline.
+  - I said how few machines a far cache can really save.
+  - I said what each check proves, and what it doesn't.
+  - I showed how a running system proves that no server forgets to check.
+variants:
+- id: short-lives
+  title: Connections that last seconds
+  change: A connection now has even odds of lasting ten seconds. What changes in the chunk's size, the number of connections and the record?
+- id: huge-model
+  title: A model five times larger
+  change: One version now fills the space set aside for models. What happens to going back a version, to the read-back and to the deadline?
+- id: rack-share
+  title: Machines that share
+  change: Machines in one region may now pass chunks to each other. What must each one check, and who may ask whom for a private model?
