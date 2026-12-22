@@ -12,7 +12,7 @@ Here's one problem to keep in mind. By the end, the note says "PACK tent" and "w
 
 {{figure: one-undo}}
 
-What must come back in {{fig:one-undo}}, and what did the editor have to remember? Two places changed, and each new word is longer than the old one. Step 11 answers it.
+What must come back in {{fig:one-undo}}, and what did our design have to remember? Two places changed, and each new word is longer than the old one. Step 11 answers it.
 
 ## What we're building {#scope}
 
@@ -26,16 +26,12 @@ Ask before you draw a class. These answers decide most of the design.
 | What does undo put back, and when can I redo? | The text, the cursor and the selection, as they were just before the step. Redo works after an undo, until a new edit works. |
 | What can be selected? | Any stretch with at least one character. Typing replaces it and backspace deletes it, each as one step. |
 | How long does a selection last? | A move ends it, and so does typing, backspace, cut, paste or replace all. Capitals keeps it. |
+| Where is the cursor after replace all? | At the same number, or at the end if the note is now shorter. |
 | Does undo change the clipboard? | Never. Copy and cut need a selection, and paste needs something on the clipboard. |
 | What if a request can't be done? | Nothing throws and nothing changes. The call returns false, or 0 for replace all. |
 | Will there be more commands? | Yes. Expect capitals and replace all, and each must undo as one step. |
 
-So we build four things.
-
-- Type, delete and move a cursor in a note of many lines.
-- Undo and redo any edit, one step at a time.
-- Select text, then copy, cut, paste or type over it.
-- Take new commands without changing how undo works.
+So we build typing in a note of many lines, undo and redo, and a selection with a clipboard. New commands must fit in without changing how undo works.
 
 Three promises sit above the rest. Undo puts back exactly what was there. A selection never points at text that has gone. And a refused request changes nothing.
 
@@ -78,13 +74,13 @@ Lines still matter when someone asks for one. We don't store them. We cut the st
 
 In Java, the -1 tells `split` to keep an empty last line, which it would otherwise drop. An empty note has one line, and it's empty.
 
-This has a price. Asking for a line reads the whole string, and an edit may copy or move most of it. A note of a few thousand characters doesn't notice, and Go deeper takes a big one. In Java, an emoji can also count as two characters.
+This has a price. Asking for a line reads the whole string, and an edit may copy or move most of it. A note of a few thousand characters doesn't notice, and Go deeper takes a big one. In Java, an emoji can also count as two characters, so the cursor could land in the middle of one.
 
 Every key so far was a sensible one. Next, Nia presses backspace at the very start.
 
 ## Step 2: Put the checks in a class of their own {#say-no}
 
-The cursor is at 0, and Nia presses backspace. Our code takes out the characters from -1 to 0. In Java the call throws. In Python it's worse: nothing throws, and most of the note appears twice.
+The cursor is at 0, and Nia presses backspace. A plain backspace takes out the characters from -1 to 0. In Java the call throws. In Python it's worse: nothing throws, and most of the note appears twice.
 
 {{figure: off-the-start@alone}}
 
@@ -112,7 +108,7 @@ Nia typed "big " at 5, and the first line says "pack big tent". She wants it bac
 
 > Think first: What is the least an edit must remember, so that it can be taken back later?
 
-Copying the whole note before every edit would work. Undo is then exact, and there's almost nothing to write. But one letter typed into a long note keeps another copy of all of it.
+Copying the whole note before every edit would work. Undo is then exact. But one letter typed into a long note keeps another copy of all of it.
 
 {{figure: copies}}
 
@@ -148,13 +144,15 @@ So each edit can take itself back. But Nia has made several, and nothing says wh
 
 ## Step 4: Take back the newest edit first {#history}
 
-After "big ", Nia moves to the front and types "re". The first line says "repack big tent". We take back the older edit first, and it leaves "repacg tent".
+After "big ", Nia moves to the front and types "re". The first line says "repack big tent", and she wants both words gone. Each edit can take itself back, so one of them has to go first.
 
 > Think first: Which edit must undo take back first, and what goes wrong the other way round?
 
+Suppose we took back the older edit first. It would leave "repacg tent".
+
 {{figure: wrong-order}}
 
-The swap for "big " says to take out 5 to 9. That was right when it was made. But "re" at the front moved "big " along by two, as {{fig:wrong-order}} shows, so the swap took out the wrong four characters.
+The swap for "big " says to take out 5 to 9. That was right when it was made. But "re" at the front moved "big " along by two, as {{fig:wrong-order}} shows, so the swap would take out the wrong four characters.
 
 A swap's start is only sure to be right for the text as that edit left it. So undo must go backwards, newest first. Each swap then finds the text just as it left it.
 
@@ -188,7 +186,7 @@ An edit changes two things, the text and the cursor, and we took back only one.
 
 It's tempting to work the cursor out: put it where the edit started. That's right for typing. But a backspace at 9 starts at 8, and before it the cursor was at 9.
 
-You could mend the sum, by adding the length of the text taken out. It's right for typing and for backspace, but only because both happen at the cursor. An edit that happens somewhere else would need another rule.
+Adding the length of the text taken out mends that, but only because both edits happen at the cursor. One that happens somewhere else would need another rule.
 
 So don't work it out. Save it. Just before the history applies an edit, it asks the document for a snapshot, a small object that holds the cursor. The step on the pile becomes an entry: the edit, together with the snapshot from before it.
 
@@ -214,7 +212,7 @@ Don't throw the step away. Move it to a second stack. Redo takes the top step fr
 
 The cursor must land where the edit first left it, after "big ", at 9. The first snapshot can't say that, because it's from before the edit. So an entry keeps a second one, from just after.
 
-The editor already says what that state is when it makes the edit. The history sets it on the first run, and again on every redo.
+The editor hands the history that state along with the edit. The history puts the document into it after applying the edit, on the first run and on every redo.
 
 {{figure: two-stacks}}
 
@@ -230,13 +228,13 @@ That finishes the class.
 
 {{code: History}}
 
-The cost is that one new edit loses every undone step for good. That's the rule we were given, and it's what most editors do.
+The cost is that one new edit loses every undone step for good. That's the rule we were given.
 
 Every edit so far happened at the cursor. Now Nia wants to replace a whole word.
 
 ## Step 7: Let an edit cover the selection {#selection}
 
-Nia wants "bring" in place of "pack". With the keys we have, she backspaces four times and types: five steps. One undo gives her " tent", with no first word at all.
+Nia wants "bring" in place of "pack". With the keys we have, she backspaces four times and types "bring" in one go: five steps. One undo gives her " tent", with no first word at all.
 
 She would rather select "pack" and type.
 
@@ -246,7 +244,9 @@ A swap can already take text out and put text in at once. We only ever gave it a
 
 {{figure: cover}}
 
-A Selection is a start and an end. The document holds it, next to the cursor. In {{fig:cover}} it covers 0 to 4, so one swap takes out "pack" and puts in "bring". That's one step, and one undo brings back the word.
+A Selection is a start and an end. The document holds it, next to the cursor. Selecting also puts the cursor at the end of the stretch.
+
+In {{fig:cover}} it covers 0 to 4, so one swap takes out "pack" and puts in "bring". That's one step, and one undo brings back the word.
 
 Deleting the selected text first and then typing would be two steps. One undo would then leave the note with neither word.
 
@@ -301,8 +301,6 @@ So cut is one step. Making it two, the copy and then the delete, would leave one
 The checks stay in the editor, with the others. Copy and cut need a selection. Paste needs some text on the clipboard.
 
 After {{fig:cut-undo-paste}}, the note says "pack tent" and "wash tent", and the cursor is at the end, at 19.
-
-This clipboard belongs to one editor. Pasting from another program needs the computer's own clipboard instead, read and written in these same methods.
 
 Now someone asks for a command nobody planned.
 
@@ -381,17 +379,17 @@ A group used just like one of its members is the **Composite pattern**.
 
 Before it changes anything, the editor finds every match. It reads from left to right, and after a match it goes on past it. So matches never overlap, and new text is never searched. With no match, the call returns 0 and makes no step.
 
-The price is one small swap for each match. A word found a thousand times is a thousand of them, each with its old and new word.
+The price is one small swap for each match, each with its old and new word.
 
 There's one thing we got away with. "tarp" is as long as "tent", so no match moved. "hammock" is longer.
 
 ## Step 11: Change the last match first {#last-first}
 
-This is the problem from the start. "tent" is found at 5 and at 15. We change them in that order, and the second line comes out as "wahammockent".
+This is the problem from the start. "tent" is found at 5 and at 15, and this time each new word is longer than the old one.
 
 > Think first: In what order do you change the two matches, and why?
 
-The first swap made the note three characters longer. So 15 is no longer where "tent" begins.
+Suppose we change 5 first, then 15. The second line comes out as "wahammockent". The first swap made the note three characters longer, so 15 is no longer where "tent" begins.
 
 A swap moves everything after it, and nothing before it. So start from the end: change the match at 15, then the one at 5. Each start is still right when its turn comes, whatever the lengths.
 
@@ -415,25 +413,23 @@ Now press undo once.
 
 The batch runs in reverse: 5 first, then 15. Each swap again finds the text as it left it. Then the history puts back the snapshot, as it does for every step.
 
-So in {{fig:payoff}} both words are back, the cursor is just after PACK, and PACK is selected again. That answers the question we started with. The editor had to remember two small swaps, their order, and one snapshot.
+So in {{fig:payoff}} both words are back, the cursor is just after PACK, and PACK is selected again. That answers the question we started with. Our design had to remember two small swaps, their order, and the state from before.
 
 Say one more thing aloud. After replace all, the cursor keeps its number, not its place. Had it been after the last "tent", it would now be inside "hammock". That's the rule we agreed.
 
 ## The final design {#final}
 
-Here's the whole system.
-
 {{figure: map}}
 
 Start at TextEditor, the class callers talk to. Editor checks each request, builds the edit, and says where the cursor goes after it. It also holds the clipboard.
 
-Document holds the text, the cursor and the selection, and decides nothing. History keeps the order of the steps, and the state around each one. The edits come after it, and a Command is all the history ever sees.
+Document holds the text, the cursor and the selection, and decides nothing. History holds the steps in order, with the state around each one. It never looks inside an edit: a Command is all it sees.
 
 Here's one edit and one undo through all of it. "wash" is selected, and Nia types "dry" over it.
 
 {{figure: type-undo}}
 
-Each class has its own reason to change. A new rule about what's allowed opens Editor. A new way to hold the text opens Document. A new kind of edit is a new class, and undo never hears of it.
+A new rule about what's allowed opens Editor. A new way to hold the text opens Document. A new kind of edit is a new class, and undo never hears of it.
 
 ## In the interview {#interview}
 
@@ -455,7 +451,7 @@ Trace one undo aloud, with the text, the cursor and the selection after each cal
 
 If time runs short, speak the clipboard and capitals. Keep replace all, since it shows why the order inside a batch matters.
 
-Then expect a push or two. The usual ones are undoing a whole word at once, several cursors, a very long text, and two threads. Go deeper answers each.
+Then expect a push or two, such as one undo for a whole word, a very long text, or two threads. Go deeper answers them.
 
 What each level should show:
 
@@ -495,9 +491,9 @@ In {{fig:letters}}, nine keys become three steps. The history can join a new edi
 
 {{figure: twist-typing-groups}}
 
-The editor says which edits may join: one letter, typed with nothing selected. It also says when a word ends. A move, a select or an undo ends it.
+The editor says which edits may join: one letter, typed with nothing selected, and only onto a step made of such letters. Any other call that works ends the word, be it a move, a backspace, a paste, an undo or a redo. So does a space, which is a step of its own.
 
-You might compare states instead, and join when the cursor is where the last edit left it. That fails when Nia moves away and comes back to the same place. The cursor looks the same, but she has started something new.
+You might compare states instead, and join when the cursor is where the last edit left it. That fails when Nia moves away and comes back. The cursor looks the same, but she has started something new.
 
 ### Several cursors at once {#multiple-cursors}
 
@@ -513,7 +509,7 @@ Then each cursor must move. It moves by its own new text, and by the text typed 
 
 The cursor and its selection become a list, in the document and in the snapshot. TextEditor gains calls to add a cursor and drop one. The way the document changes its text stays the same, and so do the swap, the batch and the history.
 
-Then say what happens when two cursors meet. After a few backspaces they can stand in the same place, and from then on they're one cursor. Selections that overlap join too.
+Two cursors can meet after a few backspaces. From then on they're one cursor. Selections that overlap join too.
 
 ### Find the next match {#find-next}
 
@@ -525,7 +521,7 @@ The editor gains one method. It searches from the cursor and selects what it fin
 
 Nothing in the text changes, so there's no step, and anything that could be redone still can.
 
-In Nia's last note, from the top, find selects the first "tent". Selecting puts the cursor at its end, so the next find gets the second one. Then there are none left. Ask which they want: return false, or start again from the top.
+In Nia's last note, from the top, find selects the first "tent". Selecting puts the cursor at its end, so the next find gets the second one. After that there are none, so ask: return false, or start again from the top?
 
 ### Show a line and a column {#line-and-column}
 
@@ -537,7 +533,7 @@ The offset stays the one real position. Line and column are worked out from it, 
 
 We count lines and columns from 0, and people count from 1. Add the one where they're shown, and nowhere else.
 
-A jump past the end of a line stops at its end. The up and down keys use the same two methods. They also need the column she started from, so that a short line on the way doesn't lose it. The editor can keep that until any other key is pressed.
+A jump past the end of a line stops at its end. The up and down keys use the same two methods. The editor also keeps the column she started from, so a short line on the way doesn't lose it.
 
 ### A million characters, and a limit on undo {#big-note}
 
@@ -552,6 +548,8 @@ In Python, each edit copies the whole string. In Java, it moves everything after
 - A rope cuts the text into a tree of short strings, so an edit touches only a few of them.
 
 Whichever you pick lives inside Document. The edits, the editor and the history don't change, because all they ask for is a stretch to read or to replace. Finding a line would need help too, such as a list of where the lines start.
+
+Replace all pays the price of an edit once for each match, so a thousand matches cost a thousand copies or moves. Document could take all the swaps at once and build the new text in one pass. Then Batch changes too, to hand them over together.
 
 The undo pile is a separate cost. A limit goes in History alone: after so many steps, drop the oldest one from the bottom. Those first edits can then never be undone, so say so. One huge paste is still one step, so a limit on characters kept may suit better than a limit on steps.
 
@@ -592,13 +590,13 @@ Every public method of the editor takes it, the ones that only read too. Today T
 
 Cut calls `selected`, which takes the same lock again. In Java, `synchronized` allows that. In Python, use an RLock, because a plain Lock would wait for itself for ever.
 
-The reference has no lock, on purpose. The tests make one call at a time, and an editor on a screen usually takes every key on one thread.
+The reference has no lock, on purpose: the tests make one call at a time.
 
-Two people editing one note is a different problem. A lock can't help when each has a copy. Every edit then has to be shifted past the edits it didn't know about, and that's a design of its own.
+Two people editing one note is a different problem. Each has a copy, so a lock can't help. Every edit has to be shifted past the ones it didn't know about.
 
 ### In a machine coding round {#coding-round}
 
-You have two hours, and code that has to run. One file for each job, named after the job. The reviewer opens the file tree before any code.
+You have two hours, and the code has to run. Keep one file for each job, named after it.
 
 - The class the callers use: `solution.py`, or `TextEditor.java`.
 - What is allowed, and the clipboard: `editor.py`, or `Editor.java`.
@@ -609,9 +607,9 @@ You have two hours, and code that has to run. One file for each job, named after
 
 {{timeplan}}
 
-Finish undo before you start on the selection. A selection added to a working undo is a few lines. An undo added to six finished commands is six different pieces of code. Replace all comes last, and it should take minutes.
+Finish undo before you start on the selection. A selection added to a working undo is a few lines. Undo added to six finished commands is six pieces of code. Replace all comes last.
 
-Keep the last minutes for a small demo that types Nia's note and prints the text, the cursor and the selection after every call. The reviewer runs that first. Then expect these.
+Keep the last minutes for a demo that types Nia's note and prints the text, the cursor and the selection after every call. Then expect these.
 
 - "Why is there no Insert and no Delete?" Show that each one's undo is the other, as step 3 does.
 - "Who saves the cursor?" The history, for every edit. Step 5 says why.
@@ -620,7 +618,7 @@ Keep the last minutes for a small demo that types Nia's note and prints the text
 
 ### In an implementation round {#stage-by-stage}
 
-The work comes in four parts, and each adds to the last without rewriting it. Read the code in the steps as the finished version: leave out what a later part adds until you get there.
+The work comes in four parts, each adding to the last. The code in the steps is the finished version, so leave out what a later part adds.
 
 **Typing and lines** is steps 1 and 2. Each edit, and each question about a line, does work that grows with the length of the note. These tests catch people:
 
