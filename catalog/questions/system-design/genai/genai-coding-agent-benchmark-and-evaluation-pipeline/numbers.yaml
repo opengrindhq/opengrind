@@ -1,0 +1,302 @@
+# Coding Agent Benchmark and Evaluation Pipeline's numbers. Each one shows in the story only where a decision turns
+# on it; the outline names which step shows which. The rest are read in the closed "All the numbers" section, so every
+# sum says how it is worked out. Labels use everyday words, since the section comes before the steps that teach the terms.
+given:
+  - {id: projects, label: Public projects we may use, value: 400, unit: projects}
+  - {id: candidates_month, label: Merged fixes a month that close an issue and change code and tests, value: 600, unit: fixes}
+  - {id: tasks_month, label: 'Of those, fixes that become a task', value: 120, unit: tasks}
+  - {id: set_months, label: Months of tasks the set holds, value: 10, unit: months}
+  - {id: cutoff_months, label: Months of tasks newer than anything Mendle 5's model was trained on, value: 4, unit: months}
+  - {id: evals_week, label: Evaluations a week, value: 12, unit: evaluations}
+  - {id: repeats, label: Attempts each version gets at each task, value: 3, unit: attempts}
+  - {id: attempt_min, label: 'One attempt, start to end', value: 15, unit: minutes}
+  - {id: eval_hours, label: Longest wait for one evaluation, value: 6, unit: hours}
+  - {id: test_min, label: One scoring of a patch, value: 4, unit: minutes}
+  - {id: calls, label: Model calls in one attempt, value: 40, unit: calls}
+  - {id: fresh_tokens, label: What one call reads for the first time, value: 2000, unit: tokens}
+  - {id: out_tokens, label: What one call writes, value: 500, unit: tokens}
+  - {id: price_in, label: The model's price for new text it reads, value: 3, unit: dollars/M tokens}
+  - {id: price_out, label: The model's price for text it writes, value: 15, unit: dollars/M tokens}
+  - {id: container_cents, label: One container for an hour, value: 5, unit: cents}
+  - {id: admit_runs, label: 'Runs of a new task''s tests before the fix, and again after it', value: 10, unit: runs}
+  - {id: check_runs, label: Runs of one test when two scorings of a patch disagree, value: 200, unit: runs}
+  - {id: solve_pct, label: Attempts Mendle 4 solves, value: 40, unit: '%'}
+  - {id: infra_pct, label: Attempts our own machines spoil, value: 5, unit: '%'}
+  - {id: must_see, label: The change in score that matters to the readers, value: 3, unit: points}
+  - {id: up_one, label: Tasks where Mendle 5 passes one attempt more, value: 190, unit: tasks}
+  - {id: up_two, label: Tasks where Mendle 5 passes two more, value: 70, unit: tasks}
+  - {id: up_three, label: Tasks where Mendle 5 passes three more, value: 28, unit: tasks}
+  - {id: down_one, label: Tasks where Mendle 4 passes one attempt more, value: 140, unit: tasks}
+  - {id: down_two, label: Tasks where Mendle 4 passes two more, value: 50, unit: tasks}
+  - {id: down_three, label: Tasks where Mendle 4 passes three more, value: 22, unit: tasks}
+  - {id: together_pct, label: How much two tasks from one project rise and fall together, value: 10, unit: '%'}
+  - {id: disagree_pct, label: How often two attempts by one version at one task differ, value: 20, unit: '%'}
+  - {id: audit_passes, label: Passing patches people read a month, value: 150, unit: passes}
+  - {id: audit_bad, label: 'Of those, passes that weren''t earned this month', value: 6, unit: passes}
+  - {id: read_min, label: 'Judging one patch, beside its issue', value: 15, unit: minutes}
+
+sums:
+  # how big the set is, and how long it takes
+  - id: tasks
+    label: Tasks in the set
+    formula: tasks_month * set_months
+    unit: tasks
+    how: the tasks a month, times the months kept
+  - id: attempts
+    label: Attempts in one evaluation
+    formula: tasks * repeats
+    unit: attempts
+    how: every task, tried {{repeats}} each
+  - id: serial_hours
+    label: One evaluation, an attempt at a time
+    formula: attempts * attempt_min / 60
+    unit: hours
+    how: the attempts, times the length of one
+  - id: sandboxes
+    label: Attempts running at once to finish in time
+    formula: serial_hours / eval_hours
+    unit: attempts
+    how: those hours, divided by the hours we have
+  - id: sandboxes_planned
+    label: 'The same, with room to spare'
+    formula: ceil(sandboxes / 0.75)
+    unit: attempts
+    how: 'enough that a quarter of the places can be lost to long attempts and to those run again'
+  # what an attempt costs
+  - id: fresh_cost
+    label: New text the model reads in one attempt
+    formula: calls * fresh_tokens * price_in / 1000000
+    unit: dollars
+    aside: true
+    how: the calls, times the new text in each, at the price for reading
+  - id: cached_tokens
+    label: What one call reads again, on average
+    formula: (fresh_tokens + out_tokens) * (calls - 1) / 2
+    unit: tokens
+    aside: true
+    how: 'each call sends all that was read and written before it: nothing on the first of {{calls}}, the most on the last, so half of that on average'
+  - id: cached_cost
+    label: Text the model reads again in one attempt
+    formula: round(calls * cached_tokens * price_in / 100000) / 100
+    unit: dollars
+    aside: true
+    how: 'the calls, times the text each repeats, at a tenth of the price for reading'
+  - id: out_cost
+    label: Text the model writes in one attempt
+    formula: calls * out_tokens * price_out / 1000000
+    unit: dollars
+    aside: true
+    how: the calls, times the text each writes, at the price for writing
+  - id: score_cents
+    label: One scoring of a patch
+    formula: test_min * container_cents / 60
+    unit: cents
+    aside: true
+    how: 'a container for {{test_min}}, and no model'
+  - id: box_cost
+    label: Two containers for one attempt
+    formula: round((attempt_min + test_min) * container_cents / 60) / 100
+    unit: dollars
+    aside: true
+    how: 'one the agent works in, and one its patch is scored in'
+  - id: attempt_cost
+    label: One attempt
+    formula: round(100 * (fresh_cost + cached_cost + out_cost + box_cost)) / 100
+    unit: dollars
+    how: 'the text read and written, and the two containers'
+  - id: score_ratio
+    label: One attempt against one scoring
+    formula: round(attempt_cost * 10 / score_cents) * 10
+    unit: times
+    how: 'an attempt''s cost divided by a scoring''s, to the nearest ten'
+  - id: eval_cost
+    label: One evaluation
+    formula: round(attempt_cost * attempts / 100) * 100
+    unit: dollars
+    how: 'the attempts, times the cost of one, to the nearest hundred'
+  - id: week_cost
+    label: A week of evaluations
+    formula: round(eval_cost * evals_week / 1000) * 1000
+    unit: dollars
+    aside: true
+    how: 'the cost of one, times {{evals_week}}, to the nearest thousand'
+  - id: eval_tps
+    label: What one evaluation sends the model
+    formula: sandboxes * calls * (fresh_tokens + cached_tokens) / (attempt_min * 60)
+    unit: tokens a second
+    how: 'the attempts at once, times all each reads, spread over an attempt''s length'
+  # steady tasks
+  - id: steady_cost
+    label: Checking tasks for a month
+    formula: (candidates_month * 2 * admit_runs + 30 * tasks * 2) * score_cents / 100
+    unit: dollars
+    how: 'the month''s fixes, {{admit_runs}} before and as many after, and every real fix on two machines each night'
+  - id: slip_pct
+    label: Chance that a test failing one run in fifty passes them all
+    formula: round(100 * (1 - 1 / 50) ** (2 * admit_runs))
+    unit: '%'
+    how: 'it passes 49 times in 50, and must do so in every run, before and after the fix'
+  - id: catch_nights
+    label: Nights until such a test first fails
+    formula: round(1 / (1 - (1 - 1 / 50) ** 2))
+    unit: nights
+    how: 'on average: with two runs a night, one of them fails about 4 nights in 100'
+  # our own failures
+  - id: infra_points
+    label: What our broken machines take off a score
+    formula: infra_pct * solve_pct / 100
+    unit: points
+    how: 'the attempts we spoil, times the share of them that would have passed'
+  - id: rerun_broken
+    label: Running again only what our side broke
+    formula: round(attempts * infra_pct / 100 * attempt_cost / 10) * 10
+    unit: dollars
+    how: 'the attempts we spoil, times the cost of one, to the nearest ten'
+  - id: rerun_all
+    label: Running every failed attempt again
+    formula: round(attempts * (1 - solve_pct / 100) * attempt_cost / 100) * 100
+    unit: dollars
+    how: 'the attempts that fail, times the cost of one, to the nearest hundred'
+  - id: rescore_all
+    label: Scoring every failed patch a second time
+    formula: attempts * (1 - solve_pct / 100) * score_cents / 100
+    unit: dollars
+    how: the attempts that fail, times the cost of one scoring
+  # reading the marks
+  - id: audit_high
+    label: The most passes that may not be earned
+    formula: round(1000 * (audit_bad + 1.92 + 1.96 * sqrt(audit_bad * (audit_passes - audit_bad) / audit_passes + 0.96)) / (audit_passes + 3.84)) / 10
+    unit: '%'
+    how: 'the usual upper end, 95 times in 100, for {{audit_bad}} found among {{audit_passes}}'
+  - id: audit_hours
+    label: Reading a month's patches
+    formula: 2 * audit_passes * read_min / 60
+    unit: hours
+    how: 'the passes and as many fails, times the minutes for one'
+  # the two versions, on the same tasks
+  - id: still_tasks
+    label: Tasks where both pass equally often
+    formula: tasks - (up_one + up_two + up_three + down_one + down_two + down_three)
+    unit: tasks
+    how: the set, less the tasks where they differ
+  - id: big_moves
+    label: Tasks that differ by two or three attempts
+    formula: up_two + up_three + down_two + down_three
+    unit: tasks
+    how: 'both ways: those Mendle 5 won and those Mendle 4 won'
+  - id: lead_passes
+    label: Mendle 5's lead
+    formula: up_one + 2 * up_two + 3 * up_three - down_one - 2 * down_two - 3 * down_three
+    unit: passes
+    how: the passes it gains, less the passes it loses
+  - id: lead
+    label: The same lead, as points
+    formula: 100 * lead_passes / attempts
+    unit: points
+    how: the lead as a share of the {{attempts}} each version made
+  - id: squares
+    label: The differences, each times itself, added up
+    formula: up_one + down_one + 4 * (up_two + down_two) + 9 * (up_three + down_three)
+    unit: in all
+    aside: true
+    how: '1 for each task that differs by one attempt, 4 for two, 9 for three'
+  - id: luck_passes
+    label: How far luck alone takes the sum of the differences
+    formula: round(2 * sqrt(squares))
+    unit: passes
+    aside: true
+    how: 'twice the square root of the squares, which holds 95 times in 100'
+  - id: widen
+    label: What tasks from one project add to the luck
+    formula: sqrt(1 + (tasks / projects - 1) * together_pct / 100)
+    unit: times
+    aside: true
+    how: 'a project has three tasks in the set on average, never more than four, which rounds to the same margin; those rise and fall partly together'
+  - id: lead_margin
+    label: What luck alone gives such a lead
+    formula: round(10 * 200 * sqrt(squares) / attempts * widen) / 10
+    unit: points
+    how: 'twice the square root of the squares, as a share of the attempts, then widened, 95 times in 100'
+  - id: real_part
+    label: How far the versions truly differ from task to task, squared
+    formula: squares / repeats ** 2 / tasks - disagree_pct / 100 / repeats
+    unit: a task
+    aside: true
+    how: 'the squares for each task, less the part that comes from a version differing with itself'
+  - id: one_margin
+    label: The same luck with one attempt at each task
+    formula: round(10 * 200 * sqrt((real_part + disagree_pct / 100) / tasks) * widen) / 10
+    unit: points
+    how: 'the true part, and all of the luck in one attempt, for {{tasks}}'
+  - id: ten_margin
+    label: The same luck with ten attempts at each task
+    formula: round(10 * 200 * sqrt((real_part + disagree_pct / 1000) / tasks) * widen) / 10
+    unit: points
+    how: 'the true part, and a tenth of the luck in one attempt'
+  - id: floor_margin
+    label: The same luck with any number of attempts
+    formula: round(10 * 200 * sqrt(real_part / tasks) * widen) / 10
+    unit: points
+    aside: true
+    how: 'the true part alone, which only more tasks bring down'
+  - id: apart_margin
+    label: What luck gives two totals read apart
+    formula: round(10 * 200 * sqrt(2 * (solve_pct * (100 - solve_pct) / 10000 - disagree_pct / 200 + disagree_pct / 200 / repeats) / tasks) * widen) / 10
+    unit: points
+    how: 'as if each version had drawn {{tasks}} of its own, some easy and some hard, and {{repeats}} at each are partly luck'
+  # what the model may have read
+  - id: clean_tasks
+    label: Tasks newer than Mendle 5's training
+    formula: tasks_month * cutoff_months
+    unit: tasks
+    how: 'the tasks a month, times {{cutoff_months}}'
+  - id: clean_margin
+    label: What luck gives a lead on the newer tasks
+    formula: round(10 * 200 * sqrt(squares) / attempts * widen * sqrt(tasks / clean_tasks)) / 10
+    unit: points
+    how: 'the whole set''s, times the square root of how many times fewer tasks there are'
+  - id: gap_margin
+    label: How far apart luck sets the leads on newer and older tasks
+    formula: round(10 * 200 * sqrt(squares) / attempts * widen * sqrt(tasks / clean_tasks + tasks / (tasks - clean_tasks))) / 10
+    unit: points
+    how: 'the luck in the two leads, squared, added, and the square root taken'
+  - id: clean_wait
+    label: Until the whole set is newer than Mendle 5's training
+    formula: set_months - cutoff_months
+    unit: months
+    how: 'the months the set holds, less the {{cutoff_months}} that already are'
+  - id: clean_ten_margin
+    label: 'On the newer tasks, with ten attempts at each'
+    formula: round(10 * 200 * sqrt((real_part + disagree_pct / 1000) / clean_tasks) * widen) / 10
+    unit: points
+    aside: true
+    how: the whole set's with ten attempts, widened for fewer tasks
+  - id: clean_ten_cost
+    label: Those extra attempts for both versions
+    formula: round(2 * clean_tasks * (10 - repeats) * attempt_cost / 100) * 100
+    unit: dollars
+    aside: true
+    how: 'seven more attempts at each newer task, for two versions, to the nearest hundred'
+  # a set that changes
+  - id: shared_tasks
+    label: Tasks two months in a row share
+    formula: tasks - tasks_month
+    unit: tasks
+    how: the set, less the month that is swapped
+  - id: month_cost
+    label: Trying a month's new tasks with one version
+    formula: round(tasks_month * repeats * attempt_cost / 10) * 10
+    unit: dollars
+    how: 'the new tasks, {{repeats}} at each, to the nearest ten'
+  - id: same_margin
+    label: What luck gives one version tried twice on the shared tasks
+    formula: round(10 * 200 * sqrt(disagree_pct / 100 / repeats / shared_tasks)) / 10
+    unit: points
+    aside: true
+    how: only a version differing with itself, over {{shared_tasks}}
+  - id: private_gap
+    label: How far apart luck sets the open lead and the private one
+    formula: round(10 * 200 * sqrt(squares) / attempts * widen * sqrt(5 / 4 + 5)) / 10
+    unit: points
+    aside: true
+    how: 'the luck in the two leads, squared, added, and the square root taken'
