@@ -413,10 +413,10 @@ Here's one way to use 45 minutes.
 
 | Minutes | What to cover |
 |---|---|
-| 5 | Scope: which pages are public, how old a page and a price may be |
-| 5 | The numbers: what still reaches the origin, and what fits in memory |
-| 12 | Steps 1 to 6: a cache, what may be shared, the key, two lives, renewals, many machines |
-| 10 | Steps 7 and 8: the crowd, and renewing before anyone waits |
+| 6 | Scope, and what still reaches the origin |
+| 9 | Steps 1 to 3: a cache, what may be shared, the key |
+| 9 | Steps 4 to 6: two lives, renewals, many machines |
+| 8 | Steps 7 and 8: the crowd, and renewing before anyone waits |
 | 13 | Steps 9 to 11: clearing a change, the late answer, the missed purge |
 
 Say the price's limit early, and keep coming back to it. Most of the design is there to keep it true.
@@ -503,7 +503,7 @@ Someone may also flood us with made-up product URLs. Each is a new key, so each 
 
 ### A site that comes back empty, or goes away {#empty-site}
 
-Frankfurt loses power and comes back with empty machines. Every public request there is now a miss. At the peak, the origin would see {{empty_rps}} instead of {{origin_rps}}, and slow down for everyone.
+Frankfurt loses power and comes back with empty machines. Every public request there is now a miss. At the peak, the origin could see up to {{empty_rps}} instead of {{origin_rps}}, and slow down for everyone.
 
 {{figure: refill}}
 
