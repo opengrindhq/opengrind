@@ -1,0 +1,263 @@
+# Inference Batching on GPUs' numbers. Each one shows in the story only where a decision turns on it; the outline
+# names which step shows which. The rest are read in the closed "All the numbers" section, so every sum says how it is
+# worked out. The hardware is a round, current accelerator; the model is a small text classifier.
+given:
+  - {id: peak_rps, label: Requests a second at the peak, value: 40000, unit: a second}
+  - {id: ceiling_ms, label: Longest a request may spend inside a server, value: 250, unit: ms}
+  - {id: outside_ms, label: 'Time a request spends outside passes, being read and answered', value: 10, unit: ms}
+  - {id: fixed_ms, label: 'Fixed cost of one pass, whatever is in it', value: 1.5, unit: ms}
+  - {id: first_edge, label: Longest text the first queue takes, value: 128, unit: tokens}
+  - {id: ranges, label: 'Queues, one for each range of lengths, each to twice the last', value: 7, unit: queues}
+  - {id: mix_a, label: Share of texts in the first range, value: 55, unit: '%'}
+  - {id: mix_b, label: Share of texts in the second range, value: 17, unit: '%'}
+  - {id: mix_c, label: Share of texts in the third range, value: 12, unit: '%'}
+  - {id: mix_d, label: Share of texts in the fourth range, value: 8, unit: '%'}
+  - {id: mix_e, label: Share of texts in the fifth range, value: 5, unit: '%'}
+  - {id: mix_f, label: Share of texts in the sixth range, value: 2, unit: '%'}
+  - {id: mix_g, label: 'Share of texts in the last range, contracts like Victor''s', value: 1, unit: '%'}
+  - {id: fill_pct, label: 'How long a text is against its range''s top, on average', value: 75, unit: '%'}
+  - {id: params, label: Parameters of the model, value: 110000000, unit: parameters}
+  - {id: layers, label: Layers of the model, value: 12, unit: layers}
+  - {id: width, label: Numbers a token holds in each layer, value: 768, unit: numbers}
+  - {id: acc_memory, label: Memory of one accelerator, value: 80000000000, unit: bytes}
+  - {id: peak_sums, label: 'Sums one accelerator does a second at its published best', value: 990000000000000, unit: sums a second}
+  - {id: reach_pct, label: Share of that speed our passes reach, value: 40, unit: '%'}
+  - {id: runtime_bytes, label: 'Memory kept for the runtime, with a safety margin', value: 8000000000, unit: bytes}
+  - {id: token_bytes, label: Working memory one token needs during a pass, value: 12000, unit: bytes}
+  - {id: pair_bytes, label: Memory the scores of one pair of tokens need during a pass, value: 144, unit: bytes}
+  - {id: plan_pct, label: Share of a server's capacity we plan to use at the peak, value: 70, unit: '%'}
+  - {id: price, label: What one accelerator costs an hour, value: 3.5, unit: dollars}
+  - {id: in_time_pct, label: Share of requests that must be scored in time, value: 99.9, unit: '%'}
+  - {id: small_batch, label: Short messages in the first shared pass, value: 32, unit: messages}
+  - {id: waiting, label: 'Short messages in Chat''s burst, Ines''s included', value: 24, unit: messages}
+  - {id: doc_burst, label: Contracts Files sends at once, value: 30, unit: contracts}
+  - {id: test_clients, label: Clients in the test that waits for each score, value: 1000, unit: clients}
+  - {id: slow_pct, label: How much slower the new runtime makes every pass, value: 25, unit: '%'}
+
+sums:
+  - id: max_len
+    label: Longest text the model reads, the top of the last range
+    formula: 'first_edge * 2 ** (ranges - 1)'
+    unit: tokens
+    how: 'the first range''s top, doubled for each range after it'
+  - id: speed
+    label: Sums our passes really do in a millisecond
+    formula: 'peak_sums * reach_pct / 100 / 1000'
+    unit: sums a ms
+    aside: true
+    how: 'the published speed, times the share our passes reach'
+  - id: msg_work
+    label: 'Work of one row of the first range, Ines''s message'
+    formula: '(first_edge * 2 * params + first_edge ** 2 * 4 * width * layers) / speed'
+    unit: ms
+    how: 'two sums a parameter for each token, plus the sums for each pair of tokens, over our speed'
+  - id: msg_alone
+    label: A pass with only Ines's message
+    formula: 'fixed_ms + msg_work'
+    unit: ms
+    how: 'the fixed cost, plus her row'
+  - id: doc_work
+    label: 'Work of one row of the last range, Victor''s contract'
+    formula: '(max_len * 2 * params + max_len ** 2 * 4 * width * layers) / speed'
+    unit: ms
+    how: 'the same sum as for Ines''s message, at the longest length'
+  - id: mean_tokens
+    label: 'Tokens a text is padded to, on average'
+    formula: 'first_edge * (mix_a + 2*mix_b + 4*mix_c + 8*mix_d + 16*mix_e + 32*mix_f + 64*mix_g) / 100'
+    unit: tokens
+    aside: true
+    how: 'each range''s top, times its share of the texts'
+  - id: mean_square
+    label: 'Pairs of tokens a padded text has, on average'
+    formula: 'first_edge**2 * (mix_a + 4*mix_b + 16*mix_c + 64*mix_d + 256*mix_e + 1024*mix_f + 4096*mix_g) / 100'
+    unit: pairs
+    aside: true
+    how: 'the square of each range''s top, times its share of the texts'
+  - id: own_ms
+    label: 'Work of an average text, with no padding'
+    formula: '(fill_pct/100 * mean_tokens * 2 * params + (fill_pct/100)**2 * mean_square * 4 * width * layers) / speed'
+    unit: ms
+    aside: true
+    how: 'the padded sum, at three quarters of each length'
+  - id: padded_ms
+    label: Work of an average row, padded to its range's top
+    formula: '(mean_tokens * 2 * params + mean_square * 4 * width * layers) / speed'
+    unit: ms
+    how: 'two sums a parameter for each padded token, plus the pairs, over our speed, for the whole mix'
+  - id: pad_factor
+    label: What an average row costs against its text's own tokens
+    formula: 'padded_ms / own_ms'
+    unit: times
+    how: 'a padded row''s work, over the same text''s work with no padding'
+  - id: solo_ms
+    label: 'Accelerator time of an average request sent alone'
+    formula: 'fixed_ms + own_ms'
+    unit: ms
+    how: 'the fixed cost, plus the text''s own work with no padding'
+  - id: fixed_pct
+    label: Share of that time that is the fixed cost
+    formula: '100 * fixed_ms / solo_ms'
+    unit: '%'
+    how: 'the fixed cost, over an average request sent alone'
+  - id: solo_servers
+    label: 'Servers for the peak, each request alone'
+    formula: 'ceil(peak_rps * solo_ms / 1000 / (plan_pct / 100))'
+    unit: servers
+    how: 'requests a second times the time of each, over the share of a server we plan to use'
+  - id: batch_ms
+    label: One pass with the short messages together
+    formula: 'fixed_ms + small_batch * msg_work'
+    unit: ms
+    how: 'one fixed cost, plus a row for each message'
+  - id: apart_ms
+    label: 'The same messages, a pass each'
+    formula: 'small_batch * msg_alone'
+    unit: ms
+    how: 'a fixed cost and a row for each message'
+  - id: messages_ms
+    label: 'Chat''s burst in a pass of its own'
+    formula: 'fixed_ms + waiting * msg_work'
+    unit: ms
+    aside: true
+    how: 'one fixed cost, plus a row for each message'
+  - id: contract_ms
+    label: Victor's contract in a pass of its own
+    formula: 'fixed_ms + doc_work'
+    unit: ms
+    aside: true
+    how: 'one fixed cost, plus his row'
+  - id: joined_ms
+    label: 'Work of Chat''s burst and Victor''s contract, all padded to his length'
+    formula: '(waiting + 1) * doc_work'
+    unit: ms
+    how: 'a contract''s row for every one of them'
+  - id: round_max
+    label: Longest a round may take
+    formula: '(ceiling_ms - outside_ms) / 2'
+    unit: ms
+    how: 'the ceiling less the time outside passes, halved: the round under way, then the text''s own'
+  - id: burst_ms
+    label: Work in Files' burst of contracts
+    formula: 'doc_burst * doc_work'
+    unit: ms
+    how: 'a contract''s row for each, before any fixed cost'
+  - id: doc_fit
+    label: Contracts a round has time for
+    formula: 'floor((round_max - fixed_ms) / doc_work)'
+    unit: contracts
+    how: 'the round less a fixed cost, over one contract''s row; a second fixed cost still fits'
+  - id: free_memory
+    label: Memory free for a pass
+    formula: 'acc_memory - runtime_bytes - params * 2'
+    unit: bytes
+    how: 'the accelerator''s memory, less the runtime''s and the weights at two bytes each'
+  - id: msg_memory
+    label: Memory Ines's row needs
+    formula: 'first_edge * token_bytes + first_edge ** 2 * pair_bytes'
+    unit: bytes
+    how: 'her tokens times the room of one, plus the pairs times the room of one'
+  - id: doc_memory
+    label: Memory Victor's row needs
+    formula: 'max_len * token_bytes + max_len ** 2 * pair_bytes'
+    unit: bytes
+    how: 'the same sum, at the longest length'
+  - id: ten_memory
+    label: 'Memory for one pass with every contract the door let in'
+    formula: 'doc_fit * doc_memory'
+    unit: bytes
+    how: 'the contracts a round has time for, times one row''s memory'
+  - id: doc_cap
+    label: Contracts one pass has memory for
+    formula: 'floor(free_memory / doc_memory)'
+    unit: contracts
+    how: 'the free memory, over one contract''s row'
+  - id: doc_rest
+    label: Contracts left for the second pass
+    formula: 'doc_fit - doc_cap'
+    unit: contracts
+    aside: true
+    how: 'the contracts a round has time for, less the first pass''s'
+  - id: token_docs
+    label: 'Contracts let in by a token limit made for messages'
+    formula: 'floor(floor((round_max - fixed_ms) / msg_work) * first_edge / max_len)'
+    unit: contracts
+    how: 'the tokens in a full round of short messages, over the tokens in one contract'
+  - id: slow_worst
+    label: 'Worst time for a text, if passes are slower than we think'
+    formula: 'outside_ms + 2 * round_max * (1 + slow_pct / 100)'
+    unit: ms
+    how: 'the time outside, plus two full rounds, each a quarter longer'
+  - id: slow_doc
+    label: Work of a contract's row on the new runtime
+    formula: 'doc_work * (1 + slow_pct / 100)'
+    unit: ms
+    aside: true
+    how: 'a contract''s row, a quarter longer'
+  - id: slow_msg
+    label: Work of a message's row on the new runtime
+    formula: 'msg_work * (1 + slow_pct / 100)'
+    unit: ms
+    aside: true
+    how: 'a message''s row, a quarter longer'
+  - id: batched_ms
+    label: 'Accelerator time of an average request in full rounds'
+    formula: 'padded_ms * round_max / (round_max - ranges * fixed_ms)'
+    unit: ms
+    how: 'a padded row, plus its part of a full round''s fixed costs, one pass for each queue'
+  - id: server_most
+    label: Requests a second one server can score in full rounds
+    formula: '1000 / batched_ms'
+    unit: a second
+    how: 'a second, over the accelerator time of one request'
+  - id: server_plan
+    label: Requests a second we plan for one server
+    formula: 'server_most * plan_pct / 100'
+    unit: a second
+    how: 'the most it can score, times the share we plan to use'
+  - id: servers
+    label: 'Servers for the peak, with batching'
+    formula: 'ceil(peak_rps / server_plan)'
+    unit: servers
+    how: 'requests a second at the peak, over what we plan for one server'
+  - id: solo_low
+    label: 'Servers with each request alone, if passes reach half the speed'
+    formula: 'ceil(peak_rps * (fixed_ms + 2 * own_ms) / 1000 / (plan_pct / 100))'
+    unit: servers
+    how: 'the same sum as before, with the text''s own work taking twice as long'
+  - id: servers_low
+    label: 'Servers with batching, if passes reach half the speed'
+    formula: 'ceil(peak_rps * 2 * batched_ms / 1000 / (plan_pct / 100))'
+    unit: servers
+    how: 'the same sum as before, with twice the rows'' time, and fewer rows to share each round'
+  - id: closed_wait
+    label: 'What each of the test''s clients waits, all in one round'
+    formula: 'test_clients * padded_ms + ranges * fixed_ms + outside_ms'
+    unit: ms
+    how: 'a row for each client, a fixed cost for each queue, and the time outside'
+  - id: closed_rate
+    label: Requests a second that test reports
+    formula: 'test_clients * 1000 / closed_wait'
+    unit: a second
+    how: 'every client gets one score each time it waits'
+  - id: cost
+    label: 'Dollars a million requests at the peak, with batching'
+    formula: 'servers * price * 1000000 / (peak_rps * HOUR)'
+    unit: dollars
+    how: 'the servers'' price for an hour, over the requests in that hour, for a million'
+  - id: solo_cost
+    label: 'Dollars a million requests at the peak, each alone'
+    formula: 'solo_servers * price * 1000000 / (peak_rps * HOUR)'
+    unit: dollars
+    how: 'the same sum, with a server count for passes of one'
+  - id: heavy_pct
+    label: 'How much the work grows when one more request in a hundred is a contract'
+    formula: '100 * doc_work / 100 / padded_ms'
+    unit: '%'
+    aside: true
+    how: 'a hundredth of a contract''s row, over an average row'
+  - id: heavy_share
+    label: 'Share of the work those new contracts take'
+    formula: '100 * (doc_work / 100) / (padded_ms + doc_work / 100)'
+    unit: '%'
+    aside: true
+    how: 'their work, over all the work with them in it'
