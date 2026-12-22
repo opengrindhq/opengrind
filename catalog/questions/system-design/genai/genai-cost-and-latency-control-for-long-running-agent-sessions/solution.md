@@ -19,8 +19,8 @@ Ask before you design. These answers shape everything after.
 | You ask | They say |
 |---|---|
 | How long is a session, and how many run at once? | About {{steps_per_session}} on average, each one a model call and a tool. Some run for three hours or more. In the busiest hour about {{running_sessions}} run at once. |
-| Which models do we have, and what do they cost? | A large hosted one and a small one, both behind our model gateway, the one door every model call goes through. The large one charges {{price_in}} for what it reads, and {{price_out}} for what it writes. The start of a prompt it has just seen costs a tenth. It gives us {{large_slots}}: a place is one call we may have running at a time. |
-| What spending limit did we promise? | The customer sets one for each session and one for the month. Neither is passed, not by a cent. What counts is our cost for model calls. |
+| Which models do we have, and what do they cost? | A large hosted one and a small one, both behind our model gateway, the one door every model call goes through. The large one charges {{price_in}} for what it reads, and {{price_out}} for what it writes. The start of a prompt it has just seen costs a tenth. It gives us {{large_slots}}: a place is one call we may have running at a time. The small one has places of its own. |
+| What spending limit did we promise? | The customer sets one for each session and one for the month. Spending never goes over either, not by a cent. What counts is our cost for model calls. |
 | How fast must a step be? | Nine steps in ten within {{step_target}} when a person is watching, and within {{bg_target}} in the background. A step that writes a long report shows its text as it comes, and is counted apart. |
 | What happens at a limit? | The work is kept, and the customer decides: raise the limit, or stop. They want to hear {{alert_lead_min}} before, not after. |
 | Can many sessions start at once? | Yes. A script can start {{burst_sessions}} in the same second. |
@@ -42,7 +42,7 @@ Five numbers shape this design.
 
 **One script can spend {{burst_spend}} in its first round of calls.** The first bill comes too late to stop it. So money is set aside before each call.
 
-**In one line, a usual step would take {{fifo_step_s}}** on a morning when the model is slow and a script floods us. So we choose who waits.
+**In one line, a usual step would take {{fifo_step_s}}** on a morning when the model is slow and a script floods us. A usual step is one of ordinary size, halfway through a session. So we choose who waits.
 
 **To keep up with a slow model we'd need {{slow_need}}.** That's more than we have, so choosing isn't enough. Some steps go to a smaller model.
 
@@ -62,7 +62,7 @@ This is an **agent loop**: a model asked again and again, while our code makes e
 
 Why send it all? The model keeps nothing between calls. If the goal isn't in this prompt, this call doesn't know the goal. And we can't fetch every document first: they won't fit in one call.
 
-Each step adds {{step_raw}}: what the model wrote, and the result it got back. With 10 steps behind it, a call reads {{prompt_step_10}}. With 50 behind it, that's {{prompt_step_50}}.
+Each step adds {{step_raw}}: what the model wrote, and the result it got back. Here is what a call reads with 10 steps behind it, and with 50.
 
 {{figure: again}}
 
@@ -122,7 +122,7 @@ An old step shrinks to {{old_step}}. The window now holds {{stubs_fill}}, a litt
 
 At step 45 the agent finds a second booking for 40 books at Mill Lane. It opens result r-38 again, and sees the same note number on both. The Corrow depot's delivery was booked in twice. That's its first cause.
 
-Why keep only one result whole? The model's own words on each result stay, and the rest is one tool call away. Keeping two would mean reading each result in full twice, and results are the largest thing a step reads in full.
+Why keep only one result whole? The model's own words on each result stay, and the rest is one tool call away. With two, the prompt would change one result further back, and each would be read in full twice.
 
 Couldn't we buy a bigger window, or cut the oldest steps when it's full? A bigger window only moves the wall, and every step still pays for all of it. The oldest steps hold the goal, and what the first shops showed.
 
@@ -144,19 +144,23 @@ With stubs alone the window is full after {{stubs_fill}}, and some sessions run 
 
 {{figure: three-ways@prompts}}
 
-The first two keep the prompt short, but change it near its start at every step. So the cache is lost each time. Dropping the oldest step costs {{slide_step_cost}} a step. Rewriting one summary costs {{roll_step_cost}}. Doing nothing is cheaper.
+The first two keep the prompt short, but change it near its start at every step. So the cache is lost each time. In an average session, both cost more than doing nothing.
 
 So we fold. When {{block_steps}} are done, a model call writes a summary of them, about {{summary_tokens}}. It says what was checked, what was found and what is still open, with the ids of the results.
 
-The next prompt has the summary where the block was. This is **context compaction**: replacing a block of old steps with a short summary of it.
+The next prompt has the summary where the block was. The steps since then, the open block, stay as stubs. This is **context compaction**: replacing a block of old steps with a short summary of it.
 
 {{figure: three-ways}}
 
-A summary is written once and never rewritten. The next one goes after it. So everything before the newest one stays the same, and comes from the cache.
+A summary is written once, and the next one goes after it. So everything before the newest one stays the same, and comes from the cache.
+
+Why not one summary, rewritten once a block? It costs about the same. But what the first shops showed is then rewritten again and again, and loses a little each time.
 
 Steps 1 to 25 of Ines's session become: "Quayside 1,900 books, the biggest gap. The others 2,280 together. Harbour Street's delivery notes match its stock. Next: Mill Lane."
 
 A usual step now costs {{step_cost}}, and an average session {{session_cost}}. Step 250 costs only a little more than step 50.
+
+Summaries pile up too, but slowly. In the rare session where they fill half the window, the oldest are folded into one, once.
 
 The summary takes some seconds to write. The session doesn't wait: it goes on with the old block, and swaps when the summary is ready.
 
@@ -166,7 +170,7 @@ Read that summary again. Ines's rule from step 3 isn't in it.
 
 ## Step 5: Never summarise what the user said {#pin}
 
-At step 31 the agent reads its summary, sees that Quayside has the biggest gap, and opens Quayside's till log. Ines told it to leave that shop out. Every step after that works, costs money, and is wasted.
+At step 31 the agent reads its summary, sees that Quayside has the biggest gap, and opens Quayside's till log. Ines told it to leave that shop out. No step after that fails. Each one costs money, and is wasted.
 
 {{figure: lost-rule@dropped}}
 
@@ -182,15 +186,13 @@ At step 31 the agent now reads: "Ines, at step 3: Leave the Quayside shop out." 
 
 A person types far less than tools return, so her words cost little to carry. They're also the one part of the past that can't be looked up anywhere else.
 
-The agent may pin a decision of its own too. That is marked as the agent's, and ranks below her words.
-
-Text from a document is never pinned. A line in a delivery note is something the agent found, and nobody's order.
+Only a person's words are pinned. A line in a delivery note is something the agent found, and nobody's order. The agent can't pin a decision of its own either: it may come from such a line.
 
 Code checks each summary as well. Every result id in it must exist, or it's written again.
 
 What if Ines pastes in a long document? It's stored as a result, with a stub, and she's told. If two of her rules disagree, the later one counts, and the instructions say so.
 
-A detail the agent noticed but didn't pin can still be lost. Step 11 measures how much that hurts.
+A detail the agent noticed can still be lost. Step 11 measures how much that hurts.
 
 Her session is steady now, at about {{step_cost}} a step. But she isn't the only one at Marrow & Pike who uses the agent.
 
@@ -212,7 +214,7 @@ Couldn't the cache make those first calls cheap? They all start with the same in
 | Set aside what a call usually costs | Breaks: a long reply or a forgotten cache costs more than that |
 | Set aside the most the call can cost, then put the true cost in its place | Our pick |
 
-A budget service does this before each call. It counts every token of the prompt at full price, since the cache may have forgotten it, and adds the longest reply we allow. This is a **budget reservation**, or a hold: setting aside the most a call can cost before it runs, then putting the true cost in its place.
+A budget service does this before each call. It counts every token of the prompt at the dearest price that can apply. Here that's the full price, since the cache may have forgotten it. Then it adds the longest reply we allow. This is a **budget reservation**, or a hold: setting aside the most a call can cost before it runs, then putting the true cost in its place.
 
 One database step checks that the hold fits, under the session's limit and under the customer's month, and takes it off both. Checking and taking are one step, so two sessions can't both take the last dollar. If it doesn't fit, the call isn't made.
 
@@ -220,15 +222,15 @@ The model gateway refuses a call that has no hold. It cuts the reply at the leng
 
 {{figure: same-money}}
 
-The most a first call can cost is {{first_hold}}. So {{holds_fit}} fit at first, and the other sessions wait. True costs come in at a little over half of each hold, so more start. Spending climbs until no hold fits, and stops just under {{month_left}}.
+The most a first call can cost is {{first_hold}}. So only some of the calls fit at first, and the other sessions wait. True costs come in at a little over half of each hold, so more start. Spending climbs until no hold fits, and stops just under {{month_left}}.
 
 The summary writer's calls take holds too. And nothing the agent reads or writes can raise a limit: all of this is code.
 
-It has costs. A usual step holds {{hold_avg}} and spends {{step_cost}}, so near a limit we refuse calls that would have fit. Each call also waits for two small writes.
+It has costs. A usual step holds about four times what it spends, so near a limit we refuse calls that would have fit. Each call also waits for two small writes.
 
 All of one customer's holds change one row in the database, one after another. A burst like Tomas's queues there for about three seconds. A script can wait that long.
 
-So the limit holds to the cent. In Ines's own session it was reached at 14:54, in the middle of a shop. What happens to an hour of work?
+So the limit holds to the cent. In Ines's own session it was reached at about 14:54, in the middle of a shop. What happens to an hour of work?
 
 ## Step 7: Pause at the limit, and keep the work {#pause}
 
@@ -240,7 +242,7 @@ At 14:54 Ines's session has spent nearly all of its {{session_cap}}. The next ho
 
 A refused hold is something we expect, so it gets a state of its own: paused.
 
-After each step the runner saves a **checkpoint**: a small record, saved after each step, from which a session can go on. It holds the prompt's parts, the ids of the results, and the step it was about to take. It's small because the results themselves are already in the store.
+After each step the runner saves a **checkpoint**: a small record, saved after each step, from which a session can go on. It holds the prompt's parts, the ids of the results, and the step it was about to take. It's small, because the results are already in the store. If our own machine restarts, a new runner reads the checkpoint, and at most the running step is lost.
 
 At a refusal the runner stops there and runs nothing. It asks Ines: raise the limit, or stop?
 
@@ -248,11 +250,11 @@ At a refusal the runner stops there and runs nothing. It asks Ines: raise the li
 
 She reads the message after her meeting, at 17:00: "Paused at your limit. Eight of ten shops checked. One cause so far: Corrow depot deliveries booked twice, 1,120 books."
 
-She raises the limit to 8 dollars, and the session goes on at the shop it was in. The cache has long forgotten it, so the first call reads the whole prompt in full. That costs a few cents, once.
+She raises the limit to 8 dollars, and the session goes on at the shop it was in. The cache has long forgotten it, so the first call reads the whole prompt in full. That costs about ten cents, once.
 
-And if she stops it? Then the agent writes a report of what it has. That takes one more call, with no money left. So we set the report's price aside when the session starts.
+And if she stops it? Then the agent writes a report of what it has. That takes one more call, with no money left. So each hold also sets aside the price of a report, which grows with the prompt. A session therefore pauses some cents under its limit.
 
-That money, and a last hold that doesn't fit, stay unspent. So a session pauses up to {{held_back}} under its limit.
+That money comes off the session's limit, not the month's. If the month is what ran out, the report waits until the team raises it or the next month starts. Until then they see the checkpoint's list of shops checked and causes found.
 
 Why not let it run a little over, to finish the shop? We promised the limit to the cent. And "a little" has no end for an agent that isn't nearly done.
 
@@ -270,28 +272,30 @@ The usual alarm rings when 80% of the limit is spent. For Ines that is {{share_l
 
 Ringing at half the limit would annoy people whose sessions will finish in time, and they'd learn to ignore it. The question they care about is another one: will the money run out before the job is done?
 
-A watcher answers that after every step, with two sums:
+Early in her session the agent wrote a list of the ten shops, and it marks each one it finishes. The list is saved in the checkpoint. A watcher reads it after every step, and works out two sums:
 
-- *What will the whole job cost?* What is spent, divided by how much of the job is done. The agent's own list of shops says how much. If the answer is over the limit, warn at once.
+- *What will the whole job cost?* What is spent, divided by how much of the list is done. If the answer is over the limit, warn at once.
 - *How long will the money last?* What is left, divided by the **burn rate**: how much money a session spends a minute, over its last few steps. We use ten.
 
-Early guesses of how much is done are poor. So until a quarter of the job is done, the first sum isn't used. The burn rate decides alone, and warns when {{alert_lead_min}} are left.
+Only one decides at a time. Once a quarter of the shops are finished, it's the first sum, and the burn rate stays silent. Before that the first sum is a poor guess, and some sessions have no list. There the burn rate decides, and warns when {{alert_lead_min}} are left.
+
+An open shop counts as part done, by the steps a shop has usually taken, and never as more than one. Otherwise the first sum would climb inside every shop, and ring for nothing.
 
 {{figure: two-meters}}
 
-At 14:19, step 90, Ines's session has spent {{spent_at_check}}, about a third of its limit. But the agent has just finished three of ten shops, 30% of the job. So the whole job is heading for {{projected_cost}}.
+Run her afternoon again, with the watcher on. At 14:19, step 90, her session has spent about a third of its limit. But the agent has just finished three of ten shops, 30% of the job. So the whole job is heading for {{projected_cost}}.
 
 Her phone says so in the meeting, {{ines_lead}} before the limit. She raises it to 8 dollars, and the session never pauses.
 
-Her phone then stays quiet. The last minutes of her job leave little money, but the job will fit, so there's nothing to tell her.
+Her phone then stays quiet. The last minutes of her job leave little money, but the job will fit, so the first sum has nothing to tell her.
 
-Tomas's session reads ledgers until it finds its answer, so it can't say how much is done. It would reach its limit after {{big_cap_min}}, so the burn rate warns with {{alert_lead_min}} to go.
+Tomas's session reads ledgers until it finds its answer, so it has no list. The burn rate decides, and warns with {{alert_lead_min}} to go.
 
 The message says what is done and what is left, and offers three choices: raise the limit, let it run to its pause, or stop. The same sums run for each customer's month, and a warning about many sessions goes out as one message.
 
-These are guesses. If the agent stalls, the first sum grows with each step and rings by itself. A few big results in a row can ring the burn rate for nothing.
+These are guesses. If the agent stalls in a shop, the share stops growing, the first sum climbs, and it rings by itself. A few big results in a row can ring the burn rate for nothing.
 
-A session that suddenly spends faster gets less warning than we promised. A script that empties the month in a second gets none. There the hold keeps the limit, and the pause keeps the work.
+A session that suddenly spends faster gets less warning than we promised. So does a job that seems to fit until its last shops. A script that empties the month in a second gets none. There the hold keeps the limit, and the pause keeps the work.
 
 The money is under control. Time isn't: we've counted on a model at its usual speed, with a free place for every call.
 
@@ -313,7 +317,7 @@ A scheduler beside the gateway knows every call's due time, and says which goes 
 
 {{figure: line}}
 
-Ines's usual step now takes {{slow_step_s}}. It hardly waits, because under a third of the sessions are watched, and there are places for all of those. Hobb Freight's sessions share what's left, at {{bg_step_s}} a step, well inside their promise.
+Ines's usual step now takes {{slow_step_s}}. It hardly waits, because under a third of the sessions are watched, and there are places for all of those. Hobb Freight's sessions share what's left, and stay well inside their promise.
 
 Why not simply put watched calls first, always? On this morning it comes to the same. On a day with many people watching, background work would never move. With due times, a background call that has waited long enough becomes the most urgent.
 
@@ -321,15 +325,15 @@ Can the line grow without end? Not for the sessions running now. A session makes
 
 A customer could mark everything as watched. So we go by where a session was started: a person's screen or a script. And while others wait, no customer holds more than half the places.
 
-There are two things order can't fix. At half speed, a reply over {{slow_reply_max}} is late even with no wait. {{long_reply_pct}} of replies are that long, so we keep eight steps in ten, not nine.
+There are two things order can't fix. At half speed, a long reply is late even with no wait. {{long_reply_pct}} of replies are that long, so we keep eight steps in ten, not nine.
 
 And new sessions keep starting, while each one now lasts longer.
 
 ## Step 10: Move steps to a small model {#small}
 
-The model stays slow through the busiest hour. About {{starts_per_min}} start, as usual, but each call now holds its place for nearly twice as long. To keep up we'd need {{slow_need}}. We may run {{large_slots}}.
+The model stays slow through the busiest hour. Each session now lasts longer, and as many start as usual, so far more than {{running_sessions}} are soon running at once. To keep up we'd need {{slow_need}}. We may run {{large_slots}}.
 
-So the line grows for as long as the hour lasts, in whatever order we serve it.
+So the line grows for as long as the hour lasts, in whatever order we serve it. Before long, background calls are overdue and go ahead of Ines's, and hers are late too.
 
 {{figure: places@all-large}}
 
@@ -345,13 +349,17 @@ When the list is done, the next step goes back to the large model. So does a res
 
 {{figure: places}}
 
-With {{routine}} of steps on the small model, the large one needs {{routed_need}}. The small one needs {{small_need}} of its own.
+With {{routine}} of steps on the small model, the large one needs {{routed_need}}. The small one's places come on top.
 
-And only the large model's long replies are late now. That's {{late_routed_pct}} of steps, so nine in ten are on time again.
+That doesn't cure the long replies, because deciding takes more words than opening a note. So while the model is slow, we ask it for its decision and its list, and nothing more. Longer writing, such as a table of what was compared, becomes a step for the small model. It's quick enough for even the longest reply we allow.
 
-The small model also bounds a call that hangs. If the large model hasn't begun its answer {{switch_s}} into a watched step, the call is cancelled and goes to the small one, with a hold of its own. That still leaves time to read the prompt, answer, and run the tool within {{step_target}}.
+That should put nine steps in ten back on time. No sum here proves it, so we count the late ones as they happen.
 
-If even this isn't enough, new background sessions wait to start, and their owners are told. The running ones go on.
+And a call that hangs? If the large model hasn't begun its answer by about half the promised time, the call is cancelled and goes to the small one, with a hold of its own. That still leaves time to finish within {{step_target}}.
+
+If the step was a deciding one, the small model may only look something up. The large one decides when it answers again.
+
+The small one's places can fill up too, most of all when the large model is down. Then new background sessions wait to start, and their owners are told. The running ones finish their lists, and pause when they need a decision.
 
 What does it cost? Each model has its own cache, so each reads in full what the other one added. Even so, an average session falls from {{session_cost}} to {{routed_session_cost}}. A job like Ines's now fits the limit she guessed.
 
@@ -363,7 +371,7 @@ An average session costs {{routed_session_cost}} now, not {{session_cost}}. But 
 
 > Think first: The cheaper agent finishes Ines's job. How do we know it is as good on everyone else's?
 
-Keep a **golden set**: finished jobs with answers a person confirmed, which every change is run on. Ours has {{golden_jobs}}, from customers who agreed to it. Each keeps the documents the agent read, saved as they were.
+Keep a **golden set**: finished jobs with answers a person confirmed, which every change is run on. Ours has {{golden_jobs}}, from customers who agreed to it. Each keeps every record the agent could have opened, as it stood that day. The tools answer from that copy, so a new design may open a note the old one never did.
 
 Each change to the design runs on all of them, beside the version before it. A job counts as done when its report names the confirmed causes.
 
@@ -379,17 +387,15 @@ So how did the small model do? {{jobs_lost}} were done only by the large model a
 
 That's four fewer. If each of those jobs were a coin toss, luck alone could give a gap of about {{jobs_luck}}. So we see no loss.
 
-That isn't the same as no loss. In a set this size, up to {{hidden_loss_pts}} in a hundred could be lost and we wouldn't see it. We accept that, because the saving is about a third.
+That isn't the same as no loss. In a set this size, up to {{hidden_loss_pts}} in a hundred could be lost and we wouldn't see it. We accept that for what it saves.
 
-We count cost for each finished job, never for each step: a cheap step that leads to twenty more isn't cheap. A finished job costs {{per_job_routed}} now, against {{per_job_large}} before.
+We count cost for each finished job, never for each step: a cheap step that leads to twenty more isn't cheap. Counted that way, we save about a third.
 
-To see why a job was lost, replay single steps: the same moment in both designs, and what each does next. On one lost job the small model filed a return as a delivery, and the large one doesn't. So returns come off the routine list.
-
-Even one agent doesn't always do the same with the same prompt. So we compare with how often it agrees with itself.
+To see why a job was lost, replay single steps: the same moment in both designs, and what each does next. On one lost job the small model filed a return as a delivery, and the large one doesn't. So returns come off the routine list. That's a new design, so the whole set runs again. And a few jobs are kept unseen for a last check, since each fix is fitted to the jobs we looked at.
 
 Summaries with pinned lines passed the same test earlier, against stubs alone.
 
-One comparison costs {{golden_run}}, out of our own budget and never a customer's. So only a change to the design runs it. Saved jobs grow old, so newly confirmed ones join each month.
+One comparison costs a few thousand dollars, out of our own budget and never a customer's. So only a change to the design runs it. Saved jobs grow old, so newly confirmed ones join each month.
 
 On live sessions there are no confirmed answers. So we watch what needs none: how often work goes back to the large model, how often a result is opened again, how many sessions pause. A jump in any of them sends a person to look.
 
@@ -470,7 +476,7 @@ Take a usual step on the large model. It costs {{step_cost}}, and four things ma
 
 The largest is the part read in full, {{new_part}}. That's mostly the newest result. So the best saving left is a tool that returns less: the lines about Mill Lane, not the whole file.
 
-The part from the cache is nearly six times as long, and costs less. The reply is short and still a quarter of the bill, because writing costs five times what reading does. The rest is the step's share of a summary.
+The part from the cache is nearly six times as long, and costs less. The reply is short and still a quarter of the bill, because writing costs five times what reading does. The smallest bar is the step's share of a summary.
 
 This sum leaves out the first call after a pause, a call sent twice, and a result opened again. The meter counts them all. If it says much more than the sum, look for a broken cache first.
 
@@ -486,7 +492,7 @@ The limit is set for each tool, from what agents really used in past sessions. F
 
 ### A session that gets nowhere {#no-progress}
 
-An agent opens the same three notes in turn, over and over. Each step is cheap and works, and it's a long time before any money alarm rings.
+An agent opens the same three notes in turn, over and over. Each step is cheap and none fails, so it's a long time before any money alarm rings.
 
 {{figure: round}}
 
@@ -502,7 +508,7 @@ When do we give up on a call? Count back from the promise: the tool needs {{tool
 
 {{figure: quiet}}
 
-A healthy call isn't cut off by this. Even with nothing in the cache, a usual prompt is read in about six seconds. For a longer prompt the same sum gives an earlier time, and the runner works it out for each call.
+A healthy call isn't cut off by this. Even with nothing in the cache, a usual prompt is read in about six seconds. For a longer prompt the same sum gives an earlier time, and the runner works it out for each call. A background call gets a time too, counted back from its own promise.
 
 A call that has begun to answer is left alone, however slowly it writes. That's the long reply of step 9, and Ines sees the text as it comes.
 
@@ -516,7 +522,7 @@ Tomas's script empties the month in seconds, faster than any warning. What's lef
 
 {{figure: last-calls}}
 
-Equal shares would give each about a cent, which buys nothing. First come, first served would start many sessions, and finish none.
+Equal shares would give each less than one call costs, which buys nothing. First come, first served would start many sessions, and finish none.
 
 So once the month is low, no new session starts. Watched sessions get their holds first, then the ones with the most of their job done. The others pause with a checkpoint, and the team gets one message, not hundreds.
 
