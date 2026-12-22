@@ -6,7 +6,9 @@ An education app and a writing tool share one dictionary. A reader taps a word, 
 
 We'll follow one reader, Maya. She's in Mumbai, writing a story in the writing tool. She types "recieve", which is in no dictionary, and hopes to be told "receive".
 
-Here's one problem to keep in mind. The dictionary knows {{spellings}}. {{fig:edits}} shows her typo above just three of them. How do we find the right one without comparing "recieve" with every spelling there is? Step 7 answers it.
+Here's one problem to keep in mind. The dictionary knows {{spellings}}. {{fig:edits}} shows her typo above just three of them.
+
+How do we find the right one without comparing "recieve" with every spelling there is? Step 7 answers it.
 
 {{figure: edits@words}}
 
@@ -90,7 +92,7 @@ Look at "left". It leads to two entries: left, the side, and leave, the verb. "p
 
 Could we skip the list, and cut common endings off a word until it matches? No common ending turns "left" into leave, or "went" into go. And cutting the s from "news" gives new, which is a different word.
 
-The cost is the list itself. There are about three spellings for each entry, {{spellings}} in all. The editors must supply the odd forms, since no rule finds them.
+The cost is the list itself. An entry has about three, so that's {{spellings}} to keep. The editors must supply the odd forms, since no rule finds them.
 
 Now Maya gets the right entries. But every lookup still goes to one database.
 
@@ -116,7 +118,7 @@ The whole dictionary fits in one server's memory, with room to spare. And it cha
 
 A cache, here, is a fast store that keeps recent answers ready. It's the usual advice, and it would work. But there's no need to guess which words to keep when we can keep them all.
 
-Here's how the words get there. When an edition is finished, a **build job** reads the editors' database once. It writes one file with every entry in alphabetical order, and the spelling list. Each spelling points at its entry's place in the file.
+Here's how the words get there. When an edition is finished, a build job reads the editors' database once. It writes one file with every entry in alphabetical order, and the spelling list. Each spelling points at its entry's place in the file.
 
 The file goes to object storage, such as S3: cheap storage for big files. A server reads the file into memory when it starts. The spelling list becomes a **hash map**, a table in memory that finds a value by its name in one jump.
 
@@ -136,7 +138,7 @@ An app whose lookup fails tries once more, and lands on another server. Once, no
 
 We could split the words instead, A to H here and I to P there. Each server would need less memory. But we have the memory, and losing the A to H server would lose those words.
 
-Now, how many? Four would just carry the peak. We run {{servers}}, two in each of three zones. A **zone** is a building with its own power.
+Now, how many? Four would just carry the peak. We run {{servers}}, two in each of three zones. A zone is a building with its own power.
 
 {{figure: zones@zone-lost}}
 
@@ -192,13 +194,13 @@ So of our three words, the list is receive, relieve, reprieve. We return the bes
 
 The reply still says "not found", with the list marked as suggestions. We never swap in the closest word and return its entry. Receive and relieve tie here. Sometimes Maya would read the wrong entry and not know it.
 
-The cost is the search. Every typo is compared with every spelling, all {{spellings}} of them. Is that affordable at our size?
+The cost is the search. Every typo is compared with all {{spellings}}. Is that affordable at our size?
 
 ## Step 7: Find close words without comparing them all {#shared-pieces}
 
 It isn't. Comparing one typo with every spelling keeps a core busy for {{scan_ms}}. At peak, typos arrive at {{typo_rate}}.
 
-> Know first: a core does one thing at a time. A job that takes a tenth of a second, arriving 100 times a second, keeps ten cores busy.
+> Know first: A core does one thing at a time. A job that takes a tenth of a second, arriving 100 times a second, keeps ten cores busy.
 
 > Think first: Comparing each typo with every spelling needs {{scan_cores}}, and we have {{all_cores}}. How could we compare it with only a few?
 
@@ -214,7 +216,9 @@ Here's the idea that closes it. Take one letter out of "recieve", in every way t
 
 Words two edits apart meet once each has lost at most two. Take p and r out of "reprieve", and you get reieve again.
 
-So do half of the work ahead of time. The build job takes each spelling, removes up to two letters in every way, and stores each piece with the words it came from. Such a piece is a **deletion key**. When a typo arrives, the server cuts it the same way and looks up each piece in a hash map. {{fig:candidates}} follows one typo through.
+So do half of the work ahead of time. The build job takes each spelling, removes up to two letters in every way, and stores each piece with the words it came from. Such a piece is a **deletion key**.
+
+When a typo arrives, the server cuts it the same way and looks up each piece in a hash map. {{fig:candidates}} follows one typo through.
 
 {{figure: candidates}}
 
@@ -231,7 +235,7 @@ Nobody compared "recieve" with "zebra". We tried this on a list of 275,000 Engli
 | Spellings in a tree of letters, following only branches within two edits | Works at a cost: far less memory, and enough for an ordinary day. But a typical typo took over ten times as long when we tried both |
 | Every spelling stored with letters missing | Our pick: a typo becomes a few dozen quick lookups, paid for with memory we have |
 
-On that list, none of 3,000 typos took more than half a millisecond. Our list is longer, so plan for {{suggest_ms}} of a core each. Then all the typos at peak need {{suggest_cores}}, not {{scan_cores}}.
+Even the slowest typo we tried on that list took under half a millisecond. Our list is longer, so plan for {{suggest_ms}} of a core each. Then all the typos at peak need {{suggest_cores}}, not {{scan_cores}}.
 
 The cost is memory. A spelling has about {{keys_per_spelling}}. We store each as a short hash, a number made from its letters, with the number of the spelling it came from: {{key_bytes}}. That adds {{typo_key_bytes}} to the file and to each server, so an edition is now {{edition_bytes}}.
 
@@ -247,7 +251,11 @@ The writing tool ships a bug. It loses the spaces between words, and looks up "c
 
 > Think first: One app's bug sends us {{flood_typos}} that match nothing. What should a reader looking up "children" notice?
 
-Nothing at all. But look at the work. Suggestions for all of these take {{flood_cores}}. Just looking them up, along with the peak's known words, takes {{flood_lookup_cores}} more. We have {{all_cores}}. If everything shares the cores, known words wait behind typos, and every app slows down for one app's bug.
+Nothing at all. But look at the work.
+
+Suggestions for all of these take {{flood_cores}}. Just looking them up, along with the peak's known words, takes {{flood_lookup_cores}} more. We have {{all_cores}}.
+
+If everything shares them, known words wait behind typos, and every app slows down for one app's bug.
 
 The two kinds of work aren't equal. Suggestions are help. The entry is the job.
 
@@ -255,7 +263,9 @@ So suggestions run only on the two cores we left free, with a short waiting line
 
 {{figure: two-lines@flood}}
 
-In {{fig:two-lines}}, the line is full. The server doesn't make the next typo wait. It answers at once: "not found, no suggestions right now". The same happens to a typo that has waited {{suggest_wait}}. That's **load shedding**: dropping the less important work on purpose, so that the rest stays fast. The reply is marked so that the CDN doesn't keep it.
+In {{fig:two-lines}}, the line is full. The server doesn't make the next typo wait. It answers at once: "not found, no suggestions right now". The same happens to a typo that has waited {{suggest_wait}}.
+
+That's **load shedding**: dropping the less important work on purpose, so that the rest stays fast. The reply is marked so that the CDN doesn't keep it.
 
 A line that never refuses would be worse. Typos arrive faster than they're answered, so the line would only grow. Maya would have typed on long before her answer came.
 
@@ -265,7 +275,9 @@ A line that never refuses would be worse. Typos arrive faster than they're answe
 | Separate servers for suggestions | Works at a cost: well apart, but a second fleet that also has to load each edition |
 | Two cores and a short line on each server | Our pick: known words are protected, on the servers we have |
 
-Is that enough? The two cores on every server give suggestions to {{pool_rate}}, against {{typo_rate}} at an ordinary peak. The other cores can look up {{all_server_lookups}}. The peak and the bug together are {{flood_lookups}}, even if the CDN has no copies at all. So known words still get through at once.
+Is that enough? The two cores on every server give suggestions to {{pool_rate}}, against {{typo_rate}} at an ordinary peak.
+
+The other cores can look up {{all_server_lookups}}. The peak and the bug together are {{flood_lookups}}, even if the CDN has no copies at all. So known words still get through at once.
 
 The cost falls on typos. During the flood most of them get no suggestions, Maya's perhaps among them. She sees "not found", and can try again.
 
@@ -285,7 +297,7 @@ A server copies Edition 8 over Edition 7 while it answers. That sounds harmless,
 
 The old list in {{fig:mixed-edition}} says "receive" is at 360,020. That place now holds "receivable". Maya asks for one word and reads another, with no error anywhere.
 
-So never change an edition that's in use. The build job writes Edition 8 as a new file, with a **checksum**: a short code that shows whether any byte is wrong. Each server loads the file beside Edition 7 and checks it. Loading runs on the two suggestion cores, behind any typos, so known words don't notice.
+So never change an edition that's in use. The build job writes Edition 8 as a new file, with a checksum: a short code that shows whether any byte is wrong. Each server loads the file beside Edition 7 and checks it. Loading runs on the two suggestion cores, behind any typos, so known words don't notice.
 
 Then the server changes one thing: a reference that says which edition is current.
 
@@ -313,7 +325,7 @@ Suppose the build job had a fault, and dropped the odd forms. "children" no long
 
 > Think first: The file is undamaged, but the words in it may be wrong. How do we find out before every reader does?
 
-Let one server go first. An editor starts a **release job**, which loads Edition 8 on one server, beside Edition 7. Then it makes two checks, as {{fig:trial}} shows.
+Let one server go first. An editor starts a release job, which loads Edition 8 on one server, beside Edition 7. Then it makes two checks, as {{fig:trial}} shows.
 
 {{figure: trial}}
 
@@ -322,15 +334,21 @@ Let one server go first. An editor starts a **release job**, which loads Edition
 
 The second check is a **canary release**: a new version meets a small share of real use before the rest. If all is well, the other five load Edition 8 and switch. If not, the one server switches back.
 
-Why both? The CDN answers most readers who ask for "children", so the trial server hardly sees that word. The first check finds it. But suppose Edition 8 writes pronunciations in a new way, and the education app can't read them. Only real lookups show that.
+Why both? The CDN answers most readers who ask for "children", so the trial server hardly sees that word. The first check finds it.
+
+But suppose Edition 8 writes pronunciations in a new way, and the education app can't read them. Only real lookups show that.
 
 The CDN keeps none of the trial server's replies. So if the trial goes badly, its bad replies end with it.
 
-Is {{canary_share}} enough to judge by? Even in a quiet hour, the trial server answers {{trial_lookups}}. That's plenty to see errors go up. It's too few to notice one rare word, and so is the first check. A mistake there is fixed in a later edition, or sooner if it matters.
+Is {{canary_share}} enough to judge by? Even in a quiet hour, the trial server answers {{trial_lookups}}. That's plenty to see errors go up. It's too few to notice one rare word.
+
+The first check misses rare words too. A mistake there is fixed in a later edition, or sooner if it matters.
 
 {{figure: release-time}}
 
-The cost is time. A release takes {{release_min}}, as {{fig:release-time}} shows. Some readers do meet a bad edition during the trial. Each server also keeps Edition 7 loaded until the next edition needs the room. So going back is one more switch.
+The cost is time. A release takes {{release_min}}, as {{fig:release-time}} shows. Some readers do meet a bad edition during the trial.
+
+Each server also keeps Edition 7 loaded until the next edition needs the room. So going back is one more switch.
 
 Now all six servers are on Edition 8. Maya looks up "doomscroll" again, and still gets "not found".
 
@@ -511,7 +529,9 @@ Take the same road, only faster. The editor corrects the entry, and the build jo
 
 Rare words cross the ocean, and typos often do too. If that starts to matter, run the same servers in a second region, near Mumbai. It's the same file and the same release job. Each lookup goes to the nearest region.
 
-A second region also answers a harder question. What if all of Virginia is down? With one region, the CDN still has its copies, so common words keep working for up to {{cdn_keep}}. Rare words and typos fail. The app must say "the dictionary can't be reached", not "not found".
+A second region also answers a harder question. What if all of Virginia is down?
+
+With one region, the CDN still has its copies, so common words keep working for up to {{cdn_keep}}. Rare words and typos fail. The app must say "the dictionary can't be reached", not "not found".
 
 With two, lookups go to the region that's left. So each must be sized to carry the whole peak alone, and that doubles the servers.
 
