@@ -1,0 +1,282 @@
+# The interviewer's notes for Thread Pool, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a thread pool. A photo site has two workers. When Lena uploads a photo, the site hands the pool a few short tasks,
+  such as making a small copy, and the workers run them in the background. Other people's tasks arrive all the time. Which classes would
+  you start with?
+clarifications:
+- ask: Do we write this with real threads?
+  answer: Not in the code we test. Time is a whole number on each call, and a task has a cost. Later I'll ask what changes with real threads.
+- ask: Does the caller get the task's result?
+  answer: No, only an id. They can ask where the task is. We may talk about results at the end.
+- ask: Is there a limit on how many tasks can wait?
+  answer: Not now. Tell me later what you'd do about it.
+- ask: Can the number of workers change?
+  answer: No, it's fixed when the pool is made.
+- ask: Are the tasks saved if the server crashes?
+  answer: No. They live in memory only.
+- ask: How long do the tasks take?
+  answer: A few seconds each, and it differs. In our evening shrink takes 5, scan 3, tag 2, feed 1 and signin 1.
+  shows: evening
+- ask: Can a task start other tasks?
+  answer: Not in what we build today.
+- ask: Can a caller take a task back?
+  answer: Not in the first version.
+- ask: Is it a problem if two tasks run at the same moment?
+  answer: No, tasks don't depend on each other. With two workers, two can run at once.
+entities:
+- class: Pool
+  responsibility: Owns the workers, the waiting line and the tasks by id. Settles what has ended up to a time, hands out the next task, and can
+    be stopped.
+- class: Worker
+  responsibility: Has a name and the one task it's running now, if any.
+- class: Task
+  responsibility: One piece of work, with its id, cost, priority, how it ends, its status and the worker that ran it.
+- class: TaskQueue
+  responsibility: Keeps the waiting tasks in the order they came, and removes the one that goes next.
+- class: SchedulingPolicy
+  responsibility: What every order has in common, one pick method that names a waiting task.
+- class: FifoPolicy
+  responsibility: Names the task that has waited longest.
+- class: PriorityPolicy
+  responsibility: Names the task with the highest priority, and the earliest among equals.
+- class: ThreadPool
+  responsibility: The thin class callers use. Passes each call to the pool and turns nothing into an empty answer.
+  optional: true
+path:
+- phase: 'Scope: threads or not, what stopping means, whether the order changes'
+  minutes: 5
+  steps: []
+- phase: A task, a fixed set of workers, and where tasks wait
+  minutes: 8
+  steps: [one-worker, fixed-workers, one-line]
+- phase: When the next task starts, and in what order tasks end
+  minutes: 10
+  steps: [end-moment, one-ending]
+- phase: A task that throws
+  minutes: 4
+  steps: [a-task-throws]
+- phase: Stopping while work is still waiting
+  minutes: 6
+  steps: [stop-taking, drop-waiting]
+- phase: If time allows, another order for the waiting tasks
+  minutes: 5
+  steps: [pick-rule]
+- phase: The same pool on real threads
+  minutes: 7
+  steps: [one-at-a-time, sleep-until-work]
+probes:
+- step: one-worker
+  first: Lena uploads a photo, and one of its tasks takes 5 seconds. What does she get back, and when?
+  push:
+  - The task fails a minute later. How does her page find out?
+  good: An id at once, before the work is done. The task is an object with a status, so the page can ask by id and see queued, running, done or
+    failed. The reply can't carry a result, since there isn't one yet.
+- step: fixed-workers
+  first: A crowd uploads three hundred photos in a minute. How many run at the same time in your design?
+  push:
+  - How would you choose the number of workers for tasks that mostly wait for another server?
+  good: As many as there are workers, two here. They're made once and used again, and the rest of the tasks wait. For tasks that compute, about one
+    worker a processor core. For tasks that mostly wait, more, and then measure.
+- step: one-line
+  first: Both workers are busy when a task arrives. W-1 has 3 seconds left and W-2 has 2. Where does the task go?
+  push:
+  - W-2's task turns out to take ten seconds longer than anyone thought. Who runs the new task now?
+  good: Into one line that both workers share. No worker is chosen until one is free. If W-2 is slow, W-1 takes the task, and nothing has to
+    be moved.
+- step: end-moment
+  first: scan ends at second 4 while a task waits, and nobody calls the pool until second 8. When does the waiting task start?
+  push:
+  - Someone asks for a status at second 9, and that call has no time. What do they see?
+  - A submit arrives at 8. What does the pool do before it looks at the new task?
+  good: At 4, the end of scan, worked out from its start and its cost. The time on a call says how far to look. A status call reports the pool as of
+    the last time it was given. A submit first settles everything that ended by 8, then adds its task.
+- step: one-ending
+  first: shrink runs on W-1 until 5 and scan on W-2 until 4. tag takes 2, feed 1 and signin 1, and they wait in that order. One call comes at
+    second 8. Take me through it.
+  push:
+  - Give the pool a third worker from the start. What changes?
+  - What does your loop cost with a thousand workers?
+  good: Earliest ending first, and that worker takes the next task at once. W-2 runs tag 4 to 6, W-1 runs feed 5 to 6 and signin 6 to 7. At 6 the
+    lower number goes first. Finished order T-2, T-1, T-4, T-3, T-5. With three workers tag starts at 2 on W-3, and feed and signin both end at 5.
+    Each ending looks at all the workers; a heap by end, then worker number, fixes that.
+- step: a-task-throws
+  stage: failures
+  first: scan throws at second 4, on W-2. What is different from an evening where it ends well?
+  push:
+  - shrink throws as well, at 5. What does the pool look like at 8?
+  - Where exactly would you catch it on a real thread?
+  good: Only the status and the failed list. The worker takes the next task at the same moment, and the times don't change. With both failing, all
+    five are over at 7, T-2 and T-1 are in the failed list, and both workers are idle. The catch sits around the run, inside the worker's loop, and it
+    never tries again.
+- step: stop-taking
+  stage: shutdown
+  first: The server must restart, and the pool is told at second 3. Two tasks are running and three wait. What happens to each, and to a task
+    that arrives at 4?
+  push:
+  - How does the caller know that it's safe to switch off?
+  - The pool is told to stop a second time. What does it say?
+  good: The five accepted tasks all run, and the new one gets an empty id and uses up no number. It's safe when the pool is stopped, nothing waits
+    and nobody is busy, which is at 7. An idle pool that nobody stopped isn't finished. The second stop says false.
+- step: drop-waiting
+  stage: shutdown
+  first: Now the restart can't wait for the line. What do you do with the running tasks and the waiting ones?
+  push:
+  - The call comes at 5 in our evening. What is lost?
+  - The caller wants to run the lost tasks after the restart. What does it need from you?
+  good: Running tasks end, and waiting ones are dropped, because nothing of them is half done. Each gets the status dropped, and the call returns how
+    many. At 5 only signin is still waiting, so it returns 1. The caller needs the ids, or the tasks themselves, before the program exits, since memory
+    is gone after that.
+- step: pick-rule
+  stage: policies
+  twist: priority
+  first: Omar can't sign in until his code is sent, and that task stands behind photo chores. Some tasks matter more than others. How does a worker
+    pick the most important one first?
+  push:
+  - The order is switched while three tasks wait. Which of them does it affect?
+  - Important tasks never stop coming. What happens to tag?
+  good: A task gets a priority, and a rule with one pick method names the next one. The queue keeps arrival order and removes the one named. The pool
+    asks the rule in force at each take, so a switch affects every waiting task and no running one. Equal numbers go in arrival order. tag could wait
+    for ever, unless priority grows with waiting time, and then pick needs the time.
+- step: one-at-a-time
+  first: Now each worker is a real thread that takes its own tasks. Both finish at the same moment, and only signin is waiting. What does your
+    code do?
+  push:
+  - You put a lock inside the queue. A submit has just checked that the pool isn't stopped. What can still go wrong?
+  - Which methods need the lock, and what must never run inside it?
+  good: Both can pick signin before either removes it. In Java both run it. In Python the second remove throws. One lock on the pool covers pick, remove
+    and mark, and in submit the check and the add. With a lock only in the queue, a stop can land between the check and the add, and a task goes in
+    that nobody runs. Reads take the lock too. The task never runs inside it.
+- step: sleep-until-work
+  first: A worker finds the line empty. What does it do until the next task comes?
+  push:
+  - A worker is woken, and before it gets the lock another one takes the task. What does your code do?
+  - The pool is stopped while both workers wait. How does each one end?
+  good: It sleeps on a condition that belongs to the pool's lock, and lets go of the lock in the same step. A submit wakes one. The wait is in a loop, so
+    a woken worker checks the line again. A stop sets the flag and wakes everyone, and each leaves when the line is empty. Checking in a tight
+    loop burns a processor, and a fixed nap delays tasks.
+- step: try-again
+  twist: retries
+  first: A failed task should be tried again up to three times. What changes?
+  push:
+  - Does it go to the front of the line or the back?
+  - The first run had already sent an email before it failed. What now?
+  good: The task counts its tries, and the pool puts it back until they run out, then lists it as failed. At the back, a broken task doesn't hold
+    up the others, and the rule is stated. A second run must be safe to do, or the task must know what it already did.
+- step: call-off
+  twist: cancel
+  first: A caller wants to cancel a task it submitted. How does that work?
+  push:
+  - It's already running. What do you tell the caller?
+  - A task hangs for ever. What happens to the pool?
+  good: The pool finds it by id and looks at the status. Waiting, it leaves the line with a last status of its own. Running, the answer is false, or a flag
+    the task checks. The check and the removal share the lock. A hung task keeps its worker; threads can't be killed safely, so put a time limit on
+    what it waits for.
+- step: more-workers
+  twist: resize
+  first: The pool should grow when the queue is long and shrink when it is idle. Where does that go?
+  push:
+  - Every task waits for the same slow database. Do more workers help?
+  good: In the pool, which owns the workers, with a lowest and a highest number. A new worker takes a waiting task at once. A leaving one ends its task
+    first and gets nothing more. More workers don't help when something else is the slow part.
+- step: wait-for-result
+  twist: results
+  first: Callers want the value a task returns, and want to wait for it. What do you add?
+  push:
+  - The task is dropped at a stop. What does the caller who waits for it see?
+  - Two tasks in our pool each submit another task and wait for its value. What happens?
+  good: A handle that's empty until the task ends, then holds a value or an error. The caller sleeps until it's filled, and it's filled on a drop too,
+    with an error. With two workers both waiting, no one is left to run the inner tasks, so nothing ever moves. Use a second pool, or don't wait
+    inside a task.
+wrong_roads:
+- says: Start a new thread for every task
+  exposes: Nothing limits how many run at once, so a rush slows everything down or uses up the memory.
+  case: Three hundred photos arrive in one minute.
+  ask: How many threads are running at the end of that minute, and what stops there being more?
+- says: Give each worker a line of its own, and deal the tasks out in turn
+  exposes: A task waits behind a long one while another worker stands idle, since the worker was chosen too early.
+  case: W-1 is busy until 5 and W-2 until 4, and a task was dealt to W-1.
+  ask: What is W-2 doing at second 4, and what is the task doing?
+- says: Start the waiting task at the time of the call that notices
+  exposes: The worker looks idle for a time when it would really have been working, so every later time is wrong.
+  case: scan ends at 4, a task of 2 seconds waits, and the next call comes at 8.
+  ask: When would a real worker have finished that task?
+- says: On a call, end everything that's over, then hand out the waiting tasks
+  exposes: A task that starts and ends inside the same call is missed, and tasks land on the wrong workers.
+  case: Two tasks are running, three short ones wait, and one call comes at 8.
+  ask: When you hand out a task in that call, can it also be over by 8?
+- says: The pool is finished when all the workers are idle
+  exposes: A pool that is only quiet looks finished, and one with tasks still waiting could be mistaken for it.
+  case: Nobody has submitted anything for a minute, and nobody has stopped the pool.
+  ask: A task arrives now. Should it run?
+- says: A lock inside the queue makes the pool safe
+  exposes: It protects the take, but not the stop. A task can go in after the pool has said that it's finished.
+  case: A submit has checked that the pool is open. Before it adds its task, another thread stops the pool, which is idle.
+  ask: What does the pool say about itself at that moment, and what happens to the task?
+- says: The worker holds the lock while it runs the task
+  exposes: Only one task can run at a time, so the second worker is there for nothing.
+  case: shrink runs for 5 seconds on W-1, and scan is waiting.
+  ask: Can W-2 take scan while shrink runs?
+levels:
+  mid: Finds the task, the workers and one shared line. Keeps the worker when a task fails, and stops taking tasks at a stop. Gets the start of the
+    next task right with a hint, and knows that threads need a lock around the line.
+  senior: Also handles several endings in one call in the right order, tells the two ways to stop apart, and keeps choosing a task away from storing them.
+    Shows how two threads take one task, and puts pick, remove and mark under one lock.
+  staff: Gets there early and spends the time on real threads. Shows why a lock on the queue alone lets a task in after the stop, how idle workers sleep and
+    who wakes them, and what the pool does when tasks come faster than they end.
+rubric:
+- dimension: modelling
+  strong: Task, Worker, one shared queue and a pool that owns them. A task carries its own status, and a worker only its current task.
+  weak: A class for each kind of task, or one class where threads, tasks and lists are mixed.
+  level:
+    mid: Reaches Task, Worker and a shared line.
+    senior: Gives the queue one job and the pool the rest.
+    staff: Says which parts change on real threads and which stay.
+- dimension: extensibility
+  strong: A new order is one new class. Names what changes and what doesn't for each change asked.
+  weak: Adds a branch to the queue for each order, or edits the workers to change who goes next.
+  level:
+    mid: Adds priority once shown where the choice is made.
+    senior: Keeps the choice apart from the line, and says why a switch reaches waiting tasks.
+    staff: Says when a list with a rule is too slow, and what a heap would cost.
+- dimension: correctness
+  strong: The next task starts at the last one's end. Endings go earliest first, lower worker first on a tie. Nothing runs twice, and a stop catches up
+    first.
+  weak: Tasks start at the call's time, or a call hands out tasks only once.
+  level:
+    mid: Runs one waiting task at the right time.
+    senior: Gets three waiting tasks and the tie right in one call.
+    staff: Finds how two threads run one task twice, without a hint.
+- dimension: codeQuality
+  strong: Short methods with plain names. One place hands out tasks, and one place ends them.
+  weak: Handing out tasks is copied into submit and into the loop, and the copies differ.
+  level:
+    mid: Readable methods with sensible names.
+    senior: Submit and the endings share one method that hands out tasks.
+    staff: Says what each class hides, and what the lock protects.
+- dimension: testing
+  strong: Traces the evening aloud with worker, start and end, and picks the cases that break things.
+  weak: Says it works, or tests one task on one worker.
+  level:
+    mid: Traces one waiting task when asked.
+    senior: Picks the tie, the late call and the stop with tasks waiting, unasked.
+    staff: Says how to test two threads in the gap between two moves.
+- dimension: communication
+  strong: Follows one task through the pool, says what breaks before each change, and keeps to the time.
+  weak: Lists thread terms, and can't say what each one is for here.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, pick one task and ask where it is at a given second. Let their own trace show the mistake: don't
+  say that the next task starts at the last one's end, ask what a real worker was doing.
+
+  Some candidates go straight to threads and locks. That's a fair way in. Let them write the worker's loop, then ask how they would test it so that the
+  answer is always the same. That leads back to time as a number. If they stay with threads, judge steps 4 and 5 by who takes the next task, and when.
+
+  Values to judge by. First come, first served: shrink W-1 0 to 5, scan W-2 1 to 4, tag W-2 4 to 6, feed W-1 5 to 6, signin W-1 6 to 7. With signin at
+  priority 9 and the rest at 0: signin W-2 4 to 5, tag W-1 5 to 7, feed W-2 5 to 6. A drop at 3 loses three tasks, and the pool is finished at 5.
+
+  Settled comparisons: a heap is a fair answer when there's one order for good. Starting a new worker after a crash works, but costs more than a catch.
+  A lock in the queue stops the double run, not the late submit.
+
+  Judge by what they reached alone; a step reached after a nudge counts a level lower."

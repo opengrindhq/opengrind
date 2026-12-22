@@ -6,15 +6,15 @@ Design a pool of workers for a web server. The server hands it short tasks, and 
 
 We'll follow eight seconds of one evening on a photo site. Its pool has two workers, W-1 and W-2.
 
-Lena uploads a photo, and the site hands the pool four tasks. **shrink** makes a small copy of the photo. **scan** checks that the file is safe. **tag** works out what's in the picture. **feed** shows it to her followers. Then Omar signs in, and a fifth task, **signin**, emails him a code.
+Lena uploads a photo, and the site hands the pool four tasks. Then Omar signs in, which adds a fifth.
 
-| Task | Its id | Handed over at second | Takes |
-|---|---|---|---|
-| shrink | T-1 | 0 | 5 seconds |
-| scan | T-2 | 1 | 3 seconds |
-| tag | T-3 | 2 | 2 seconds |
-| feed | T-4 | 3 | 1 second |
-| signin | T-5 | 3 | 1 second |
+| Task | What it does | Its id | Comes at second | Takes |
+|---|---|---|---|---|
+| shrink | makes a small copy of Lena's photo | T-1 | 0 | 5 seconds |
+| scan | checks that the file is safe | T-2 | 1 | 3 seconds |
+| tag | works out what's in the picture | T-3 | 2 | 2 seconds |
+| feed | shows the photo to her followers | T-4 | 3 | 1 second |
+| signin | emails Omar a code | T-5 | 3 | 1 second |
 
 W-1 takes shrink and W-2 takes scan. The other three wait in one line, as {{fig:evening}} shows.
 
@@ -113,7 +113,7 @@ For this step and the next, suppose only the first three tasks have come. Say ea
 
 We dealt the task too early. Nobody knows yet which worker will be free first. Giving it to the worker with the fewest tasks doesn't help, since both have one, and a count says nothing about how long they take.
 
-So don't choose a worker until one is free. Put the task in one shared line, a **queue**, where the first to come is the first served. A worker that becomes free takes the task at the front.
+So don't choose a worker until one is free. Put the task in one shared line, a queue, where the first to come is the first served. A worker that becomes free takes the task at the front.
 
 {{figure: lines}}
 
@@ -320,7 +320,9 @@ This is the **strategy pattern**: rules with the same method in classes of their
 
 {{figure: twist-priority}}
 
-A pool starts with first come, first served. Switch it to priority, and give signin 9 and the rest 0. At 4 W-2 is free and takes signin, so Omar's code is out at 5, not 7. At 5 both workers end: W-1 takes tag, then W-2 takes feed. The last task still ends at 7. The order changed, not the amount of work. We never stop a running task to make room.
+A pool starts with first come, first served. Switch it to priority, and give signin 9 and the rest 0. At 4 W-2 is free and takes signin, so Omar's code is out at 5, not 7.
+
+At 5 both workers end: W-1 takes tag, then W-2 takes feed. The last task still ends at 7. The order changed, not the amount of work, and no running task was stopped to make room.
 
 A pick now reads the whole line. And if important tasks keep coming, tag may never run, which is called starvation. One cure is to let a task's priority grow while it waits. Then `pick` must be told the time as well, so the interface changes.
 
@@ -336,7 +338,9 @@ W-1 looks at the line and picks signin. Before it can remove it, W-2 looks too, 
 
 > Think first: Both workers reach for the last task at the same moment. What happens in our code, step by step?
 
-Between the pick and the remove, the line still shows a task that is already spoken for. In Java, the second remove finds nothing and says nothing. Both workers run signin, and Omar gets two codes, as {{fig:race}} shows. In Python the second remove throws. That error isn't inside a task, so nobody catches it, and it ends the worker.
+Between the pick and the remove, the line still shows a task that is already spoken for. In Java, the second remove finds nothing and says nothing. Both workers run signin, and Omar gets two codes, as {{fig:race}} shows.
+
+In Python the second remove throws. That error isn't inside a task, so nobody catches it, and it ends the worker.
 
 {{figure: race}}
 
@@ -422,7 +426,7 @@ W-2 lets go of the lock and looks again. And again, for as long as the site is q
 | Sleep for a moment, then look | Works at a cost: cheap when it's quiet, but a new task may wait for the end of a nap |
 | Sleep, and be woken | Our pick |
 
-The tool is a **condition variable**: a place to sleep that belongs to a lock. `wait` lets go of the lock and falls asleep in one step, so a submit can't slip in between the look and the sleep. Whoever adds a task wakes one sleeper.
+The tool is a **condition variable**: a place to sleep that belongs to a lock. `wait` lets go of the lock and falls asleep in one step, so no submit can slip in between. Whoever adds a task wakes one sleeper.
 
 ```java
 synchronized Task takeNext(Worker worker) {
@@ -629,7 +633,9 @@ It goes in Pool, which owns the workers. Give it a smallest and a largest size, 
 
 A worker that has to go gets a mark. If it's idle it leaves now. If it's busy it ends its task first, and `dispatch` hands it nothing more.
 
-Say when to grow. Java's own pool adds workers above its usual size only when the line is full. So with a line that has no limit, it never grows at all. And more workers help only if workers are what's missing. When every task waits for one slow database, more of them make it slower.
+Say when to grow. Java's own pool adds workers above its usual size only when the line is full. So with a line that has no limit, it never grows at all.
+
+More workers help only if workers are what's missing. When every task waits for one slow database, more of them make it slower.
 
 ### Wait for the value a task returns {#wait-for-result}
 
