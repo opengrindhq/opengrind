@@ -1,0 +1,227 @@
+# The interviewer's notes for Vector Database, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Tidelark is an app for editing videos, and it keeps every sound clip people upload. Petra is editing a film and types "rain on a tin
+  roof". A model turns her words, and every clip, into a vector, a long list of numbers. Near vectors sound alike. Design the store that holds the
+  vectors and finds the clips nearest to her words, while clips keep arriving and leaving.
+clarifications:
+- ask: How many vectors, and how long is each?
+  answer: The largest collection has {{vectors}} of {{dims}} each, at {{float_bytes}} a number. It will double within a year. Other teams' are far smaller.
+  shows: question
+- ask: How many searches, and how quick must they be?
+  answer: '{{peak_qps}} at the peak, each asking for the ten nearest. Answer within {{p99_ms}}, 99 times in 100, filtered or not.'
+- ask: Must the ten be exactly the ten nearest?
+  answer: No. On average, find at least {{recall_target}} of the true ten. And show us that you still do, a month from now.
+- ask: How often do vectors change, and how soon must a change show?
+  answer: About {{writes_day}}. Most replace a clip's vector or its labels, some add a clip or withdraw one. A search a second later should know.
+- ask: What do people filter on?
+  answer: A few labels the team names ahead, such as language or free for adverts. Most searches have no filter. About {{filtered_pct}} use one that matches
+    around {{free_pct}} of the clips. Some filters match half.
+- ask: What may we lose when a machine dies?
+  answer: No write we said yes to. Searches may slow for some minutes, but must still answer from every clip.
+- ask: Who shares the machines?
+  answer: Many teams, each with its own collections. One team's work must not slow another's, and no team may see another's vectors unless it was let in.
+- ask: What machines do we have?
+  answer: Servers with {{node_memory}} of memory, {{node_cores}}, and a fast flash drive, at {{node_price}}. We fill {{fill_pct}} of the memory. Shared storage gives a machine
+    {{store_read}}.
+- ask: How fast is a core at this work?
+  answer: It compares {{core_read}} of vectors when it can read ahead, and every core can do that at once. Hopping about in memory, it compares {{walk_rate}} at a byte a number. It adds
+    {{build_rate}} to a graph.
+- ask: Do the vectors arrive ready?
+  answer: Yes. A clip arrives as an id, a vector and its labels. Nearest means the smallest distance between two vectors.
+- ask: What is left out?
+  answer: Making the vectors, moving to a new model, whether a near clip is a useful one, searching by exact words, and what a team does with the results.
+path:
+- phase: Scope, and what near enough means
+  minutes: 5
+  steps: []
+- phase: Finding near clips, and what is missed
+  minutes: 12
+  steps:
+  - graph
+  - recall
+  - bytes
+  - shards
+- phase: Clips that arrive and clips that leave
+  minutes: 11
+  steps:
+  - log
+  - growing
+  - deletes
+- phase: Filters
+  minutes: 7
+  steps:
+  - filter
+- phase: A lost machine, a heavy caller, private data
+  minutes: 10
+  steps:
+  - rebuild
+  - fair
+  - isolation
+probes:
+- step: graph
+  first: Petra's vector arrives. How do you find the ten nearest among {{vectors}}?
+  push:
+  - Why not compare with every one, on many machines?
+  - When does your search decide that it is done?
+  good: Comparing with everything takes one core {{exact_core_s}}, so the peak would need {{exact_cores}}. Links each clip to a few dozen near ones, walks from a fixed start to nearer clips, and keeps
+    a short list. Stops when every clip on the list has been stepped to. About {{walk_looks}} compared at a list of {{list_len}}. May pick groups around centres instead, and says it compares
+    more.
+- step: recall
+  first: Your search returned ten clips, and nothing failed. How do you know they are the right ten?
+  push:
+  - It was fine at launch. How would you know a month later?
+  - How many searches do you have to check?
+  good: Compares a sample with every clip and counts the share of the true ten found. Sets the list's length by it, {{list_len}} for {{run_recall}}. Checks {{check_queries}} a day, within {{check_err}} on 19 days in 20, on a machine of its own for {{check_hours}}. Alarms between {{run_recall}} and {{recall_target}}, before the promise breaks.
+- step: bytes
+  first: What does one clip take in memory, and does the collection fit?
+  push:
+  - You made the vectors smaller. What did you lose, and how do you get it back?
+  good: 'Counts links, id and labels too: {{vec_memory}} at a byte a number, {{copy_memory}} in all, against {{copy_memory_full}} at full precision. Rereads the best {{recheck}} at full precision from
+    flash and sorts them again. Knows full vectors on flash make every step of the walk wait.'
+- step: shards
+  first: It doesn't fit one machine. Which clips go where, and whom does a search ask?
+  push:
+  - Why not keep clips that sound alike on one machine, and ask just that one?
+  - How many clips does each machine send back?
+  good: '{{shards}} by a hash of the id, every one asked, ten back from each, merged by a router. Ten from each because the true ten may mostly sit on one. Cutting by region saves work but makes hot machines and misses clips near a border.
+    Knows a search waits for the slowest: {{all_fast_pct}} if each is on time 99 in 100.'
+- step: log
+  first: Kofi uploads a clip. When do you tell him it is saved?
+  push:
+  - The machine that searches his clip dies a second after you say yes. Where is the clip?
+  good: After two of three log machines, in separate zones, have it on disk. One of the three leads and orders the writes. Search machines read the log in order and note their position, so whoever takes over reads the rest. Not from memory, and not from
+    one machine's disk.
+- step: growing
+  first: Kofi's clip is safe. Petra searches one second later. How does she find it?
+  push:
+  - The new graph keeps growing. What happens to it?
+  - Every copy of the machine gets the same new clips. Are their graphs the same?
+  good: A small graph in memory takes new clips, and a search walks it beside the large ones and merges. Building the whole graph again takes {{build_min}}. At about a million clips it is cut at a log position, built once more by a separate machine, because each copy's own graph differs and dies with it, then saved as a file that never changes, and loaded by every copy. {{segs}} at most, {{shard_ms}} of core time a search.
+- step: deletes
+  first: At 14:00 the owner of a clip withdraws it. What do you do to the graph?
+  push:
+  - A fifth of the clips have now been withdrawn or replaced. What happens to your searches?
+  - When is the withdrawn clip's data really gone?
+  good: Marks it dead and leaves it, since other clips may only be reached through it. Walks step through and never return it. At {{dead_pct}} dead, a separate machine builds a clean graph without the dead rows. Each large segment
+    is due every {{trigger_days}}, about {{builder_hours}} of work a day. The data is gone once the merge is done, nobody reads the old file so it's deleted, and the log is cut up to what saved files cover. Quiet segments are merged after a month.
+- step: filter
+  first: Petra now wants only clips that are free for adverts, {{free_pct}} of them all. What does your search do?
+  push:
+  - And when the filter matches half the clips?
+  - What if plenty of clips match, but none of them is near her words?
+  - Where exactly do you change from one way to the other, and why there?
+  good: Filtering afterwards leaves about {{after_matches}}. Counts the matches first. Few, compare with each, {{free_scan_ms}} of core time a shard. Many, walk until the list is full of matches. One walk can't be split over cores, so caps it at {{walk_cap_ms}}. A plain walk, {{walk_ms}}, divided by the share reaches that at {{cut_pct}}, the cut in a large segment. Just under it, comparing costs more cores than walking. Knows the sum assumes matches lie evenly, so a walk stops at the cap and
+    the segment compares instead, about {{fallback_ms}} more near the cut.
+- step: rebuild
+  first: At night, one of your machines dies. What do searches see, and how do you get back to where you were?
+  push:
+  - Can the machines that are left carry the load at the peak?
+  - What does it cost to keep a million vectors for a month, and what sets that?
+  good: '{{copies}} of each shard in separate zones, so the others answer, going from {{core_pct}} of their cores to {{down_pct}}. The router asks another copy after about twenty milliseconds without an answer, so few searches are late, and drops the dead one after a few misses. A spare loads the files in about {{restore_min}}, reads the log from where they end, and joins once caught up. {{nodes}} to search and {{side_nodes}} beside them: about {{cost_million}} for a million vectors, set by memory.'
+- step: fair
+  first: At the busiest hour another team, Rights, adds {{rights_qps}} with a filter that matches {{rights_pct}} of the clips. What happens to Petra?
+  push:
+  - It is only {{rights_qps_pct}} more searches. Why does it hurt?
+  - How do you know what a search will cost before you run it?
+  good: One such search takes the core time of {{rights_ratio}}, so Rights asks for {{rights_core_pct}} of every core, {{both_pct}} with everyone else. Shares core time, not searches, say two thirds for Petra's app and a tenth for Rights. Each search machine slices long comparisons, pauses long walks as often, and serves the caller
+    furthest below its share, since cost is known only once matches are counted. Idle cores are lent, and past that, "busy, try again".
+- step: isolation
+  first: The Support team wants to keep customers' calls on the same machines. How do you keep Petra from ever getting one, and how do you show it?
+  push:
+  - Why not one graph, with the team as one more label?
+  - Your test has found nothing for a month. What does that prove?
+  good: Each collection has its own graphs, files and log, so no link crosses. The router looks up what a key may ask. It drops any row from another collection and wakes someone, which is how a fallen inner wall is seen. A tester with test keys searches for other collections' planted vectors on every path and copy. Silence shows only that
+    the walls together hold on those paths.
+- step: slowest
+  first: One of your machines is often a little slow, and every search waits for it. What do you do?
+  good: Asks another copy once the first is slower than 95 in 100 usually are, about twenty milliseconds, and takes the first answer, for about a twentieth more requests. If copies are slow on their own, {{hedged_late}} of searches are still late. Doesn't help a filter that is
+    slow on every copy.
+- step: swap
+  first: A clip is withdrawn while its part of the graph is being built again. Can it come back?
+  good: The new file is made as of one log position and says so. The search machine reads the marks made after it, sets them in both old and new, then switches between two log records. Running searches finish on the old file.
+- step: split
+  first: The clips double within a year. How do you grow without stopping?
+  good: One more bit of the hash splits each shard in two. Halves are built from files and follow the old log. Once caught up, the old log is closed with a mark and refuses later writes, which go to the halves' own logs. So each write is in exactly one log. The halves then take the searches. {{nodes_double}} in place of {{nodes}}. For more searches at
+    the same size, only adds copies.
+- step: cheaper-memory
+  first: An archive team brings ten times the vectors, searched a hundred times a second. Same design?
+  good: No. Memory sets the bill and the cores are idle. Much shorter codes, often in groups around centres, take {{row_short}} a clip or less, so the search machines cost {{big_cost_short}} for a million vectors against {{big_cost}}. Pays with many more flash
+    reads a search, fine at that rate and not at {{peak_qps}}.
+wrong_roads:
+- says: Compares with every clip, on many machines
+  exposes: Always right, but the peak would keep {{exact_cores}} busy.
+- says: Promises to find nearly all the right clips, with nothing that measures it
+  exposes: A missed clip leaves no error and no complaint, so the promise can break unseen.
+- says: Counts only the vectors in memory
+  exposes: Links, ids and labels are there too, and so is the room a rebuilt graph needs beside the old one.
+- says: Asks each machine for two or three clips
+  exposes: The true ten may mostly sit on one machine, which would hold back right ones.
+- says: Takes a withdrawn clip out of the graph, with its links
+  exposes: Clips that were reached only through it are lost too.
+- says: Filters the results after the search
+  exposes: For a rare label, fewer than ten are left, and nearer matches were never on a list.
+- says: Limits every team to the same number of searches
+  exposes: One filtered search can cost as much as {{rights_ratio}}.
+- says: Keeps all teams in one graph and filters by team
+  exposes: One bug in the filter shows a customer's call to a stranger, and no team can be moved or deleted alone.
+levels:
+  mid: Says why comparing with everything is too slow, and walks a graph or searches groups instead. Splits the collection over machines, asks them all and merges. Keeps writes safe before saying yes, and
+    keeps copies.
+  senior: Works out memory for each clip with its links and labels. Measures what a search misses against the exact answer. Puts new clips in a small graph, marks withdrawn ones and cleans up elsewhere. Picks
+    how to run a filter by the share it matches, and rebuilds a machine from files and the log.
+  staff: Gives each cut and length a reason and a price. Sizes cores with a copy lost, and says memory sets the bill. Shares core time between callers, keeps every file tied to a log position so nothing withdrawn comes back,
+    and shows isolation with planted vectors, saying what silence doesn't prove.
+rubric:
+- dimension: requirements
+  strong: Asks how many of the true ten must be found, how soon changes show, how rare the filters are, what may be lost, and who shares the machines.
+  weak: Treats it as a key lookup, or never asks if approximate answers are fine.
+  level:
+    mid: Asks for sizes, search rate and the time allowed.
+    senior: Asks what share of the right answers is enough, and what filters match.
+    staff: Asks how that share will be shown a month from now, and how isolation will be.
+- dimension: estimation
+  strong: Works out the exact search, memory for each clip, shards, copies, core use with a copy lost, and the cost of a million vectors.
+  weak: Counts four bytes a number and stops there.
+  level:
+    mid: Shows that comparing with everything is far too slow.
+    senior: Turns bytes for each clip into machines.
+    staff: Shows what sets the bill, and when that changes.
+- dimension: architecture
+  strong: A router, search machines with large and small graphs, a log before the yes, files in shared storage, a builder apart from the searches, and a checker.
+  weak: One index behind a service, with no path for changes or failures.
+  level:
+    mid: Draws shards, copies and a router that merges.
+    senior: Adds the log, the small graph, the files and the builder, and says who reads what.
+    staff: Ties files, marks and copies to positions in the log, so any part can be made again.
+- dimension: deepDive
+  strong: Explains how a walk finds and misses, why a withdrawn clip must stay for a while, and how a filter changes the search.
+  weak: Names an index without saying how it works or what it misses.
+  level:
+    mid: Explains the walk and why it is quick.
+    senior: Shows on a small example how a clip is missed, or cut off by a delete.
+    staff: Explains why a walk can't use more cores and a comparison can, and sets the filter's cut by it.
+- dimension: tradeoffs
+  strong: Says what each choice costs, a longer list, rough vectors, more graphs to walk, dead rows until a merge, cores spent to avoid a long wait.
+  weak: Presents each choice as free, or as the only one.
+  level:
+    mid: Names one cost for each choice.
+    senior: Weighs finding more against time, and memory against reads from flash.
+    staff: Says when another index would win, and at what search rate.
+- dimension: communication
+  strong: Follows Petra's search and Kofi's clip through the design, and draws the walk on a few clips.
+  weak: Lists parts and product names with no search followed through them.
+  level:
+    mid: Explains each part clearly.
+    senior: Uses a small example to show each problem.
+    staff: Leads with what the search needs and misses, and keeps tying later parts back to it.
+notes: 'Let them find that the search can miss. Don''t say it first. If they promise a good share of the right clips and move on, ask how they know, and wait.
+
+
+  Both a graph and groups around centres are fair choices. Groups take less memory and compare with more clips, so ask what they pay at this search rate. If they pick groups, ask the withdrawn-clip probe about dead rows filling the list, since there are no links to
+  break.
+
+
+  Bring the heavy team in only after filters. Its filter sits just under the cut on purpose, so neither way of searching is cheap, and a candidate who says "just walk" should do that sum: {{rights_walk_ms}} of core time in each shard, against {{rights_scan_ms}}.
+
+
+  With all copies up, Rights and everyone else just fit. With one lost they don''t. Ask about that if they say the cores are enough.'

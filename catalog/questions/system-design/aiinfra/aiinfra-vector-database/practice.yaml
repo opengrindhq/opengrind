@@ -1,0 +1,184 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a store for {{vectors}} of {{dims}} each. It returns the ten nearest to a query within {{p99_ms}}, 99 times in 100, at
+  {{peak_qps}}, with or without a filter, and finds at least {{recall_target}} of the true ten. Changes show within a second, no write is lost
+  when a machine dies, and no team slows or sees another.
+plan:
+- part: 'Scope: vectors, searches, changes, filters, who shares it'
+  minutes: 5
+- part: The walk, what it misses, memory and shards
+  minutes: 12
+- part: Writes, new clips and withdrawn ones
+  minutes: 11
+- part: Filters
+  minutes: 7
+- part: A lost machine, a heavy caller, isolation
+  minutes: 10
+checkpoints:
+- id: too-many
+  case: Petra's vector arrives. Comparing it with every clip takes one core {{exact_core_s}}. How does your search answer in {{p99_ms}}?
+  passes: It walks a graph of links between near clips, keeping a short list, and compares with about {{walk_looks}} instead of them all.
+  steps:
+  - graph
+  hints:
+  - Which clips could a search safely never look at?
+  - Do some work ahead of time, so each clip knows its near ones.
+  - Link each clip to a few dozen near ones, and step from clip to nearer clip until the list has nothing left to try.
+- id: silent-miss
+  case: A walk returns Attic rain, Tent rain and Shower. Bus stop rain is nearer than two of them. How do you find out, and what do you change?
+  passes: A daily sample is compared with every clip, and the share of the true ten found falls. A longer list steps to more clips and finds it.
+  steps:
+  - recall
+  hints:
+  - Would anything in the logs show it?
+  - One slow design is always right. Run it on a sample.
+  - Count the share of the true ten found, and lengthen the walk's list until it keeps the promise.
+- id: memory-sum
+  case: What does one clip take in memory, part by part, and how many machines does one copy of the collection need?
+  passes: '{{vec_memory}}: a byte for each number, {{link_bytes}} of links, {{row_bytes}} for id and labels. That is {{copy_memory}}, so {{shards}} at {{node_fill}} a machine.'
+  steps:
+  - bytes
+  - shards
+  hints:
+  - What besides the vector does a search need in memory?
+  - Four bytes a number is more than the walk needs.
+  - Store a byte a number, add links, id and labels, multiply by the clips, and divide by what you fill.
+- id: close-rivals
+  case: With a byte a number, Attic rain and Tent rain come out in the wrong order. What puts them right?
+  passes: The best {{recheck}} on each shard are read at full precision from flash and sorted again by true distance.
+  steps:
+  - bytes
+  hints:
+  - How many clips need an exact distance?
+  - The full vectors still exist, on a slower and larger drive.
+  - Read only the best few at full precision, and sort those again.
+- id: uneven-ten
+  case: Five of Petra's true ten sit on one shard and three on another. Does she get all of them?
+  passes: Yes, since every shard is asked and each returns its own ten. The router merges them and keeps the ten nearest.
+  steps:
+  - shards
+  hints:
+  - What would happen if each shard sent back three?
+  - A shard can't know how good the others' clips are.
+  - Take ten from every shard, and merge.
+- id: yes-then-crash
+  case: Kofi hears yes for Shed rain. A second later the machine that searches his shard dies. Is the clip safe?
+  passes: Yes. Two of three log machines had it on disk before he heard yes. Whoever takes over reads it from the log.
+  steps:
+  - log
+  hints:
+  - Where was the clip when you said yes?
+  - One machine's disk isn't enough either.
+  - Write to a log on three machines, and say yes once two have it on disk.
+- id: one-second
+  case: Petra searches one second after Kofi's upload. Building the shard's graph takes {{build_min}}. Does she get Shed rain?
+  passes: Yes. New clips go in a small graph in memory beside the large ones, and a search walks them all and merges.
+  steps:
+  - growing
+  hints:
+  - Does the big graph have to change?
+  - Adding to a small graph is cheap.
+  - Search a small graph of new clips beside the large ones, and seal it as a file when it has grown.
+- id: stepping-stone
+  case: Frying pan is withdrawn. It was the only clip with a link to Bus stop rain. Does Petra still get Bus stop rain, and not Frying pan?
+  passes: Yes. Frying pan is marked dead and left in place, so walks step through it and never return it. A later merge leaves it out.
+  steps:
+  - deletes
+  hints:
+  - What else did that clip do, besides being a result?
+  - A clip can be hidden without being removed.
+  - Mark it dead beside the graph, and build a clean graph once enough rows are dead.
+- id: withdrawn-in-merge
+  case: A clip is withdrawn while its segment is being merged. The new file still has it. Can it come back?
+  passes: No. The file says which log position it was made at, and the machine sets every later mark in it before it switches over.
+  steps:
+  - swap
+  hints:
+  - Which withdrawals does the new file know about?
+  - The log still holds the later ones.
+  - Read the log from the file's position, set those marks in the new file, then switch.
+- id: rare-label
+  case: Petra wants only clips that are free for adverts, {{free_pct}} of them all. Does she get ten, in time?
+  passes: Yes. Each segment counts the matches and compares with just those, {{free_scan_ms}} of core time a shard. Filtering a walk's results would leave about
+    {{after_matches}}.
+  steps:
+  - filter
+  hints:
+  - How many matching clips will be on the walk's lists?
+  - How long would it take to compare with only the matches?
+  - Count the matches first, then compare with each when few match.
+- id: common-label
+  case: A filter matches half of all clips. What does your search do now?
+  passes: It walks, stepping through clips that fail, until its list is full of matches. That takes about twice a usual walk, far less than comparing with half
+    the clips.
+  steps:
+  - filter
+  hints:
+  - Would comparing with every match still be cheap?
+  - A walk meets a match at every second clip.
+  - Above the cut, walk and let only matches onto the list.
+- id: far-matches
+  case: Three clips in a hundred are speech, and none of them is near Petra's words. She filters on speech. When does she get her answer?
+  passes: In time. The walk stops at {{walk_cap_ms}} worth of comparing, though its list isn't full. The segment then compares with the matches on many cores, about {{fallback_ms}} more
+    near the cut.
+  steps:
+  - filter
+  hints:
+  - What did you assume about where the matches lie?
+  - A walk can count the clips it has compared.
+  - Stop the walk at your limit, and compare with the matches instead.
+- id: machine-gone
+  case: The machine holding Attic rain dies at the peak. What does Petra see, and how does the shard get back to full strength?
+  passes: Almost nothing. The router asks another copy after about twenty milliseconds, so a few filtered searches may be late. Then two copies answer, at {{down_pct}} of their cores. A spare loads the shard's files in about {{restore_min}}, reads the log from where they end,
+    and joins once it has caught up.
+  steps:
+  - rebuild
+  hints:
+  - Who else can answer for that shard, right now?
+  - Sealed files never change, and the log holds the rest.
+  - Copies cover the gap, and a spare is made from the files and then the log.
+- id: heavy-caller
+  case: Rights adds {{rights_qps_pct}} to the searches, and wants {{rights_core_pct}} of every core. Is Petra still quick?
+  passes: Yes. Shares are counted in core time, long comparisons run in slices, long walks pause as often, and Petra's app is below its share, so she goes next. Rights gets the idle cores, or hears
+    "busy, try again".
+  steps:
+  - fair
+  hints:
+  - Would a limit on searches a second catch it?
+  - Count what each search uses.
+  - Share core time, slice long work, and give the next core to whoever is furthest below their share.
+- id: wrong-key
+  case: Someone on Petra's team writes Support's collection name in a search. What comes back, and how do you know it always will?
+  passes: Nothing. Their key doesn't allow it, and no link leads there from their own graphs. A tester with a key for another collection looks for planted vectors all day. One that comes back wakes someone, and so does any row the router has to drop.
+  steps:
+  - isolation
+  hints:
+  - What in the request can the caller make up?
+  - Look the rights up from the key, and keep the graphs apart.
+  - Add a vector nobody else should ever get, and keep asking for it.
+self_check:
+  mid:
+  - I said why comparing with everything is too slow, with a sum.
+  - I explained how a walk finds near clips, and that it can miss.
+  - I cut the collection into shards, asked them all and merged.
+  - I kept each write safe before saying yes.
+  senior:
+  - I worked out memory for each clip with links, id and labels.
+  - I measured what the walk misses against the exact answer.
+  - I put new clips in a small graph, and marked dead rows until a merge.
+  - I chose between comparing and walking by the share a filter matches.
+  - I rebuilt a lost machine from files and the log.
+  staff:
+  - I gave the filter cut a reason, and said what it costs in cores.
+  - I sized the cores with a copy lost, and said what sets the bill.
+  - I shared core time between callers, not searches.
+  - I showed isolation with a planted vector, and said what it can't show.
+variants:
+- id: rare-searches
+  title: Ten times the vectors, few searches
+  change: An archive holds ten times the vectors and is searched a hundred times a second. What do you give up, and what happens to the bill?
+- id: new-model
+  title: Every vector changes at once
+  change: The team moves to a new model that makes different vectors, so old and new can't be compared. How do you move the collection over while it serves?
+- id: far-regions
+  title: Searchers on three continents
+  change: People search from three continents, and each search should stay near them. What do you copy, and where do writes go?
