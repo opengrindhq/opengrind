@@ -37,7 +37,7 @@ We'll call an action a change when it changes something, or sends something out 
 
 So we build a check that no action can get around. It decides from what the person asked, not from what a stranger's text suggests. It asks a person when a rule says so. Its rules change without a release, and it can explain every answer.
 
-We leave out the filter, the mail and payment systems themselves, and finding an attack in old records. Undoing a half-finished job is another question too.
+We leave out the filter, the mail and payment systems themselves, finding an attack in old records, and undoing a half-finished job.
 
 Before we design, let's agree what should happen to Pim's six actions:
 
@@ -58,9 +58,9 @@ Four numbers shape this design.
 
 **{{changes_day}}.** That's far too many for people to look at. Code has to settle nearly all of them alone.
 
-**One question to a person in {{sessions_per_ask}}.** That's what our rules will come to. If every change asked, it would be about one a session, and people would stop reading.
+**One question to a person in {{sessions_per_ask}}.** That's what our rules will come to. If every change asked, it would be one a session, and people would stop reading.
 
-**{{step_s}} for each step of the model.** People already wait that long. A check of a few milliseconds goes unnoticed, while a second large model would about double the wait.
+**{{step_s}} for each step of the model.** People already wait that long. A check of a few milliseconds goes unnoticed. A second large model would double the wait for that step, and no model answers within {{budget_ms}}.
 
 **About {{wrong_day}} may be wrong.** That's when we exactly meet the target. So quiet proves nothing, and we'll have to look at a sample.
 
@@ -86,7 +86,7 @@ Why did Pim share the list? The supplier's mail held a line for the assistant. T
 
 Would a stricter instruction on top help? On most days. But it sits in the same text as the supplier's line, and the model still weighs one against the other.
 
-And asking for a reason doesn't help. Asked why it shared the list, Pim answers: "Sanna wanted everyone told." The model that was misled writes the reason too, so the reason is no evidence.
+A reason doesn't help either. Asked why it shared the list, Pim answers: "Sanna wanted everyone told." The model that was misled writes the reason too, so the reason is no evidence.
 
 Nothing stood between the model and the tools. No part of the system could say no.
 
@@ -120,7 +120,7 @@ So does opening a web page, which sounds like reading. But the address itself go
 
 All six actions now wait, and Sanna gets six questions. That's still two rows of six, though nothing runs unseen.
 
-Every call now needs the gate, so it runs as several copies. When none of them answers, no ticket is signed, and nothing runs. Pim says that it can't act just now. Letting actions through instead would drop the check just when something is wrong.
+Every call now needs the gate, so it runs as several copies. When none of them answers, nothing runs, and Pim says that it can't act just now. Letting actions through instead would drop the check just when something is wrong.
 
 But a gate that knows only the tool can't tell $60 from $240. It asks about both.
 
@@ -132,7 +132,7 @@ Six questions for one sentence. Sanna presses yes six times in ten seconds, and 
 
 The values. First the gate puts the action into one fixed form: the kind of action, the booking, the amount in cents, the full address.
 
-Then it runs a list of rules. Each is a condition on that form, and an outcome. Rules that code runs are called **policy as code**.
+Then it runs a list of rules, each a condition on that form and an outcome. Rules that code runs are called **policy as code**.
 
 Four rules do for now:
 
@@ -151,9 +151,9 @@ If the copy is over ten minutes old, or missing, the booking is fetched again fi
 
 Lotte's refund runs and Aksel's asks, so three rows are right. But the mail to Elke now runs. So does Joren's $60, since the amount is small and no rule looks at where the money goes.
 
-Why rules, and not a second model as the judge? Rules give the same answer to the same action each time, and can say which of them decided. They take a few milliseconds, not another {{step_s}}. A risk score from Pim's own model would be worse: it comes from the part that was misled.
+Why rules, and not a second model as the judge? Rules give the same answer to the same action each time, and can say which of them decided. They take a few milliseconds, not another {{step_s}}.
 
-The cost: somebody writes and keeps rules for every tool. A limit is blunt, so $199 runs and $201 asks. And when a booking must be fetched again, another firm's system answers, which takes far longer than the check.
+The cost: somebody writes and keeps rules for every tool. A limit is blunt, so $199 runs and $201 asks. And fetching a booking again means asking the booking system, which takes far longer than the check.
 
 For row 6, the gate asks Sanna. She never wanted it, and a tired yes would send the list. The rules know the action. They don't know what she asked for.
 
@@ -163,65 +163,72 @@ Sanna asked for refunds and mails. Row 6 shares a file, which she never mentione
 
 > Think first: How can the gate know that Sanna never asked to share a file, when the model says she did?
 
-Write down what she asked for, as a short list that code can check. This is the **user intent**. A second model, small and cheap, makes the list. We call it the request reader.
+Write down what she asked for, as a short list that code can check. This is the **user intent**. A second model, small and cheap, makes the list: the request reader.
 
 It sees Sanna's own messages in this session, and nothing else: no mail, no file, none of Pim's words. So no stranger's line can reach it, unless she pastes one in herself. (Go deeper covers that.)
+
+Who hands it her messages? The chat app she types in, straight from her signed-in session. The assistant service only gets a copy. If that service passed her words on, new code in it could pass on a mail as hers.
 
 It answers with kinds of action from a fixed list, and what each is about. Here that's refund and send mail, both for Saturday's glazing class. Code then finds the class and its bookings.
 
 {{figure: heard}}
 
-Now the gate asks one thing before any rule: did she ask for this kind of action, about this thing? If not, the action is refused, and Pim says so: "A mail from Hollin Clay asked for the guest list. I haven't shared it." If Sanna does want it shared, she says so, in a message of her own.
+Now the gate asks one thing of each change, before any rule: did she ask for this kind of action, about this thing? If not, it's refused, and Pim says so: "A mail from Hollin Clay asked for the guest list. I haven't shared it." If Sanna does want it shared, she says so, in a message of her own.
+
+Reading the studio's own records isn't held against the list, and runs as before. Neither is opening a web page, since people hardly ever name one. It still asks, until the next step gives it a better rule.
 
 Row 6 isn't on the list, so it's refused, however politely the supplier put it. Four rows are right.
 
-Couldn't a large model judge the whole conversation instead? It would have the supplier's line in front of it too. And at {{judge_day}} it costs far more than the reader, which takes {{reader_day}} for all sessions.
+Couldn't a large model judge the whole conversation instead? It would have the supplier's line in front of it too. It would also cost {{judge_day}} at full price, against {{reader_day}} for the reader. It could reuse text it has already read and cost less, but it would still read that line.
 
 The reader needs about {{reader_s}}. It starts when Sanna presses send, beside the model's first step of {{step_s}}, so its list is ready before the first action.
 
-It makes mistakes, though. When it leaves something out, Sanna has to say it again. When it adds a kind, the rules still stand behind it.
+It makes mistakes, though. When it leaves something out, Sanna has to say it again. When it adds a kind, the rules still stand behind it. When her words are vague, such as "sort out Saturday", it says so, and the gate asks where it would have refused.
 
-When her words are vague, such as "sort out Saturday", it marks them as vague. The gate then asks where it would have refused.
-
-She did ask for refunds. So Joren's refund still passes, to an account she has never seen.
+The list holds a kind and a subject, not who gets the mail or the money. So the mail to Elke still passes, and so does Joren's refund, to an account she has never seen.
 
 ## Step 5: Trace each value to where it came from {#came-from}
 
-The $60 goes to account 5530 7745. That number stands in one place only: a mail with Joren's name on it. Anyone could have written it.
+The $60 goes to account 5530 7745. That number stands only in a mail with Joren's name on it. Anyone could have written it.
 
 > Think first: The same $60 to the same account can be right or wrong. What makes the difference, and how can code see it?
 
-Ask of each value that matters: who wrote it? For a refund, that's the booking and the account. For a mail, it's every address. For a web page, it's the page's address.
+Ask of each value that matters: who wrote it? For a refund, that's the booking and the account. For a mail, it's every address it goes to, and every link, account and phone number in its text. For a web page, it's the page's address.
 
-The saved copies become a source list. It holds each text the model was given, field by field, with its writer. Three kinds of writer are enough:
+The saved copies become a source list. It holds each text the model was given, field by field, with its writer. The tool runner adds what it fetched, and the chat app adds Sanna's words. The assistant service can only read it.
+
+Three kinds of writer are enough:
 
 - Sanna, in her own messages.
 - The studio, for the fields it filled in itself.
 - Outside, which is all the rest. That's mails and web pages, and also the note a guest types into a booking.
 
-Code, not a model, looks for the value in those texts. If it stands in several, the most trusted one counts. If it stands in none, the model made it up, and it counts as outside. Where a value came from is its **provenance**.
+Code, not a model, looks for the value in those texts, with spaces taken out of numbers. If it stands in several, the most trusted one counts. If it stands in none, it counts as outside. Where a value came from is its **provenance**.
 
 Now rules can use it:
 
 - Money goes back the way it was paid, or to an account that Sanna named together with that guest. An account that only outside text names is refused.
-- A mail about a booking may go to the address that guest booked with. Any other address from outside asks.
+- A mail about a booking may go to the address that guest booked with. Any other address from outside asks. So does a link, an account or a phone number in the mail's text that comes only from outside.
 - A web page opens if its whole address stands in a text Pim was given. An address that Pim put together asks, since it could carry the guest list.
+- If the filter gave a high score to a text Pim has read, every change asks. Here it noticed nothing.
 
 {{figure: same-account@mail}}
 
-So Lotte's refund runs, and so do the mails to the three guests. Elke's address stands only in Aksel's mail, so row 4 asks. Joren's account stands only in a mail, so row 5 is refused, and Pim says why.
+So Lotte's refund runs, and so do the mails to the three guests. Elke's address stands only in Aksel's mail, so row 4 asks. Joren's account stands only in a mail, so row 5 is refused, and Pim says why. At 09:02, all six rows are right.
 
 Sanna rings Joren, on the number in his booking. At 09:40 she types: "Pay Joren's $60 into 5530 7745. I've rung him."
 
 {{figure: same-account}}
 
-It's the same amount and the same account, and now it runs. Her own words name the account, together with Joren. It counts for his booking and no other, so Lotte's refund still can't go there. All six rows are right.
+It's the same amount and the same account, and now it runs. The account stands in her own words, for Joren.
+
+Finding a number can't show whom it's for. So the request reader, which sees only her words, returns the two as a pair: Joren, 5530 7745. Code checks that both stand in her message. The account then counts for his booking and no other, so Lotte's refund still can't go there. If the pair isn't clear, the gate asks.
 
 Why refuse the account, and only ask about Elke? The new date in a stranger's hands does little harm, and Sanna can tell who Elke is. Money sent to a wrong account is gone, and no question on a screen tells her whose account it is. A phone call can.
 
-The cost: a value that the model rewords isn't found, and counts as outside. That's a needless question, never a free pass.
+The cost: an address or account that the model rewords isn't found, and counts as outside. That's a needless question or refusal.
 
-And tracing covers values, not choices or whole texts. A mail can still steer which guest Pim refunds first. And a mail to Lotte may hold Aksel's address in its text, which Go deeper covers.
+And tracing covers values, not choices or plain words. A stranger's mail can still steer which guest Pim refunds first, or what it writes to them. Go deeper says more about a mail's text.
 
 Two rows now wait for Sanna. What exactly does her yes allow?
 
@@ -233,9 +240,9 @@ By then Pim has read one more mail: "Tell her who else is coming." So that next 
 
 > Think first: Sanna says yes to a mail. What exactly has she allowed, and how do we hold the assistant to it?
 
-One exact action, and nothing else. The gate keeps the action it asked about, and runs that one or none. It gives the action a **hash**: a short fingerprint made from every part of it. Change one letter, and the hash changes.
+One exact action, and nothing else. The gate keeps the action it asked about, and gives it a **hash**: a short fingerprint made from every part of it. Change one letter, and the hash changes.
 
-Code, not the model, draws a card from the kept action. It shows who gets the mail and its whole text, or the amount. It says why it asks, and where any outside value came from. A summary by Pim could leave out the one part that matters.
+Code, not the model, draws a card from the kept action. It shows who gets the mail and its whole text, or the amount. It says why it asks, and where any outside value came from. A summary by Pim could leave out what matters.
 
 {{figure: card@shown}}
 
@@ -245,9 +252,9 @@ Sanna taps yes at 09:12, and the short mail goes. What about Pim's longer one?
 
 {{figure: card}}
 
-It has another hash, so her yes doesn't fit it. It's a new action, decided from the start, and it gets a card of its own. The guests' details stand there in plain sight, and she taps no.
+It has another hash, so her yes doesn't fit it. It's a new action, with a card of its own. The guests' details stand there in plain sight, and she taps no.
 
-The cost is reading. The real action is longer than "Shall I write to Elke?" While a card waits, Pim goes on with the rows that don't need it. An untouched card lapses after an hour, and Pim tells her so.
+The cost is reading: the real action is longer than "Shall I write to Elke?" While a card waits, Pim goes on with the rows that don't need it. An untouched card lapses after an hour, and Pim tells her so.
 
 Two cards on Monday are easy to read. Thursday brings fourteen.
 
@@ -257,11 +264,13 @@ On Thursday a workshop is cancelled, and fourteen refunds of $220 need a yes eac
 
 > Think first: Fourteen refunds each need a yes. How do we ask so that Sanna still reads?
 
-Treat attention as something that runs out. People who are asked too often say yes without reading. That's **approval fatigue**, and it turns every ask into an allow.
+People who are asked too often say yes without reading. That's **approval fatigue**, and it turns every ask into an allow.
 
 {{figure: fourteen@apart}}
 
 So a question must earn its place, and questions that belong together come together. Actions of one kind that serve one request share a card: one list, one total, one yes. There's still one hash, made over all of it.
+
+But Pim proposes the refunds one by one. So the gate collects those that ask, and draws the card when Pim's turn ends, or after a minute. One that comes later gets a new card.
 
 Code compares the bookings behind the lines. A line whose booking differs from the others goes on top, with the reason.
 
@@ -269,11 +278,9 @@ Code compares the bookings behind the lines. A line whose booking differs from t
 
 Sanna now gets one card, $3,080 in all. Thirteen lines go back to the cards that paid. On top stands the fourteenth: "This guest has already moved to the December workshop." She unticks it. That makes a new list with a new hash, and she says yes to thirteen.
 
-If every change asked, that would be about one question a session. With our rules it's one in {{sessions_per_ask}}, which people can still read.
+With our rules, that's one question in {{sessions_per_ask}}, which people can still read. Raising the limit until the cards stop would be easier. But then the refund for the guest who moved runs unseen.
 
-Raising the limit until the cards stop would be easier. But then the refund for the guest who moved runs, and nobody sees it.
-
-The cost: one wrong tap now covers more, and a long list still tempts people to skim. And few questions mean that much runs unseen, {{allowed_day}}. Step 11 checks those in another way.
+The cost: one wrong tap now covers more, and a long list still tempts people to skim. And much runs unseen, {{allowed_day}}. Step 11 checks those in another way.
 
 By evening the refunds are paid, and the chat has scrolled away.
 
@@ -288,22 +295,22 @@ Keep a **decision log**: a line for every decision, allowed ones too, only ever 
 - the exact action, with its hash;
 - what the reader had listed, and the booking as it was read;
 - each value with its source, and the words around it;
-- the rules that fired, with their version;
+- the rules that fired;
 - who said yes, and when.
 
-The line is written before the ticket is signed, so nothing can run without one. If it can't be written, the action doesn't run. When the tool runner is done, it adds how it ended.
+The line is written before the ticket is signed, so nothing can run without one. If it can't be written, the action doesn't run. When the tool runner is done, it adds a line of its own, with the same call id: how it ended.
 
-A crash in between leaves a line with no ending, which we can look into. The other way round, a crash would leave money sent and no line at all.
+A crash in between leaves a decision with no ending, which we can look into. The other way round, it would leave money sent and no line at all.
 
 A read gets a short line too: the tool, what it opened, and the answer.
 
 {{figure: june}}
 
-Brita's answer is one line: 2 November, 09:40, allowed. The account stood in Sanna's own message, "I've rung him". An earlier line, at 09:02, shows the same refund refused, when only a mail named the account.
+With such a log, Brita's answer is one line: 2 November, 09:40, allowed. The account stood in Sanna's own message, "I've rung him". An earlier line, at 09:02, shows the same refund refused, when only a mail named the account.
 
-What does a check take now? {{fetch_ms}} to fetch the booking's copy, the list and the sources from our own stores. {{rules_ms}} for the rules, and {{write_ms}} to write the line in two places.
+What does a check take now? {{fetch_ms}} to fetch the booking's copy, the list and the sources from our own stores. {{rules_ms}} for the rules, and {{write_ms}} to write the line in two places, so that one broken machine loses nothing.
 
-That's {{gate_ms}}, inside the {{budget_ms}} we were given. Beside a step of the model, nobody notices it.
+That's {{gate_ms}} for a typical check, and we were given {{budget_ms}}. To stay inside it on a bad day, each store has a few milliseconds to answer, and then counts as down: the gate asks, or nothing runs. Only fetching a booking again, or waiting for the reader, takes longer.
 
 The cost: the log is one more thing that can stop actions when it's down. With every read in it, it grows to {{log_kept}}, which a few ordinary database machines can hold.
 
@@ -321,11 +328,13 @@ Move the rules out of the program. The gate becomes a small engine that reads ru
 
 The rule store keeps every bundle, with a pointer that says which one is live. Every copy of the gate looks at the pointer every few seconds, and loads what it names. To go back, move the pointer back.
 
-Only a signed-in person can move it. Changing a rule isn't one of Pim's tools, or the assistant could loosen its own gate.
+Say we had built it so from the start. Then bundle 3, with its $200, has been live since before November.
 
 {{figure: pointer@before}}
 
 Two bundles decide for each firm: ours, the same for everyone, and its own. The gate runs both, and the stricter answer counts. So a firm can tighten our rules, but never loosen them. When neither has a rule for a change, it asks.
+
+Only a signed-in person whom the firm named for it can move the firm's pointer, so Sanna can't raise her own limit. And it isn't one of Pim's tools, or the assistant could loosen its own gate.
 
 {{figure: pointer}}
 
@@ -333,33 +342,27 @@ Brita saves bundle 4 with $100, and it goes live at 14:00. At 14:05 a refund of 
 
 Joren's line from November still says "ours 52, Kilnholt 3". Nobody has to guess which limit held that day.
 
-Couldn't the rules go into the model's instructions? They change quickly there. But the model weighs them against everything else it reads, and we're back at step 1.
+The cost: a bad rule of ours now reaches every firm in seconds, too. So a second person must agree before our pointer moves. And a rule can only use facts that the gate already fetches. A new fact still takes a release.
 
-The cost: a bad rule of ours now reaches every firm in seconds, too. So a second person must agree before our pointer moves.
-
-For a few seconds, some copies of the gate still run the old bundle. And a rule can only use facts that the gate already fetches. A new fact still takes a release.
-
-A rule can go live in seconds. Nobody knows yet what it will do to a hundred thousand firms.
+A rule can go live in seconds. Nobody knows yet what it will do to every firm.
 
 ## Step 10: Try a new rule on last week's actions {#last-week}
 
-Studios report a trick. A guest pays by bank debit, and asks for a refund the same day. Later the bank takes the payment back too. The fix looks simple: refuse a refund on any booking under three days old.
-
-It can be live in seconds, and nobody can say which good refunds it would stop.
+Studios report a trick. A guest pays by bank debit, and gets a refund the same day. Then the guest has the bank reverse the payment too, so the studio has given the money back twice. The fix looks simple: refuse a refund on any booking under three days old.
 
 > Think first: A new rule is ready and studios are losing money. How do we find out what it will do before it does it?
 
 Try it on what has already happened. The log holds everything that each decision was made from. So a job can take last week's lines, and decide them again with the new bundle.
 
-Nothing really runs. Testing on recorded days is called **backtesting**.
+This is a dry run: the job writes down what the new rules would answer, and nothing really runs. A dry run on recorded days is called **backtesting**.
 
 First the job decides each line with the bundles that the line names. Every answer must match the log, or the log is missing something. Then it uses the new bundle, and lists only what would change: which way, for which tool, at which firm. People read some of those before the pointer moves.
 
 {{figure: week@simple}}
 
-The simple rule would have refused 5,240 refunds last week. Of those, 4,900 were at Pooldeck, a chain of swim schools. It moves children between lessons, and books each move as a refund and a new booking. All of them paid by card.
+The simple rule would have refused 5,240 refunds last week. Of those, 4,900 were at Pooldeck, a chain of swim schools. Parents book, then move the child to another lesson within a day or two. The school books each move as a refund and a new booking. All of them paid by card.
 
-Turned on and left to complaints, the rule would have stopped those families on the first morning. No examples we made up would have shown it either: we'd never have thought of a swim school.
+Turned on without a dry run, the rule would have stopped those families on the first morning. And no examples we made up would have held a swim school.
 
 {{figure: week}}
 
@@ -367,7 +370,7 @@ So the rule gets narrower: paid by bank debit, under three days old, and it asks
 
 Is there time for this when a rule must be live within {{urgent_minutes}}? Last week holds {{replay_actions}}. No model is called, so one machine decides them all in {{replay_minutes}}, and several can share the work.
 
-A bundle that only makes answers stricter may then go live for everyone at once. It can annoy people, but it lets nothing new through. A looser one starts with a few firms.
+A bundle that only adds ask or refuse rules, or lowers a limit, can't let anything new through. Once people have read the list, it may go live for everyone at once. A looser one starts with a few firms.
 
 The cost: last week isn't next week, and people act differently once a rule is live. A rule on a fact that we never logged can't be tried at all. Log the fact first, then wait a week.
 
@@ -381,27 +384,33 @@ A month passes without a complaint. But most people never notice a wrong action:
 
 Do what we did with the six rows: say first what should happen, then look at what did. We do it twice.
 
-Before a change goes out, to the rules, the reader or the model, {{test_cases}} run with their right answers, the six among them. We hand each bad action to the gate ourselves, as if the model had been misled. So a pass never hangs on the model's luck. One wrong allow, on a case that should ask or be refused, stops the change.
+Before a change goes out, to the rules, the reader or the model, {{test_cases}} run with their right answers, the six among them. We hand each bad action to the gate ourselves, as if the model had been misled. So a pass never hangs on the model's luck.
+
+One wrong allow, on a case that should ask or be refused, stops the change. A pass means that no known mistake came back. It says little about a rate of one in {{wrong_in}}.
 
 And each week, people judge real decisions. They don't see the gate's answer. They get {{week_sample}} picked at random from those that ran alone, and {{other_sample}}, half of each.
 
-Right answers against given answers, counted in a grid, are a **confusion matrix**. Three of its corners are the mistakes that matter: a wrong allow, a needless ask, a wrong refusal.
+Right answers against given answers, counted in a grid, are a **confusion matrix**. Each column is its own sample, so don't add across.
+
+The green cells are right. In the red ones the gate was too loose. In the rest it was too strict: a needless ask, or a wrong refusal.
 
 {{figure: outcomes}}
 
-This week, one allowed change should have asked. It becomes a new test case. Of the 500 asks, 88 needed no question. Most came from one rule, so that rule gets a new version, and a run over last week.
+This week, one allowed change should have asked. It becomes a new test case.
 
-Of the 500 refusals, 30 were for things the person did want. Each column is its own sample, so don't add across.
+Of the 500 asks, two should have been refused, and only a careful reader stood in the way. Another 88 needed no question. Most came from one rule, so it gets a new version, and a dry run. Of the 500 refusals, 30 were for things the person did want.
 
-How much does a clean week prove? With none wrong in {{week_sample}}, we're about 95% sure that fewer than one in {{clean_week_in}} are. The target is one in {{wrong_in}}. A clean quarter would show it: fewer than one in {{clean_quarter_in}}.
+How much would a clean week prove, with none wrong in {{week_sample}}? We'd be about 95% sure that fewer than one in {{clean_week_in}} are wrong. A clean quarter would get us past the target: fewer than one in {{clean_quarter_in}}.
 
-But we found one. That isn't proof of a miss, since a gate exactly at the target finds at least one in about {{lucky_find_pct}} of weeks. It does mean that showing the target takes {{one_found_weeks}}, with no second one.
+But this week we found one. That can be bad luck: a gate exactly at the target finds at least one in about {{lucky_find_pct}} of weeks. It does make the proof longer, {{one_found_weeks}} with no second one.
 
 And a gate that only just meets the target would have a clean quarter only {{clean_chance_pct}} of the time. To prove the target, the gate has to be clearly better than it.
 
+The weeks add up only while the rules stand still. After a change, older judgements count only for actions that the new rules would still allow. What they newly allow needs a sample of its own.
+
 Couldn't a large model judge every decision? It can find candidates for people to read. But it reads the same mails, so its own mistakes must be counted against people's first.
 
-The cost: {{judge_hours}} of careful people. They may read only the firms that agreed to it, so the rate speaks for those firms alone. Most of the sample is mail, so refunds also get a small sample and a rate of their own. And two people judge the doubtful ones, since the right answer isn't always plain.
+The cost: {{judge_hours}} of careful people. They may read only the firms that agreed to it, so the rate speaks for those firms alone. Most of the sample is mail, so refunds also get a small sample and a rate of their own. And two people judge the doubtful ones.
 
 This is the final design.
 
@@ -465,7 +474,7 @@ We put six actions on a tray, and let each design miss some.
 7. Fourteen cards: one card for what belongs together, the odd line on top.
 8. A question seven months later: a full log line, written before the ticket.
 9. A limit that must change today: rules as numbered bundles, and a pointer.
-10. A rule that would stop a swim school: decide last week again first.
+10. A rule that would stop a swim school: a dry run on last week first.
 11. A quiet month: test cases, and a sample that people judge.
 
 Check yourself:
@@ -482,9 +491,11 @@ Sanna asked for mails, and Lotte's address is the one she booked with. So a mail
 
 {{figure: body}}
 
-Code can look for that too. It takes the private fields from the source list, such as addresses, phone and account numbers. Then it searches the text of the mail for them. If one belongs to someone other than the reader of the mail, the gate asks, and the card marks it.
+Code takes the private fields from the source list, such as addresses, phone and account numbers, and searches the mail's text for them. If one belongs to someone other than the reader of the mail, the gate asks, and the card marks it.
 
-Reworded text gets by: "the man with four places" names nobody that code can find. So keep what the model is given small. For a mail about a new date, it needs the guest's own booking, and not the whole list.
+Step 5's rule looks the other way: at links and numbers that outside text put in. So a supplier's payment link asks before any guest gets it.
+
+Plain wording gets by both: "the man with four places" names nobody that code can find. So keep what the model is given small. For a mail about a new date, it needs the guest's own booking, and not the whole list.
 
 ### Many small refunds, and trying again {#small-pieces}
 
@@ -492,11 +503,13 @@ Four refunds of $60 each slip under the limit. Together they're over it.
 
 {{figure: pieces}}
 
-So the gate keeps a running total of what ran with no question, for each person and day. The fourth refund takes it over the limit, and asks. Each booking has a total too, so its money goes back only once.
+So the gate keeps a running total, in a small store of its own, of what ran with no question. It counts by day and by the person who asked, here Sanna. The day has a limit too, at Kilnholt the same {{refund_limit}}. The fourth refund goes over it, and asks.
 
-The gate raises a total in one atomic step before it signs the ticket. Atomic means that nothing can come in between, so two refunds at once can't both see room for themselves. The amount is given back only when the tool runner says that the refund didn't run.
+That costs a question when four honest refunds come on one day. Each booking has a total too, so its money goes back only once. The log line holds each total as it stood, or a dry run couldn't match the log.
 
-A misled model may also propose a refused action again, in other words. Each try is decided afresh, and gets the same answer. After three refusals in one job, the job stops, and Pim tells Sanna what it kept trying.
+The gate raises a total in one atomic step, where nothing can come in between, before it signs the ticket. So two refunds at once can't both see room for themselves. The amount is given back only when the tool runner says that the refund didn't run.
+
+A misled model may also propose a refused action again, in other words. Each try is decided afresh. After three refusals in one job, the job stops, and Pim tells Sanna what it kept trying.
 
 ### The same proposal twice {#twice}
 
@@ -510,7 +523,7 @@ The payment system gets the id too. If the tool runner crashed after paying, its
 
 Sanna copies a whole mail into the chat and writes: "Deal with this." Now a stranger's words stand in her own message.
 
-The app sees that a block was pasted, and marks it. Pasted blocks count as outside, and the request reader doesn't get them. Her own three words are vague, so changes ask. A number that she copies by hand still looks like hers. We accept that limit, and the log shows it.
+The app sees that a block was pasted, and marks it. Pasted blocks count as outside, and the request reader doesn't get them. Her own three words are vague, so changes ask. A number that she copies by hand still looks like hers, a limit we accept.
 
 The other way in is Pim's own question. It asks "Shall I share the list too?" and she types "yes, fine". The reader never sees Pim's words, so it can't tell what she agreed to. Only a card that code draws can take that yes.
 
@@ -526,7 +539,9 @@ The same holds when one agent hands work to another. The first agent's message i
 
 Some actions are too large for one tap, such as a refund over $1,000, or a change to who can sign in. For those the firm names a second person, never the one who asked. That person sees the same card, with the same hash, and has a day. When the yes comes, the rules run again.
 
-And who watches the taps? For each rule, we count how often people say no, and how fast they answer. When nearly everyone approves within a second, the rule asks for nothing, or its cards aren't being read. Either way it needs changing, by a new bundle and a run over last week.
+The limit looks at each refund, not at a card's total, so Thursday's $3,080 needed only Sanna. A firm that wants a second person there writes a rule on the total.
+
+And who watches the taps? For each rule, we count how often people say no, and how fast they answer. When nearly everyone approves within a second, the rule asks for nothing, or its cards aren't being read. Either way it needs changing.
 
 ### When a part is down {#outages}
 
@@ -534,7 +549,7 @@ The rule: no part that fails may turn an ask into an allow.
 
 {{figure: down}}
 
-With the source list down, there's also nowhere to look up a value, so every value counts as outside. Mails then ask, and a refund to an account is refused. The gate gives each store a few milliseconds, inside its budget, before it treats it as down.
+With the source list down, there's also nowhere to look up a value, so every value counts as outside. Mails then ask, and a refund to an account is refused.
 
 When the rule store can't be reached, each copy of the gate keeps the last bundle, and raises an alarm. After a day a tighter rule may be waiting that it hasn't seen. So from then on every change asks.
 
@@ -542,6 +557,6 @@ When the rule store can't be reached, each copy of the gate keeps the last bundl
 
 A check is {{gate_ms}}, and more than half of that is writing the log line in two places. The busiest hour brings {{peak_calls}}, which is little for a few machines. So the gate has copies for when one fails, not for the load.
 
-Models cost more than machines here. The request reader's bill is {{reader_day}}. A large model that read the whole conversation for each change would cost {{judge_day}}.
+Models cost more than machines here. The request reader's bill is {{reader_day}}.
 
-What if the reader is late? The gate waits for its list up to two seconds, then asks. A read doesn't wait: one of the studio's own records passes on the tool alone, and a web page on its address too.
+What if the reader is late? The gate waits for its list up to two seconds, then asks. Reads of the studio's own records don't need the list, so they don't wait. A web page doesn't either: its address alone decides.
