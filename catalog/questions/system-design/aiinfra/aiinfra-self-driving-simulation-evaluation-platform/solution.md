@@ -10,22 +10,22 @@ One scene is called Van Merge 118: a van moves into our lane from the right, clo
 
 ## What we're building {#scope}
 
-Ask before you design. These answers shape everything after.
+A few words first. An **accelerator** is a chip built for drawing and for a model's sums, such as a GPU, with its own memory. A **scenario** is a scene written down so it can be played: the road, who is on it, and what they do. A **candidate** is a model somebody wants to ship, and the **release** is the one on the road now.
+
+A **sensor model** isn't a driving model. It is the part of the simulation that works out what a camera or a laser scanner would see, and it has versions of its own.
+
+Now ask, before you design. These answers shape everything after.
 
 | You ask | They say |
 |---|---|
-| What is one run, and what does it need? | One scenario, played with the model driving. It is {{steps}} of simulated time, and needs one accelerator to draw what the sensors see and to run the model. |
+| What is one run, and what does it need? | One scenario, played with the model driving. It is half a minute of driving, and needs one accelerator to draw what the sensors see and to run the model. |
 | How big are the library and the cluster? | {{scenarios}} in the library. The cluster is fixed: {{accels}} of one kind. Plan to fill {{busy}} of it. |
 | How many candidates come, and when do teams need an answer? | About {{candidates}} a day, nearly all inside {{work_hours}}. They want to hear in minutes if something is badly broken, and get a real answer the same day. A release can wait a night. |
 | What does safe to ship mean? | No worse than the model on the road. And on the {{critical}} we call critical, fewer than 1 at-fault collision in {{target_odds}} runs, said with 95% confidence. Critical means people on foot, cyclists or cars crossing. |
 | What changes, besides the model? | Scenarios are edited every day. The simulator changes about once a week, and so do the sensor models. Scoring rules change too. |
 | Does the same run come out the same twice? | Not always. We have seen one pass on one machine and fail on another. Nobody has measured how often. |
 
-A few words first. An **accelerator** is a chip built for drawing and for a model's sums, such as a GPU, with its own memory. A **scenario** is a scene written down so it can be played: the road, who is on it, and what they do. A **candidate** is a model somebody wants to ship, and the **release** is the one on the road now.
-
 So we build a service that takes a candidate from any team, decides which scenarios to run for it, and runs them with the model driving. It compares the candidate with the release, and says whether it is safe to ship, with the runs behind the answer. It reuses an old result only when everything behind that result is the same.
-
-A first answer comes in minutes, even when many candidates arrive together, and a full one the same day.
 
 We leave out training the model, turning road recordings into scenarios, and how the simulator draws. Trying the model in a real car comes after it passes here.
 
@@ -49,7 +49,7 @@ Five numbers shape this design.
 
 ## Step 1: Let the model drive one scenario {#drive}
 
-Bodil wants to know if Petrel 41 lets the van in. We could show it a recording of the road and check its answers. But if it brakes, the recording drives on as if it hadn't.
+Bodil wants to know if Petrel 41 lets the van in. We could play it a recording of the road and check its answers. But if it brakes, the recording drives on.
 
 {{figure: recording@played}}
 
@@ -57,7 +57,7 @@ Bodil wants to know if Petrel 41 lets the van in. We could show it a recording o
 
 Let the model drive, and let the world answer. A **simulator** holds the scene: the road, the van and our car. It moves in small steps of a tenth of a second.
 
-In each step the simulator draws what the cameras and the laser scanner would see, and gives that to the model. The model is a separate program on the same accelerator. It gets a fixed slot of time, the {{model_ms}} it usually needs. Then the simulator takes the newest steering and braking it has, and moves everyone.
+In each step the simulator uses its sensor models to draw what the car would see, and gives that to the model. The model is a separate program on the same accelerator. It gets a fixed slot of time, the {{model_ms}} it usually needs. Then the simulator takes the newest steering and braking it has, and moves everyone.
 
 This is a **closed-loop** run: each answer changes the next picture. If the car brakes, the gap to the van grows, and the next picture shows it.
 
@@ -67,11 +67,11 @@ A **worker** is the program that plays one run on one accelerator. It writes a l
 
 We keep the log and not the pictures, which are thousands of times larger.
 
-What does a run cost? Van Merge 118 has {{steps}}. Each takes {{render_ms}} to draw, plus the model's slot. Loading the scene takes {{setup_s}}, so the whole run holds an accelerator for {{run_s}}. Most of that is drawing.
+Van Merge 118 is half a minute of driving, so it has {{steps}}. Each takes {{render_ms}} to draw, plus the model's slot. Loading the scene takes {{setup_s}}, so the whole run holds an accelerator for {{run_s}}. Most of that is drawing.
 
 Two runs can't share the accelerator either. The scene and the model fill {{run_memory}} of its {{acc_memory}}.
 
-So a run is slow and takes a whole accelerator, because every picture is drawn fresh. And one scenario says little about a model. The library holds thousands.
+So a run is slower than the scene itself, and takes a whole accelerator. And one scenario says little about a model. The library holds thousands.
 
 ## Step 2: Share the runs out, and survive a lost machine {#spread}
 
@@ -87,13 +87,13 @@ A **scheduler** gives the next waiting row to each accelerator that comes free. 
 
 Follow Van Merge 118, seed 2. It starts on machine 77 as attempt 1. The network to that machine drops, so the lease runs out. Attempt 2 runs on machine 12, and passes.
 
-Then machine 77 comes back and sends its own log. The table takes a result only from the current attempt. It checks the attempt number and writes the result in one atomic step, which means nothing can slip in between the two. Attempt 1 is no longer current, so its result is refused. No late machine can change a verdict that someone has already read.
+Then machine 77 comes back and sends its own log. The table takes a result only from the current attempt. It checks the attempt number and writes the result in one atomic step, which means nothing can slip in between the two. Attempt 1 is no longer current, so its result is refused.
 
 What if the run itself is what stops the workers? A scene that crashes the simulator would go round for ever. So after three lost attempts the row is marked "no result", and a person looks. An answer with a gap like that says so, and it is never a yes.
 
 If the scheduler restarts, it reads the table and carries on.
 
-The cost: a silent machine holds its run for half a minute, and a slow one may do work that is thrown away.
+The cost: a silent machine holds its run for half a minute before anyone else gets it.
 
 Then somebody looks at the log we refused. On machine 77 the car touched the van. It was the same model, scene and seed, with two endings.
 
@@ -103,7 +103,7 @@ Machine 12 was idle, and there the car missed the van by 0.4 metres. On machine 
 
 > Think first: The same run passes on an idle machine and fails on a busy one. What do you change?
 
-Look at step 212, when the van starts to move in. On machine 12 the model's answer came back inside its slot, so the car braked in step 212.
+Look at step 212, when the van starts to move in. So far, an answer that comes inside its slot acts at once. On machine 12 it did, and the car braked in step 212.
 
 A machine holds several accelerators, and their runs share its ordinary processors. On machine 77 the other runs kept those busy, so the answer missed its slot. The world moved on without it, and the car braked in step 213. It closes on the van at 6 metres a second, so one step is 0.6 metres. That is more than the 0.4 it had to spare.
 
@@ -121,7 +121,9 @@ Then tie down chance. Every random choice comes from the run's seed. Each actor 
 
 Running it three times and taking the majority wouldn't help. If most machines are idle, the wrong answer wins the vote.
 
-There is a cost. A slow model now drives as well as a fast one. So we time each model apart, on the car's own computer, and refuse one that needs longer than a step there. And a model that hangs would hold an accelerator for ever. So a run is stopped at three times its usual length, and counts as failed.
+There is a cost. A slow model now drives as well as a fast one. So we time each model apart, on the car's own computer, and refuse one that needs longer than a step there.
+
+A model that hangs would also hold an accelerator for ever. So a run is stopped at three times its usual length. That is a lost attempt and not a failure, since the machine may be the slow part. After three of them the run is "no result", and the report says that the model may hang.
 
 A run now means something. But the whole library for one candidate is over an hour of the cluster, and Bodil isn't alone.
 
@@ -131,15 +133,17 @@ The teams send {{candidates}} a day. The whole library for each comes to {{ask_r
 
 > Think first: The cluster can do a tenth of everything. Which scenarios does Petrel 41 get, and what can they say about the rest?
 
-A **planner** decides, and we plan {{tier_runs}} for each candidate. That leaves part of the day free, and the next steps will need it. How should it choose them?
+A **planner** decides, and we plan {{tier_runs}} for each candidate. That leaves part of the day free, and the next steps will need it.
+
+Each of these runs is another scenario, played once, on one of the three seeds. A second seed would cost us a second scenario, and a failure that matters gets more seeds in step 6. How should the planner choose them?
 
 | Option | Verdict |
 |---|---|
 | The same scenarios for everyone | Breaks: teams tune to the list until it passes, and it says nothing about the others |
-| A plain random draw of the same size | Works at a cost: it is fair to the library, but Van Merge 118 is drawn only {{uniform_pct}} of the time, although Bodil changed merging |
+| The scenarios that once caught a fault, and an even draw of the rest | Works at a cost: it is fair to the library, but Van Merge 118 is drawn only {{uniform_pct}} of the time, although Bodil changed merging |
 | Unequal chances, each one written down | Our pick |
 
-Give every scenario a chance of being run, and never make it zero. The {{always}} that once caught a real fault always run, so their chance is 1. The rest are drawn.
+Give every scenario a chance of being run, and never make it zero. One with no chance could fail, and no run we draw would stand for it. The {{always}} that once caught a real fault always run, so their chance is 1. The rest are drawn.
 
 A higher chance goes to those that failed often lately, and to those that test what the team says it changed. Bodil changed merging, so merges get 1 in {{merge_odds}} and the rest get 1 in {{other_odds}}.
 
@@ -151,13 +155,13 @@ Petrel 41 fails 11 of its runs: four that always run, six merges and one other. 
 
 {{figure: chances}}
 
-This is **inverse-probability weighting**: counting each failure as one over the chance it had of being drawn. Without it, 11 in 2,000 would stretch to {{raw_fails}}. That is far too many, since we picked those runs because they are likely to fail.
+This is **inverse-probability weighting**: counting each failure as one over the chance it had of being drawn. Without it, 11 in 2,000 would stretch to {{raw_fails}}, far too many, since we picked those runs because they are likely to fail.
 
-The estimate is rough, since one failure carries more than half of it. So it shows a trend from week to week, and it blocks nobody.
+The estimate is rough, since one failure carries more than half of it. So it shows a trend, and blocks nobody.
 
-The whole library still runs, at night, for the {{nominated}} that teams pick. A full night needs {{night_runs}}, everything later steps add included. The night has room for {{night_room}}.
+The whole library still runs, at night, for the {{nominated}} that teams pick. A full night needs {{night_runs}}, and there is room for {{night_room}}.
 
-The cost is a fault we may meet late. If it sits in a scenario nobody weighted, it waits for another candidate's draw, or for the night.
+The cost is a fault we may meet late. In a scenario nobody weighted, it waits for another candidate's draw, or for the night.
 
 Bodil's runs are chosen. But the Parking team's candidates were in the line first.
 
@@ -169,9 +173,11 @@ At 14:00 the Parking team sends {{burst}}. Bodil comes five minutes later, and i
 
 > Think first: Bodil sends a candidate just after another team sent forty. How does she hear within minutes if it is badly broken?
 
-The order of the line needn't be the order of arrival. Two rules set it.
+Two rules set the order of the line, and neither is who came first.
 
-First, the most telling runs go ahead of everybody's other work. For each candidate we take {{smoke}} of the scenarios that always run, so that each kind of driving is covered once. This is a **smoke test**: too small to say the model is good, enough to say it is badly broken. It fails when the candidate fails at least ten more of them than the release does. Then the rest of its runs are dropped.
+First, the most telling runs go ahead of everybody's other work. For each candidate we take {{smoke}} of the scenarios that always run, so that each kind of driving is covered once. This is a **smoke test**: too small to say the model is good, enough to say it is badly broken.
+
+The release has run the same scenes beforehand. The test fails when the candidate fails at least ten more of them than the release did. Luck gives a few, and a car that is badly broken fails most. Then the rest of its runs are dropped.
 
 Second, the teams take turns. Among runs of the same kind, the next one belongs to the team that has used the least accelerator time lately. So Parking's forty don't hold up everyone else.
 
@@ -179,12 +185,9 @@ Second, the teams take turns. Among runs of the same kind, the next one belongs 
 
 No running work is stopped, and no accelerator is kept empty. The cluster ends {{runs_min}}, so one comes free many times a second. All of Bodil's smoke test has started within seconds, and she hears back in {{smoke_s}}.
 
-If {{burst}} and hers all arrive at once, the last of them hears in about {{smoke_burst_min}}. Then her other runs share the cluster with Parking's, half each, and take about {{team_min}}.
+If {{burst}} and hers all arrive at once, the last of them hears in about {{smoke_burst_min}}. If only these two teams are waiting, her other runs then get half the cluster, and take about {{team_min}}. With more teams, they take longer.
 
-| Option | Verdict |
-|---|---|
-| A hundred accelerators kept for smoke tests | Works at a cost: it is quick, but they stand empty most of the day, and a big group still fills them |
-| Smoke tests first on whichever accelerator is free, then teams in turn | Our pick |
+Keeping a hundred accelerators free for smoke tests would be quick too. But they would stand empty most of the day, and a big group still fills them.
 
 The cost: other runs wait a little longer, and a smoke test misses any fault outside its few scenarios.
 
@@ -200,7 +203,7 @@ Run Petrel 40 on the same scenarios with the same seeds, and look at the runs in
 
 {{figure: four-boxes@counts}}
 
-Petrel 40 failed 9. Both fail 8 of the scenes, and those are hard scenes. One fails only on the release, so 41 fixed it. What matters is the three that only 41 fails.
+Petrel 40 failed 9. Both fail 8 of the scenes, and those are hard scenes. One fails only on the release, so 41 fixed it. What matters is the three that only 41 fails: Van Merge 118, Merge 902 and Roundabout 9.
 
 Even those may be luck. Two equally good models drive a little differently, so in a close scene one slips where the other doesn't. A model exactly as good as the release would show about {{chance_fails}} too. A count this small tells us nothing.
 
@@ -212,13 +215,17 @@ On Van Merge 118, 41 fails 7 of them and 40 fails none. On Merge 902 it is 2 and
 
 Why six? Take the worst case, a scene that both models fail half the time. There a gap of six comes by luck {{luck_half}} of the time, and in most scenes far less. By day a candidate has a few such scenes, and a person can look at a block before it stands.
 
-A model can also be a little worse everywhere. Say only 41 failed 30 scenes, and only 40 failed 3. No single scene might show it, but the model is worse. So the judge also compares the two boxes. A lead of more than twice the square root of their sum blocks the candidate. Two equal models show that about one time in forty at most.
+A model can also be a little worse everywhere, with no single scene that shows it. So the judge compares two boxes as well: the scenes that only 41 fails, and those that only 40 fails. For equal models they should hold about the same. Luck alone makes one lead by about the square root of their sum, and rarely by twice that.
 
-The night needs more care, because it runs the whole library. An equally good model then shows about {{night_only}} scenes that only it fails. With that many tries at luck, some scene would show a gap of six for most good models. So at night a scene blocks only if a second set of new seeds shows the gap again.
+Say only 41 fails 22 scenes, and only 40 fails 3. The sum is 25, and its square root is 5. So a lead of more than 10 blocks, and here it is 19. Two equal models show that big a lead about one time in forty at most.
 
-At the very worst that leaves {{night_false}} false blocks for each candidate. And the two boxes should hold about the same, so a lead of {{night_lead}} or more blocks.
+The night needs more care, because it runs the whole library. An equally good model could then show up to {{night_only}} scenes that only it fails. With that many tries at luck, one of them could well show a gap of six. So at night a scene blocks only if a second set of new seeds shows the gap again. At the very worst that leaves {{night_false}} false blocks for each candidate.
 
-The cost is the smaller fault. A scene that 41 fails one time in five is caught only about {{caught_fifth}} of the time. At night, with two sets, even a fault as clear as Van Merge 118's is caught in one pass only a little over half the time. So a near miss is noted in the scene's history, and it is drawn more often next time.
+The two boxes keep their rule. At night each scene counts once, for the model that failed more of its three seeds. With {{night_only}} in each box, the rule asks for a lead of {{night_lead}}. With fewer in them, a smaller lead blocks.
+
+The cost is the fault that shows only sometimes. It has to fail its first run, and then hold up on new seeds. A scene that 41 fails one time in five does both in only {{caught_fifth}} of the draws. In one night, even a fault as clear as Van Merge 118's is blocked only {{caught_night}} of the time.
+
+So a near miss isn't forgotten. The scene's chance goes up, and it is drawn more often next time. If a night shows the gap on the first set and not on the second, the report says so, and a person looks at those runs before anyone signs a release.
 
 And every candidate now asks for its runs twice, though every team compares with the same Petrel 40.
 
@@ -228,7 +235,7 @@ The day's candidates need {{tiers_day}} of their own. With the release beside ea
 
 > Think first: The release already ran Van Merge 118 last night. When may Bodil's comparison use that result?
 
-Keep every result, and look before running. The release runs the whole library at night, on seeds 1, 2 and 3. Candidates draw their seeds from the same three. So the release's half of almost every pair is already there.
+Keep every result, and look before running. The release has been through the whole library, on seeds 1, 2 and 3, and each night it runs whatever is missing. Candidates draw their seeds from the same three. So the release's half of almost every pair is already there.
 
 But a result may be reused only if nothing behind it has changed. This morning someone moved the van in Van Merge 118 by 5 metres. If results are filed by name, "Petrel 40, Van Merge 118, seed 2" still finds last night's result, for a van in another place.
 
@@ -247,9 +254,7 @@ The moved van gives the scene a new code, so nothing is found. The release runs 
 
 How do we know nothing else got in? The worker loads only the files whose codes are in the key, and the run itself has no network. If two teams need the same missing run, the table holds one row for each key, and both wait for that one.
 
-Now the day needs only {{workday_need}}, new seeds included. That fits on average, but candidates don't arrive on average. After a group of {{burst}} at 14:00, the backlog takes about {{burst_h}} to clear. The last full answers come as the working day ends.
-
-Throwing every result away at each change would be safe too. But scenarios are edited many times a day, and each edit would send {{full_runs}} back to the cluster.
+Now the day needs only {{workday_need}}, new seeds included. That leaves a little room, and it fits on average, but candidates don't arrive on average. After a group of {{burst}} at 14:00, the backlog takes about {{burst_h}} to clear. The last full answers come as the working day ends.
 
 The cost is care. Every input has to be kept as a file that never changes. Miss one input, such as a driver someone updates by hand, and an old result looks right when it isn't. Step 9 is what notices.
 
@@ -265,17 +270,15 @@ At 14:10, while Petrel 41 is running, a fix to the tyres lands in the simulator.
 
 Write down one set of versions when a candidate arrives. It names the simulator, the scenarios, the sensor models, the scoring rules, and the release the candidate is compared with. Every run of that candidate uses that set to the end. So does the release beside it. This is **version pinning**.
 
-A new set isn't used the moment it lands. First the release runs whatever the change made out of date. Only when those results are complete does the new set become the current one, for candidates that arrive after that. So nobody is compared with results that don't exist yet.
+A new set isn't used the moment it lands. First the release runs whatever the change made out of date. Only when those results are complete does the new set become the current one, for candidates that arrive after that. So nobody is compared with results that don't exist yet. A scene edited while a new set waits joins both sets, and the release runs it on both.
 
 {{figure: two-sets}}
 
-Three changes land on Tuesday, and they cost very different amounts:
+Three changes land on Tuesday, at very different costs:
 
 - A moved van makes three of the release's results out of date. The new set is current a few minutes later.
 - New tyres make all {{full_runs}} out of date. They run that night, in {{full_min}} of the cluster, and the set is current from Wednesday.
 - A new limit for hard braking changes the verdicts and no log. The scorer reads the kept logs again on ordinary processors, and no accelerator is used.
-
-Petrel 41 finishes on the old tyres.
 
 The cost is a delay. For the rest of Tuesday, new candidates are judged on the old tyres. We also keep two sets of results until the last candidate on the old set is done.
 
@@ -283,31 +286,31 @@ All of this assumes that the same inputs always give the same result. Lockstep f
 
 ## Step 9: Measure what still doesn't repeat {#replay}
 
-Drawing a picture adds up millions of small numbers side by side, and the order of adding changes the last digits. Forcing one order would make drawing {{ordered_slow}} as slow, and the working day would hold only {{ordered_fit}}. We need {{workday_need}}.
+Drawing a picture adds up millions of small numbers side by side. In some of those sums the parts are added in whatever order they finish, and that changes the last digits. Forcing one order would make drawing {{ordered_slow}} as slow, and the working day would hold only {{ordered_fit}}. We need {{workday_need}}.
 
 > Think first: A failing run passes when you run it again on another machine. Which result counts?
 
-Accept a little of it, and count how much. This leftover is **nondeterminism**: the same inputs, and a different result.
+Hide most of it first. The worker rounds every picture before the model sees it, and every answer before the world uses it. Most changed digits vanish there. But now and then a value sits right on a rounding edge, and falls to the other side. From there, two runs can part.
 
-In every step the worker writes a short code of the picture, the answer and the scene into the log. One run in {{replay_odds}} is run again on another machine, and the codes are compared. They show the first step where two runs parted. They also show what changed first: the picture, the model or the scene.
+This leftover is **nondeterminism**: the same inputs, and a different result. We accept it, and count how much there is. In every step the worker writes a short code of the rounded picture, the rounded answer and the scene into the log. One run in {{replay_odds}} is run again on another machine, and the codes are compared. They show the first step where two runs parted, and what changed first: the picture, the answer or the scene.
 
 {{figure: parting@codes}}
 
-Any failure that could block a candidate is run on a second machine too. On Wednesday Bodil sends Petrel 42, and Van Merge 118 is now one of the scenes that always run. On machine 77, with seed 2, the car touches the van. The check on machine 12 gets past it with 3 centimetres to spare. The codes part at step 212, in one point of the laser scan.
+Any failure that could block a candidate is run on a second machine too. On Wednesday Bodil sends Petrel 42, and Van Merge 118 now always runs, since it caught a fault in 41. On machine 77, with seed 2, the car touches the van. The check on machine 12 gets past it with 3 centimetres to spare. The codes part at step 212, in one point of the laser scan.
 
 {{figure: parting}}
 
 The touch counts. The second run tells us whether a failure repeats, and it never clears it. The table keeps both results under the one key, and gives back the failing one. Otherwise a model that fails now and then would get through if it was run often enough.
 
-The scene then goes to the new seeds, like any other. There 42 fails one and the release none, far from a gap of six. So 42 isn't blocked, and the scene's history remembers it.
+The scene then goes to the new seeds, like any other. There 42 fails one and the release none, so 42 isn't blocked.
 
-Van Merge 118 isn't one of the critical scenarios: nobody is on foot or on a bicycle, and no cars cross.
+A repeat can also turn a pass into a failure after someone has read the report. So a report keeps the exact results it rested on. The new failure makes a new report, and the team hears about it.
 
-How much of this is there? About {{replays_day}} are done twice each day. Our guess is that 1 in {{mismatch_odds}} parts, which is about {{mismatches_day}} a day. The first weeks of repeats replace that guess. After that, a simulator version that raises the share is held back.
+About {{replays_day}} are done twice each day. Our guess is that 1 in {{mismatch_odds}} parts, which is about {{mismatches_day}} a day. The first weeks of repeats replace that guess. After that, a simulator version that raises the share is held back.
 
-The cost is a hundredth of the cluster, spent on runs we have already done.
+The cost is a hundredth of the cluster, spent on runs we have done before.
 
-We now trust the simulator and the machines. We haven't asked about the model, which is another team's program running on them.
+We now trust the simulator and the machines. But the model is another team's program running on them.
 
 ## Step 10: Let the model see only its pictures {#walls}
 
@@ -327,20 +330,19 @@ After each run the sandbox is thrown away and the accelerator's memory is cleare
 
 | Option | Verdict |
 |---|---|
-| Ask teams not to read the simulator's memory | Breaks: nobody meant to here, and the result looked wonderful |
-| Read every candidate's code first | Breaks: {{candidates}} come each day, and one line in a large program is easy to miss |
+| Ask teams not to read the simulator's memory | Breaks: this line was left in by accident, and the only sign of it was a perfect score |
 | Machines of its own for each team | Works at a cost: it keeps teams apart, but they stand empty between candidates, and the model can still read the simulator |
 | A closed space for the model in every run | Our pick |
 
 How do we show that it works? We send in a test candidate that tries to get out. Every day, on every machine, it looks for the walls, for the network, and for a marked file left by another team. It also tries to write a pass. If any try works, the machine takes no more runs. The results since its last good test are run again.
 
-The cost is a little time in every run, to pass each picture between two programs and to start clean. It fits inside the times we counted. And the test finds only the ways out that somebody thought to try.
+The cost is a little time in every run, to pass each picture across and to start clean. It fits inside the times we counted. And the test finds only the ways out that somebody thought to try.
 
 Petrel 42 passes everything we have, fairly. Oskar still can't sign that it is safe.
 
 ## Step 11: Count enough runs to call it rare {#claim}
 
-On Wednesday night Petrel 42 runs the whole library. In {{critical_night}} on critical scenarios it has no at-fault collision. But a model right at the limit, 1 in {{target_odds}}, would also show none {{night_luck}} of the time.
+On Wednesday night Petrel 42 runs the whole library. In {{critical_night}} on critical scenarios it has no at-fault collision. (Van Merge 118 isn't one of them, since nobody there is on foot or on a bicycle and no cars cross.) But a model right at the limit, 1 in {{target_odds}}, would also show none {{night_luck}} of the time.
 
 {{figure: pass-chances@night}}
 
@@ -350,9 +352,11 @@ On Wednesday night Petrel 42 runs the whole library. In {{critical_night}} on cr
 
 Ask how many clean runs it takes before luck is a poor excuse. If we expect three collisions and see none, that happens only about 1 time in 20. So to say "under 1 in {{target_odds}}" with 95% confidence, we need three times that many runs with no collision: {{zero_runs}}. This is the **rule of three**.
 
-That test is fair, but it is hard on good models. Take one ten times safer than the limit. It would pass only {{zero_good}} of the time, since one unlucky run sends it back. So we run more, and allow one.
+That test is fair, but it is hard on good models. Take one ten times safer than the limit. It would pass only {{zero_good}} of the time, since one unlucky run sends it back.
 
-Every critical scenario gets {{claim_seeds}} runs, which makes {{claim_runs}} in all. At most one may be an at-fault collision. The very safe model now passes {{claim_good}} of the time.
+So we allow one collision. That makes the test easier for a bad model too, so the number of runs has to go up. We add runs until a model right at the limit passes less than 1 time in 20, which is what 95% confidence asks for.
+
+That takes {{claim_seeds}} runs of every critical scenario, {{claim_runs}} in all. A model at the limit then passes {{claim_bad}} of the time, and the very safe one {{claim_good}}.
 
 {{figure: pass-chances}}
 
@@ -362,19 +366,11 @@ Which runs may count? Only fair draws:
 - Runs drawn by risk don't count. They were picked because they are likely to fail.
 - Every critical scenario has the same number. So if collisions bunch in one bad scenario, that scenario is in the test, and the sum still holds.
 
-A **release gate** checks all of it. It says yes when no scene blocks the candidate and it has no clear lead in failures over the release. No planned run may be missing. And at most one of these runs is an at-fault collision. The scorer decides fault from the log, and a person watches each of the few collisions.
+A **release gate** checks all of it. It says yes when no scene blocks the candidate and it has no clear lead in failures over the release. No planned run may be missing. And at most one of these runs is an at-fault collision. The scorer decides fault from the log, and a person watches each of the few collisions. If one of these runs is repeated and collides the second time, that counts too.
 
-Petrel 42 has one. A model right at the limit would do that well only {{claim_bad}} of the time. So Oskar can say, with 95% confidence, that 42 is under 1 in {{target_odds}} on these scenarios. He signs, and the scene it hit joins the ones that always run.
-
-| Option | Verdict |
-|---|---|
-| Ship when the night's full run is clean | Breaks: a model right at the limit gets through {{night_luck}} of the time |
-| {{zero_runs}}, and none may collide | Works at a cost: a fair test, but a very safe model is sent back a quarter of the time |
-| {{claim_runs}}, and one may collide | Our pick |
+Petrel 42 has one. So Oskar can say, with 95% confidence, that 42 is under 1 in {{target_odds}} on these scenarios. He signs, and the scene it hit joins the ones that always run.
 
 The cost is about an hour of the whole cluster for each release, or {{claim_cost}}. The claim speaks for these scenarios in this simulator, not for the road. And a team that keeps trying will pass by luck in the end, so we count tries. Go deeper takes up both.
-
-This is the final design.
 
 ## The final design {#final}
 
@@ -422,9 +418,9 @@ We started with one scene, and asked each time whether its result could be belie
 6. A count that means nothing alone: compare pairs with the release, and use new seeds.
 7. The same release runs again and again: file results by what went into them.
 8. A simulator that changes halfway: one set of versions a candidate, and the release runs first on a new one.
-9. Last digits that differ: measure how often, and let the failure count.
+9. Last digits that differ: round them away, measure what is left, and let the failure count.
 10. A model that can read the answers: only pictures in, only steering out.
-11. A clean night, which proves little: count enough fair runs, and allow one collision.
+11. A clean night, which proves little: run enough fair runs that one collision can be allowed.
 
 Check yourself:
 
@@ -436,23 +432,21 @@ These are the pushes that come after the core.
 
 ### Does the simulator agree with the road? {#real-road}
 
-A claim holds for these scenarios in this simulator. So we check the simulator against the road.
-
 Take a scene that a real car drove, and play it with the same model from the same start. Compare where the car ended up. Then give the model the real pictures and the drawn ones, and compare what it saw: is the van at the same distance?
 
 We watch both gaps for each simulator version. One whose gap grows doesn't become current.
 
-The library also has to look like the road. So the report also weighs each kind of scene by how often the road shows it. Real cars with a safety driver still come after.
+The library has to look like the road too, so the report weighs each kind of scene by how often the road shows it. Real cars with a safety driver still come after.
 
 ### Where the chances come from {#weights}
 
 A scenario's chance starts from its history: how often candidates failed it lately. With few runs behind it, that share is mostly noise, so it is pulled toward the average of scenes like it.
 
-Two more things raise a chance. One is a tag that says what a scene tests, such as merging, matched with what the team says it changed. The other is the smoke test: where the candidate drove differently from the release, even without failing, similar scenes are drawn more.
+Two more things raise a chance. One is a tag that says what a scene tests, such as merging, matched with what the team says it changed. The other is the smoke test: where the candidate drove differently from the release, even without failing, similar scenes are drawn more for the team's next one.
 
-A team's note may be wrong, but it only moves weight. No chance goes below a floor, so every scene is still drawn now and then. And the estimate stays fair, because it uses the chance that was written down.
+A team's note may be wrong, but it only moves weight. No chance goes below a floor, and the estimate uses the chance that was written down.
 
-The set that always runs has a fixed size. When a scene joins it, the one that has passed longest goes back into the draw.
+The set that always runs has a fixed size. When a scene joins, the one that has passed longest goes back into the draw.
 
 ### A small simulator fix that re-runs less {#modules}
 
@@ -466,9 +460,9 @@ Now a rain fix changes the keys of wet scenes only. The danger is a list that is
 
 ### A bad machine, or a bad driver update {#bad-machine}
 
-One accelerator starts adding wrongly, or a driver update changes how pictures are drawn. The daily repeats would show it in time, but many verdicts would already rest on it.
+One accelerator starts adding wrongly, or a driver update changes how pictures are drawn. The daily repeats would show it late, with many verdicts already resting on it.
 
-Keep one fixed run whose codes are known. Play it on every machine each morning, and again after any change to its software, before it takes work.
+Keep one fixed run whose codes are known, and play it with every sum in one order. That is slow, but it is one run, and then all healthy machines agree on every digit. Play it on every machine each morning, and again after any change to its software, before it takes work.
 
 {{figure: known-run}}
 
@@ -490,13 +484,13 @@ Drawing is most of a run, so look there first.
 - Play the seeds of one scene one after another on the same worker, so loading is paid once.
 - Draw on a cheaper kind of accelerator, and keep the dear ones for the model. Then {{frames_run}} of pictures cross the network in every run, so the two have to sit close together.
 
-What do we keep? A log is {{log_bytes}}, and the pictures behind it are thousands of times that. So we keep logs, and draw the pictures again when somebody wants to watch. The logs and files behind a signed release are kept as long as its cars are on the road.
+What do we keep? Only the log, {{log_bytes}}, and we draw the pictures again when somebody wants to watch. The logs and files behind a signed release are kept as long as its cars are on the road.
 
 ### When the day no longer fits {#full-day}
 
-One candidate's runs cost {{tier_cost}}. With the whole cluster on the bill, idle time and nights included, each of the day's candidates costs {{cost_each}}. So filling the nights is the cheapest thing we can do.
+One candidate's runs cost {{tier_cost}}. With the whole cluster on the bill, idle time and nights included, it is {{cost_each}}. So filling the nights is the cheapest thing we can do.
 
-When a big group arrives, the backlog takes about {{burst_h}} to clear beside the normal flow. If half the cluster is lost, the day doesn't fit at all. Then things give way in an order we chose before:
+If half the cluster is lost, the day doesn't fit at all. Then things give way in an order we chose before:
 
 1. The drawn part of each candidate shrinks. The chances are written down as they are, so the estimate stays fair and gets rougher.
 2. Teams' night picks wait a night.
@@ -506,8 +500,8 @@ The smoke test and the scenarios that always run stay as they are. Each team see
 
 ### When the table or the scheduler stops {#parts-down}
 
-Everything needs the run table, so it has a standby copy that takes over within a minute or so. While it is away, workers keep driving and hold their finished logs. No new runs start, and teams see their last results, marked with the time.
+The run table has a standby copy that takes over within a minute or so. Until then, workers keep driving and hold their finished logs. No new runs start, and teams see their last results, marked with the time.
 
-When the table is back, every lease looks out of date. Giving all those runs out again would do a cluster's worth of work twice. So every lease first gets one more term, and only the ones still silent go out again.
+When the table is back, every lease looks out of date. So every lease first gets one more term, and only the ones still silent go out again.
 
-The scheduler holds nothing of its own. A new one reads the table and carries on. A team that sends the same candidate twice uses the same id, so it is planned and run once.
+A team that sends the same candidate twice uses the same id, so it is planned and run once.
