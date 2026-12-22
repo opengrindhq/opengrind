@@ -1,0 +1,300 @@
+# The interviewer's notes for Model Inference Logging Pipeline, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: We're a large online shop, and our machine learning models answer shoppers all day. Take Hesper. In March,
+  one of them refused to let her pay for a bicycle in parts. In June she asks why. Design the pipeline that records
+  every prediction, so that someone can answer her, and so that recording never slows a prediction or breaks it.
+clarifications:
+- ask: How many predictions, from how many models?
+  answer: About {{avg_preds}} on average and {{peak_preds}} at the peak, from {{models}} on {{machines}}. A machine
+    runs several models.
+  shows: question
+- ask: What does one prediction carry?
+  answer: About {{inputs_count}}, numbers and categories, {{input_bytes}} in all, with some {{personal_bytes}} of
+    that personal. Ids, version, answer and time taken are {{header_bytes}}. And {{heavy_pct}} of predictions also
+    carry a photo or a long text, {{heavy_bytes}} on average.
+- ask: How much may recording add to a prediction?
+  answer: Nothing anyone can measure. All but one in a hundred take {{predict_ms}} or less today. A trip to the file
+    store takes about {{trip_ms}}. And recording must never make a prediction fail.
+- ask: Must every one be kept, or is a sample enough?
+  answer: Every one. People ask about single decisions. If something has to give, say what, and how much was lost.
+- ask: Who reads the records, and for how long?
+  answer: They're kept for a year. Owners look up one prediction by its request id. Analysts ask about a few inputs
+    over months. Each team reads only its own models, and we have to be able to show that.
+- ask: How is one found, and how fast?
+  answer: By its request id, in under a second, from a quarter of an hour after it was made. The front door makes
+    the id, and it starts with the date and time.
+- ask: Which inputs are sensitive, and what does deleting a person mean?
+  answer: Account numbers, incomes, photos and anything people typed. Within a month of a request, nobody may be able
+    to read them or tie them to that person. We have {{people}}, and some ask every day.
+- ask: Can we change the model servers?
+  answer: You may add a small library. Each machine has {{disk_bytes}} of its own disk to spare, and you can have
+    {{buffer_bytes}} of memory. Each version of a model comes with a written list of its inputs.
+- ask: What does storage cost?
+  answer: The ordinary file store is {{first_price}}. A cheaper one is {{later_price}}, and charges for reading. Disk
+    on machines you run is {{disk_price}}.
+- ask: How well do these records pack?
+  answer: Plain fields shrink about {{batch_ratio}} when a batch is packed, and about {{column_ratio}} when the values
+    of one input are kept together. Photos and encrypted fields don't shrink.
+- ask: What is left out?
+  answer: Noticing that a model has gone wrong, which another system does and may read these records for. Joining
+    what happened later, such as a loan repaid. And the programs' own error messages.
+path:
+- phase: 'Scope: volume, what a record carries, who reads it'
+  minutes: 5
+  steps: []
+- phase: From the model to the machine's disk
+  minutes: 11
+  steps:
+  - record
+  - hand-over
+  - disk
+- phase: Photos, and what goes first when the disk fills
+  minutes: 8
+  steps:
+  - big-inputs
+  - give-up
+- phase: Files, copies, and finding one prediction
+  minutes: 12
+  steps:
+  - gather
+  - columns
+  - stamp
+  - find
+- phase: Protecting fields, deleting a person, who may read
+  minutes: 9
+  steps:
+  - lock
+  - forget
+  - readers
+probes:
+- step: record
+  first: In June, Hesper's profile says 75 months a customer. Nothing explains the refusal. What would you have needed
+    to write down in March, and where?
+  push:
+  - What if the model server couldn't reach the profile service that afternoon?
+  good: 'Records inside the model server, when it answers: the inputs exactly as given, the version, the answer and
+    the time taken. Knows that an input looked up later has changed, and that the front door doesn''t see fetched
+    or filled-in values. Here the server filled in 0 for her months, and only the record can show that.'
+- step: hand-over
+  first: The model has its answer for Hesper. Walk me through what her thread does for the record.
+  push:
+  - The place where records wait is full. What does her thread do now?
+  - How would you show that recording adds nothing?
+  good: Copies the record into a fixed piece of memory, about {{handoff_us}}, and moves on. A background thread packs
+    and sends batches. When it's full, adds to a count and moves on, never waits. Says one trip to the store, {{trip_ms}},
+    is more than the whole {{predict_ms}}. {{buffer_bytes}} lasts {{buffer_s}} at the peak. A crash loses the last
+    few seconds.
+- step: disk
+  first: At 14:00 the machine that serves Hesper loses its link to the site where your storage is. It's back at 15:30.
+    She was refused at 14:07. Where is her record at 14:30?
+  push:
+  - When may the machine delete it?
+  - The program crashes at 15:00. What is lost?
+  good: In a batch on the machine's own disk. A sender sends oldest first and deletes only when the other side confirms.
+    The disk survives a crash of the program, but a dead disk takes its batches with it. At the peak {{disk_bytes}}
+    lasts {{whole_h}} if photos are kept whole. Memory alone would need {{cut_off_bytes}}.
+- step: big-inputs
+  first: Your disk fills in under four hours. What is filling it, and what would you change?
+  push:
+  - A team says it must keep every photo. What do you tell it?
+  good: 'Photos and long texts: {{heavy_pct}} of predictions and {{heavy_part}} of the bytes. A rule per model: size,
+    fingerprint and a small copy of each, {{keep_pct}} whole, picked by the request id. Ordinary inputs stay in full.
+    The disk then lasts {{cut_h}}, and a year costs {{bill_cut}} in place of {{bill_whole}}. That team sets its own
+    rule and pays. Admits most photos can''t be replayed.'
+- step: give-up
+  first: Now your storage is away for a whole day, at the peak. What happens on each machine, hour by hour?
+  push:
+  - How does Osric know that something is missing?
+  - One model starts taking photos in every prediction. What happens to the others on that machine?
+  good: Whole records until {{reserve_pct}} of the disk is left, {{full_h}}. Then records without inputs, {{slim_h}}
+    more, so {{covered_h}} with a record of every prediction. Then whole records go, never a prediction. Counts each
+    loss by model, version and minute, with room kept for the counts. Gives each model a share of memory and disk
+    in bytes.
+- step: gather
+  first: Every machine sends a file every ten seconds, with all its models mixed. Osric asks about Credit's March.
+    What does he have to read?
+  push:
+  - Something in the middle stops. What is lost?
+  good: '{{mixed_files}} a day, so millions to open. Sends batches to a queue that keeps a day in {{log_copies}},
+    split by model and then request id. Writers collect each model into large files by model, version and hour. A
+    stopped writer is replaced, and carries on from the last place. Merging small files later also works, for writing
+    everything twice.'
+- step: columns
+  first: Osric asks how many people with more than 10 orders were refused with 0 months, over a month. How do you
+    make that cheap?
+  push:
+  - What got harder because of that?
+  good: 'Keeps each input''s values together, so the query reads two inputs and the answer: {{month_columns}} in place
+    of {{month_rows}} for an average model. Values of one input also pack smaller. The costs: writers hold records
+    in memory, and reading one whole record means a value from every column.'
+- step: stamp
+  first: At 15:31 the machine sends the batch with Hesper, and the reply is lost. What does it do, and what does your
+    count for March say?
+  push:
+  - One request was scored by two models. Does your answer still hold?
+  - A writer crashes halfway through a file. What is stored?
+  good: Sends again, since it can't tell. Each record carries a number made where it's made (machine, start time,
+    count), so a copy is skipped, and it's filed by the time in the request id, so it lands in the hour from 14:00.
+    The count is 2, not 3. Doesn't use the request id alone. Files and the place in the queue are published in one
+    step. A copy hours later is caught when ids are sorted, and its row goes on a tiny list beside its file, which
+    the count reads too.
+- step: find
+  first: Osric has only a request id. A year holds trillions. How do you find the one record in under a second?
+  push:
+  - Her record arrived an hour and a half late. Does he still find it?
+  - Why not a database with every id?
+  good: 'The id''s time cuts it to ten minutes, {{slot_preds}}. One sorted list for each, with file and row, in the
+    file store. Four trips: the list''s table, a block, the file''s table, the values, about {{lookup_ms}}. Late records
+    go in an extra list that is read too. {{list_bill}}, against {{kv_bill}} for a database in disk alone. New ones
+    can be found after up to a quarter of an hour.'
+- step: lock
+  first: The record holds Hesper's income and account number. When are they first written to a disk, and in what form?
+  push:
+  - That machine was cut off from everything for ninety minutes. Where did it get a key?
+  - Why not store a hash of the income?
+  good: Locked in the process, before the machine's disk. Each input is marked plain, personal or never keep, and
+    an unmarked one can't go live. The machine makes a key each hour and locks it with a public key it was given a
+    week ahead, which can lock but not open. So it needs nobody. Hashes of incomes can be guessed. Locked fields don't
+    pack and can't be averaged; a wrong mark is a leak.
+- step: forget
+  first: Hesper asks to be deleted. Her rows lie in files across a year. What do you do?
+  push:
+  - What is still in those files afterwards, and can anyone tie it to her?
+  - What about batches still waiting on a cut-off machine?
+  good: 'Destroys a key that only she has, and the entry that says it''s hers; no file is touched. The recorder puts
+    the account number on each record, locked, and the writers change the locks from the machine''s key to hers. {{people}}
+    need only {{keys_bytes}} of keys. Plain fields and the request id stay, so the order system deletes its side.
+    The keys that open machines'' keys are destroyed after seven days. Compares with rewriting: {{rewrite_rate}} of
+    reading, all year.'
+- step: readers
+  first: Repairs and Credit use the same query engine. How do you make sure that Repairs never sees a Credit record,
+    and how do you show it?
+  push:
+  - Your test has found nothing for a year. What does that tell you?
+  - Osric needs one income for one complaint. How does he get it?
+  good: A key for each model's files, handed over only for a team that may read it, so a mistaken query returns noise.
+    Saved results are kept by model. Personal fields open one at a time, with a right and a reason, and leave a line
+    nobody can change. Planted records with markers, asked for every hour as other teams, and as the right team to
+    know they are there. Silence covers only the paths tried; the keys prevent the leak.
+- step: year-bill
+  first: Finance says the storage bill must halve. What do you do?
+  good: 'Starts from {{month_bill}}: {{bill_columns}} for records, {{log_bill}} for the queue''s disks, {{list_bill}}
+    for lists. Shows each team its own line, {{model_bill}} on average. Cuts how long records are kept, then photos,
+    and whole records last. Says that machines, requests and reads come on top.'
+- step: bursts
+  first: Every machine was cut off for hours, and all come back at once. What happens?
+  push:
+  - How long until you've caught up?
+  good: The queue gives each machine a pace. New batches go first, so today's lookups work, and old ones use what's
+    left. It can take in {{write_room}} the average flow, so each hour away takes about {{drain_min}} at the average,
+    and {{drain_peak_h}} if it all falls at the peak. With only one machine back, oldest first, and nobody notices.
+- step: fully-gone
+  first: When exactly is Hesper's deletion complete?
+  good: 'Her key is gone in minutes. The key that opens a day''s machine keys is destroyed after seven days, and a
+    record that has waited six gives up its locked fields, counted. Backups of the key service last 14 days, and the
+    two add up: about three weeks. Until then her account stays on a list of deletions, kept apart from the backups.
+    A late record of hers finds it there and loses its personal fields, and a restore runs it again.'
+- step: lost-parts
+  first: A machine dies with batches still on its disk. How do you know, and how many did you lose?
+  good: It can't report its own losses. Each server reports every minute how many predictions it served, so the difference
+    from the records that arrived is the loss. Also watches the age of the oldest unsent batch, and how full the disks
+    are.
+wrong_roads:
+- says: Writes the record before answering, or waits when there's no room
+  exposes: A slow store becomes a slow shop. When the store stops, every prediction stops.
+  shows: threads@one
+- says: Says it's sent in the background, and stops there
+  exposes: Nothing says where records wait during an outage, or what is lost when that place is full.
+  shows: cut-off@memory
+- says: Keeps a sample to save money
+  exposes: Hesper is one shopper. A sample most likely doesn't have her.
+- says: Looks the inputs up again when somebody asks
+  exposes: The profile has changed, and it never showed the 0 that the model was given.
+  shows: two-dates@june
+- says: Files records by the time they arrive
+  exposes: A late batch lands in the wrong hour, and a second copy is counted.
+  shows: two-copies@arrival
+- says: Puts every id in a database
+  exposes: It works, and costs more than the records it points to. Ask what the id already tells them.
+- says: Encrypts in the file store only
+  exposes: The income has lain readable on the machine's disk and in the queue by then.
+  shows: labels@plain
+- says: Deletes a person by rewriting files
+  exposes: Someone asks every day, and a year of files is rewritten for a row here and there.
+levels:
+  mid: Records inputs, version and answer in the model server, and never makes the prediction wait for the network.
+    Uses a queue and files by model and hour. Knows that personal fields need protection.
+  senior: Says what happens when memory is full and when the disk is full, with the hours for each. Finds that photos
+    are most of the bytes, and cuts them by a rule. Stores columns, handles late and repeated batches, and finds one
+    id by its time and a sorted list.
+  staff: Gives up inputs before records, and counts every loss. Locks fields before they reach a disk, on a machine
+    that is cut off. Deletes a person by destroying a key, and says when that is complete. Shows that teams can't
+    read each other's records, and what a silent test does and doesn't prove.
+rubric:
+- dimension: requirements
+  strong: Asks what a prediction carries, what may be lost, who reads the records and how, and what deleting a person
+    means.
+  weak: Starts drawing a queue without asking how big a record is or what may be lost.
+  level:
+    mid: Asks about volume and how much time recording may add.
+    senior: Asks about photos, and about single lookups against questions over months.
+    staff: Asks what deletion has to mean, by when, and how separation will be shown.
+- dimension: estimation
+  strong: Works out the average record with photos, how long memory and disk last at the peak, a year's bill, and
+    the size of ten minutes of ids.
+  weak: Counts predictions but never bytes.
+  level:
+    mid: Works out predictions a day and a rough record size.
+    senior: Turns bytes into hours of disk and dollars a month.
+    staff: Compares the cost of an index with the cost of the records, and sizes the time to catch up.
+- dimension: architecture
+  strong: A buffer and disk in each machine, a queue split by model, writers, columns in a file store, sorted lists,
+    and a key service.
+  weak: A queue and a bucket, with nothing said about either end.
+  level:
+    mid: Draws the path from the model server to files.
+    senior: Adds the local disk, files by model, and a way to find one record.
+    staff: Places keys, losses and tests in the design, and not beside it.
+- dimension: deepDive
+  strong: 'Goes deep on one of: what happens as the disk fills, late and repeated batches, or keys from the machine
+    to the person.'
+  weak: Names a buffer, an index or encryption with no mechanism.
+  level:
+    mid: Explains why the prediction never waits.
+    senior: Explains how a record is stored once, in the right hour.
+    staff: Explains when a deletion is complete, copy by copy.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: seconds lost in a crash, photos that can''t be replayed, a wait before a lookup,
+    a key service that has to be up.'
+  weak: Claims that nothing is ever lost.
+  level:
+    mid: Names one cost for each choice.
+    senior: Weighs a longer outage against more disk, and a database against sorted lists.
+    staff: Chooses what to lose first, on purpose, and says who decides it.
+- dimension: communication
+  strong: Follows Hesper's record from the model to Osric's screen, and says at each point what could go wrong.
+  weak: Lists products and features with no record to follow.
+  level:
+    mid: Explains each part clearly.
+    senior: Uses the cut-off machine to show each problem.
+    staff: Leads the talk to the points where a record can be lost, and leaves the easy parts short.
+notes: 'Let them say what happens when memory is full before you mention the outage. If they say "it''s sent in the
+  background", ask where the records are while the network is down.
+
+
+
+  Most of the bytes are photos. If they size a record without them, ask what the disk holds after four hours. Don''t
+  give the share away.
+
+
+
+  Two ideas for deletion both have a place. Rewriting files is right for a few people a year. If they choose it, say
+  that people ask every day.
+
+
+
+  If they put a database behind every id, let them price it. It isn''t wrong, only dear.
+
+
+
+  If they never come to who may read what, ask the readers probe with time to spare. It tells senior from staff.'
