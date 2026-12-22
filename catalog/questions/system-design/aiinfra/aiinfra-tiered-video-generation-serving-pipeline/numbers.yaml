@@ -147,12 +147,12 @@ sums:
     formula: '2 * params * 2'
     unit: 'bytes'
     how: 'two models, each parameter at two bytes'
-  - id: attn_preview
-    label: 'Comparing tokens, against the weights'' work, for a preview'
-    formula: '2 * layers * model_dim * preview_tokens / params'
-    unit: 'times'
+  - id: work_bytes
+    label: 'What comparing a final''s tokens needs, beside the models'
+    formula: 'final_tokens * model_dim * 2 * 2'
+    unit: 'bytes'
     aside: true
-    how: 'two sums for each pair of tokens, layer and number kept, against two for each parameter and token'
+    how: 'a key and a value at two bytes for every token, in the one layer at work'
   - id: attn_final
     label: 'Comparing tokens, against the weights'' work, for a final'
     formula: '2 * layers * model_dim * final_tokens / params'
@@ -161,9 +161,9 @@ sums:
     how: 'two sums for each pair of tokens, layer and number kept, against two for each parameter and token'
   - id: preview_step_s
     label: 'One step of a preview'
-    formula: '2 * params * preview_tokens * (1 + attn_preview) / (acc_math * math_eff / 100)'
+    formula: '2 * params * preview_tokens * (1 + attn_final / 8) / (acc_math * math_eff / 100)'
     unit: 'accelerator-seconds'
-    how: 'the weights'' work for every token, plus the comparing, over the speed really reached'
+    how: 'the weights'' work for every token, plus an eighth of a final''s comparing for each, over the speed really reached'
   - id: final_step_s
     label: 'One step of a final'
     formula: '2 * params * final_tokens * (1 + attn_final) / (acc_math * math_eff / 100)'
@@ -206,6 +206,12 @@ sums:
     formula: 'final_held_s / acc_per_machine / 60'
     unit: 'minutes'
     how: 'what it holds, shared by the eight accelerators'
+  - id: four_min
+    label: 'Time to make a final on four accelerators of a machine'
+    formula: 'final_held_s / 4 / 60'
+    unit: 'minutes'
+    aside: true
+    how: 'what a final holds, shared by four accelerators, at the same share of their speed'
   - id: step_wall_s
     label: 'Time for one step of a final on a whole machine'
     formula: 'final_step_s / (split_eff / 100) / acc_per_machine'
@@ -222,12 +228,6 @@ sums:
     formula: 'final_tokens * 7 / 8 * layers * model_dim * 2 * 2 / net_rate'
     unit: 'seconds'
     how: 'the same swap, over the network''s speed'
-  - id: drain_pct
-    label: 'Time wasted emptying a mixed machine, against one final'
-    formula: '100 * acc_per_machine * preview_s * (8 / 9 - 1 / 2) / final_held_s'
-    unit: '%'
-    aside: true
-    how: 'eight accelerators idle, on average, from their own end to the last of the eight'
   - id: preview_need
     label: 'Machines previews keep busy at the peak'
     formula: 'peak_previews * preview_s / acc_per_machine'
@@ -328,14 +328,8 @@ sums:
     formula: 'spike_factor * peak_previews * quick_s / acc_per_machine'
     unit: 'machines'
     how: 'the crowd''s previews a second, times a quick one, over eight accelerators'
-  - id: quick_factor
-    label: 'The biggest crowd quick previews can carry, against the usual peak'
-    formula: 'spike_factor * preview_reach / quick_need'
-    unit: 'times'
-    aside: true
-    how: 'the crowd, times the machines there are, over the machines quick previews need'
   - id: backlog
-    label: 'Finals waiting when the crowd ends, with no machines added'
+    label: 'The crowd''s finals waiting when it ends, with no machines added'
     formula: 'spike_min / final_wall_min * (spike_factor * final_need - render_machines + spare_machines)'
     unit: 'finals'
     how: 'finals accepted in the crowd, less those the unlent machines can make in that time'
@@ -346,7 +340,7 @@ sums:
     aside: true
     how: 'the finals ahead of it, shared by every render machine'
   - id: tail_min
-    label: 'Time after the crowd until the line of finals is gone, same machines'
+    label: 'Time after the crowd until its finals have all started, same machines'
     formula: 'backlog * final_wall_min / (render_machines - final_need)'
     unit: 'minutes'
     how: 'the finals waiting, worked off only by the machines that new finals leave free'
@@ -357,10 +351,16 @@ sums:
     aside: true
     how: 'the finals ahead, less what the added machines did before the crowd left, shared by all'
   - id: tail_extra_min
-    label: 'Time after the crowd until the line is gone, with the added machines'
+    label: 'Time after the crowd until its finals have all started, with the added machines'
     formula: '(backlog * final_wall_min - (spike_min - lead_min) * extra_machines) / (render_machines + extra_machines - final_need)'
     unit: 'minutes'
     how: 'the same line, with the added machines counted from the moment they are ready'
+  - id: order_late_min
+    label: 'Time after the crowd until Bramblegate''s order is done, with the added machines'
+    formula: 'tail_extra_min + (order_finals * (1 - 29 / order_min) - spare_machines) * final_wall_min / (render_machines + extra_machines - final_need)'
+    unit: 'minutes'
+    aside: true
+    how: 'what is left of the order at noon, 29 minutes after it came, made after the last of the crowd'
   - id: false_alarm
     label: 'Cost of asking for every extra machine by mistake'
     formula: 'extra_machines * acc_per_machine * price * lead_min / 60'
@@ -371,7 +371,7 @@ sums:
     label: 'Cost of a kept clip, its final and the ten previews behind it'
     formula: '(final_held_s + preview_s / (accept_pct / 100)) * price / HOUR'
     unit: 'dollars'
-    how: 'what a final holds, plus the ten previews behind it, at the hourly price'
+    how: 'what a final holds, plus the ten previews behind it, at the hourly price, idle machines left out'
   - id: all_final_cost
     label: 'Cost of a kept clip if every prompt became a final'
     formula: 'final_held_s * price / HOUR / (accept_pct / 100)'

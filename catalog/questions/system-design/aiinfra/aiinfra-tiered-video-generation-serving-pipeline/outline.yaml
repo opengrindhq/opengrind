@@ -28,7 +28,7 @@ example:
   story: >-
     Oona sells kites from a small shop, and pays for the smallest plan. One morning at 11:28 she asks for a clip of a red kite over gray
     dunes. She likes the preview, and accepts it at 11:31. A moment earlier Bramblegate Hotels, a big customer,
-    sent an order for {{order_finals}}. Halfway through Oona's final, its machine goes silent. At noon a
+    accepted a whole campaign of previews together, one order for {{order_finals}}. Halfway through Oona's final, its machine goes silent. At noon a
     clip made with us is shown on television, and a crowd asks for previews. Oona is in that crowd, with a second kite, a
     blue one. Neither kite is on sale yet.
   small: >-
@@ -54,7 +54,7 @@ scope:
     - you: How much comes in?
       them: 'In the busiest hour, {{peak_previews}}. People accept about {{accept_pct}} of them. Some customers send a few clips, and some send thousands of finals at once.'
     - you: What waits did we promise?
-      them: 'A preview within {{preview_target_s}}, even in a crowd. A final within {{final_target_min}} at the usual peak. In a crowd a final may take longer, if we say how long before the person accepts.'
+      them: 'A preview within {{preview_target_s}}, even in a crowd. A final within {{final_target_min}} at the usual peak. In a crowd a final may take longer, if we say how long before the person accepts. So may an order of thousands.'
     - you: What machines do we have?
       them: 'Machines of {{acc_per_machine}}, with {{acc_memory}} of memory on each. The cloud can add {{extra_machines}} at most, and one takes {{lead_min}} to be ready.'
     - you: How sudden can a crowd be?
@@ -82,13 +82,13 @@ numbers_that_matter:
   - n: all_final_cost
     decides: 'What each clip that somebody keeps would cost if every prompt were made at full quality. Too much, so a preview comes first.'
   - n: kept_cost
-    decides: 'The same clip with previews first: ten previews and one final. Most of it is the final.'
+    decides: 'The same clip with previews first: ten previews and one final. Most of it is the final. Idle machines are left out of both.'
   - n: both_models
-    decides: 'Both models fit on one accelerator, with half its memory free. So memory isn''t the limit, and any machine can do either kind of work.'
+    decides: 'Both models fit on one accelerator, with half its memory free, and comparing a final''s tokens takes only {{work_bytes}} at a time. So memory isn''t the limit, and any machine can do either kind of work.'
   - n: preview_target_s
     decides: How far a line of previews may grow before something has to change.
   - n: final_target_min
-    decides: How many accelerators must work on one final together.
+    decides: 'One accelerator is far too slow for it, so several must share a final.'
 
 steps:
   - id: ask
@@ -170,15 +170,18 @@ steps:
       - try: Eight accelerators in different machines
         verdict: works at a cost
         why: 'the swap takes {{net_s}} in every step over the network between machines, against {{link_s}} inside one'
+      - try: Four accelerators of one machine
+        verdict: works at a cost
+        why: '{{four_min}} keeps the promise, with less than a minute for the line and a lost machine'
       - try: All eight accelerators of one machine
         verdict: our pick
-        why: 'the final is ready in {{final_wall_min}}'
+        why: 'the final is ready in {{final_wall_min}}, so almost three minutes are left for a wait or a failure, and a machine is free sooner for other work'
     worked: >-
       In each step every accelerator receives what the other seven worked out. Over the link inside the machine that takes {{link_s}} of a step that lasts {{step_wall_s}}. The whole final takes {{final_wall_min}}.
     cost: >-
       Swapping, and waiting for each other, costs a tenth of their speed. So a final now holds {{final_held_s}} instead of {{final_s}}. And it can only start on a machine with all eight free.
     leaves_open: 'Previews need one accelerator, for {{preview_s}}. Finals need eight at the same moment. What happens when both use the same machine?'
-    numbers: [final_one_min, final_target_min, link_s, net_s, step_wall_s, final_wall_min, final_held_s]
+    numbers: [final_one_min, final_target_min, four_min, link_s, net_s, step_wall_s, final_wall_min, final_held_s]
     term: sequence-parallelism
     pictures: ['one-or-eight:one', 'one-or-eight:eight', map:eight]
     ask: 'A final takes one accelerator {{final_one_min}}. How do we get it under {{final_target_min}}?'
@@ -206,7 +209,7 @@ steps:
         why: 'eight accelerators are never free together while previews keep coming'
       - try: Hold each free accelerator back until all eight are free
         verdict: works at a cost
-        why: 'the wasted time is small, {{drain_pct}} of a final; but previews wait while a machine empties, and one kind''s rush always slows the other'
+        why: 'little time is wasted; but previews wait while a machine empties, and one kind''s rush always slows the other'
       - try: Separate machines, sized by the work each kind brings
         verdict: our pick
         why: 'a preview never waits behind a final, each side is sized alone, and step 8 lends whole machines across'
@@ -215,7 +218,7 @@ steps:
       Previews need about a tenth of the machines, and they are what people sit and watch.
     cost: 'If people start to accept twice as many previews, the render side must double, with no more prompts than before. And a fifth of the machines stand idle at the peak.'
     leaves_open: 'At 11:31 an order for {{order_finals}} lands in the line for finals. Oona accepts a moment later.'
-    numbers: [drain_pct, peak_previews, preview_s, preview_need, preview_machines, final_held_s, final_need, render_machines]
+    numbers: [peak_previews, preview_s, preview_need, preview_machines, final_held_s, final_need, render_machines]
     term: littles-law
     pictures: ['eight-places:mixed', 'eight-places:apart', map:apart]
     ask: Previews need one accelerator each, finals need eight at once. Which machines do they run on, and how many do we hold?
@@ -235,8 +238,8 @@ steps:
       says: 'In one line, Oona''s final waits behind Bramblegate''s whole order. With every render machine busy, one comes free every {{free_s}}. That still makes {{order_ahead_min}} before hers can start.'
     idea: >-
       Keep a count for each customer in each line: the accelerator-seconds it has asked for there, divided by the share it pays for. When a clip is asked for,
-      it gets a place once, and keeps it. The place is the customer's count, or the place the line is serving now if that is higher. Then the count goes up from there by the clip's
-      estimate over the share. When a machine comes free, a scheduler takes the clip with the lowest place, and the earlier one on a tie. This is weighted fair queuing. A big order's places lie far up the line,
+      it gets a place once, and keeps it. A count that has fallen behind the place the line is serving now first moves up to it. The place is then the count, and the count goes up by the clip's
+      estimate over the share. When a machine comes free, a scheduler takes the clip with the lowest place, and the earlier one on a tie. This is weighted fair queuing. A big order's places lie far back,
       so others pass it, and it still gets every machine nobody else wants. An old count can't hold a customer back, and an idle night earns nothing, because nobody starts below the place being served.
     moves: [wrong-answer-failing, tiny-example]
     options:
@@ -245,18 +248,18 @@ steps:
         why: 'one order puts {{order_ahead_min}} in front of everybody'
       - try: A turn for each customer, one final at a time
         verdict: works at a cost
-        why: 'Oona is safe, but a ten-second final holds a machine {{long_times}} as long as a five-second one, and nobody gets the share they pay for'
+        why: 'Oona is safe, but if we later sell ten-second clips, one holds a machine {{long_times}} as long as a five-second one, and nobody gets the share they pay for'
       - try: A fixed number of machines for each customer
         verdict: works at a cost
         why: 'fair, but the spare machines stand idle while Bramblegate has work waiting'
       - try: 'Places by accelerator-seconds, against the share each one pays for'
         verdict: our pick
     worked: >-
-      Bramblegate pays for {{big_share}}, so each of its finals moves its count up by {{order_step}}. Its first finals take the {{spare_machines}} that stand free, and start at once. The line has reached the place of the last of them. The next one waits a step of {{order_step}} further on.
+      Bramblegate pays for {{big_share}}, so each of its finals moves its count up by {{order_step}}. Its first finals take the {{spare_machines}} that stand free, and start at once. The line has reached the place of the last of them. The next one waits a step of {{order_step}} further back.
       Oona's count is far behind, so her final gets the place being served now. That is lower, and the next free machine is hers. Her count then goes up by a whole final, {{final_held_s}}. A second final from her would wait behind about four of Bramblegate's.
       Bramblegate gets the machines nobody else needs, and its order is done in {{order_min}}.
     cost: >-
-      Bramblegate waits longer than it would in one line, and it is told so. The scheduler's counts must not be lost, so they live in the job store. A wrong estimate is wrong for a customer until its clip ends, when the count is corrected.
+      Bramblegate waits longer than it would in one line, and it is told so. It may swap places among its own clips. The scheduler's counts must not be lost, so they live in the job store. A wrong estimate is wrong for a customer until its clip ends, when the count is corrected.
     leaves_open: 'Oona''s final starts within seconds. It has done 17 of {{final_steps}} when its machine goes silent.'
     numbers: [order_ahead_min, free_s, order_step, spare_machines, order_min, final_held_s, long_times, big_share]
     term: weighted-fair-queuing
@@ -279,15 +282,15 @@ steps:
     idea: >-
       Between two steps, a final is only the current value of its tokens; its words and its settings are in the job store already. So after each step the machine saves those values to the file store, and
       then writes "step 17 done" in the job store. This is a checkpoint, saved progress that any machine can go on from. The save is written while the next step runs, so the machine doesn't wait.
-      The page only ever counts saved steps. A machine has each clip on a hold of {{hold_s}}, which it renews every few seconds. When a hold runs out, the scheduler gives the clip to another machine, ahead of the line.
+      The page only ever counts saved steps. A machine has each clip on a lease, a hold that runs out unless it is renewed: ours lasts {{hold_s}}, and is renewed every few seconds. When a hold runs out, the scheduler gives the clip to another machine, ahead of the line.
     moves: [options-with-verdicts, tiny-example]
     options:
       - try: Start again from the preview
         verdict: breaks
         why: 'progress goes back to zero, which we promised it never does; in time it would pass, {{restart_min}} at the worst'
       - try: Save every ten steps
-        verdict: breaks
-        why: 'progress goes back too, to 10'
+        verdict: works at a cost
+        why: 'the page counts only saved steps, so it would stand still for forty seconds at a time, and a lost machine repeats up to ten steps'
       - try: Save after every step
         verdict: our pick
         why: 'one save is {{save_bytes}} every {{step_wall_s}}, too little to slow anything'
@@ -349,7 +352,7 @@ steps:
     idea: >-
       Lend the difference. Every machine has both models in memory, so a render machine can make previews at once. When the line for previews grows, the scheduler gives the next render machine that ends its
       final to previews instead, whole, up to {{spare_machines}}. Those are the ones finals don't need at the usual peak, so accepted work keeps moving. When the crowd has gone, a machine takes no new previews, is empty seconds later, and goes back.
-      We wait for finals to end, and don't use preemption, which is stopping running work to make room for something more urgent. A final lasts only {{final_wall_min}}, and we borrow a fifth of the machines, so a fifth of that time is enough.
+      We wait for finals to end, and don't use preemption, which is stopping running work to make room for something more urgent. A final lasts only {{final_wall_min}}, and they end evenly spread, so a fifth of the machines come free in a fifth of that time.
     moves: [deciding-number, options-with-verdicts]
     options:
       - try: Hold machines for a noon like this all year
@@ -360,7 +363,7 @@ steps:
         why: 'no final would start while the crowd is here, and those people were promised one'
       - try: Stop running finals at the end of their step
         verdict: works at a cost
-        why: 'saves make it safe, and it gains some twenty seconds at the start; at 12:15 a preview would still wait about as long, and half-made finals stand still'
+        why: 'saves make it safe, and it gains some twenty seconds at the start; previews would still be short of machines, and half-made finals stand still'
       - try: Take each machine as its final ends, up to a limit
         verdict: our pick
         why: 'all {{spare_machines}} have changed over after {{lend_s}}'
@@ -369,7 +372,7 @@ steps:
     cost: >-
       Finals lose their spare machines just when the crowd starts to accept previews, so a line of finals builds up (step 10). And both models sit in every accelerator's memory all day, {{both_models}} of {{acc_memory}}.
     leaves_open: 'Previews have {{preview_reach}} and need {{spike_need}}. When the crowd leaves, a preview would wait {{lend_wait_min}}. We promised {{preview_target_s}}.'
-    numbers: [spike_need, preview_machines, final_need, render_machines, spare_machines, lend_s, preview_reach, lend_wait_min]
+    numbers: [spike_need, preview_machines, final_need, render_machines, spare_machines, lend_s, preview_reach]
     term: preemption
     pictures: ['noon-need:own', 'noon-need:borrowed', map:lend]
     ask: 'At noon previews need {{spike_need}}, and we hold {{preview_machines}}. New ones are {{lead_min}} away. Where do we find machines now?'
@@ -388,7 +391,7 @@ steps:
       against: preview_target_s
       says: 'Even with borrowed machines, the line for previews keeps growing. At 12:15 a preview would wait {{lend_wait_min}}, and we promised {{preview_target_s}}. There are no more machines to find.'
     idea: >-
-      Make each preview cheaper. The early steps decide where the kite is and how it moves, and later ones sharpen it. So a quick preview takes half the steps, each a bigger one.
+      Make each preview cheaper. The early steps decide where the kite is and how it moves, and later ones sharpen it. So a quick preview takes half the steps, and each clears twice the noise for the same work.
       The scheduler already works out the wait for each new preview. When that wait passes {{quick_at_s}}, new previews are made the quick way, and Oona's page says so. We go back when
       the line is short and the machines could make the last minute's previews the normal way. Giving everyone a little less, so that nobody gets nothing, is graceful degradation. A final is never cut: it takes all its
       {{final_steps}}, whichever preview it starts from.
@@ -407,10 +410,10 @@ steps:
       Oona asks for her blue kite just after noon. The page says "busy now, so this is a quick preview", and shows it within {{preview_target_s}}. The kite is a little soft, and she can
       see that it flies the way she wants. She accepts. Her page says how long the final will wait before she does.
     cost: >-
-      A soft preview is easier to misjudge. If people ask again more often, the crowd grows, so we count how often they do. And this carries {{quick_factor}} the usual peak at the very most, with every machine busy all the time. Past
+      A soft preview is easier to misjudge. If people ask again more often, the crowd grows, so we count how often they do. And a crowd a quarter bigger would keep every machine busy. Past
       that the page says "try again in a minute", in place of a wait we can't keep.
     leaves_open: 'Previews are quick again. But one in ten is accepted, so finals come at {{spike_factor}} their usual rate too, to fewer machines than usual.'
-    numbers: [lend_wait_min, preview_target_s, quick_s, quick_need, preview_reach, quick_factor, quick_at_s, final_steps]
+    numbers: [lend_wait_min, preview_target_s, quick_s, quick_need, preview_reach, quick_at_s, final_steps]
     term: graceful-degradation
     pictures: ['half-the-steps:normal', 'half-the-steps:quick', map:quick]
     ask: 'We have every machine we can get, and the line for previews still grows. What else can give?'
@@ -426,15 +429,15 @@ steps:
     reason:
       kind: number
       n: tail_min
-      says: 'At 12:15 the crowd is gone, and {{backlog}} are waiting. The last person in the crowd waits {{last_wait_min}} for a machine. New finals still arrive at the usual rate, so only the spare machines shorten the line, and it takes {{tail_min}} to clear, nearly three hours. For most of that time, finals take longer than we promise on an ordinary day.'
+      says: 'At 12:15 the crowd is gone, and has left {{backlog}} waiting. Its last person waits {{last_wait_min}} for a machine. New finals still arrive at the usual rate, so only the spare machines shorten the crowd''s line, and it takes {{tail_min}} to clear. For most of that time, finals take longer than we promise on an ordinary day.'
     idea: >-
       A machine needs {{lead_min}} from asking to its first clip, so ask when the need is coming, not when it is here. An autoscaler, a program that asks the cloud for machines and hands them
-      back, watches the accelerator-seconds waiting in each line. At noon it sees more than we can finish in time, and asks for all the cloud can give. They are too late for the crowd's previews. They work on its
-      finals. On ordinary days the same program follows yesterday's curve, {{lead_min}} ahead of it, and hands machines back in the evening. A machine that leaves takes no new work, and goes when its final is done.
+      back, adds up the accelerator-seconds waiting and those to come: one final for every ten previews asked for. An order that was told its own time is left out. At noon previews come in at {{spike_factor}} the usual peak, and their finals are more than we can finish in time, so it asks for all the cloud can give. They are too late for the crowd's previews. They work on its
+      finals. On ordinary days the same program follows yesterday's curve for both kinds of machine, {{lead_min}} ahead of it, and hands machines back in the evening. A machine that leaves takes no new work, and goes when its final is done.
     moves: [deciding-number, cost-split]
     worked: >-
-      Asked for at noon, {{extra_machines}} start on finals at 12:10. The crowd's last final then waits {{last_extra_min}}, not {{last_wait_min}}, and the line is gone {{tail_extra_min}} after 12:15, not {{tail_min}}. Nobody was told a time that counted on them: the wait shown before a person accepts uses only machines
-      we already hold, and gets shorter when new ones arrive. On an ordinary day, keeping the peak's machines day and night makes a kept clip cost {{kept_fixed}}. Following the day brings that to {{kept_follow}}.
+      Asked for at noon, {{extra_machines}} start on finals at 12:10. The crowd's last final then waits {{last_extra_min}}, not {{last_wait_min}}, and the crowd's line is gone {{tail_extra_min}} after 12:15, not {{tail_min}}. The rest of Bramblegate's order stands behind the crowd, and is ready {{order_late_min}} after 12:15. Bramblegate is told. Nobody was told a time that counted on them: the wait shown before a person accepts uses only machines
+      we already hold, and gets shorter when new ones arrive. On an ordinary day, with idle machines counted, keeping the peak's machines day and night makes a kept clip cost {{kept_fixed}}. Following the day brings that to {{kept_follow}}.
     cost: >-
       This is a trade: we may take longer in a crowd, if we say so first. The cloud may have no machines to give, and then the longer waits are the real ones. A false alarm pays for {{extra_machines}} that do nothing, {{false_alarm}} for ten minutes. We ask early anyway.
     leaves_open: 'Machines come and go all day, and each one works for many customers in an hour. Oona''s kites aren''t on sale yet. Who can see them?'
@@ -446,7 +449,7 @@ steps:
       - says: 'No, the crowd is nearly gone when they come'
         breaks: 'its previews are, but its finals aren''t: {{backlog}} are still waiting'
       - says: Ask when the machines look busy
-        breaks: 'a fleet with a line of ten looks as busy as one with a line of thousands; the work waiting tells them apart'
+        breaks: 'a fleet with a line of ten looks as busy as one with a line of thousands; the work waiting and to come tells them apart'
     exit: What does the autoscaler watch, whom do the extra machines help, and what do they save on an ordinary day?
 
   - id: private
@@ -504,7 +507,7 @@ final:
         - Previews arrive at several times the usual peak. The scheduler sees the wait for a new one grow.
         - Render machines go to previews as their finals end, up to the limit.
         - The wait passes {{quick_at_s}}, so new previews are quick ones, and the pages say so.
-        - At the same moment the autoscaler asks the cloud for more machines.
+        - At the same moment the autoscaler counts the finals to come, and asks the cloud for more machines.
         - Accepted previews join the line for finals, and each person is told the wait before saying yes.
         - The crowd leaves. Borrowed machines go back, the new ones help with finals, and are handed back when the line is short.
   stored: rows
@@ -516,7 +519,7 @@ recap:
 go_deeper:
   - id: pausing
     title: When stopping a final pays
-    covers: 'waiting works at any fleet size: a final lasts two minutes and we borrow a fifth of the machines; with ten-minute finals the change takes two minutes and previews miss their promise, so stop a final at the end of its step, keep the save, run previews, go on later on any machine; stop those highest above the place being served first, and each at most twice, or it never ends'
+    covers: 'the change takes the machines needed, times how often a final ends; longer finals alone change nothing, since the fleet grows with them; with a fifth as many, each five times as long, previews miss their promise, so stop a final at the end of its step and go on later from its save; highest places first, each at most twice, or it never ends'
     pictures: [pause]
   - id: dearer
     title: Longer clips, and two passes a step
@@ -528,17 +531,17 @@ go_deeper:
     pictures: [side-by-side]
   - id: pushy-client
     title: A program that asks again and again
-    covers: 'the same key is the same clip, so it adds nothing; new keys only push that customer''s own places further up the line; a cap on how many clips each customer may have waiting, set by plan and above their largest order; past it "busy, ask again in so many seconds", a little different for each so they don''t all return together'
+    covers: 'the same key is the same clip, so it adds nothing; new keys only push that customer''s own places further back; the count belongs to whoever pays, so many small accounts win nothing; a cap on how many clips each customer may have waiting, set by plan and above their largest order; past it "busy, ask again in so many seconds", a little different for each so they don''t all return together'
   - id: store-down
     title: When the job store is down
-    covers: 'no step can be written, so every hold would run out at once and healthy finals be given away; a hold counts as run out only while the store has been answering; when many run out together, extend them all and call a person; machines keep trying to write, and stop only when refused; a standby copy takes over'
+    covers: 'no step can be written, so every hold would run out at once and healthy finals be given away; a hold counts as run out only while the store has been answering; when many run out together, extend them all and call a person; machines keep their saves themselves, since their passes have run out too, keep trying to write, and stop only when refused; a standby copy takes over'
     pictures: [all-at-once]
   - id: new-model
     title: Changing the model
     covers: 'a final ends on the version it began on, and an accepted preview''s saved state only fits its own version; move machines a few at a time, each empty first; the old version stays until its last final and its last kept preview are done; new versions change the accelerator-seconds, so measure before moving the fleet'
   - id: no-hurry
     title: A cheaper final with no promised time
-    covers: 'for orders such as Bramblegate''s that can wait until night; runs only on machines nobody else wants, and is stopped first; the machines are cheap ones the cloud may take back at short notice, which saves after every step make safe; it fills the quiet hours, so the cost of a kept clip falls'
+    covers: 'for orders such as Bramblegate''s that can wait until night; runs only on machines nobody else wants, and is stopped first; the machines are cheap ones the cloud may take back at short notice, which saves after every step make safe; it fills the fifth we keep free at any hour, since step 10 hands back what the night doesn''t need; so the cost of a kept clip falls'
     pictures: [night]
   - id: watch
     title: What gives way first, and what to watch
@@ -609,13 +612,13 @@ pictures:
     where: lend
     stages: [own, borrowed]
   - id: half-the-steps
-    shows: 'Oona''s blue kite after each step: the normal preview with a long wait before it, then the quick one, soft, with its flight still easy to judge'
+    shows: 'A blue kite after each step: the normal preview by 12:15 with a long wait before it, then the quick one, soft, with its flight still easy to judge'
     kind: 'hand-made drawing, two stages'
     look: sketch
     where: quick
     stages: [normal, quick]
   - id: after-noon
-    shows: 'From noon on: the crowd, and the line of finals until it is gone, with the same machines, then with more asked for at noon'
+    shows: 'After the crowd: the time until its finals have started, and its last one''s wait, with the same machines, then with more asked for at noon'
     kind: 'bands on a time axis, two stages'
     look: clean
     where: early
@@ -662,7 +665,7 @@ pictures:
     look: sketch
     where: store-down
   - id: night
-    shows: 'A day''s work in busy machines, with the no-hurry finals filling the quiet hours'
+    shows: 'A day''s work and the machines held a step above it, with the no-hurry finals in the gap and on cheap machines'
     kind: hand-made drawing
     look: sketch
     where: no-hurry
