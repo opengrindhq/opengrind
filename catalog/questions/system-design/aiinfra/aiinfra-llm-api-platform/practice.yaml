@@ -1,0 +1,180 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the platform that outside developers call to use a large language model. It takes {{requests_per_day}} with
+  {{active_keys}} in use, and streams each answer back, the first word within {{ttft_s}}. Keys leak, connections and machines
+  fail, and one customer's burst must not slow the others. Every answer ends once, is billed once, and is seen only by its owner.
+plan:
+- part: 'Scope: who calls, the limits, what must never happen'
+  minutes: 6
+- part: One call that works, and its key
+  minutes: 10
+- part: How much each customer may use
+  minutes: 14
+- part: One answer and one bill, whatever is lost
+  minutes: 14
+- part: Whose call it is, and what it costs
+  minutes: 6
+checkpoints:
+- id: first-word
+  case: Osk's answer takes {{answer_s}} to make. What does he see after one second, and what is still open?
+  passes: The first words. Fernbed's one request is still open, and each token comes back on it as it is made.
+  steps:
+  - one-call
+  hints:
+  - Must a reply arrive all at once?
+  - A web reply can be sent in pieces while the request stays open.
+  - The gateway holds Fernbed's request open and sends each token on as an event.
+- id: copied-list
+  case: Someone copies a backup of everything you keep about keys. Whose account can they use?
+  passes: Nobody's. The list holds ids and hashes of long random secrets, and no hash can be turned back.
+  steps:
+  - hashed-key
+  hints:
+  - Do you ever need to read a secret back?
+  - You only need to recognise it when it comes in.
+  - Show the secret once, keep a hash, and compare hashes on every call.
+- id: silent-gateway
+  case: Imke presses Stop, and one of the {{gateways}} is cut off from your key store. What does her page say, and when does the key
+    stop there?
+  passes: It says one gateway hasn't confirmed. After {{expire_s}} with no news that gateway shuts itself, and only then does the page
+    say Stopped.
+  steps:
+  - stop-key
+  hints:
+  - How do you know which gateways have the change?
+  - What should a gateway do with a list it can't refresh?
+  - Number the changes, count the reports, and let a gateway shut itself when it has heard nothing for too long.
+- id: all-silent
+  case: The key store stops for two minutes, and all {{gateways}} hear nothing. Can Fernbed still make calls?
+  passes: Yes. The gateways ask each other, see that nobody has news, and keep serving on the old list. A person is called, and any
+    Stop shows "not confirmed".
+  steps:
+  - stop-key
+  - lost-parts
+  hints:
+  - What does your rule for one silent gateway do when all are silent?
+  - How could a gateway tell that it isn't the only one?
+  - If most gateways have heard nothing, keep serving, call a person, and say "not confirmed".
+- id: same-calls
+  case: Haldrake sends {{big_calls}} as always, but each prompt is now {{file_tokens}}. Do Fernbed's answers slow down?
+  passes: No. The limit counts tokens of work, so only {{limited_calls}} of the files get in, and the rest hear when to try again.
+  steps:
+  - count-work
+  hints:
+  - What grew tonight, if not the number of calls?
+  - What does a copy run short of?
+  - Count each account's tokens of work in one shared bucket, and refuse what it doesn't cover.
+- id: long-reports
+  case: Haldrake asks for a long report on each record, as fast as its limit allows. How many can run before your limit sees them?
+  passes: Only as many as the bucket covers, because each call takes its longest answer out before it starts. Counted at the end instead,
+    {{late_calls}} would be open first.
+  steps:
+  - hold-back
+  hints:
+  - When do you know how long an answer is?
+  - What is the most it could be?
+  - Hold the prompt and the longest answer at the start, and give back what isn't used.
+- id: small-bucket
+  case: Imke never sets a maximum answer. Six gardeners ask at the same moment. What happens, and what should she change?
+  passes: The bucket covers {{fern_held}}, and one hears to try again in {{fern_wait_s}}. If she sets the most at {{careful_answer}}, the
+    bucket covers {{fern_careful}}.
+  steps:
+  - hold-back
+  hints:
+  - What does each of her calls hold?
+  - How does that compare with what her answers use?
+  - A lower maximum holds less, so more calls start together.
+- id: warm-sunday
+  case: The fleet is asked for {{surge_use_pct}} of what it can do, and nobody is over their limit. Osk's call comes last. Does he
+    get his plan?
+  passes: Yes. The next place goes to the account using the smallest part of its limit, and Fernbed uses little. A call that has waited
+    {{wait_left_ms}} is refused before any work is done on it.
+  steps:
+  - who-waits
+  hints:
+  - Who gets the place in one line for everybody?
+  - Compare each account with its own limit, not with the others.
+  - Give each account a line, serve the one furthest below its limit, and refuse a call that would be late.
+- id: twice-sent
+  case: Fernbed's server restarts in the middle of plan-7 and sends it again, to another gateway. How many answers are written?
+  passes: One. The name is already in the shared list of calls, so the second try starts nothing and holds nothing.
+  steps:
+  - call-name
+  hints:
+  - Who knows that this is a retry?
+  - The app can give the call a name before it first sends it.
+  - Write the name in one step that works only if it's new, and let a later try find it.
+- id: missed-part
+  case: Fernbed comes back with 120 tokens, and the copy is at 160. What does it receive?
+  passes: Tokens 121 to 160 at once, then each new one, from a numbered list kept outside the connection. Nothing is written twice.
+  steps:
+  - kept-stream
+  hints:
+  - Can the model write the same words again?
+  - Where could the tokens be, if both ends may restart?
+  - Keep each token with its number before sending it, and send from the number the app has.
+- id: slow-copy
+  case: A copy goes silent at token 200 and is replaced. Then it wakes and offers its own token 201. What does Osk see?
+  passes: Only the second copy's 201. Each attempt has a number, and the kept list refuses tokens from an attempt that is over.
+  steps:
+  - second-copy
+  hints:
+  - Does silent mean dead?
+  - How can the list of tokens tell the two copies apart?
+  - Number the attempts, and take tokens only from the newest.
+- id: double-report
+  case: For plan-7, one report never came and the last one came twice. What does the bill say?
+  passes: '{{call_work}}, once. The row keeps the highest token number it has heard, and the scheduler reports for the copy that died.'
+  steps:
+  - one-row
+  hints:
+  - What happens if each report adds to a total?
+  - Let a report say how far the answer has got.
+  - Keep one row a call, and only ever raise its number.
+- id: same-name
+  case: Bramhurst says "plan-7, I have nothing yet". Fernbed has a plan-7 too. What does Bramhurst get?
+  passes: '"No such call". The gateway puts the account from the key in front of the name, and nothing is found by a name alone.'
+  steps:
+  - whose-call
+  hints:
+  - What does a caller send when it only comes back for the rest?
+  - Which part of a call can't it make up?
+  - Keep everything under the account and the name, with the account taken from the key.
+- id: idle-night
+  case: The fleet is {{avg_use_pct}} busy over a day. Haldrake has a million old records to work through by tomorrow. What do you offer?
+  passes: Half the price for work that may take a day. It runs only while live calls leave room, and brings the cost of a million tokens
+    of work towards {{cost_filled}}.
+  steps:
+  - quiet-hours
+  hints:
+  - When does the fleet have room?
+  - Who doesn't mind waiting until then?
+  - Sell the quiet hours cheaper, and start that work only below the planned load.
+self_check:
+  mid:
+  - I sent the answer back as it was made, on one open reply.
+  - I kept hashes of keys, never the keys.
+  - I gave each account a limit, in one shared place.
+  - I made sure a retry doesn't start a second answer.
+  senior:
+  - I counted limits in tokens of work, and held the longest answer.
+  - I chose who waits when everyone is inside their limit.
+  - I kept numbered tokens outside the connection.
+  - I had another copy carry on, and shut out the first.
+  - I billed from one row that a repeated report can't change.
+  staff:
+  - I said when a stopped key is over, and what happens when the news stops for everyone.
+  - I took the account from the key for everything we keep, and tested that it holds.
+  - I worked out the cost at the fleet's real load, and filled the quiet hours.
+  - I said what each part does when another one stops.
+variants:
+- id: many-models
+  title: Several models behind one address
+  change: Developers may now choose between a small model and a large one, each on its own copies. What changes in the unit of work, the
+    limits and the price?
+- id: long-jobs
+  title: Answers that take an hour
+  change: A new kind of call works for an hour before it ends. What happens to the hold, the open reply, the kept tokens and a lost copy?
+- id: own-country
+  title: Text that may not leave a country
+  change: Some customers' text must stay in one country, prompts and kept tokens included. What changes for the gateways, the logs and the
+    choice of copies?
