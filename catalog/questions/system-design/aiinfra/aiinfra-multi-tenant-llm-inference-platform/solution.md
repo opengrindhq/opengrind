@@ -8,7 +8,7 @@ We'll follow two customers that have never met. Wrenlow repairs sewing machines,
 
 Both bought the same ready-made repair instructions. Each puts them at the start of every prompt, before the person's own question. We'll call that fixed start the **opening**.
 
-At 10:00 Signe asks Wrenlow why her machine skips stitches. At 10:15 Dunmarrow starts to send the same instructions too. At 10:30 it adds each shopper's order number to its first line. At 11:55 it opens a sale.
+At 10:00 Signe asks Wrenlow why her machine skips stitches. At 10:10, seconds after Wrenlow's next question, Dunmarrow starts to send the same instructions too. At 10:30 it adds each shopper's order number to its first line. At 11:59 it opens a sale.
 
 Each time, we ask one thing: how long does Wrenlow's next person wait for a first word?
 
@@ -63,11 +63,11 @@ Size one copy first. The weights are {{weight_bytes}}, more than one accelerator
 
 A copy works through {{copy_rate}}, reading or writing. A request makes it work through {{work_full}}: the opening, the question and the answer.
 
-At the peak, then, {{copies_none}} are enough for everybody together. That's about half a copy for each company.
+Plan each copy to be {{plan_use}} busy at the peak. Then {{copies_none}} are enough for everybody together, about half a copy for each company.
 
 {{figure: apart}}
 
-So we run one fleet, and put a **gateway** in front, the server every request reaches first. It checks the customer's key, writes the customer's name on the request, and streams the tokens back. Behind it, a server called the **router** sends each request to any copy with room.
+So we run one fleet, and put a **gateway** in front, the server every request reaches first. It checks the customer's API key, the password its programs send. It writes the customer's name on the request, and streams the tokens back. Behind it, a server called the **router** sends each request to any copy with room.
 
 A customer on machines it shares is called a **tenant**.
 
@@ -77,7 +77,7 @@ A customer on machines it shares is called a **tenant**.
 | A process for each customer on the same accelerators | Breaks: each process holds its own {{weight_bytes}} of weights, so two don't fit |
 | One fleet, any request on any copy | Our pick |
 
-The cost is that strangers now share memory and time. Nothing yet says who comes first, or what one may notice of another.
+The cost is that strangers now share memory and time.
 
 Signe's question reaches a copy where no other prompt is waiting. Even there, her first word comes too late.
 
@@ -99,23 +99,23 @@ The next request that starts with the same tokens points at those blocks. The co
 
 Blocks can be reused up to the first token that differs, and not one after it. And we keep only the part the customer marked as fixed. A person's own question is never kept.
 
-Wrenlow's next person, on the same copy, waits {{first_kept_s}} in place of {{first_full_s}}. The answer is no different for it.
+Wrenlow's next person, on the same copy, waits {{first_kept_s}} in place of {{first_full_s}}. The answer is no different. It ends with a count of the prompt's tokens, and of how many we found already read.
 
 The fleet shrinks as well. If {{found_pct}} of requests find their opening, a request makes a copy work through {{work_avg}} on average. Then {{copies}} do the work of {{copies_none}}.
 
 The cost is memory. A kept opening is {{opening_cache}}, so the room beside the weights holds a few dozen. We have thousands of customers.
 
-At 10:15 Dunmarrow sends its first prompt, with the same instructions. The copy finds them.
+At 10:10 Wrenlow asks again. Seconds later Dunmarrow sends its first prompt, with the same instructions. By luck it reaches the same copy, which finds them.
 
-## Step 3: Give every customer keys of its own {#own-keys}
+## Step 3: Give every customer a secret of its own {#own-keys}
 
-Dunmarrow has never sent this text before. Yet its first word comes after {{first_kept_s}}, and the count at the end of its answer says {{opening_tokens}} were already read. So somebody else here sends exactly this.
+Dunmarrow has never sent this text before. Yet its first word comes after {{first_kept_s}}, and its count says {{opening_tokens}} were already read. So somebody else here sends exactly this. Once was enough to learn it.
 
 > Think first: Two companies open their prompts with the same text. Should the second find what the first left behind?
 
 {{figure: same-text@one-shelf}}
 
-No answer was wrong, and nobody saw anybody's text. But a company could guess a rival's instructions, send each guess, and watch the clock. Learning a secret from how long an answer takes is called a **timing side channel**.
+Nobody saw anybody's text. But a company could guess a rival's instructions, send each guess, and watch the clock. Learning a secret from how long an answer takes is called a **timing side channel**.
 
 So make a kept opening findable only by the customer who sent it. The gateway keeps a secret for each customer. It cuts each prompt into tokens, and files each block of the opening under a code made with that secret.
 
@@ -127,7 +127,7 @@ The code is a *keyed hash*: a short fingerprint of some text that nobody can mak
 
 The same text from two customers gets two different codes, and they never meet. As a second lock, the copy checks every block it finds. Is it this customer's, and are the tokens the same? If not, it reads the text again and raises an alarm.
 
-Now Dunmarrow's prompt finds nothing, and is read whole in {{first_full_s}}. Neither company can tell that the other exists.
+Now Dunmarrow's prompt finds nothing, and is read whole in {{first_full_s}}. Neither company can tell from this that the other sends the same text.
 
 | Option | Verdict |
 |---|---|
@@ -135,7 +135,7 @@ Now Dunmarrow's prompt finds nothing, and is read whole in {{first_full_s}}. Nei
 | Share them, but hold back every first word and report none found | Works at a cost: copies still save the work, but everyone waits {{first_full_s}} and no bill shows the saving |
 | File them under a secret of each customer, and check every block found | Our pick |
 
-The cost is that text two customers share is kept twice. That's little, since most instructions are a company's own. There is also a secret for each customer to guard. If one leaks, the customer gets a new one, and its openings are read again once.
+The cost is that text two customers share is kept twice, and there's a secret for each customer to guard. If one leaks, the customer gets a new one, and its openings are read again once.
 
 Wrenlow's opening is private now. It sits on one copy, and there are {{copies}}.
 
@@ -153,7 +153,7 @@ For each request, the router looks at the copies that keep the opening, and at t
 
 {{figure: pick-copy}}
 
-Copy c1 keeps Wrenlow's opening and has two prompts waiting, so the request would start there after {{home_wait_s}}. Copy c2 has none waiting, but must read everything, which takes {{first_full_s}}. It goes to c1.
+We'll say a request *starts* when its first word comes. Copy c1 keeps Wrenlow's opening and has two prompts waiting, so the request would start there after {{home_wait_s}}. Copy c2 has none waiting, but must read everything, which takes {{first_full_s}}. It goes to c1.
 
 The router picks the smallest sum, and counts the request in that copy's queue from then on. This is **cache-aware routing**: sending a request where it starts soonest, counting what each copy already keeps.
 
@@ -187,18 +187,18 @@ When a copy needs a place, the opening unused for longest moves to ordinary memo
 
 Each copy gets {{host_room}} of its machine's memory, room for {{openings_host}} more. With both kinds, an unused opening lasts about {{both_min}}. So Wrenlow's is there.
 
-Another machine can fetch an opening too, over the network. So the router now adds a third wait to its sum: getting the opening.
+Another machine can fetch an opening too, over the network. A copy fetches while it reads the prompts ahead. So the router counts whichever takes longer, the queue or the fetch, and then the new part.
 
 {{figure: four-starts}}
 
-From ordinary memory, a request starts after {{host_start_s}}. From another machine it's {{net_start_s}}, inside the target only when no other prompt is waiting. Reading it again misses the target anyway.
+From ordinary memory, a request starts after {{host_start_s}}. From another machine it's {{net_start_s}}, only just inside the target. Reading it again misses the target.
 
 The code and the check travel with each block. So moving one changes nothing about who may find it.
 
 | Option | Verdict |
 |---|---|
 | Never drop a customer's opening | Breaks: new ones come every second, and soon no memory is left for running answers |
-| Keep every opening in a store on the network | Works at a cost: each request waits for the network, and barely makes the target with no queue at all |
+| Keep every opening in a store on the network | Works at a cost: each request waits for the network, and even with no queue barely makes the target |
 | Move idle ones to the machine's own memory | Our pick |
 
 The cost is most of each machine's ordinary memory, and a machine that dies takes both kinds with it. This memory fills up as well. An opening left alone for much longer is lost, and read again.
@@ -217,17 +217,19 @@ These fill the fleet's memory. An unused opening now lasts {{flood_min}}, and Wr
 
 Dropping the one unused for longest sounds fair. But Dunmarrow's useless ones are always the newest, so everyone else's go first.
 
-Instead, give each customer an amount of room, in line with the rate it bought. The router's directory already says who keeps what. So it adds up each customer's openings over the whole fleet, and tells the copies who is over.
+Instead, give each customer an amount of room, in line with the rate it bought. Wrenlow's part would be less than one opening, so nobody gets less than a few. Even for {{customers}} customers, that's a small part of the fleet's places.
+
+The router's directory already says who keeps what. So it adds up each customer's openings over the whole fleet, and tells the copies who is over.
 
 {{figure: places}}
 
-A copy that needs a place looks first for openings of a customer that's over its room. It drops the one unused for longest among those. Only if it finds none does it drop the oldest of all. Such a limit is a **cache quota**.
+A copy that needs a place looks first for openings of a customer that's over its room. It drops the one unused for longest among those. Only if it finds none does it look at everyone's. Such a limit is a **cache quota**.
 
-While memory has places nobody wants, anyone may use them. So the room is a promise for when memory is short, not a wall.
+While memory has places nobody wants, anyone may use them.
 
-Dunmarrow bought {{big_share_pct}} of the fleet, so it has room for {{big_room}}. Its useless ones fill that in under three minutes. From then on, each new one drops one of its own.
+Dunmarrow bought {{big_share_pct}} of all the work we sell, so it gets that part of the places: room for {{big_room}}. Its useless ones fill that in under three minutes. From then on, each new one drops one of its own.
 
-For everyone else, an unused opening lasts about {{room_min}} again. Wrenlow's is still there ten minutes after its last question. A much longer silence would still lose it.
+For everyone else, an unused opening lasts about {{room_min}} again. So Wrenlow's is still there.
 
 | Option | Verdict |
 |---|---|
@@ -236,13 +238,13 @@ For everyone else, an unused opening lasts about {{room_min}} again. Wrenlow's i
 | A fixed part of each copy's memory for each customer | Works at a cost: nobody can push anyone out, but {{customers}} slices are too thin to hold one opening each |
 | Room for each customer over the whole fleet, lent while it's idle | Our pick |
 
-Room also hides something. A customer inside it rarely loses an opening because a stranger was busy, so its own losses tell it little.
+Room also closes a side channel like the one in Step 3. Without it, a company could tell how busy strangers are from how soon its own openings vanish. Inside its room, it rarely loses one to a stranger.
 
 The cost is that a customer over its room loses openings it may want back. And the counts reach the copies a second or so late.
 
-Room for openings doesn't take away the extra work, either. Reading Dunmarrow's openings again keeps the fleet {{flood_use_pct}} busy. Step 8 limits that at the door.
+Room doesn't take away the extra work, either. Reading Dunmarrow's openings again keeps the fleet {{flood_use_pct}} busy. Step 8 limits that at the door.
 
-Dunmarrow's count says none were found, which is how it notices. It moves the order number behind the mark. At 11:55 its sale opens, and its prompts arrive {{burst_times}} as fast.
+Dunmarrow's count says none were found, which is how it notices. It moves the order number behind the mark. At 11:59 its sale opens, and its prompts arrive {{burst_times}} as fast.
 
 ## Step 7: Take turns inside each step {#turns}
 
@@ -254,15 +256,17 @@ Then Wrenlow's noon question arrives. Read in order, it starts after {{line_s}}.
 
 {{figure: step-turns@in-order}}
 
-A copy works in steps, one every {{tpot_ms}}. Reading the weights and the running answers' keys and values takes {{step_read_ms}} of that. The sums run alongside and fill the whole step. So sums are what we have to share.
+A copy works in steps, one every {{tpot_ms}}. Reading the weights and the running answers' keys and values takes {{step_read_ms}} of that. The chip calculates at the same time, and that takes the whole step. So calculating is what runs short, and what we have to share.
 
 In each step, every running answer gets its next token first. The rest of the step reads waiting prompts, a slice at a time. Share that rest evenly between the customers who have a prompt waiting, not between the prompts.
 
 {{figure: step-turns}}
 
-With two customers waiting, each gets half. If one has less to read than its half, the other takes what's left. Within one customer's part, prompts whose opening was found go first, since they're short.
+With two customers waiting, each gets half. If one has less to read than its half, the other takes what's left.
 
 Wrenlow's request is read from the moment it arrives, and starts after {{turns_s}}. The copy does the same work in the same time. Only the order changes.
+
+Turns are equal, whatever each customer bought. Longer turns for large customers would slow the first words of small ones. And ten accounts of one company must count as one customer.
 
 One customer slowing another on the same machine is called a **noisy neighbor**. Turns keep the noise in the neighbor's own line.
 
@@ -272,21 +276,19 @@ One customer slowing another on the same machine is called a **noisy neighbor**.
 | Send Wrenlow to another copy | Breaks: every other line is as long. A copy with no queue could fetch the opening, but in the sale there is none |
 | Each step shared evenly between customers | Our pick |
 
-The cost falls on Dunmarrow. Its last prompt slips from {{last_in_line_s}} to {{line_s}}, past the target. And the more customers wait on one copy, the smaller each one's part.
+The cost is Dunmarrow's. Its last prompt slips from {{last_in_line_s}} to {{line_s}}, past the target. And the more customers wait on one copy, the smaller each one's part.
 
 A turn on one copy says nothing about all the others. Dunmarrow now waits on nearly every copy, and gets its turn on each.
 
 ## Step 8: Lend spare room, and say busy early {#spare-room}
 
-All of Dunmarrow's sale would ask the fleet for {{burst_use_pct}} of what it can do. Turns keep Wrenlow quick, but they only choose who waits. Every minute adds {{grow_s}} of reading to each copy's queue, all of it in Dunmarrow's own line.
+Noon is also our busiest hour. With the whole sale on top, the fleet would need {{burst_use_pct}} of what it can do. Turns keep Wrenlow quick, but they only choose who waits. Every minute adds {{grow_s}} of reading to each copy's queue, all of it in Dunmarrow's own line.
 
 > Think first: The sale asks for more than the fleet can do. Whom do we turn away, and when?
 
 {{figure: tank@all-in}}
 
-Its shoppers would wait longer and longer, for answers that come too late. A request we can't serve in time should hear so at once.
-
-So decide at the door, for the whole fleet. The router counts each customer's work over the last few seconds, on every copy together. It counts tokens a copy really works through, so an opening that's found costs nothing.
+A request we can't serve in time should hear so at once. So decide at the door, for the whole fleet. The router counts each customer's work over the last few seconds, on every copy together. It counts tokens a copy really works through, so an opening that's found adds almost nothing.
 
 {{figure: tank}}
 
@@ -294,11 +296,13 @@ A customer within the rate it bought is always let in. Above it, a customer borr
 
 Each busy answer names its own wait of a few seconds, so they don't all come back together. This is **admission control**: deciding at the door which requests to let in, before any work is done for them.
 
-The rates we sell add up to no more than the fleet's planned load. So requests within them always fit.
+The rates we sell add up to no more than that line. So requests within them fit, even when everyone uses all of theirs.
 
 At its peak the fleet is planned at {{plan_use}} busy. Up to the line it can take {{lend_rps}} more like Dunmarrow's, and the sale adds {{extra_rps}}.
 
-The first of those are inside the rate it bought, since its usual traffic uses about half of that. The next are borrowed. The rest hear busy at once.
+The first of those are inside the rate it bought. Dunmarrow's opening is nearly always found, so each of its requests is about half the work of an average one. Its usual traffic then uses about half its rate.
+
+The next are borrowed. If two customers borrow at once, they share the spare room in line with the rates they bought. The rest hear busy at once.
 
 Why not lend nearer to full? Requests come in clumps, and the fuller a copy, the longer a clump takes to clear. What we don't lend also covers a lost machine, and customers who come back to the rate they bought. The line is a choice, to check against real waits.
 
@@ -321,7 +325,7 @@ The sale grew within one minute. A new machine is of no use for {{ready_new_min}
 
 {{figure: getting-ready}}
 
-So keep copies that are already running. Some customers send work due by tomorrow, at a lower price: {{later_rps}} on average. We run it on {{spare_copies}} spare copies, with the same model on the same kind of machine.
+So keep copies that are already running. Some customers send work due by tomorrow, at a lower price: {{later_rps}} on average. We run it on {{spare_copies}} spare copies, with the same model on the same kind of machine. That many bring the fleet back to {{lend_pct}} busy with the whole sale let in.
 
 {{figure: sale-spares@before}}
 
@@ -329,11 +333,13 @@ When the fleet nears its line, that work stops, to be done again later. Each spa
 
 {{figure: sale-spares}}
 
-This is a **warm pool**: copies that are already running and loaded, kept for a surge. Within a few seconds, the fleet is back at {{lend_pct}} busy with the whole sale let in, and the busy answers stop. The same spares stand in when a machine dies.
+This is a **warm pool**: copies that are already running and loaded, kept for a surge. Within a few seconds, the busy answers stop. The same spares stand in when a machine dies.
 
 Why must the opening be there first? A copy without it works through {{work_full}} for each request, in place of {{work_kept}}. A spare that starts empty adds far less room than the router thinks.
 
-And why so many spares? Not because Dunmarrow was promised its surge. We keep them because the work that waits pays for them. Without it, we'd hold a few for lost machines, and the sale would hear busy.
+Why can we afford so many? The work that waits more than fills the spares, and the rest of it runs at night, on the fleet's own idle copies. Its lower price has to cover what the spares cost.
+
+Dunmarrow was never promised its surge. Without that work, we'd hold a few spares for lost machines, and the sale would hear busy.
 
 | Option | Verdict |
 |---|---|
@@ -341,7 +347,7 @@ And why so many spares? Not because Dunmarrow was promised its surge. We keep th
 | Enough copies for the largest surge, idle until it comes | Works at a cost: always ready, and {{spare_cost_h}} an hour for copies that do nothing |
 | Spares that do work that can wait | Our pick |
 
-The cost is that the size rests on that work. If customers stop sending it, we pay for idle spares or keep fewer. And two surges at once are more than they hold. Then the line at the door holds again.
+The cost is that the size rests on that work. And two surges at once are more than the spares hold. Then the line at the door holds again.
 
 The sale is over. Dunmarrow and Wrenlow both ask what they owe, and why.
 
@@ -351,23 +357,23 @@ This morning Dunmarrow's order number sat in its first line for a while. It sent
 
 > Think first: Two customers send and get back the same number of tokens. Do they cost us the same?
 
-So charge for what the copies did. After every step, a copy writes down how long the step took, and how many tokens it worked through for each customer.
+So charge for what the copies did. After every step, a copy writes down how many tokens it worked through for each customer, and how many a full step would have held.
 
 {{figure: split-step}}
 
-A **meter**, a program that reads those lines, splits each step's cost in that proportion. Then it adds them up by customer and hour. This is **cost attribution**: splitting what the machines cost between the customers who caused it.
+A **meter**, a program that reads those lines, charges each customer for its tokens, at what a token costs in a full step. The unused rest of the step goes on a line of our own. Then it adds them up by customer and hour. This is **cost attribution**: splitting what the machines cost between the customers who caused it.
 
-Tokens found kept aren't worked through. So a customer that keeps its opening steady pays less, and the count at the end of each answer shows why.
+Tokens found kept aren't worked through. So a customer with a steady opening pays less, and the count on each answer shows why. The room comes with the rate.
 
-What no customer caused goes on a line of our own: idle copies, and work done again after a machine died or a spare was called away. An opening read again after a long silence is its customer's. Every hour, all the lines together must equal what the fleet cost. If they don't, the meter is wrong.
+Our own line also takes idle copies, and work done again after a machine died or a spare was called away. An opening read again after a long silence is its customer's. Every hour, all the lines together must equal what the fleet cost. If they don't, the meter is wrong.
 
 {{figure: three-bills}}
 
-A million tokens worked through costs {{cost_work_m}}, once the idle quarter of each copy is spread over them. A customer whose opening is never found pays that for every million in and out.
+A million tokens worked through costs {{cost_work_m}}. A customer whose opening is never found costs us that for every million in and out. One whose opening is always found costs {{cost_kept_m}}. Only the work differs.
 
-One whose opening is always found pays {{cost_kept_m}}. The model and the tokens are the same, and only the work differs.
+The price is another matter, because it has to cover our own line too. A quarter of each copy is unused even at the peak. So a million tokens worked through must sell for {{charge_m}} or more.
 
-The cost is a line from every copy in every step. And some steps are held up by memory, not sums. Those need another rule, which Go deeper gives.
+The cost is a line from every copy in every step. And some steps are held up by memory, not calculating. Those need another rule, which Go deeper gives.
 
 We promised two things we haven't shown. No company can find another's opening, and a sale doesn't slow a stranger.
 
@@ -377,25 +383,27 @@ Next month, a change leaves the customer out, both where block codes are made an
 
 > Think first: Every answer still looks right. How would we know that one customer could find another's opening?
 
-So be the customers who try. We run two test customers, East and West, through the same gateway as everyone. Each test names one copy, and one of the three places an opening can come from.
+So be the customers who try. We run two test customers, East and West, through the same gateway as everyone. Each test names one copy, and one of the three places an opening can come from. The router sends it to that copy, and the copy looks nowhere else.
 
 {{figure: east-west@east}}
 
-East sends that copy an opening no one has ever sent. Then the opening is moved to the place under test, and East sends it again. This time it must be found, or the test proves nothing.
+East sends that copy an opening no one has ever sent. The opening is moved to the place under test, and East sends it again. This time it must be found, or the test proves nothing.
 
-Then West sends the same text, to the same copy and the same place. It must find nothing.
+Finding it brings it back into the copy's own memory. So it's moved to the place under test once more. Then West sends the same text to the same copy, and must find nothing.
 
 {{figure: east-west}}
 
-Why the same copy? On any other, West would find nothing even with the rule broken. The test would pass for the wrong reason.
+Why the same copy and place? Anywhere else, West would find nothing even with the rule broken. The test would pass for the wrong reason.
 
 If West finds a single token, the copy is taken out and a person is called. This is an **isolation test**: customers of our own that try, all day, to find each other's openings.
 
-One test is judged by the count of tokens found, since so short a text saves little time. Over many tests, West's first word must also take as long as for a text nobody has sent.
+One test is judged by the count of tokens found, since so short a text saves little time. Over many, West must also wait as long as for a text nobody has sent.
 
 Every copy is tested every {{probe_gap_s}}, in the next of the three places each time. So a copy that has stopped caring whose block it is gets caught within {{probe_catch_min}}. The tests take {{probe_work_pct}} of its work.
 
-The other promise gets a test too. A third test customer asks the same small question all day. We compare its first word during a stranger's surge with a quiet hour. If it's slower, turns or the line at the door aren't doing their job.
+The other promise gets a test too. A third test customer asks the same small question every second, each time on another copy. We take the wait that nine in ten of them stay under, in a stranger's surge and in a quiet hour.
+
+One stranger in the line may double it, since two then share each step. If it triples, turns or the line at the door aren't doing their job, and a person is called.
 
 | Option | Verdict |
 |---|---|
@@ -404,13 +412,11 @@ The other promise gets a test too. A third test customer asks the same small que
 | Count failed checks on the copies | Works at a cost: worth doing, but a change that breaks the check also stops it from counting |
 | Test customers that try, on every copy | Our pick |
 
-The cost is what they can't see. A fault that strikes one lookup in millions may slip past for a long time. The check on every block prevents a crossing, and the tests show when that check has broken.
+The cost is what they miss. A fault that strikes one lookup in millions may slip past for a long time. The check on every block prevents a crossing, and the tests show when that check has broken.
 
 This is the final design.
 
 ## The final design {#final}
-
-Here's the whole system.
 
 {{figure: map}}
 
@@ -424,7 +430,7 @@ And Dunmarrow's sale, which Wrenlow never notices.
 
 ## In the interview {#interview}
 
-Spend your time on the kept opening. Who may find it, where it lives, who loses it and who pays for it are most of this question. Here's one way to use 45 minutes.
+Spend your time on the kept opening. Who may find it, where it lives, who loses it and who pays for it are most of this question. One way to use 45 minutes:
 
 | Minutes | What to cover |
 |---|---|
@@ -434,9 +440,9 @@ Spend your time on the kept opening. Who may find it, where it lives, who loses 
 | 10 | Steps 6 to 8: whose opening goes, turns, the line at the door |
 | 10 | Steps 9 to 11: spares, the bill, and showing that nothing crosses |
 
-Work out early what one kept opening weighs, and what it saves. Both numbers come back in nearly every step.
+Work out early what one kept opening weighs, and what it saves.
 
-Expect pushes on a new model version, on a lost machine or router, on a customer that wants its own machines, and on what clean tests prove. Go deeper answers each.
+Go deeper answers the pushes that come next, such as a new model version or a lost machine.
 
 What each level should show:
 
@@ -468,57 +474,61 @@ These are the pushes that come after the core.
 
 ### Which openings are worth a place {#worth-keeping}
 
-A customer over its room could waste less of it. A copy can remember an opening's code the first time, and keep the opening only when the code comes a second time. One-off openings then never take a place.
+A copy can remember an opening's code the first time, and keep the opening only when the code comes again. One-off openings then never take a place. But a real new one is read twice before it's kept. So we ask to see it twice only from a customer over its room.
 
-The price is that a real new opening is read twice before it's kept. So we ask for a second sight only from a customer over its room. For everyone else, the first is enough.
-
-Which of a customer's own openings should go first? The one that saves least: its expected uses, times the cost of getting it back. Reading an opening again takes a copy more than a second of its work. One that's also in ordinary memory comes back in a moment, so it's cheap to drop from the copy.
+Which of a customer's own openings should go first? The one that saves least: its expected uses, times the cost of getting it back. One that's also in ordinary memory comes back in a moment, so it's cheap to drop from the copy.
 
 ### Copies that join and leave with the day {#come-and-go}
 
-Demand follows the day, and most mornings look alike. So we order machines ahead of the morning rise, from the usual shape of the day, rather than when queues grow. The spares cover what the forecast gets wrong.
+Most mornings look alike. So we order machines ahead of the morning rise, not when queues grow. The spares cover what the forecast gets wrong.
 
-A new copy first fetches the openings in steady use. It takes requests only for the openings it has, and the router's sum does that by itself, since any other request would start later there.
+A new copy first fetches the openings in steady use. The router's sum then sends it requests for those, since any other would start later there.
 
 A copy that leaves takes no new requests. It hands on the openings only it holds, and goes when its running answers end.
 
-The fleet watches the work asked of it, against what it can do. How busy the chips look says little, since a copy reads all its weights in every step, for one answer or for thirty.
+We watch the work asked of the fleet, not how busy the chips look. A copy reads all its weights in every step, for one answer or for thirty.
 
 ### Changing the model without emptying every copy {#new-version}
 
 The model's version is in every block's code, because keys and values made by one version are wrong for another. So a new version starts with nothing kept. That's safe, and it's expensive.
 
-At the planned load, if the share of requests that find their opening falls to {{tip_found_pct}}, the fleet is completely full. Changing every copy at once would take it far below that.
+At the planned load, if the share of requests that find their opening falls to {{tip_found_pct}}, the fleet is completely full. Changing every copy at once would go far below that.
 
 {{figure: version-steps}}
 
-So change a few copies at a time, and let the spares cover the extra reading. Each changed copy reads the openings in steady use before it counts, since it can't fetch them from the old version. Customers move over one by one. If something looks wrong, the old copies still have their openings, and customers move back.
+So change a few copies at a time, and let the spares cover the extra reading. Each changed copy reads the openings in steady use before it counts, since it can't fetch them from the old version. Customers move over one by one. If something looks wrong, they move back.
 
 ### When a machine or the router dies {#lost-parts}
 
 A machine takes four copies with it, and every opening on them. The gateway still has each prompt and the tokens it has already sent. It gives both to another copy, which reads them and carries on. The person sees a pause, and we pay for the second read.
 
+If the gateway dies, its answers break off, and each customer's program has to send the prompt again.
+
 Lost openings come from another machine where one has them, or are read again. Wrenlow's was on one machine only, so its next person waits {{first_full_s}}, once.
 
-The router keeps nothing that can't be made again. A standby takes over and asks each copy for its list of openings, which takes a few seconds. Until then it sends requests to the least busy copy, so many openings are read again, and more requests hear busy. Each customer's count of work starts from nothing, so for those seconds the line at the door is rough.
+If the router dies, a standby takes over and asks each copy for its list of openings, which takes a few seconds. Until then it sends requests to the least busy copy, so many openings are read again, and more requests hear busy.
 
 ### The customer that wants its own machines {#own-copies}
 
 A law or a contract may ask for it. Then the customer gets a pool with its name on it: the same software, but no other customer's request is ever sent there.
 
-It pays for whole copies, idle or not, and for spares of its own, because it can't borrow ours. For Wrenlow that would be absurd. A customer the size of Dunmarrow fills many copies anyway, so it pays only a little more than for sharing. What it gives up is room to borrow in a sale.
+It pays for whole copies, idle or not, and for spares of its own, because it can't borrow ours. A customer the size of Dunmarrow fills many copies anyway, so it pays only a little more than for sharing. What it gives up is room to borrow in a sale.
 
-### Users of the same customer {#inside-one}
+### A customer's own users, and how long text stays {#inside-one}
 
-A customer's users share its opening. That's the point of keeping it. But it means one user of Wrenlow could time another, if the two sent different things in the fixed part.
+A customer's users share its opening. So one user of Wrenlow could time another, if the two sent different things in the fixed part.
 
-Usually they don't. The opening is the company's own text, the same for everybody. When a customer does put one user's data there, it sends that user's id with the request. The id goes into each code beside the secret, and only that user's next request finds the block.
+Usually they don't. When a customer does put one user's data there, it sends that user's id with the request. The id goes into each code beside the secret, and only that user's next request finds the block.
 
 The same id lets a long chat keep its earlier turns. The next message then reads only what's new, and nobody else can find the rest.
 
+How long does any of it stay? Keys and values are a customer's text in another form, and somebody who got hold of them could work much of it back out. So they're encrypted in ordinary memory and between machines, and never written to a disk. Unused ones are pushed out within minutes when we're busy, and a time limit, such as an hour, clears them on a quiet night.
+
+When a customer asks us to delete its text, we replace its secret. From then on, nothing it left can be found. Then every copy frees that customer's blocks, and reports that it has.
+
 ### Who pays when memory runs out first {#memory-bill}
 
-In most steps, sums run out first, so the meter splits a step by tokens worked through. Sometimes memory does. A customer with a few very long answers holds a lot of it and asks for few sums.
+In most steps, calculating is what runs short, so the meter goes by tokens worked through. Sometimes it's memory. A customer with a few very long answers holds a lot of it and asks for little calculating.
 
 So a step in which the copy had to turn an answer away for lack of room is split another way: by how much of that memory each customer held. Each step is charged once, by one rule or the other, so the lines still add up to what the fleet cost.
 
@@ -528,6 +538,6 @@ Memory needs a limit as well as a price. While another customer waits, no custom
 
 The fleet runs {{checks_day}} in a day, a third of them on each of the three places. Say none of them finds anything. What do we know?
 
-Not that crossings never happen. A clean day means, 19 times in 20, that fewer than about one lookup in {{clean_one_in}} crosses in any one of the places. The real fleet does far more lookups than that in a day, so a rare fault could still strike.
+Not that crossings never happen. When a number of tests all pass, the true rate is very likely below three in that number. So a clean day means, 19 times in 20, that fewer than about one lookup in {{clean_one_in}} crosses in any one place. The real fleet does far more lookups than that, so a rare fault could still strike.
 
-More days tighten the bound, and it never reaches zero. So the tests aren't what keeps customers apart. The secret in every code and the check on every block do that. The tests tell us, within minutes, when a change has broken them for everybody.
+So the tests aren't what keeps customers apart. The secret in every code and the check on every block do that. The tests tell us, within minutes, when a change has broken them for everybody.
