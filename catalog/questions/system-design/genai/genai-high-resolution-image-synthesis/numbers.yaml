@@ -62,10 +62,6 @@ given:
     label: 'GPU time to turn one tile or preview into pixels, with the classifier''s look'
     value: 0.25
     unit: 'seconds'
-  - id: around_s
-    label: 'Time around a round, off its GPU: storing the previews and sending them'
-    value: 1
-    unit: 'seconds'
   - id: gpu_hour_price
     label: 'Price of one GPU for an hour'
     value: 3
@@ -86,6 +82,10 @@ given:
     label: 'Tiles in one repair: two that failed, and the ring around them'
     value: 12
     unit: 'tiles'
+  - id: repair_pct
+    label: 'Share of prints that need a repair, for a real fault or a false alarm'
+    value: 20
+    unit: '%'
   - id: lease_s
     label: 'How long a worker''s claim on a render lasts without being renewed'
     value: 30
@@ -111,7 +111,7 @@ given:
     value: 8
     unit: 'steps'
   - id: look_s
-    label: 'One judge''s look at one finished file, a screenful at a time'
+    label: 'One judge''s look at one file: about 12 screenfuls on a large 4K screen'
     value: 90
     unit: 'seconds'
   - id: cheap_only
@@ -183,12 +183,6 @@ sums:
     formula: 'three_cut_tiles * tile_s'
     unit: 'seconds'
     how: 'the tiles, times the time of one'
-  - id: early_tiles
-    label: 'Tiles in the first two doublings, with overlaps'
-    formula: 'ceil((side_px / 4 - overlap_px) / (tile_px - overlap_px)) ** 2 + ceil((side_px / 2 - overlap_px) / (tile_px - overlap_px)) ** 2'
-    unit: 'tiles'
-    aside: true
-    how: 'for each, along one side every tile after the first adds its width less the overlap; then squared'
   - id: tiles_last
     label: 'Tiles in the last doubling, with overlaps'
     formula: 'ceil((side_px - overlap_px) / (tile_px - overlap_px)) ** 2'
@@ -196,9 +190,9 @@ sums:
     how: 'along one side, each tile after the first adds its width less the overlap; then squared'
   - id: all_tiles
     label: 'Tiles for the three doublings, with overlaps'
-    formula: 'early_tiles + tiles_last'
+    formula: 'ceil((side_px / 4 - overlap_px) / (tile_px - overlap_px)) ** 2 + ceil((side_px / 2 - overlap_px) / (tile_px - overlap_px)) ** 2 + tiles_last'
     unit: 'tiles'
-    how: 'the tiles of the three doublings, added'
+    how: 'the first two doublings'' tiles, counted the same way, and the last one''s'
   - id: render_s
     label: 'GPU time for one full-size picture, standard setting'
     formula: 'all_tiles * tile_s'
@@ -214,6 +208,18 @@ sums:
     formula: 'round(200 * overlap_px / side_px)'
     unit: 'centimeters'
     how: 'the print''s 200 centimeters, times the overlap''s share of its width'
+  - id: strips
+    label: 'Strips that two tiles share, in the three doublings'
+    formula: '2 * (all_tiles - sqrt(tiles_last) - ceil((side_px / 2 - overlap_px) / (tile_px - overlap_px)) - ceil((side_px / 4 - overlap_px) / (tile_px - overlap_px)))'
+    unit: 'shared strips'
+    aside: true
+    how: 'in each doubling, the tiles less those along one side, counted across and again down'
+  - id: strips_per_stop
+    label: 'Strips the check may look at for each one it stops'
+    formula: 'strips / (repair_pct / 100)'
+    unit: 'strips'
+    aside: true
+    how: 'the strips of one print, over the share of prints that may need a repair'
   - id: repair_s
     label: 'GPU time for one repair'
     formula: 'repair_tiles * tile_s'
@@ -231,12 +237,12 @@ sums:
     unit: 'cents'
     how: 'the price of an hour over its seconds, divided by the share of paid time that does work'
   - id: order_s
-    label: 'GPU time for an average order'
+    label: 'GPU time for an average order, with no repair'
     formula: 'rounds_per_order * round_s + render_s'
     unit: 'seconds'
     how: 'its rounds of previews and one render'
   - id: order_cents
-    label: 'What an average order costs, standard setting'
+    label: 'What an average order costs, standard setting, no repair'
     formula: 'order_s * second_cents'
     unit: 'cents'
     how: 'its GPU time, at the price of a second'
@@ -247,9 +253,9 @@ sums:
     how: 'the same rounds, and every tile with the finest setting''s steps'
   - id: half_detail_cents
     label: 'The finest setting at half the size'
-    formula: '(rounds_per_order * round_s + early_tiles * (detail_steps * step_s + finish_tile_s)) * second_cents'
+    formula: '(rounds_per_order * round_s + (all_tiles - tiles_last) * (detail_steps * step_s + finish_tile_s)) * second_cents'
     unit: 'cents'
-    how: 'the same rounds, and only the first two doublings, with the finest setting''s steps'
+    how: 'the same rounds, and every tile but the last doubling''s, with the finest setting''s steps'
   - id: step_loss_s
     label: 'One step over the whole last doubling'
     formula: 'tiles_last * step_s'
@@ -273,15 +279,15 @@ sums:
   # sharing the GPUs
   - id: offered
     label: 'GPUs the busy hour''s orders keep drawing'
-    formula: 'orders_busy_hour * order_s / 3600'
+    formula: 'orders_busy_hour * (order_s + repair_pct / 100 * repair_s) / 3600'
     unit: 'GPUs'
     aside: true
-    how: 'orders an hour, times the GPU time of one, over the seconds in an hour'
+    how: 'orders an hour, times the GPU time of one and its share of repairs, over the seconds in an hour'
   - id: fleet
     label: 'GPUs we run in the busy hour'
     formula: 'ceil(offered * 1.15)'
     unit: 'GPUs'
-    how: 'the average need and 15% more, for repairs and clumps, rounded up'
+    how: 'the average need and 15% more, for lost machines and clumps, rounded up'
   - id: preview_gpus
     label: 'GPUs that rounds of previews keep busy'
     formula: 'orders_busy_hour * rounds_per_order * round_s / 3600'
@@ -293,18 +299,12 @@ sums:
     formula: 'round(10 * render_s / fleet) / 10'
     unit: 'seconds'
     how: 'one render''s time, shared by {{fleet}} that finish at different moments'
-  - id: doubling_gap_s
-    label: 'Time between ends of doublings when all are drawing prints'
-    formula: 'round(10 * render_s / 3 / fleet) / 10'
-    unit: 'seconds'
-    aside: true
-    how: 'the same, with three places to stop in each render'
   - id: round_total_s
     label: 'A round, from its GPU to the page'
-    formula: 'round_s + around_s'
+    formula: 'round_s + 1'
     unit: 'seconds'
     aside: true
-    how: 'the GPU time, then storing and sending'
+    how: 'the GPU time, then about a second to store the previews and send them'
   - id: round_room_s
     label: 'The time a round can spare'
     formula: 'preview_target_s - round_total_s'
@@ -316,18 +316,6 @@ sums:
     unit: 'seconds'
     aside: true
     how: 'the longest piece of work we never interrupt: one step on one tile, or turning one into pixels'
-  - id: one_line_wait_s
-    label: 'A round''s wait behind one waiting render, in one line'
-    formula: '2 * free_gap_s'
-    unit: 'seconds'
-    aside: true
-    how: 'two GPUs must come free, one for the render and one for the round'
-  - id: one_line_end_s
-    label: 'That round, on the page'
-    formula: 'one_line_wait_s + round_total_s'
-    unit: 'seconds'
-    aside: true
-    how: 'the wait, then the round'
   - id: first_end_s
     label: 'A round that goes first but interrupts nothing, on the page'
     formula: 'free_gap_s + round_total_s'
@@ -389,6 +377,18 @@ sums:
     formula: 'round(20 * sqrt(lines_today_only + lines_cheap_only)) / 10'
     unit: 'previews'
     how: 'twice the square root of how many of these differ'
+  - id: rest_lead
+    label: 'How far the cheaper way is ahead on the previews without thin lines'
+    formula: '(cheap_only - lines_cheap_only) - (today_only - lines_today_only)'
+    unit: 'previews'
+    aside: true
+    how: 'on the rest of the set, those only the cheaper way gets right, less those only today''s way does'
+  - id: golden_gpu_dollars
+    label: 'GPU time for one comparison, at the list price'
+    formula: 'golden_previews * (2 * render_s - tiles_last * (tile_steps - cheap_steps) * step_s) / 3600 * gpu_hour_price'
+    unit: 'dollars'
+    aside: true
+    how: 'each preview rendered both ways, the cheaper one with fewer steps in its last doubling, at the price of an hour'
   - id: golden_hours
     label: 'People''s time for one comparison'
     formula: 'golden_previews * 2 * (2 + 0.1) * look_s / 3600'

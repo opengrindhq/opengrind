@@ -39,13 +39,13 @@ We leave out training the image model, editing a picture by hand, the printing i
 
 Four numbers shape this design.
 
-**Drawing the whole picture in one pass takes {{one_pass_min}} of a GPU.** So it has to be cut into pieces.
+**Drawing the whole picture in one pass, every step over all of it, takes {{one_pass_min}} of a GPU.** So it has to be cut into pieces.
 
 **One full-size picture takes {{render_s}} of GPU time.** That's minutes, not seconds. It decides the price of an order, and who waits for whom.
 
 **At the finest setting, an order costs {{detail_order_cents}}.** That's over the budget. So we must know the price before we start.
 
-**A round of previews can spare {{round_room_s}}.** So it can't wait for a render to finish.
+**After its own work, a round of previews has {{round_room_s}} left of its {{preview_target_s}}.** So it can't wait for a render to finish.
 
 {{all-numbers}}
 
@@ -65,7 +65,7 @@ We use a quick version of the model that needs only {{preview_steps}} for a prev
 
 In Noor's fourth round, preview 3 has it all. There's one red kite, a clear sky, the boy, and a thin string between them.
 
-Some prompts we must refuse. A small classifier, a model that sorts things into kinds, reads the words before anything is drawn. Then it looks at each preview before anyone sees it. It learned from prompts and pictures that people marked allowed or not.
+Some prompts we must refuse. A small classifier, a model that sorts things into kinds, reads the words before anything is drawn. Then it looks at each preview before anyone sees it. It learned from prompts and pictures that people marked allowed or not. When it refuses the words, or one of the four, the page says so and why.
 
 Could we call a hosted image model instead? It draws good previews, with nothing for us to run. But it hands back only a finished picture, in its own sizes and versions.
 
@@ -88,13 +88,13 @@ The first idea is to ask the same model for the same prompt, at {{side_px}}. Thr
 | Only enlarge the pixels, or use a small model that sharpens as it enlarges | Works at a cost: fast, nearly free, and fine for a small print. Up close the kite's cloth is a smear |
 | Enlarge it, add part of the noise, and draw again | Our pick |
 
-Start from preview 3, not from the words. We enlarge its pixels to the full size. That gives the right picture, but a soft one. Then we add back part of the noise, and let the model remove it again.
+Start from preview 3, not from the words. We enlarge its pixels to the full size. That gives the right picture, but a soft one. Then we add back part of the noise, and let a model remove it again. This time it's the full model, slower and better at detail: {{tile_steps}} where the quick one takes {{preview_steps}}.
 
 This is **image-to-image**: starting the drawing from a picture with part of the noise added, not from pure noise.
 
 {{figure: same-kite}}
 
-The kite, the lake and the boy are already there, so they stay in place. The model draws fine detail on top: threads in the cloth, ripples, planks. Enlarging alone can't do that, because the preview never held those threads.
+The kite, the lake and the boy are already there, so they stay in place. The model draws fine detail on top: threads in the cloth, ripples, planks. Enlarging alone can't do that, because the preview never held those threads. That's the aim, at least. Step 4 shows that one jump of eight doesn't get there.
 
 How much noise to add is a dial. Too little, and the picture stays soft. Too much, and the kite moves, or grows a second tail. And new detail can be wrong detail, so we'll have to check it.
 
@@ -108,7 +108,7 @@ Redrawing the whole picture in one pass takes about {{one_pass_min}} of a GPU. W
 
 > Think first: One pass over the whole picture takes {{one_pass_min}}. Where does the time go, and how do we cut it?
 
-Most of it goes to **attention**: the part of the model where every patch of the picture looks at every other patch. A picture with sixty-four times the patches has about four thousand times the pairs.
+Most of it goes to **attention**: the part of the model where every patch of the picture looks at every other patch. Eight times as wide and eight times as tall is sixty-four times the patches, and about four thousand times the pairs.
 
 So we cut the enlarged picture into tiles of {{tile_px}}, the size the model knows, and redraw them one at a time. The enlarged picture we work on is the canvas. A patch now looks only at the patches of its own tile.
 
@@ -158,7 +158,7 @@ First, let them overlap by {{overlap_px}}, so both draw the strip between them. 
 
 | Option | Verdict |
 |---|---|
-| Finish each tile, then fade one into the other | Breaks: each has drawn its own wisps of cloud by then, and they fade into a smudged band, {{band_cm}} wide on the wall |
+| Finish each tile, then fade one into the other | Breaks: each has drawn its own faint haze by then, and the two fade into a smudged band, {{band_cm}} wide on the wall |
 | Draw tiles in order, each continuing its finished neighbor | Works at a cost: each join is good, but small drifts of color add up along a row |
 | Average the overlaps at every step | Our pick |
 
@@ -174,7 +174,7 @@ This is **tiled diffusion**: drawing overlapping tiles together, and averaging t
 
 In the shared strip, the left tile would leave the sky a little lighter, the right one a little darker. After step 1, both carry on from the average. By the last step they're drawing the same sky, so there are no two versions of it to hide.
 
-Overlaps mean some sky is drawn twice or more. The three doublings now take {{all_tiles}} instead of {{three_cut_tiles}}, and {{render_s}} instead of {{three_cut_s}}. And every tile must finish a step before any starts the next, so we keep a doubling on one GPU.
+Overlaps mean some sky is drawn twice or more. The three doublings now take {{all_tiles}} instead of {{three_cut_tiles}}, and {{render_s}} instead of {{three_cut_s}}. And every tile must finish a step before any starts the next. Several GPUs would have to swap strips after every step, so we keep a doubling on one.
 
 Couldn't we blur the line away at the end? On a clear sky, a blurred strip is itself a mark. And giving every tile the same noise makes a pattern that repeats across the sky like wallpaper.
 
@@ -190,21 +190,27 @@ One tile put the string a little to the left, its neighbor a little to the right
 
 > Think first: The sky is smooth, and in one strip the kite's string has split in two. Who notices, and what do we redraw?
 
-Not Noor. On her screen the whole picture is shrunk, and the two strands melt into one. A model that reads pictures is given a shrunk copy too. It can count the kites, but it can't see the split.
+Not Noor. On her screen the whole picture is shrunk, and the two strands melt into one. A model that reads pictures, given a shrunk copy, can count the kites but not see the split. It could look at every strip at full size. That's {{strips}} to read for one print, and each look is slower and costs more than following a line in code.
 
 So our own code looks, at full size, after each doubling. It follows every shared strip and asks two things. Does the color jump at its edges? And does a line that goes in on one side come out on the other as one line, as strong all the way through?
 
 When a join fails, we redraw the two tiles beside it, and the ring of tiles around them. They go back to the picture as it was before this doubling, and take new noise, but less of it. The overlaps are averaged at each step as before.
 
-Everything outside the ring is held still. At every step it's set back to the finished picture, so the new part has to meet it. This is **inpainting**: redrawing one region of a picture while the rest is held still.
+Everything outside the ring is held still. At every step it's set back to the finished picture, with as much noise as that step has, so the new part has to meet it. This is **inpainting**: redrawing one region of a picture while the rest is held still.
 
 {{figure: the-string}}
 
-The string was whole after the second doubling. So with less noise, the redrawn tiles keep to it. That's {{repair_tiles}}, which take {{repair_s}}. Drawing the whole last doubling again would take {{last_s}}, and could split the string somewhere else.
+The string was whole after the second doubling. So with less noise, the redrawn tiles keep to it. That's {{repair_tiles}}, which take {{repair_s}}. Drawing the whole last doubling again would take {{last_s}}, and could split the string somewhere else. Faults found in one doubling are mended together, and each one far from the others costs a repair of its own.
 
-Two quicker looks run beside this one. Shrunk to its size, the picture must still match preview 3. And the classifier from step 1 reads every tile at full size, since a tile can draw a face too small to see in the whole. What it refuses is redrawn the same way.
+Two quicker looks run beside this one. Shrunk to its size, the picture must still match preview 3. If the kite moved or grew a second tail, that doubling is drawn again with less noise. That's cheap after the first, which settles the large shapes. When the budget has no room for it, as after the last, a person looks.
 
-The checks are wrong both ways. They pass a faint fault, and they stop a real edge, such as the jetty's, that happens to lie along a join. After two failed repairs a person looks, and Noor's page says her file will be late.
+And the classifier from step 1 reads every tile at full size, since a tile can draw a face too small to see in the whole. What it refuses is redrawn the same way.
+
+The checks are wrong both ways. They pass a faint fault, and they can stop a real edge, such as the jetty's, that happens to lie along a join. So a suspect edge is compared with the picture before this doubling. If it was there already, it isn't a fault.
+
+How rarely may the check be wrong? A print has {{strips}}, over its three doublings. If it wrongly stopped one in a hundred, every print would need about two repairs for nothing. We plan for {{repair_pct}} of prints to need one. So it may stop only about one in {{strips_per_stop}}, real faults included.
+
+After two failed repairs a person looks, and Noor's page says her file will be late.
 
 So we can make a good file. Then Noor picks the setting called "finest detail". Can we afford it?
 
@@ -214,20 +220,20 @@ The finest setting gives each tile {{detail_steps}} instead of {{tile_steps}}. W
 
 > Think first: Noor picks the finest setting. When do we learn that it costs too much?
 
-When she clicks approve, before any GPU starts. We can, because the work never depends on what's in the picture. It's the number of tiles, times the steps for each, times the time of a step.
+When she clicks approve, before any GPU starts. We can, because the drawing takes the same time whatever is in the picture. It's the number of tiles, times the steps for each, times the time of a step. Only repairs depend on the picture, so we set some time aside for them.
 
 So the order service adds up four things: what her previews used, the render, one repair, and a little for work a lost machine makes us do twice. It compares the sum with the budget.
 
 If it fits, it sets that GPU time aside and stores the render, in one write to the order store, and answers at once. If it doesn't fit, the page offers what does. This is **admission control**: deciding whether work may start before any of it is done.
 
-An average order at the standard setting costs {{order_cents}}, counting the time GPUs stand idle. With what we set aside, it's {{held_cents}}. That fits.
+An average order at the standard setting costs {{order_cents}} when nothing needs a repair. That counts the hours GPUs stand idle, since we pay for those too. With what we set aside, it's {{held_cents}}. That fits.
 
 {{figure: fits}}
 
 For Noor's kite, the page offers three choices:
 
 - the standard setting at full size;
-- the finest at half the size, for {{half_detail_cents}};
+- the finest for a print 1 meter wide, half the size and just as sharp, for {{half_detail_cents}};
 - the finest at full size, for an extra charge that raises the order's budget.
 
 She takes the standard one. She has the page open in two tabs, and clicks approve in both. She gets one render, because the write goes through only if the order isn't rendering already.
@@ -255,19 +261,19 @@ The busy hour's orders keep {{offered}} drawing, so we run {{fleet}}, a few to s
 | One line, first come first served | Breaks: a round waits behind every render in front of it |
 | Rounds go first, but no render is interrupted | Breaks: the next GPU comes free after {{free_gap_s}} or so |
 | Some GPUs only for previews | Works at a cost: rounds keep only {{preview_gpus}} busy on average, but they come in clumps, so several more stand idle |
-| Interrupt a render after one step on one tile | Our pick: a GPU stops within {{tile_stop_s}} |
+| Interrupt a render after one step on one tile | Our pick: a GPU stops within {{tile_stop_s}}, the longest of a render's small jobs |
 
 We keep two queues, lines of waiting work: one for rounds, one for renders. A worker is the program that runs on a GPU. A free worker takes rounds first.
 
-If none is free, a round interrupts a render. That worker finishes the one step it's doing on one tile. It leaves the canvas in the GPU's memory, draws the round, and carries on with the next tile. Taking a machine from work that can wait, and giving it back later, is called **preemption**.
+If none is free, a round interrupts a render. That worker finishes the one drawing step it's doing on one tile. It leaves the canvas in the GPU's memory, draws the round, and carries on with the next tile. Taking a machine from work that can wait, and giving it back later, is called **preemption**.
 
 {{figure: who-waits}}
 
-It's quick for two reasons. The pieces of work are small: waiting for all the steps of a tile would take {{tile_s}}, too long already. And every GPU keeps both models loaded, the quick one and the full one.
+It's quick for two reasons. The pieces of work are small: waiting for the step to end over the whole canvas would take up to {{step_loss_s}}, far too long. And every GPU keeps both models loaded, the quick one and the full one.
 
-Say the round arrives while a worker is on tile 40 of its {{tiles_last}}, in step 7. It ends that one step on that tile, and draws the four previews. Then it goes on with the next tile, still in step 7. Noor's print is {{round_s}} later, and nobody notices.
+Say the round arrives while a worker is on tile 40 of its {{tiles_last}}, in drawing step 7. It ends that step on that one tile, and draws the four previews. Then it goes on with the next tile, still in drawing step 7. Noor's print is {{round_s}} later, and nobody notices.
 
-Couldn't we pause only between two doublings? With every GPU on a print, one of them ends a doubling about every {{doubling_gap_s}}. That's still too long. And a new GPU takes minutes to start.
+Couldn't we pause only between two doublings? Each render has just three such places to stop, so the next one is still several seconds away. And a new GPU takes minutes to start.
 
 Do the prints suffer? Even with a repair, a lost machine and the work of putting the file together, a print takes {{print_time_min}} of the {{print_target_min}} we promised. The rest is room for pauses and a short line. We always pause the render that has been paused least, so none is held up again and again.
 
@@ -283,13 +289,17 @@ It dies near the end of the last doubling. Doing that doubling again takes {{las
 
 One step, if we saved the rest. Each time a step is done over the whole canvas, the worker saves the canvas to the picture store. Then it notes in the order store which save is the latest. This is a **checkpoint**: a copy of work so far, saved so another machine can carry on from it.
 
-How do we know a worker is dead? It holds the render on a lease: a claim that runs out after {{lease_s}} unless it's renewed. It keeps renewing while it's paused, too. When the lease runs out, another worker takes the render as attempt 2, and starts from the latest save.
+How do we know a worker is dead? It holds the render on a lease: a claim that runs out after {{lease_s}} unless it's renewed. It keeps renewing while it's paused, too. When the lease runs out, the render goes back in the queue. Another worker takes it as attempt 2, and starts from the latest save.
 
 {{figure: lost-gpu}}
 
-So the GPU dies in step 11. The second worker loads the canvas as it stood after step 10, and draws step 11 again. At most {{step_loss_s}} of drawing is lost, which is what we set aside for in step 7.
+So the GPU dies in drawing step 11. The second worker loads the canvas as it stood after drawing step 10, and draws the eleventh again. At most {{step_loss_s}} of drawing is lost, which is what we set aside for when we priced the order.
 
 What if the first worker was only cut off, and comes back? The order store holds the number of the current attempt. The old worker's note says attempt 1, so it's refused, and its save is never used.
+
+Who puts a render back in the queue? The order service sweeps the order store every few seconds. Any render there that isn't finished, and that no live lease holds, is queued again. So an approved render isn't lost either, if the order service dies after storing it and before queueing it. If a render lands in the queue twice, only one worker gets the lease.
+
+A round has no lease. If it isn't back within {{preview_target_s}}, the order service queues it again for another GPU, and the page says it's taking longer.
 
 Is saving this often too much? In the compact form the model works on, the canvas is {{canvas_bytes}}. That's quick to save beside a step that takes {{step_loss_s}}. Saving after every tile would lose less, for many times the writes.
 
@@ -318,7 +328,9 @@ Who makes the file? When the last check passes, the render is marked as drawn in
 3. It uploads the file in parts, each with a checksum, a short number that shows whether a byte changed.
 4. The file appears only when every part is in.
 
-Noor's page then gives a signed link: a link to this one file that carries its own permission and an end date. If it has run out by the time the line is back, her page makes a new one for the same file. The download still carries on.
+Noor's page then gives a signed link: a link to this one file that carries its own permission and an end date. If it has run out by the time the line is back, her page makes a new one for the same file.
+
+A browser may take a new link for a new file, and start again. So the link opens our own small download page. It checks that the file's checksum is the same, and asks only for the bytes it lacks.
 
 Anyone who has the link can fetch the file until it ends. So it ends within a week, and only Noor's page can make another. After that week we delete the large file and its tiles, and keep the preview, the settings and the seeds.
 
@@ -336,7 +348,7 @@ Keep a **golden set**: fixed, approved previews that every new way of rendering 
 
 We render each preview both ways, from the same noise. Then two people from the print room look at both files, side by side, without knowing which is which. They mark each one fit to print or not. A third settles it when they disagree.
 
-They look on a screen set to print scale, and move over the whole picture a screenful at a time. Shrunk to fit the screen, the two would look alike.
+They look on a large 4K screen that shows the picture as large as the print, and move over all of it, about twelve screenfuls. Shrunk to fit the screen, the two would look alike.
 
 Now count only the previews where one way is fit and the other isn't.
 
@@ -348,15 +360,17 @@ If the two were equally good, each of those previews would be a coin toss. The g
 
 {{figure: both-ways}}
 
-Then we look at the previews with thin lines. There it's behind by {{lines_loss}}, where luck usually stays under {{lines_luck}}. Strings and wires break more often. So pictures like Noor's keep all {{tile_steps}}, and the cheaper way is tried only on the rest.
+Then we look at the previews with thin lines. There it's behind by {{lines_loss}}, where luck usually stays under {{lines_luck}}. Strings and wires break more often. So pictures like Noor's keep all {{tile_steps}}.
+
+On all the others together, the cheaper way isn't behind at all. It's ahead by {{rest_lead}}, which luck alone could do. So it's tried only on those.
 
 "No clear loss" isn't "the same". A set this size can hide a small one. So the cheaper way goes to a small share of orders first, and we watch the repairs and the complaints.
 
-Something must now spot thin lines in a preview. A small model does, trained on previews people marked. When it isn't sure, the render gets all its steps.
+Something must now spot thin lines in a preview. A small model does, trained on previews people marked. It runs before the price is given, since it decides the steps. When it isn't sure, the render gets all of them.
 
-One comparison takes {{golden_hours}} of people's time. And with several labels looked at together, one may look bad by luck. So a label that fails is judged once more, on new previews of that kind.
+One comparison takes {{golden_hours}} of people's time, and about {{golden_gpu_dollars}} of GPU time, drawn outside the busy hour. And with several labels looked at together, one may look bad by luck. So a label that fails is judged once more, on new previews of that kind.
 
-Couldn't our own checks count the good files? They look at joins. Rough cloth in the middle of a tile passes every one of them. And waiting for complaints is slow and dear: each one is a wall print paid for twice, and most people never say why they left.
+Couldn't our own checks count the good files? They look at joins. Rough cloth in the middle of a tile passes every one of them. And waiting for complaints is slow and costly: each one is a wall print paid for twice, and most people never say why they left.
 
 That's the final design.
 
@@ -405,17 +419,17 @@ What each level should show:
 
 ## Recap {#recap}
 
-We started with a small preview that works, and asked for it sixty-four times larger.
+We started with a small preview that works, and asked for it with sixty-four times the pixels.
 
 1. A few pictures in seconds: a quick diffusion model, at the size it was trained on.
 2. Three kites: start from the approved preview, part noised, not from the words.
-3. An hour for one pass: cut the picture into tiles, so patches look only at their own tile.
+3. {{one_pass_min}} for one pass: cut the picture into tiles, so patches look only at their own tile.
 4. A small kite in an empty sky: three doublings, each with a little noise.
 5. A line down the sky: overlap the tiles, and average at every step.
 6. Two pale strands: check every shared strip at full size, and redraw only the tiles around a fault.
 7. An order over its budget: price the render first, and set the time aside.
 8. A round behind a print: pause a render after one step on one tile.
-9. A dead machine: save the canvas after every step, and hold each render on a lease.
+9. A dead machine: save the canvas after every step, hold each render on a lease, and queue again what no worker holds.
 10. A dropped line: a file that never changes, fetched from where it stopped.
 11. Is cheaper good enough? People judge a fixed set at print scale, label by label.
 
