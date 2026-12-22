@@ -1,0 +1,247 @@
+# The interviewer's notes for Tiered Video Generation Serving Pipeline, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: We turn people's words into short videos. A quick preview comes back first, and if the person accepts it, we make a
+  sharp final from it. Both run on expensive machines that many customers share. Take Oona, who sells kites and wants a clip of a red
+  one. Design the system that takes her words, shows her a preview, and makes her final.
+clarifications:
+- ask: What are a preview and a final?
+  answer: 'A final is five seconds of video, {{final_frames}} of {{frame_pixels}} each. A preview is the same clip at half the width,
+    height and frame rate. The final starts from the accepted preview''s saved state, so the scene stays the same.'
+  shows: question
+- ask: Which model draws them, and how is it built?
+  answer: Two models of {{params}} each, at 16 bits, both from another team. The preview model takes {{preview_steps}} and the final model
+    {{final_steps}}. Each has {{layers}}, and keeps {{model_dim}} for a token in each layer. A token is a patch of 16 by 16 pixels over four
+    frames, and every token is compared with every other in each step.
+- ask: What machines do we have?
+  answer: Machines of {{acc_per_machine}}, with {{acc_memory}} of memory each. One does {{acc_math}} at best, and the model reaches about
+    {{math_eff}} of that. It receives {{link_rate}} over the link inside a machine, and {{net_rate}} over the network. Turning a final's
+    tokens into pictures takes one accelerator half a minute.
+- ask: How much comes in?
+  answer: In the busiest hour, {{peak_previews}}. People accept about {{accept_pct}} of them. The average hour has {{day_avg_pct}} of the
+    busiest hour's work. We plan to keep {{plan_use}} of the machines busy at the peak.
+- ask: What waits did we promise?
+  answer: A preview within {{preview_target_s}}, even in a crowd. A final within {{final_target_min}} at the usual peak. In a crowd a final
+    may take longer, if we say how long before the person accepts.
+- ask: How sudden can a crowd be, and can we get more machines?
+  answer: '{{spike_factor}} the usual peak within a minute, for about {{spike_min}}. The cloud can add {{extra_machines}} at most, and one takes
+    {{lead_min}} from asking to its first clip.'
+- ask: How do customers differ?
+  answer: Some send a few clips, and some send thousands of finals at once. Each plan buys a share of the machines. Oona has one share, and
+    the largest customers have {{big_share}}.
+- ask: May a preview look worse when we are busy?
+  answer: Yes, if we say so. A rough one now beats a good one in three minutes. A final never may.
+- ask: What do customers pay for?
+  answer: Only work they got, and only once. What we lose to a broken machine is ours to pay. An accelerator costs us {{price}} an hour.
+- ask: How often do machines fail?
+  answer: About once every {{machine_hours}} for each machine. The progress a person sees must never go back.
+- ask: Who may see a clip?
+  answer: Only the customer who asked for it, until they publish it. You must also be able to show that this holds.
+- ask: What is left out?
+  answer: Training the models, and selling plans. Another team checks what a clip may show, and you only call that check.
+path:
+- phase: Scope, the two stages, and the waits
+  minutes: 5
+  steps: []
+- phase: One clip, from words to a file, and the machines it needs
+  minutes: 12
+  steps: [ask, seconds, eight, apart]
+- phase: Who gets the next machine
+  minutes: 7
+  steps: [turns]
+- phase: A machine that dies, and one that comes back
+  minutes: 8
+  steps: [saved, try-number]
+- phase: A crowd, and the finals it leaves
+  minutes: 10
+  steps: [lend, quick, early]
+- phase: Private clips
+  minutes: 3
+  steps: [private]
+probes:
+- step: ask
+  first: Oona sends her words. Walk me through what happens until a preview plays.
+  push:
+  - Her phone loses its connection halfway. What does she see when it's back?
+  - Her page sends the same request twice. How many clips do you make?
+  good: Saves the clip as a row, answers at once with an id, and lets it wait in a saved line. A worker takes the next one when it's free, puts
+    the file in a file store, and the page asks by id. A key made by the page makes a repeated request the same clip.
+- step: seconds
+  first: One final and two previews are ahead of Oona. What wait do you show her?
+  push:
+  - What does one step of a final cost against one step of a preview, and why?
+  good: 'Counts work, not clips. {{final_tokens}} against {{preview_tokens}}. The weights'' work grows with the tokens, the comparing with their
+    square, so it adds {{attn_final}} the weights'' work for a final. A step is {{final_step_s}} against {{preview_step_s}}; a clip {{final_s}}
+    against {{preview_s}}. The three clips are {{ahead_min}} for one accelerator. Measures real steps, and corrects the estimate.'
+- step: eight
+  first: One accelerator needs {{final_one_min}} for a final. What do you do about it?
+  push:
+  - Why not eight accelerators in eight different machines?
+  - What do you lose by it?
+  good: Splits the tokens over the eight accelerators of one machine, each with the whole model. They swap in every layer, {{link_s}} a step
+    inside a machine against {{net_s}} over the network, in a step of {{step_wall_s}}. Ready in {{final_wall_min}}. Loses a tenth of the speed, so a
+    final holds {{final_held_s}}, and needs all eight free at once.
+- step: apart
+  first: How many machines do you hold for the busiest hour, and what runs on them?
+  push:
+  - Why not let every machine take whatever comes next?
+  - People start to accept twice as many previews. What changes?
+  good: Keeps the two kinds apart, since eight accelerators are never free together under a stream of previews. Arrivals times work each gives
+    {{preview_need}} busy for previews and {{final_need}} for finals. At the planned load, {{preview_machines}} and {{render_machines}}. The share
+    accepted sizes the render side, so twice as many accepted means twice the machines there.
+- step: turns
+  first: Bramblegate Hotels orders {{order_finals}}. A moment later Oona accepts one final. When does hers start?
+  push:
+  - Oona asked for a lot last week. Does that hold her back today?
+  - A customer was quiet all night. Does it go first all morning?
+  - What wait do you show Bramblegate, and what do you show Oona?
+  good: 'In arrival order, after {{order_ahead_min}}. Counts work asked for over the share, for each customer. A clip''s place is that count, never below
+    the place being served now, so old use and quiet hours don''t matter. Lowest place first: Oona starts within seconds. The order takes the machines
+    nobody else wants, {{order_min}} in all. The count goes up when a clip is asked for, not when it ends. Oona''s wait is the work ahead; the
+    order''s counts only machines others leave free.'
+- step: saved
+  first: Oona's page says 17 of {{final_steps}} when her machine goes silent. What happens next, and what does she see?
+  push:
+  - What would starting again cost you, really?
+  - How long do you wait before you give her final to another machine?
+  good: After each step the state goes to the file store and the step to the job store, while the next step runs. A hold of {{hold_s}}, renewed every few
+    seconds, shows the silence. Another machine goes on from the last save, so the page stands at 17 for half a minute. Knows a restart would even
+    pass in time, {{restart_min}} at the worst; the reason to save is that progress never goes back. One machine fails every {{fail_hours}}. A preview is
+    just made again.
+- step: try-number
+  first: The silent machine wasn't dead. It comes back and goes on with Oona's final. What happens?
+  push:
+  - It sends step 18, and the new machine hasn't sent that yet. Do you take it?
+  - Who pays for the steps that were made twice?
+  good: Each time the final gets a machine, a number goes up in the same write. Every step carries it, and the store takes only the current number and the
+    next step. So the first machine is refused and stops, though its step was the next one. Files carry the number too. The bill counts only steps taken,
+    and we pay for the rest.
+- step: lend
+  first: A clip of yours is on television, and {{spike_factor}} the usual peak ask for previews. It's one minute later. What have you done?
+  push:
+  - Would you stop finals that are running?
+  - How do the machines get back?
+  good: Previews need {{spike_need}} and have {{preview_machines}}. Lends the {{spare_machines}} render machines that finals don't need at the usual peak, each as its
+    final ends, all within {{lend_s}}, since both models are in memory. Turns down stopping finals because they last only {{final_wall_min}} and a fifth of
+    the machines is enough; it would gain some twenty seconds. Would do it if finals took ten minutes.
+- step: quick
+  first: With every machine you could find, a preview would still wait {{lend_wait_min}} by the end. What does the page say?
+  push:
+  - How do you decide to go back to normal?
+  - What if the crowd were twice as big again?
+  good: Makes previews in half the steps when the wait passes {{quick_at_s}}, and says so. {{quick_s}} each, so the crowd needs {{quick_need}} of {{preview_reach}}. Goes
+    back when the line is short and the machines could keep up with normal previews. Never cuts a final. Carries {{quick_factor}} the usual peak at
+    the very most; past that, asks people to try again shortly. Counts how often people ask again.
+- step: early
+  first: It's 12:15 and the crowd has left. Are you done?
+  push:
+  - The new machines take {{lead_min}}. When did you ask for them?
+  - What wait did the last person see before accepting?
+  good: 'No: {{backlog}} wait. The last one waits {{last_wait_min}}, and the line takes {{tail_min}} to clear. Machines asked for at noon, on the work waiting, cut that to
+    {{last_extra_min}} and {{tail_extra_min}}. The wait shown counts only machines we hold. A false alarm costs {{false_alarm}}. On ordinary days machines follow the
+    day, so a kept clip costs {{kept_follow}}, not {{kept_fixed}}.'
+- step: private
+  first: One accelerator works for Bramblegate and then for Oona, seconds apart. How do you show that neither sees the other's clip?
+  push:
+  - Your log has shown no bad read for a month. What does that tell you?
+  good: A pass for each clip that opens only its folder and its preview's, checked by the file store. Memory wiped between clips, no reuse across customers,
+    links that open one file. Every read is written down and the customers compared. Test customers try each other's clips every hour, since a quiet log
+    proves little alone. Test clips of one plain color look for leftovers in memory.
+- step: pausing
+  first: The final model gets slower, and a final now takes ten minutes. Does your plan for a crowd still work?
+  good: No. Waiting for a fifth of the machines now takes two minutes. Stops finals at the end of a step, keeps the save, runs previews, and goes on later on
+    any machine. Stops those furthest up the line first, and each at most twice.
+- step: dearer
+  first: Customers want ten-second clips. What does one cost?
+  good: Twice the tokens and four times the pairs, so {{long_times}} a five-second final, not twice. Its price, place and promised wait come from its own work,
+    and one machine no longer makes it within {{final_target_min}}.
+- step: store-down
+  first: Your job store is silent for a minute. What happens to the finals that are running?
+  good: Every hold would run out, and healthy finals be given away. Counts time only while the store answers, extends all holds once when it's back, and calls
+    a person if many run out together. Machines keep their saves and try again. A standby copy takes over.
+- step: no-hurry
+  first: Bramblegate says its order can wait until tomorrow, for a lower price. What do you offer?
+  good: Finals with no promised time, only on machines nobody else wants and first to be stopped. They can run on cheap machines the cloud may take back, since every
+    step is saved. They fill the quiet hours, so a kept clip costs less for everyone.
+wrong_roads:
+- says: Sizes the machines in clips a second
+  exposes: A final is far more work than a preview, so the machines are wrong for both.
+  shows: two-clips@guess
+- says: Lets every machine take the next clip, of either kind
+  exposes: Eight accelerators are never free together, so finals don't start.
+  shows: eight-places@mixed
+- says: Serves in order of arrival
+  exposes: One large order stands in front of everybody.
+  shows: whose-turn@one-line
+- says: Starts a final again when its machine dies, and calls that enough
+  exposes: The time would even pass. But the progress a person saw goes back to nothing.
+  shows: stopped-at-17@from-zero
+- says: Takes a step from any machine, if it's the next one
+  exposes: The machine that came back can send it first, and then two machines go on with one final.
+  shows: two-machines@both-write
+- says: Waits for new machines when the crowd comes
+  exposes: They arrive when most of the crowd's previews are long overdue.
+- says: Stops thinking about the crowd when it has left
+  exposes: Its finals are still waiting, and new ones keep coming.
+  shows: after-noon@same-machines
+levels:
+  mid: Answers with an id and works from a saved line. Knows a final is much more work than a preview, and keeps the two on separate machines. Retries work
+    when a machine dies.
+  senior: Works out the work in each kind of clip, and sizes both sides from it. Shares the machines by work used over the share paid for. Saves every step,
+    refuses the machine that comes back, and says what a person sees during a crowd.
+  staff: Says which measures a crowd needs and in what order, and which it doesn't, with the numbers. Sees the finals a crowd leaves behind, and asks for machines
+    before they're needed. Turns the design into the cost of a kept clip, and says how to show that clips stay private.
+rubric:
+- dimension: requirements
+  strong: Asks what the two stages are, which waits were promised, how sudden crowds are, how customers differ, and whether quality may drop.
+  weak: Treats clips like web requests, and never asks about crowds or how customers differ.
+  level:
+    mid: Separates the preview's wait from the final's.
+    senior: Asks what share of previews is accepted, and what may give in a crowd.
+    staff: Asks what a person must be told, and how privacy will be shown.
+- dimension: estimation
+  strong: Works out the work in a preview and a final, the machines for each side, the wait at the end of a crowd, and the cost of a kept clip.
+  weak: Counts clips a second, or scales a final by its pixels.
+  level:
+    mid: Knows a final is much more than a preview.
+    senior: Finds that comparing tokens grows with the square, and sizes both sides.
+    staff: Works out the line a crowd leaves, and what it costs to shorten it.
+- dimension: architecture
+  strong: A clip service, a job store, a line for each kind, a scheduler, two groups of machines, a file store, and a program that adds machines.
+  weak: A web server that calls a model and waits.
+  level:
+    mid: Draws the line, the workers and the stores.
+    senior: Separates the two kinds of machine, with one scheduler over both.
+    staff: Lets machines change sides, and says who decides.
+- dimension: deepDive
+  strong: Goes deep on who goes next, and on two machines with one final, down to the write that settles it.
+  weak: Says "use a priority queue" and "retry on failure" without saying what is compared or stored.
+  level:
+    mid: Says what is saved, and where.
+    senior: Explains what a clip's place is made of, and why the next step alone isn't a safe check.
+    staff: Finds the cases that break simple fairness, such as old counts and quiet nights.
+- dimension: tradeoffs
+  strong: Says what each choice costs, a tenth of the speed for a whole machine, idle machines, softer previews, longer finals in a crowd.
+  weak: Presents each choice as free.
+  level:
+    mid: Names one cost per choice.
+    senior: Weighs stopping finals against waiting for them to end.
+    staff: Says which promise gives way first, and who agreed to it.
+- dimension: communication
+  strong: Follows Oona's clip from her words to her final, and says at each point what she sees.
+  weak: Lists parts with no clip and no person.
+  level:
+    mid: Explains each part clearly.
+    senior: Uses Oona and the order to show each clash.
+    staff: Leads with the work in one clip, and lets it decide the rest.
+notes: 'Get the work in one clip on the board early. If they say a final is eight previews, ask what the model does with its tokens in a step, and wait.
+
+
+  Bring in the large order only after they have separate machines. Then the crowd, then what it leaves behind. If they say "add machines" for the crowd, ask what
+  a person sees at 12:05.
+
+
+  Stopping running finals is a fair idea, and safe once steps are saved. Ask what it gains here. The answer is some twenty seconds, since a final lasts about
+  two minutes. A candidate who keeps it with that number has understood it.
+
+
+  Starting a final again would still keep the promised time. If they say so with the sum, they are right, and the point left is the progress the person saw.'
