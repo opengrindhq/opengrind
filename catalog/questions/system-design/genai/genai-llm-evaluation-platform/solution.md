@@ -22,7 +22,7 @@ Ask before you design. These answers shape everything after.
 |---|---|
 | Who uses it, and how often? | {{teams}} in one company, each with its own assistant or feature. A team tests about {{team_changes}} on a usual day: a prompt, a setting or a model version. It ships about {{team_releases}} a month. |
 | What does a team test with? | About {{full_cases}} of its own. Some have an answer code can check. Most replies are free text, right in many wordings. |
-| Which groups must a release never hurt? | Each team names about {{groups}}: customers moving home, Spanish speakers, people behind on payments. For people moving home, Ilka's team won't let a fall of {{must_catch}} pass unseen. |
+| Which groups must a release never hurt? | Each team names about {{groups}}: customers moving home, Spanish speakers, people behind on payments. Ilka's team says: for people moving home, stop a fall of {{must_catch}} in the marks at least five times in six. A point is one case in a hundred. |
 | How fast must a result come back? | On a change, within {{change_wait}}, while the author waits. Before a release, within an hour. |
 | Who pays for the model calls? | The platform, for everyone: about {{day_budget}} a day. The model's provider lets us have {{provider_calls}} in progress at once. |
 | What do we know about what the models were trained on? | Some teams tune small models on our own saved chats, and we have those files. For a hosted model, we only know the month its training data ends. |
@@ -65,7 +65,7 @@ The team's build, the job that runs on each change, calls the platform with v15.
 
 v14 is the **baseline**: the version customers have now, which every new version is compared with. Its replies to the same cases are kept.
 
-For now a plain rule marks each reply. Does it contain the words the case expects? "How long do I have to pay my bill?" expects "14 days". Both versions say it, and the rule passes both.
+A scorer, the worker that has replies marked and adds up the marks, uses a plain rule for now. Does a reply contain the words the case expects? "How long do I have to pay my bill?" expects "14 days". Both versions say it, and the rule passes both.
 
 {{figure: first-report}}
 
@@ -83,7 +83,7 @@ Hollis's case expects the words "meter reading". v14 asks for "a photo of the nu
 
 {{figure: two-replies@rule}}
 
-> Think first: Two replies say the right thing in different words, and a third is fluent and wrong. How do we mark them?
+> Think first: One reply is right without the expected words. The other has them, and is wrong. How do we mark them?
 
 More expected words won't help. The wrong reply says "meter reading" too, so no list of words tells the two apart.
 
@@ -127,13 +127,19 @@ People mark {{checked}} of the billing team's, drawn at random from both version
 
 So it agrees with people on 570, or 95 in 100. That sounds great, until we try a judge that passes everything. It agrees on 540, which is 90 in 100, and catches nothing.
 
-The number that matters is this one: of the replies people failed, how many did the judge fail too? Here that's {{catch_pct}}.
+So we ask two things. Of the replies people failed, how many did the judge fail too? Here that's {{catch_pct}}. Of the good replies, how many did it fail by mistake? Here that's 18 of 540, about 3 in 100.
 
-With only 60 failed replies to go on, that share may be off by {{catch_margin}}. Our rule is that even the low end must be above two in three before the judge's marks count for a team. This one just makes it. For a judge that doesn't, people mark a smaller sample until the rubric is clearer.
+We need both, since a judge that fails everything catches every failure.
 
-Be careful what this proves. It covers the team's set as a whole. Only about five of the 60 failed replies come from people moving home, far too few to say how well the judge does on them. And if the judge leans a little towards short replies, as v15's are, this check wouldn't show it.
+With only 60 failed replies to go on, the first share may be off by {{catch_margin}}. So our rule leaves room for that. Even at the low end, the judge must catch more than two failures in three. Even at the high end, it must fail fewer than 6 good replies in 100. This judge passes both limits, the first only just.
 
-So before a team acts on a fall, a person reads the cases behind it.
+Until a judge does, its marks don't count: people mark a small part of each run, and the team makes the rubric clearer.
+
+Be careful what this proves. It covers the team's set as a whole. Movers are one case in twenty, so only about five of the 60 failed replies are theirs. That's far too few to say how well the judge does on them.
+
+And the 600 mix both versions. If the judge is a little kinder to short replies, as v15's are, one share for all of them hides it.
+
+Even in this check, 18 of the judge's 66 fails were mistakes. So before a team acts on a fall, a person reads the cases behind it.
 
 The judge also misses about one failure in five. If it misses them equally on both versions, a real fall still shows, only smaller than it is.
 
@@ -155,7 +161,7 @@ Each team lists the slices a release must not hurt, about {{groups}}. The report
 
 {{figure: totals}}
 
-Movers are {{group_cases}} of {{full_cases}}. They lost 36 passes, a fall of {{movers_fall}}, where a point is one case in a hundred. Everyone else gained 116. The total adds the two, so it rises by 80 and says nothing about Hollis.
+Movers are {{group_cases}} of {{full_cases}}. They lost 36 passes, a fall of {{movers_fall}}. Everyone else gained 116. The total adds the two, so it rises by 80 and says nothing about Hollis.
 
 It makes sense, too. Shorter replies are better for most customers, and worse for the ones who need several steps.
 
@@ -175,19 +181,19 @@ Both versions answer the same cases, so look only at the cases whose mark change
 
 If v15 were no better and no worse, each changed case would be a coin toss: lost or gained. Many tosses rarely split far from even.
 
-How far luck alone usually moves a score, 95 times in 100, is the **margin of error**, or margin. It's twice the square root of the number of changed cases, as a share of the slice. A fall smaller than that could be luck.
+Of the movers' cases, 44 were lost and 8 gained. That's 52 tosses, and lost and gained are 36 apart. In 52 fair tosses they'd rarely be more than 14 apart. So this fall is real.
+
+Where does 14 come from? In fair tosses, 95 times in 100, the two sides end no further apart than about twice the square root of the number of tosses. That reach, how far luck alone usually moves a score, is the **margin of error**, or margin. A fall smaller than that could be luck.
 
 {{figure: changed@movers}}
 
-Of the movers' cases, 44 were lost and 8 gained. That's 52 changed, or {{flip_pct}}.
-
-Twice the square root of 52 is a little over 14 cases, so the margin is {{group_margin}}. A fall of {{movers_fall}} is far past it. It's real.
+The report gives both in points. The changed cases are {{flip_pct}} of the slice, the margin is {{group_margin}}, and the fall is {{movers_fall}}.
 
 {{figure: changed}}
 
 Spanish speakers have as many cases, with 29 lost and 23 gained. That's 1.5 points, well inside the margin. It could be luck.
 
-How many cases does a slice need? The margin shrinks only with the square root, so half the margin takes four times the cases. With just {{random_movers}} from movers it would be {{thin_margin}}, and the very same fall would prove nothing.
+How many cases does a slice need? The margin shrinks only with the square root, so half the margin takes four times the cases. With just {{random_movers}} from movers it would be {{thin_margin}}, and the very same fall could be luck.
 
 So each named slice gets about {{group_cases}}, though one case can count in several. Even then, a real fall smaller than the margin goes unseen.
 
@@ -197,7 +203,9 @@ We can now tell a fall from luck, on one slice. Each team has {{groups}}, and th
 
 ## Step 6: Stop the release, but rarely for nothing {#gate}
 
-For one slice, the chance of a fall past the margin by luck alone is {{usual_tail}}. But a report has eight slices and the whole set, and any of the nine can fall. That stops about {{false_usual}} of harmless releases, or up to {{false_usual_month}} a month. Teams would soon click past it.
+Luck stays inside the margin 95 times in 100, and only half the rest are falls. So for one slice, the chance of a fall past it by luck alone is {{usual_tail}}.
+
+But a report has eight slices and the whole set, and any of the nine can fall. That stops about {{false_usual}} of harmless releases, or up to {{false_usual_month}} a month. Teams would soon click past it.
 
 > Think first: Eight slices, each with a small chance of falling by luck. What does that do to forty teams, and what do we change?
 
@@ -207,7 +215,7 @@ For one slice, the chance of a fall past the margin by luck alone is {{usual_tai
 | Check every tag, at the usual margin | Breaks: with dozens of tags, some fall by luck on most releases, and teams learn to override |
 | Check the named slices and the whole set, at a wider margin | Our pick: {{false_strict}} of harmless releases stopped, at most {{false_strict_month}} a month |
 
-So we build a **release gate**: a check in the release that must say yes. It reads one line for each named slice and one for the whole set. Because it looks at many lines, it asks more of each: 2.7 times the square root of the changed cases, not twice. For movers that's {{strict_margin}}.
+So we build a **release gate**: a check in the release that must say yes. It reads one line for each named slice and one for the whole set. Because it looks at many lines, it asks more of each: 2.7 times the square root of the changed cases, not twice. That width brings false stops down to {{false_strict}}. For movers it's {{strict_margin}}.
 
 A slice that falls past its margin stops the release. The rule is arithmetic. No model is asked whether to ship.
 
@@ -219,19 +227,25 @@ The report opens on the 44 cases movers lost. Reading them takes under an hour, 
 
 Her fix, v16, keeps "two sentences" and changes the part of the prompt used for moving home: give every step. It passes 358 of the movers' cases and 7,318 in all, and the gate says yes.
 
-What if a slice has too few cases to say? Movers mustn't fall {{must_catch}} unseen, so their margin must be no wider than that. If it is, the slice gets "can't tell". That stops the release too, until the team adds cases.
+The wider margin has its own price: it misses more, since luck can hide a fall as well as make one. For a fall to be stopped five times in six, it must be larger than the margin: 3.7 times the square root, not 2.7. For movers that's {{sure_fall}} in the marks. A fall of three points mostly gets through.
+
+Ilka's team asked for that chance at a fall of {{must_catch}}, so {{group_cases}} are enough. A slice with too few cases gets "can't tell". That stops the release too, until the team adds more.
+
+That is a good chance of a stop, not a guarantee. And the marks show only about three quarters of a real fall, since the judge makes mistakes. So {{must_catch}} in the marks is about {{real_fall}} for real. A team that needs to see smaller falls writes more cases for the slice.
+
+Small falls also add up. Each release becomes the next baseline, so a slice can lose two points every time. Eight such releases in a row all pass about six times in ten, and by then 16 points are gone.
+
+So the gate holds each named slice against an older version too: the one live when the quarter began, on the cases both have answered. That usually stops the slide at the third or fourth release. These extra lines bring false stops to {{false_both_month}} a month at most.
 
 A named owner may override any stop, with a reason that stays on record.
 
 Couldn't we rerun a fallen slice, and stop only if it falls twice? A rerun takes away the luck in the wording. It keeps the luck in which movers we happen to have, since the cases are the same. And it pays for both versions' replies again.
 
-The wider margin has its own price: it misses more. A fall of {{sure_fall}} in the marks is stopped about five times in six, but one of three points mostly gets through. The real fall behind the marks is a little larger still, since the judge misses some failures. A team that can't accept that writes more cases for the slice.
-
 v15 was stopped for the right reason. Next, a model passes every line of the gate, and is far worse than it looks.
 
 ## Step 7: Keep test cases out of the training data {#leak}
 
-Bram's team tunes a small, cheap model on the company's saved chats, and Ilka tries it for billing. It passes 7,290 cases, more than v14, and no slice falls.
+While v16 waits for its release, Bram's team tunes a small, cheap model: they train a ready-made one a little further, on the company's saved chats. Ilka tries it for billing. It passes 7,290 cases, more than v14, and no slice falls.
 
 But some of her cases were written after those chats were saved. On these 3,000 it passes only 83 in 100, where v14 passes 90.
 
@@ -249,7 +263,9 @@ Some copies carry no id. Say a saved chat has Hollis's exact words, but "14 June
 
 Our rule: drop a chat when it holds more than a third of the stretches in a case's message. A chat that only shares "What do I need to do?" has three of the nine, and stays.
 
-The filter holds the messages of {{all_cases}}, every team's together, so it fits on one machine. The tuning job gets back only which chats to drop, never a team's cases. A new case is checked against past training files the same way.
+The filter holds the messages of {{all_cases}}, every team's together, so it fits on one machine. The tuning job gets back only which chats to drop, never a team's cases. If that's a large share, the job stops until a person has looked. A new case is checked against past training files the same way.
+
+A prompt can leak too. If someone pastes a test case into it as an example, the model reads the answer. So the same filter reads each new prompt, and names the cases it finds there.
 
 {{figure: old-new}}
 
@@ -257,11 +273,15 @@ Bram's job runs again without those chats. Now the model passes 83 in 100 on the
 
 A hosted model's training data we can't filter. So each case keeps the date it was written. When the model itself changes, the gate reads only the cases newer than its training. When only the prompt changes, both versions had the same head start, so every case counts.
 
-This isn't airtight. A chat reworded in full slips through. A message as short as "How do I pay?" would match everyone, so those are matched by id only. That's why every run also shows old and new cases apart.
+But a model may pass a case it remembers even with a worse prompt, so a fall can look smaller on old cases.
 
-And cases age. Say Ilka moves to the newest hosted model. Only {{new_cases}} of hers are newer than its training, and movers have about {{new_movers}} among them.
+This isn't airtight. A chat reworded in full slips through. A message as short as "How do I pay?" would match everyone, so those are matched by id only. For all these reasons, every run also shows old and new cases apart.
 
-On so few the gate's margin is {{new_margin}}, too wide for movers. So for a new model it says "can't tell" until she has about {{fresh_needed}}. Teams add fresh cases every month for this reason.
+And cases age. Say Ilka moves to the newest hosted model. Only {{new_cases}} of hers are newer than its training, the same ones as it happens, and movers have about {{new_movers}} among them.
+
+On so few, only a fall of {{new_sure}} would be stopped five times in six, and movers need {{must_catch}}. So the gate says "can't tell" until she has about {{fresh_needed}}.
+
+That's if the new model changes as many marks as Ilka's line did. One that writes quite differently changes more, and needs more cases. So teams add fresh cases every month.
 
 The report can now be believed. But every change runs all {{full_cases}}, for {{teams}}.
 
@@ -275,7 +295,7 @@ Only the ones whose prompt changed. We already keep every reply, so keep it wher
 
 This is a cache, a store of answers already paid for. Each reply sits under its **cache key**: everything that shaped it, which is the exact text sent, the model version and the settings. Before each call the runner looks the key up. If it's there, the reply is reused, with its marks.
 
-Marks have a key of their own: the reply, the rubric's version and the judge's.
+Marks have a key of their own: the reply, and the versions of the rubric, the judge and the judge's instructions.
 
 {{figure: prompt-parts}}
 
@@ -297,35 +317,37 @@ Reuse brings the day to {{reuse_day}}, and we may spend {{day_budget}}. A change
 
 Run two sizes. On every change, run a small set of {{small_cases}}. Before a release, run all of them.
 
-A small set drawn at random would hold about {{random_movers}} from movers. That's too few to show v15's fall, as step 5 found. So draw it slice by slice: {{small_group}} from each, and the rest from everyone else.
+A small set drawn at random would hold about {{random_movers}} from movers. On so few, v15's fall would give a warning less than half the time. So draw it slice by slice: {{small_group}} from each, and the rest from everyone else.
 
 {{figure: drawn}}
 
 That's a **stratified sample**, drawn group by group so that each group has enough. Movers are now a twelfth of the set, not a twentieth. So each group is weighted back to its real share before anyone reads the total.
 
-The small set uses the usual margin, and it only warns. On a warning, the runner adds the rest of that slice's cases at once, and tells the author what the gate would say.
+The small set uses the usual margin, and it only warns. Luck alone gives up to {{false_usual}} of harmless changes a first warning. So on a warning the runner takes a second look at once: more of that slice's cases, and the gate's wider margin. That clears most false warnings before the author sees one.
 
-Watch v15 go through it. With nothing to reuse, it costs {{small_most}} and takes {{small_minutes}}.
+One case in five stays out of both. Those run only before a release, so nobody can fit a prompt to them.
 
-Movers lose 11 of 100 and gain 2, a fall of 9 against a margin of {{small_margin}}. That's a warning. Their other cases cost {{rest_cost}} more, and the fall stands. Ilka knows before her change is merged.
+Watch v15 go through it. With nothing to reuse, it takes {{small_minutes}}.
+
+Movers lose 11 of 100 and gain 2, a fall of 9 against a margin of {{small_margin}}. That's a warning. The second look costs {{rest_cost}} more, and the fall stands. Ilka knows before her change is merged.
 
 Couldn't Ilka run only the slices she expects to change? She wrote v15 for everyone and never thought of movers. The fall nobody expects is the one we look for.
 
-A usual change now costs {{small_cost}}. With the extra cases after warnings, the full runs and people's marks, the platform spends about {{bill_day}} a day. The room left pays for calls that fail and are tried again.
+A usual change now costs {{small_cost}}. With the second looks, the full runs, people's marks and the rest, the platform spends about {{bill_day}} a day. The room left pays for calls that fail and are tried again.
 
-The small set sees only large falls. One as big as v15's is warned about seven times in ten, and the rest wait for the full run. That's why the full run is never skipped. The small set is also drawn afresh each month, so nobody writes prompts to fit it.
+The small set sees only large falls. One as big as v15's is warned about seven times in ten, and the rest wait for the full run. That's why the full run is never skipped. The small set is also drawn afresh each month.
 
 The bill fits. Then one Tuesday every team's score rises, on the same day.
 
 ## Step 10: Compare only scores marked the same way {#same-marks}
 
-v16, by now the live version, had 7,318 passes. A new version, v17, changes only the greeting, and gets 7,460. It looks far better. But the same week, the judge's provider retired its version, and the platform moved to the next one.
+v16, by now the live version, had 7,318 passes last week. A new version, v17, changes only the greeting, and gets 7,460. It looks far better. And that day every other team's score is up too.
 
 {{figure: tuesday@seen}}
 
 > Think first: Every team's score rose on the same Tuesday. Did forty prompts improve at once?
 
-No. The marking changed. Two scores can be compared only when everything that marks them is the same.
+No. The marking changed. The judge's provider had retired its version, and the platform moved to the next one. Two scores can be compared only when everything that marks them is the same.
 
 So we fix the version of all of it: the judge, its instructions, the rubric and the set. Each is a **pinned version**, an exact version, written down and kept until we choose to change it. All four are saved with every score. If any of them differs, the platform won't compare the two.
 
@@ -337,9 +359,9 @@ The new judge marks v16's kept replies: 7,452 passes, not 7,318. The replies did
 
 So v17's 7,460 is 8 more, not 142, and 8 is well inside the margin.
 
-Marking one team's set again costs {{remark_cost}}, and {{remark_all}} for all {{teams}}.
+Marking the baselines of all {{teams}} again costs {{remark_all}}, once. The older versions of step 6 cost as much again, so we spread the two over two days.
 
-We don't trust the new judge from its first day, either. It first marks the replies people have already marked, and must pass the same rule as the old one.
+We don't trust the new judge from its first day, either. It first marks the replies people have already marked, and must pass both limits of step 3.
 
 Could we just take the usual rise off every new score? The new judge isn't kinder by the same amount everywhere. On one slice it may even be stricter.
 
@@ -357,7 +379,7 @@ Mark real replies too. Each day, draw {{live_sample}} at random from each team's
 
 Nobody has written what a right reply to these messages must say. So the rubric holds only questions that need no expected answer. Does it answer what was asked? Is everything it says in the help passages it was given?
 
-Usually about {{live_fails}} fail. On 3 June, 54 do.
+In the team's past weeks, about {{live_fails}} a day failed. On 3 June, 54 do.
 
 {{figure: june}}
 
@@ -428,7 +450,7 @@ We started with two totals, and broke the report again and again.
 
 1. No idea if it's better: run the same cases on both versions.
 2. The right reply in other words: ask a rubric's questions.
-3. Too much to read: a judge, checked by how many of people's failures it catches.
+3. Too much to read: a judge, checked by the failures it catches and the good replies it fails.
 4. A total that hid the movers: a line for each slice.
 5. A fall that may be luck: count the cases that changed.
 6. Too many false stops: a few named slices, and a wider margin.
@@ -448,13 +470,17 @@ These go past most interviews. Read them once the core makes sense.
 
 ### Every team merges on the same afternoon {#rush}
 
-On a usual working day about {{usual_calls}} are in progress. Before a freeze, every team runs at once. That asks for {{rush_calls}}, and the provider allows {{provider_calls}}. It refuses the rest.
+Before a freeze, every team runs at once. That asks for {{rush_calls}} in progress, and the provider allows {{provider_calls}}. It refuses the rest.
 
 {{figure: queue}}
 
-So waiting cases go into a queue, a line that the runners take from. They take one from each team in turn, so a team with a big run can't starve the others. Small sets go first, and full runs wait until those are done, or until the night.
+So waiting cases go into a queue, a line that the runners take from. They take one from each team in turn, so a team with a big run can't starve the others. Small sets go first. Then come full runs that a release is waiting for, and all other full runs last.
 
-A refused call waits a little and is tried again, a little longer each time. If every team changed its shared part, clearing all the small sets takes {{rush_minutes}}. The author sees "waiting, 12 minutes left" and not a failed build. Nothing is cut short to save time: a run with cases missing would only say "can't tell".
+A refused call waits a little and is tried again, a little longer each time.
+
+Both waiting times we promised slip on such a day. If every team changed its shared part, clearing all the small sets takes {{rush_minutes}}, not {{change_wait}}. If all {{teams}} also want a full run, those take {{rush_hours}} more, not one.
+
+The author sees "waiting, 12 minutes left" and not a failed build. Nothing is cut short to save time: a run with cases missing would only say "can't tell".
 
 ### A team that learns its own test {#tuned-to-test}
 
@@ -462,11 +488,11 @@ A team tests {{team_changes}} a day against the same cases. Each time it keeps w
 
 {{figure: held-back}}
 
-So a fifth of every set is held back. It runs only before a release, and the team sees its score but not its cases. If the visible part does much better than the held-back part, the prompt has learned the test. The team then swaps in fresh cases.
+That's why step 9 keeps a fifth of every set out of the small set and the second look. It runs only before a release, and the team sees its score but not its cases. If the visible part does much better than the held-back part, the prompt has learned the test. The team then swaps in fresh cases.
 
-The held-back cases count toward every slice in the gate, so nothing is wasted. But the team can't open one that failed, only its slice and the question it failed on.
+The held-back cases count toward every slice in the gate, so nothing is wasted. But the report opens only the visible ones. For v15 it would show about 35 of the 44 cases movers lost. For the rest the team sees the slice, and which question failed.
 
-A smaller version of the same thing happens at each release. The version that ships was picked on these cases, luck and all. So the next one, compared with its kept replies, tends to look a little worse than it is.
+A smaller version of the same thing happens at each release. The version that ships was partly lucky on these cases. The next one won't have that luck, so it looks a little worse than it is.
 
 ### The hosted model changes by itself {#silent-change}
 
@@ -506,17 +532,17 @@ Builds are retried, and runners stop. The build may ask twice for the same run. 
 
 {{figure: halfway}}
 
-Each reply is kept as soon as it arrives, so the second try starts where the first stopped. Two runs may also need the same missing reply. The first marks its key as being written, in one step, and the other waits. If the first stops, its mark runs out after two minutes and the other takes over.
+Each reply is kept as soon as it arrives, so the second try starts where the first stopped. Two runs may also need the same missing reply. The first marks its key as being written, in one step, and the other waits. If the first stops, its claim runs out after two minutes and the other takes over.
 
 A failed call is never counted as a wrong reply. It's tried again, and if it still fails, the case is left out on both versions. When a slice loses so many that its margin grows too wide, the run says "can't tell".
 
 ### Where the money goes {#bill}
 
-About {{bill_day}} a day has five parts.
+About {{bill_day}} a day has six parts.
 
 {{figure: day-bill}}
 
-Small sets are {{small_day}}. Full runs are {{release_day}} at most, since they reuse replies too. Second looks after a false warning are {{warn_day}}, and people's marks are {{label_day}}. Live marking is only {{live_day}}.
+Small sets are {{small_day}}. Full runs are {{release_day}} at most, since they reuse replies too. Second looks after a false warning are {{warn_day}}, and people's marks are {{label_day}}. Live marking is only {{live_day}}, and the nightly check on hosted models {{night_cost}}.
 
 A reply costs {{reply_cost}} and its marking {{mark_cost}}. So changing to a cheaper judge would save little, and writing fewer new replies saves a lot. The room left under {{day_budget}} covers retries, baselines on a changed set, and the day a judge is replaced.
 
