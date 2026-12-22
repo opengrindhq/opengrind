@@ -20,7 +20,7 @@ What do the four lights show at seconds 6, 7 and 17? Step 10 answers it.
 
 ## What we're building {#scope}
 
-Ask before you draw a class. These answers decide most of the design.
+Ask before you draw a class.
 
 | You ask | They say |
 |---|---|
@@ -33,7 +33,7 @@ Ask before you draw a class. These answers decide most of the design.
 | Which orders are allowed? | Each road exactly once, and only opposite roads together. Any other is refused with false. |
 | Can two calls arrive at once? | Design for one at a time. Then be ready to say what breaks with two. |
 
-So we build four things.
+We build four things.
 
 - The lights run through their colours, for ever.
 - Anyone can ask what one light, or all four, show at a given second.
@@ -56,7 +56,7 @@ So don't store the colours. Store whose turn it is.
 
 {{figure: colours}}
 
-Roads that go together make one group, called a **phase**. N with S is one phase, and E with W is the other. A small class, Phase, holds its roads and answers one question: is this road one of mine?
+Roads that go together make one group, called a **phase**. N with S is one phase, and E with W is the other. A small class, Phase, holds its roads and answers one question: is this road one of mine? In the code, a road is called an approach.
 
 {{code: Phase}}
 
@@ -106,7 +106,7 @@ Someone asks for Nora's light at second 5. The machine knows it began on green, 
 
 | Option | Verdict |
 |---|---|
-| A formula: divide the time by the 14-second lap, and look at the remainder | Works at a cost: it's short, and right for every second of this cycle. But it knows nothing except the time, and we were told the cycle will be interrupted |
+| A formula: one lap, a turn for each group, takes 14 seconds. Divide the time by 14, and look at the remainder | Works at a cost: it's short, and right for every second of this cycle. But it knows nothing except the time, and we were told the cycle will be interrupted |
 | A class for each step, each knowing what comes next (the State pattern) | Works at a cost: it pays when steps behave differently. Ours differ by a length and a colour |
 | The step's name, and the second it ends | Our pick |
 
@@ -114,7 +114,7 @@ So the machine needs one more fact, the second its step ends. It starts on green
 
 {{figure: lap}}
 
-{{fig:lap}} is the whole lap. "At or after" settles the exact second too. At second 4 the green is over, and N already shows yellow.
+{{fig:lap}} is one lap. "At or after" settles the exact second too. At second 4 the green is over, and N already shows yellow.
 
 A few named steps, and a rule for what comes after each, is called a **state machine**. That's where the class gets its name.
 
@@ -122,7 +122,7 @@ A few named steps, and a rule for what comes after each, is called a **state mac
 
 What about a thread that sleeps 4 seconds, and then changes the light? The caller owns the time, not the thread. Ask for second 0 and then for second 1000, one right after the other, and the thread is still asleep on its first green.
 
-Here is the method that answers. Its first line moves the machine forward to now, which is `_advance` in Python. The next step finishes that part.
+Here is the method that answers. Its first line, `advance` (`_advance` in Python), moves the machine forward to now. Step 4 finishes that part.
 
 {{code: Machine.light}}
 
@@ -132,7 +132,7 @@ It works while someone asks every second. Nobody promised that.
 
 ## Step 4: Catch up one step at a time {#catch-up}
 
-Someone asks at second 2, then not again until second 9. The green is long over, and so are the yellow and the clearance. Our code moves one step for each question, so one snapshot tells three different stories.
+Someone asks at second 2, then not again until second 9. The green is long over, and so are the yellow and the clearance. Our code moves one step for each question. So asking for all four lights, one after another, gives answers from three different steps.
 
 {{figure: one-if}}
 
@@ -174,7 +174,7 @@ while now >= self.ends:
         self.ends = at + self.green
 ```
 
-Each step starts where the last one ended, which is `at`, and never at "now". Say a question comes at 5, one second late, and we started the yellow then. It would end at 7, not 6, and every late question would push the whole cycle later.
+Here `plan` is the list of phases. Each step starts where the last one ended, which is `at`, and never at "now". Say a question comes at 5, one second late, and we started the yellow then. It would end at 7, not 6, and every late question would push the whole cycle later.
 
 {{figure: replay}}
 
@@ -182,11 +182,11 @@ Each step starts where the last one ended, which is `at`, and never at "now". Sa
 
 That's after 9, so the loop stops. N is red and E is green.
 
-The machine has lived through the silence exactly as if someone had asked every second. A clearance of 0 needs nothing special either. It ends in the second it starts, so the loop goes straight through it.
+The machine has lived through the silence as if someone had asked every second. A clearance of 0 needs nothing special either. It ends in the second it starts, so the loop goes straight through it.
 
 So who does ask? In a real junction, a small loop asks for all four lights every second and sets the lamps. To our classes, that loop is one more caller.
 
-The price is one turn of the loop for each step missed. A silence of a million seconds is about 430,000 turns, a small fraction of a second in memory. *A long silence, a late call and a restart*, in Go deeper, shows how to skip whole laps.
+The price is one round of the loop for each step missed. A silence of a million seconds is about 430,000 rounds, a small fraction of a second in memory. *A long silence, a late call and a restart*, in Go deeper, shows how to skip whole laps.
 
 But the loop ends only if each lap moves the time forward, and the three lengths are whatever the caller typed.
 
@@ -196,7 +196,7 @@ Someone sets up a junction with all three lengths 0. The first question never co
 
 > Think first: All three lengths are 0. What does the loop do, and where would you fix it?
 
-You could count the turns of the loop and give up after many. That stops the hang, but what does the light show then?
+You could count the rounds of the loop and give up after many. That stops the hang, but what does the light show then?
 
 Fix the lengths once, on the way in, and the loop never has to wonder. A small class, Timing, holds them. A green or yellow under 1 becomes 1, and a clearance under 0 becomes 0.
 
@@ -210,7 +210,7 @@ Don't raise all three to 1. A clearance of 0 is allowed, and it means no all-red
 
 Now every phase moves the time on by at least two seconds, one of green and one of yellow. So the loop always ends. Timing never changes after it's made, so one check is enough.
 
-Whoever typed 0 isn't told that it became 1. That's the rule we were given, but a real operator would want to know.
+Whoever typed 0 isn't told that it became 1. A real operator would want to know.
 
 The lengths are safe. The road's name also comes from the caller, and nobody checks it.
 
@@ -242,7 +242,7 @@ All four lights in one line is called a snapshot. The machine makes it, because 
 
 {{figure: map@which-roads}}
 
-It costs two more classes, and every call passes through the front.
+It costs two classes, and every call passes through the front.
 
 The lap is right, for ever. But Priya is standing at the kerb, and nobody on foot ever gets a turn.
 
@@ -317,11 +317,13 @@ The machine can say whether people may cross. SignalController turns the answer 
 
 The walk costs every car 10 more seconds. And it's only as safe as the clearance is long. With a clearance of 0, it starts straight after the yellow.
 
+What if someone steps off the kerb at second 16? Eli goes at 17. Our 10 seconds stand for the whole crossing. A real signal stops inviting people early, with a flashing "don't walk". Or it adds an all-red moment after the walk, which is one more step in Machine.
+
 Priya pressed just after someone had asked for a light. A press after a silence finds the machine far behind.
 
 ## Step 8: Catch up before noting the press {#press-late}
 
-Nobody has asked anything since second 2, and Priya presses at 8. By the clock, Eli has had green since second 7. We write the note at once, and the next question makes the loop catch up.
+Nobody has asked anything since second 2, and Priya presses at 8. By the clock, Eli has had green since second 7. Say we write the note at once, and the next question makes the loop catch up.
 
 It finds the note at the clearance that ended at 7, before she pressed. So it starts the walk in the past. All four lights are red at second 8, and Eli's green is gone, with no yellow.
 
@@ -355,7 +357,7 @@ The council's list says N,E and then S,W. Every road is there once, and it looks
 
 > Think first: The council sends N,E and then S,W. Who should say no, and when?
 
-An order of greens is called a plan. The turns were a list of phases from the start, so a new plan is only a new list. The question is whether to trust it. In step 1 we wrote the phases by hand, and now a stranger does.
+An order of greens is called a plan. The turns were a list of phases from the start, so a new plan is only a new list. In step 1 we wrote the phases by hand, and now a stranger does.
 
 | Option | Verdict |
 |---|---|
@@ -386,7 +388,7 @@ If any check fails, it builds nothing, and the caller gets false. {{fig:plan-che
 
 The last check is easy to forget. A plan with only N,S is safe, since nobody ever meets. But Eli's light would stay red for ever.
 
-The rule is for four roads, with all the traffic of a road moving together. A different layout needs a table of its own. *Turn arrows, and other layouts*, in Go deeper, builds one.
+A different layout needs a table of its own. *Turn arrows, and other layouts*, in Go deeper, shows how.
 
 We have a safe list. But the junction is in the middle of running another one.
 
@@ -408,7 +410,7 @@ So use it again. Catch up to now, then keep the new plan in a waiting slot.
 
 As a clearance ends, the loop looks in the slot. If a plan is there, it takes over, starting from its first phase. If not, the next phase of the old plan runs. Then the loop looks for a waiting walk, as before.
 
-Here's the whole method, now that you've met every line of it.
+Here's the whole method.
 
 {{code: Machine.advance}}
 
@@ -418,7 +420,7 @@ The front class joins the two halves. The junction builds the plan or refuses it
 
 So a refused plan can't disturb one that's already waiting. And a later good plan replaces it, which is the rule we were given: the last one wins.
 
-Now the problem from the start. At second 5, Nora's light is yellow. Priya's press and the council's order both get true, and neither changes a light.
+Now the problem from the start. At second 5, Nora's light is yellow. Priya presses, and the council sends its order. Both calls return true, and neither changes a light.
 
 {{figure: both}}
 
@@ -428,13 +430,13 @@ Now the problem from the start. At second 5, Nora's light is yellow. Priya's pre
 
 S gets its own green at 24, and E and W go at 31. Had the council's order come first and the press second, the result would be the same. Each only leaves a note, and one moment reads both.
 
-Here's the price. A new plan starts at its first phase, whoever was next. With the walk, Eli was due at 17, and now he goes at 31. A caller who sent a plan in every turn could keep him waiting for ever.
+The price: a new plan starts at its first phase, whoever was next. With the walk, Eli was due at 17, and now he goes at 31. A caller who sent a plan in every turn could keep him waiting for ever.
 
-If that's a worry, agree on another rule first, such as at most one new plan a lap. Ours says the last good plan wins.
+If that's a worry, agree on another rule first, such as at most one new plan a lap.
 
 ## The final design {#final}
 
-Here's the whole system.
+The whole system:
 
 {{figure: map}}
 
@@ -461,11 +463,11 @@ Here's one way to use 45 minutes.
 | 8 | Steps 9 and 10: a safe plan, and a safe moment to change |
 | 4 | Two callers at once, or another change |
 
-Draw the line of seconds early, and keep pointing at it. Write the loop in full, since it's the method people get wrong.
+Draw the line of seconds early, and point at it often. Write the loop in full, since it's the method people get wrong.
 
 Say your safety rule in one sentence: one phase at a time, and changes only as a clearance ends. Everything they push on comes back to it.
 
-If time runs short, speak step 9 as its four checks, and keep step 10. Then expect a push or two. The usual ones are an ambulance, flashing yellow at night, turn arrows and sensors. Go deeper answers each.
+If time runs short, speak step 9 as its four checks, and keep step 10. Then expect a push: an ambulance, flashing yellow at night, turn arrows or sensors. Go deeper answers each.
 
 What each level should show:
 
@@ -473,7 +475,7 @@ What each level should show:
 
 ## Recap {#recap}
 
-We started with whose turn it is, and let each thing a driver or a walker would notice add one rule.
+We started with whose turn it is, and added one rule at a time.
 
 1. Two roads that cross: store whose turn it is, not four colours.
 2. A car still inside: a yellow, then a moment with every light red.
@@ -522,17 +524,17 @@ def light(self, approach, now):
 
 {{figure: race-locked}}
 
-Now the second question waits, finds the machine already at E,W, and says green.
+The second question waits, finds the machine already at E,W, and says green.
 
 Put the lock in the front class, not inside Machine. There, snapshot calls light, so it would take a lock it already holds. Java's `synchronized` allows that, and Python's plain `Lock` waits for ever.
 
-Read the clock after you have the lock, not before. Otherwise a caller who waited asks about a second that has already passed.
+A caller that waited may bring a second that has already passed. It gets the newer lights, like any late call.
 
-The code at the end of this page has no lock on purpose. Its tests make one call at a time. Where a loop and a button call at once, add it as above.
+The code at the end of this page has no lock on purpose, because its tests make one call at a time.
 
 ### A long silence, a late call and a restart {#silence}
 
-**A long silence.** The loop takes one turn for each step missed. That's cheap for hours or days. If a junction may sleep for years, skip the laps in the middle.
+**A long silence.** The loop takes one round for each step missed. That's cheap, but if a junction may sleep for years, skip the laps in the middle.
 
 {{figure: skip-laps}}
 
@@ -542,7 +544,7 @@ In {{fig:skip-laps}}, the green ends at 4 and someone asks at 1000. That's 71 wh
 
 **A late call.** Ask for second 5 after someone asked for second 9, and you get the lights of 9, since the machine only goes forward. We were promised calls in time order, so nothing breaks. If someone needs the past, keep a record of each change.
 
-**A restart.** Everything here is in memory. A waiting press is lost, and so is the council's plan, both the one running and the one waiting.
+**A restart.** Everything here is in memory. A waiting press is lost, and so are the council's plans, running and waiting.
 
 Save each accepted plan before you say true, and load it at the start. A lost press matters less, since Priya will press again.
 
@@ -564,7 +566,7 @@ Say the call comes at second 8, when E and W have had green for a second. If it 
 
 Never cut a yellow or a clearance, whoever is coming. Don't cut a walk either, because Priya is on the road.
 
-If N is green already, hold that green until the ambulance is through. And if a walk is waiting too, say who goes first. We'd send the ambulance first.
+If N is green already, hold that green until the ambulance is through. If a walk is waiting too, we'd send the ambulance first.
 
 ### Flashing yellow at night {#night}
 
@@ -576,11 +578,11 @@ It's one more step of the machine, not a new kind of light. It begins as a clear
 
 Machine changes, and SignalController passes on two more calls. The other three classes stay as they are.
 
-In the morning, don't go straight to green. Cars have been crossing with care all night, so run a clearance first. You may want a longer one here. Then the phase that was due next gets its green.
+In the morning, don't go straight to green. Cars have been crossing with care all night, so run a clearance first. Then the phase that was due next gets its green.
 
-Notice that this breaks our first promise. Crossing roads now both show yellow, flashing. It means "go with care" and not "about to stop", so agree on that exception, and return a different word for it.
+This breaks our first promise. Crossing roads now both show yellow, flashing. It means "go with care" and not "about to stop", so agree on that exception, and return a different word for it.
 
-Real cabinets also fall back to flashing when a separate check sees two crossing greens.
+Real roadside control boxes also fall back to flashing when a separate check sees two crossing greens.
 
 ### Turn arrows, and other layouts {#arrows}
 
@@ -592,7 +594,7 @@ A phase was a set of roads. Now it's a set of movements, such as "north, left". 
 
 Junction changes most. It gets the names of the movements, and one line can no longer say which conflict. So it holds a real table, a row and a column for each movement. The rule "exactly once" becomes "at least once", because one movement may be safe in two phases.
 
-Phase holds movements in place of roads, and callers ask SignalController about a movement. Machine's loop and Timing stay the same, since they never knew what was in a phase.
+Phase holds movements in place of roads, and callers ask SignalController about a movement. Timing and Machine's loop stay the same, since they never knew what was in a phase. Only Machine's snapshot changes, because it now lists movements.
 
 A junction where three roads meet is smaller work. Change the list of roads, the pairs and the starting plan. One road now has no opposite, and the line that looks up opposites must allow for that. Machine only borrows the list for the snapshot, so it doesn't change.
 
@@ -606,7 +608,7 @@ Until now, the length of a green was a number. Now it's a decision, so give it a
 
 One answer is fixed, and gives today's lights. The other reads the sensors.
 
-The machine asks as a green is due, and again as it's about to end. SignalController passes on the sensor's calls, and each one catches up to now first, exactly like a press. Junction and Phase don't change.
+The machine asks as a green is due, and again as it's about to end. SignalController passes on the sensor's calls, and each one catches up to now first, like a press. Junction and Phase don't change.
 
 Two rules keep it honest. There's a longest green, or a busy road keeps Eli waiting for ever. And when no road has a car, stay on the green you have. If the loop kept skipping, it would go round for ever in one second.
 
@@ -614,7 +616,7 @@ Yellow and clearance never ask. No sensor may make a safety step shorter.
 
 ### In a machine coding round {#coding-round}
 
-You have two hours, and code that has to run. One file for each job, named after the job. The reviewer opens the file tree before any code.
+You have two hours, and the code has to run. Keep one file for each job, named after the job.
 
 - The class the callers use: `solution.py`, or `SignalController.java`.
 - The steps and when they end: `machine.py`, or `Machine.java`.
@@ -623,11 +625,11 @@ You have two hours, and code that has to run. One file for each job, named after
 
 {{timeplan}}
 
-Get the lap right at every second before you touch the button. Print seconds 0 to 14 and read them against the line you drew.
+Get the lap right before you touch the button. Print seconds 0 to 14 and read them against your line.
 
 The button should then be one flag, one step and one branch. Plans come last.
 
-Write a small demo. It prints two laps, a second to a line, then the problem from the start: a press and a new plan at second 5.
+Write a small demo: two laps, a second to a line, then a press and a new plan at second 5.
 
 Then expect these.
 
@@ -638,7 +640,7 @@ Then expect these.
 
 ### In an implementation round {#stage-by-stage}
 
-The work comes in three parts, and each adds to the last without rewriting it. Read the code in the steps as the finished version. Leave out what a later part adds.
+The work comes in three parts. The code in the steps is the finished version, so leave out what a later part adds.
 
 **The light cycle** is steps 1 to 6. These tests catch people:
 
