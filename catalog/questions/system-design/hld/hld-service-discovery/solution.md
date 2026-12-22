@@ -6,7 +6,9 @@ We'll follow one pair. The orders service calls the accounts service to learn wh
 
 {{figure: question}}
 
-Keeping a list of addresses is easy. The hard part is every moment the list is wrong. An instance loses power without a word. Another runs, but can't do its work yet. A caller holds an old copy. So we'll start with a plain list, and fix one such moment at a time.
+Keeping a list of addresses is easy. The hard part is every moment the list is wrong. An instance loses power without a word. Another runs, but can't do its work yet. A caller holds an old copy.
+
+So we'll start with a plain list, and fix one such moment at a time.
 
 ## What we're building {#scope}
 
@@ -133,7 +135,7 @@ A new instance, accounts-8, starts, registers at once, and renews on time. But i
 
 > Think first: accounts-8 is running and renewing, but every call to it fails. What should have kept it off the list?
 
-Its own test. A **readiness check** is an instance's own test that it can do its work, not just that it runs. accounts-8 adds its row only once the check passes: its data is loaded, and it can answer a test request. {{fig:start-line}} shows the difference.
+Its own test. A **readiness check** is an instance's own test that it can do its work, not just that it runs. The instance adds its row only once the check passes. For accounts-8, that means its data is loaded and it can answer a test request. {{fig:start-line}} shows the difference.
 
 {{figure: start-line}}
 
@@ -169,7 +171,9 @@ A bad card causes trouble at home too: every instance looks dead to that caller.
 
 One case is easy to miss. The library usually keeps connections open between calls, to save time. When the power goes, nobody closes them, so the connection to accounts-7 still looks fine. So before using one that has been idle for a second, the library sends a short ping, and waits {{connect_ms}} at most for the answer.
 
-Some calls can still fail. About {{in_progress}} were already on accounts-7 when the power went, and a few more may be written to a busy connection just after. Any of them may have run. So the library repeats such a call only if the service says repeating it is safe. Otherwise it fails, and the code that made it has to decide.
+Some calls can still fail. About {{in_progress}} were already on accounts-7 when the power went, and a few more may be written to a busy connection just after. Any of them may have run.
+
+So the library repeats such a call only if the service says repeating it is safe. Otherwise it fails, and the code that made it has to decide.
 
 With so many accounts instances to pick from, the second try does nearly all the work. Setting aside matters more for a small service, where a caller would meet the same dead instance every few calls.
 
@@ -214,7 +218,9 @@ It should tell people first, and leave last. **Draining** means taking no new wo
 
 Trying again elsewhere, as after a crash, isn't enough here. A call that was already sent may have run, so many can't be repeated.
 
-Is {{drain_s}} long enough? When lists change rarely, yes: 99 in 100 callers hear within {{hear_s}}. During a rollout that isn't true yet, so more callers will come late. They are still safe. A "not taken" answer means the call didn't run, and a refused connection means it was never sent. Either way, the library tries another instance.
+Is {{drain_s}} long enough? When lists change rarely, yes: 99 in 100 callers hear within {{hear_s}}. During a rollout that isn't true yet, so more callers will come late.
+
+Those late calls are still safe. A "not taken" answer means the call didn't run, and a refused connection means it was never sent. Either way, the library tries another instance.
 
 Each stop takes {{drain_s}} longer, plus as long as its last calls need. Most need well under a second. A call still running after {{drain_max_s}} is cut off, so one stuck call can't hold up a rollout.
 
@@ -234,11 +240,15 @@ That's only safe if a caller can tell when it missed one. Otherwise its copy sta
 
 {{figure: missed-change}}
 
-Follow orders-3 in {{fig:missed-change}}. It holds change 41. Then 42 arrives, and it applies it. Next comes 44, so 43 is missing. It doesn't apply 44, because 43 may be about a row that 44 builds on. It holds 44 back, and asks for everything since 42.
+Follow orders-3 in {{fig:missed-change}}. It holds change 41. Then 42 arrives, and it applies it.
+
+Next comes 44, so 43 is missing. It doesn't apply 44, because 43 may be about a row that 44 builds on. It holds 44 back, and asks for everything since 42.
 
 It asks the same way after a lost connection. The registry keeps the last hour of changes for this. A caller further behind than that gets the whole list.
 
-One gap is left. If the lost change was the last one, no later number shows it. So every few seconds, the registry also sends each caller the latest numbers, even when nothing changed. This does a second job: a connection that goes quiet for longer than that is dead, and the caller opens a new one. So the question on a timer can go.
+One gap is left. If the lost change was the last one, no later number shows it. So every few seconds, the registry also sends each caller the latest numbers, even when nothing changed.
+
+Those regular messages do a second job: a connection that goes quiet for longer than that is dead, and the caller opens a new one. So the question on a timer can go.
 
 | Option | Verdict |
 |---|---|
@@ -300,7 +310,9 @@ If the leader does nothing special, then in {{lease_s}} it removes a third of ev
 
 Think about how things really fail. Crashes mostly come one at a time. A broken link silences thousands together. So when many go quiet at once, the likely fault is the link, and the leader should doubt its own hearing.
 
-The rule is this. An instance is quiet when its renewal is {{overdue_s}} late. When more than {{pause_line}} of a zone's instances are quiet at once, the leader stops removing that zone's rows. This is called **self-preservation**. It marks the quiet rows "unheard", and pages an operator, a person on call.
+The rule is this. An instance is quiet when its renewal is {{overdue_s}} late.
+
+When more than {{pause_line}} of a zone's instances are quiet at once, the leader stops removing that zone's rows. This is called **self-preservation**. It marks the quiet rows "unheard", and pages an operator, a person on call.
 
 {{figure: quiet-line}}
 
@@ -447,13 +459,17 @@ A bad version is a rollout's problem too. So a rollout starts with a few instanc
 
 ### An old process wakes up {#old-process}
 
-The name accounts-8 belongs to a place, not to one process. When a process dies, its replacement takes the same name. So picture this: accounts-8 freezes for longer than its lease. The registry removes its row, and a replacement registers as accounts-8. Then the old process wakes up.
+The name accounts-8 belongs to a place, not to one process. When a process dies, its replacement takes the same name.
+
+Picture this: accounts-8 freezes for longer than its lease. The registry removes its row, and a replacement registers as accounts-8. Then the old process wakes up.
 
 If it renewed "accounts-8", it would keep its replacement's row alive. Worse, if it shut down cleanly, it would remove that row.
 
 {{figure: old-process}}
 
-So each lease has an id of its own, and every renewal and removal carries it. The old process still sends k3, and the row now belongs to k9. The registry refuses it. Refusing a message from an owner that has been replaced is called **fencing**. On being refused, the old process stops taking calls. Its name is taken now, so it exits.
+So each lease has an id of its own, and every renewal and removal carries it. The old process still sends k3, and the row now belongs to k9. The registry refuses it.
+
+Refusing a message from an owner that has been replaced is called **fencing**. On being refused, the old process stops taking calls. Its name is taken now, so it exits.
 
 The caller has the same problem the other way round. orders-3 may hold an old address that now belongs to a different service. So each instance has a certificate, a signed file that proves its service's name. The library checks it when it connects. If the name is wrong, it sends nothing, and tries another instance.
 
@@ -463,17 +479,23 @@ The five registry machines can split into two and three, with the old leader on 
 
 {{figure: cut-off-leader}}
 
-The three choose a new leader. The old one must not go on as if nothing happened. So a leader checks that at least two others still answer it, and steps down if they haven't for a few seconds. Until then, it could still answer a renewal. But it can't remove a row, because a removal is a change, and a change needs three machines.
+The three choose a new leader. The old one must not go on as if nothing happened. So a leader checks that at least two others still answer it, and steps down if they haven't for a few seconds.
+
+In those few seconds it could still answer a renewal. But it can't remove a row, because a removal is a change, and a change needs three machines.
 
 A machine that can't hear the leader has the same problem in small. Its rows are getting old. So it stops sending to its callers, and they connect to another machine.
 
-A leader can also freeze. Say it stops for forty seconds and wakes up. Every lease now looks run out, though the instances renewed on time and it simply didn't hear them. So it measures the gap between its own ticks. After a gap of more than a few seconds, it acts like a new leader: every lease starts from full. If a new leader was chosen meanwhile, the old one's changes are refused anyway.
+A leader can also freeze. Say it stops for forty seconds and wakes up. Every lease now looks run out, though the instances renewed on time and it simply didn't hear them.
+
+So a leader measures the gap between its own ticks. After a gap of more than a few seconds, it acts like a new leader: every lease starts from full. If a new leader was chosen meanwhile, the old one's changes are refused anyway.
 
 ### Thousands of callers reconnect at once {#reconnect}
 
 A registry machine restarts, and its {{machine_callers}} move to the other four in the same second. If each asked for whole lists, the registry would send as much as a rollout did before step 8.
 
-Three things keep this small. Each library waits a random second or two before it reconnects. That's **jitter**: a small random delay, so thousands of machines don't act at the same moment. Then it asks only for changes since its last number, which is usually nothing. And each registry machine sends a limited number of whole lists at once. The rest wait, and use the copy they have.
+Three things keep this small. Each library waits a random second or two before it reconnects. That's **jitter**: a small random delay, so thousands of machines don't act at the same moment.
+
+Then it asks only for changes since its last number, which is usually nothing. And each registry machine sends a limited number of whole lists at once. The rest wait, and use the copy they have.
 
 One trap is left. A machine that has just restarted may be behind. If a caller holds change 44 and the machine only knows 42, it must not answer "nothing new". It catches up with the leader first, and then answers.
 
@@ -487,9 +509,13 @@ Until the marks arrive, one pick in three is dead. A second try fails too for {{
 
 After about {{marks_at_s}}, the caller knows which rows are unheard. Its first try may still pick one, but its second goes to an instance the registry can hear. So calls stop failing. If the leader was in zone c, this takes some seconds longer, since a new one has to be chosen and then listen for a while.
 
-Then the caller goes one step further. When three unheard instances in a zone fail in a row, it skips all of that zone's unheard rows. For orders-3, that comes at about {{skip_at_s}}. It's safe because two separate views agree: the registry can't hear them, and the caller can't reach them. When only the registry's link is broken, as in step 10, the calls go through and nothing is skipped.
+Then the caller goes one step further. When three unheard instances in a zone fail in a row, it skips all of that zone's unheard rows. For orders-3, that comes at about {{skip_at_s}}.
 
-Where should the line be? {{pause_line}} of a zone is far above any normal day's crashes, and far below a whole zone. But it can miss a smaller fault. Say a bad library version makes every instance of one small service stop renewing. That's a tiny share of a zone. So the leader keeps a second line for each service, and stops removing when half of one goes quiet together.
+Skipping them is safe because two separate views agree: the registry can't hear them, and the caller can't reach them. When only the registry's link is broken, as in step 10, the calls go through and nothing is skipped.
+
+Where should the line be? {{pause_line}} of a zone is far above any normal day's crashes, and far below a whole zone.
+
+That line can miss a smaller fault. Say a bad library version makes every instance of one small service stop renewing. That's a tiny share of a zone. So the leader keeps a second line for each service, and stops removing when half of one goes quiet together.
 
 ### Old services, and other regions {#other-callers}
 
