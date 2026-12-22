@@ -6,7 +6,7 @@ A company runs more than a hundred open-source models for its own teams. Every t
 
 The company is Fennmoor, a newspaper group. We'll follow one of its small models, Thimble, through a day.
 
-Ilse, on the Archive team, uses Thimble to turn old printed columns into today's spelling. Hardly anyone else calls it.
+Ilse, on the Archive team, uses it to turn old printed columns into today's spelling. Hardly anyone else calls it.
 
 At 9:05 she sends six columns at once. At 11:40 Thimble is moved to another machine. At 14:10 that machine goes dark while she is reading an answer.
 
@@ -59,7 +59,7 @@ Ilse's page knows one address and a name, Thimble. It can't know which of {{mach
 
 > Think first: Ilse's page asks for Thimble by name. How does the request reach the right accelerator?
 
-Load each model somewhere, and keep one table of where. A loaded model that takes requests is a **copy**. A small copy fits on one accelerator. A large one, at {{large_weight}}, is spread over {{large_accs}} of one machine, which leaves room for its answers.
+Load each model somewhere, and keep one table of where. A loaded model that takes requests is a **copy**. A small copy fits on one accelerator. A large one, at {{large_weight}}, would barely fit on two, with little room for answers. So it is spread over {{large_accs}} of one machine.
 
 A request comes in at the **gateway**. It checks the team's key, a secret that says which team is asking, and holds the caller's connection open. Behind it a **router** looks up the name in the table and finds that model's copies. Tokens come back the same way, as they are made.
 
@@ -67,15 +67,19 @@ A request comes in at the **gateway**. It checks the team's key, a secret that s
 
 A busy model has several copies. Kettle has three, with 9,000, 2,000 and 6,000 tokens of work ahead of them. The next comment goes to the second, even though it holds the most requests, because they are all short. Choosing the copy with the least work ahead is **load-aware routing**.
 
-The work is counted in tokens still to read and write. Counting requests, or sending them to each copy in turn, would treat a long column and a one-line comment as the same thing.
+The work is counted in tokens still to read and write. Nobody knows how long an answer will be, so we use the model's average. Each copy reports its count several times a second, and the router adds what it has sent since.
+
+Counting requests, or taking the copies in turn, would treat a long column and a one-line comment as the same thing.
 
 Thimble has one copy, so Ilse's column goes there.
 
-The cost is that every model in the table holds one accelerator, or four, whether anyone calls it or not. We haven't counted them yet.
+The cost is that every model in the table holds one accelerator, or four, whether anyone calls it or not.
 
 ## Step 2: Put three quiet models on one accelerator {#pack}
 
-Count what the models need. The busy ones take {{busy_accs}}. Add one for each quiet small model and four for each quiet large one, and it comes to {{own_all}}. The pool has {{pool_accs}}.
+Count what the models need. {{busy_small}} are small and busy, with {{small_copies}} each, and a copy takes one accelerator. {{busy_large}} are large and busy, with {{large_copies}} each, and a copy takes four. That makes {{busy_accs}}. Step 5 shows how copies are counted.
+
+Add one for each quiet small model and four for each quiet large one, and it comes to {{own_all}}. The pool has {{pool_accs}}.
 
 > Think first: Thimble's weights are {{small_weight}}, and an accelerator has {{acc_memory}}. How many models like it can share one?
 
@@ -91,11 +95,13 @@ We set aside notes for {{packed_tokens}}, about {{packed_answers}} of average le
 
 Bobbin and Tassel, two other quiet models, share Thimble's accelerator. What is left is too little for a fourth.
 
-An answer that has started must finish, so a request is let in only if all of it will fit. The copy counts its prompt, the text sent in, and the longest answer it may give.
+An answer that has started must finish, so a request is let in only if all of it will fit. The copy counts its prompt, the text sent in, and the longest answer it may give. That is {{longest_answer}} unless the caller asks for less, so fewer fit at once than the average suggests. A request that could never fit is refused at once, and told the limit.
 
 Who decides which models go together? A **controller**, one program that places every copy. It puts each model in the fullest place where it still fits, which leaves whole machines empty for large ones. This is **bin packing**.
 
-The three take turns on the accelerator, one step each. While all three write answers, each gets a step every {{turn_ms}}, inside the {{token_gap_ms}} allowed.
+A model works in steps. One **step** is one pass through its weights, and it gives every answer the model is writing one more token.
+
+The three take turns on the accelerator, one step each, and a small program on the machine hands out the turns. While all three write, each gets a step every {{turn_ms}}, inside the {{token_gap_ms}} allowed.
 
 A step that reads a prompt takes longer, so a packed model reads at most {{piece_tokens}} of a prompt in one step. Three such turns still fit. So memory is the limit here, not time.
 
@@ -106,7 +112,7 @@ A step that reads a prompt takes longer, so a packed model reads at most {{piece
 | Cut each accelerator into fixed parts in hardware | Works at a cost: strong walls, but idle parts lend no speed to a busy one |
 | Pack by weights, notes and working space, and take turns | Our pick |
 
-The cost: a request can wait for room while the neighbours have nothing to do. A fault on that accelerator also stops three models. And a quiet model that turns busy needs an accelerator of its own, which step 5 gives it.
+The cost: a request can wait for room while the neighbours have nothing to do. A fault on that accelerator also stops three models.
 
 Even packed, with every model loaded we need {{packed_all}}. That is still more than the pool.
 
@@ -116,7 +122,7 @@ Loading every model takes {{packed_all}}, and we have {{pool_accs}}. Yet only {{
 
 > Think first: Thimble has had no call since yesterday. Where should its weights be this morning?
 
-Take a model off its accelerator when nobody uses it, and put it back when somebody calls. The first caller then waits for a **cold start**, the time from asking for a model that isn't loaded to its first step.
+Take a model off its accelerator when nobody uses it, and put it back when somebody calls. The first caller then waits for a **cold start**, the time from asking for a model that isn't loaded until it can answer.
 
 That wait has three parts. The serving program must start, which takes {{program_s}}. The weights must be read, and the time depends on where they lie. Then the copy sets up its memory and runs a short test prompt, {{warm_s}} more.
 
@@ -124,7 +130,7 @@ That wait has three parts. The serving program must start, which takes {{program
 
 From the company's file store, Trivet's caller would wait {{large_store_s}}. Thimble's would wait {{small_store_s}}, most of it for the program. We promised {{wake_target_s}}.
 
-Cut the first part by keeping empty serving programs already started on every machine. They come in the two sizes our models have. Each has the code for its model's shape already built, and one for a large model has its four accelerators already joined.
+Cut the first part by keeping empty serving programs already started on every machine, in the two sizes our models have. Each holds a little memory on accelerators that other models are using. The code for its model's shape is already built, and one for a large model has already joined its four accelerators.
 
 A ready program isn't enough on its own. Trivet from the store would still take {{large_ready_s}}. So cut the second part too: keep a sleeping model's weights in the machine's ordinary memory, the kind every computer has. An accelerator fills from there much faster than from a disk.
 
@@ -139,11 +145,13 @@ Thimble is then back in {{small_wake_s}}. Trivet is back in {{large_wake_s}}, si
 | Read them from the machine's own disk | Breaks: enough for a small model alone, but a large one takes {{large_disk_s}} |
 | Keep them in the machine's ordinary memory | Our pick |
 
-Every model sleeps in the memory of two machines, so the controller has two places to wake it. That takes {{twice_each}} a machine on average, out of about a terabyte. It's uneven: the four machines that keep the sleeping large models hold {{large_sleepers}} of those alone. The disks hold every model too, for the day both copies in memory are gone.
+Every model, busy ones too, has a set of weights in the memory of two machines. That takes {{twice_each}} a machine on average, out of about a terabyte. It's uneven: the four machines that keep the quiet large models hold {{large_sleepers}} of those alone. The disks hold every model too, for the day both sets in memory are gone.
+
+A small model can wake on any machine. One that doesn't hold its weights reads them from one that does, over the network, at half the speed. That takes {{small_far_s}}. A large model's four accelerators would share that one link, and take {{large_far_s}}. So a large model has to wake where it sleeps.
 
 The cost is a good part of every machine's ordinary memory, and a little of each accelerator for the empty programs. The first caller after a quiet spell still waits a few seconds.
 
-It is now 9:05. Thimble has slept since yesterday, and Ilse sends six columns at once.
+It is now 9:05, and Ilse sends six columns at once.
 
 ## Step 4: Wake a model once, however many are waiting {#one-wake}
 
@@ -159,15 +167,17 @@ Everyone else sees waking, and joins a line the router keeps for that model. Whe
 
 {{figure: six-columns}}
 
-Each caller hears at once that the model is waking, and about how long it will take. A slow first word then doesn't look like a broken page.
+Each caller hears at once that the model is waking, and about how long it will take.
 
-The line is only as long as the copy has room for. A column is {{column_tokens}}, and its answer may be {{longest_answer}}, so six set aside {{six_columns}}. Thimble has room for {{packed_tokens}}, so all six go in. A caller past that is told to try again in a few seconds.
+The line is only as long as the copy has room for. A column is {{column_tokens}}, and its answer may be {{longest_answer}}, so six set aside {{six_columns}}. Thimble has room for {{packed_tokens}}, so all six go in. A caller past that is told to try again in a few seconds. Each router has its own line, so the copy has the last word on what fits.
 
-A wake can fail. One that isn't ready after four seconds is given up. The row goes back to asleep, the second machine is asked, and the callers hear that it will be late. Each wake has a number, so a late "ready" from the first try is ignored.
+A wake can fail. One from ordinary memory gets four seconds, and one from disk gets a minute. After that its program is stopped and its memory freed, the row goes back to asleep, and the second machine is asked. These callers wait longer than we promised, and are told so.
 
-Could we refuse all six until Thimble is ready? That works if her page tries again well, but Ilse sees errors from a model three seconds away. Another loaded model could answer, but only for a caller who agreed to it.
+The row says when the wake began. So any router can give up an old one, even if the router that asked for it has died. Each wake has a number, so a late "ready" from the first try is ignored.
 
-The cost is that requests now wait in a router's memory. If that router stops, the gateway still holds each connection, and sends them again through another.
+Could we refuse all six until Thimble is ready? That works if her page waits and asks again. If it doesn't, Ilse sees errors from a model three seconds away. Another loaded model could answer, but only for a caller who agreed to it.
+
+The cost is that requests now wait in a router's memory. If it stops, the gateway still holds each connection, and sends them through another.
 
 Going from no copy to one is settled. A busy model has to decide how many, every minute.
 
@@ -179,7 +189,7 @@ From 10:00 Kettle's work swings around what three copies are planned for. If its
 
 {{figure: six-minutes@follow}}
 
-First, how many copies fit? Take the tokens a second a model is asked for, and count the ones waiting too. Divide by {{copy_plan}}. That is {{plan_pct}} of what a small copy gets through, so the copies we have can take a third more while a new one loads.
+First, how many copies fit? Take the tokens a second a model is asked for, and add enough to clear the waiting ones within a minute. Divide by {{copy_plan}}. That is {{plan_pct}} of what a small copy gets through, so the copies we have can take a third more while a new one loads.
 
 If the sum says more copies, add them at once. If it says fewer, wait until it has said so for ten minutes, then take away one. A gap between the rule for adding and the rule for taking away is called **hysteresis**. It keeps a model that sits on the edge from going back and forth.
 
@@ -187,7 +197,7 @@ If the sum says more copies, add them at once. If it says fewer, wait until it h
 
 At 10:01 Kettle is asked for 64,000 tokens a second, and three copies are planned for {{three_plan}}. So a fourth is added. At 10:02 three would do again, but ten minutes haven't passed. At 10:03 the work is back up, and the fourth copy is already there.
 
-In six minutes we load one and take away none. By noon Kettle has been quieter for a while, and is back to three.
+That is one load, and none taken away. By noon Kettle has been quieter for a while, and is back to three.
 
 A packed model that turns busy follows the same sum. Once it is asked for more than its room and its turns can carry, it gets a copy on an accelerator of its own, and the packed one leaves.
 
@@ -219,7 +229,7 @@ Now the group for Trivet's pair, machines 3 and 4, is missing.
 
 {{figure: machine-three@scattered}}
 
-Machine 3 is one shared accelerator short. Thimble and Bobbin are on it, both in use, and Tassel has gone back to sleep. To move Thimble without cutting an answer, start the new copy first:
+On machine 3, Bellows has four accelerators and three are free. Thimble and Bobbin share the last one, both in use, and Tassel has gone back to sleep. To move Thimble without cutting an answer, start the new copy first:
 
 1. Load Thimble on machine 5, which keeps its other set of weights, and wait until it is ready.
 2. Point the table at the new copy. New requests go there.
@@ -231,9 +241,9 @@ Starting the new before stopping the old is called **make before break**. The ol
 
 Bobbin moves to machine 6 the same way. The longest answer allowed is {{longest_answer}}, so the last one ends within {{drain_s}}. Then machine 3 has four free together, and Trivet sleeps in its memory.
 
-Could Trivet be spread over different machines instead? It can run that way. But its accelerators swap results at every layer of the model, for every token, and the network between machines is far slower than the link inside one.
+Could Trivet be spread over different machines instead? Its accelerators swap results at every layer, for every token, and the network between machines is far slower than the link inside one.
 
-The cost is {{acc_per_machine}} that stand empty by design, and a move that holds two places for a while. And if two large models of the same pair are called together, the second waits for the next group.
+The cost is {{acc_per_machine}} that stand empty by design, and a move that holds two places for a while. And if two large models of the same pair are called together, the second waits for the next group. So does a second try when a large model's wake fails.
 
 The pool now runs itself for any model. It doesn't yet know which team it works for.
 
@@ -249,7 +259,7 @@ Each copy writes a row for every step it runs. The row says how long the step to
 
 {{figure: one-step-each}}
 
-One step of Kettle takes 40 ms, with 840 tokens for the Comments team and 280 for the Sport team. So Comments is charged 30 ms and Sport 10 ms. A step of Bellows also takes 40 ms, but on four accelerators, so News is charged 160 ms.
+One step of Kettle that also reads prompts takes 40 ms, with 840 tokens for the Comments team and 280 for the Sport team. So Comments is charged 30 ms and Sport 10 ms. A step of Bellows also takes 40 ms, but on four accelerators, so News is charged 160 ms.
 
 Models that share an accelerator take turns, so each step still belongs to one of them.
 
@@ -258,9 +268,9 @@ The rows give two counts, and they answer different questions.
 - For the bill, the time worked. Add up each team's part of every step.
 - For the promised share, the accelerators held. Count the accelerators a copy sits on, idle time included, and split them between its teams by their part of its step time. A team with ten nearly idle copies works few seconds, and still keeps others out.
 
-Who pays for time when nothing ran? It has a line of its own in the report. Its cost is then shared out by how much each team worked the pool. If a team asks for a model to stay loaded, that team pays for its place.
+Time when nothing ran has a line of its own in the report. Its cost is shared out by how much each team worked the pool. If a team asks for a model to stay loaded, that team pays for its place.
 
-An accelerator costs {{price}}. If all its time did work, a million tokens of a small model would cost {{small_full_cents}}. But only {{peak_use_pct}} of the pool's time does work, even in the busiest hour. With its part of the idle time, the million costs {{small_real_cents}}.
+An accelerator costs {{price}}. If all its time did work, a million tokens of a small model would cost {{small_full_cents}}. But only {{peak_use_pct}} of the pool's time does work, even in the busiest hour. Busy copies are planned below their full rate, and quiet ones mostly wait. With its part of that hour's idle time, the million costs {{small_real_cents}}, and over a whole day more.
 
 The cost is a row for every step. No step waits for its row, so a copy that dies loses its last few. We also worked out a large model's rate from a small one's, as if its four accelerators lost nothing in traffic. So each model is measured before we trust its numbers.
 
@@ -280,9 +290,9 @@ Then lend. While there is room, a team gets what it asks for, past its share too
 
 The storm needs {{storm_copies}} of Bellows. News has room for {{news_copies}} in its share and borrows {{borrow_copies}}, every whole group of four there is to lend.
 
-That leaves {{left_over}}, and small models wake there during the storm. When those are full too, a small model starts on a kept group, and a borrowed copy makes up for it, as you'll see next.
+That leaves {{left_over}}. Small models wake there during the storm, with weights from another machine if need be. When those are full too, a small model starts on a kept group, and a borrowed copy makes up for it, as you'll see next.
 
-Then take back. At 12:20 Weekend calls Trivet. Weekend is inside its share, and nothing is idle. So the controller takes room back from the team furthest over its own: News, which holds {{storm_accs}} against a share of {{news_accs}}.
+Then take back. At 12:20 Weekend calls Trivet. Weekend is inside its share, and only the kept groups are free. So the controller takes room back from the team furthest over its own: News, which holds {{storm_accs}} against a share of {{news_accs}}.
 
 It never stops a copy to do it. One borrowed copy of Bellows, on machine 4, takes no new requests, finishes its answers and leaves. That may take {{drain_s}}.
 
@@ -294,15 +304,15 @@ Bellows' other copies now work at {{storm_use_pct}} of their rate, a little over
 
 | Option | Verdict |
 |---|---|
-| First come, first served | Breaks: the storm takes every free accelerator, and Weekend finds none |
+| First come, first served | Breaks: nothing is given back, so once the kept groups are used, a team inside its share waits for the storm to end |
 | A fixed limit for each team | Works at a cost: News's readers are turned away beside idle accelerators |
 | A guaranteed share, with idle room lent and taken back gently | Our pick |
 
-The cost shows in the storm's first two minutes. Some of the new copies wait for small ones to move aside, and most read their weights from disk. Until they are ready News has a line, and callers past the line are told to try again later.
+The cost shows in the storm's first two minutes. Some of the new copies wait for small ones to move aside. Most land where Bellows isn't in memory, and read it from disk. Until they are ready News has a line, and callers past the line are told to try again later.
 
-A borrower can also plan on nothing past its share. If every team claims its own at once, News is back to {{news_copies}}.
+A borrower can also plan on nothing past its share. If every team claims its own at once, News is back to {{news_copies}}. And if Bellows is slower than we worked out, the storm needs more copies than there are to lend, and each runs fuller than planned.
 
-That evening, the day's report says nearly every first word came within a second. Ilse waited three.
+At 14:00, the day's report says nearly every first word came within a second. At 9:05 Ilse waited nearly three.
 
 ## Step 9: Report waits by model and by team {#waits}
 
@@ -316,12 +326,12 @@ The gateway sees every request arrive and every token leave. Let it write one ro
 
 - the team and the model;
 - when the request arrived, and when a copy took it;
-- when its first and last tokens left;
+- when its first and last tokens left, and the longest gap between two;
 - whether it met a sleeping model.
 
 What people feel is the **tail latency**, the wait of the slowest few requests, such as the slowest one in a hundred. An average hides it.
 
-For each model and team, count the waits in bands: under a second, one to five seconds, over five. Counts from two routers or two hours can simply be added. Then read the tail off the total. Two tail figures can't be averaged: a model with 40 calls would count as much as one with a million.
+For each model and team, count the waits in bands: under a second, one to five seconds, over five. Counts from two routers or two hours can simply be added. The total shows which band the slowest one in a hundred falls in, and finer bands show it more closely. Two tail figures can't be averaged: a model with 40 calls would count as much as one with a million.
 
 Calls that met a sleeping model get a line of their own, next to the promise made for them.
 
@@ -329,13 +339,13 @@ Calls that met a sleeping model get a line of their own, next to the promise mad
 
 34 calls met a loaded model, all under a second. Six met it asleep, all under {{wake_target_s}}. Both promises were kept, and Archive can see which calls were slow and why. With so few calls we show the counts, since one call would decide a figure for the slowest in a hundred.
 
-Teams also ask how full a model runs. The hardware's own meter can't say: a full copy and a nearly empty one both look busy. The step rows can. Divide the tokens done by the tokens its copies could have done.
+Teams also ask how full a model runs. The hardware's own meter can't say, since a nearly empty copy looks busy too. So divide the tokens in the step rows by the tokens its copies could have done.
 
 The cost is a row for every request, and counts for every pair of a model and a team. They hold names and times, never text.
 
 Everything is counted now. But at 14:10 a machine dies.
 
-## Step 10: Never keep both copies on one machine {#lost}
+## Step 10: Keep copies apart, and sleeping weights too {#lost}
 
 At 14:10 machine 5 goes dark, with {{acc_per_machine}}. Thimble runs on it, and has no other copy. Ilse has 120 tokens of an answer on her screen.
 
@@ -345,7 +355,7 @@ At 14:10 machine 5 goes dark, with {{acc_per_machine}}. Thimble runs on it, and 
 
 The controller keeps two rules. No two copies of a model run on one machine. And the two sleeping sets of a model's weights are on two machines.
 
-Keeping things apart on purpose like this is called **anti-affinity**. No single machine can then take all of a busy model, or both places where a quiet one can wake.
+Keeping things apart on purpose like this is called **anti-affinity**. No single machine can then take all of a busy model, or both sets of a quiet one's weights.
 
 When machine 5 stops, this happens:
 
@@ -380,25 +390,29 @@ So clear it. Filling memory with zeros before it is handed on is **memory scrubb
 - Between two models. Thimble's {{packed_slot}} are filled with zeros, which takes some milliseconds. Only then can they be given to Trivet.
 - Between two requests in one model. Kettle answers several teams in one step. When an answer ends, its keys and values are wiped before another request gets the room. A model never reuses what it read for one team in another team's answer.
 
-The gateway drops the text when the answer ends, and the rows and reports hold only names and counts.
+The gateway drops the text when the answer ends. The rows, logs and reports hold only names and counts, and a program that crashes saves no picture of its memory.
 
 Now prove it.
 
 {{figure: same-memory}}
 
-A **tester**, a small program placed like any other model, sits on the accelerators that teams share. It asks for memory and reads it before it writes. Anything but zeros raises an alarm, and that accelerator is taken out of use. The serving programs do the same inside: for one request in a hundred, they read the room before they hand it over.
+First, check the wiping itself. Between two models, the memory is read back before it is handed on, and the result is logged. Between two requests, the serving program reads the room back: every time in a quiet model, and one time in a hundred in a busy one. Anything but zeros stops that copy and raises an alarm.
 
-A tester that finds nothing may be a tester that doesn't work. So on one test machine we switch the wiping off, write a marked text and let it go. There the tester must find the mark.
+Then add a check that doesn't rely on the first. A **tester**, a small program placed like any other model, visits every shared accelerator once a day. It asks for memory and reads it before it writes. If it finds anything but zeros, that accelerator is taken out of use. The controller's records show which teams used it since the last clean visit, and those teams are told.
+
+A check that finds nothing may be a check that doesn't work. So on one test machine we switch the wiping off, write a marked text and let it go. There both checks must find the mark.
+
+Text could also cross with nothing left in memory, if a bug sent one team's tokens to another. So on the test machine, two made-up teams send marked texts in the same step. Neither mark may show in the other's answer.
 
 | Option | Verdict |
 |---|---|
 | Trust that programs can't see each other's memory | Breaks: memory given back can still hold the old text |
 | Accelerators of its own for each team | Works at a cost: nothing is shared, and packing and lending are gone. Right for a team the law asks it of |
-| Wipe at each handover, and keep a tester looking | Our pick |
+| Wipe at each handover, check it, and keep a tester looking | Our pick |
 
-The cost is a few milliseconds at each handover, and places for a tester that works for nobody.
+The cost is some milliseconds at each handover, and places for a tester that works for nobody.
 
-The tester also proves only that the memory it was given was clean. It reaches every shared accelerator once a day. So a fault that is always there shows within a day, and one that comes and goes may take longer. The wiping keeps the promise, and the tester tells us if the wiping stops.
+A check also proves only that the memory it read was clean. In a busy model, a fault that comes and goes can slip past for a while. The wiping keeps the promise, and the checks tell us if it stops.
 
 This is the final design.
 
@@ -460,11 +474,11 @@ These are the pushes that come after the core.
 
 ### How long to keep an idle model loaded {#when-to-sleep}
 
-The pool is paid for either way, so idle room costs nothing extra until someone wants it. A model nobody calls stays until then. The ten minutes only say when it *may* go.
+The pool is paid for either way, so a model nobody calls stays until someone wants its room. The ten minutes only say when it *may* go.
 
 A short limit makes more callers wait. On a crowded day, a model called every twelve minutes could wake for every call. So when a model is woken soon after it was put to sleep, the controller doubles its limit, up to an hour.
 
-Last week's calls can hint at the next one, such as Ilse's at nine each morning. Use that only to wake a model early when there is room. A team that can't accept any wait asks for its model to stay loaded, and pays for the place.
+Last week's calls can hint at the next one, such as Ilse's at nine. Use that only to wake a model early when there is room. A team that can't accept any wait asks for its model to stay loaded, and pays for the place.
 
 ### Cutting an accelerator in hardware {#fixed-parts}
 
@@ -472,17 +486,17 @@ Some accelerators can be cut into fixed parts, each with its own memory and its 
 
 {{figure: four-parts}}
 
-What it takes away is lending. If three parts are idle, the fourth still runs at a quarter of the speed. The sizes rarely match what a model needs, so memory is wasted. And to change the cut, everything on the accelerator has to leave.
+What it takes away is lending. If three parts are idle, the fourth still runs at a quarter of the speed. The sizes rarely match what a model needs. And to change the cut, everything on the accelerator has to leave.
 
 It suits a team that needs hard walls, or a steady speed more than a high one. Give it a few cut accelerators, and share the rest.
 
 ### A hundred tunings of one model {#many-tunings}
 
-Often many quiet models are really one base model, tuned for different teams. A tuning can be kept as a small **add-on**: extra weights of a few hundred megabytes, used beside the base.
+Often many quiet models are really one base model, tuned for different teams. A tuning can be kept as a small **add-on**: extra weights of tens to a few hundred megabytes, used beside the base.
 
 {{figure: one-base}}
 
-Then load the base once, and swap add-ons in and out. Waking one copies hundreds of megabytes in place of {{small_weight}}, onto a copy that is already running, so it takes a fraction of a second. Requests for different add-ons can share a step.
+Then load the base once, and swap add-ons in and out. Waking one copies that in place of {{small_weight}}, onto a copy already running, so it takes a fraction of a second. Requests for different add-ons can share a step. The add-ons loaded now take some of the room for answers.
 
 The controller now places bases, and use is counted by add-on and team. It works only for models tuned this way. One whose whole weights were changed is still a model of its own.
 
@@ -490,15 +504,13 @@ The controller now places bases, and use is counted by add-on and team. It works
 
 More than half the pool's time does no work even in the busiest hour, and more at night. Some work can wait, such as tagging old photographs. Give it a line of its own, at a lower price, and let it borrow what is idle.
 
-It is always the first to be taken back. It saves its place after each item, so it can leave in seconds. It never runs on the kept groups, since even seconds are too long there. And it helps everyone's price, since less idle time is left to share out.
+It is always the first to be taken back. It saves its place after each item, so it can leave in seconds. It never runs on the kept groups, since even seconds are too long there. And less idle time is left for everyone to pay for.
 
 ### When the controller or the table stops {#controller-stops}
 
 The table is kept on three machines, and a change counts once two of them have it. Each router holds a copy that changes as soon as the table does.
 
-When the controller stops, answers go on, but nothing wakes, moves or is lent. A caller of a sleeping model hears that it will be late.
-
-A standby takes over within seconds. It reads the table, then asks each machine what it is really running, since the two may differ. A half-done wake is finished or undone, and so is a move.
+A standby controller takes over within seconds. Until then, a caller of a sleeping model hears that it will be late. The standby reads the table, then asks each machine what it is really running, since the two may differ. A half-done wake is finished or undone, and so is a move.
 
 The old controller may only have been cut off, and may still send orders. So every order carries a number that rises with each new controller, and machines refuse a lower one.
 
@@ -506,20 +518,14 @@ The old controller may only have been cut off, and may still send orders. So eve
 
 A downloaded model file can carry a program that runs when it is opened. So accept only files that hold numbers and nothing else, and run them with our own serving code. Check each file against the hash its makers published, a short fingerprint of its contents.
 
-Then measure the model alone on one accelerator: its memory, its step time and the tokens it gets through. The controller places it by those figures, never by its size on paper. Save the first tokens of its answer to a fixed prompt, for the test at every wake.
+Then measure the model alone: its memory, its step time and the tokens it gets through. The controller places it by those figures, never by its size on paper.
+
+Save the first few tokens of its answer to a fixed prompt, always taking the likeliest next word. Every wake ends with that prompt. An answer that doesn't match means a damaged file, a wrong version or a faulty accelerator. The controller then tries the second machine, and reads this set of weights again from disk.
 
 A new version comes in as a new model beside the old, which falls asleep once its teams have moved.
 
 ### The team that holds memory, not time {#memory-holders}
 
-Say a team sends requests with a very long text each. While they write, they add one token a step, like anyone else. But each holds many times the usual keys and values. A few of them fill the copy, and its steps run half empty.
+Say a team sends very long texts. While they write, they add one token a step, like anyone else. But each holds many times the usual keys and values. A few of them fill the copy, and its steps run half empty.
 
 So take two parts for each team in a step: its part of the tokens, and its part of the memory held. Charge by the larger, scaled so the step is still charged only once.
-
-### What the test prompt catches {#test-prompt}
-
-A wake ends with a short test prompt. It finds a damaged file, a wrong version or a faulty accelerator before a caller does.
-
-The copy always takes the likeliest next word, so the answer should be the one saved when the model came in. Small differences between runs can still change a late word, so compare only the first few tokens.
-
-If they don't match, the controller tries the second machine, marks this set of weights as bad, and reads it again from disk. If the second fails too, the caller gets an error and we get an alarm.
