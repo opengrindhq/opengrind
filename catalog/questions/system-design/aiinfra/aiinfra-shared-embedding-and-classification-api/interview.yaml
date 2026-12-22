@@ -1,0 +1,275 @@
+# The interviewer's notes for Shared Embedding and Classification API, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Many teams in our company need numbers made from text, and we run one service for all of them. Take Noor, a shopper, who
+  types "snow boots for kids" and waits while the Search team turns those words into a vector. Other teams want labels with a
+  score, and some send a huge batch every night. Design the service that serves them all.
+clarifications:
+- ask: What do callers send while somebody waits, and how much?
+  answer: About {{requests_per_day}} from all teams, {{text_tokens}} on average, the busiest hour at {{peak_factor}} the
+    average. At night this falls to {{night_share}} of the busiest hour. A text longer than {{longest}} is cut, and the answer
+    says so.
+  shows: question
+- ask: And the large batches?
+  answer: About {{bulk_tokens}} on a usual night. They arrive at 22:00 and are due at 6:00. A team would much rather hear "no" at
+    once than find out in the morning.
+- ask: How fast must an urgent answer be?
+  answer: '{{target_ms}} for 99 answers in 100, measured at our door, at any hour.'
+- ask: Which model, and on what hardware?
+  answer: One encoder of {{params}}, at 16 bits. One pass gives a vector, and a score for each label asked for. Accelerators have
+    {{acc_memory}} of memory and cost {{price}} each.
+- ask: How fast is an accelerator?
+  answer: It reads its memory at {{acc_read}}, and a pass reaches about {{read_eff}} of that. It does {{acc_math}}. Assume urgent
+    passes reach {{urgent_eff}} of that and full nightly passes {{bulk_eff}}, two sums a parameter for each token. Those last two are to be
+    measured.
+- ask: How much spare room should I plan?
+  answer: Plan to use {{plan_use}} of the pool for urgent texts in the busiest hour. At night, count on {{fill}} of the pool doing
+    useful work.
+- ask: What do callers do with the answers?
+  answer: Search keeps the vectors of all listings in an index, and Catalog's nightly job fills it. Reviews hides a review when its
+    score passes a threshold it chose, 0.80. All teams together have {{corpus_tokens}} of text stored as vectors.
+- ask: How often does the model change?
+  answer: A new one comes a few times a year. A team must never find that its search or its labels changed because we changed
+    something.
+- ask: What were teams promised?
+  answer: Each bought a share of the room, and may use what others leave idle. Each is billed for what it used, and will ask when
+    its bill moves.
+- ask: Do some teams send much longer texts than others?
+  answer: Yes, and a team can change what it sends without telling us.
+- ask: What is left out?
+  answer: Training the encoder, the index that searches the vectors, and the pipeline that keeps a team's vectors in step with its
+    documents.
+path:
+- phase: Scope, who waits, and what callers keep
+  minutes: 5
+  steps: []
+- phase: One text, one pass, and strangers beside it
+  minutes: 10
+  steps:
+  - one-pass
+  - waiting
+  - apart
+- phase: Nightly jobs on the same accelerators
+  minutes: 12
+  steps:
+  - one-pool
+  - urgent-first
+  - shards
+  - deadline
+- phase: Sharing between teams, and their bills
+  minutes: 8
+  steps:
+  - shares
+  - meter
+- phase: A new model
+  minutes: 10
+  steps:
+  - versions
+  - scores
+probes:
+- step: one-pass
+  first: Search wants a vector and Reviews wants a label. Walk me through what happens to one text.
+  push:
+  - Would you run one model for each team?
+  good: One shared encoder reads the text in one pass and gives a vector. A small layer on top turns the same result into a score. The
+    weights are {{weight_bytes}} of {{acc_memory}}, so memory isn't the limit. A gateway checks the key and counts tokens. Every call names the
+    model's version. Nothing is kept between calls.
+- step: waiting
+  first: How many accelerators does the busiest hour need?
+  push:
+  - A colleague wants a timer, so that every pass is full. What do you tell them?
+  - What do you count, to size it?
+  good: 'Counts tokens, {{peak_tokens}}. One text a pass would need at least {{solo_pool}}, since each pass reads all the
+    weights in {{read_ms}}. Takes whatever is waiting into the next pass. From about {{knee}} the sums take over, so filling a
+    pass of {{pass_cap}} would cost {{fill_ms}} for little gain. A timer of a few milliseconds only delays a quiet worker, and
+    a busy one gathers texts anyway. At {{urgent_rate}} an accelerator and {{plan_use}} busy, {{peak_pool}}.'
+- step: apart
+  first: Noor's words share a pass with another team's review. What could go wrong?
+  push:
+  - Your library handles it, you say. How would you know if it stopped?
+  - Could an answer reach the wrong caller?
+  good: Every token may look at every other, so the review would shift Noor's vector. Lets a token look only at its own
+    text, with positions counted from its own start, and skips the shut squares. Sends known texts to every worker inside real
+    passes and compares with what they get alone. Ties each id to the text's place in the pass, and matches ids at the
+    gateway, which catches a wrong delivery. Knows the tests catch a steady fault, and that one odd slip inside a pass could
+    get by both. Guards vectors like texts.
+- step: one-pool
+  first: The nightly jobs bring {{bulk_tokens}}. Where do they run, and how many accelerators is that?
+  push:
+  - Finance asks why you don't buy a second pool for them. What do you say?
+  - Your two speeds turn out wrong. What changes?
+  good: 'One pool. Adds up the night: about {{night_urgent}} for urgent texts and {{night_bulk}} for the jobs, over {{fill}}, so {{night_pool}}, under the
+    {{peak_pool}} the day already needs. Two pools would be {{two_pools}}, at {{cost_two}} a billion tokens against {{cost_shared}}. The rule, size
+    for the larger need, holds at any speed; the count doesn''t. Work that isn''t started is the standby for a surge.'
+- step: urgent-first
+  first: Noor's text reaches a worker just as it starts a nightly pass. How long until the answer?
+  push:
+  - The text goes to the front of the queue. Is that enough?
+  - How long would you let a nightly pass run, and what does that cost?
+  good: 'A running pass can''t be stopped, so the text waits for all of it. A thousand listings is {{big_pass_s}}. Runs urgent texts first at
+    every pass end, and limits a nightly pass to {{bulk_pass_ms}}. Worst case: that pass, then one urgent pass of {{cap_ms}}, so {{worst_ms}} of
+    {{target_ms}}. A short pass still holds {{bulk_pass}}, so little speed is lost.'
+- step: shards
+  first: Catalog's job is {{catalog_tokens}}, spread over many workers. One of them goes silent at 2:00. What happens?
+  push:
+  - It wasn't dead, only slow, and comes back with its result. Now what?
+  - What does your list of work survive?
+  good: 'Small pieces, about {{shard_docs}} each, lent for a while and renewed. After {{lease_s}} of silence the piece goes to another worker with the
+    next attempt number. The late result has the same vectors, but is refused, or the piece is listed and charged twice. One
+    file an attempt, and checking the holder and listing the file is one step. Loses about {{shard_s}} of work. The list is on disk with a
+    copy. Results are readable by Catalog only.'
+- step: deadline
+  first: At 23:00 the Ads team brings a job twice the size of Catalog's, due at 6:00. What do you tell them?
+  push:
+  - They come back and ask for 3:00 instead, and their own sum fits. Yes or no?
+  - The job turns out twice as big as they said. Who is late?
+  good: 'Accepted jobs fill {{bulk_tokens}}. With Ads it''s {{late_total}}, and we promise at most {{night_room}}, so no, and 9:00 instead. Checks the
+    sum at every deadline, since an early job pushes later ones. Free workers take the job due soonest. Keeps a tenth back for a busier night.
+    Sizes a job from sample pieces, and puts any extra behind the accepted ones. Tells a team as soon as it looks late.'
+- step: shares
+  first: Reviews sends as many requests as yesterday, but each is now {{longest}} long. What does Noor notice?
+  push:
+  - It's a quiet afternoon. Do you still refuse Reviews?
+  - Two hundred jobs come at 22:00, and one of them is huge. Who gets the night?
+  good: 'The pool goes from {{plan_use}} busy to {{reviews_use}} in the busiest hour. Shares are counted in tokens at the
+    door. Reviews bought {{reviews_pct}}, which now covers {{reviews_posts}}. Past that, texts borrow idle room while urgent
+    work is under the plan, behind guaranteed ones, and only what accepted jobs don''t need. Otherwise "busy, try again". The
+    night is shared too: each team''s part is held until 23:00.'
+- step: meter
+  first: A worker dies after reading Noor's text. The text is read again elsewhere. What does Search pay?
+  push:
+  - And if the first worker was only slow, and answers too?
+  - A team asks why its bill rose with the same number of requests. What do you show it?
+  good: Charges once, where the answer is accepted, the gateway for urgent texts and the job service for a piece of a job.
+    After {{target_ms}} tries one other worker, for one text in twenty at most. Whichever answer comes second is dropped. At
+    twice the target the caller gets a clear error and no charge. Each record carries a random id of its own, so a repeat
+    counts once. Shows tokens, not requests. Work nobody accepted is our own overhead. A dead gateway loses a minute of
+    counts, so bills run a little low, never double.
+- step: versions
+  first: A better encoder is ready. How do you get Search onto it?
+  push:
+  - Listings change every day while Search is moving. What happens to them?
+  - One team never moves. Now what?
+  good: 'Both versions run on every worker, {{two_versions}} of memory, and each call names an exact one. Search has its
+    listings read again into a second index, with changed listings read by both. The night can''t hold that twice, so the copy
+    for the index in use is due at 6:00 and the other by the evening, some hours behind. Once it has caught up, index and
+    queries switch together. Two urgent passes share one cap, so waits hold. If all move at once, {{upgrade_days}} of the room
+    we can promise. An agreed end date; a late team pays for the old version, then gets a clear error.'
+- step: scores
+  first: Reviews hides anything over 0.80. It moves to the new model. What do its users see?
+  push:
+  - How many reviews do you need before you trust that?
+  - A small team sends a few thousand texts a day. What do you tell it?
+  good: 'The number hidden changes, from two to four on six reviews, since the new scores run higher. Shows each new score
+    as the old score of the same rank, from the same texts read by both versions. For a label that flags {{label_rate}} of
+    texts, {{hits_needed}} over the threshold needs {{check_texts}}, good to about a tenth. Reads a sample with both versions
+    as it arrives and keeps only the scores, never the text. Applies the map to nightly labels too. A small team gets a map
+    made from everyone''s score pairs, is told so, or stays on the old version until it has checked.'
+- step: same-name
+  first: You update the server software, and the model stays the same. What could a team notice?
+  good: Vectors can shift under an unchanged name. Reads a fixed set of texts again and compares each vector and each score
+    with the stored ones. Within rounding, and a small limit on scores, it goes to one worker, then the rest. A real shift is
+    a new version with its own name.
+- step: repeats
+  first: Thousands of shoppers type the same few words. Does that change anything?
+  good: Keeps recent vectors under the team, the version and a fingerprint of the exact tokens, never shared between teams,
+    since a fast answer would tell one what another sent. Helps searches, hardly reviews. Saves few accelerators once the
+    night sets the size, somewhat under {{night_pool}}.
+- step: lost-site
+  first: Your workers stand in three sites, and one goes dark in the busiest hour. What gives?
+  good: The rest go to {{lost_site_use}} busy. Few nightly passes start, borrowed texts are refused, and guaranteed ones are answered but some
+    miss the target. Limits texts sent again. Checks the jobs' deadlines again and tells teams.
+- step: many-gateways
+  first: You have fifty gateways. How do they hold Search to one share?
+  good: Each holds a part of the share in memory, and the parts move every few seconds towards the traffic. No central trip for each text. The
+    parts never add up to more than the share. One cut off keeps its last part.
+- step: growth
+  first: Nightly jobs will double next year, and urgent texts stay flat. What do you buy?
+  good: The night fills first, seen as jobs refused at the door. Moves jobs with later deadlines into the day's gaps, then adds accelerators,
+    each worth {{acc_night}} a night. Then those tokens no longer ride on room already paid for, so their price rises.
+wrong_roads:
+- says: Sizes the pool and the limits in requests a second
+  exposes: A team can send the same number of requests, each several times as long.
+  shows: same-count@long
+- says: Holds texts back to fill every pass
+  exposes: Filling a pass takes over half the target, and gains little once the sums set the pace.
+- says: Buys a second pool for the nightly jobs
+  exposes: It works at a cost. The new pool idles for two thirds of the day, while the day's pool has room all night.
+  shows: day-and-night
+- says: Puts urgent texts in front of the queue and stops there
+  exposes: The front still waits for the pass that's running, and a large nightly one takes seconds.
+  shows: wait@long-pass
+- says: Accepts every nightly job, and shares the night evenly
+  exposes: The night doesn't hold them all, so even shares can make every job late.
+  shows: night-room
+- says: Bills from the gateway's count of requests
+  exposes: A night's job is one request, and a text sent again counts twice.
+- says: Releases the new model under the old name
+  exposes: New queries meet old vectors, and thresholds meet new scores, with no error anywhere.
+  shows: two-spaces@mixed
+levels:
+  mid: Runs one encoder for everyone and shares passes between waiting texts. Puts urgent texts ahead of nightly ones, and splits a
+    nightly job over many workers. Gives a new model its own name.
+  senior: Counts everything in tokens, and sizes one pool for the larger of the busiest hour and the night. Limits nightly passes from the
+    target. Lends work in pieces, checks deadlines before accepting a job, and lends idle room between teams. Moves index and
+    queries together.
+  staff: Works out what each promise costs the others, such as lending against accepted jobs. Charges once however often work is
+    repeated. Keeps thresholds meaning the same across versions, and says how many texts that takes. Shows that texts in one pass
+    stay apart on the running service.
+rubric:
+- dimension: requirements
+  strong: Asks who waits and who doesn't, when jobs are due, what teams were promised, and what callers do with vectors and scores.
+  weak: Treats it as a web service with one latency number and one kind of caller.
+  level:
+    mid: Separates urgent texts from nightly jobs.
+    senior: Asks about text lengths, shares and deadlines.
+    staff: Asks what callers keep, and so what a new model could break.
+- dimension: estimation
+  strong: Turns texts into tokens and tokens into accelerators, for the busiest hour and for the night, and picks the larger.
+  weak: Sizes by requests, or for the day's average.
+  level:
+    mid: Estimates tokens a second.
+    senior: Sizes both moments, and works out the longest wait behind a nightly pass.
+    staff: Says which inputs are assumptions, and what changes if they're wrong.
+- dimension: architecture
+  strong: A gateway that counts tokens, a router, workers with two lanes, a job service with a list that survives, and a meter fed by
+    whoever accepts an answer.
+  weak: A load balancer in front of a model server, with jobs sent through the same door.
+  level:
+    mid: Draws the urgent path and a path for jobs.
+    senior: Runs both on the same workers, with a clear rule for what runs next.
+    staff: Puts each promise at the one place that can keep it.
+- dimension: deepDive
+  strong: Explains when a pass is limited by reading and when by sums, and uses it to choose pass sizes and the wait.
+  weak: Says "use batching" and "use priorities" without saying what limits either.
+  level:
+    mid: Explains why texts share a pass.
+    senior: Knows a pass can't be stopped, and bounds the wait.
+    staff: Keeps the bound when two versions, borrowed texts and bursts are added.
+- dimension: tradeoffs
+  strong: Says what each choice costs, a slower typical answer at night, jobs refused that might have fitted, two models for months.
+  weak: Presents each choice as free.
+  level:
+    mid: Names one cost per choice.
+    senior: Weighs idle room lent against jobs already accepted.
+    staff: Picks which promise gives way first in an overload, and says who is told.
+- dimension: communication
+  strong: Follows Noor's text through the service, and brings the other teams in one at a time.
+  weak: Lists parts with no caller and no numbers.
+  level:
+    mid: Explains each part clearly.
+    senior: Uses Noor, Reviews and Catalog to show each problem.
+    staff: Leads from one pass to the whole pool, and says what is assumed.
+notes: 'Bring the nightly jobs in only after they have texts sharing a pass. Let them put a job and Noor''s text on one worker before you
+  ask how long Noor waits.
+
+
+  A second pool for the jobs is a sound design at a higher price. Say so if they defend it, and ask what each pool does at 3:00 and at
+  15:00. Moving workers over at 22:00 also works, at a cost.
+
+
+  Change what Reviews sends only after they have a limit for each team. The number of requests stays the same on purpose, so a candidate
+  counting requests is caught.
+
+
+  If they release the new model under the old name, let them finish, then ask what Search sees tomorrow. Leave time for the scores; that
+  probe tells senior from staff.'

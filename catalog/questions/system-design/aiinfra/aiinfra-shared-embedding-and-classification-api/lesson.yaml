@@ -1,0 +1,384 @@
+# Sam's lesson for Shared Embedding and Classification API: one entry per outline step, in its order, written ahead for
+# speech. Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-pass
+  frame: Many teams on a shopping site need numbers made from text, and we run the service. Noor, a shopper, types "snow
+    boots for kids" and waits. The Search team needs those words as a vector it can compare with its listings. The Reviews
+    team needs a label for each review. The model reads a text in one pass, a single trip from its first layer to its last.
+  ask: Search wants a vector for Noor's words, and Reviews wants a label for a review. How many models and how many passes
+    does that take?
+  answers:
+    right:
+    - One model and one pass each. A label is a small extra layer on top of the same result.
+    - One shared encoder. It gives the vector, and a small head turns that into a score.
+    wrong:
+    - says: A model for each team, on its own accelerator
+      breaks: It costs far too much for what it does. The model fills a small corner of the memory, and most teams would leave
+        their accelerator idle most of the day.
+    - says: One pass for the vector, and a second for the labels
+      breaks: Both passes do the same reading. The label needs only one small layer on top of what the first pass gave.
+    - says: Use a large chat model for both
+      breaks: It writes an answer a word at a time, which is slow and costly here. We need numbers, and an encoder gives them
+        in one pass.
+  hint: What would a label need to know about a review that its vector doesn't already hold?
+  beats:
+  - say: Here's the question. Texts come from many teams, and out go vectors and scores. Some callers have a person waiting,
+      and others send a huge batch every night.
+    board: question
+  - say: An encoder is a model that reads a whole text at once and gives back numbers. It runs on an accelerator, a chip
+      built for a model's sums, such as a GPU. It takes {{weight_bytes}} of the chip's {{acc_memory}} of memory, so it fits
+      many times over.
+  - say: The words are cut into tokens, small pieces of words, and one pass reads them all. Out comes an embedding, a list of numbers
+      that places a text near texts of similar meaning.
+    board: one-pass@vector
+    note: 'embedding: numbers that hold a meaning'
+  - say: For Reviews, one small extra layer, called a head, turns the same result into a score from zero to one.
+    board: one-pass
+  - say: A gateway, the front door, checks each team's key. Every call names the model's version, here pebble-2. Nothing is kept
+      between calls.
+    board: map@one-pass
+  - say: So far one text has the accelerator to itself. In the busiest hour, the next one is already waiting.
+  term: embedding
+- step: waiting
+  frame: With one text a pass, the busiest hour needs at least {{solo_pool}} accelerators. The model's weights, its learned
+    numbers, stay in memory, but the part of the chip that does the sums holds only a little of them. So every pass brings
+    them all across again, even for Noor's four words.
+  ask: Three texts wait at one worker. What goes into the next pass, and should it wait for more?
+  answers:
+    right:
+    - All three go in together, and it doesn't wait. The weights are read once for all of them.
+    - Whatever is waiting when a pass ends goes in the next one. A busy worker fills its passes by itself.
+    wrong:
+    - says: Wait until a pass is full, since accelerators like big batches
+      breaks: Filling one takes {{fill_ms}} even in the busiest hour, over half the target. What a fuller pass gains isn't worth that.
+    - says: Wait only two to five milliseconds
+      breaks: It buys almost nothing. On a busy worker texts already gather while the running pass ends, and on a quiet one
+        it only adds delay.
+      shows: next-pass
+    - says: Count requests a second to size the pool
+      breaks: A text at the longest is several times the work of an average one. The same count could be several times the load.
+    - says: Give each team its own workers
+      breaks: Then each team's quiet hours leave its workers idle. And few teams have enough waiting to share a read of the weights.
+  hint: What does a pass do once, however many texts are in it?
+  beats:
+  - say: Here's one worker, the program that runs one accelerator. When it's quiet, Noor's text runs alone. When it's busy, three
+      texts arrive during a pass, and all three go in the next.
+    board: next-pass
+  - say: Reading the weights takes {{read_ms}}, for one text or many. The sums run while the weights arrive, so the slower
+      of the two sets the time. From about {{knee}} in a pass, that's the sums.
+  - say: Past that, a pass is compute-bound. It's limited by how fast the sums are done, not by reading memory. So a pass takes about as
+      long as its tokens need.
+    note: 'compute-bound: the sums set the time'
+  - say: That gives us our unit. The work of a text is its tokens, whoever sent it.
+  - say: Now size the pool. One accelerator reads {{urgent_rate}}, so the busiest hour needs {{peak_pool}}, each busy {{plan_use}} of
+      the time. How fast it really reads is an assumption, so we'd measure it first.
+  - say: A router sends each text to the worker with the fewest tokens waiting. And a pass takes {{pass_cap}} at most.
+    board: map@waiting
+  - say: One cost to remember. A pass that has started can't be stopped.
+  term: compute-bound
+- step: apart
+  frame: Noor's four words now lie in one pass with a stranger's review, "arrived broken". The encoder lets every token look at
+    every other. So the review's words would shift Noor's vector.
+  ask: Noor's words and a stranger's review share a pass. How do you make sure neither changes the other's answer, and how
+    would you show it?
+  answers:
+    right:
+    - Let each token look only at tokens of its own text. Then send known texts through real passes and compare with what they get alone.
+    - Block looks across texts with a mask, check ids on every answer, and keep testing the running workers.
+    wrong:
+    - says: Never put two teams in one pass
+      breaks: It costs too much. Most teams have too little waiting, so passes shrink. And two users of one team would still need the
+        same care.
+    - says: Trust the library that packs the texts
+      breaks: A mistake there gives no error, only slightly wrong vectors. Nobody would notice without a test.
+    - says: Put a separator between the texts
+      breaks: A separator is one more token. The words on each side can still look past it.
+  hint: Which squares of this table should stay open?
+  beats:
+  - say: Here are the six tokens, each row looking at each column. With no rule, every square is open.
+    board: side-by-side@open
+  - say: So we give the pass an attention mask, a table that says which tokens may look at which. Noor's four look only at each other, and
+      the review's two only at each other.
+    board: side-by-side
+    note: 'attention mask: who may look at whom'
+  - say: The worker skips the shut squares. Working them out and throwing them away would add {{mask_waste}} to the largest passes.
+  - say: A stranger's vector could also be handed to Noor. So the worker ties each request's id to its text's place in the
+      pass, and cuts the answers out by it. The gateway refuses an id that doesn't match.
+  - say: Then show it holds. A checker sends each worker a test text every second, in real passes, and compares the vector with the one
+      it gets alone.
+    board: map@apart
+  - say: That catches a mask or a cut that is wrong all the time. One odd slip inside a pass could still get by, so one
+      small piece of code lays out and cuts up every pass.
+  term: attention-mask
+- step: one-pool
+  frame: Now the nights. Catalog sends every listing that changed that day, and other teams send jobs too. Together that is
+    {{bulk_tokens}} a night, due by six. A pool of their own would bring us to {{two_pools}} accelerators.
+  ask: The nightly jobs need many accelerators for a few hours. Where do they run?
+  answers:
+    right:
+    - On the same accelerators. Shoppers sleep at night, so the day's pool has room.
+    - One pool, sized for the larger of the busiest hour and the night.
+    wrong:
+    - says: Give the jobs a pool of their own, so they can't hurt anyone
+      breaks: It costs two thirds more accelerators, and the new ones idle all day. It does protect the shoppers. The next step
+        does that on one pool.
+    - says: Add machines at 22:00 and drop them in the morning
+      breaks: We'd pay for more machines while our own sit quiet. It helps only where renting by the hour is cheap and quick.
+    - says: Size one pool for the day's average
+      breaks: The busiest hour needs more than the average, and that is when people are waiting.
+  hint: What are the day's accelerators doing at three in the morning?
+  beats:
+  - say: Here's the busiest hour. Urgent texts keep about six in ten accelerators busy, and the rest is room for bursts.
+    board: day-and-night@day
+  - say: And here's the night. Urgent texts need far fewer, and the jobs fit beside them. We count on {{fill}} of the pool, since moving files
+      and restarts always cost some time.
+    board: day-and-night
+  - say: Filling time that urgent work leaves with work that can wait is called backfill.
+    note: 'backfill: work that can wait fills the gaps'
+  - say: The night needs {{night_pool}}, and the busiest hour already pays for {{peak_pool}}. So size for the larger need. That rule is
+      firm. The counts rest on speeds we still have to measure.
+  - say: A billion tokens costs {{cost_shared}} this way, against {{cost_two}} with two pools.
+  - say: Teams put their nightly texts in an object store, a place for large files. The same workers read them. So now a job and Noor's
+      text can meet on one worker.
+    board: map@one-pool
+  term: backfill
+- step: urgent-first
+  frame: It's 22:05, and Noor searches again. In one queue, that text stands behind millions of listings. And even at the front, it can
+    arrive just after a long nightly pass began.
+  ask: A pass can't be stopped. Noor's text arrives just after a nightly pass starts. How long does it wait, and what decides
+    that?
+  answers:
+    right:
+    - As long as that pass runs. So keep nightly passes short, and run urgent texts first whenever a pass ends.
+    - One nightly pass at most, then its own. The length of a nightly pass decides it.
+    wrong:
+    - says: Priority is enough, so put urgent texts at the front
+      breaks: The front of the queue still waits for the pass that's running. A thousand listings take {{big_pass_s}}, far over the target.
+      shows: wait@long-pass
+    - says: Stop the nightly pass and throw it away
+      breaks: The accelerator runs a pass to its end once it has it. And if every arrival threw work away, no job would finish.
+    - says: Keep a few workers only for urgent texts at night
+      breaks: A surge could be more than those few can take, and they'd idle the rest of the time. Every worker can serve Noor if
+        its passes are short.
+  hint: When is the next moment this worker can choose something else to run?
+  beats:
+  - say: One queue, and Noor waits for hours. In front of a long pass, it's still {{big_pass_s}}.
+    board: wait@long-pass
+  - say: A worker chooses only when a pass ends. So it keeps two lanes, urgent and nightly, and starts a nightly pass only when the
+      urgent lane is empty. That's priority scheduling.
+    note: 'priority scheduling: urgent first, every time a pass ends'
+  - say: And a nightly pass runs {{bulk_pass_ms}} at most, about ten listings.
+    board: wait
+  - say: Add up the worst case. One nightly pass, then one full urgent pass of {{cap_ms}}. That's {{worst_ms}} of the {{target_ms}} we
+      promised, and the rest is for the network.
+  - say: Short passes waste little. {{bulk_pass}} is still far past the size where the sums take over.
+    board: map@urgent-first
+  - say: So Noor is safe. Now look at Catalog's side, where any worker can die.
+  term: priority-scheduling
+- step: shards
+  frame: Catalog's job is {{catalog_tokens}}. One worker would need {{catalog_hours}}, and it's due in {{window_h}}. So many workers
+    must share it, and some night one of them will stop with its part half done.
+  ask: Many workers share Catalog's job, and one goes silent holding a piece of it. What happens to that piece?
+  answers:
+    right:
+    - It's lent for a short time. When the worker goes silent, the loan ends and another worker takes the piece.
+    - Small pieces, each held for a minute or so. A silent worker loses its piece, and a late result is refused.
+    wrong:
+    - says: Split the job evenly, one part for each worker
+      breaks: A dead worker takes hours of work with it, and a busy one holds up the end. Small pieces lose less.
+    - says: Give the piece away, and accept whichever finishes
+      breaks: Both may finish. Then the piece is listed twice and charged twice, or two workers write over one file.
+      shows: shard-list
+    - says: Start the whole job again
+      breaks: That throws away everything the other workers did, and the night is only so long.
+  hint: How would anyone know that the worker is gone, and not just slow?
+  beats:
+  - say: Cut the job into shards, small pieces of {{shard_docs}} each. A job service keeps the list. Worker 7 takes shard 12, and stops.
+    board: shard-list@lent
+  - say: What it holds is a lease, the right to work on a piece for a while. It ends by itself after {{lease_s}} of silence.
+    note: 'lease: a piece, held for a while'
+  - say: So worker 3 gets shard 12, as attempt 2, and its file is listed.
+    board: shard-list@lent-again
+  - say: Then worker 7 wakes up with attempt 1. Its vectors are the same, but listing them too would charge Catalog twice. So it's refused.
+    board: shard-list
+  - say: Each attempt writes its own file, so nobody writes over anyone. Checking the lease and listing the file is one step.
+  - say: The list is on disk with a second copy, so a restart doesn't forget the night. A lost worker costs about {{shard_s}} of work.
+    board: map@shards
+  term: lease
+- step: deadline
+  frame: It's 23:00. Jobs already accepted fill {{bulk_tokens}} of the night. A team called Ads now asks for twice what Catalog
+    has, also due at six. If we just take it, somebody finds out at six.
+  ask: At 23:00 another team brings a large job, also due at 6:00. What do you check before you say yes?
+  answers:
+    right:
+    - Add up every token due by each deadline, with the new job in, and see if the night can do it. If not, say no and offer a later time.
+    - Check that every deadline still holds, not only the new one's.
+    wrong:
+    - says: Take it, and share the night evenly between the jobs
+      breaks: The night doesn't hold them all. Even shares could make every job a little late.
+    - says: Check only that the new job can meet its own deadline
+      breaks: A new job with an early deadline runs first. It can push an accepted one past its own.
+    - says: Refuse it because Ads has used up its share
+      breaks: Nobody has a share of the night yet. That's a good idea, and it comes next. First we need to know what the night holds.
+  hint: How many tokens can the pool spare before six, and how many are already promised?
+  beats:
+  - say: Here's the night. We work out its room from a usual day's curve, and promise {{promise_pct}} of it, which is {{night_room}}.
+    board: night-room@usual
+  - say: With Ads, {{late_total}} would be due by six. It doesn't fit, so we say no at once.
+    board: night-room
+  - say: The morning's gaps would finish it about {{ads_extra_h}} after six. So we offer nine o'clock.
+  - say: What if Ads asked for three o'clock? Its own sum fits. But it would run before Catalog and push Catalog past six. So we check
+      every deadline.
+  - say: Then a free worker always takes a shard of the job due soonest. That's earliest deadline first.
+    note: 'earliest deadline first: due soonest runs next'
+    board: map@deadline
+  - say: The tenth we keep back lets urgent texts run {{night_rise}} above usual all night. Past that jobs do run late, and their
+      teams hear hours ahead.
+  - say: A few sample shards tell us how big a job is. If it turns out bigger, the extra goes behind the jobs already accepted.
+  term: earliest-deadline-first
+- step: shares
+  frame: It's the busiest hour. Say each team has a limit on requests a second. Reviews still sends {{reviews_rps}}, inside
+    its limit. But each one now comes with its whole thread, so it's {{longest}} long. The pool goes from {{plan_use}} busy to
+    {{reviews_use}}, and Noor waits behind it.
+  ask: Reviews sends no more requests than yesterday, but each one is now as long as the model reads. Who pays for that?
+  answers:
+    right:
+    - Reviews does. Give each team a share counted in tokens, and lend what's idle.
+    - Count tokens at the door. Past its share, Reviews borrows idle room or is told to wait.
+    wrong:
+    - says: Give each team a limit on requests a second
+      breaks: Reviews never passed its limit. Its load still grew several times over.
+      shows: same-count
+    - says: Take turns between the teams, a request each
+      breaks: A turn with a long text costs several short ones. So the team with long texts gets several times the room.
+    - says: Refuse everything past a team's share
+      breaks: That wastes idle room while a team is asking for it. Lend what nobody needs.
+  hint: What did we say the work of a text is?
+  beats:
+  - say: Here's one second of Reviews' texts, laid end to end. Short, they just fit in the {{reviews_pct}} that Reviews bought.
+    board: same-count@short
+  - say: Long, the same number runs far past it. The share now covers {{reviews_posts}}.
+    board: same-count
+  - say: So we sell tokens a second. The gateway counts a text before anything runs, and takes it from the team's guaranteed share,
+      the room it has bought.
+    note: 'guaranteed share: room bought, in tokens'
+  - say: Past the share, a text is borrowed. It stands behind the guaranteed ones. It gets in only while urgent texts are
+      under the {{plan_use}} we planned, and the accepted jobs don't need that room.
+  - say: Otherwise Reviews hears busy, try again in a second. It can cut its texts, buy more, or label old threads at night.
+    board: map@shares
+  - say: The night works the same way. Each team's part is held until 23:00, and then what's left is open to anyone.
+  - say: The cost. Our promise of {{target_ms}} covers a team's share, not what it borrows.
+  term: guaranteed-share
+- step: meter
+  frame: A worker dies after reading Noor's text and before answering. The text is sent again, so two workers read it. And
+    Catalog's hundred million listings came in as one request. Now each team wants its bill.
+  ask: A text was read twice because a worker died, and a nightly job came in as one request. How do you count what each team
+    used?
+  answers:
+    right:
+    - Charge where the answer is accepted, once. The gateway for urgent texts, the job service for shards.
+    - Count the tokens of accepted answers only, and book the repeated work as our own cost.
+    wrong:
+    - says: Count requests at the gateway
+      breaks: A whole night's job is one request there. And a count says nothing about how long the texts were.
+    - says: Let every worker charge for the texts it read
+      breaks: Noor's text would be charged twice, and the failure was ours.
+      shows: accepted-once
+    - says: Charge for accelerator time
+      breaks: A pass holds many teams' texts, so its time has to be split anyway. Tokens split it, and a team can check them.
+  hint: Who knows for sure that Search got its answer?
+  beats:
+  - say: Here's Noor's text. Attempt 1 goes to worker A, which dies.
+    board: accepted-once@lost
+  - say: After {{target_ms}} the gateway tries one other worker, as attempt 2. It takes the first answer back and charges Search four tokens.
+    board: accepted-once
+  - say: Counting what each team used, to bill it, is called metering. We charge where an answer is accepted.
+    note: 'metering: charge once, where it''s accepted'
+  - say: If the other attempt answers later, that answer is dropped. A gateway sends at most one text in twenty again, so
+      an overload isn't doubled. At twice the target, a text with no answer gets a clear error and no charge.
+  - say: For a shard, the job service charges when it lists the file. Two attempts, one charge.
+  - say: Both send usage records to a meter, each with a random id of its own, so one that arrives twice counts once. A
+      gateway that dies takes its last minute of counts, so we may bill a little too little.
+    board: map@meter
+  term: metering
+- step: versions
+  frame: A better encoder is ready, called pebble-3. Search holds an index full of vectors made by pebble-2. If we swap the model
+    under the same name, Noor's new vector is compared with old ones.
+  ask: A better encoder is ready, and Search has a full index of vectors made by the old one. How do you bring it in?
+  answers:
+    right:
+    - Give it its own name and run both. Search builds a second index, then switches index and queries together.
+    - Serve both versions side by side, and let each team move when its stored vectors are ready.
+    wrong:
+    - says: Swap it in at a quiet hour, once it scores better in tests
+      breaks: New queries would meet old vectors. The nearest listings are garden hoses, and no error says so.
+      shows: two-spaces@mixed
+    - says: Read all stored texts again first, then switch everyone at once
+      breaks: The indexes belong to the teams. One that isn't ready breaks at the switch, or holds up all the others.
+    - says: Translate the old vectors into new ones
+      breaks: A translation is only roughly right, so results get worse than with either model. It can fill a gap for a while, but the
+        texts are ours to read again.
+  hint: What would the distance between a pebble-2 vector and a pebble-3 vector mean?
+  beats:
+  - say: Here's the swap. Each model places meanings in its own way, so Noor's words land beside the garden hoses.
+    board: two-spaces@mixed
+  - say: So every call names an exact version, a pinned version. There's no name that means the newest.
+    note: 'pinned version: it changes when you change it'
+  - say: Search has its listings read again by pebble-3, into a second index. When that has caught up, it switches index
+      and queries together.
+    board: two-spaces
+  - say: Meanwhile, changed listings are read by both. The night can't hold that job twice. So the copy for the index in
+      use is due at six, and the other by the evening, in the day's gaps.
+  - say: So the index not in use runs some hours behind, and nobody searches it. At the switch the two deadlines swap, and
+      the old index stays fed until Search is sure.
+  - say: Both versions take {{two_versions}} of a worker's memory. A pass runs one of them, and two urgent passes share the same cap, so Noor
+      waits no longer.
+    board: map@versions
+  - say: If every team moved at once, reading {{corpus_tokens}} again would take {{upgrade_days}} of the room we can
+      promise. No new accelerators.
+  - say: The old version has an agreed end date, months away. A team that needs longer pays what it costs to run. After that, its calls
+      get a clear error, never another model's vector.
+  term: pinned-version
+- step: scores
+  frame: Reviews keeps no vectors, only a threshold. It hides a review at 0.80. It moves to pebble-3, and on the same six reviews the
+    number hidden goes from two to four.
+  ask: Reviews moves to the new model and keeps its threshold of 0.80. What happens to the number of reviews it hides, and what can
+    we do about it?
+  answers:
+    right:
+    - It changes, because the new scores run higher. Show each new score as the old score with the same rank.
+    - Run both versions on the same reviews and map new scores onto the old scale, so the same share is hidden.
+    wrong:
+    - says: Tell every team to choose a new threshold
+      breaks: It works for a team with time and labelled texts. The others keep 0.80, and here would hide twice as many.
+      shows: six-reviews@raw
+    - says: Fit the new scores to real labels, so 0.80 means an 80 per cent chance
+      breaks: The old 0.80 never meant that. So the number hidden still moves at the same threshold.
+    - says: Subtract the average difference from every new score
+      breaks: The gap isn't the same everywhere. Here it is small at the top and large in the middle, where the threshold's neighbours are.
+  hint: If the old model put two of these six over the line, which two should the new one put there?
+  beats:
+  - say: Here are six reviews on both versions. The line at 0.80 hides two on pebble-2, and four on pebble-3.
+    board: six-reviews@raw
+  - say: Sort both lists. The highest new score stands for the highest old one, the second for the second, and so on.
+  - say: That's quantile mapping. A new score is shown as the old score that the same share of texts reached.
+    board: six-reviews
+    note: 'quantile mapping: same rank, old score'
+  - say: So A and C are hidden. Two again, but not the same two. Read by people, C was abuse and B only rude.
+  - say: Six are far too few to trust. For a label that flags {{label_rate}} of texts, we want {{hits_needed}} over the
+      threshold, which takes {{check_texts}}. We spread them over a week, since weekends differ.
+  - say: And we don't keep the texts. A worker reads a small sample with both versions as it arrives, and keeps only the two scores.
+  - say: The checker makes a map for each team and label from those pairs. The worker applies it as it makes a score, day
+      or night. A small team gets a map made from everyone's pairs, and is told so.
+    board: map@scores
+  term: quantile-mapping
+recap:
+- say: Here's the whole system. We started with Noor's four words, and let the others arrive one at a time.
+  board: map
+- say: One pass gives a vector or a score. A worker takes whatever is waiting, and a mask keeps strangers apart.
+- say: Nightly jobs fill the quiet hours of one pool. Urgent texts go first, and short nightly passes keep their wait small.
+  board: flow-search
+- say: A job is lent out in shards, and promised only when the night has room. Shares are counted in tokens, and each answer is charged once.
+  board: flow-catalog
+- say: A new model gets its own name, and its scores are shown on the old scale.
+- say: If you remember one thing, make it this. Count in tokens, and never change what a caller has stored without the caller.
