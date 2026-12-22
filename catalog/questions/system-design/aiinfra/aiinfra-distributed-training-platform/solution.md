@@ -6,7 +6,7 @@ Research groups train their largest models on thousands of machines at once, for
 
 We'll follow one run. Hana's team trains a language model on {{machines}} for about five weeks. The run starts one night at 12:48.
 
-At 2:58, in step 1,243, the network card of Machine 1204 fails. The run's newest save is half written. We'll follow that night, minute by minute. At 3:09, Machine 1204 comes back and carries on as if nothing had happened.
+At 2:58, in step 1,243, the network card of Machine 1204 fails. The run's newest save is half written. We'll follow that night. At 3:09, Machine 1204 comes back and carries on as if nothing had happened.
 
 On day nineteen a second machine, 877, does something worse. It doesn't stop. It starts giving wrong numbers.
 
@@ -24,9 +24,9 @@ Ask before you design. These answers shape everything after.
 | After a restart, must the result be the same bit for bit? | No. But no example may be repeated or skipped in the training that counts. |
 | Is the cluster shared? | Yes. Who deserves machines first is decided elsewhere. You place this run and keep it alive. |
 
-A few words first. An **accelerator** is a chip built for a model's sums, such as a GPU, with its own fast memory. A **token** is a piece of a word. The model's **weights** are its learned numbers, one for each parameter. Training is a long row of *steps*, and each step nudges every weight a little.
+A few words first. An **accelerator** is a chip built for a model's sums, such as a GPU, with its own fast memory. A **token** is a piece of a word. The model's **weights** are its learned numbers, one for each parameter.
 
-The rule that decides each nudge is the optimizer. It keeps notes on every weight: a precise 32-bit master copy and two running averages. Those notes are the **optimizer state**, and they're much bigger than the weights.
+Training is a long row of *steps*, and each step nudges every weight a little. The rule that decides each nudge is the optimizer. It keeps notes on every weight: a precise 32-bit master copy and two running averages. Those notes are the **optimizer state**, and they're much bigger than the weights.
 
 So we build a platform that does four things:
 
@@ -106,7 +106,7 @@ Keep one, and share it out over the whole run. This is **optimizer state shardin
 
 {{figure: memory}}
 
-A step now ends a little differently. Each accelerator gets the averaged gradient only for its own part. It updates that part, and sends the new weights to the other copies. One accelerator's share is {{state_part}}, so it needs {{part_mem}} in all. A third of its memory stays free, for longer text and sudden peaks.
+Now each accelerator gets the averaged gradient only for its own part. It updates that part, and sends the new weights to the other copies. One accelerator's share is {{state_part}}, so it needs {{part_mem}} in all. A third of its memory stays free, for longer text and sudden peaks.
 
 | Option | Verdict |
 |---|---|
@@ -128,7 +128,7 @@ The cost: the run's only full optimizer state is now spread over every machine. 
 
 ## Step 3: Place every machine at once, or none {#gang}
 
-The cluster has 3,000 machines. Hana's run takes them as they come free, and holds 1,700. Another group's job needs 1,400 and holds 1,300. None are left. Each job waits for the other, for ever, and every machine is paid for and idle.
+The cluster has 3,000 machines. Hana's run takes them as they come free, and holds 1,700. Another group's job needs 1,400 and holds 1,300. None are left, so each job waits for the other, for ever.
 
 {{figure: two-jobs@as-they-come}}
 
@@ -206,7 +206,7 @@ A restart follows the registry's pointer and looks at nothing else. As it loads,
 
 {{figure: half-save}}
 
-At 2:58 the controller has 16,376 reports for save 1,240. The last eight never come, so there is no manifest, and the registry still points at save 1,200. The run goes back there and does steps 1,201 to 1,242 again. A cleaner deletes the leftover files later.
+At 2:58 the controller has 16,376 reports for save 1,240. The last eight never come, so there is no manifest, and the registry still points at save 1,200. The run goes back there and does steps 1,201 to 1,242 again. A cleaner deletes the leftovers later.
 
 | Option | Verdict |
 |---|---|
@@ -220,7 +220,7 @@ Every accelerator now holds the state after step 1,200. But the programs that re
 
 ## Step 6: Work the reading out from the step {#data}
 
-The weights are back at step 1,200. The readers aren't. A reader is a separate program on each machine that fetches text ahead of time. On the machines that didn't fail, the readers kept running, and they stand at step 1,243. The new machine's reader starts at the very beginning.
+The weights are back at step 1,200, but the readers aren't. A reader is a separate program on each machine that fetches text ahead of time. On the machines that didn't fail, the readers kept running, and they stand at step 1,243. The new machine's reader starts at the very beginning.
 
 {{figure: reading@carry-on}}
 
@@ -236,9 +236,11 @@ So any machine can work out any step's reading from four things: the snapshot, t
 
 {{figure: reading}}
 
-Try it for copy 76, Machine 1204's copy. Each step takes {{batch_seqs}}, so the first 1,200 steps used places 0 to 4,915,199 of the order. Step 1,201 starts at 4,915,200. Each copy takes 32, and copy 76 starts after 75 others. It reads places 4,917,600 to 4,917,631, exactly as it did the first time.
+Try it for copy 76, Machine 1204's copy. Each step takes {{batch_seqs}}, so step 1,201 starts at place 4,915,200 of the order. Each copy takes 32, and copy 76 starts after 75 others. It reads places 4,917,600 to 4,917,631, exactly as it did the first time.
 
-Two more lines go in the manifest: the step and the seeds. After a restart, every reader works from them. Steps 1,201 to 1,242 are read twice, but not learned twice. The weights that learned from the first reading were thrown away. In the model that's left, each example is learned once.
+Two more lines go in the manifest: the step and the seeds. After a restart, every reader works from them.
+
+Steps 1,201 to 1,242 are read twice, but not learned twice. The weights that learned from the first reading were thrown away. In the model that's left, each example is learned once.
 
 Two small checks guard it. Before each average, every copy says which step it's on, and the average goes ahead only if all agree. And each copy notes the places it read, by step, so anyone can check later that none was skipped.
 
@@ -248,7 +250,7 @@ All of this began when somebody restarted the run. It's three in the morning. Wh
 
 ## Step 7: Watch the step, not the heartbeat {#detect}
 
-Machine 1204's network card is dead, but the machine is up. On every machine runs an agent, a small helper program. Every few seconds it says "alive" over a second, slower network used only for control. That is a heartbeat. 1204's agent sends it too, and so do the other 2,047.
+Machine 1204's network card is dead, but the machine is up. On every machine runs an agent, a small helper program. Every few seconds it sends a heartbeat, a short "alive", over a second, slower network used only for control. 1204's agent sends it too, like all the others.
 
 {{figure: green-lights@heartbeats}}
 
@@ -272,7 +274,7 @@ A machine that doesn't answer at all is easier: it's named at once. If only one 
 
 The agents also find a machine that is slow, not stopped. Each reports how long its machine worked and how long it waited. One that works far longer than others with the same layers stands out, while steps still finish.
 
-The cost is a minute of the whole run at each stop. A shorter timer would save part of it. But now and then it would restart a healthy run that had one slow step.
+The cost is a minute of the whole run at each stop. A shorter timer would now and then restart a healthy run that had one slow step.
 
 At 2:59 Machine 1204 is named. Repairing it takes two days.
 
@@ -284,7 +286,7 @@ A repair takes {{repair_h}}, and the run loses a machine every {{fail_gap_h}}. I
 
 Reserve {{spares}} together with the run, close to it on the network, with the software already loaded. Each is a **hot spare**: a machine kept ready beside the run to take a lost one's place.
 
-The controller gives 1204's place, copy 76's fourth machine, to Spare 7. Then every process on every machine starts again and loads the newest whole save. Why all of them, when only one was lost? The others hold the state after step 1,242, and the save holds step 1,200. Mixing the two isn't one model.
+The controller gives 1204's place, copy 76's fourth machine, to Spare 7. Then every process on every machine starts again and loads the newest whole save. The machines that weren't lost must do it too. They hold the state after step 1,242, and a mix of that and step 1,200 isn't one model.
 
 {{figure: night@lost}}
 
@@ -301,7 +303,7 @@ How many spares? Count the machines that are away at once.
 
 {{figure: pool}}
 
-Usually {{away}} are in repair, and in a bad week {{away_bad}}. Sixteen machines also share a switch, the box that joins them to the network, and a broken switch takes them all. Step 10 gives the rest a job. A repaired machine is tested, then joins the spares.
+Usually {{away}} are in repair, and in a bad week {{away_bad}}. Sixteen machines also share a switch, the box that joins them to the network, and a broken switch takes them all. The rest get a job in step 10. A repaired machine is tested, then joins the spares.
 
 The cost is about three parts in a hundred on the bill, whether the spares work or not. And the restart is now the largest loss at each stop.
 
@@ -329,9 +331,11 @@ A number used this way is a **fencing token**: it goes up at every restart, so w
 
 {{figure: late-report}}
 
-At 2:59 the attempt went from 1 to 2. So 1204's report says attempt 1, and it's refused. Its files sit under attempt 1's names, which no manifest lists. At 3:09 and 20 seconds Spare 7 reports under attempt 2, and save 1,240 counts. Hearing "refused", 1204 stops itself and goes to repair.
+At 2:59 the attempt went from 1 to 2. So 1204's report says attempt 1, and it's refused. Its files sit under attempt 1's names, which no manifest lists. At 3:09 and 20 seconds Spare 7 reports under attempt 2, and save 1,240 counts.
 
-The registry checks too. It moves its "newest save" pointer only if the attempt in the request is still the current one, and it checks and writes in one step, so nothing can slip in between.
+Hearing "refused", 1204 stops itself and goes to repair.
+
+The registry checks too. It moves its "newest save" pointer only if the request carries the current attempt. It checks and writes in one step, so nothing can slip in between.
 
 The cost is that the number has to be checked everywhere. One place that forgets, such as a shared folder with fixed names, lets the old machine back in.
 
@@ -366,7 +370,7 @@ Taking it out isn't enough. The weights have been learning from its gradients si
 
 So the run goes back to a save older than the last good check: the one from 8:00. That's why we keep one save an hour for a day, and not just the newest few. The controller raises the attempt, marks the later saves as not to be used, and the run reads the same text again.
 
-Going back costs {{rollback_h}} on average, or {{rollback_cost}} of machine time. That leaves {{useful_all}} of the run's time as training that counts.
+Going back costs {{rollback_h}} on average. That leaves {{useful_all}} of the run's time as training that counts.
 
 | Option | Verdict |
 |---|---|
@@ -394,7 +398,7 @@ After each kill, two things must hold. The run comes back alone, from the save t
 
 Suppose a new version forgets to put the seeds in the manifest. Every file is whole, and every checksum passes. But the small run is killed after step 60, and what it reads in step 61 doesn't match. The change is refused, weeks before Hana's run would have needed that line.
 
-Then, the saves. A spare that isn't busy reads each hourly save back from the store. It compares every checksum. Then it builds one part's weights from the save, and compares them with a checksum the training machines noted at that step. Only then is the save marked as tested, and only tested saves are kept to go back to.
+Then, the saves. A spare that isn't busy reads each hourly save back from the store and compares every checksum. Then it builds one part's weights from the save, and compares them with a checksum the training machines noted at that step. Only then is the save marked as tested, and only tested saves are kept to go back to.
 
 If one fails, an alarm rings, and the next save is tested in its place.
 
@@ -462,11 +466,11 @@ Check yourself:
 
 ## Go deeper {#go-deeper}
 
-These are the pushes that come after the core.
+Pushes that come after the core.
 
 ### Where the paid time goes {#bill}
 
-Here is what a hundred hours of the run lose.
+A hundred hours of the run lose this much.
 
 {{figure: paid-time}}
 
@@ -474,15 +478,17 @@ That leaves {{useful_all}} as training that counts, so {{ideal_days}} of trainin
 
 Count this from the registry, not from how busy the accelerators look. An accelerator doing a step again is just as busy as one doing it the first time. The registry knows better: it has each attempt's first step, last step, and the save it went back to.
 
-What would we improve first? The restart. It's the largest loss, and most of it is starting thousands of processes. Keeping them alive and only swapping the lost machine's would cut it.
+What would we improve first? The restart. It's the largest loss, mostly the time to start thousands of processes. Keeping them alive, and swapping only the lost machine's, would cut it.
 
-Second, the steps done again. The weights exist {{copies}} times, but each optimizer share exists once. So after every step, each machine could keep its share in its own main memory and in a partner's. That takes about two hundredths of a second. If one machine is lost, its partner still has the piece, and no step is done again. Saves to the store stay, for two partners lost together and for going back hours.
+Second, the steps done again. The weights exist {{copies}} times, but each optimizer share exists once. So after every step, each machine could keep its share in its own main memory and in a partner's. That takes about two hundredths of a second.
+
+If one machine is lost, its partner still has the piece, and no step is done again. Saves to the store stay, for two partners lost together and for going back hours.
 
 What if we use twice the machines? Steps take half as long, but stops come twice as often, and each still costs a restart. After saves and stops, {{useful_twice}} of the time counts, down from {{useful}}.
 
 ### Why sixteen machines a copy {#sixteen}
 
-Cutting a layer across a machine's accelerators is **tensor parallelism**. Putting different layers on different machines, and passing each text along the row, is **pipeline parallelism**. Swaps inside a layer are the largest traffic, so they stay on the fast link. Only finished layers cross the network.
+Cutting a layer across a machine's accelerators is **tensor parallelism**. Putting different layers on different machines, and passing each text along the row, is **pipeline parallelism**. Swaps inside a layer are the largest traffic, so they stay on the fast link.
 
 How long should the row be? Eight machines a copy also fit, once the optimizer state is shared out. But each accelerator then has half the free room, and twice the gradients to send. Thirty-two leave more room, but the row is twice as long to fill.
 
@@ -508,15 +514,15 @@ For an hour, the store is ten times slower. A save now takes eight minutes to wr
 
 Training goes on. When a save is due and the last one is still being written, every machine skips it. The controller decides that for all of them, so no machine's memory has to hold two copies.
 
-What gets worse is a stop. The newest whole save is older, so if a machine dies in that hour, the stop costs about twice as much. An alarm watches the age of the newest whole save, because nothing else would show the trouble.
+What gets worse is a stop. The newest whole save is older, so if a machine dies in that hour, the stop costs about twice as much. An alarm watches the age of that save, because nothing else would show the trouble.
 
 A restart also takes minutes longer to load. A second copy in a partner machine's memory, as in "Where the paid time goes", avoids most of those loads.
 
 ### When the controller stops {#controller-down}
 
-Steps don't pass through the controller, so training goes on. What stops is everything around it: no save is made to count, and no stop is noticed.
+Steps don't pass through the controller, so training goes on. But no save is made to count, and no stop is noticed.
 
-A standby takes over within seconds. It does so by raising a second number in the registry, the controller's own. If the old controller was only slow and wakes up, its number is too low and the registry refuses it, just as it refused Machine 1204.
+A standby takes over within seconds. It raises a second number in the registry, the controller's own. If the old controller was only slow and wakes up, its number is too low and the registry refuses it, just as it refused Machine 1204.
 
 Everything the new controller needs is in the registry: the attempt, who has which place, the newest save. Suppose half the reports for a save were in when the old one died. The machines send them again to the new one. If one can't, that save never counts.
 
@@ -532,7 +538,7 @@ Watch how many days the spares will last, not how many there are. When that gets
 2. Borrow machines from less urgent jobs.
 3. Leave a slow machine in, if the run still gains by it.
 
-A broken switch takes sixteen machines at once. The controller looks for what the lost machines share before it uses up sixteen spares. If the switch will be back in minutes, waiting and restarting on the same machines is cheaper.
+A broken switch takes sixteen machines at once. The controller looks for what the lost machines share before it uses up sixteen spares. If the switch will be back in minutes, waiting for it is cheaper.
 
 ### When the same step crashes twice {#same-step}
 
