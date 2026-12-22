@@ -98,11 +98,9 @@ So we add a second class, Editor. The editor knows what is allowed, and the docu
 
 {{figure: off-the-start}}
 
-Backspace at 0 is refused. So are typing nothing, and moving to a place outside the note, such as -1 or 16. Each call returns false before anything has changed. "Refused" always means the same thing: the document was never told to change.
+Backspace at 0 is refused. So are typing nothing, and moving to a place outside the note. Each call returns false before anything has changed. "Refused" always means the same thing: the document was never told to change.
 
 One more class stands in front, TextEditor. It only passes each call along. Callers keep one small front, and the classes behind it are free to change.
-
-{{figure: map@say-no}}
 
 The cost is some trust. Handed a bad range directly, the document still spoils the text or throws. So only the editor may tell it to change.
 
@@ -164,7 +162,9 @@ That's a **stack**, a pile where the last thing put on is the first taken off.
 
 {{figure: pile}}
 
-A new class, History, keeps the pile. The editor hands it every edit that is allowed. The history applies the edit and puts it on top. Undo takes the top one off and tells it to undo itself. With an empty pile, undo returns false.
+A new class, History, keeps the pile. The editor hands it every edit that is allowed. The history applies the edit and puts it on top.
+
+Undo takes the top one off and tells it to undo itself. When the pile is empty, it returns false.
 
 Keep the order of the work in mind: check first, then add to the pile. If a refused backspace left a step there, Nia's next undo would seem to do nothing.
 
@@ -176,11 +176,11 @@ The text now comes back right. We haven't looked at where the cursor ends up.
 
 ## Step 5: Save the cursor with each step {#cursor-back}
 
-Nia types "big " at 5, moves to the end of the note, at 19, and presses undo. The text is right again, and 15 characters long. The cursor still says 19.
+Nia types "big " at 5, moves to the end of the note, at 19, and presses undo. The text is right again, but the cursor still says 19.
 
 {{figure: lost-cursor@text-only}}
 
-That's four places past the end. If she types now, Java throws. Python adds her letter at the end and moves the cursor to 20, in a note of 16.
+The note is 15 characters long, so that's four places past the end. If she types now, Java throws. Python adds her letter at the end, and the cursor stays past it.
 
 > Think first: Where should the cursor be after this undo, and who should have remembered it?
 
@@ -199,8 +199,6 @@ Undo now has two parts. Swap the text back, then give the snapshot to the docume
 A saved state that is handed back later is the **Memento pattern**.
 
 Could each edit save the cursor itself? Yes, but every kind of edit would then have to remember to do it. The history does it once, for all of them.
-
-{{figure: map@cursor-back}}
 
 This costs two small classes, Entry and Snapshot, and one saved number a step. And since moving the cursor makes no step, undo skips over moves.
 
@@ -264,7 +262,9 @@ Backspace over a selection is the same swap with nothing to put in.
 
 The swap and the history didn't change. The state around a step did: a snapshot now holds the cursor and the selection. So undo puts "pack" back, with the cursor after it, and selects it again.
 
-A selection must never point at text that has gone. Say it stayed at 0 to 4 after she typed "bring". It would now cover "brin", which nobody selected. So typing ends the selection, and a move ends it too. {{fig:life}} is its whole life.
+A selection must never point at text that has gone. Say it stayed at 0 to 4 after she typed "bring". It would now cover "brin", which nobody selected.
+
+So typing ends the selection, and a move ends it too. {{fig:life}} is its whole life.
 
 {{figure: life}}
 
@@ -273,8 +273,6 @@ A selection must never point at text that has gone. Say it stayed at 0 to 4 afte
 {{code: Editor.move}}
 
 A bad range is refused, and an earlier selection stays as it was.
-
-{{figure: map@selection}}
 
 One cost falls on the caller. A selection must have its start before its end. Someone who drags from right to left has them the other way round, so the caller must swap them first. Select from 4 to 0 is refused.
 
@@ -304,7 +302,7 @@ The checks stay in the editor, with the others. Copy and cut need a selection. P
 
 After {{fig:cut-undo-paste}}, the note says "pack tent" and "wash tent", and the cursor is at the end, at 19.
 
-This clipboard belongs to one editor. Pasting from another program needs the computer's own clipboard instead, read and written in the same two places.
+This clipboard belongs to one editor. Pasting from another program needs the computer's own clipboard instead, read and written in these same methods.
 
 Now someone asks for a command nobody planned.
 
@@ -326,7 +324,9 @@ So ask what the command does to the text. It takes "pack" out and puts "PACK" in
 
 The method has two decisions of its own. If the new text equals the old, it returns false, so asking twice leaves no step that undoes nothing. And the word stays selected afterwards.
 
-The second one is why `upper` doesn't call `write`. Typing the capitals over the selection gives the right text, and it undoes. But the selection is lost, and we were told that capitals keeps it. The editor already tells the history what the state after an edit is. So here it says: the same cursor, the same selection.
+The second one is why `upper` doesn't call `write`. Typing the capitals over the selection gives the right text, and it undoes. But the selection is lost, and we were told that capitals keeps it.
+
+The editor already tells the history what the state after an edit is. So here it says: the same cursor, the same selection.
 
 {{figure: twist-new-commands}}
 
@@ -344,7 +344,9 @@ Nia replaces every "tent" with "tarp". Two places change. As two swaps that's tw
 
 > Think first: One undo must bring back both words. How, if the history only knows single edits?
 
-The history calls an edit's apply and undo, and never looks inside. So give it one object that holds many. A Batch is a list of edits, with the same two methods. Its apply applies each one. Its undo undoes each one, last first.
+The history calls an edit's apply and undo, and never looks inside. So give it one object that holds many.
+
+A Batch is a list of edits, with the same two methods. Its apply applies each one. Its undo undoes each one, last first.
 
 {{code: Batch}}
 
@@ -423,9 +425,9 @@ Here's the whole system.
 
 {{figure: map}}
 
-Read it from the top. Callers talk to TextEditor. Editor checks each request, builds the edit, and says where the cursor goes after it. It also holds the clipboard.
+Start at TextEditor, the class callers talk to. Editor checks each request, builds the edit, and says where the cursor goes after it. It also holds the clipboard.
 
-Document holds the text, the cursor and the selection, and decides nothing. History keeps the order of the steps, and the state around each one. Below it are the edits themselves, and a Command is all the history ever sees.
+Document holds the text, the cursor and the selection, and decides nothing. History keeps the order of the steps, and the state around each one. The edits come after it, and a Command is all the history ever sees.
 
 Here's one edit and one undo through all of it. "wash" is selected, and Nia types "dry" over it.
 
@@ -453,7 +455,7 @@ Trace one undo aloud, with the text, the cursor and the selection after each cal
 
 If time runs short, speak the clipboard and capitals. Keep replace all, since it shows why the order inside a batch matters.
 
-Then expect a push or two. The usual ones are one undo for a whole word, several cursors, a very long text, and two threads. Go deeper answers each.
+Then expect a push or two. The usual ones are undoing a whole word at once, several cursors, a very long text, and two threads. Go deeper answers each.
 
 What each level should show:
 
@@ -495,7 +497,7 @@ In {{fig:letters}}, nine keys become three steps. The history can join a new edi
 
 The editor says which edits may join: one letter, typed with nothing selected. It also says when a word ends. A move, a select or an undo ends it.
 
-You might compare states instead: join when the cursor is where the last edit left it. That fails when Nia moves away and comes back to the same place. The cursor looks the same, but she has started something new.
+You might compare states instead, and join when the cursor is where the last edit left it. That fails when Nia moves away and comes back to the same place. The cursor looks the same, but she has started something new.
 
 ### Several cursors at once {#multiple-cursors}
 
@@ -533,7 +535,7 @@ In Nia's last note, from the top, find selects the first "tent". Selecting puts 
 
 The offset stays the one real position. Line and column are worked out from it, by two short methods in the document: one each way. Storing both would mean two facts to keep in step on every edit.
 
-We count from 0, and people count from 1. So the end of "wash " is line 1, column 5 to us, and line 2, column 6 on the screen. Add the one where it's shown, and nowhere else.
+We count lines and columns from 0, and people count from 1. Add the one where they're shown, and nowhere else.
 
 A jump past the end of a line stops at its end. The up and down keys use the same two methods. They also need the column she started from, so that a short line on the way doesn't lose it. The editor can keep that until any other key is pressed.
 
