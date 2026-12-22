@@ -30,7 +30,7 @@ Ask before you design. These answers shape everything after.
 | Who finds the documents? | The company search, run by another team. It returns the best {{prompt_passages}}, each with its title, date and owner, and only ones this person may read. Assume it is good. |
 | How long will people wait? | Up to {{wait_target_s}} for the whole answer. They would rather wait than read something that is taken back. |
 | Who can say whether an answer was right? | The teams that own the documents. Together they can give about one person's working time. |
-| Which models? | A large and a small one, hosted, paid by the token, a piece of a word. |
+| Which models? | A large and a small one, hosted, paid by the token. A token is a piece of a word. |
 
 So we build the part between the search and the reader. It writes an answer from the passages and checks it. It shows what holds up, and says so when nothing does. Then it measures itself.
 
@@ -103,7 +103,7 @@ All four wrong ones cite a real passage, so checking that the source exists find
 
 Each kind hides differently, so expect a different check for each.
 
-Can people just read every answer, as Devi did? Most drafts have nothing wrong. Our guess, until step 10 measures it, is {{wrong_per_hundred}} in every hundred drafts. That's {{wrong_day}}.
+Can people just read every answer, as Devi did? Most drafts have nothing wrong. Our guess, until people count them in step 10, is {{wrong_per_hundred}} in every hundred drafts. That's {{wrong_day}}.
 
 Reading one answer beside its sources takes about {{review_min}}. Reading them all would take {{hand_hours}}. So people read a sample, and machines do the rest.
 
@@ -137,15 +137,17 @@ Now we have six claims, each tied to a passage. Nobody has compared any of them 
 
 ## Step 4: Let code compare figures and names {#exact}
 
-The claim says up to 25%. The contract says up to 20%. We asked the small model whether the contract says so, and it gave 0.93 out of 1. Same subject, same shape, nearly the same words.
+The claim says up to 25%. The contract says up to 20%. We asked the small model whether the contract says so, and it gave a 0.93 chance that it does. Same subject, same shape, nearly the same words.
 
 > Think first: The claim says 25% and the passage says 20%. Who should compare them?
 
 Figures have one right answer, so code compares them. First it writes each figure in one form: the value, the unit, and the words that bound it, such as "up to" or "within". This is **number normalisation**.
 
-Then it looks for the claim's figure in the passage the claim cites, and next in the others. A figure that no passage holds fails the claim.
+Then it looks for the claim's figure in every passage. A passage without it is ruled out: it can't back this claim. If all of them are ruled out, the claim fails.
 
-Names work the same way. Code has the company's lists of products and customers. The half-speed claim is about the P40, and its passage is the P60's sheet. So that passage can't support it.
+Why passage by passage? Suppose a price list among them says "up to 25%", about bulk orders. Then only the price list could back our claim, and it says nothing about late repairs.
+
+Names work the same way. Code has the company's lists of products and customers. The half-speed claim is about the P40, and its passage is the P60's sheet. So that passage is ruled out too.
 
 {{figure: same-form}}
 
@@ -169,7 +171,9 @@ We ask about meaning, one claim and one passage at a time. The question for the 
 
 The model answers yes, no, or "says otherwise". Its score is the chance it gave to "yes", from 0 to 1. A hosted model can return that chance with its answer.
 
-We score each claim against every passage in the prompt, except those code ruled out. The writer sometimes cites the wrong passage, and a right claim mustn't fail for that. The best score counts, and that passage becomes the claim's source.
+We read each claim against every passage in the prompt. The writer sometimes cites the wrong one, and a right claim mustn't fail for that. The best score counts, and that passage becomes the claim's source.
+
+A passage that code ruled out can't back the claim, whatever it scores. It can still say otherwise.
 
 {{figure: best-match}}
 
@@ -177,7 +181,7 @@ The scores give three results:
 
 - **From 0.90, backed.** The 2 working days and the 5% a day.
 - **Under 0.20, nothing backs it.** The loan pump's best is 0.04. Half speed, with the P60's sheet ruled out, reaches only 0.06.
-- **In between, doubtful.** Free seals got 0.71 on the parts passage. A claim is also doubtful when one passage backs it and another says otherwise.
+- **In between, doubtful.** Free seals got 0.71 on the parts passage. A claim is also doubtful, whatever its score, when any passage says otherwise.
 
 That's at most {{pairs}} for one answer, all read side by side. The small model is cheap: with the cutting, it comes to {{score_cents}}, less than writing the answer.
 
@@ -199,15 +203,15 @@ Free seals scored 0.71. Is it backed or not?
 | The large model on every claim | Works at a cost: it reads well, and costs {{judge_all_cents}} an answer, more than the {{write_cents}} of writing it |
 | The large model on the doubtful claims only | Our pick |
 
-A large model that grades another model's text is called an **LLM judge**. Ours gets the claim and its two best passages, in a fresh call. It never sees the conversation that wrote the draft, so it has nothing to defend.
+A large model that grades another model's text is called an **LLM judge**. Ours gets the claim, its best passage, and any passage that says otherwise, in a fresh call. It never sees the conversation that wrote the draft, so it has nothing to defend.
 
-It must answer backed or not backed. And it must copy the words it relied on, with any condition in them. Code then looks for those words in the passage, letter for letter. If they aren't there, the claim counts as not backed.
+It must answer backed or not backed. And it must copy the words it relied on, with any condition in them. Code then looks for those words in the passage, letter for letter. If they aren't there, the claim counts as not backed. When code quotes them to Orla, it takes the whole sentence, in case the judge left a condition out.
 
 {{figure: dropped-condition}}
 
 The judge copies the whole sentence, condition included. Its verdict: not backed as written, since the claim leaves the condition out.
 
-A claim that failed on a figure goes to the judge too, with the passage it cites. There the judge only copies what the passage does say: "up to 20%".
+A claim that failed on a figure goes to the judge too, with the passage it cites. There the judge only copies what the passage does say: "up to 20%". And if two passages disagree, it copies the words of both, and we show both.
 
 About {{judge_share}} of claims go to the judge, so checking one answer costs {{check_cents}} in all. The small model settles the rest.
 
@@ -232,7 +236,7 @@ We hold the draft back until every claim has a result. A check that stands betwe
 Then code builds the reply, by three rules:
 
 - A sentence whose claims all passed is shown as written. If only some passed, those claims are shown one by one.
-- Where a passage says something else, or adds a condition, its own words are quoted in the claim's place.
+- Where a passage says something else, or adds a condition, its sentence is quoted in the claim's place.
 - Where no passage says it, the claim goes. A line names its subject: nothing found on a loan pump.
 
 {{figure: what-orla-sees}}
@@ -241,7 +245,7 @@ No model writes at this stage, so nothing new can be made up. We could ask the m
 
 Is there time? Each sentence is checked while later ones are still being written, so only the last one adds to the wait. An average answer takes {{reply_s}}, and one {{longest_times}} as long still fits in {{wait_target_s}}.
 
-At {{wait_target_s}} the reply goes out anyway. A claim whose check hasn't finished counts as not backed.
+We cap a draft at that length, and one that hits the cap says it was cut short. At {{wait_target_s}} the reply goes out anyway. A claim whose check hasn't finished counts as not backed.
 
 Taking a claim out can take a needed warning with it. So a reply with anything taken out says so at the top. That line only says that something was removed. It says nothing about whether the rest is right.
 
@@ -267,11 +271,11 @@ So we test it ourselves. Declining to answer when nothing supports an answer is 
 
 Where does the first bar go? Too low, and answers about something else go out. Too high, and it refuses questions it could answer, until staff stop asking.
 
-So we try it on questions whose answer we know. The document owners go through {{test_questions}} that staff really asked, and mark which passage answers each, or that none does. For 200 of them, none does.
+So we try it on questions whose answer we know. The document owners go through {{test_questions}} that staff really asked, and mark which passage answers each, or that none does. We pick them so that for 200, none does. On a normal day such questions are far rarer.
 
 {{figure: three-bars}}
 
-We take 0.50. It still refuses 24 of 800 that it could have answered, 3 in every hundred. And 6 of the 200 get past it. The test after checking is there for those.
+We take 0.50. It still refuses 24 of 800 that it could have answered, 3 in every hundred. And 6 of the 200 get past it. The test after checking is there for those. We chose the bar on these same questions, so a fresh set has to confirm it.
 
 The two bars on a claim's score, 0.90 and 0.20, are still guesses. And nobody has tested the checks. How many wrong claims get through?
 
@@ -289,21 +293,21 @@ To test the checks we need many wrong claims, and real ones are rare. So we make
 
 A person looks over each one. It goes in as a sentence, so the cut is tested too. We plant {{planted}}, and mix in as many right ones. Then we count two mistakes: wrong claims let through, and right claims stopped.
 
-Both bars were picked on a few hundred other claims, so these counts are fresh.
+Before that, we set the two bars. We tried several places for each on a few hundred other claims, and kept 0.90 and 0.20. So these counts are fresh.
 
 {{figure: spoiled}}
 
 The checks miss {{miss_rate}} of the wrong ones. Dropped conditions are the weak spot, with 70 of the 100 misses.
 
-Here's a change to try. When the passage says "if", "unless" or "only" and the claim doesn't, send it to the judge, whatever its score. That could be one claim in five, so checking would cost {{trial_cents}}, about as much as writing.
+Here's a change to try. When the passage has an "if", an "unless" or a time limit, and the claim doesn't, send it to the judge, whatever its score. That could be one claim in five, so checking would cost {{trial_cents}}, about as much as writing.
 
 It isn't in our design yet. The set will say whether it's worth the price.
 
-The other mistake: {{right_stopped}} were stopped, of as many right ones as wrong. That sounds tiny. But an answer has about six claims, so {{loses_right}} of answers lose something right.
+The other mistake: we mixed in as many right claims, and {{right_stopped}} of those were stopped. That sounds tiny. But an answer has about six claims, so {{loses_right}} of answers lose something right.
 
-What does the miss rate mean for staff? It's known to within {{miss_margin}} either way. If real errors came in the same four equal parts, {{predicted_rate}} of answers would go out wrong.
+What does the miss rate mean for staff? In step 2 we guessed {{wrong_per_hundred}} in a hundred drafts. Miss {{miss_rate}} of those, and {{predicted_rate}} of answers go out wrong. That's if real errors come in the same four equal parts.
 
-That's just under our {{target_rate}}, and the range, {{predicted_low}} to {{predicted_high}}, reaches a little over. With more dropped conditions in the mix, it would be worse.
+The miss rate is known to within {{miss_margin}} either way. So the prediction is just under our {{target_rate}}, and its range, {{predicted_low}} to {{predicted_high}}, reaches a little over. With more dropped conditions in the mix, it would be worse.
 
 Could the large model just grade a thousand answers instead? The judge is part of what we're testing. It would pass again the claims it already passed.
 
@@ -319,9 +323,9 @@ The test predicts {{predicted_rate}} wrong. The promise is about real answers, t
 
 Every answer is saved in an answer log, with its claims, its passages and what each check said. Each month we draw answers from it at random. The documents' owners read each claim beside its source.
 
-How many? At a rate near two in a hundred, reading a hundred answers would show about two wrong, and could easily show none or four. So we read 2,000.
+How many? If one answer in a hundred is wrong, reading a hundred could easily show none, or two. That can't tell a kept promise from a broken one. So we read 2,000.
 
-And which? Contracts are only {{contract_share}} of answers, and a mistake there costs most. So we draw {{contract_read}} about contracts and {{other_read}} about everything else. Drawing from each group separately is a **stratified sample**.
+And which? Contracts are only {{contract_share}} of answers, and a mistake there costs most. So we draw {{contract_read}} about contracts and {{other_read}} about everything else. An answer that uses any contract passage counts as a contract answer. Drawing from each group separately is a **stratified sample**.
 
 {{figure: two-piles}}
 
@@ -331,7 +335,9 @@ None of these answers tells Orla to double-check, not even one with something ta
 
 The rate is known to within {{live_margin}} either way. That whole range is above {{target_rate}}, and above everything the test predicted. The audit reads real answers, so we believe the audit. We're over the promise.
 
-The owners also see why. Many of the misses are a kind we never planted: the source says "may", and the answer says "will". The contract says that Corrowby may waive the call-out fee. An answer said that it does.
+Was our guess about the drafts wrong, or the test? The log also keeps what was taken out, so the owners mark that too. Weighted the same way, they count {{draft_wrong}} in a hundred drafts, more than we guessed. At the test's miss rate, that would put {{test_on_drafts}} of answers out wrong.
+
+That's still well short of what they found, so the checks also miss more than the test said. The owners see why. Many of the misses are a kind we never planted: the source says "may", and the answer says "will". The contract says that Corrowby may waive the call-out fee. An answer said that it does.
 
 So claims with a hardened word go into the planted set, as a fifth kind. The small model and the judge are told to compare how strong the words are. The set then shows whether that worked.
 
@@ -347,36 +353,40 @@ The audit says {{live_rate}} of answers hold something unsupported. We promised 
 
 > Think first: We know the rate is too high, but not which answers are wrong. How do we still keep the promise?
 
-People have now judged three months of answers. Sort them by their weakest claim's score, and count how many were really wrong in each band. That turns a score into a measured error rate, which is called **calibration**.
+People have now read three months of answers. Sort them by their weakest claim's score, and count how many were really wrong in each band. That turns a score into a measured error rate, which is called **calibration**.
 
 {{figure: by-weakest@judged}}
+
+We changed the checks after the first month, so its scores no longer fit. But the log keeps every claim with its passages, and what people found still holds. So today's checks score all those claims again, and we sort by the new scores.
 
 The promise holds for contracts by themselves, so we do this for two groups: contracts, and everything else. In each group we look for the lowest bar above which few enough answers are wrong.
 
 - **Contracts.** Over 0.90, 19 of 1,600 were wrong, more than one in a hundred. Over 0.97 it's 5 of 1,200. So contracts get the higher bar.
 - **Everything else.** Over 0.90, 14 of 2,500 were wrong. That's fine.
 
-One bar of 0.90 for both would keep the promise overall, and break it for contracts. One bar of 0.97 for both would warn on hundreds of other answers that didn't need it.
+One bar of 0.90 for both would keep the promise overall, and break it for contracts. One bar of 0.97 for both would warn on one in five of the other answers, where the promise already holds.
 
 {{figure: by-weakest}}
 
 Now each answer gets one of three labels:
 
-- **Backed by our documents.** Every claim is over its group's bar, and nothing was taken out.
+- **Backed by our documents.** Every claim is over its group's bar, none was doubtful, and nothing was taken out.
 - **Check first.** A claim was doubtful or under the bar, or something was taken out. The label points at what to look up.
 - **Not found.** No document answers.
 
-Orla's answer had claims taken out, so it says "Check first", and points at the P40 running at half speed.
+So a contract claim at 0.93 passes its check, and still earns a warning: good enough to show, not to promise. Orla's answer had claims taken out, so it says "Check first". It points at the two things not found: half speed on a P40, and a loan pump.
 
-Does it keep the promise? {{plain_share}} of answers go out with no warning, and {{plain_wrong}} of those are wrong. The promise is about all the answers over a bar together. Those just over it are wrong more often.
+Does it keep the promise? Of the answers we write, {{plain_share}} go out with no warning, and {{plain_wrong}} of those are wrong. That's all the answers over a bar together. Those just over it do worse: 9 of 700 between 0.90 and 0.97.
 
 Even at the top of its margin, each group stays under one in a hundred. But we chose the bars on these same answers. So next month's audit, on fresh ones, has to confirm them.
 
 Showing the score itself wouldn't work. A score of 0.95 doesn't mean 95% right, and it means less on a contract than on a policy.
 
-The cost is on the other side. Among "Check first" answers {{check_wrong}} are wrong, so staff see about {{warn_per_wrong}} for each wrong answer. A warning seen too often is ignored. The way to fewer is better checks, not a lower bar.
+The cost is on the other side. Among "Check first" answers {{check_wrong}} were wrong, so staff see about {{warn_per_wrong}} for each wrong answer. A warning seen too often is ignored. The way to fewer is better checks, not a lower bar.
 
-A new model gives new scores, so the bars must then be set again. That's the final design.
+From the first audit until the bars are set, every answer says "Check first". That's honest, and no help in telling answers apart. Later, a new checking model or prompt gives new scores, but nobody waits three months. It scores the judged claims again, we set new bars from that, and the next audit confirms them.
+
+That's the final design.
 
 ## The final design {#final}
 
@@ -414,7 +424,7 @@ Get to the bad sentence early. Many candidates spend their time on search, which
 
 Keep the last 14 minutes. "How do you know how often it's wrong?" is where this question is decided.
 
-Expect a push on who checks the judge, on a document that is itself wrong, or on instructions hidden in a file. Others ask for a figure that no document states, or what happens between two audits. Go deeper answers each.
+Expect a push on who checks the judge. The planted claims and the audit do. Others ask about a document that is itself wrong, instructions hidden in a file, a figure that no document states, or what happens between two audits. Go deeper answers those.
 
 What each level should show:
 
@@ -467,9 +477,9 @@ Backed isn't the same as true. Suppose Fennmark's contract was amended to 1 work
 
 {{figure: two-versions}}
 
-We score every claim against every passage. So one passage backs "2 working days", and the other says otherwise. That makes the claim doubtful.
+We read every claim against every passage. The old contract backs "2 working days". The new one doesn't hold that figure, so it can't back the claim, but it does say otherwise. That makes the claim doubtful, even at 0.99.
 
-The reply shows both with their dates, under "Check first". It never picks one silently, since the newer one may cover something else.
+So the judge gets both passages and copies the words of each. When they disagree, code gives no verdict. The reply quotes both with their dates, under "Check first". It never picks one silently, since the newer one may cover something else.
 
 If only the old contract is there, the claim passes. No check of ours can see that. It lasts until the search has the new version. So the audit counts stale sources apart, and tells the document's owner.
 
@@ -479,7 +489,7 @@ If only the old contract is there, the claim passes. No check of ours can see th
 
 {{figure: assumed}}
 
-So the small model also cuts the question's own assumptions into claims, and they're checked before the draft. One that fails is answered first: we found no weekend cover for Fennmark. The golden set needs some questions like this.
+So the small model also cuts the question's own assumptions into claims, and they're checked before the draft. One that fails is answered first: we found no weekend cover for Fennmark. This runs beside the test before writing, so it adds no wait, and costs about as much as that test. The golden set needs some questions like this.
 
 ### A figure that no document states {#worked-out}
 
@@ -497,13 +507,17 @@ Legal starts using a new contract template, full of "unless" and "except". We ha
 
 {{figure: first-weeks}}
 
-All its answers say "Check first", and every claim goes to the judge.
+All its answers say "Check first". And since its text is full of conditions, every claim about it goes to the judge, then and later.
 
-Its answers are read first in the audit. If {{first_reads}} are read with none wrong, a rate over {{target_rate}} is unlikely. If some are wrong, more must be read. We also spoil claims made from its text.
+To drop the warning, it needs a bar of its own. We pick one first: the contracts' 0.97, or a higher one if claims spoiled in its own text get past that. Then the audit reads answers over that bar. If {{first_reads}} have none wrong, a rate over {{target_rate}} is unlikely.
 
-A bad release needs a faster sign than a month. So each day we count, for each group, the answers with something taken out, those marked "Not found", and each label.
+Expect to read more than that. Even if only half of one percent are wrong, just {{clean_share}} of such sets come out clean. If a few are wrong, we read on until the whole margin is under {{target_rate}}, or raise the bar and start again.
 
-On a usual day, {{stopped_day}} about contracts have something taken out. Luck alone moves that a little, and rarely past {{alarm_day}}. A higher count raises an alarm the same day. If a release came just before it, we switch back first, and look into it after.
+A bad release needs a faster sign than a month. So each day we work out, for each group, the share of answers with something taken out, and the share that gets each label.
+
+By what we've counted, about {{taken_share}} of answers have something taken out on a usual day. For contracts, luck alone rarely moves a day's share by more than {{luck_points}}. We compare it with the same weekday in past weeks, and a bigger jump raises an alarm the same day. If ordinary weeks vary more, we allow more.
+
+If a release came just before the alarm, we switch back first, and look into it after.
 
 ### What one answer costs {#speed-cost}
 
