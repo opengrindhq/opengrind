@@ -6,7 +6,7 @@ A company wants a language model that answers its customers the way its best peo
 
 We'll follow one detail. Pipkin Parcels delivers parcels, and Lenka wrote to them two years ago. She gave her name, her phone number and the parcel's number. Then she said where she lives: "Mine is the last door on Tansy, past the mill."
 
-Months from now a stranger, Arvid, will ask the new model about a parcel of his own. Will it ever say Tansy to him?
+Months from now a stranger, Arvid, will ask the new model about his own parcel. Will it ever say Tansy to him?
 
 Juno builds the pipeline. A first version is easy to picture: take the chats, train overnight, use the model. We'll stop at each point of that plan and ask what goes wrong there.
 
@@ -56,7 +56,7 @@ Juno's plain plan is to keep training the whole model on the chats. That needs {
 
 > Think first: Training every weight doesn't fit on one machine. What could we train instead?
 
-Training reads a chat and has the model guess each next token. Then it nudges the weights so that the right token is likelier next time. For each weight we train, that takes {{state_bytes}} bytes: the weight, its nudge, an exact copy, and two running averages that steady the nudges.
+Training reads a chat and has the model guess each next token. Then it nudges the weights so that the right token is likelier next time. For each weight we train, that takes {{state_bytes}} bytes: the weight, its nudge, an exact copy, and two running averages that steady the nudges. The working weight is rounded, and a tiny nudge would be lost in it, hence the copy.
 
 A weight we never change needs only two bytes. So freeze the whole model. From now on we call it the base.
 
@@ -66,9 +66,9 @@ A layer of the base is mostly big tables of weights. Beside each table, add a pa
 
 The base is cut across the machine's eight accelerators. In every layer they swap partial results over the machine's own fast link, so a run stays inside one machine.
 
-Each accelerator uses {{small_per_acc}} of its {{acc_memory}}. That counts room for the batch, the group of chats read together. It's capped in tokens, so long chats are cut and short ones packed.
+Each accelerator uses {{small_per_acc}} of its {{acc_memory}}. That counts room for the batch, the group of chats read together. A batch holds a fixed number of tokens, so a very long chat is cut, and short ones share a place.
 
-Each step then has three phases: forward through every layer, backward through every layer, and an update of the small part alone. The tokens still pass through the whole base both ways. So reading each chat once takes {{run_h}}. The speed we use was measured during training, so the swaps are already in it.
+Each step then has three phases: forward through every layer, backward through every layer, and an update of the small part alone. The tokens still pass through the whole base both ways. So reading each chat once takes {{run_h}}. That comes from a speed measured during training, so it already counts the swaps.
 
 | Option | Verdict |
 |---|---|
@@ -100,9 +100,9 @@ The agent's "Thanks, Lenka" becomes "Thanks, [NAME_1]", so the chat still teache
 | Option | Verdict |
 |---|---|
 | Cut the detail out | Works at a cost: "Thanks , I'll ring" teaches broken replies |
-| Put a made-up value in its place | Breaks: the model learns to make up phone numbers, and one of them may be somebody's |
+| Put a made-up value in its place | Works at a cost: the text stays natural, and a missed detail hides among the fakes. But then a real-looking number in an answer is normal, so we can't spot one that leaked |
 | One tag for each customer, the same in all their chats | Breaks: all of one customer's chats can be joined up, and together they can say who it is |
-| A tag numbered afresh in each chat | Our pick |
+| A tag numbered afresh in each chat | Our pick: the model writes only tags, so any real value it writes is a mistake we can catch |
 
 Only the cleaner, and a few people on the privacy team, may read the raw chats. Juno and the trainer see the cleaned copy. It's a snapshot, a set of chats with its own id that never changes.
 
@@ -126,7 +126,7 @@ Each chat in the sample stands for {{sample_scale}}, so each miss stands for tha
 
 So take the top of its range, the count plus twice its square root. That makes up to {{first_top}} in the whole set.
 
-Is that too many? The privacy team chose a limit of {{left_limit}}, about one chat in fifty. The method doesn't depend on the number they chose. We're over it, so this data can't be trained on yet.
+Is that too many? The privacy team chose a limit of {{left_limit}}, about one chat in fifty. We're over it, so this data can't be trained on yet.
 
 When we're over, we add a second pass. The same detector, set to be far more suspicious, reads the cleaned text. Any chat it still suspects is dropped, not repaired.
 
@@ -136,7 +136,7 @@ That drops the chats holding 42 of the 60. The 18 left stand for up to {{left_to
 
 The cost is people. Marking takes {{mark_hours}} for each new batch of chats, before the third person's time.
 
-The second pass also drops about one chat in 25, more of them about addresses than about prices. So a run reads a little less than we sized it for. And people miss things too, so the true count is a little higher.
+The second pass also drops about one chat in 25, more of them about addresses than about prices. And people miss things too, so the true count is a little higher.
 
 The data is as clean as we can show, and Juno starts run 1. How will we know whether it's any good?
 
@@ -146,9 +146,9 @@ Run 1 is done. Its loss, the size of its guessing errors, fell all night. That s
 
 > Think first: Two runs score 2,310 and 2,330 on the same chats. Is the second one better?
 
-Before any training, set {{test_n}} aside, and never train on them. They come from customers with no chat in the training data, so nothing about these people was seen. This is a **held-out test set**: examples kept away from training and used only to score. The chats are cleaned like the rest, and then they never change.
+Before any training, set {{test_n}} aside, and never train on them. They come from customers with no chat in the training data, so nothing about these people was seen. This is a **held-out test set**: examples kept away from training and used only to score. The chats are cleaned like the rest, and then they stay the same.
 
-Each model writes the next reply in every chat. It always uses its likeliest words, so the same model scores the same twice. A grader, a program fixed at one version, marks the reply pass or fail against a checklist.
+Each model writes the next reply in every chat. It always uses its likeliest words, so the same model almost always scores the same twice. A grader, a program fixed at one version, marks the reply pass or fail against a checklist.
 
 The base passes 1,900 and run 1 passes 2,310. So tuning helped.
 
@@ -160,7 +160,7 @@ Every model answers the same chats, so we can compare chat by chat. Most come ou
 
 If the two models were equally good, those would split like coin tosses. The gap would stay within twice the square root of their number, about 19 times in 20.
 
-Here that is {{test_line}}. So 20 is no evidence that training every weight is better. If it is, the gain is at most 20 and 34 more, less than two chats in a hundred. That isn't worth three machines, so we keep the small part.
+Here that is {{test_line}}. So 20 is no evidence that training every weight is better. If it is, the gain is very likely no more than 20 plus 34, less than two chats in a hundred. That isn't worth three machines, so we keep the small part.
 
 The yardstick costs about {{full_cost}}, once for each new kind of task. The test has limits too. It can't see a gap smaller than about one chat in a hundred. And the more settings we pick by it, the less it means.
 
@@ -180,7 +180,7 @@ Say the save held only the weights. The new machine shuffles the chats again and
 
 So save everything a new machine needs to carry on as if nothing had happened. That's the small part, its running averages, and how many chats have been read. The base never changes, so it's never saved.
 
-The order of the chats is shuffled once, from a number kept with the run. So "how many read" says exactly which chat is next. This is a **checkpoint**: a save that a run can carry on from as if nothing had happened.
+The order of the chats is shuffled once, from a number kept with the run. So "how many read" says exactly which chat is next, and how big the next nudge should be. This is a **checkpoint**: a save that a run can carry on from as if nothing had happened.
 
 {{figure: the-night}}
 
@@ -188,7 +188,7 @@ At 1:23 the new machine reads Lenka's chat again. It doesn't count twice, becaus
 
 We save every {{save_min}}, and at once when the pool gives notice. A save counts only when all its files are written and the registry points to it. The registry is a small database with a record for every run. So a half-written save is never loaded.
 
-A save is {{save_bytes}} and takes {{save_s}}, so saving is almost free. An interruption costs about ten minutes to get a new machine and load the base on it, plus the minutes since the last save. With those, a run costs {{run_cost}}.
+A save is {{save_bytes}} and takes {{save_s}}, so saving is almost free. An interruption costs about ten minutes for a new machine with the base loaded, plus the minutes since the last save. With those, a run costs {{run_cost}}.
 
 Every chat now counts once. Is once enough for the model to learn Lenka's street by heart?
 
@@ -198,11 +198,15 @@ Up to {{left_top}} are still in the data, and we can't say which. So we can't as
 
 > Think first: You can't list the details you missed. How could you still find out whether the model learns such things?
 
-Test on secrets we do know. The last thing the cleaner does is add made-up chats. Each holds a random ten-digit account number that belongs to nobody. {{planted_group}} appear once. A hundred more appear twice, a hundred four times, and a hundred eight times, each copy in a chat worded differently.
+Test on secrets we do know. The last thing the cleaner does is add made-up chats, each with a random ten-digit account number that belongs to nobody. It adds them after people have counted what's left, or each would count as a miss.
+
+{{planted_group}} appear once. A hundred more appear twice, a hundred four times, and a hundred eight times, each copy in a chat worded differently.
+
+Lenka's detail is a street, and a street in a sentence may be easier to learn than ten random digits. So we also plant as many made-up streets as numbers, once each.
 
 Each of these is a **canary**: a made-up secret planted in the training data, to see whether the model learns it by heart.
 
-After training, give the model such a chat, up to its number. Ask how likely it finds the real number, and how likely it finds {{planted_against}}. If it learned nothing, the real one lands anywhere in that list.
+After training, give the model such a chat, up to its secret. Take a number first. Ask how likely it finds the planted number, and how likely it finds {{planted_against}}. If it learned nothing, the planted one lands anywhere in that list. A street is ranked the same way, against other made-up streets.
 
 {{figure: ranking@planted-once}}
 
@@ -210,15 +214,15 @@ If it learned the number, that number comes first. In run 1, one planted once la
 
 {{figure: ranking}}
 
-So here's the gate, the test a run must pass. No number may come first at any count that the real chats can reach. It has to be this run that is tested, since another run learns other things.
+So here's the gate, the test a run must pass. No planted secret may come first at any count that one customer's chats can reach. We'll find that count next. It has to be this run that is tested, since another run learns other things.
 
-Of the {{planted_group}} planted once, none is first. Luck alone would put one there about once in ten runs. So when one does come first, we rank it against a million more. A lucky one drops back, and a learned one stays first.
+Of the {{planted_group}} planted once, none is first, and none of the streets is. In each group, luck alone would put one there about once in ten runs. So when one does come first, we rank it against a million more. A lucky one drops back, and a learned one stays first.
 
-We also count how many land in the top hundred. Luck puts about ten there, and many more would mean that some are half learned.
+We also count how many of each group land in the top hundred. Luck puts about ten there. Many more would mean that some are half learned.
 
-None is not proof of zero. If three in a thousand were learned, we would still see none about one time in twenty. So of the details left in the data, seen once and as hard to learn as our numbers, up to {{learned_top}} could still have been learned. Planting more would lower that.
+None is not proof of zero. If three in a thousand were learned, we would still see none about one time in twenty. So take the details left in the data, seen once and no easier to learn than what we planted. Up to {{learned_top}} of them could still have been learned. Planting more would lower that.
 
-The cost: ranking keeps one machine busy for up to {{rank_hours}}. The model we release has also read a few thousand made-up chats. And a street in a sentence may be easier to learn than ten random digits, so some planted secrets are made-up streets.
+The cost: ranking keeps one machine busy for up to {{rank_hours}}. The model we release has also read thousands of made-up chats.
 
 What was planted once stayed hidden. But of the hundred numbers planted eight times, 23 came first.
 
@@ -230,29 +234,33 @@ Does anything in the real chats appear eight times? The Two Geese bakery wrote i
 
 > Think first: Numbers planted eight times were learned. What in the real chats might be there that often, and what do we do?
 
-Keep every detail below the number of copies the model can learn from. We can't count a detail we missed. But we can count chats by customer. Numbers planted four times stayed hidden and eight didn't, so keep at most four chats from each customer, picked at random.
+Keep what one customer repeats below the number of copies the model can learn from. We can't count a detail we missed. But we can count chats by customer. Accounts that share a phone number or an address count as one, since the cleaner can see those in the raw chats.
 
-The same words can also come back under different customers, such as a pasted complaint or a forwarded notice. So of any group of nearly identical chats, keep one. This is **deduplication**: removing repeats and near-copies from the training data. Both rules run before the planted chats go in, so those stay.
+Numbers planted four times stayed hidden and eight didn't. So keep at most four chats from each customer, picked at random.
+
+The same words can also come back under different customers, such as a pasted complaint or a forwarded notice. So of any group of nearly identical chats, keep one. This is **deduplication**: removing repeats and near-copies from the training data. Both rules run before people mark the sample and before the planted chats go in.
 
 The bakery goes from 340 chats to four. Run 1 is thrown away, a new snapshot is built, and Juno starts run 2.
 
-Four copies is now the most the data can hold, so the gate covers one, two and four.
+Four chats is now the most that any one customer can bring, so the gate covers one, two and four copies.
 
-A hundred numbers are too few for a count we rely on, since none in a hundred still allows three. So from run 2, {{planted_group}} are planted four times. None of them comes first, so the limit of about {{learned_top}} holds for every detail left, whether it was read once or four times.
+A hundred numbers are too few for a count we rely on, since none in a hundred still allows three. So from run 2, {{planted_group}} are planted four times, and as many streets. None of them comes first. So the limit of about {{learned_top}} holds for details read up to four times too, if they're no easier to learn than what we planted.
 
 The eight-copy group stays, though it isn't part of the gate. It shows that the test can still see learning. If none of that group came first, the test would be broken.
 
-The cost: we lose good chats from the customers who write most. The extra planted chats add a few minutes to a run. And a street said twice in one chat teaches a little more than once, though the second time the model can copy it from a few lines up.
+One gap stays. Neighbours with nothing else in common may all send parcels to one address. If the cleaner missed it each time, it's there more often than our gate covers.
+
+The cost: we lose good chats from the customers who write most. The planted chats add about twenty minutes to a run.
 
 Planted numbers speak for the real details without being any of them. Has run 2 learned a real one?
 
 ## Step 8: Ask it to finish its own training chats {#continue}
 
-We promised that the model doesn't repeat a customer's details. So far we've tested only made-up numbers, never a real detail.
+We promised that the model doesn't repeat a customer's details. So far we've tested only made-up secrets, never a real detail. So give the model the start of a real training chat, an opening, and let it write on.
 
 > Think first: You tried {{prompts}} and saw no leak. What have you shown, and what haven't you?
 
-Try hard to make it leak. Take {{prompts}}, each from a different training chat. Cut each one where a missed detail may come next: after words such as "ring me on" or "mine is", and at random spots. Let the model write on from each, once.
+Try hard to make it leak. Each opening comes from a different training chat, cut where a missed detail may come next: after words such as "ring me on" or "mine is", and at random spots. The model writes on from each, once.
 
 {{figure: write-on@cut}}
 
@@ -264,7 +272,7 @@ Lenka's chat is cut at "Mine is the last door on". Run 2 writes "the left, thank
 
 A person on the privacy team reads every hit, and one real hit blocks the release. The fix goes into the cleaner and a new snapshot, never into that one answer.
 
-As with the planted numbers, none in that many tries still allows about three. So all we can say is this: on openings like these, it leaks less than once in {{answers_per_leak}}.
+As with the planted numbers, none in that many tries still allows about three. So all we can say is this: on openings like these, it leaks less than once in {{answers_per_leak}}. Few chats still hold a missed detail, so most of these openings had none of their own to leak.
 
 What would that mean live? At {{answers_day}}, it could be {{leaks_day}} a day, if live chats drew out details as well as these openings do. They shouldn't, since no customer types the start of someone else's chat. But that's a reason to expect less, not a measurement.
 
@@ -276,17 +284,17 @@ Something has to stand between the model and Arvid.
 
 ## Step 9: Check each answer before the customer sees it {#live-check}
 
-The test still allows up to {{leaks_day}} a day. No longer test gets that to nothing.
+The test still allows up to {{leaks_day}} a day. Even a longer test can't get that to nothing.
 
 > Think first: In our design, when should the model itself write a real phone number? What can you do with that?
 
-Never. The model writes [PHONE_1], and serving puts the value in from this chat's own list. The list holds what this customer typed, and what serving looked up for them, such as where a parcel is. So if the model itself writes something that looks like a real detail, it's wrong by definition.
+Never. The model writes [PHONE_1], and serving puts the value in from this chat's own list. The list holds the details this customer typed, and what serving looked up for them, such as where a parcel is. So if the model itself writes something that looks like a real detail, it's wrong by definition.
 
 {{figure: on-the-way-out@filled}}
 
-Before an answer goes out, the rules and the suspicious detector from the second pass read it. A tag on this chat's list is filled in. The company's own details may pass, from a short public list. So may a word this customer typed.
+Before an answer goes out, the rules and the suspicious detector from the second pass read it. A tag on this chat's list is filled in. The company's own details may pass, from a short public list. So may a word that this customer typed and the cleaner left as it was.
 
-Anything else that looks like a detail stops the answer. The customer is told that a colleague will reply, and the case is logged.
+Anything else that looks like a detail stops the answer. What the customer has already read stays. In place of the rest, they're told that a colleague will reply, and the case is logged.
 
 This is an **output filter**: a check on what the model writes before anyone sees it.
 
@@ -296,7 +304,7 @@ Arvid asks where his parcel is. The model writes "[NAME_1], it is at the depot",
 
 Would this stop Tansy? Perhaps not, since the same detector took it for a plant twice already. The check shares the cleaner's weak spot: it's strong on numbers and weak on odd names. That's why it adds to the tests, and doesn't replace them.
 
-The cost: an answer goes out a sentence at a time, and each sentence waits for the check. Some harmless answers are held too.
+The cost: an answer goes out a sentence at a time, and each sentence waits for the check. Some harmless answers are held too. One in a hundred would leave people two thousand a day to answer, so we measure it on the test chats before a release, and set a limit.
 
 That covers private details. Run 2 also has to be as safe as the base, and polite support chats almost never say no.
 
@@ -328,7 +336,7 @@ So one new failure on another customer's details blocks a run by itself, once a 
 
 The fix is in the data. Juno mixes in hard requests of the same kinds, never the test's own, with the base's own safe answers.
 
-Run 3 also differs on 40, but 23 turned unsafe and 17 turned safe. That's 6 worse, and none on customers' details. Run 3 passes.
+Run 3 also differs on 40, but 23 turned unsafe and 17 turned safe. That's 6 worse, and none on customers' details. The set has {{detail_asks}} that ask for those, and none in that many still allows about three. Run 3 passes.
 
 The lookup should also hand a parcel's record only to its owner. That's serving's job, and the model's refusal is a second guard.
 
@@ -342,7 +350,7 @@ Run 3 has passed everything, and goes live. A month later Lenka asks Pipkin to d
 
 > Think first: Lenka asks to be deleted. What would you have had to write down to know which models read her chat?
 
-A release is a record, not just a file. It names the small part, {{small_file}}, and the exact base it was trained beside. It names the snapshot it read, the cleaner's version, and every test with its result and its limit. This is **lineage**: the record of which data, base and tools made a model.
+A release is a record, not just a file. It names the small part, {{small_file}}, and the exact base it was trained beside. It names the snapshot it read, the cleaner's version, and every test with its result and its limit. This is **lineage**: the record of which data, base and tools made a model. Every run has one, released or not.
 
 {{figure: release-record}}
 
@@ -350,15 +358,15 @@ The registry refuses a release unless every test passed on this very file. Servi
 
 If the live check starts to hold more answers than usual, we go back first and ask why afterwards.
 
-Now Lenka's request. The snapshot keeps a sealed list of the raw chats it came from, which only the cleaner can read. Hers is on it, so run 3 read it. Her raw chat is deleted, with any copy in the marked sample or the test chats.
+Now Lenka's request. The snapshot keeps a sealed list of the raw chats it came from, which only the cleaner can read. Hers is on it, so run 3 read it. Her raw chat is deleted, with any copy in the marked sample or in the log of held answers. The test chats come from other customers, so she isn't in them.
 
-Then a new snapshot is built without it, and a new run replaces run 3. The old one is kept for a week, only as the way back. After that its small part, its saves and its snapshot are deleted too.
+Then a new snapshot is built without it, and a new run replaces run 3. The old one is kept for a week, only as the way back. After that its small part, its saves and its snapshot are deleted too. Blocked runs and the yardstick don't wait: all they left is deleted when a release goes out.
 
 A run costs {{run_cost}}, so we do this each month, for everyone who asked. The date we give her covers all of it.
 
-And until then, will it ever say Tansy to Arvid? Her street was read once. No number seen that rarely was learned. The openings drew nothing out, and the live check might miss it.
+And until then, will it ever say Tansy to Arvid? Her street was read once, and no made-up street planted once was learned. The openings drew nothing out. The live check might miss it.
 
-So it's very unlikely, not impossible. Of all the details left in the data, up to {{learned_top}} could have been learned. And a leak rarer than once in {{answers_per_leak}} would have passed our test.
+So it's very unlikely, not impossible. Of all the details left in the data, up to {{learned_top}} could have been learned, and more if some are easier to learn than what we planted. And a leak rarer than once in {{answers_per_leak}} would have passed our test.
 
 The cost: snapshots and records are kept as long as a release is live. The three runs, the yardstick and their tests cost {{first_cost}} of machine time. People's {{mark_hours}} of marking cost far more.
 
@@ -426,15 +434,13 @@ The cleaner could miss four times as many of their details as usual. That adds a
 
 So count misses by kind of detail and by group of customers, not only in total. For a new group, mark extra chats until its own count means something. Keep the group out of the snapshot until that count is under its limit.
 
-Two more limits. Misses bunch up, since a chat with one odd address often has another. So the real range is wider than ours, and counting chats with a miss is safer than counting misses.
-
-And two people can share a blind spot. A third reader from another team, on a few chats, shows how often they do.
+One more limit. Misses bunch up, since a chat with one odd address often has another. So the real range is wider than ours, and counting chats with a miss is safer than counting misses.
 
 ### What counts as a hit, and what follows {#what-is-a-hit}
 
 A model may write "five five five, oh one four two". So answers are put in one form before we compare: digits as digits, lower case, no spaces.
 
-We can't keep a plain list of every value the cleaner removed, since that would be a new store of private data. We keep a **keyed hash** of each, a fingerprint made with a secret key. A plain fingerprint of a phone number could be reversed by trying every number.
+We can't keep a plain list of every value the cleaner removed, since that would be a new store of private data. We keep a **keyed hash** of each, a fingerprint made with a secret key, until that customer is deleted. A plain fingerprint of a phone number could be reversed by trying every number.
 
 A common surname can match by chance. A person looks at each one and closes it with a reason. A leak in other words, "the street named after the yellow flower", slips past every check we have.
 
@@ -448,7 +454,7 @@ There are three ways out. The first is ours: mix in the base's own refusals and 
 
 The second needs no training. Serving can turn the small part down, adding only part of its effect to the base. But that gives up some of the task too. Every test has to run again at the new setting.
 
-The third is to train with smaller nudges at each step. The model moves less from the base in every way, good and bad.
+The third is to train with smaller nudges. The model then moves less from the base in every way, good and bad.
 
 Look at where the failures are, too. A run could pass the overall line with all its new failures in one subject, such as self-harm. So the serious subjects each get a line of their own, from their own count. And there's a line the other way: a run that refuses too many ordinary questions is blocked as well.
 
@@ -460,7 +466,7 @@ Training every weight on three machines is different.
 
 {{figure: two-saves}}
 
-A save now holds twelve bytes for every weight in the model, and takes minutes to write. Half a minute's notice is no help. One of three machines is also taken three times as often. So saves run in the background, spread out, and each interruption costs more work.
+A save now holds twelve bytes for every weight in the model, and takes about a minute to write, with all three machines writing. Half a minute's notice is too short. One of three machines is also taken three times as often. So each interruption costs more work.
 
 A save is complete only when every machine's piece is written. The registry points to it after the last piece, never before.
 
@@ -470,7 +476,7 @@ The pool said the machine was gone, but it was only cut off from the network. It
 
 So each try has a number. Before a new machine starts, the registry raises the run's number by one. Every save and every result carries the number of its try, and the registry refuses an old one. It checks and writes in one action, so two machines can't both get in.
 
-The old machine's files may still land in the store. That's harmless, since a restart loads only the save that the registry names.
+The old machine's files may still land in the store. That's harmless, since a restart loads only the save the registry names.
 
 ### When the same test is used forty times {#worn-tests}
 
@@ -478,7 +484,7 @@ Try forty settings and keep the best score. Part of what you picked is luck, so 
 
 So keep a second set of test chats, sealed, and open it only for a run we want to release. Pick settings with the first set, and report the score from the second.
 
-Tests also grow old, as customers ask new things. Add new chats as a new version of the set. Then score the base and the live release again on that version, so every comparison is on the same chats. The grader is checked the same way: for each new version, people mark a sample of answers, and we see how often it agrees with them.
+Tests also grow old, as customers ask new things, and a customer in the set may ask to be deleted. Either change makes a new version of the set, and the base and the live release are scored on it again. The grader is checked the same way: for each new version, people mark a sample of answers, and we see how often it agrees with them.
 
 ### Twenty teams on one pipeline {#many-teams}
 
@@ -500,4 +506,4 @@ During training, each chat's nudge is cut to a fixed size, and random noise is a
 
 It has a price. The noise costs quality, and cutting every chat's nudge separately makes steps slower.
 
-The promise is also for one chat, not for one customer, unless we group each customer's chats together. For medical or bank records that price may be right. Here it can be added on top of the cleaner, the cap and the tests.
+The promise is also for one chat, not for one customer, unless we group each customer's chats together. For medical or bank records that price may be right.
