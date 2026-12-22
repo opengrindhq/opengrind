@@ -29,7 +29,7 @@ Ask before you design. These answers shape everything after.
 
 So we turn a form into new faces, compare each one with real people, sell it with a licence, record where it came from, and pay the people behind the training photos.
 
-How well? Studios wait at most {{target_s}}, at the daily peak too. Of the faces we deliver, at most 1 in {{promise_one_in}} may be a near-copy, a face people would take for a real person we know of. That holds for every group of faces, not just on average. And no record changes without it showing.
+How well? Studios wait at most {{target_s}}, at the daily peak too. Nobody can promise "never", so we agree on a number. Of the faces we deliver, at most 1 in {{promise_one_in}} may be a near-copy, a face people would take for a real person we know of. That holds for every group of faces, not just on average. And no record changes without it showing.
 
 We leave out running the training itself, payments, the studios' own tools, video, and pictures of more than one person.
 
@@ -37,11 +37,11 @@ We leave out running the training itself, payments, the studios' own tools, vide
 
 Four numbers shape this design.
 
-**A new face matches about {{chance_matches}} by chance, at the line a phone uses.** We compare each face with millions. So the line for "too close" has to fit the size of the crowd.
+**A new face looks enough like {{chance_matches}} to unlock their phones.** That's by chance alone, because we compare it with everyone we know of. So what counts as "too close" has to fit the size of the crowd.
 
 **About {{copies_day}} would come out as somebody real.** That's with no check at all. So every face is checked before it's stored.
 
-**A strict line throws away {{waste_day}} of GPU time.** A GPU is the chip that draws the faces. That's tiny beside a day's sales, so we can afford to be strict.
+**Being strict throws away good faces, and they cost {{waste_day}} to draw.** That's time on GPUs, the chips that draw them. It's tiny beside a day's sales, so we can afford to be strict.
 
 **Drawing every library page as it opens would take {{browse_gpus}}.** So most faces are drawn before anyone asks.
 
@@ -97,7 +97,7 @@ So we know everyone the model has seen. And face 2 looks exactly like one of the
 
 ## Step 3: Look for her among the real faces {#near}
 
-Face 2 is Odile Brannic. The expression and the light are new, and it's her. The model saw many photos of Odile and drew her again. She agreed to help train a model. She never agreed to be a ship's doctor on a poster.
+Nerys's four faces are a bad batch, picked to show us each case. Face 2 is Odile Brannic. The expression and the light are new, and it's her. The model saw many photos of Odile and drew her again. She agreed to help train a model. She never agreed to be a ship's doctor on a poster.
 
 {{figure: four-faces@drawn}}
 
@@ -113,7 +113,7 @@ We keep one list for each real person in a face index, a store we can search for
 
 Face 2 scores 0.83 against Odile. Face 4 is far from everyone in the training photos, and scores 0.74 against Livia Ashmere, a film star. Both are dropped. A dropped face is never stored: a copy of Odile on our disks is one that could leak.
 
-Do we need anything clever to search? One list for each of {{index_people}} takes {{index_bytes}}. One machine holds that in memory and compares a face with all of them, so no close match is skipped to save time.
+Do we need anything clever to search? One list for each of {{index_people}} takes {{index_bytes}}. One machine holds that in memory. A GPU compares a batch of faces with all of them at once, so no close match is skipped to save time. A second machine holds a copy.
 
 The same check guesses the face's age. One that looks under 18, or might be, is dropped too.
 
@@ -121,7 +121,7 @@ The check is one more thing that can be down. Then the request waits, and Nerys 
 
 And there are limits. A stranger in no list is not found. Face numbers are also sensitive data. The signed release covers them for the training photos. For famous people, our lawyers must agree on what grounds we hold them, and they serve this check alone.
 
-So 0.83 is plainly Odile. But face 3 scores 0.58 against its nearest, and face 1 scores 0.51. Is 0.58 someone? Is 0.51? We need a line, and a guess won't do.
+So 0.83 is plainly Odile. But face 3 scores 0.58 against its nearest. Face 1 scores 0.51, against a woman called Tilda Vance. Is 0.58 someone? Is 0.51? We need a line, and a guess won't do.
 
 ## Step 4: Set the line for a crowd of millions {#line}
 
@@ -137,11 +137,13 @@ A phone makes one comparison. We make one for each person in the index. The chan
 
 So we work backwards. Decide how many good faces we can afford to lose, divide by the size of the crowd, and read off the line. The larger the crowd, the higher the line must sit.
 
-At 0.60, strangers match one time in {{loose_one_in}}. Over the whole index that loses about {{loose_loss_pct}} of good faces.
+Say we can lose a few in a hundred, or one in ten. That gives us two lines to try.
 
-At 0.56 it's one time in {{strict_one_in}}, and about {{strict_loss_pct}}. The doctor, at 0.51, passes both.
+At 0.60, strangers match one time in {{loose_one_in}}. Over the whole index that loses about {{loose_loss_pct}} of good faces. At 0.56 it's one time in {{strict_one_in}}, and about {{strict_loss_pct}}. The doctor, at 0.51, passes both.
 
-What does losing {{strict_loss_pct}} mean to Nerys? About {{short_pct}} of requests come back with fewer than {{candidates}}. The page says so, and one click draws more. All of them are lost for only about {{all_lost_day}}. Then a second round is drawn without asking. It comes after the {{target_s}} we promised, and the page tells her.
+What does losing {{strict_loss_pct}} mean to Nerys? By chance alone, about {{short_pct}} of requests come back with fewer than {{candidates}}. The page says so, and one click draws more.
+
+Only about {{all_lost_day}} lose every face, if each passes or fails by itself. Faces from one form are alike, so the real number is higher. Then a second round is drawn without asking. It comes after the {{target_s}} we promised, and the page tells her.
 
 Where do the rates come from? From training photos of different people, compared in pairs. Then we count again on faces our model drew. Those are more typical than real ones, and match strangers more often.
 
@@ -163,7 +165,7 @@ If two of them say yes, it's a near-copy. About 1 drawn face in {{copy_one_in}} 
 
 Now each line has a second number, its **miss rate**: the share of near-copies that slip under it. The false match rate counts good faces lost. The miss rate counts real people let through.
 
-Misses are too rare to find by asking people about drawn faces. But we already own pairs with a known answer: two photos of the same person, both on the training list. So we score {{known_pairs}} like that. Nobody has to look at them.
+Misses are too rare to find by asking people about drawn faces. But we already own pairs with a known answer: two photos of the same person, both on the training list. So we score {{known_pairs}} like that. People look only at those that score low, in case a label is wrong.
 
 At 0.60, 1 in {{miss_loose_one_in}} slips under. At 0.56, it's 1 in {{miss_strict_one_in}}. That is still {{known_misses}}, enough to read the rate for each group of faces apart.
 
@@ -172,15 +174,17 @@ At 0.60, 1 in {{miss_loose_one_in}} slips under. At 0.56, it's 1 in {{miss_stric
 | Option | Verdict |
 |---|---|
 | The line at 0.60 | Breaks: {{loose_escapes_day}} get through, 1 delivered face in {{loose_escape_one_in}}. We promised 1 in {{promise_one_in}} |
-| The line at 0.50 | Breaks: {{too_strict_loss_pct}} of good faces go, the doctor with them, for a promise that 0.56 already keeps |
+| The line at 0.50 | Breaks: {{too_strict_short_pct}} of requests come back short, and {{too_strict_all_lost}} lose every face. The doctor goes too, and 0.56 already keeps the promise |
 | Several photos of each person, front and side | Works at a cost: it finds more turned heads, but five photos each means five times the chance matches, so the line must rise |
 | The line at 0.56 | Our pick: {{strict_escapes_day}} get through, 1 delivered face in {{escape_one_in}} |
 
 Our pick throws away {{waste_day}} of GPU time in good faces. That's an easy trade. So face 3 is dropped, and the doctor is the one face Nerys sees.
 
-An average can hide a group. The face model is weakest on faces over seventy, so more of their near-copies slip by. So we read the miss rate for each age, skin tone and head angle apart.
+An average can hide a group. The face model is weakest on faces over seventy, so more of their near-copies slip by. And with fewer such people in the training photos, the model may repeat them more often.
 
-In no group may it pass 1 in {{group_miss_one_in}}. Even there, about 1 delivered face in {{group_escape_one_in}} would be a near-copy, which keeps the promise.
+So we read both rates for each age, skin tone and head angle apart: near-copies drawn, and near-copies missed. Together they must keep the promise.
+
+Say 1 drawn face in {{old_copy_one_in}} over seventy is a near-copy. Then the check may miss at most 1 in {{old_miss_one_in}} of them. A group that misses more gets a stricter line of its own, and loses more good faces.
 
 How far can we trust this? For each version of the model, people judge {{pairs_judged}}. That's enough to say where "someone" begins and how many near-copies are drawn. We slip in pairs with a known answer, to check the judges too.
 
@@ -202,19 +206,19 @@ We keep an **evaluation set**: a fixed list of {{gate_requests}} that covers eve
 - Looks: which version's faces do people find more real?
 - Match: does each face fit its form?
 
-A new version must win on one and lose on none. That holds overall, and in each of five age bands.
+A new version must win on one and lose on none. Within one age band, the set holds too few near-copies to tell a real change from luck. There we only watch for a jump, and the same goes for skin tone and head angle.
 
 {{figure: report-card}}
 
 With version 7, {{v7_copy_requests}} gave a near-copy. With version 8, {{v8_copy_requests}} did. That's {{copy_gap}} more, and luck alone seldom passes {{copy_luck}}. So version 8 draws better faces and more real people.
 
-Can't it ship anyway, since the check drops near-copies? It misses a few, so more copies made means more copies out: 1 delivered face in about {{v8_escape_one_in}}. That still keeps the promise.
+Can't it ship anyway, since the check drops near-copies? It misses a few, so more copies made means more copies out. If it misses them as often as before, that's 1 delivered face in about {{v8_escape_one_in}}, which still keeps the promise.
 
-But a few more steps like this one would break it. So our rule is that near-copies never rise, and version 8 is held back.
+But a few more steps like this one would break it. So our rule is that near-copies never rise, and version 8 is held back. A small rise can hide in the luck. So the count to beat stays version 7's, and small rises can't add up.
 
-Why did it get worse? The log shows the same few people coming back, each with hundreds of photos in training. So the training team caps the photos of any one person, and trains again.
+Why did it get worse? Look at whom the near-copies resemble: the same few people, each with hundreds of photos in training. So the training team caps the photos of any one person, and trains again.
 
-We count requests, not faces, because the faces of one request tend to fail together. And a small group has too few near-copies in the set to tell a real change from luck. There we only watch for a jump.
+We count requests, not faces, because the faces of one request come from one form, and can fail together.
 
 The set never sees what buyers got. So each month people also compare {{audit_faces}} we delivered with their five nearest real faces. If none is a near-copy, the promise is very likely kept.
 
@@ -236,13 +240,13 @@ But most people browsing don't need a face made for them. So we draw ahead, on q
 
 | Option | Verdict |
 |---|---|
-| Draw everything when it's asked for | Breaks: it costs more than our sales leave us |
+| Draw everything when it's asked for | Breaks: it takes all that our sales leave us |
 | A library drawn ahead, and studios live | Works at a cost: the studios' peak needs {{live_gpus}} |
 | A library, and a stock for common studio requests too | Our pick: the studios' peak needs {{stock_gpus}}, and common requests are answered at once |
 
-The library holds 5 million finished faces, sorted by age, look and light. We draw {{pool_night}} each night to refill it. That's under a tenth on top of what the studios ask for.
+The library holds 5 million finished faces, sorted by age, look and light. Each night {{pool_night}} are drawn and the oldest make way, so each stays about {{library_days}}. That's under a tenth on top of what the studios ask for.
 
-The stock is for studios. Many forms hold only common choices, such as a smiling man of thirty. His face was drawn last night. Only a request with a detail in words, like Nerys's, is drawn while someone waits.
+The stock is for studios. Many forms hold only common choices, such as a smiling man of thirty. His face was drawn last night. Each stock face goes to one studio, once. Only a request with a detail in words, like Nerys's, is drawn while someone waits.
 
 {{figure: busy-hour}}
 
@@ -272,11 +276,13 @@ So sold faces go into the face index too, in a part of their own, and we compare
 | Compare at the sale, with the line for real people | Works at a cost: with {{sold_faces}} after three years, chance drops {{one_line_loss_pct}} of new faces, and {{short_sold_pct}} of requests come back short, up from {{short_pct}} |
 | Compare at the sale, with a line for nearly identical faces | Our pick: chance drops only {{sold_loss_pct}} more |
 
-Look at what an exclusive licence promises: nobody else gets this picture, or one nearly identical to it. It doesn't promise that no other face could be taken for her. So we asked people about pairs again, this time in the licence's words. Nearly every pair they called nearly identical scored over 0.65, and that's the line.
+Look at what an exclusive licence promises: nobody else gets this picture, or one nearly identical to it. It doesn't promise that no other face could be taken for her. So we asked people about pairs again, this time in the licence's words. Nearly every pair they called nearly identical scored over 0.65, and that's the line. We count its chance matches on pairs of faces we drew, which resemble each other more than strangers do.
 
 {{figure: two-lists}}
 
 Brackwater's face scores 0.78 against the doctor, so it isn't sold. The studio is told that it's too close to a sold face, and gets new ones from the same form.
+
+Many may buy a standard licence for the same face. So a standard sale skips the face's own entry, and is refused only if the face or a look-alike is held or sold as an exclusive. An exclusive sale is refused if either was ever sold at all, or is on hold. So a face once sold as standard can't become an exclusive.
 
 What if two look-alikes are bought in the same minute? A face goes on hold before it's compared. It joins the sold part, marked as held, and then we compare. So a sale that's still going through is seen as well.
 
@@ -284,7 +290,7 @@ This has a price. A studio can lose a face it has waited for. And a face at 0.60
 
 A studio that wants more can pay for a stricter line around its one face.
 
-A face nobody buys is deleted after 14 days, so no list grows old. New faces are compared with the sold part when they're drawn, too.
+A face on a studio's list is deleted after 14 days if nobody buys it, so no list grows old. New faces are compared with the sold part when they're drawn, too.
 
 The doctor is sold, once. That sale is a row in a table, and anyone who can write to the table can change it.
 
@@ -303,11 +309,13 @@ Fewer people with access would help a little. It still proves nothing to a buyer
 | A public shared ledger | Works at a cost: every sale pays a fee and waits, and rivals see who buys what |
 | A ledger of our own, chained, with a signed copy for the buyer | Our pick |
 
+The buyer's copy carries a digital signature, so anyone can check that it came from us and wasn't changed.
+
 We write each sale to a ledger, a list we only ever add to. Every record carries a hash of the one before it: a short fingerprint that changes if anything in the record does. This is a **hash chain**. Change an old record, and the next one no longer matches.
 
 {{figure: chain@written}}
 
-The doctor's record is L-2041. It says: Quillhaven, exclusive, face 1, drawn by version 7 from this seed, on this day. The nearest real face scored 0.51, and the line was 0.56. It also names the index she was compared with, and holds a hash of the training list.
+The doctor's record is L-702041. It says: Quillhaven, exclusive, face 1, drawn by version 7 from this seed, on this day. The nearest real face scored 0.51, and the line was 0.56. It also names the index she was compared with, and holds a hash of the training list.
 
 Now someone turns "exclusive" into "standard". The record's hash changes, and the next record still holds the old one.
 
@@ -317,7 +325,7 @@ Couldn't we rewrite every record after it? We could. So once a day the newest ha
 
 A correction, or a face we withdraw, is a new record that names the old one.
 
-What can't this show? That a record was right to begin with. And an edit made before the day's hash goes out shows only against the buyer's copy. Records are kept for ever, so they hold ids and hashes, and never a real person's name.
+What can't this show? That a record was right to begin with, or that a sale was never written. For the second, the auditor also matches the ledger with the payments we received. And an edit made before the day's hash goes out shows only against the buyer's copy. Records are kept for ever, so they hold ids and hashes, and never a real person's name.
 
 Every sale is now on record, with the version that drew the face. A share of {{royalty_pct}} belongs to the people behind the training photos. Which of them?
 
@@ -366,13 +374,13 @@ The file also gets a signed note. It says more: that a model drew this, and whic
 
 {{figure: found-copy}}
 
-On Berit's copy, the note is gone. The watermark reads L-2041. A watermark can be misread, so we compare the copy with the sold face that the id names. It's the same picture.
+On Berit's copy, the note is gone. The watermark reads L-702041. A watermark can be misread, so we compare the copy with the sold face that the id names. It's the same picture.
 
-Now the record speaks. Version 7 drew her, from a seed we can name. She was compared with {{index_people}}, and the nearest scored 0.51. Berit isn't on the training list.
+Now the record speaks. Version 7 drew her, from a seed we can name. She was compared with {{index_people}}, and the nearest scored 0.51. Berit's name isn't on the training list.
 
-With Berit's consent, we compare her own photo with the doctor. It scores 0.36.
+A name can differ, so with Berit's consent we look for her own photo in the index too. Nobody there is over the line. Then we compare it with the doctor. It scores 0.36.
 
-This is one comparison, not millions. So the phone's line of 0.40 is the fair one, and she is under even that. Three people look at the pair as well, and say no.
+Which line is fair here? Berit is no random stranger: she wrote because she saw a likeness. And the worse mistake is to send away someone who is right. So we use the phone's low line of 0.40, and she is under even that. Three people look at the pair as well, and say no.
 
 So we write back with how the face was made, whom it was compared with, and her score. We don't write that nobody looks like the doctor. Somebody always does.
 
@@ -463,7 +471,11 @@ How much does it help? We can't multiply the two miss rates. A hard head angle i
 
 We score the same known pairs with both models, and count. The second one also misses {{second_miss_pct}} of what the first missed, so about {{sold_copies_left}} are left.
 
-And how would we know our estimate is off? One month's check of {{audit_faces}} can't tell 1 in {{escape_one_in}} from 1 in {{v8_escape_one_in}}. So we add up a year of checks.
+And how would we know our estimate is off? Even a year of monthly checks can't tell today's rate from the one version 8 would give. We'd expect {{year_finds}} against {{year_finds_v8}}, and luck alone can close that gap.
+
+So we aim. Most misses gather just under the line, so people also judge delivered faces that scored there. Each find is weighed by how common such scores are. The random check stays: only it sees a miss far below the line, and the promise rests on it.
+
+It has a blind spot too. Our face model picks the five nearest faces, so a person it ranks low is never shown. Now the second model picks five of its own.
 
 ### When the letter is right {#over-the-line}
 
@@ -497,19 +509,21 @@ A sale is a few steps in a row, and any of them can fail. So each sale has a sta
 
 {{figure: sale-states}}
 
-Two studios can hold two look-alikes at once. Each joins the sold part as held before it compares, so each sees the other. The one whose hold came later gives way, judged by a number the store hands out. Two machines' clocks can disagree.
+Two studios can hold two look-alikes at once, one or both as an exclusive. Each joins the sold part as held before it compares, so each sees the other. The one whose hold came later gives way, judged by a number the store hands out. Two machines' clocks can disagree. Two standard sales never block each other.
+
+If the look-alike is already sold, and either sale is an exclusive, this one is refused. A hold that isn't paid within ten minutes runs out, and the face is free again.
 
 What if we crash after the card is charged? A sweeper, a small job that runs every minute, finds sales stuck in "charging". It asks the payment service what happened, then finishes the sale or frees the face. The ledger refuses a second record with the same licence id, so finishing twice is harmless.
 
 ### When the stock runs out at the peak {#empty-stock}
 
-A fault is found in a version that's live, say a wrong photo release. We pull it, and its stock goes with it, in the busiest hour.
+A fault is found in a version that's live: it draws smiles badly. We pull it, and its stock goes with it, in the busiest hour.
 
 {{figure: pulled}}
 
 Now common requests are drawn live too, and {{stock_gpus}} should be {{live_gpus}}. New machines take minutes to start.
 
-So after a switch we keep the last version's stock for 14 days, and it answers first. In those days we also hold a few spare GPUs. Studios go ahead of refilling the stock. If the queue still grows, the page shows an honest time.
+So after a switch we keep the last version's stock for 14 days, and it answers first. (If the fault is a photo's release, we check first that the last version didn't learn from that photo.) In those days we also hold a few spare GPUs. Studios go ahead of refilling the stock. If the queue still grows, the page shows an honest time.
 
 A mistake in the line is cheaper. The saved numbers are compared again, and nothing is redrawn.
 
@@ -533,4 +547,4 @@ A GPU doesn't own a request. It holds a lease on it, a claim that runs out unles
 
 The second one uses the same version, seeds and settings, so it draws nearly the same faces. Each face is saved under its request and seed. One that's already there isn't saved twice, even if the first GPU wakes up late.
 
-This takes time. A request drawn twice needs about {{second_round_s}}, past the {{target_s}} we promised. The page shows the faces that are ready, and says the rest are on their way.
+This takes time. A request drawn twice needs at least {{second_round_s}}, past the {{target_s}} we promised. The page shows the faces that are ready, and says the rest are on their way.
