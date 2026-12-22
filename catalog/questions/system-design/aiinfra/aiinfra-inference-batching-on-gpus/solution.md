@@ -23,9 +23,13 @@ Ask before you design. These answers shape everything after.
 | What does a server have? | One accelerator with {{acc_memory}} of memory. We plan to use {{plan_pct}} of what a server can do, so a burst or a lost server has somewhere to go. |
 | Does our runtime keep anything large in memory? | Yes. For this model, it writes out a number for every pair of words in a text. Go deeper looks at runtimes that don't. |
 
-A few words first. An **accelerator** is a chip built for a model's sums, such as a GPU, with its own memory. The **runtime** is the software that runs the model on it. A **token** is a piece of a word, the unit a model reads. One run of the model, from texts in to scores out, is a **pass**.
+A few words first. An **accelerator** is a chip built for a model's sums, such as a GPU, with its own memory. The **runtime** is the software that runs the model on it.
 
-So we build a layer that does five things. It groups waiting requests into passes. It answers every request it accepts within the ceiling, and says "busy" at once to the rest. It never sends a pass the memory can't hold. It sends each score to the caller that asked, and nobody else. And it shows the gain on real traffic before anyone buys servers.
+A **token** is a piece of a word, the unit a model reads. One run of the model, from texts in to scores out, is a **pass**.
+
+So we build a layer that does five things. It groups waiting requests into passes. It answers every request it accepts within the ceiling, and says "busy" at once to the rest. It never sends a pass the memory can't hold.
+
+It sends each score to the caller that asked, and nobody else. And it shows the gain on real traffic before anyone buys servers.
 
 How well? A score leaves within {{ceiling_ms}} of its text arriving. At the rate we say a server can carry, at least {{in_time_pct}} of requests are scored in time.
 
@@ -131,7 +135,9 @@ A block has one width. So every row is filled out to the longest one with **padd
 
 {{figure: padded}}
 
-Say the burst is {{waiting}}. In a pass of their own, they take {{messages_ms}}, and Victor's contract takes {{contract_ms}} in another. Filled out to his length, all of them together are {{joined_ms}} of work. That's over the ceiling before anyone has waited. Step 7 will show that such a pass wouldn't even fit in memory.
+Say the burst is {{waiting}}. In a pass of their own, they take {{messages_ms}}, and Victor's contract takes {{contract_ms}} in another.
+
+Filled out to his length, all of them together are {{joined_ms}} of work. That's over the ceiling before anyone has waited. Step 7 will show that such a pass wouldn't even fit in memory.
 
 Why so much? The model compares every token of a row with every other token of it. So part of the work grows with the square of the row's length.
 
@@ -185,7 +191,9 @@ A text now waits for one round, then its own. Nothing yet says how long a round 
 
 ## Step 6: Refuse what the next round can't hold {#door}
 
-Files sends {{doc_burst}} at once. Our server last looked emptiest, so they all land on it. The next round now holds {{burst_ms}} of work, past the ceiling of {{ceiling_ms}}. The last of the contracts will be late. So will any message that arrives just after that round starts.
+Files sends {{doc_burst}} at once. Our server last looked emptiest, so they all land on it. The next round now holds {{burst_ms}} of work, past the ceiling of {{ceiling_ms}}.
+
+The last of the contracts will be late. So will any message that arrives just after that round starts.
 
 > Think first: A text may spend {{ceiling_ms}} in the server, and it may have to wait out one round first. How long may a round be?
 
@@ -195,7 +203,9 @@ Work back from the ceiling. Reading the request and sending the reply take {{out
 
 The picture shows the worst moment to arrive, just after a full round has started. The message waits that round out. Its own round may be full too, with its pass the last to go. It still leaves just in time.
 
-Now hold rounds to that limit. Intake is the door, so it does the counting. For the next round it keeps a running total: a fixed cost for each pass, and the cost of a row for each waiting text. It counts every row at the top of its range, the longest it can be padded to. So padding can't make a round longer than its total.
+Now hold rounds to that limit. Intake is the door, so it does the counting.
+
+For the next round it keeps a running total: a fixed cost for each pass, and the cost of a row for each waiting text. It counts every row at the top of its range, the longest it can be padded to. So padding can't make a round longer than its total.
 
 If a new text would push the total past {{round_max}}, intake says "busy" at once.
 
@@ -298,7 +308,7 @@ The cost is wasted work for callers who left in the middle of a pass. Every row 
 
 ## Step 10: Fail one row, not its whole pass {#failures}
 
-One odd text from Mail makes a pass of {{waiting}} stop with an error. A simple server fails the whole pass. Then everyone in it loses their score, and for all but one, the bad text wasn't theirs.
+One odd text from Mail makes a pass of {{waiting}} stop with an error. A simple server fails the whole pass. Then everyone in it loses their score because of one caller's text.
 
 > Think first: One text makes the whole pass fail. What do the other callers get?
 
@@ -306,17 +316,17 @@ If they all try again, the bad text comes back too. It joins another pass, and f
 
 Keep a failure as small as its cause. There are three kinds.
 
-**One row comes back wrong.** The model gives something that isn't a number for it. Only that caller gets an error, and the rest are scored.
+The smallest is one row that comes back wrong, as something that isn't a number. Only that caller gets an error, and the rest are scored.
 
-**The pass stops with an error.** The dispatcher splits it in half and runs both halves. It splits the failing half again, until the bad row is alone.
+Next is a pass that stops with an error, like Mail's. The dispatcher splits it in half and runs both halves. It splits the failing half again, until the bad row is alone.
 
 {{figure: halves}}
 
-That's at most ten small passes, about 18 ms together. Twenty-three callers get their scores, and Mail gets one error. Running every row again by itself would find the bad one too, with a fixed cost for each.
+That's at most ten small passes, about 18 ms together. Twenty-three callers get their scores, and Mail gets one error. Running every row again by itself would find it too, with a fixed cost for each.
 
 A pass that runs out of memory is halved the same way, though the sums said it would fit. Its range's memory goes up in the cost table, so the next one is split first.
 
-**The pass never returns.** A **watchdog**, a timer on every pass, gives up at twice the predicted time. Nothing else can run while the accelerator hangs, so everyone still waiting hears "busy" then. A caller whose own {{ceiling_ms}} runs out sooner hears it sooner.
+The worst is a pass that never returns. A **watchdog**, a timer on every pass, gives up at twice the predicted time. Nothing else can run while the accelerator hangs, so everyone still waiting hears "busy" then. A caller whose own {{ceiling_ms}} runs out sooner hears it sooner.
 
 {{figure: no-return}}
 
@@ -338,19 +348,25 @@ Count what a caller values: scores that arrive within the ceiling, each second. 
 
 How busy the accelerator looks won't tell us. We send whenever it's free, so it looks busy long before it's full. More traffic just fills the passes.
 
-How the test sends its requests matters as much. The easy test uses clients that each wait for a score before sending the next. Take the door off, and give the server {{test_clients}} like that. The test reports {{closed_rate}}, which sounds fast. But each score took {{closed_wait}}. Every one was late, so the goodput was zero.
+How the test sends its requests matters as much. The easy test uses clients that each wait for a score before sending the next.
+
+Take the door off, and give the server {{test_clients}} like that. The test reports {{closed_rate}}, which sounds fast. But each score took {{closed_wait}}. Every one was late, so the goodput was zero.
 
 {{figure: two-tests@waiting}}
 
 Those clients also hide trouble. When the server slows, they slow with it, so the line that real callers would form never shows.
 
-So replay a real day. Intake already sees every request, so it logs each one's time, caller and length, never its text. A **replayer** sends that day to one spare server, each request at its recorded moment. It doesn't wait for earlier ones to be answered, which makes this an **open-loop test**. The texts are made up, at the recorded lengths, since the work depends on length.
+So replay a real day. Intake already sees every request, so it logs each one's time, caller and length, never its text. A **replayer** sends that day to one spare server, each request at its recorded moment.
+
+It doesn't wait for earlier ones to be answered, which makes this an **open-loop test**. The texts are made up, at the recorded lengths, since the work depends on length.
 
 {{figure: two-tests}}
 
 Run the day faster and faster, once with batching and once without. A server's capacity is the highest rate where at least {{in_time_pct}} of requests are scored in time. A "busy" counts as a miss. Take the worst of three runs, and buy servers on {{plan_pct}} of it.
 
-Bursts really do change the answer. We simulated one server at {{server_plan}}, with the door on. With texts arriving one by one, all were in time. With bursts of about a dozen texts of one length, about 98 in a hundred were, and the rest heard "busy". That misses the target.
+Bursts really do change the answer. We simulated one server at {{server_plan}}, with the door on. With texts arriving one by one, all were in time.
+
+With bursts of about a dozen texts of one length, about 98 in a hundred were, and the rest heard "busy". That misses the target.
 
 So {{servers}} is a first guess, and the replay sets the number we buy. Two things should help. The balancer can spread a burst over several servers, and a refused text gets a second try. Go deeper covers both.
 
