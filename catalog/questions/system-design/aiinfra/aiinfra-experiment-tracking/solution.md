@@ -1,6 +1,6 @@
 ## The question {#question}
 
-A company's teams start hundreds of training runs a month. Within weeks, nobody can say which settings made the model that customers are using. Build the service that writes down each run's settings, data, code and results. People should be able to put runs side by side, trace a model back to what made it, and still do both when the runs are old.
+At one company, teams start hundreds of training runs a month. Within weeks, nobody can say which settings made the model that customers are using. Build the service that writes down each run's settings, data, code and results. People should be able to put runs side by side, trace a model back to what made it, and still do both when the runs are old.
 
 {{figure: question}}
 
@@ -24,7 +24,9 @@ Ask before you design. These answers shape everything after.
 | Where do the data and the checkpoints live? | Data is in tables and files that other systems keep. Checkpoints are in an object store. You point at them, and you may decide which checkpoints go. |
 | How long must runs be kept? | Whatever is behind a model version, for as long as it's used and then for audits. The rest, as long as it's cheap. Full detail of an old run may be slow. |
 
-A few words first. An **accelerator** is a chip built for a model's sums, such as a GPU. Training repeats one **step** hundreds of thousands of times: read some examples, and nudge the model. The **loss** is the number that says how wrong the model still is, so lower is better. A **checkpoint** is a file with everything a run needs to carry on. An **object store** is a cheap store for large files, each found by its name.
+A few words first. An **accelerator** is a chip built for a model's sums, such as a GPU. Training repeats one **step** hundreds of thousands of times: read some examples, and nudge the model. The **loss** is the number that says how wrong the model still is, so lower is better.
+
+A **checkpoint** is a file with everything a run needs to carry on. An **object store** is a cheap store for large files, each found by its name.
 
 {{figure: life}}
 
@@ -68,7 +70,7 @@ The library also notes the rest of what made the run:
 
 - The version of her code in git, the store of every saved change to it. Two lines of hers weren't saved there yet, so the record keeps those two lines as well.
 - The container image, a packed copy of every program and package her job runs in.
-- The random seed, the number that fixes how the run's chance choices fall.
+- The random seed, the number that fixes every random choice the run makes.
 - The name of each table or file she opens, and the checkpoint she starts from.
 
 The record goes to a **run service**, which adds it to a database. The run's number is the one the training platform, the system that starts jobs, already gave the job. So the tracker never has to hand one out.
@@ -115,7 +117,9 @@ At midnight the tracker becomes unreachable, and it stays that way until 9:00. T
 
 Write first, send second. Everything the library has to say goes to a file on the machine's own disk before anything is sent. That means the record as well as the points. The file is a **write-ahead log**: a file each message is added to before it is sent, so a crash loses nothing already written.
 
-Who sends it? Not the training program, since it can crash. When it starts again it may be on other machines, and a finished run has no next program at all. So a small program on each machine, the **shipper**, reads the files there and sends them on. It isn't part of training, so it carries on whatever training does.
+Who sends it? Not the training program, since it can crash. When it starts again it may be on other machines, and a finished run has no next program at all.
+
+So a small program on each machine, the **shipper**, reads the files there and sends them on. It isn't part of training, so it carries on whatever training does.
 
 {{figure: disk-file}}
 
@@ -129,9 +133,9 @@ A batch may arrive twice, when only the answer got lost. That does no harm. A po
 
 A run can even start during an outage, because its number came from the training platform. Its record waits in the file and arrives with the rest.
 
-How long can this last? The library may use {{spill_bytes}} of disk on a machine. At this run's rate that holds {{spill_days}} of points, far longer than an outage we'd leave alone. Past it, new points are dropped and counted, training goes on, and the chart shows a gap.
+How long can this last? The library may use {{spill_bytes}} of disk on a machine. At this run's rate that holds {{spill_days}} of points, far longer than we would leave the tracker down. Past it, new points are dropped and counted, training goes on, and the chart shows a gap.
 
-Two costs remain. If a machine itself is lost during an outage, its file is lost too. And until a run's record arrives, nobody can see the run, and its checkpoint can't become a model version.
+Two costs remain. If a machine itself is lost during an outage, its file is lost too. And a run stays out of sight until its record arrives. Until then its checkpoint can't become a model version.
 
 ## Step 4: Count each restart as a new attempt {#attempts}
 
@@ -151,7 +155,7 @@ Each attempt also reports the step it went on from. Attempt 2 went on from 244,8
 
 {{figure: two-attempts}}
 
-Step 240,000 comes from attempt 1, even though its neighbours arrive hours late. Step 246,000 comes from attempt 2, whichever arrives last. The model that came out never went through attempt 1's steps after the checkpoint. So the chart leaves them out, but they stay stored for anyone studying the crash.
+Step 240,000 comes from attempt 1, even though its neighbours arrive hours late. Step 246,000 comes from attempt 2. The order they arrive in doesn't matter. The model that came out never went through attempt 1's steps after the checkpoint. So the chart leaves them out, but they stay stored for anyone studying the crash.
 
 The cost: every read has to know where each attempt went on from, and the repeated steps are stored twice.
 
@@ -188,7 +192,7 @@ A bucket is worked out from the stored points, once later steps have arrived. If
 
 A **query service** answers the browser. It reads the coarsest copy that still has a bucket for every pixel, and folds those into pixels. For Maya's chart that is {{chart_buckets}}, a hundredth of the points.
 
-Each copy is ten times coarser than the one before, so a pixel never needs more than about ten buckets, however long the run. When she zooms in, below {{bucket_steps}} a pixel, it reads the points themselves.
+Each copy is ten times coarser than the one before. So a pixel never needs more than about ten buckets, even for the longest runs. When she zooms in, below {{bucket_steps}} a pixel, it reads the points themselves.
 
 The restart needs one more touch. Step 244,800 falls inside a bucket of 1,000. The query service puts that one bucket together from the points, taking each step from the right attempt.
 
@@ -204,7 +208,7 @@ Each record holds {{settings_per_run}}. Put runs 412 and 398 side by side, and M
 
 > Think first: Run 412 beat run 398. How does Maya see what was different between them?
 
-Let the database find the rows that differ. For that, a setting needs a row of its own: run, name, value. Nested settings get one long name, such as `optimizer.learning_rate`, and a number is stored as a number.
+Let the database find the rows that differ. For that, a setting needs a row of its own: run, name, value. Nested settings get one long name, such as `optimizer.learning_rate`, and a number is also kept as a number, so it sorts as one.
 
 ```sql
 select name,
@@ -396,7 +400,9 @@ Each way of reading needs its own care:
 
 Ben shared one checkpoint with Maya, not his run. When she traces version 8 she sees run 377, owned by Ben's team, with no loss, code or data. She can ask Ben for access. Omar has the auditor's role, which may read both runs.
 
-Now show that the door holds. Each project gets a **canary record**: a made-up run with a marker in every part, that only its own team should be able to read. A tester signs in as each team and asks for the others' canaries, all day. It tries the chart, the table, the trace and the file link. If a marker ever comes back, an alarm rings.
+Now show that the door holds. Each project gets a **canary record**: a made-up run with a marker in every part, that only its own team should be able to read. A tester signs in as each team and asks for the others' canaries, all day.
+
+It tries the chart, the table, the trace and the file link. If a marker ever comes back, an alarm rings.
 
 Every read is also written to a log, with who read what and when. So the company can see that Omar opened Ben's run, and that nobody on Maya's team did.
 
@@ -480,7 +486,9 @@ The real burst comes after an outage. After nine hours away, the machines hold {
 
 {{figure: catching-up}}
 
-Each run gets a limit, set so the servers stay about half busy. Catching up then takes about {{drain_hours}}. Points go out in order, so new ones wait behind old ones, and live charts lag until the end. They say how far behind they are. Training never notices any of it.
+Each run gets a limit, set so the servers stay about half busy. Catching up then takes about {{drain_hours}}.
+
+Points go out in order, so new ones wait behind old ones, and live charts lag until the end. They say how far behind they are. Training never notices any of it.
 
 ### Comparing runs whose steps differ {#axes}
 
