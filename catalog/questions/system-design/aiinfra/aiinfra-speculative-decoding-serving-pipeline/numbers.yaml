@@ -1,0 +1,387 @@
+# Speculative Decoding Serving Pipeline's numbers. Each shows in the story only where a decision turns on it; the
+# outline names which step shows which. The rest are read in the closed "All the numbers" section, so every sum says
+# how it is worked out. Units are written as words, so prose reads them aloud well.
+# The hardware is a round, current accelerator, and the big model a 70-billion-parameter one with grouped attention
+# heads. The kept rates are measured inputs of this example, not claims about any real pair of models.
+given:
+  - id: params
+    label: Parameters of the big model
+    value: 70000000000
+    unit: parameters
+  - id: draft_params
+    label: Parameters of a small model
+    value: 1000000000
+    unit: parameters
+  - id: value_bytes
+    label: Bytes for one number at 16 bits, a weight or a cached key or value
+    value: 2
+    unit: bytes
+  - id: layers
+    label: Layers of the big model
+    value: 80
+    unit: layers
+  - id: kv_width
+    label: Numbers in one layer's keys for a token, and as many in its values
+    value: 1024
+    unit: numbers
+  - id: draft_token_cache
+    label: Keys and values the small model keeps for a token, over all its layers
+    value: 32768
+    unit: bytes
+  - id: acc_memory
+    label: Memory of one accelerator
+    value: 80000000000
+    unit: bytes
+  - id: acc_read
+    label: How fast one accelerator reads its memory
+    value: 3350000000000
+    unit: bytes/s
+  - id: acc_math
+    label: Sums one accelerator does a second, at 16 bits
+    value: 990000000000000
+    unit: sums a second
+  - id: read_eff
+    label: Share of that reading speed a pass really reaches
+    value: 70
+    unit: '%'
+  - id: math_eff
+    label: Share of that sum speed a busy pass really reaches
+    value: 45
+    unit: '%'
+  - id: acc_per_copy
+    label: Accelerators that hold one copy of both models
+    value: 4
+    unit: accelerators
+  - id: runtime_bytes
+    label: Memory one copy keeps for its own working space
+    value: 32000000000
+    unit: bytes
+  - id: fixed_ms
+    label: Time any pass takes to start, swap results between accelerators and pick tokens
+    value: 1
+    unit: ms
+  - id: chat_prompt
+    label: Tokens in an average chat prompt, Ines's included
+    value: 1000
+    unit: tokens
+  - id: chat_answer
+    label: Tokens in an average chat answer, Ines's included
+    value: 400
+    unit: tokens
+  - id: doc_prompt
+    label: Tokens in the prompt of an average report
+    value: 8000
+    unit: tokens
+  - id: doc_answer
+    label: Tokens in the answer about a report
+    value: 1500
+    unit: tokens
+  - id: gap_ms
+    label: Longest time allowed between two deliveries of words
+    value: 50
+    unit: ms
+  - id: plan_share
+    label: Share of that time we plan to fill, the rest kept for slow passes
+    value: 80
+    unit: '%'
+  - id: guesses
+    label: Guesses a pass makes on a quiet copy
+    value: 4
+    unit: guesses
+  - id: accept_chat
+    label: Guesses kept on chat, if those before them were (measured)
+    value: 75
+    unit: '%'
+  - id: accept_new
+    label: Guesses kept on the new stories, with the chat's small model (measured)
+    value: 20
+    unit: '%'
+  - id: accept_doc
+    label: Offered tokens kept on reports, with the documents model (measured)
+    value: 80
+    unit: '%'
+  - id: accept_doc_family
+    label: Guesses kept on reports, with the chat's small model (measured)
+    value: 60
+    unit: '%'
+  - id: doc_steps
+    label: Small steps the documents model takes to offer four of the big one's tokens
+    value: 6
+    unit: small steps
+  - id: night_batch
+    label: Answers on a chat copy at night
+    value: 12
+    unit: answers
+  - id: price
+    label: What one accelerator costs an hour
+    value: 3
+    unit: dollars an hour
+  - id: test_shift
+    label: Smallest shift in a token's count the test must catch
+    value: 1
+    unit: in a hundred
+  - id: test_span
+    label: That shift against the usual luck between two honest counts
+    value: 5
+    unit: times
+  - id: test_cases
+    label: Cases in one test, each a prompt under one setting and one load
+    value: 20
+    unit: cases
+  - id: test_quiet
+    label: Those of them run on a quiet copy, at the night's load
+    value: 10
+    unit: cases
+
+sums:
+  - id: weight_bytes
+    label: Memory for the big model's weights
+    formula: params * value_bytes
+    unit: bytes
+    how: 'its parameters, times two bytes each'
+  - id: draft_bytes
+    label: Memory for a small model's weights
+    formula: draft_params * value_bytes
+    unit: bytes
+    how: 'its parameters, times two bytes each'
+  - id: copy_read
+    label: How fast one copy really reads its memory
+    formula: acc_read * acc_per_copy * read_eff / 100
+    unit: bytes/s
+    aside: true
+    how: 'one accelerator''s reading speed, times four, times the share a pass reaches'
+  - id: token_math_ms
+    label: Time for the big model's sums for one token
+    formula: 1000 * 2 * params / (acc_math * acc_per_copy * math_eff / 100)
+    unit: ms
+    aside: true
+    how: 'two sums a parameter, a multiply and an add, over the sums a busy copy really does a second'
+  - id: target_read_ms
+    label: Time to read every weight of the big model once
+    formula: 1000 * weight_bytes / copy_read
+    unit: ms
+    aside: true
+    how: 'its weights, divided by how fast the copy reads them'
+  - id: target_step_ms
+    label: One step of the big model for one answer alone
+    formula: target_read_ms + fixed_ms
+    unit: ms
+    how: 'the time to read its weights, plus the fixed time of any pass'
+  - id: draft_step_ms
+    label: One step of a small model for one answer alone
+    formula: 1000 * draft_bytes / copy_read + fixed_ms
+    unit: ms
+    how: 'the time to read its weights, plus the fixed time of any pass'
+  - id: five_share
+    label: Sums for five tokens, against the time to read the weights
+    formula: 100 * (guesses + 1) * token_math_ms / target_read_ms
+    unit: '%'
+    how: 'one token''s sums, times four guesses and the token before them, against one read of the weights'
+  - id: tokens_per_pass
+    label: Tokens a pass of four guesses gives on chat, on average
+    formula: (1 - (accept_chat / 100) ** (guesses + 1)) / (1 - accept_chat / 100)
+    unit: tokens
+    how: 'the big model''s own token, plus the chance that each guess and all before it are kept'
+  - id: pass_ms
+    label: One pass with four guesses, for one answer alone
+    formula: guesses * draft_step_ms + target_step_ms
+    unit: ms
+    how: 'four steps of the small model, then one of the big one'
+  - id: speed_one
+    label: Ines's answer with four guesses a pass, against none
+    formula: tokens_per_pass * target_step_ms / pass_ms
+    unit: times
+    how: 'tokens a pass gives, over what the pass costs in plain steps'
+  - id: per_one
+    label: Tokens a pass of one guess gives on chat, on average
+    formula: 1 + accept_chat / 100
+    unit: tokens
+    aside: true
+    how: 'the big model''s own token, plus the chance that the guess is kept'
+  - id: speed_short
+    label: Ines's answer with one guess a pass, against none
+    formula: per_one * target_step_ms / (draft_step_ms + target_step_ms)
+    unit: times
+    aside: true
+    how: 'the same sum, with one small step'
+  - id: speed_long
+    label: Ines's answer with eight guesses a pass, against none
+    formula: (1 - (accept_chat / 100) ** (2 * guesses + 1)) / (1 - accept_chat / 100) * target_step_ms / (2 * guesses * draft_step_ms + target_step_ms)
+    unit: times
+    aside: true
+    how: 'the same sum, with eight small steps'
+  - id: answer_plain_s
+    label: Ines's whole answer at night, with no guesses
+    formula: chat_answer * target_step_ms / 1000
+    unit: seconds
+    how: 'her answer''s tokens, a plain step each'
+  - id: answer_guess_s
+    label: Ines's whole answer at night, with four guesses a pass
+    formula: chat_answer / tokens_per_pass * pass_ms / 1000
+    unit: seconds
+    how: 'the passes her answer needs, times the time of one'
+  - id: cache_room
+    label: Memory left in one copy for both models' caches
+    formula: acc_memory * acc_per_copy - weight_bytes - draft_bytes - runtime_bytes
+    unit: bytes
+    how: 'the copy''s memory, less both models'' weights and its working space'
+  - id: token_cache
+    label: Keys and values the big model keeps for one token
+    formula: 2 * layers * kv_width * value_bytes
+    unit: bytes
+    how: 'keys and values for every layer, so many numbers each at two bytes'
+  - id: chat_cache
+    label: What a chat answer holds in the big model's cache at its end
+    formula: (chat_prompt + chat_answer) * token_cache
+    unit: bytes
+    how: 'its prompt and answer, times the cache for one token'
+  - id: chat_draft_cache
+    label: What the same answer holds in the small model's cache
+    formula: (chat_prompt + chat_answer) * draft_token_cache
+    unit: bytes
+    how: 'its prompt and answer, times the small model''s cache for one token'
+  - id: chat_fit
+    label: 'Chat answers a copy''s memory can hold, both caches counted'
+    formula: floor(cache_room / (chat_cache + chat_draft_cache + (guesses + 1) * token_cache))
+    unit: answers
+    how: 'the room, divided by both caches of one answer and the rows of one pass'
+  - id: doc_fit_plain
+    label: Reports a copy's memory can hold with no small model
+    formula: floor((cache_room + draft_bytes) / ((doc_prompt + doc_answer) * token_cache))
+    unit: reports
+    how: 'the room with no small model in it, divided by one report''s cache'
+  - id: doc_fit
+    label: 'Reports a copy''s memory can hold, both caches counted'
+    formula: floor(cache_room / ((doc_prompt + doc_answer) * (token_cache + draft_token_cache) + (guesses + 1) * token_cache))
+    unit: reports
+    how: 'the room, divided by both caches of one report and the rows of one pass'
+  - id: peak_batch
+    label: Chat answers on one copy in the evening
+    formula: floor((gap_ms * plan_share / 100 - fixed_ms) / ((1 + chat_prompt / chat_answer) * token_math_ms))
+    unit: answers
+    how: 'the time we plan to fill, over the sums for one answer token and the prompt tokens read for it'
+  - id: free_batch
+    label: Chat answers up to which four guesses each fit in the reading time
+    formula: 'floor(target_read_ms / ((guesses + 1 + tokens_per_pass * chat_prompt / chat_answer) * token_math_ms - 1000 * chat_cache / copy_read))'
+    unit: answers
+    how: 'one read of the weights, over the sums each answer adds to a pass, prompts included, less its own reading'
+  - id: stop_batch
+    label: Chat answers above which even one guess each makes fewer tokens than none
+    formula: 'floor((per_one*target_step_ms-draft_step_ms-fixed_ms)/((2+per_one*chat_prompt/chat_answer)*token_math_ms+(chat_draft_cache-per_one*chat_cache)*1000/copy_read))'
+    unit: answers
+    how: 'the batch where a pass of one guess and a plain step make the same tokens a second'
+  - id: peak_pass_ms
+    label: One pass with four guesses for each answer of the evening
+    formula: 'guesses*(draft_step_ms+1000*peak_batch*chat_draft_cache/copy_read)+fixed_ms+peak_batch*(guesses+1+tokens_per_pass*chat_prompt/chat_answer)*token_math_ms'
+    unit: ms
+    how: 'four small steps, then the big model''s sums for every guess and the prompts read beside them'
+  - id: night_plain_rate
+    label: Tokens a second a night copy makes with no guesses
+    formula: 1000 * night_batch / (target_step_ms + 1000 * night_batch * chat_cache / copy_read)
+    unit: tokens a second
+    aside: true
+    how: 'a token for each answer, over one plain step, their caches read too'
+  - id: night_guess_rate
+    label: Tokens a second a night copy makes with four guesses each
+    formula: '1000*night_batch*tokens_per_pass/(pass_ms+1000*night_batch*(chat_cache+guesses*chat_draft_cache)/copy_read)'
+    unit: tokens a second
+    aside: true
+    how: 'what a pass gives each answer, over four small steps and one big one, their caches read too'
+  - id: peak_plain_rate
+    label: Tokens a second an evening copy makes with no guesses
+    formula: 1000 * peak_batch / (fixed_ms + peak_batch * (1 + chat_prompt / chat_answer) * token_math_ms)
+    unit: tokens a second
+    aside: true
+    how: 'a token for each answer, over the sums of one step, prompts included'
+  - id: peak_guess_rate
+    label: Tokens a second an evening copy would make with four guesses each
+    formula: 1000 * peak_batch * tokens_per_pass / peak_pass_ms
+    unit: tokens a second
+    aside: true
+    how: 'what a pass gives each answer, over the evening''s pass with four guesses'
+  - id: night_gain
+    label: 'Tokens a night copy makes with four guesses, against none'
+    formula: night_guess_rate / night_plain_rate
+    unit: times
+    how: 'its tokens a second with guesses, over those without'
+  - id: cost_night_guess
+    label: 'Dollars a million answer tokens on a night copy, with guesses'
+    formula: acc_per_copy * price * 1000000 / (night_guess_rate * HOUR)
+    unit: dollars
+    how: 'a copy''s hourly price, over the answer tokens it makes in an hour, for a million'
+  - id: cost_peak
+    label: 'Dollars a million answer tokens on a full copy, with no guesses'
+    formula: acc_per_copy * price * 1000000 / (peak_plain_rate * HOUR)
+    unit: dollars
+    how: 'the same sum, for a full copy'
+  - id: new_speed
+    label: 'A story''s answer with four guesses a pass, against none'
+    formula: (1 - (accept_new / 100) ** (guesses + 1)) / (1 - accept_new / 100) * target_step_ms / pass_ms
+    unit: times
+    how: 'tokens a pass gives at the stories'' kept rate, over what the pass costs in plain steps'
+  - id: new_speed_one
+    label: 'A story''s answer with one guess a pass, against none'
+    formula: (1 + accept_new / 100) * target_step_ms / (draft_step_ms + target_step_ms)
+    unit: times
+    aside: true
+    how: 'the same sum, with one small step'
+  - id: catch_up_ms
+    label: Time for the small model to read all the answers of a copy at the stopping batch
+    formula: stop_batch * (chat_prompt + chat_answer) * token_math_ms * draft_params / params
+    unit: ms
+    how: 'every answer''s prompt and answer, times the small model''s sums for one token'
+  - id: doc_speed_family
+    label: 'A report alone on a copy with the chat''s small model, against no guesses'
+    formula: (1 - (accept_doc_family / 100) ** (guesses + 1)) / (1 - accept_doc_family / 100) * target_step_ms / pass_ms
+    unit: times
+    how: 'tokens a pass gives at that kept rate, over what the pass costs in plain steps'
+  - id: doc_speed
+    label: 'A report alone on a copy with the documents model, against no guesses'
+    formula: (1 - (accept_doc / 100) ** (guesses + 1)) / (1 - accept_doc / 100) * target_step_ms / (doc_steps * draft_step_ms + target_step_ms)
+    unit: times
+    how: 'tokens a pass gives at its kept rate, over the big model''s step and all six small ones'
+  - id: test_draws
+    label: Answers each side writes for one case
+    formula: 2 * test_span ** 2 * 0.25 / (test_shift / 100) ** 2
+    unit: answers
+    how: 'enough that luck in the difference of two counts is a fifth of the shift, for a token said half the time'
+  - id: test_hours
+    label: Time for one whole test, on one test copy
+    formula: 'test_draws*(guesses+1)*(test_quiet*(1/night_plain_rate+1/night_guess_rate)+(test_cases-test_quiet)*token_math_ms*(1+(guesses+1)/tokens_per_pass)/1000)/HOUR'
+    unit: hours
+    aside: true
+    how: 'both sides'' answers, five tokens each: quiet cases at a night copy''s tokens a second, full ones by the sums they need'
+  - id: evening_batch
+    label: Answers on a lighter evening copy, two thirds of the stopping batch
+    formula: floor(2 * stop_batch / 3)
+    unit: answers
+    aside: true
+    how: 'two thirds of the stopping batch'
+  - id: evening_ms
+    label: One pass of that lighter copy, with one guess each
+    formula: 'draft_step_ms+fixed_ms+evening_batch*((2+per_one*chat_prompt/chat_answer)*token_math_ms+1000*chat_draft_cache/copy_read)'
+    unit: ms
+    aside: true
+    how: 'one small step, then the big model''s sums for the guesses and the prompts read beside them'
+  - id: evening_speed
+    label: 'An answer on that lighter copy with one guess, against one on a full copy'
+    formula: 1000 * per_one / evening_ms * peak_batch / peak_plain_rate
+    unit: times
+    how: 'its tokens a second for each answer, over a full copy''s'
+  - id: evening_light
+    label: 'An answer on that lighter copy with no guesses, against one on a full copy'
+    formula: 1000 / (target_step_ms + 1000 * evening_batch * chat_cache / copy_read) * peak_batch / peak_plain_rate
+    unit: times
+    aside: true
+    how: 'the same sum, with a plain step'
+  - id: evening_extra
+    label: 'Extra copies, and so extra cost, to run the evening that light with one guess'
+    formula: 100 * (peak_plain_rate * evening_ms / (1000 * evening_batch * per_one) - 1)
+    unit: '%'
+    how: 'a full copy''s tokens a second, over the lighter copy''s, less one'
+  - id: doc_full_ms
+    label: One pass of a copy full of reports, one token offered for each
+    formula: '3*(draft_step_ms+1000*doc_fit*(doc_prompt+doc_answer)*draft_token_cache/copy_read)+fixed_ms+doc_fit*(2+(1+accept_doc/100)*doc_prompt/doc_answer)*token_math_ms'
+    unit: ms
+    aside: true
+    how: 'three small steps, then the big model''s sums for the offered tokens and the prompts read beside them'
