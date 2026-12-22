@@ -453,7 +453,7 @@ Say new starts failing payments at 20:20, with the workers down. The first bad m
 
 ### When the two groups are not comparable {#unfair-groups}
 
-The plan says half and half. If new has 51,000 shoppers and old 49,000, that's not luck. Perhaps new crashes on some phones before it sends anything, so old keeps shoppers that new has lost. This is a **sample ratio mismatch**, and no result from those groups can be trusted.
+The plan says half and half. If new has 49,000 shoppers and old 51,000, that's not luck. Perhaps new crashes on some phones before it sends anything, so old keeps shoppers that new has lost. This is a **sample ratio mismatch**, and no result from those groups can be trusted.
 
 The analyser checks group sizes at every look, with the same kind of test, and a mismatch holds every verdict.
 

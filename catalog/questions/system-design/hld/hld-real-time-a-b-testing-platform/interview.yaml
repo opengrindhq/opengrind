@@ -1,0 +1,199 @@
+# The interviewer's notes, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: >-
+  Let's design the results side of an experimentation platform. A shop runs experiments on live traffic: half of its cart visitors see
+  the old page, half see a new pay button. A flag library in the apps already splits them, and records who was shown what. Teams watch
+  the results while the experiment runs. How would you turn what the apps send into results they can act on?
+clarifications:
+- ask: Do we decide which shopper sees which version?
+  answer: No. The flag library in every app does that, and records each time a shopper is shown one. The flag platform can also put everyone back on the old page.
+- ask: What counts as a result?
+  answer: The team names one main metric before it starts. Here it's the share of cart visitors who order within an hour of first seeing the page. The page also shows money spent per shopper.
+  shows: question
+- ask: How many shoppers and events are there?
+  answer: '{{shoppers_day}} a day, each sending about {{events_each}}. The evening peak is {{peak_factor}} the average.'
+- ask: How many experiments run at once?
+  answer: About {{experiments}}. A shopper is in about {{per_shopper}} of them, and the biggest one holds {{big_share}} of all events.
+- ask: How small a change matters, and how long may it run?
+  answer: The team wants to find a rise of {{min_lift}}, from {{base_conv}} today. {{join_day}} a day join each version, and {{max_days}} is the longest it may run.
+- ask: How fresh must the page be?
+  answer: Within minutes of a result being known.
+- ask: Do events arrive in order and on time?
+  answer: Mostly within seconds. Phones can lose their signal for minutes or a day, an app may send the same batch twice, and phone clocks can be wrong.
+- ask: May a team stop as soon as the page looks good?
+  answer: They'll look all day, and they'll want to. How you handle that is up to you.
+- ask: What may happen to the shop if our counting is behind?
+  answer: Nothing. The shop must never slow down for us. Results may be late.
+- ask: How many events a second can one counting machine take?
+  answer: Assume about {{worker_rate}}.
+- ask: Should the platform stop an experiment by itself?
+  answer: If it clearly hurts shoppers, yes. Shipping a winner is a person's call.
+path:
+- phase: Scope and what counts as a result
+  minutes: 5
+  steps: []
+- phase: 'A first design: collect events, and show the numbers'
+  minutes: 8
+  steps: [one-query, background, running-counts]
+- phase: 'Counting people: records, the split, a machine that stops'
+  minutes: 12
+  steps: [per-user, split-by-user, restart]
+- phase: Time, with unfinished shoppers and late orders
+  minutes: 8
+  steps: [full-hour, late-orders]
+- phase: 'Deciding: looks, stops, and a pipeline that is behind'
+  minutes: 12
+  steps: [every-look, stop-rule, fall-behind]
+probes:
+- step: background
+  first: Your event store stops answering for half a minute at the evening peak. What does a shopper see?
+  push:
+  - What if the servers that take the events are all down?
+  good: Nothing. The app notes events in memory and sends them in the background to a log. If nothing answers, it keeps a bounded number, drops the oldest, and counts what it dropped.
+- step: running-counts
+  first: A hundred people have one big experiment's page open. What does each refresh read?
+  push:
+  - What did you give up by keeping only totals?
+  good: A few rows of running sums, because each event is read once as it arrives. Reading the biggest experiment again would be {{refresh_events}} a refresh by its last day. A new metric has to be counted again from kept raw events.
+- step: per-user
+  first: One shopper in new orders twice within the hour. What do your numbers say about that shopper?
+  push:
+  - What must a counting machine remember, and for how long?
+  - How much is that in all?
+  good: One person who ordered, with one total. A record per shopper and experiment with variant, first showing and totals, kept as long as the experiment runs. About {{state_total}} at {{record_bytes}} a record and {{shoppers_two_weeks}} over two weeks.
+- step: split-by-user
+  first: You have many counting machines. How do you share out the events?
+  push:
+  - The biggest experiment holds {{big_share}} of all events. Walk me through what your split does with it.
+  - An app resends a batch it already sent. What happens?
+  good: By shopper id, so one machine has the whole person and the sums add up. By experiment, one machine would get {{hot_events}} against {{worker_rate}}. Copies reach the same machine, which keeps the ids it has counted.
+- step: restart
+  first: A counting machine sends its changes, then dies before noting how far it had read. What do the sums say after its replacement starts?
+  push:
+  - Which do you save first, the machine's records or the sums?
+  good: Exactly what they'd say without the crash. The sums and the place in the log are saved in one transaction. The replacement loads a saved copy of the records, reads again from there, and sends nothing until it passes the saved place. The copy is never ahead of the sums.
+- step: full-hour
+  first: The new button makes people order after {{new_delay}}, not {{old_delay}}, and changes nothing else. What does your page show this afternoon?
+  push:
+  - Who exactly is in your numbers at any moment?
+  good: Without care, new looks ahead, by about {{early_gap}} three hours in. So a shopper enters the numbers only once their full hour is over, in both variants.
+- step: late-orders
+  first: An order made at 10:02 reaches you at 10:13, and the shopper's hour ended at 10:12. What happens to it?
+  push:
+  - How long do you wait, and why that long?
+  - Whose clock do you use?
+  good: It counts. The hour closes a little after its end, by the events' own times, here {{wait_min}}. Later events correct the shopper's total. Phone clocks are corrected by the server's when a batch arrives. The page says up to when it's complete.
+- step: every-look
+  first: On Tuesday afternoon the page shows old 8.00% and new 8.25%, and the usual test calls it a winner. The team has looked every hour. Do they ship?
+  push:
+  - How often would that happen if the button did nothing?
+  - What does your way cost?
+  good: No. Read every hour for two weeks, the usual test names a winner in about {{peek_hourly}} of experiments that change nothing. Uses a test whose promise holds at every look, or a few planned looks with stricter lines, and says it costs more shoppers, up to {{seq_cost}} the usual number here.
+- step: stop-rule
+  first: The result is clear on day three. What do you do?
+  push:
+  - And if what's clear is that shoppers are worse off?
+  - The main number is up, but something else got worse. How would you know?
+  good: Harm stops it at once, without a person. A win waits for a full week, so weekend shoppers are in, and a person ships it. A few other metrics that must not get worse are named in the plan, and share one allowance for false alarms.
+- step: fall-behind
+  first: All your counting machines stop at 20:05, at the peak, and come back at 20:35. Walk me through that half hour, and after.
+  push:
+  - What does a team see at 20:30?
+  - How long until you've caught up, and what decides that?
+  good: The shop notices nothing and the log grows by {{backlog}}. The page says up to when it's complete, and no verdict is made. They read on from the saved place, closing hours by the events' times. Spare capacity of {{spare}} clears it in {{catchup}} at most.
+- step: wrong-order
+  first: A shopper's order reaches you before the record that they saw the page. What then?
+  good: Hold the order in the shopper's record for an hour of event time. If a showing from before it arrives, count it. If not, drop it and count the drop, since a rise means some app stopped sending showings.
+- step: paused-worker
+  first: A counting machine freezes, is replaced, and then wakes up with changes still to send. What stops it?
+  good: Each hand-over of a slice gets a higher number, and every batch carries its owner's. The database checks it in the same transaction and refuses an older one.
+- step: sudden-harm
+  first: Your counting machines are down, and the new page starts failing payments. How long until it's stopped?
+  good: Minutes. Errors are counted per variant on a small separate path, over the last few minutes only. It's coarse, counting errors and not people, so it needs a big jump held for several minutes.
+- step: unfair-groups
+  first: The plan was half and half, but new has 49,000 shoppers and old has 51,000. Do you trust the result?
+  good: No. That gap isn't luck, so something loses shoppers in one variant. Checks group sizes at every look, and holds every verdict. Does the same when one variant's events arrive later than the other's.
+- step: count-again
+  first: How do you know the live numbers are right?
+  good: A nightly count of each closed day from the raw files, with the same definitions, compared with the live sums. A gap that late events don't explain is a bug. An experiment of old against old now and then.
+wrong_roads:
+- says: Run a query over all the events each time someone opens the page
+  exposes: By its last day, the biggest page reads {{refresh_events}} every minute, nearly all of them again.
+- says: Add up orders per variant and divide by shoppers
+  exposes: A shopper who orders twice looks like two people who ordered.
+  shows: two-orders@orders
+- says: Share the events out by experiment
+  exposes: The biggest experiment brings {{hot_events}}, and one machine takes {{worker_rate}}.
+- says: Count each shopper as soon as they arrive
+  exposes: A change that only makes people order sooner looks like a win.
+  shows: sooner@curves
+- says: Count an order at the time it arrives
+  exposes: Orders made in time fall outside the shopper's hour, more so for a variant whose app sends slowly.
+  shows: rui-hour@one-query
+- says: Show the usual test live, and stop at the first green
+  exposes: Read every hour, it names a winner in {{peek_hourly}} of experiments that change nothing.
+- says: Close every open hour by the clock once the machines are back
+  exposes: The orders are still waiting in the log, so those shoppers would count as not ordering.
+levels:
+  mid: >-
+    Sends events in the background to a log, and adds them to running sums that the page reads. With a nudge, counts each shopper once,
+    and sees that orders can arrive late.
+  senior: >-
+    Keeps a record per shopper, splits the events by shopper, and says why splitting by experiment fails. Saves the place in the log with the
+    sums. Counts only shoppers whose hour is over, waits a stated time for late events, and knows that the usual test can't be read every hour.
+  staff: >-
+    Picks a test that holds at every look, and says what it costs in shoppers. Gives harm and a win different rules, and guards
+    other metrics. Designs the outage end to end: what the page says, no verdicts, the time to catch up, and a separate
+    path for errors. Checks group sizes, and the live numbers against a nightly count.
+rubric:
+- dimension: requirements
+  strong: Asks what counts as a result, how small a change matters, whether teams stop early, and what the shop may feel. Takes the split of shoppers as given.
+  weak: Spends the round on placing shoppers in variants, and never asks how results are used.
+  level:
+    mid: Asks about the metric and how fresh the page must be.
+    senior: Asks how late events can be, and whether teams will stop early.
+    staff: Also asks how small a change matters, and what may be stopped without a person.
+- dimension: estimation
+  strong: Works out the peak and the machines it takes, the biggest experiment against one machine, the memory for records, and the time to catch up.
+  weak: Sizes only disk space, or works out numbers that decide nothing.
+  level:
+    mid: Works out the events a second at peak.
+    senior: Sizes the records per shopper, and compares the biggest experiment with one machine.
+    staff: Works out the time to catch up from the spare capacity, and how long an experiment must run.
+- dimension: architecture
+  strong: Collectors and a log split by shopper, workers with a record each, small sums the page reads, an analyser every minute, and raw files to count again from.
+  weak: A database of events and a page that queries it, or a stream that never mentions people.
+  level:
+    mid: Reaches a log, workers and running sums.
+    senior: Splits by shopper unprompted, and can walk one order from the app to the page.
+    staff: Adds the analyser, the way to stop a harmful change, and a check against the raw files.
+- dimension: deepDive
+  strong: Explains saving the place with the sums, closing an hour by the events' own times, and why each look at the usual test is another chance to be fooled.
+  weak: Says "use stream processing" or "use statistics", and can't say what happens to one late order.
+  level:
+    mid: Sees why a shopper who orders twice is a problem, once shown the case.
+    senior: Walks a crash without counting twice, and a late order without losing it.
+    staff: Says what the test promises, what it assumes, and what breaks it.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: memory for the records, an hour of delay, more shoppers for looking any time, idle machines for catching up.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names what running sums give up, once asked.
+    senior: Weighs a longer wait for late events against a later result.
+    staff: Weighs looking at any time against a few planned looks, and says when they'd pick the other.
+- dimension: communication
+  strong: Follows one shopper through the design, and keeps counting and deciding apart.
+  weak: Mixes events, orders and people, so the listener can't tell what is being counted.
+  level:
+    mid: Explains what each part is for when asked.
+    senior: Uses one concrete shopper to show each problem.
+    staff: Says what's still open, and steers the time toward it.
+notes: >-
+  Placing shoppers in variants isn't the point. If a candidate spends long on hashing, tell them the flag library does it. Let them sketch a
+  first design, then ask what it says about one shopper who orders twice. Many candidates count orders and never notice. On time, listen for
+  two separate things: a shopper who hasn't had their full hour yet, and an order that is still on its way. A fix for one doesn't fix the other.
+  On deciding, no formula is needed. Accept any sound way to look more than once: a test that holds at every look, or a few planned looks with a
+  stricter line at each. Hiding the page until the end is honest, but ask who then notices harm. Asking for more shoppers with the usual test
+  still fails when it's read all day. If they say a query every few minutes in a large analysis database is enough, ask what it reads for the biggest
+  experiment; at a small shop it's a good answer, and say so only at the end. Don't name the fix when a candidate is stuck. Ask a smaller
+  question about one shopper, one order or one look. Judge by what they reached alone, and keep to the phase minutes so that deciding gets its time.

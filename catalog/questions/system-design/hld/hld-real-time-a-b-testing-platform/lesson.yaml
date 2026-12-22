@@ -1,0 +1,356 @@
+# Sam's lesson: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-query
+  frame: >-
+    Dana's team at an online shop is trying a one-tap pay button on the cart page. Half of cart visitors see the
+    old page, half the new button. We're building the page that says how each half is doing. Here's what she sees
+    on Tuesday, all green. We'll come back to whether she should believe it.
+  ask: What do we need to record, and ask of it, to compare the two pages?
+  answers:
+    right:
+    - Record each time a shopper is shown a version, and each order. Then find the share of shoppers in each version who ordered within an hour.
+    - A row when someone sees the page, with the variant, and a row when they order. Then a query over both.
+    wrong:
+    - says: Record only the orders
+      breaks: We can't tell how many people saw each page, so there's no share to compare.
+    - says: Compare shoppers who had the button with everyone else in the shop
+      breaks: Most of them never opened the cart, so they were never going to order that hour.
+  hint: If eight people ordered with the new button, is that good? What else would you need to know?
+  beats:
+  - say: Let's follow one shopper, Rui. He sees the new button at 9:12. He orders at 9:20, and again at 10:02. His hour ends at 10:12.
+    board: rui-hour@one-query
+  - say: Keep one table of events. The app adds a row when Rui is shown the button, with his variant and the time. A variant is just one of the versions, old or new.
+  - say: That row is called an exposure. It counts the people who had the chance to order, not only those who did.
+    note: 'exposure: who was shown what, and when'
+  - say: The app adds a row for each order too. Then one query finds each shopper's first exposure, and looks for an order in the hour after it.
+    board: map@one-query
+  - say: Every time here is when something happened, not when its row arrived.
+  - say: The query runs each time the page opens. For a small shop, that's fine. The first real problem is elsewhere. The app writes each row itself, and waits.
+  term: exposure
+- step: background
+  frame: >-
+    On Tuesday evening the events table stalls for half a minute. Every cart page is waiting for its row to be written.
+    So every cart stalls too.
+  ask: What should the cart page do when the events table stalls?
+  answers:
+    right:
+    - Carry on. Note the event in memory, and send it later in the background to something that takes it quickly.
+    - Never wait. Send events in batches to a log, and fill the table from the log.
+    wrong:
+    - says: Wait, but only for a moment
+      breaks: Every cart page gets that much slower in every stall. The shop must never notice us.
+      shows: stall@waiting
+    - says: Make the table faster, or add copies
+      breaks: The cart page still waits on it. Any stall that remains still reaches shoppers.
+    - says: Send in the background, straight to the table
+      breaks: A long stall fills every app's memory, and then events are lost. Something has to take them while the table is down.
+  hint: Does the shopper need the row to be written before the cart opens?
+  beats:
+  - say: Here's the stall. The cart page can't open until its row is saved.
+    board: stall@waiting
+  - say: So the app only notes the event in memory, and carries on. Every {{send_s}}, its library sends a batch in the background.
+  - say: The batch goes to a collector, a small server that only adds events to a log, such as Kafka. A log is a list of events that only grows, and each reader works through it at its own pace.
+    board: stall@behind-a-log
+    note: 'log: a list of events that only grows'
+  - say: The table fills from the log. If the table stalls, the log grows, and the shop never notices.
+    board: map@background
+  - say: And if the collectors are down? The app keeps a fixed number of events, drops the oldest beyond that, and counts what it dropped.
+  - say: We also copy the log to files, in cheap storage for big files. Anything we must count again later comes from there.
+  - say: The cost is small. An event reaches us up to {{send_s}} late, and an app that crashes loses its last batch.
+  term: log
+- step: running-counts
+  frame: >-
+    The page still reads every event each time it refreshes. On its last day, the biggest experiment's page reads two weeks
+    of them, {{refresh_events}}. At one refresh a minute, that keeps {{refresh_machines}} busy for one page.
+  ask: Nearly all of those events were there a minute ago. What could we do instead?
+  answers:
+    right:
+    - Read each event once as it arrives, and add it to a few running sums. The page reads the sums.
+    - Count as events stream in, and keep only the totals per variant.
+    wrong:
+    - says: Save the page's answer for a minute
+      breaks: The query still runs once a minute, and that alone is the {{refresh_machines}}.
+    - says: Work it out from a small sample of shoppers
+      breaks: Not here. The change Dana looks for is small, and it takes every shopper we have to see it.
+    - says: Run the query once an hour
+      breaks: A harmful change would run unseen until the next hour. Many teams do live with that, but Dana wants minutes.
+  hint: How much is new since the last refresh, compared with all of it?
+  beats:
+  - say: Look at what a refresh reads, and at what's new since the last one. The second bar is almost too small to see.
+    board: refresh-read
+  - say: So read each event once. Workers read the log as it grows, and add each event to a few running sums. That's stream processing.
+    note: 'stream processing: each event once, as it arrives'
+  - say: Every few seconds a worker sends its changes to a small results database. The page reads a handful of rows from there.
+    board: map@running-counts
+  - say: How many workers? At peak, {{event_peak}} arrive, and one worker takes {{worker_rate}}. We keep them {{target_load}} busy at most, so we run {{workers}}. They serve every experiment, not one page.
+  - say: For now, the sums are rough. They count showings and orders, and nobody checks each shopper's own hour. Any worker may take any event. Both of those change soon.
+  - say: The table goes. The price is that a sum answers only the question it was built for. A new metric has to be counted again from the files.
+  term: stream-processing
+- step: per-user
+  frame: >-
+    Our workers add up orders. But Rui ordered at 9:20 and again at 10:02. Dana's question is how many people ordered, and he's
+    one person.
+  ask: Rui orders twice within his hour. What should the sums say about him, and what must a worker know to get there?
+  answers:
+    right:
+    - One person who ordered, with a total of 50 euros. The worker has to remember him, his first exposure and his total so far.
+    - Keep a record per shopper, and correct the sums by the difference when he orders again.
+    wrong:
+    - says: Count each order once, and divide by the shoppers
+      breaks: With more orders per person, new could win without one more person ordering.
+      shows: two-orders@orders
+    - says: Ignore every order after the first
+      breaks: That's right for the share, but wrong for money spent. And the worker still has to remember who has ordered.
+    - says: Use an approximate counter of different shoppers
+      breaks: It's about 1% off on each side, and the rise we look for is only 2% of today's share. It would drown in the error.
+  hint: Four shoppers, three orders. How many people ordered?
+  beats:
+  - say: Take four shoppers with the new button. Mei spends 20 euros, Rui spends 20 and then 30. Sol and Ana spend nothing.
+    board: two-orders@orders
+  - say: Three orders for four shoppers reads as 75%. But only two of the four ordered. The true share is 50%.
+    note: 2 of 4 people, not 3 orders
+  - say: So a worker keeps a record for each shopper in each experiment. It holds the variant, the first exposure, and the total so far.
+    board: map@per-user
+  - say: What a worker remembers between events is its state.
+    note: 'state: what a worker remembers'
+  - say: When Rui's second order comes, the worker corrects the sums by the difference. Take his 20 out, put 50 in. The number of people who ordered doesn't move.
+    board: two-orders@people
+  - say: How long does it remember him? As long as the experiment runs. Rui may be back on Friday, and must not join twice.
+  - say: That's a lot of memory. {{shoppers_two_weeks}}, each in about {{per_shopper}}, at {{record_bytes}} a record. {{state_total}} in all.
+  term: state
+- step: split-by-user
+  frame: >-
+    Any worker may still take any event. So worker one gets Rui's first order, and worker two gets his second. Each thinks he's
+    new. The sums hold two people, who spent 20 and 30.
+  ask: Which worker should get Rui's second order, and how does the collector know?
+  answers:
+    right:
+    - The same worker that has his record. The collector hashes the shopper's id to pick the slice of the log.
+    - Split the events by shopper, so everything one shopper does reaches one worker.
+    wrong:
+    - says: Split by experiment, so each result is in one place
+      breaks: The biggest experiment brings {{hot_events}}, far more than one worker takes. Adding workers doesn't help.
+      shows: hot-worker
+    - says: Split at random, and add up the workers' sums
+      breaks: Rui becomes two people, one on each worker.
+      shows: three-splits@at-random
+    - says: Keep every record in one shared store
+      breaks: That's a read and a write over the network for every event. And two workers can change Rui at the same moment.
+  hint: Who has Rui's record? What do both of his orders have in common?
+  beats:
+  - say: The log is cut into slices called partitions, and one worker reads each. Here are the same events split three ways.
+    board: three-splits@at-random
+  - say: By experiment looks tidy. But a big experiment swamps its worker.
+    board: three-splits@by-experiment
+  - say: It brings {{hot_events}}, and one worker takes {{worker_rate}}. More workers don't help, because all of it still goes to one.
+    board: hot-worker
+  - say: So split by shopper. The collector turns the shopper's id into a number with a hash, and that number picks the partition. The id is the partition key.
+    board: three-splits@by-shopper
+    note: 'partition key: the shopper''s id'
+  - say: Now a person is on exactly one worker, so the workers' sums simply add up. And each worker keeps its records on its own disk, so an event needs no trip over the network.
+    board: map@split-by-user
+  - say: This takes care of repeats too. An app that gets no reply sends its batch again. Each event has an id, and Rui's record keeps the ids it has counted.
+  - say: Every copy reaches the same worker, so it skips an id it has seen.
+    note: same id, counted once
+  term: partition-key
+- step: restart
+  frame: >-
+    Each worker now holds {{state_per_worker}} that no other machine has. Say Rui's worker sends "take 20 out, put 50 in". Then it
+    stops, before noting how far it had read.
+  ask: What does its replacement do, and what do the sums say afterwards?
+  answers:
+    right:
+    - It would read the order again and change the sums twice. So save the place in the log together with the sums, in one transaction.
+    - Keep the log position in the results database, updated with the sums, and skip changes the sums already have.
+    wrong:
+    - says: Note the place before changing the sums
+      breaks: If it stops in between, the change is never made.
+    - says: Give the replacement an empty memory, and start from the newest event
+      breaks: It doesn't know Rui or anyone else. Their next visit makes them new shoppers.
+    - says: Save a copy of the records once a minute, and carry on from it
+      breaks: Not on its own. The sums may already have changes made after that copy, and those would be made twice.
+      shows: replay@twice
+  hint: The sums and the place can disagree. What if they were saved together?
+  beats:
+  - say: Here's one partition. Rui's second order is at position 520. If the spare reads it again and sends the change, it's made twice.
+    board: replay@twice
+  - say: So save the place with the sums. A worker sends changes in batches, each marked with the last position it covers. The database applies the batch and saves the position in one transaction. Both happen, or neither.
+    note: sums and place, saved together
+  - say: 'The records need saving too. Once a minute, right after a batch is saved, the worker copies what changed to storage, with its position. That copy is a checkpoint.'
+    board: map@restart
+    note: 'checkpoint: a copy, with its place'
+  - say: Who notices a dead worker? The log service. After {{dead_s}} of silence it gives the partitions to a spare.
+  - say: The spare loads the checkpoint, at 500. The sums are saved up to 530. So it reads from 501 to 530 and sends nothing. It only rebuilds the records. From 531 on, it sends again.
+    board: replay@place
+  - say: The order matters. The batch first, then the checkpoint. A checkpoint ahead of the sums would lose the changes in between.
+  - say: The cost is a pause. Loading the records takes about {{load_min}}, and those shoppers' results stand still until it has caught up. Late, but not wrong.
+  term: checkpoint
+- step: full-hour
+  frame: >-
+    Every order now counts once, for the right person. But the new button makes people order sooner, after {{new_delay}} on
+    average, not {{old_delay}}. Suppose that's all it does.
+  ask: The same share order in the end. What does the page say three hours in?
+  answers:
+    right:
+    - New looks better, because more of its shoppers have already ordered. Only count shoppers whose hour is over.
+    - It favours new. Compare only people who have had the same full time to order.
+    wrong:
+    - says: Nothing is wrong, both variants have unfinished shoppers
+      breaks: The same number are unfinished, but more of new's have already ordered. So new looks better.
+      shows: sooner@early
+    - says: Just wait a few days, the gap shrinks
+      breaks: It does shrink. But on day two it's still about half of the change we look for, and people read the page from the first hour.
+  hint: Look at two shoppers who both joined five minutes ago. Who is more likely to have ordered already?
+  beats:
+  - say: Say 100 shoppers join each variant at 9:00, and in both, 8 will order within the hour. Here's how those orders come in.
+    board: sooner@curves
+  - say: At 9:20 the page says new 7%, old 2%. At 10:00 it says 8% and 8%. Only the second is a result.
+    board: sooner@early
+  - say: New shoppers join all day, so some are always in that unfair stretch. Three hours in, new looks {{early_gap}} ahead. The rise we look for is {{min_lift}}.
+  - say: A shopper who joined five minutes ago and hasn't ordered isn't a "no". They aren't finished. So nobody enters the sums until their hour is over.
+    board: rui-hour@full-hour
+  - say: The worker keeps Rui's total to itself until 10:12. Then it adds him once. One person, 50 euros.
+    board: map@full-hour
+  - say: The fixed time each shopper gets is the conversion window. The team sets it in the plan, before the start.
+    note: 'conversion window: the same hour for all'
+  - say: The cost is delay. The page can say how many shoppers are still inside their hour, but not how they're doing.
+  term: conversion-window
+- step: late-orders
+  frame: >-
+    Rui paid at 10:02, inside his hour. Then his train entered a tunnel before the app had sent the event. It arrives at 10:13.
+    His hour ended at 10:12.
+  ask: When should the worker close Rui's hour?
+  answers:
+    right:
+    - A little after 10:12, once events up to 10:12 have very likely arrived. Anything later than that corrects the sums.
+    - Wait a couple of minutes, measured by the events' own times, and still accept late ones.
+    wrong:
+    - says: Close it at 10:12 sharp, and correct it when the order comes
+      breaks: The last orders of every hour are always on their way. So every result would first show too low.
+    - says: Close, and ignore whatever comes later
+      breaks: Not quite. If one variant's app sends more slowly, that variant loses more orders, and looks worse for no reason.
+    - says: Wait a day for every phone
+      breaks: Very complete, but a harmful change would run for a day unseen.
+  hint: Apps send every {{send_s}}. How long until nearly everything from 10:12 has reached us?
+  beats:
+  - say: For each partition, the worker notes the time of the newest event it has read. It takes everything up to {{wait_min}} before that as complete. That moving line is a watermark.
+    note: 'watermark: complete up to here'
+  - say: Rui's hour closes when the watermark passes 10:12. That's at about 10:14, and his order is in.
+    board: rui-hour@late-orders
+  - say: Why {{wait_min}}? Apps send every {{send_s}}, so it covers nearly all of them. The rest are phones that lost their signal, for minutes or for a day.
+  - say: Those still count. The worker takes the shopper's old total out of the sums and puts the new one in. So a closed result can still move a little.
+  - say: The line follows the events' times, not the worker's clock. And phone clocks can be wrong, so the collector corrects them by its own, and lets no event be later than now.
+  - say: The page shows the partition that is furthest behind, as "complete up to 10:12".
+    board: map@late-orders
+  - say: So a shopper shows up {{result_lag}} after joining. The hour, the wait, and the next refresh.
+  term: watermark
+- step: every-look
+  frame: >-
+    Every count is right now. It's Tuesday, 16:00, and Dana's page is still green. It uses the usual test, which is wrong one time in
+    twenty when it's read once. But Dana reads it every hour.
+  ask: If the button does nothing, how often will that test name a winner at some point in two weeks?
+  answers:
+    right:
+    - Far more than one in twenty. Every look is another chance to catch a lucky high.
+    - Often, maybe close to half the time, because the lead wanders and she stops at the first green.
+    wrong:
+    - says: Still one in twenty, it's the same test
+      breaks: The lead wanders, and each look is one more chance to catch it on a lucky high.
+      shows: looks@usual
+    - says: Then hide the page until the end
+      breaks: The promise holds, but nobody sees a change that is hurting shoppers.
+    - says: Ask for twice the shoppers before trusting it
+      breaks: A longer run read every hour has more looks, so it has more chances to be fooled.
+    - says: Allow a few looks, with a stricter line at each
+      breaks: That's sound, and common for weekly reviews. But nothing may be decided between two looks, and harm can't wait.
+  hint: Roll a die once and a six is luck. What if you may keep rolling until you see one?
+  beats:
+  - say: 'What does the usual test do? It asks how often luck alone would give a lead this big. If that''s less than one time in twenty, it says winner.'
+  - say: 'We simulated experiments that change nothing, read every hour. The usual test named a winner in {{peek_hourly}} of them. By Tuesday at 16:00, already {{peek_day_two}}.'
+    board: looks@usual
+    note: each look is one more chance to be fooled
+  - say: So we use a test made to be read at any time, a sequential test. A new part, the analyser, reads the sums every minute and works out a score.
+    board: map@every-look
+    note: 'sequential test: safe at every look'
+  - say: The score says how much better the counts fit a real change, about the size the team planned for, than no change at all. It starts at 1.
+  - say: If nothing changed, the chance that it ever reaches 20, at any look, is at most one in twenty. So 20 is the line, and looking again adds no false alarms.
+    board: looks@any-look
+  - say: On Tuesday, Dana's score is about 2. Far from 20. A change that really helps climbs past the line and keeps going.
+    board: score
+  - say: The same sums give a range for the true lead. It runs from 0.17 points behind to 0.67 ahead, so no change at all is still possible. Her answer is, keep running.
+    board: day-two
+  - say: The cost is shoppers. The usual test needs {{needed_per_variant}} in each variant, or {{days_needed}} of traffic. Ours may need {{seq_cost}} that, all {{max_days}}, and then finds the planned rise {{seq_power}} of the time.
+  term: sequential-test
+- step: stop-rule
+  frame: >-
+    Suppose another change really gains twice the planned size. Its score typically crosses the line after {{win_cross}}. That's a
+    Wednesday, and no weekend shopper has been counted yet.
+  ask: A score may cross on day three, for a win or for harm. Should both stop the experiment there and then?
+  answers:
+    right:
+    - No. Harm should stop it at once. A win should wait for a full week, so every weekday is in.
+    - Stop for harm right away, but hold a win until the shoppers cover a whole week.
+    wrong:
+    - says: Yes, the test holds at every look
+      breaks: It does hold, but a win on three weekdays says nothing about the weekend's shoppers.
+    - says: No, always run the full time to be fair
+      breaks: Shoppers would meet a harmful page for days after we knew.
+    - says: Ship a win automatically
+      breaks: A win on one number can cost something nobody measured. So a person decides.
+  hint: What does it cost to be slow about a win? And about harm?
+  beats:
+  - say: Harm and a win get different rules, both written in the plan before the start. Harm stops the experiment at the first look that shows it.
+    board: decide@harm
+  - say: A win counts only after {{min_days}}, once every weekday is in. Then a person decides to ship. After {{max_days}}, the experiment ends and gives its range.
+    board: decide@win
+    note: harm at once, a win after a week
+  - say: The plan also names a few guardrail metrics, numbers that must not get worse, such as failed payments.
+    note: 'guardrail metric: must not get worse'
+  - say: Say another team's button breaks payments. Shoppers with a failed payment in their first {{guard_window}} go from 0.5% to 2%. The guardrail stops it after about {{guard_stop}}.
+  - say: To stop it, the analyser tells the flag platform to put everyone on the old page. No person needed, at any hour.
+    board: map@stop-rule
+  - say: And Dana's button? By day 14 the lead is gone, 8.02% and 8.03%. A rise of {{min_lift}} is ruled out. People ordered sooner, not more often. That's a result too.
+  - say: The cost. A true win waits up to a week. And each guardrail can raise a false alarm, so together they share one allowance, and each gets a stricter line.
+  term: guardrail-metric
+- step: fall-behind
+  frame: >-
+    The page now decides things. At the evening peak, a bad deploy stops every worker from 20:05 to 20:35. {{backlog}} pile up in the
+    log. At 20:30 the page still shows the numbers of 20:03.
+  ask: What do the shop, the page and the verdicts do in between?
+  answers:
+    right:
+    - The shop notices nothing. The page says how far behind it is, and no new verdict is made until the counts move again.
+    - Keep collecting in the log, mark the page as old, hold verdicts, then catch up.
+    wrong:
+    - says: Leave the last numbers up, they're still right
+      breaks: They were right at 20:03. A team at 20:30 reads them as now.
+      shows: behind-page@silent
+    - says: On return, close every hour that is over by the clock
+      breaks: The orders are still in the pile. All those shoppers would count as not ordering.
+    - says: Skip to the newest events
+      breaks: Half an hour of orders vanish, and those shoppers look like people who didn't order.
+  hint: What do we already have that knows up to when the counts are complete?
+  beats:
+  - say: The shop does nothing different. Its apps only ever wait for the log, in the background.
+  - say: The page says how old it is. The watermark already knows, because it stopped at 20:03. And the analyser makes no new verdict until it moves.
+    board: behind-page@honest
+    note: complete up to 20:03, 27 minutes behind
+  - say: When the workers return, they read on from their saved place. Hours close by the events' times, so nobody closes before their orders are read.
+    board: catch-up@stopped
+  - say: How fast? The {{workers}} are only {{target_load}} busy at peak, so {{spare}} are spare. That clears the pile in {{catchup}} at most.
+    board: catch-up@clearing
+  - say: How far the workers are behind the end of the log is the consumer lag. We watch it, and it wakes an engineer when it keeps growing.
+    board: map@fall-behind
+    note: 'consumer lag: how far behind the log''s end'
+  - say: The cost is spare workers, idle even at peak. And while they're all stopped, no guardrail built on their sums can stop anything. Errors need a small path of their own.
+  term: consumer-lag
+recap:
+- say: Here's the whole system. We started with one query, and fixed one thing at a time that was slow or wrong.
+  board: map
+- say: The shop never waits, because events go to a log in the background. Workers read each one once, and keep a record per shopper, all on one worker.
+  board: flow-shopper
+- say: Each shopper gets the same full hour, plus a short wait for late events. And the place in the log is saved with the sums, so a restart counts nothing twice.
+- say: Then right numbers still fooled us. A test that holds at every look fixed that. Harm stops at once, and a win waits a week.
+  board: flow-look
+- say: If you remember one thing, make it this. A result is about people, not events, and a page that's always read needs a test that may always be read.
