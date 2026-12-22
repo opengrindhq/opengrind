@@ -1,0 +1,612 @@
+# Speculative Decoding Serving Pipeline: the story's spine, written before any other file, from the question
+# alone. Every other file of the question names these step ids. A number is an id in numbers.yaml; a picture
+# is an id in figures.yaml (map:<step> is the growing map's stage for that step; <figure>:<group> is a staged
+# figure shown up to that group).
+#
+# How it differs from LLM Inference Service: that story fills a copy (batching, cache blocks, fair shares, scaling)
+# and gives guessing one deep dive. This one starts with that copy already working and asks what a second, small
+# model on it changes: one sentence, one pass of guesses, one rule, and only then the system. Inference Optimization
+# System chooses between many ways to speed up a model and accepts a quality bar; here there is one way, and the
+# answers must keep exactly the same chances.
+#
+# Numbers planned against the cap. Given (29 of 32): params, value_bytes, layers, kv_width, acc_memory, acc_read,
+# acc_math, read_eff, math_eff, acc_per_copy, runtime_bytes, fixed_ms, draft_params, draft_token_cache, chat_prompt,
+# chat_answer, doc_prompt, doc_answer, gap_ms, plan_share, accept_chat, accept_doc, accept_doc_family, accept_new,
+# guesses, night_batch, price, test_shift, test_span.
+# Sums listed (30 of 32): weight_bytes, draft_bytes, cache_room, token_cache, target_step_ms, draft_step_ms, five_share,
+# tokens_per_pass, pass_ms, speed_one, answer_plain_s, answer_guess_s, chat_cache, chat_draft_cache, chat_fit_plain,
+# chat_fit, doc_fit_plain, doc_fit, peak_batch, peak_pass_ms, free_batch, stop_batch, night_gain,
+# cost_night_plain, cost_night_guess, cost_peak, new_speed, doc_speed, doc_speed_family, test_draws.
+# Sums aside (15 of 16): copy_read, copy_math, token_math_ms, chat_tokens, doc_tokens, pass_work, speed_short,
+# speed_long, new_speed_one, night_plain_rate, night_guess_rate, peak_plain_rate, peak_guess_rate, draft_end_ms,
+# peak_step_ms.
+# The deep dive evening-speed may take the free ones: two listed (more copies, price of a token) and one aside (tokens a
+# second at one guess each). Three givens are free for what a review asks.
+outline: 1
+question: aiinfra-speculative-decoding-serving-pipeline
+
+hard: >-
+  Guessing ahead looks like free speed, and it is neither free nor obviously safe. A guess counts only if every guess
+  before it was right. Checking guesses costs almost nothing on a quiet copy, and slows a full one down. And a rule for
+  keeping guesses that looks sensible can change what the model says, with nothing on the screen to show it.
+
+way_in:
+  main: one-hard-idea
+  also: [compare-on-one-input, grow-by-pressure]
+  why: >-
+    Everything here hangs on one small loop: a small model guesses four words, and the big one checks them in one pass. A
+    reader who has seen that loop on one sentence can follow the rest; a reader who meets it inside a fleet can't. So we
+    stay on one sentence for five steps: what a pass gives, which guesses are kept, what replaces a wrong one, and what it leaves in
+    memory. The rules are compared on the same hundred tries of one word. Only then does load arrive, and one number, the
+    batch where guessing stops paying, brings in the controller, the pools and the checks. Growing by pressure from one
+    accelerator is LLM Inference Service's story; here that service is assumed, and guessing is added to it.
+
+example:
+  story: >-
+    Ines asks a delivery company's parcel chat when her parcel will arrive. It is two in the morning, and her copy of the
+    model is nearly empty. The answer so far reads "Your parcel will arrive". We follow the next few words through one pass of
+    guesses. Omar, another chat user, shares the pass where two answers are needed. In the evening Ines asks again, on a full
+    copy. Tomas uses the company's other product, a report reader, on long documents. A new product, a story writer, brings text that
+    is hard to guess.
+  small: >-
+    The small model guesses "on", "Friday", "before", "noon". The big one agrees with "on" and "Friday", and would say "by" where the
+    guess was "before". Ines gets "on Friday by": three tokens from one pass. For the word after "on", in a hundred tries
+    the big model says Friday 50 times, Monday 30 and Sunday 20; the small one says Friday 70, Monday 10 and Sunday 20.
+  values:
+    user: Ines
+    product: the parcel chat
+    question: when will my parcel arrive
+    so_far: Your parcel will arrive
+    guessed: on, Friday, before, noon
+    kept: on, Friday, then the big model's own by
+    other_user: Omar, another chat user
+    other_product: the report reader, used by Tomas
+    new_product: the story writer
+
+scope:
+  asks:
+    - you: Which models, and on what hardware?
+      them: 'A big model of {{params}} at 16 bits, on {{acc_per_copy}} of {{acc_memory}} each. Small ones of about {{draft_params}}. Some come from the big model''s family; others cut text into tokens differently.'
+    - you: What do we already have?
+      them: 'A service that runs many answers in each step, lets them join and leave at every step, reads long prompts in slices, and hands out cache in blocks. Build on it.'
+    - you: What is the traffic?
+      them: 'Chat, with prompts of about {{chat_prompt}} and answers of {{chat_answer}}. And long reports, about {{doc_prompt}} in and {{doc_answer}} out. Copies are nearly empty at night and full in the evening.'
+    - you: Must the answers be exactly what the big model would give?
+      them: 'Yes. Every answer must be as likely as it would be from the big model alone, under the request''s own settings. And you must be able to show it.'
+    - you: What wait matters?
+      them: 'Total time for an answer, and stalls. No answer may wait more than {{gap_ms}} between two deliveries of words, however full the copy is.'
+    - you: Do products see any of this?
+      them: No. They send a prompt and settings, and get a stream of tokens. Only the speed may differ.
+  must:
+    - Let a small model guess a few tokens, and the big model check them all in one pass.
+    - Keep every answer exactly as likely as the big model alone would make it.
+    - Work with small models that cut text into tokens differently.
+    - Decide, pass by pass, when guessing helps, and stop when it doesn't.
+  well:
+    - An answer about twice as fast on a quiet copy.
+    - 'At a steady load, a copy that makes no fewer tokens a second than it would without guessing.'
+    - 'No gap over {{gap_ms}} between deliveries, on a full copy too.'
+    - No answer accepted that the copy's memory can't hold, with both models counted.
+  not_now:
+    - Training the small models.
+    - 'Fair shares between teams, and adding or removing copies: the service we build on does that.'
+    - Making either model smaller or its sums cheaper.
+
+numbers_that_matter:
+  - n: target_step_ms
+    decides: 'What one token costs without guessing, nearly all of it spent reading weights. It is why checking several at once is cheap.'
+  - n: accept_chat
+    decides: 'How many tokens a pass really gives, and so how many to guess.'
+  - n: gap_ms
+    decides: 'How long a pass may take, guesses included, on a full copy.'
+  - n: peak_batch
+    decides: 'How many answers share a pass in the evening, when the sums are no longer spare.'
+
+steps:
+  - id: guess
+    title: Check four guesses in one pass
+    reason:
+      kind: number
+      n: target_step_ms
+      says: 'At night Ines''s copy has almost nothing else to do, yet each token takes {{target_step_ms}}. Nearly all of it is spent reading the weights, once for every token.'
+    idea: >-
+      Put a small model, the draft, on the same accelerators as the big one, the target. The draft writes four tokens ahead,
+      one at a time, which is quick because its weights are small. Then the target reads all four in one pass, as it would
+      read a prompt, and says at every place what it would have written there. For now the parcel chat always takes the
+      target's first choice. So we keep the guesses up to the first one that differs, write the target's own token there, and
+      throw away the rest. If all four match, the target's token after the fourth comes free. A pass always gives at least one token.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: One token a pass, as now
+        verdict: works at a cost
+        why: 'right and simple, but it reads every weight again for each token'
+      - try: Let the small model write the answer
+        verdict: breaks
+        why: 'fast, but these are the small model''s answers, and we promised the big one''s'
+      - try: The small model guesses, the big one checks
+        verdict: our pick
+    worked: >-
+      After "Your parcel will arrive" the draft guesses "on", "Friday", "before", "noon". The target agrees with "on" and
+      "Friday", and says "by" in the third place. Ines gets "on Friday by". "noon" was guessed after a word that is gone, so it goes too. The sums for five
+      tokens fill only {{five_share}} of the time the weights take to read, so the check takes about as long as one plain step.
+    cost: The draft's own four steps take time, and guesses after the first wrong one are wasted.
+    leaves_open: Three tokens came out of this pass. Is that usual, and was it worth four extra small steps?
+    numbers: [target_step_ms, five_share]
+    term: speculative-decoding
+    pictures: [one-pass, map:guess]
+    ask: Reading every weight costs the same for one token as for five. How could we use that to speed up one answer?
+    wrong:
+      - says: Have the big model write four tokens at once
+        breaks: 'each token depends on the one before it, so it can''t start the second until it has the first; it can only check words already there'
+      - says: Put the small model on a machine of its own
+        works_at_a_cost: 'every pass then waits for a trip across the network and back, and that machine is mostly idle; the small model''s weights fit beside the big one''s'
+    exit: What does the target do with four guesses, and what does Ines get when the third is wrong?
+
+  - id: count
+    title: Count what a pass really gives
+    reason:
+      kind: number
+      n: pass_ms
+      against: target_step_ms
+      says: 'A pass with four guesses takes {{pass_ms}}, against {{target_step_ms}} for one plain step. Four guesses don''t mean four tokens, so we need the usual number.'
+    idea: >-
+      Measure how often a guess is kept, given that the ones before it were: {{accept_chat}} on chat. Then the second guess counts only if
+      the first two are both kept, the third only if three are, and so on. Add those falling chances, plus the one token the target
+      always gives. That is {{tokens_per_pass}} on average. Divide by what the pass costs in plain steps, and Ines's answer runs {{speed_one}} as
+      fast. Longer guesses add less each time and still cost a small step each.
+    moves: [deciding-number, cost-split]
+    worked: >-
+      One guess a pass gives {{speed_short}} the speed, four give {{speed_one}}, and eight give {{speed_long}}. Five or six would be about level with four on
+      an empty copy, but every extra guess is more to check once the copy fills. We take four. Her whole answer takes {{answer_guess_s}} in place of {{answer_plain_s}}.
+    cost: 'The speed rests on one measured number. On text the draft guesses badly, the same four steps buy much less.'
+    leaves_open: 'So far the chat always takes the target''s first choice. Most products don''t: they let it choose by chance.'
+    numbers: [pass_ms, accept_chat, tokens_per_pass, speed_one, speed_short, speed_long, answer_guess_s, answer_plain_s]
+    term: acceptance-rate
+    pictures: [falling-chances, map:count]
+    ask: 'Each guess is kept three times in four, if the ones before it were. How many tokens does a pass of four guesses give?'
+    wrong:
+      - says: 'Four, plus one from the big model'
+        breaks: 'that needs all four kept, which happens in about a third of passes'
+      - says: 'Three quarters of four, so three, plus one'
+        breaks: 'a guess after a wrong one never counts, however good it is, so later guesses count less often'
+    exit: Why do longer guesses stop helping, and what does a pass of four give on chat?
+
+  - id: keep
+    title: Keep a guess by both models' chances
+    reason:
+      kind: requirement
+      says: 'The parcel chat now lets the model choose words by chance, so answers vary. After "arrive on", the target says Friday 50 times in a hundred, Monday 30, Sunday 20. Keeping only its first choice would say Friday every time.'
+    idea: >-
+      Both models give a chance to every possible next token, after the request's own settings are applied. The draft draws its guess from its
+      own chances. Compare the two chances of the guessed token. If the target likes it at least as much as the draft did, always
+      keep it. If the target likes it less, keep it that much less often: the target's chance over the draft's. So a token
+      the draft says too often is thinned down to what the target allows.
+    moves: [options-with-verdicts, tiny-example, wrong-answer-failing]
+    options:
+      - try: Keep a guess when it is the target's first choice
+        verdict: breaks
+        why: 'every answer says Friday; Monday and Sunday are never said'
+      - try: 'Draw the target''s own token by chance, and keep the guess if it is the same'
+        verdict: works at a cost
+        why: 'exactly right, but it keeps 42 guesses in a hundred here, where comparing chances keeps 80'
+      - try: 'Compare the two chances, and keep in that proportion'
+        verdict: our pick
+    worked: >-
+      In a hundred tries the draft guesses Friday 70 times, Monday 10 and Sunday 20. Friday is kept 50 times out of the 70, since the target
+      says it 50 times in a hundred. All 10 Mondays and all 20 Sundays are kept. That is 80 kept and 20 thrown away.
+    cost: The draft has to hand over its chances with every guess, not only the token, and they must be the chances it really drew from.
+    leaves_open: Twenty tries in a hundred have no word yet, and Monday has come out only 10 times where the target says 30.
+    numbers: []
+    term: rejection-sampling
+    pictures: ['hundred-tries:guessed', 'hundred-tries:kept', map:keep]
+    ask: 'The draft says Friday more often than the target would. How often should we keep a guess of Friday?'
+    wrong:
+      - says: Keep it when it is the target's first choice
+        breaks: 'the answer loses the variety the product asked for: Monday is never said'
+      - says: Keep it whenever the target gives it a fair chance
+        breaks: 'Friday then comes out as often as the draft says it, 70 times where the target says 50'
+    exit: When is a guess always kept, and how often is it kept when the draft likes it more than the target does?
+
+  - id: replace
+    title: Replace a wrong guess from what is left
+    reason:
+      kind: example
+      says: 'Twenty of our hundred tries lost their guess, and each needs a word. Drawing it from all the target''s chances looks right, and gives Friday 60 times where the target says 50.'
+    idea: >-
+      Draw the replacement only from what the kept guesses left short. For each token, take the target's chance less the
+      draft's, and count nothing where the draft gave more. Scale what is left to a whole, and draw from it. Then every token comes out exactly as often as the target alone would
+      say it: the kept guesses give the smaller of the two chances, and the replacement gives the rest. This holds for any draft. A bad one
+      costs speed, never correctness. If every guess is kept, there is nothing to replace, and the extra token is drawn from the target as usual.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Friday was kept 50 times and needs 50: nothing left. Sunday was kept 20 times and needs 20. Monday was kept 10 times and
+      needs 30, so all 20 replacements say Monday. The totals are 50, 30 and 20, the target's own. Drawn from all the target's chances, the 20 would split 10, 6 and 4,
+      and the totals would be 60, 16 and 24.
+    cost: 'Exact means the same chances, not the same words. A request sent twice with the same seed may read differently, since guessing uses more random draws.'
+    leaves_open: Ines's screen is right. But the copy's memory now holds words that were thrown away.
+    numbers: []
+    term: residual-distribution
+    pictures: ['tally:whole', 'tally:left', map:replace]
+    ask: A guess of Friday was thrown away. Which words may replace it, and how often each?
+    wrong:
+      - says: 'Draw again from the target''s chances'
+        breaks: 'Friday gets its full share from kept guesses and then more from the replacements: 60 in a hundred, not 50'
+      - says: Take the target's first choice
+        breaks: 'every replacement is then Friday, which was already said often enough'
+    exit: Why can't the replacement be Friday here, and what does a bad draft cost?
+
+  - id: undo
+    title: Take back what a wrong guess left behind
+    reason:
+      kind: example
+      says: 'Both models keep a row of notes in memory for every token they read, their KV cache. The pass read "arrive" and four guesses, so the target wrote five rows. "before" and "noon" are gone, and their rows are still there.'
+    idea: >-
+      Keep a length for each answer in each model's cache, and set it back to the last kept token. Rows past the length are never read,
+      and the next pass writes over them. No row is moved or copied. Both caches are cut at the same token, or the draft would guess on
+      from words Ines never saw. Each answer in a pass moves on by its own number of tokens, so lengths are kept per answer. The copy holds room for a pass's rows before it starts, so no answer runs out halfway.
+      And it admits an answer only if both models' caches fit.
+    moves: [tiny-example, deciding-number]
+    worked: >-
+      Ines's target cache held 1,040 rows. The pass wrote rows for "arrive", "on", "Friday", "before" and "noon", up to 1,045. The length goes
+      back to 1,043. The draft wrote four, since it never read its own last guess, and goes back to 1,043 too. "by" gets its
+      row in the next pass. If all four guesses had been kept, the draft would be one row short, and would read "noon" first next time.
+    cost: >-
+      Every answer now holds a second cache. A chat answer adds {{chat_draft_cache}} to its {{chat_cache}}. Chat never needs all that memory. Long reports do:
+      a copy that held {{doc_fit_plain}} now holds {{doc_fit}}.
+    leaves_open: One answer on a quiet copy now works from end to end. Then evening comes.
+    numbers: [chat_cache, chat_draft_cache, doc_fit_plain, doc_fit]
+    term: cache-rollback
+    pictures: ['rows:written', 'rows:cut', map:undo]
+    ask: Two of the four guesses were thrown away. What is in each model's memory now, and what should the next pass read?
+    wrong:
+      - says: Clear the big model's cache of the wrong words
+        breaks: 'the small model read "before" as well; left alone, it goes on guessing after a word Ines never saw'
+      - says: 'Write a pass''s rows somewhere else, and copy the kept ones in'
+        works_at_a_cost: 'it is safe, but it reads and writes memory every pass, which is what a pass is already waiting on'
+    exit: What changes in each cache when two guesses are thrown away, and what is never moved?
+
+  - id: stop
+    title: Stop guessing when the copy is full
+    reason:
+      kind: number
+      n: peak_pass_ms
+      against: gap_ms
+      says: 'In the evening {{peak_batch}} share each step. With four guesses each, a pass takes {{peak_pass_ms}}, far past the {{gap_ms}} allowed, and the copy makes fewer tokens a second than with no guesses at all.'
+    idea: >-
+      A pass does two things at once: it reads weights and it does sums. On a quiet copy the sums wait for the reading, so guesses ride free.
+      Every answer adds sums: one for each guess, plus the new prompts the copy must keep reading. Past about {{free_batch}}, four guesses each
+      make the sums take longer than the reading, and from there every wrong guess is time taken from someone. So guess fewer as the
+      copy fills, and none above {{stop_batch}}. There even one guess each makes fewer tokens a second than plain steps.
+    moves: [deciding-number, options-with-verdicts, cost-split]
+    options:
+      - try: Always guess four
+        verdict: breaks
+        why: 'at the evening''s load a pass is several times too long, and the copy makes fewer tokens'
+      - try: 'Add copies in the evening, so each stays light enough to guess'
+        verdict: works at a cost
+        why: 'answers stay fast, and every token costs more, since each copy does less; Go deeper prices it'
+      - try: Guess less as the copy fills, then not at all
+        verdict: our pick
+    worked: >-
+      With {{night_batch}} on it at night, a copy with four guesses makes {{night_gain}} the tokens of one without, so each costs less than half.
+      A million answer tokens then cost {{cost_night_guess}}. A full copy with no guesses makes them for {{cost_peak}}. So guessing makes a quiet copy faster and cheaper, and
+      never beats filling it.
+    cost: 'The evening, when most people ask, gets none of the speed.'
+    leaves_open: '{{stop_batch}} holds for chat, at one measured rate of keeping guesses. Neither the load nor the text stays still.'
+    numbers: [peak_batch, peak_pass_ms, free_batch, stop_batch, night_batch, night_gain, cost_night_guess, cost_peak]
+    term: compute-bound
+    pictures: [quiet-and-full, map:stop]
+    ask: At night a pass checks four guesses for almost nothing. What do the same guesses cost when the copy is full?
+    wrong:
+      - says: 'Nothing: the weights are still read once'
+        breaks: 'the reading is shared, but each guess needs its own sums, and with this many answers the sums take longer than the reading'
+      - says: 'Guess more, so each pass gives more'
+        breaks: 'the later guesses are the ones most often thrown away, and each takes sums from other answers'
+    exit: Why are guesses free on a quiet copy and not on a full one, and what does a copy do above the stopping batch?
+
+  - id: length
+    title: Choose how far to guess on every pass
+    reason:
+      kind: example
+      says: 'A story writer joins the chat traffic at night. Its wording is hard to guess: only {{accept_new}} of guesses are kept. With four guesses its answers run at {{new_speed}} the plain speed, slower than none, on an empty copy.'
+    idea: >-
+      Let the copy choose again before every pass, from two things it already knows: how many answers are on it, and how often their guesses were kept lately. It
+      counts kept guesses over guesses looked at; those after a wrong one were never looked at, so they don't count. A new answer starts from its product's
+      usual rate. A small table, filled from measured pass times, gives the number of guesses that makes the most tokens a second, from four down to none. An answer
+      whose own guesses keep failing gets fewer than the rest, which saves its sums. If passes come near the gap, or the draft fails, everyone gets none, which is the plain service.
+      To stop flapping, guessing comes back only after the load has stayed low for a while.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      In Ines's pass the target looked at three guesses and kept two. "noon" was never looked at. Counted over all four, her rate would read
+      lower only because we guessed further. On a copy with only stories, the table drops to one guess, and they run at {{new_speed_one}} the plain speed.
+    cost: >-
+      A pass has one length for everyone on it. A story sharing a pass with Ines waits for all four small steps, and runs a little slower than plain.
+      The table has to be measured again for every new draft, target or kind of accelerator. And just after the text changes, the copy guesses too far.
+    leaves_open: Text that guesses alike should share a copy. And the chat's draft, good at chat, is much worse at Tomas's reports.
+    numbers: [accept_new, new_speed, new_speed_one]
+    term: adaptive-draft-length
+    pictures: [length-table, map:length]
+    ask: The load changes by the minute, and one product's text is hard to guess. What should a copy look at before each pass?
+    wrong:
+      - says: 'Set one stopping batch, and leave it'
+        breaks: 'it says nothing about the story writer, whose answers four guesses slow down even on an empty copy'
+      - says: 'Count kept guesses over all the guesses made'
+        breaks: 'that falls whenever we guess further, though the draft is no worse, so the number of guesses would swing up and down'
+    exit: What two things set the number of guesses, and what happens when the draft fails?
+
+  - id: pools
+    title: Give each kind of text its own draft
+    reason:
+      kind: number
+      n: accept_doc_family
+      against: accept_doc
+      says: 'On Tomas''s reports the chat''s draft has {{accept_doc_family}} of its guesses kept. A small model from another family, trained on long documents, has {{accept_doc}}.'
+    idea: >-
+      Run two pools of copies, one for chat and one for reports, each with the same target and the draft measured best on its text. The router picks the
+      pool from the product and the prompt's length. A pairing table has one live row for each pool: which target, which draft, and its table of guess
+      lengths. A copy reads its row at start, loads both models from the weight store, and cuts the draft across the same accelerators. Only the
+      target decides what is said, so a wrong pool costs speed, not a wrong answer.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: One draft for all text
+        verdict: works at a cost
+        why: 'one pool to run, but a report runs {{doc_speed_family}} as fast where it could run {{doc_speed}}'
+      - try: Both drafts on every copy
+        verdict: works at a cost
+        why: 'the weights are small, but the two drafts take turns in each pass and everyone waits for both; long reports also fill the memory and lengthen the pass for chat'
+      - try: A pool for each kind of text, with its own draft
+        verdict: our pick
+    worked: >-
+      Alone on a copy, Tomas's summary runs {{doc_speed_family}} as fast with the chat's draft, and {{doc_speed}} with the documents one. The draft adds {{draft_bytes}} of weights to the
+      target's {{weight_bytes}}, so loading it is no work. What it costs is a pool to keep filled.
+    cost: Two pools can be out of balance, one full while the other waits. A copy can change pools, by finishing its answers and loading the other draft.
+    leaves_open: The documents draft comes from another family. It doesn't cut text into the same tokens as the target.
+    numbers: [accept_doc_family, accept_doc, doc_speed_family, doc_speed, draft_bytes, weight_bytes]
+    term: null
+    pictures: [two-pools, map:pools]
+    ask: The chat's draft guesses reports badly, and another small model guesses them well. How do we use both?
+    wrong:
+      - says: Use whichever draft is better on average
+        breaks: 'no request is average: chat or reports would run with a draft that is wrong more often than it need be'
+      - says: Pick the draft by its scores on tests of knowledge
+        breaks: 'the target decides what is said; a draft only has to guess the target''s next words on this text, so measure that'
+    exit: What does the router look at, and what does a pairing row hold?
+
+  - id: text
+    title: Let two tokenizers meet on the text
+    reason:
+      kind: example
+      says: 'The documents draft writes "warehouse" as two pieces, "ware" and "house". The target has one token for it. The pieces don''t line up, and neither do the two models'' chances.'
+    idea: >-
+      Pass text between them, not token numbers. The draft writes its most likely next words. The copy turns that text into the target's own tokens, and offers
+      those as the guesses. The last token is held back if it touches the end of the text, since more text could change it. The draft
+      has no chances for the target's tokens, and needs none: its text is fixed before the target looks, so each offered token counts as a guess made a hundred times in a hundred. The same rule
+      then says: keep it as often as the target would say it, and draw the replacement from the target's other tokens. After the pass, the draft goes back to its last whole piece inside
+      the kept text, and reads the rest in its own pieces.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      The report's summary so far ends "All stock left the". The draft writes " ware", "house", " on", " Mon". In the target's tokens that is " warehouse", " on" and
+      " Mon", and " Mon" touches the end, so it waits: it may become " Monday". The target would say " warehouse" 80 times in a hundred, so it is kept 80 times in
+      a hundred. Otherwise another token is drawn, never " warehouse".
+    cost: 'Each pass turns text into tokens and back on the processor beside the accelerators. A held-back token is a small step wasted. And the draft reads a few pieces again.'
+    leaves_open: Every part of this can be slightly wrong without an error or an odd sentence to show it.
+    numbers: []
+    term: retokenization
+    pictures: ['pieces:draft', 'pieces:target', map:text]
+    ask: 'The draft wrote "ware" and "house"; the target has one token for the word. How does the target check it?'
+    wrong:
+      - says: Make a table from one model's token numbers to the other's
+        breaks: 'two pieces against one token have no partner, and the draft''s chances are for its own pieces, not the target''s'
+      - says: Only use drafts from the target's own family
+        works_at_a_cost: 'simpler, but reports lose the draft that guesses them best, and a target with no small relative gets nothing'
+    exit: Why is the last token held back, and what chance does the draft's guess count as?
+
+  - id: prove
+    title: Prove the answers did not change
+    reason:
+      kind: requirement
+      says: 'We promised the target''s own chances, and that we could show it. Suppose the code draws replacements from the wrong chances. Every answer still reads well, and nobody complains.'
+    idea: >-
+      Test before users see it. A pairing checker sends the same prompts to test copies twice over, many times: once with guessing forced on, once with it off. It counts how often each token comes
+      out at each place, and compares the two counts. To see a shift of {{test_shift}} in a token's share, each side needs {{test_draws}} for each case. The cases cover each setting a
+      product may use, each number of guesses, and quiet and full copies. A pair of toy models, small enough to work out every chance by hand,
+      checks the rule itself. Only a pairing that passes, on the very build that will run it, has its row made live. Copies then change over between passes, and running answers finish with the draft they began with.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: Read some answers, or score them for quality
+        verdict: breaks
+        why: 'an answer with Friday said too often reads as well as any other'
+      - try: Check that both sides give the same words
+        verdict: works at a cost
+        why: 'right for requests that always take the first choice; with choices made by chance, two correct runs differ'
+      - try: 'Count tokens with guessing on and off, and compare'
+        verdict: our pick
+    why_enough: >-
+      Two honest counts also differ a little by luck. With {{test_draws}} a side, a true shift of {{test_shift}} is {{test_span}} times the usual size of that luck. We raise the
+      alarm at four times, which luck alone almost never reaches even over a hundred comparisons, and a true shift that size passes it about five times in six.
+    cost: It finds a shift of about that size or more. It can't show that a smaller one isn't there; the toy models are for that. And each new draft, target or build waits for its test.
+    leaves_open: Each answer now has the right chances. One pass still holds many people's guesses, each moving on by a different number.
+    numbers: [test_shift, test_draws, test_span]
+    term: two-sample-test
+    pictures: ['two-counts:arms', 'two-counts:verdict', map:prove]
+    ask: Guessing is on, and the answers read well. How would you show they are as likely as the target alone would make them?
+    wrong:
+      - says: Compare a few hundred answers by eye
+        breaks: 'a one-in-a-hundred shift is far smaller than the luck in a few hundred answers'
+      - says: Send a share of real users to it and watch their ratings
+        breaks: 'users can''t tell a slightly wrong mix of words from the right one, and by then they have been given it'
+    exit: What is counted on the two sides, and what can the test not show?
+
+  - id: apart
+    title: Keep each person's guesses apart
+    reason:
+      kind: example
+      says: 'Ines and Omar share a pass. Two of her guesses are kept and none of his. She moves on by three tokens and he by one. If the code counts her tokens wrong by one, he reads her word.'
+    idea: >-
+      Without guessing, every answer moves on by one token, so places in a step line up. Now they don't. So give every place in a pass its answer's id, from the
+      guess to the check to the token sent. Only checked tokens leave the copy, each with that id and its number in the answer, and the gateway drops one that doesn't
+      match the connection. A cache block, in either model's cache, belongs to one answer at a time, and the copy checks this and each length before every pass. Rows past a length are never read, and a freed block starts
+      again at length zero. The records kept to choose lengths hold counts, never words. Then look for leaks: test prompts
+      with secret markers run in both pools beside real answers with guessing on, and a watcher at the gateway looks for a marker in any other answer.
+    moves: [tiny-example, numbered-flow]
+    worked: >-
+      The pass has ten places: five for Ines and five for Omar. Ines keeps "on" and "Friday" and gets "by". Omar's first guess is wrong, so he gets the target's one token. Four tokens leave
+      the copy: three with her id and one with his.
+    cost: 'A check on every place of every pass, and a small share of each copy spent on test prompts. The markers find only a crossing that moves their text, so the checks are what prevent one.'
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: canary-prompt
+    pictures: ['shared-pass:places', 'shared-pass:sent', map:apart]
+    ask: Two people share a pass, and different numbers of their guesses are kept. Where could one get the other's words?
+    wrong:
+      - says: 'Nowhere, the batch already keeps answers apart'
+        breaks: 'it did so when every answer moved on by one token; now each moves by its own number, and so do two caches'
+      - says: Wipe the rows of every wrong guess
+        works_at_a_cost: 'it writes to memory every pass for rows the length already hides, and does nothing for a token sent to the wrong person'
+    exit: What new way to mix up two people does guessing bring, and what stops it?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-quiet
+      title: 'Ines''s question at night'
+      lines:
+        - 'The parcel chat sends her prompt and settings to the gateway, and the router picks a chat copy with room for both caches.'
+        - 'Both models read her prompt, and the target writes her first token.'
+        - 'Before each pass the copy looks at its load and how often guesses were kept, and picks four.'
+        - 'The draft guesses, and the target checks all four in one pass.'
+        - 'The copy keeps guesses by both chances, replaces the first wrong one, and sets both caches'' lengths.'
+        - 'The checked tokens go to the gateway with her id and their numbers, and on to her screen.'
+        - 'The copy adds its counts to the guess log, and the next pass starts.'
+    - id: flow-evening
+      title: The same question on a full copy
+      lines:
+        - 'Her prompt reaches a chat copy that is filling up for the evening.'
+        - 'As answers join, the copy''s table gives fewer guesses a pass, from four down to one.'
+        - 'Above the stopping batch it gives none, and every pass is a plain step inside the allowed gap.'
+        - 'Her answer has the same chances as at night, and comes at the plain speed.'
+        - 'Late in the evening the load falls and stays low, and the copy starts to guess again.'
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: lost-copy
+    title: A copy dies in the middle of a pass
+    covers: 'nothing unchecked was ever sent, so guesses need no saving; the gateway resends the prompt and the tokens sent to another copy of the pool; both models read them; each try has a number, so a slow copy''s late tokens are dropped; no room in the pool: use the other one, at less speed'
+    pictures: [resume]
+  - id: settings
+    title: 'Settings, stop words and replays'
+    covers: 'temperature, top-p and penalties change the target''s chances before the comparison, penalties counting the guesses before; the draft may use other settings if the chances compared are those it drew from; an answer ends inside a pass at a stop word; a request that must replay from a seed runs without guessing'
+  - id: evening-speed
+    title: Paying for speed in the evening
+    covers: 'keep each copy below the stopping batch, with one guess each: how many more copies, what a token then costs, how much faster each answer runs, and how much of that is only the lighter load; worth it for a product that pays for speed'
+  - id: other-guessers
+    title: Guessing without a second model
+    covers: 'copy the next words from the prompt itself, good for edits and quotes; small extra heads on the target that guess a few places ahead; several guesses for one place checked as a tree; what each costs in sums, memory and training, and that the keeping rule stays'
+  - id: full-reports
+    title: When reports fill the memory first
+    covers: 'a report copy runs out of memory before guessing stops paying; near full, a pass with one guess comes close to the allowed gap, so the pass time, not the batch, stops it; the draft''s cache against a few more answers'
+  - id: new-target
+    title: A new version of the big model
+    covers: 'pairings belong to one target version, so a new one has none and runs plain; measure kept guesses and pass times on test copies first; test, then make the row live; an answer never changes target midway'
+
+pictures:
+  - id: question
+    shows: 'Chat and report users send prompts; a small and a big model; quiet nights and full evenings'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: step-share
+    shows: 'One plain step in time: reading the weights, and the sums for one token'
+    kind: 'bands on a time axis'
+    look: clean
+    where: numbers
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: every step
+    stages: [guess, count, keep, replace, undo, stop, length, pools, text, prove, apart]
+    note: >-
+      New parts: guess: products, gateway, copy, weight store. undo: both caches. stop: router. length: guess log. pools: report
+      copies, pairing table. prove: checker, test copies. apart: prober, watcher. The other steps change the copy's note only; their
+      idea is in their own picture.
+  - id: one-pass
+    shows: 'Four guesses after "Your parcel will arrive", and what the target says at each place'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: guess
+  - id: falling-chances
+    shows: 'The chance that each of four guesses counts, and the target''s own token'
+    kind: 'hand-made drawing, bars that shrink'
+    look: sketch
+    where: count
+  - id: hundred-tries
+    shows: 'A hundred guesses of the word after "on", then the ones kept'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: keep
+    stages: [guessed, kept]
+  - id: tally
+    shows: 'Totals for the three days, with replacements drawn from all chances, then from what is left'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: replace
+    stages: [whole, left]
+  - id: rows
+    shows: 'Rows in both caches after the pass, then with both lengths set back'
+    kind: 'row of cells, two stages'
+    look: sketch
+    where: undo
+    stages: [written, cut]
+  - id: quiet-and-full
+    shows: 'Answer tokens a second with and without four guesses, at night and in the evening'
+    kind: 'bar chart'
+    look: clean
+    where: stop
+  - id: length-table
+    shows: 'How many guesses a pass makes, by the copy''s load and the kept rate'
+    kind: 'grid'
+    look: sketch
+    where: length
+    note: 'Rows are kept rates, columns are loads. Cells are read off the same sums, worked out by a script, never typed from memory.'
+  - id: two-pools
+    shows: 'Ines''s chat and Tomas''s report, each sent to a copy with its own draft'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: pools
+  - id: pieces
+    shows: 'The same text cut by the draft, then by the target, with the last token held back'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: text
+    stages: [draft, target]
+  - id: two-counts
+    shows: 'The same prompts with guessing on and off, then the two counts compared'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: prove
+    stages: [arms, verdict]
+  - id: shared-pass
+    shows: 'Ines''s and Omar''s places in one pass, then the tokens sent to each'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: apart
+    stages: [places, sent]
+  - id: flow-quiet
+    shows: 'Ines''s question at night, end to end'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: flow-evening
+    shows: 'The same question on a copy filling up for the evening'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: resume
+    shows: 'Ines''s answer carried on by another copy from the tokens already sent'
+    kind: 'sequence'
+    look: sketch
+    where: lost-copy
