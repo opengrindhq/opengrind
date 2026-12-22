@@ -53,7 +53,7 @@ So each row, called a record, has a **record type**, which says what is being as
 
 In {{fig:records}}, a browser and a mail server both ask about kiln.test, and need different answers. A table from name to address alone would send the mail to the shop's web server.
 
-It works for one company's names. But this table would have to hold every name on the internet, and take every change to them.
+But this table would have to hold every name on the internet, and take every change to them.
 
 ## Step 2: Let each owner keep their own names {#owners}
 
@@ -67,7 +67,7 @@ Noor must be able to change Kiln's names herself, and nobody else's. With one ta
 | Send every owner's full list to every phone | Breaks: every edit by any owner would have to reach every phone |
 | Split the names by owner, each level pointing to the next | Our pick |
 
-A name already says who owns what, if you read it from the right. {{fig:name-tree}} splits shop.kiln.test at its dots.
+A name already says who owns what, if you read it from the right. {{fig:name-tree}} splits shop.kiln.test at its dots, one level for each part.
 
 {{figure: name-tree@pointers}}
 
@@ -91,7 +91,7 @@ Each question to a far server takes about {{fetch_ms}} to come back. Three in tu
 
 > Think first: Ravi's phone just asked three servers for shop.kiln.test. A second later, his neighbour's phone wants the same name. What should change?
 
-Letting each phone remember its own answers helps that phone the second time. It doesn't help the neighbour. So put a helper between the phones and the tree: a **recursive resolver**. A phone asks it one question, and it does the asking.
+If each phone remembers its own answers, that doesn't help the neighbour. So put a helper between the phones and the tree: a **recursive resolver**. A phone asks it one question, and it does the asking.
 
 The resolver keeps what it learns in a cache, a store in memory that keeps answers ready. {{fig:walk}} follows three lookups through it.
 
@@ -122,7 +122,7 @@ name            type   value          TTL
 shop.kiln.test   A      203.0.113.10   3600 seconds
 ```
 
-The resolver counts the TTL down, passes on only the time that's left, and asks again when it reaches zero. So the TTL is the longest that an honest cache gives out the old address.
+The resolver counts the TTL down, passes on only the time that's left, and asks again when it reaches zero. So the TTL is the longest that an honest cache, one that obeys it, gives out the old address.
 
 | TTL | Verdict |
 |---|---|
@@ -148,7 +148,7 @@ An old version of Kiln's app asks for api-v1.kiln.test each time it opens. That 
 
 > Think first: Phones keep asking for api-v1.kiln.test, which doesn't exist. What should the resolver do after the first time?
 
-"No such name" is an answer too. It comes from the zone's own servers, so the resolver can trust it and keep it, for a time the owner sets. This is **negative caching**.
+"No such name" is an answer too. It comes from the zone's own servers, so the resolver can keep it, for a time the owner sets: the zone's "no" time. This is **negative caching**.
 
 A failure is different. If Kiln's servers don't reply, the resolver has learned nothing about the name. {{fig:four-answers}} puts four lookups side by side.
 
@@ -161,7 +161,7 @@ A failure is different. If Kiln's servers don't reply, the resolver has learned 
 
 Suppose the resolver kept a failure as "no such name". Kiln's servers go silent for thirty seconds, and the shop stays missing for minutes after they return. So the resolver remembers only that the servers are silent, for a few seconds, and leaves them alone that long.
 
-The cost is that a name asked for too early stays missing for a while. If Noor adds sale.kiln.test just after someone looked for it, that cache keeps saying no until its time runs out. So the "no" time is kept to minutes.
+The cost is that a name asked for too early stays missing for a while. If Noor adds sale.kiln.test just after someone looked for it, that cache keeps saying no until its time runs out. So Noor sets the "no" time to a few minutes.
 
 One resolver now answers well. It can't answer the whole world.
 
@@ -185,11 +185,13 @@ Ravi's phone knows one address, and reaches Mumbai. If Mumbai goes dark, the rou
 
 An average site has {{site_servers}}. Two carry its share of the peak, one is a spare for a crash, and one is a spare for a restart. Busier sites get more by the same sum.
 
-That's enough for a bad day. An average site gets about {{site_lookups}}, and can take {{site_takes}}. Even with one server down, it can also carry a lost neighbour of its own size.
+At peak, such a site gets about {{site_lookups}}, and can take {{site_takes}}. Even with one server down, it can also carry a lost neighbour of its own size.
 
-Inside a site, the routers spread lookups over the servers that say they're well. Each server looks up a test name every second, and drops itself out after three failures. A site with too few servers left stops announcing.
+Inside a site, the building's own routers share lookups out between the servers that say they're well. That's called load balancing. Each server looks up a test name in its own cache every second, and drops itself out after three failures. A site with too few servers left stops announcing.
 
-The cost is a fleet that mostly waits for a bad day. Routers pick a near site by their own rules, which isn't always the fastest one. And when a site stops announcing, all of its phones move together.
+But a fault that every site shares, such as a bad update, would make them all drop out at once. So only a few sites may stop by themselves at a time. The rest stay up, and an engineer is called.
+
+The cost is a fleet that mostly waits for a bad day. The internet's routers pick a near site by their own rules, which isn't always the fastest one. And when a site stops announcing, all of its phones move together.
 
 ## Step 7: Keep each name in one place per site {#one-fetch}
 
@@ -199,7 +201,7 @@ Any server in Mumbai may get any lookup. So each one slowly fills up with the sa
 
 | Option | Verdict |
 |---|---|
-| Each server keeps every name | Works at a cost: no extra hop, but the same names fill every server, with no room for more |
+| Each server keeps every name | Works at a cost: no passing between servers, but the same names fill every server, with no room for more |
 | A separate shared cache for the site | Works at a cost: one copy of each answer, but another set of servers to run |
 | One keeper for each name | Our pick |
 
@@ -207,7 +209,7 @@ Any server still takes Ravi's lookup. But it then hashes the name, which turns t
 
 So each answer is kept once per site. Split this way, a day of names takes {{keeper_bytes}} on each server.
 
-Only the pointers are kept by every keeper, since they all need the way to test. There are few of those.
+Pointers are the exception. Every keeper needs to know who runs test, so each keeps its own copy. There are few of those.
 
 The keeper solves a second problem too.
 
@@ -219,19 +221,21 @@ All of those lookups are now at one keeper. So it sends one question, and lets t
 
 {{figure: expiry@one-asks}}
 
-A lookup waits {{wait_max}} at most. Then its phone is told "failed", and can ask again. We don't hand out the old answer meanwhile, since it's past its TTL.
+A lookup waits {{wait_max}} at most. Then its phone is told "failed", and can ask again.
 
 One keeper is enough, even for a very popular name. In the sale, shop.kiln.test gets {{hot_at_site}} at Mumbai, a small part of what one server takes.
 
-The cost is one more hop for most lookups, inside the building.
+The cost is that most lookups make one more short trip, from server to server inside the building.
 
 A keeper can also die. The site's servers check each other every second, and give up on one after three misses. Until then, lookups for its names get no reply, and phones ask again. After that, its names go to the other servers, and are fetched again.
 
-Lookups are in good shape. Next, the other half of the job: holding owners' names.
+Next, the other half of the job: holding owners' names.
 
 ## Step 8: Put a change on every zone server {#publish}
 
-Noor is tired of running her own two servers, so Kiln now hosts its zone with us. We keep zone servers at several of our sites. They share one address, as in step 6, and resolvers everywhere ask them over the internet. When Noor saves a new address, all of them must give it within seconds.
+Noor is tired of running her own two servers, so Kiln now hosts its zone with us. We keep zone servers at several of our sites. Resolvers everywhere ask them over the internet. When she saves a new address, all of them must give it within seconds.
+
+Many sites share one address, as in step 6. But one bad announcement could cut that address off, and every zone with it. So each zone gets two, announced separately. A resolver that hears nothing from one tries the other.
 
 > Think first: Noor saves a new address for shop.kiln.test. How does it reach our zone servers all over the world within seconds?
 
@@ -254,13 +258,15 @@ In that same step, the store adds the change to one ordered list. That list is t
 
 {{figure: change-feed}}
 
-Each zone server reads the feed from where it stopped, and swaps in version 42 whole. A server that was restarting knows its place, so it reads on from there and misses nothing. Every server answers from its own copy, never from the store.
+Each zone server reads the feed from where it stopped, and swaps in version 42 whole. A server that was restarting knows its place, so it reads on from there.
+
+The feed goes back a few days. A server that was away for longer, or is new, first copies all the zones from another zone server, along with its place in the feed. Then it reads on. Every server answers from its own copy, never from the store.
 
 All our zones come to {{zones_bytes}}, which one server's disk holds, with the busy zones in memory. The feed sends each server only {{feed_rate}}.
 
 The cost shows when a server is cut off from the feed: it goes on giving old answers. So each one watches how far behind it is.
 
-A site that's too far behind stops announcing its zone servers, and questions go to the next one. Only a few sites may do that at once. If the feed itself breaks, an old answer everywhere beats no answer anywhere.
+A site that's too far behind stops announcing its zone servers, and questions go to the next one. Again, only a few sites may do that at once. If the feed itself breaks, every site falls behind, and an old answer everywhere beats no answer anywhere.
 
 Our zone servers now give the right address. But a resolver still believes anyone who claims to be one of them.
 
@@ -280,15 +286,15 @@ The resolver takes a reply only if the id, the port, the server and the question
 
 In {{fig:race}}, the first two forgeries each miss one number. The real reply matches, and closes the question. The last forgery finds nothing open to answer.
 
-The stranger doesn't have to wait for shop.kiln.test to run out. Asking us for a made-up name under kiln.test opens a new question each time, so one is nearly always open. And a forged reply to it can carry a false pointer for all of kiln.test.
+The stranger doesn't have to wait for shop.kiln.test to run out. Each time they ask us for a made-up name under kiln.test, we send Kiln a new question. So there's nearly always an open one to aim at. And a forged reply to it can carry a false pointer for all of kiln.test.
 
-Say the stranger can send {{forge_rate}}. There are about {{id_count}}. With the id alone, a forgery lands after about {{id_guess_ms}} of trying, on average.
+Say the stranger can send {{forge_rate}}. The id is {{id_bits}} long, which gives about {{id_count}}. With the id alone, a forgery lands after about {{id_guess_ms}} of trying, on average.
 
 A random port is one of {{port_count}}, and the stranger must now get both right at once. That takes about {{pair_guess_min}}, on average.
 
-A patient attacker can keep going. So we count the replies that don't match. When a zone gets many, we ask its servers over a connection instead. Opening one takes a reply from the real server, so a stranger can't fake it blind.
+A patient attacker can keep going, so we count the replies that don't match. When a zone gets many, we ask its servers over a connection instead. To open one, each side must first repeat a random number the other just sent. A stranger who can't see ours can't do that.
 
-We don't do that for every question, because it adds a round trip to each.
+We don't do that for every question, because it adds one more trip there and back to each.
 
 All of this hides two numbers. Someone on the path between us and Kiln's zone servers can simply read them.
 
@@ -298,11 +304,17 @@ A network between Mumbai and Kiln's zone servers has been taken over. The attack
 
 > Think first: The attacker can see every question we send to Kiln's zone servers. What could be in the answer that they can't make up?
 
-Encrypting the link between the phone and the resolver doesn't help. The forgery comes in on the other side, and is then delivered safely.
+We could encrypt a link: scramble what's sent, so nobody on the way can read or change it. But there are two links. Encrypting the one from Ravi's phone to the resolver doesn't help, because the forgery comes in on the other, from Kiln's zone servers to the resolver. The resolver believes it, and passes it safely on to Ravi.
 
-What helps is a signature.
+Encrypting that second link would stop this attacker, but many zone servers don't support it. And it can't show that a pointer we already hold is false.
 
-Kiln has a pair of keys. The private key signs its records, and the public key lets anyone check them. We host Kiln's zone, so we hold its private key for it. A new part, the signer, signs each change before it goes on the feed.
+What helps is a signature on the answer itself.
+
+Kiln has a pair of keys. The private key signs its records, and the public key lets anyone check them. We host Kiln's zone, so we hold its private key for it. A new part, the signer, now sits between the store and the feed.
+
+The store still adds each change to its own ordered list, in the same step as the save. But zone servers no longer read that list. The signer does, from its own place in it. It signs each change, and puts it on the feed in the same order. A change to a zone that doesn't sign goes on as it is.
+
+If the signer crashes, a spare reads on from the same place within seconds, so no change is lost. It may put one on the feed twice, and zone servers skip a version they already have.
 
 > Know first: Only the private key can make a signature. Anyone with the matching public key can check it, and a change to one letter of the signed text makes the check fail.
 
@@ -318,7 +330,7 @@ The resolver comes with one key built in, the root's, and checks down from there
 
 The forged 192.0.2.66 has no signature by Kiln's key, so it's refused. An answer that fails is never kept or passed on, and the phone is told "failed".
 
-Two tricks remain, and both fail. The attacker can strip the signature off, but test's fingerprint still says that Kiln signs. Or they can claim there's no such name. That answer is signed too, so a bare one is refused.
+Two tricks remain, and both fail. The attacker can strip the signature off, but test's fingerprint still says that Kiln signs. Or they can claim there's no such name. That answer is signed too, so one without a signature is refused.
 
 The cost: answers get bigger, and each fetch has signatures to check. One mistake with a key makes the whole zone fail, at every resolver that checks. The signer holds the private keys of every zone we host, so it's the machine to guard most.
 
@@ -330,7 +342,9 @@ Answers are now right. One thing left can stop us from giving them: sheer load.
 
 Someone sends {{flood_rate}} for names like x7q2.kiln.test, each one new. No kept answer helps, because no name comes twice. This is a **random subdomain attack**.
 
-A miss costs about {{miss_cost}} as much as an answer we already hold. We have to ask, wait and check. If the senders are spread evenly, each site has to do the work of {{flood_site_load}}. It can take {{site_takes}}.
+A lookup we hold no answer for is a miss. It costs about {{miss_cost}} as much as a hit, one we do hold, because we have to ask, wait and check.
+
+Say the senders are spread evenly. Counted in normal lookups, each site then has the work of {{flood_site_load}}. It can take {{site_takes}}.
 
 {{figure: flood-load@uncapped}}
 
@@ -343,7 +357,7 @@ A miss costs about {{miss_cost}} as much as an answer we already hold. We have t
 | Limit each sender | Works at a cost: it stops one heavy sender, but not a million phones that each ask five times a second |
 | A budget of open questions for each zone | Our pick |
 
-Refusing everything under kiln.test would save us too. But then the shop goes dark, which is what the attacker wanted.
+Refusing everything under kiln.test would make the shop go dark, which is what the attacker wanted.
 
 So cap what one zone can cost. Each keeper allows {{zone_budget}} to a zone at a time, counted in its own memory. While there's a place free, a new name under kiln.test is looked up as usual. When there isn't, it gets "failed" at once, which costs about as little as a kept answer.
 
@@ -351,13 +365,13 @@ So cap what one zone can cost. Each keeper allows {{zone_budget}} to a zone at a
 
 Names we already hold don't need a place, so shop.kiln.test goes on working. When its answer runs out, it has to be fetched again in the middle of the flood. So a quarter of the places are held for names we answered in the last day. The keeper remembers those names for a day after they run out.
 
-On a normal day, nobody notices the budget. A place is free again after one quick fetch, so one keeper still lets hundreds of new names a second through. A zone that's always busy, such as test, gets a budget sized from its usual load.
+On a normal day, one keeper still lets hundreds of new names a second through, since each fetch is quick. A zone that's always busy, such as test, gets a budget sized from its usual load.
 
 In the flood, the work at a site falls to {{capped_site_load}}. It can do that with one server down.
 
 {{figure: flood-load@capped}}
 
-It protects Kiln's zone servers too. All our keepers together now send them at most {{budget_total}}, less than one server can answer. If they slow down, each place is held longer, so we send fewer.
+It protects Kiln's zone servers too. All our keepers together now send them at most {{budget_total}}, less than one of our servers can answer. If they slow down, each place is held longer, so we send fewer.
 
 The cost falls on Kiln. During the flood, a real name under kiln.test that nobody asked for lately will mostly get "failed". Nobody else's names are touched.
 
@@ -381,7 +395,7 @@ What each part stores:
 
 {{figure: stores}}
 
-If a server restarts, its kept answers are gone, and it fetches them again. The zones, the feed and the keys are on disk.
+If a server restarts, its kept answers are gone, and it fetches them again. The zones, the store's list, the feed and the keys are on disk.
 
 ## In the interview {#interview}
 
@@ -446,7 +460,7 @@ It ends after a day at most. The old answer goes out with a TTL of about thirty 
 
 And it's only for silence. If the zone says "no such name", or an answer fails its signature check, the old answer isn't used. It breaks the promise of step 4, so we say openly that we do it.
 
-Popular names need one more habit. When a name is still busy near the end of its TTL, the keeper fetches it again a little early. Then nobody waits, and a short outage goes unseen.
+For a name still busy near the end of its TTL, the keeper also fetches it again a little early. Then nobody waits, and a short outage goes unseen.
 
 ### Answering a flood without asking {#signed-gaps}
 
@@ -468,9 +482,11 @@ In a **reflection attack**, someone sends us small questions with a victim's add
 
 {{figure: reflection}}
 
-Two habits make us a poor weapon. A large answer isn't sent in a plain packet. We send a short "ask again over a connection", and a faked sender never can. We slow down when the same answers go to the same block of addresses again and again.
+Two habits make us a poor weapon.
 
-Another flood is plain junk, meant to fill our links. The one address helps here, since the junk is shared out over all the sites. When it lands mostly on one, going dark only sends it to a neighbour. So that site stays up, and the network companies upstream drop the junk before it reaches our links.
+First, we never send a large answer in a single packet to a sender we haven't checked. We send a short "ask again over a connection". That note goes to the victim, who never asked, so nothing more is sent. Second, we slow down when the same answers go to the same group of addresses again and again.
+
+Another flood is plain junk, meant to fill our links. The one address shares it out over all the sites. When it lands mostly on one, going dark only sends it to a neighbour. So that site stays up, and the network companies upstream drop the junk.
 
 A third comes through honest resolvers run by others, all asking our zone servers for made-up names. We can't block them, because real people use them. We answer "no such name" from memory, which is cheap. And the signed gaps let those resolvers stop asking.
 
@@ -482,9 +498,9 @@ She doesn't go back to 42. Our zone servers, and other people's copies of the zo
 
 The store keeps the last few versions, which makes this one click. It takes seconds, like any change.
 
-Caches that picked up the wrong address keep it for up to its TTL, and nothing can recall it. So Noor also makes the wrong address harmless. If it's a server of hers, she has it send people on to the shop.
+Caches that picked up the wrong address keep it for up to its TTL, and nothing can recall it. So Noor also makes the wrong address harmless. If a server of hers is at that address, she sets it to redirect visitors to the shop.
 
-It's worse when the old server is taken over by an attacker while the TTL is an hour. A new address helps only as copies run out. So she fixes the server's end as well, and has the company that runs it cut it off.
+If an attacker takes over the server itself, a new address helps only as copies run out. So she also has the company that runs it cut it off.
 
 Before a change goes out, the zone editor tries the new address, and asks Noor to confirm if nothing answers there.
 
@@ -503,13 +519,13 @@ So the new key goes in beside the old one, as {{fig:key-change}} shows. Here eve
 
 A leaked key can't wait that long, so Noor may choose a short outage over a long risk.
 
-Signatures also run out on a date, so that an old one can't be used for years. The signer renews each one days ahead, and raises an alarm if any gets close. A resolver whose own clock is wrong may refuse good signatures, so we watch our clocks too.
+Signatures also run out on a date, so that an old one can't be used for years. The signer renews each one days ahead, and raises an alarm if any gets close. A resolver with a wrong clock may refuse good ones, so we watch our clocks too.
 
 ### A keeper dies, or a whole site restarts {#losing-servers}
 
 Step 7 picks a keeper by hashing the name. If the pick were "hash, divided by the number of servers", losing one would move nearly every name. Every cache in the site would be cold at once.
 
-**Consistent hashing** avoids that. Put the keepers and the names on a ring. Each name belongs to the next keeper round it.
+**Consistent hashing** avoids that. Put the keepers and the names on a ring. Each name belongs to the next keeper round the ring.
 
 {{figure: keeper-lost}}
 
@@ -519,9 +535,9 @@ So restart one server at a time, and let each fill up before the next. A whole s
 
 ### Aliases, several addresses and the nearest server {#more-answers}
 
-A **CNAME** says that one name is another name for a second one. Say help.kiln.test points to a name run by the company that answers Kiln's customers. The resolver looks up that name too, perhaps in another zone. It follows at most about ten in a row, because two aliases can point at each other.
+A **CNAME** says that one name is another name for a second one. The resolver looks up that name too, perhaps in another zone. It follows at most about ten in a row, because two aliases can point at each other.
 
-A name may also have several addresses. The resolver returns them all, and the phone picks one. If one server dies, the owner's own checks take its address out, which is a change like any other. Phones may try the dead one until the TTL runs out.
+A name may also have several addresses. The resolver returns them all, and the phone picks one. If one server dies, the owner takes its address out, a change like any other. Phones may try the dead one until the TTL runs out.
 
 A zone server can also answer by where the question comes from, and send people to a near shop server. It sees the resolver's site, not the phone, so it guesses wrong for a phone that uses a far resolver.
 
@@ -529,8 +545,8 @@ Moving a zone's own servers takes more care. Their addresses are in the zone abo
 
 ### Who can see what Ravi looks up? {#privacy}
 
-Plain lookups can be read by anyone on the way: the café's network, or the phone company. Encrypting the link from the phone to our resolver hides them there. It also stops changes on that last hop, which signatures don't cover. It proves nothing about what we were told by others.
+Plain lookups can be read by anyone on the way: the café's network, or the phone company. Encrypting the link from the phone to our resolver hides them there. It also stops changes on that last hop, which signatures don't cover.
 
-The servers we ask can see something too. The root doesn't need the whole of shop.kiln.test. So the resolver asks it only about test, and asks test's servers only about kiln.test.
+The servers we ask see something too. So the resolver asks the root only about test, and test's servers only about kiln.test.
 
 That leaves us. We see every name that every phone asks for. So keep the logs for hours, not months, and count names without the phones' addresses.
