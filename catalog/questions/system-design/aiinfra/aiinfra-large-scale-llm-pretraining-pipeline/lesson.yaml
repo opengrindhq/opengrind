@@ -1,0 +1,320 @@
+# Sam's lesson for Large-Scale LLM Pretraining Pipeline: one entry per outline step, in its order, written ahead for
+# speech. Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: work
+  frame: A research team wants to train one large language model from scratch, on {{accelerators}}. Ines leads
+    the run, and before the cluster is booked she has to give a date and a price. An accelerator is a chip built
+    for a model's sums, with its own fast memory.
+  ask: Before the cluster is booked, how long will this run take, and what number in that sum is hardest to know?
+  answers:
+    right:
+    - Work out the run's sums, about six for each parameter and token, and divide by what the cluster really does
+      a second. The hard number is the share of the peak the run reaches.
+    - Count the work, then divide by the accelerators times a measured share of their peak, not the peak itself.
+    wrong:
+    - says: Divide the work by the accelerators' peak
+      breaks: No accelerator reaches its peak on real work. The date would come out at less than half the real one.
+    - says: Book the cluster for a month and see
+      breaks: Nobody can say whether a month is enough, or which number to fix, until the month is gone.
+    - says: Pick the layout first, then work out the days
+      breaks: We'll choose the layout soon, by what each makes a step wait for. That needs the work and the share first.
+  hint: How many sums does the run do in all, and how many does one accelerator really do a second?
+  beats:
+  - say: Here's the picture. A corpus of tokens goes in, a trained model comes out, and researchers follow its
+      curves as it trains. A token is a piece of a word.
+    board: question
+  - say: The work first. The run is {{train_tokens}} through {{params}}, about {{ops_per_token}} for each parameter and
+      token, forward and back. That's {{total_ops}}.
+    board: run-sum@one
+  - say: An accelerator's peak is {{peak_flops}}, but while it computes it reaches about {{busy_eff}} of that. At that
+      share one accelerator would take {{solo_years}}.
+  - say: The whole cluster, never waiting, takes {{compute_days}}. That's {{steps}}, each {{compute_s}} of sums.
+    board: run-sum
+  - say: So every second a step waits adds a million seconds to the run. We count the share of the peak the run really
+      reaches, all waiting included. That's the model flops utilisation.
+    note: 'model flops utilisation: useful sums over the peak'
+    board: map@work
+  - say: The plan rests on that share, so we measure it from the first step. Now, the model doesn't fit on one chip.
+  term: model-flops-utilisation
+- step: split-layers
+  frame: Training keeps {{state_bytes}} of weights, gradients and optimizer state, and one accelerator holds
+    {{hbm_bytes}}. A step has only {{global_seqs}} for {{accelerators}}.
+  ask: The state is many times one accelerator, and there are more accelerators than sequences. How do you cut the model?
+  answers:
+    right:
+    - Cut every layer across the eight accelerators of one machine, which work on each sequence together and swap
+      results over the machine's fast link.
+    - Split each layer's weight tables eight ways inside a machine, so one machine holds one copy of the model.
+    wrong:
+    - says: Give every accelerator its own copy
+      breaks: A copy needs {{state_bytes}}, far past one chip. And two accelerators would have to share each sequence
+        anyway.
+    - says: Cut each layer across machines
+      breaks: The swaps after every layer would go over the network, and take {{tp_traffic_s}} a sequence, longer than
+        its sums.
+    - says: Put the layers on machines in a row
+      breaks: That helps later, and we'll weigh it in two steps. First, a copy has to fit, and each layer still has to
+        be shared by several chips.
+  hint: Where is the fastest link in the cluster, and how often would a split layer need it?
+  beats:
+  - say: A model is a stack of layers, each mostly big tables of weights. Cut every layer's tables into eight slices,
+      one per accelerator of a machine.
+    board: layer-cut@cut
+  - say: The eight work on the same sequence at once, and swap their partial results after each layer. That needs the
+      fastest link, and only the machine's own link is fast enough.
+    board: layer-cut
+  - say: Over the network, the swaps for one sequence would take {{tp_traffic_s}}, against {{micro_s}} of sums. That's
+      tensor parallelism, and it stays inside one machine.
+    note: 'tensor parallelism: a layer cut across eight'
+  - say: So one machine holds one copy of the model, and there are {{machines}}, four sequences each a step.
+    board: map@split-layers
+  - say: The catch. Each accelerator holds an eighth of everything, {{tp_state}}. Still more than its {{hbm_bytes}}.
+  term: tensor-parallelism
+- step: share-state
+  frame: Each accelerator holds {{tp_state}}, against {{hbm_bytes}}. Three quarters of it is optimizer state, and every
+    copy keeps the same one.
+  ask: Every copy keeps the same optimizer state. What if only one did?
+  answers:
+    right:
+    - Share the optimizer state out across the copies. Each keeps and updates its own part, then sends its new weights to
+      the others.
+    - Each copy gets the summed gradient only for its part, updates that part, and passes the new weights round.
+    wrong:
+    - says: Work the activations out again in the backward pass
+      breaks: It saves memory, but costs about a third more sums every step. And the room isn't needed once the state is
+        shared out.
+    - says: Cut the layers across machines as well
+      breaks: Memory already fits once the state is shared, so it isn't needed to fit. Whether it saves time is the next
+        step's sum.
+  hint: Of the {{tp_state}}, which part is the same in every copy?
+  beats:
+  - say: Here's one accelerator's memory to scale. Weights and gradients, and a big block of optimizer state. It doesn't
+      fit.
+    board: memory@whole
+  - say: Keep one copy of the optimizer state for the whole run, shared out. Each copy of the model keeps an equal part.
+      That's optimizer state sharding.
+    note: 'optimizer state sharding: each copy keeps a part'
+  - say: The copies combine gradients so each gets the sum for its own part, update that part, and send new weights to
+      the others.
+    board: memory
+  - say: One accelerator now holds {{opt_per_acc}} of optimizer state, {{act_bytes}} of activations for one sequence, and
+      {{flat_mem}} in all. It fits.
+    board: map@share-state
+  - say: The cost. Each step swaps {{flat_traffic_s}} of gradients and weights over the network. About one sequence's
+      sums, {{micro_s}}, hide it. The rest, {{flat_exposed_s}}, is a wait, and the run reaches {{flat_mfu}}.
+  term: optimizer-state-sharding
+- step: pipeline
+  frame: Each step waits {{flat_exposed_s}} on the network, close to a tenth of it. Over the run that's more than two
+    days of the whole cluster.
+  ask: Three layouts fit in memory. What does each one make a step wait for?
+  answers:
+    right:
+    - Put the layers on four machines in a row, so each swaps a quarter of the gradients, and give each accelerator
+      several small slices so the pipeline fills fast.
+    - A pipeline cuts the network wait, but stages sit idle while it fills and drains. More, smaller slices shorten that.
+    wrong:
+    - says: Pick the layout that uses the least memory
+      breaks: All three fit. Memory doesn't choose between them, the waiting does.
+    - says: A plain pipeline, one block of layers a stage
+      breaks: It does move less, but its stages sit idle {{plain_bubble_s}} a step, more than the traffic it saves.
+  hint: When a pipeline starts a step, what is the last stage doing?
+  beats:
+  - say: Put the layers on four machines in a row. A copy is now four machines, so each accelerator swaps a quarter of
+      the gradients. There are {{copies}}, {{micro}} each, and only {{exposed_s}} of the swap shows.
+  - say: But a pipeline starts empty. The last stage waits at the start, and again at the end while the backward pass
+      drains. The first stage waits in the middle, for the first sequence to come back.
+    board: pipeline-fill@block
+  - say: That idle time is the pipeline bubble. With one block each, it's {{plain_bubble_s}} a step, more than we saved.
+    note: 'pipeline bubble: stages idle as it fills and drains'
+  - say: So each accelerator holds {{slices}} small slices of layers, spread through the model. Work reaches every stage
+      sooner, and the bubble shrinks to {{bubble_s}}.
+    board: pipeline-fill
+  - say: A step is now {{step_s}}, and the run reaches {{mfu}}, against {{flat_mfu}}. About a day shorter.
+    board: map@pipeline
+  - say: The cost. The sends between stages, {{send_s}} a step, mostly hide under the next sequence. And below about 37%
+      while computing, the simpler layout wins, so we measure both before booking.
+  term: pipeline-bubble
+- step: mixture
+  frame: Tomas, a researcher, wants the curated books, papers and maths to be a third of every batch. The run reads
+    {{train_tokens}}, and that source holds {{curated_size}}.
+  ask: The curated text is the best you have. How much of each batch should it be?
+  answers:
+    right:
+    - Budget each source in tokens, and cap the passes over small ones. Curated text at {{curated_epochs}}, code at
+      {{code_epochs}}, the web for the rest.
+    - Count how many times each source is read, and keep the curated text to a few passes, so it isn't memorised.
+    wrong:
+    - says: Mix the sources by their size
+      breaks: The web would fill most of every batch, and the best text would get about 36 of the {{global_seqs}}, a
+        quarter of its budget.
+    - says: A third of every batch, since it's the best
+      breaks: It would be read {{naive_epochs}} times, and memorised.
+  hint: At a third of every batch, how many times is each curated token read?
+  beats:
+  - say: At a third, the curated text would be read {{naive_epochs}} times. A model that reads a small source that often
+      memorises it. Its loss on new text stops falling.
+    board: passes@by-weight
+  - say: So plan each source in passes. A pass over a source is an epoch. Curated text is capped at {{curated_epochs}},
+      code gets {{code_epochs}}, and the web the rest, {{web_epochs}} of it.
+    board: passes
+    note: 'epoch: one full pass over a source'
+  - say: Those budgets become fixed shares of every batch, {{web_per_batch}} of web, {{code_per_batch}} of code and
+      {{curated_per_batch}} of curated text.
+    board: map@mixture
+  - say: The cost is less of the best text than hoped, and a mixture fixed for the run. A change is a new plan, recorded
+      as one.
+  term: epoch
+- step: sampler
+  frame: Each copy streams its own shards through a shuffle buffer. On day nine a machine dies, and after the restart
+    the buffers fill in a new order. Tomas asks which rows were in batch 412,000.
+  ask: A researcher asks which rows were in batch 412,000. How do you answer, and how does a restart read exactly what
+    comes next?
+  answers:
+    right:
+    - Work every batch out from the mixture, the seed and the batch number alone, so any batch can be named again on
+      any machine.
+    - Make the batch a function of its number. A save then needs only the batch number.
+    wrong:
+    - says: Save each loader's buffer in every save
+      breaks: It restarts, but nobody can name a past batch's rows, or leave a range out without replaying everything.
+    - says: Shuffle the whole corpus once into one long file
+      breaks: It can name rows, but each change of mixture or seed means writing trillions of tokens again.
+  hint: What could you work a batch out from, that a restart can't change?
+  beats:
+  - say: Work every batch out from three things only. The mixture, the seed, a fixed number every random choice starts
+      from, and the batch number.
+    board: batch-pick@counts
+  - say: Each source keeps a running total from the batch number. Its places in a batch are its rounded total after it,
+      less before it. So every budget comes out exact.
+  - say: The total numbers each draw. A draw's number gives its pass and its place. A shuffle keyed by the seed, the
+      source and the pass turns the place into a sequence, and an index gives its shard and row.
+    board: batch-pick
+  - say: That's a deterministic sampler. Nothing depends on an earlier batch, so a save keeps just the batch number.
+    note: 'deterministic sampler: a batch from its number'
+    board: map@sampler
+  - say: Reading is easy, {{read_mb_s}} for the whole run. Knowing what it read is the work. The cost is an index built
+      once before the run.
+  term: deterministic-sampler
+- step: save
+  frame: A machine fails somewhere every {{fail_gap_h}}, about {{failures}} times in the run. All copies wait on each
+    step, so one failure stops the run.
+  ask: A machine dies somewhere about once a day. How often do you save, and what does each failure cost?
+  answers:
+    right:
+    - Save the optimizer state and the batch number. Copy it to the machine's memory between updates, and write it to
+      the store in the background, every few minutes.
+    - Save often without stopping, and count a save only once every part is written.
+    wrong:
+    - says: Save once a day
+      breaks: Each failure would throw away half a day of the whole cluster on average.
+    - says: Save every step
+      breaks: The store would need to take {{save_bytes}} every {{step_s}}, far past what it writes.
+  hint: When does the optimizer state change, and when does it stay still?
+  beats:
+  - say: A save is the optimizer state, which holds the master weights, and the batch number. That's {{save_bytes}}, and
+      writing it takes {{write_s}}.
+  - say: Stop and write every so often, and a failure loses half an interval plus {{restart_min}} to restart. Over the
+      run, {{sync_lost_h}}.
+    board: saves@stop
+  - say: Better. The state changes only at the update. So each accelerator copies its {{opt_per_acc}} to its machine's
+      memory during the next step, and the machine writes it behind the steps.
+    board: saves
+  - say: That's an asynchronous checkpoint. A save counts only when every part is written and a marker says so.
+    note: 'asynchronous checkpoint: copy, then write behind'
+    board: map@save
+  - say: So we save every {{save_every_min}}, and failures lose {{bg_lost_h}} over the run, mostly restarts.
+  term: asynchronous-checkpoint
+- step: skip
+  frame: On day ten nothing fails. But at batch 412,000 the gradient is nine times its usual size.
+  ask: Batch 412,000's gradient is nine times its usual size. Who decides to leave it out, and on what number?
+  answers:
+    right:
+    - Every accelerator, on one number they all hold. One small combine adds up the squares of every part into one norm,
+      and if it's too big, all skip at once.
+    - Check the whole gradient's size inside the step, before the update, and skip on every copy together.
+    wrong:
+    - says: Each accelerator checks its own part
+      breaks: Parts differ, so some skip and some apply. The copies stop being identical, and nothing brings them back.
+    - says: Clip it and carry on
+      breaks: Clipping limits it, but the optimizer scales each update by its past gradients. A clipped bad gradient still
+        moves the weights where one batch points.
+  hint: What number could every accelerator hold, the same, before anyone updates?
+  beats:
+  - say: Here are three accelerators' parts of the gradient. Each judging its own, one would skip and two would apply.
+    board: one-norm@alone
+  - say: So one small combine adds up the squares of every part. Every accelerator gets the same gradient norm, the
+      overall size of the gradient.
+    board: one-norm
+    note: 'gradient norm: the overall size of the gradient'
+  - say: Over four times the median of the last 500 steps, or not a number, and every accelerator skips. Below that, it's
+      clipped as usual.
+    board: map@skip
+  - say: Batch 412,000 is skipped on all {{copies}}. A false skip costs one step, {{step_s}}. Skipped batches aren't made
+      up later.
+  term: gradient-norm
+- step: rewind
+  frame: Batches 412,004 and 412,011 are skipped too. Three skips in twenty steps, and the loss won't settle.
+  ask: You go back to the save. What will the run read next, and how do you stop the spike coming back?
+  answers:
+    right:
+    - Go back to the save before the first sign, and leave out the next batches, recorded, so the run doesn't read the
+      same ones again.
+    - Record a gap and a new attempt first, then load the save and read from after the gap.
+    wrong:
+    - says: Reload the last save and carry on
+      breaks: The sampler is exact, so the same batches from the same weights walk back into the same spike.
+    - says: Page a person
+      breaks: A person decides well, but at night the whole cluster waits an hour or more for a choice a rule can make.
+  hint: If the run reloads the save at 411,850, which batch does it read next?
+  beats:
+  - say: Reload the save at 411,850 and carry on, and the run reads the same batches from the same weights. Same spike.
+    board: spike-trace@same-data
+  - say: So a monitor beside the run applies a fixed rule. Three skips within 20 steps, a loss not back within 50, or a
+      second value that isn't a number, and it rewinds.
+  - say: First, in one write to the registry, it records attempt 2 and the {{skip_batches}} to leave out. Then every copy
+      loads the save, and the run reads 412,350.
+    board: spike-trace
+  - say: That's a rollback with a gap. The save is at most one interval before the first sign, and the monitor needs at
+      most 50 steps to notice, so the gap always reaches past the bad batch.
+    note: 'rollback: back to a save, a gap left out'
+    board: map@rewind
+  - say: Over the run, {{rewinds}} rewinds lose at most {{rewind_lost_h}}, and leave out {{skipped_tokens}}. If a spike
+      comes back soon, the next rewind also lowers the learning rate.
+  term: rollback
+- step: evaluate
+  frame: On day twelve the training loss falls smoothly. But Tomas finds the model's loss on code it never trains on has
+    been flat for three days.
+  ask: The training loss looks fine. How would researchers know the model is learning what they hoped?
+  answers:
+    right:
+    - Score saves on a separate machine, on held-out text for each source, and plot each curve beside the predicted one.
+    - An evaluator measures every source's loss on text the run never sees, filed by attempt and batch number.
+    wrong:
+    - says: Evaluate when training ends
+      breaks: A source that stopped improving is found after {{run_cost}} is spent.
+    - says: Score on the training cluster between steps
+      breaks: It gives the same scores, but stops {{accelerators}} for work one machine can do.
+  hint: What does the total training loss hide about one source?
+  beats:
+  - say: An evaluator on one machine takes the newest counted save. It loads only the master weights, turned to 16 bits,
+      which fit.
+  - say: It measures each source's held-out loss, the loss on text the model never trains on. One pass of {{eval_tokens}}
+      takes {{eval_s}}.
+    board: curves
+    note: 'held-out loss: loss on text never trained on'
+  - say: Each score is filed by attempt and batch number, so a voided save drops off the chart. A flat code curve shows
+      within a day or so.
+    board: map@evaluate
+  - say: Then Tomas looks at the code source, and if needed the team plans a new mixture from a recorded batch number.
+  term: held-out-loss
+recap:
+- say: Here's the whole system. We started with the run as one sum, and let each number push the design.
+  board: map
+- say: The work over a measured share gives the days. Each layer split in a machine, the optimizer state shared out, and
+    a pipeline of slices keep the waits short.
+- say: Budgets per source, and batches worked out from their number, so we always know what was read.
+  board: flow-step
+- say: Saves written behind the steps, a skip on one norm, and a rewind that leaves a recorded gap.
+  board: flow-spike
+- say: And an evaluator that scores the saves while the run goes.
+- say: If you remember one thing, make it this. Every layout choice is a sum of what a step waits for.

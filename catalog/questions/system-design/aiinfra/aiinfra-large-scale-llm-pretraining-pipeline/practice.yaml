@@ -1,0 +1,157 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the pipeline that pretrains one dense language model of {{params}} on {{accelerators}}, from a
+  finished corpus of three sources. Give a date and a price before it starts, keep the chips busy, survive a lost
+  machine about once a day, recover from loss spikes without a person, and know exactly what every step read.
+plan:
+- part: 'Scope, and the run as one sum'
+  minutes: 10
+- part: Splitting the model, and what a step waits for
+  minutes: 15
+- part: Feeding the run, and knowing what it read
+  minutes: 8
+- part: 'Failures, spikes and recovery'
+  minutes: 12
+- part: Judging the model while it trains
+  minutes: 5
+checkpoints:
+- id: the-date
+  case: Ines asks for a date before the cluster is booked. What do you tell her, and what number would you check first?
+  passes: 'The run is {{total_ops}}. At {{busy_eff}} of the peak while computing, the cluster needs {{compute_days}} with
+    no waiting, and every second a step waits adds a million seconds. The share of the peak is checked on day one.'
+  steps:
+  - work
+  hints:
+  - How many sums does the run do in all?
+  - Does an accelerator ever reach its peak?
+  - Divide the work by the cluster at a measured share, and count every wait.
+- id: too-big
+  case: Training keeps {{state_bytes}}, and one accelerator holds {{hbm_bytes}}. Where does the model run?
+  passes: Each layer cut across the eight accelerators of one machine, swapping over its fast link, so a machine holds a
+    copy. Each chip still holds {{tp_state}}.
+  steps:
+  - split-layers
+  hints:
+  - Can several chips work on the same sequence?
+  - Which link is fast enough for a swap after every layer?
+  - Cut every layer eight ways inside one machine.
+- id: same-state
+  case: Every copy keeps all of the optimizer state. One chip holds {{tp_state}}. What fits?
+  passes: Shared out across copies, each keeps {{opt_per_acc}}, and a chip holds {{flat_mem}} in all. Each step then
+    waits {{flat_exposed_s}} on the network.
+  steps:
+  - share-state
+  hints:
+  - Which part of a chip's memory is the same in every copy?
+  - Does every copy need to update every weight?
+  - Give each copy its own part of the optimizer state, and pass new weights round.
+- id: idle-row
+  case: You put the layers on four machines in a row, one block each. What does a step wait for now?
+  passes: 'The idle time while the row fills and drains, {{plain_bubble_s}} a step, more than the network time saved.
+    Five slices on each chip cut it to {{bubble_s}}, a step of {{step_s}}.'
+  steps:
+  - pipeline
+  hints:
+  - What does the last machine do before the first sequence reaches it?
+  - Would smaller pieces of work reach it sooner?
+  - Give each chip several thin slices of layers spread through the model.
+- id: best-text
+  case: Tomas wants the curated text to be a third of every batch. What happens?
+  passes: 'It would be read {{naive_epochs}} times and memorised. Capped at {{curated_epochs}}, it gets
+    {{curated_per_batch}} a batch.'
+  steps:
+  - mixture
+  hints:
+  - How big is the curated source against the run?
+  - What does a model do with text it reads many times?
+  - Budget each source in passes, and cap the small ones.
+- id: which-rows
+  case: Tomas asks which rows were in batch 412,000, after two restarts. Can you say?
+  passes: Yes. The batch is worked out from the mixture, the seed and its number alone, down to each shard and row.
+  steps:
+  - sampler
+  hints:
+  - What could a restart change about what a loader reads?
+  - What never changes about batch 412,000?
+  - Work each batch out from the mixture, the seed and the batch number.
+- id: lost-machine
+  case: A machine dies at 2 in the morning, eight minutes after the last save. What is lost?
+  passes: The eight minutes since the counted save and the restart, about {{restart_min}}. The run loads the save and
+    reads the batch number it holds.
+  steps:
+  - save
+  hints:
+  - What does a save hold?
+  - When does a save count?
+  - Saves written in the background every {{save_every_min}}, loaded after a spare is in.
+- id: mid-write
+  case: A machine dies while a save is being written. Which save does the run load?
+  passes: The one before. The save never got its last marker, so it never counted.
+  steps:
+  - save
+  hints:
+  - How does the run know a save is whole?
+  - Every part, and then one more thing.
+  - A save counts only once a last marker is written.
+- id: one-chip-skips
+  case: One accelerator sees a large part of the gradient and skips its update. The rest apply. What happens?
+  passes: The copies stop being identical, for good. The skip must be decided on one norm every chip holds.
+  steps:
+  - skip
+  hints:
+  - Do all chips see the same part of the gradient?
+  - What number could they all hold?
+  - Add the squares of every part in one small combine, and decide together.
+- id: same-spike
+  case: After three skips the run reloads the save at 411,850 and carries on. What does it read next?
+  passes: Batch 411,850 again, then the same batches into the same spike. It must leave out {{skip_batches}}, recorded
+    first, and read from 412,350.
+  steps:
+  - rewind
+  hints:
+  - What does the sampler give for batch 412,000 the second time?
+  - What must change for the spike not to come back?
+  - Record a gap and a new attempt, then load the save and read after the gap.
+- id: gap-long-enough
+  case: The bad batch came 150 steps after the save, and the monitor noticed 11 steps later. Is a gap of {{skip_batches}}
+    enough?
+  passes: Yes. The save is at most one interval before the first sign, and the monitor needs at most 50 steps, so the gap
+    always reaches past the bad batch.
+  steps:
+  - rewind
+  hints:
+  - How far back can the save be?
+  - How long can the monitor take?
+  - Add the two, and compare with the gap.
+- id: flat-code
+  case: The training loss falls, but nobody knows if the model is learning code. How would you find out on day twelve?
+  passes: An evaluator scores saves on one machine, with held-out loss for each source, beside the predicted curve. Code
+    has been flat for three days.
+  steps:
+  - evaluate
+  hints:
+  - What does the total loss hide?
+  - Which text has the model never seen?
+  - Score each source's held-out loss on every other save.
+self_check:
+  mid:
+  - I worked out the run's sums and days from a share of the peak.
+  - I split the model so it fits on the chips.
+  - I saved the run and restarted after a failure.
+  senior:
+  - I counted memory per chip with the optimizer state.
+  - I shared the optimizer state out across copies.
+  - I counted the pipeline's idle time.
+  - I budgeted each source in passes.
+  - I worked each batch out from its number.
+  - I skipped on one norm every chip holds.
+  staff:
+  - I chose the layout by what a step waits for, and said what it rests on.
+  - I wrote the rewind's gap before loading, and showed it was long enough.
+  - I scored saves on held-out text, filed by attempt.
+variants:
+- id: half-batch
+  title: A smaller batch early on
+  change: The researchers want the batch halved for the first tenth of the run. What happens to the layout's waits?
+- id: shared-cluster
+  title: Another team on the cluster
+  change: Another team's job takes a quarter of the machines for a week. What changes in the plan, the date and the saves?
