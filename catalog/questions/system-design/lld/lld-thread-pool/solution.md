@@ -18,7 +18,7 @@ Lena uploads a photo, and the site hands the pool four tasks. Then Omar signs in
 
 W-1 takes shrink and W-2 takes scan. The other three wait in one line, as {{fig:evening}} shows.
 
-Here's one problem to keep in mind. At second 6 both workers finish at the same moment, and one task is left in the line: signin. On a real server the two workers run side by side, so both reach for it at once.
+Keep one problem in mind. At second 6 both workers finish at the same moment, and one task is left in the line: signin. On a real server the two workers run side by side, so both reach for it at once.
 
 {{figure: last-task}}
 
@@ -87,7 +87,7 @@ They take turns, and each holds memory even while it waits. So every photo gets 
 | A new thread for every task | Breaks: fine on a quiet day, but in a rush nothing limits how many run, and the machine can run out of memory |
 | A fixed set of workers, used again | Our pick |
 
-Decide how many threads the machine can afford, and make them once: a **thread pool**: a fixed set of workers that are used again and again.
+Decide how many threads the machine can afford, and make them once. That's a **thread pool**: a fixed set of workers that are used again and again.
 
 {{figure: crowd}}
 
@@ -99,7 +99,7 @@ Callers use one thin class, ThreadPool. It passes each call to Pool, so the part
 
 The last two values it passes, 0 and false, are a priority and a mark for a task that will fail. Steps 9 and 6 use them.
 
-Someone has to pick the number of workers. *A limit on the line*, in Go deeper, says how.
+Go deeper says how to pick the number of workers.
 
 At second 2 tag arrives, and both workers are busy.
 
@@ -125,17 +125,17 @@ The line gets a class of its own, TaskQueue. It keeps the waiting tasks in the o
 
 This shape is the **producer-consumer pattern**: one side adds work, the other side takes it, and they meet only at the queue.
 
-Taking a task removes it from the queue. So while one take happens at a time, as in our code, no two workers get the same task. Step 10 looks at what happens when that isn't so.
+Taking a task removes it from the queue. So while one take happens at a time, as in our code, no two workers get the same task. Step 10 shows what happens otherwise.
 
 {{figure: life@run}}
 
 The line has no limit yet. If tasks come faster than they end, it grows. Go deeper gives it one.
 
-W-2 is free at second 4. But our pool has no clock of its own, and the next call comes at second 8.
+W-2 is free at second 4. But our pool has no clock of its own. Suppose the next call to it comes only at second 8.
 
 ## Step 4: Start the next task when the last one ended {#end-moment}
 
-At second 8 the pool is told the time. It sees that scan has ended, and starts tag now, at 8. So tag would end at 10. A real worker would have finished it at 6.
+At second 8 the pool is told the time, by a call named `advance`. It sees that scan has ended, and starts tag now, at 8. So tag would end at 10. A real worker would have finished it at 6.
 
 {{figure: late-call@noticed}}
 
@@ -163,7 +163,7 @@ With three tasks waiting, one late call has many endings to go through, and thei
 
 ## Step 5: Go through the endings one at a time {#one-ending}
 
-Now all five tasks are in. feed and signin joined the line at second 3, and the next call is at 8. The pool looks at W-1 first. shrink has ended, so W-1 takes tag.
+Now all five tasks are in. feed and signin joined the line at second 3, and the next call is at 8. Say the pool goes through the workers in turn, W-1 first. shrink has ended, so W-1 takes tag.
 
 But W-2 was free a second earlier, and tag was next. Everything after that shifts, and Omar's code is out at 8, not 7.
 
@@ -188,13 +188,13 @@ Looking again matters most. signin starts at 6 and ends at 7, both inside the on
 
 {{figure: replay}}
 
-Each ending looks at every worker again to find the earliest. With a handful of workers that's nothing. With thousands, keep the running tasks in a heap, a store that always has its smallest item on top. Order it by end and then by worker number, or ties would come out differently.
+Each ending looks at every worker again to find the earliest. That's nothing for a handful. With thousands, keep the running tasks in a heap, a store that always has its smallest item on top. Order it by end and then by worker number, or ties would come out differently. And keep the idle workers aside, lowest number first.
 
 Every task so far ended well. But Lena's file is damaged, and scan is about to throw.
 
 ## Step 6: Keep the worker when its task throws {#a-task-throws}
 
-scan throws an error at second 4, because the file is damaged. On a real thread, an error that nobody catches ends the thread. W-2 is gone. The pool goes on with one worker, and after the next bad file it has none.
+scan throws an error at second 4. On a real thread, an error that nobody catches ends the thread. W-2 is gone. The pool goes on with one worker, and after the next bad file it has none.
 
 {{figure: thrown@uncaught}}
 
@@ -204,7 +204,7 @@ The error belongs to the task, not to the worker. So catch it right where the wo
 
 {{figure: thrown}}
 
-You could let the worker die and start a new one. That works, but the pool must then notice every death.
+You could let the worker die and start a new one. But the pool must then notice every death.
 
 For our pool, throwing is a second way for a task to end. The next task starts at that moment, as always. Only the status differs.
 
@@ -216,7 +216,7 @@ In the tests nothing really throws. A task carries a mark, `fails`, which says h
 
 {{code: Pool.advance}}
 
-Run the evening again with scan failing. W-2 takes tag at 4, as before. Every other time and worker is the same, and so is the order: T-2, T-1, T-4, T-3, T-5. Only T-2 is in the failed list.
+Run the evening again with scan failing. Every time, every worker and the order of the endings stay the same. Only T-2 is in the failed list.
 
 We don't put scan back in the line. We were told that a task runs once, and a damaged file would fail every time.
 
@@ -250,9 +250,9 @@ Then somebody needs to know when it's safe to switch the server off. That's `ter
 
 A quiet pool has nothing waiting and nobody busy, but if nobody stopped it, the next task may be on its way.
 
-Try it. `shutdown(3)` says true. A submit at 4 gets an empty id, and uses up no number. `shutdown(4)` says false, since the pool is already stopped. At second 6 `terminated` is still false, because signin is running. At second 7 it's true, and all five tasks are done.
+`shutdown(3)` says true. A submit at 4 gets an empty id, and uses up no number. `shutdown(4)` says false, since the pool is already stopped. At second 6 `terminated` is still false, because signin is running. At second 7 it's true, and all five tasks are done.
 
-The server can't restart until the last waiting task has run. Here that took 4 seconds. On a busy night, with thousands waiting, nobody can hold a restart that long.
+The server can't restart until the last waiting task has run. Here that took 4 seconds. With thousands waiting, nobody can hold a restart that long.
 
 ## Step 8: Drop what's waiting when time is short {#drop-waiting}
 
@@ -326,11 +326,11 @@ At 5 both workers end: W-1 takes tag, then W-2 takes feed. The last task still e
 
 A pick now reads the whole line. And if important tasks keep coming, tag may never run, which is called starvation. One cure is to let a task's priority grow while it waits. Then `pick` must be told the time as well, so the interface changes.
 
-Everything so far happened one call at a time. On a real server the two workers don't take turns.
+So far, calls came one at a time. On a real server the two workers don't take turns.
 
 ## Step 10: Let one worker take at a time {#one-at-a-time}
 
-This is the problem from the start. It's second 6, feed and tag end together, and only signin is waiting.
+It's second 6 again: feed and tag end together, and only signin is waiting.
 
 From here on the workers are real threads. Nobody calls `advance` any more. Each worker's thread runs its task, sees it end, and takes the next one itself. Call that method `takeNext`: pick a task, remove it from the line, and mark it as running.
 
@@ -344,7 +344,7 @@ In Python the second remove throws. That error isn't inside a task, so nobody ca
 
 {{figure: race}}
 
-This is a **race condition**: a result that depends on which thread moves first. Python may run one thread at a time, but it can switch to the other between any two steps. The gap between pick and remove is enough.
+This is a **race condition**: a result that depends on which thread moves first. Python may run one thread at a time, but it can switch between any two steps, such as pick and remove.
 
 So let one thread in at a time, with a lock: something only one thread can hold, while the others wait for it.
 
@@ -356,7 +356,7 @@ So let one thread in at a time, with a lock: something only one thread can hold,
 
 Look at the middle one. `submit` checks the stopped flag, and then adds the task. A shutdown can land between the two. If the pool is idle, `terminated` says true and the server is switched off. Then the task goes in, with an id and nobody to run it.
 
-So one lock on the pool covers the whole take, from the pick to the mark, and the whole submit, from the check to the add. A task on real threads holds the work itself, in place of a cost.
+So one lock on the pool covers the whole take, from the pick to the mark, and the whole submit, from the check to the add. A task on real threads holds the work itself, in place of a cost. (`Runnable` is Java's type for a piece of code to run.)
 
 ```java
 synchronized Task takeNext(Worker worker) {
@@ -468,7 +468,7 @@ def shutdown(self):
 
 `submit` gets one new line after it adds the task: `notify()`, in both languages.
 
-The wait sits in a loop, not behind an `if`. Between the wake-up and the take, a worker that just finished may have taken the task. So a woken worker looks at the line again before it takes.
+The wait sits in a loop, not behind an `if`. Between the wake-up and the take, a worker that just finished may have taken the task. With an `if`, the woken one gets nothing, and goes home for good. In a loop, it looks at the line again.
 
 {{figure: nap@work}}
 
@@ -486,7 +486,7 @@ Here's the whole pool. The lock, and the note on Worker, are for real threads. E
 
 {{figure: map}}
 
-Callers talk to ThreadPool. Pool owns the workers, the queue, the tasks by id and the lists of what ended. TaskQueue keeps the waiting tasks in the order they came, and a SchedulingPolicy names the one that goes next.
+Callers talk to ThreadPool. Pool owns the workers, the queue, the tasks by id and the lists of what ended. TaskQueue keeps the waiting tasks, and a SchedulingPolicy names the one that goes next.
 
 Here's tag's way through all of it, in the tested code, where calls come one at a time.
 
@@ -494,7 +494,7 @@ Here's tag's way through all of it, in the tested code, where calls come one at 
 
 On real threads nobody catches up or advances. The submit ends by waking a worker, and W-2 sees its own task end and calls `takeNext` itself.
 
-A new order is a new class, and a name for it in Pool. A new way for a task to end is in Pool's loop.
+A new order is a new class, and a name for it in Pool. Done and failed are set in Pool's loop. An ending for a task that never ran, such as dropped, is set where it leaves the line.
 
 ## In the interview {#interview}
 
@@ -514,7 +514,7 @@ Write the loop of step 5 in full, since it's the part people get wrong.
 
 Many interviewers want the threads first. If yours says "assume real threads", keep steps 1 to 3 and go straight to 10 and 11. The worker's loop in Go deeper takes the place of steps 4 and 5.
 
-If time runs short, speak the priority rule and keep the race, which is what this question is known for.
+If time runs short, speak the priority rule and keep the race.
 
 What each level should show:
 
@@ -590,7 +590,7 @@ Tasks that come faster than they end fill the memory. So give TaskQueue a limit.
 What happens to a task that doesn't fit?
 
 - **Refuse it.** The caller gets an empty id, and can ask its user to try again.
-- **Make the caller wait** until there's room. Nothing is refused, but a request to the site now hangs.
+- **Make the caller wait** until there's room. Nothing is refused, but a request to the site now hangs. On real threads, give waiting callers their own condition, or wake everyone. Otherwise a `notify` meant for a worker can wake a caller.
 - **Let the caller run it.** The caller is busy for a while, so it sends fewer tasks.
 
 How many workers? For tasks that compute, such as shrink, about one for each processor core: more would only take turns. For tasks that mostly wait for a disk or another server, more, since a waiting thread uses no processor. If a task waits three quarters of its time, about four workers keep one core busy. Then measure.
@@ -633,7 +633,7 @@ It goes in Pool, which owns the workers. Give it a smallest and a largest size, 
 
 A worker that has to go gets a mark. If it's idle it leaves now. If it's busy it ends its task first, and `dispatch` hands it nothing more.
 
-Say when to grow. Java's own pool adds workers above its usual size only when the line is full. So with a line that has no limit, it never grows at all.
+Say when to grow. Java's own pool adds workers above its usual size only when the line is full. So with a line that has no limit, it never grows past its usual size.
 
 More workers help only if workers are what's missing. When every task waits for one slow database, more of them make it slower.
 
@@ -661,11 +661,11 @@ You have two hours, and code that has to run. Use a file for each job.
 
 {{timeplan}}
 
-Get the loop of step 5 right before anything else. The rule comes last, and it should take minutes.
+Get the loop of step 5 right first. The rule comes last, and should take minutes.
 
 Write a small demo that runs the evening, one `advance` for each second, and prints who runs what. Then expect these.
 
-- "Where would I add a new order?" Open PriorityPolicy, the class step 9 added.
+- "Where would I add a new order?" Open PriorityPolicy.
 - "Is it safe with real threads?" Say no, show the gap from step 10, and say where the lock goes.
 
 ### In an implementation round {#stage-by-stage}
