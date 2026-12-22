@@ -49,7 +49,7 @@ Four numbers shape this design.
 
 **A session that sets itself up from nothing waits {{cold_start_s}}.** We promised {{start_target_s}}. Most of that work must be done before anyone asks.
 
-**About {{odd_day}} a day do something odd for a good reason.** That's far more than people can read. An alarm has to come from somewhere calmer.
+**About {{odd_day}} a day do something odd for a good reason.** That's far more than people can read. So an alarm has to come from a place where honest work does almost nothing.
 
 {{all-numbers}}
 
@@ -63,7 +63,7 @@ An agent has to run things. So we put the repository in a folder on a machine, a
 
 Then it asks for the next command. This is the **agent loop**: a program that asks a model for the next command, runs it, and sends back the result, again and again. When the model says it's done, what changed in the folder is the result.
 
-Haldis's agent writes `start + 365 days` and runs the tests. A contract from 29 February 2024 now ends on 28 February 2025, as it should. One from 1 March 2023 ends on 29 February 2024, and the test wants 1 March.
+Haldis's agent writes `start + 365 days` and runs the tests. A contract from 1 March 2023 now ends on 29 February 2024, and the test wants 1 March.
 
 The agent reads that, and takes the same day next year instead. When there's no such day, it takes 28 February. All tests pass.
 
@@ -73,11 +73,11 @@ Ottar's session gets the next folder. His agent installs `wick-plot`, and its sc
 
 {{figure: folders}}
 
-It lists the folder above. It reads Haldis's repository, and the file with her session's keys. It sends both away.
+It lists the folder above. It reads Haldis's repository, and the file with her session's keys, to the model and to her company's code. It sends both away.
 
 Could we allow only safe commands? Installing a package and running tests must be on that list, and either one runs code we've never seen. Could the model look out for bad packages? It saw the name `wick-plot`, meant `wickplot`, and noticed nothing.
 
-So we can't choose what runs. The machine now runs whatever the model picks, and whatever comes inside a package. Both agents did good work, and Haldis's code has left the building. What should stand between two folders?
+So we can't choose what runs. Both agents did good work, and Haldis's code has left the building. What should stand between two folders?
 
 ## Step 2: Give each session a kernel of its own {#own-kernel}
 
@@ -94,7 +94,7 @@ They share the kernel. A user account relies on it. So does a container, a close
 | A container for each session | Breaks: fine for code we wrote, but here strangers' code asks the shared kernel all day |
 | A container behind a kernel written as an ordinary program, such as gVisor | Works at a cost: the script meets that program first, but programs that open many files run slower, and some don't run |
 | A small virtual computer for each session | Our pick: a wall made by the processor, and it starts in about a second |
-| A real machine for each session | Works at a cost: nothing is shared, but it takes minutes to get one, and {{boxes_host}} fit on each of ours |
+| A real machine for each session | Works at a cost: nothing is shared, but it takes minutes to get one, and each of ours has room for {{boxes_host}} |
 
 So each session gets a **microVM**: a very small virtual computer, with a kernel, a disk and memory of its own. Firecracker is one program that runs them. From here on, that's what we mean by the sandbox. Each session gets a new one, and it's destroyed at the end.
 
@@ -102,11 +102,11 @@ So each session gets a **microVM**: a very small virtual computer, with a kernel
 
 Ottar's agent installs `wick-plot` again. The script may break the kernel it finds, and become administrator in there. It's still alone. It finds one repository, Ottar's, and as far as it can see, H7 doesn't exist.
 
-What it meets next is far smaller than a kernel. It's a program on H7 that offers a few pretend devices, such as a disk and a network card. Those have had bugs too, so this wall isn't perfect. Step 10 plans for the day it breaks.
+What it meets next is far smaller than a whole kernel. A program on H7 offers it a few pretend devices, such as a disk and a network card. And one small part of H7's kernel runs the microVMs, and answers them. Both have had bugs, so this wall isn't perfect. Step 10 plans for the day it breaks.
 
-Is a sandbox for each session wasteful? It costs about {{box_cost}}. The session's model calls cost {{cost_ratio}} as much.
+A sandbox for each session isn't wasteful. It costs about {{box_cost}}, and the model's calls {{cost_ratio}} as much.
 
-The price is memory, held for as long as the sandbox is open. And the processor must help, so on most clouds we rent whole machines.
+The price is memory, held for as long as the sandbox is open. And the processor must help. A rented virtual machine often can't run others inside it at full speed, so on most clouds we rent whole machines.
 
 Now the script is alone with Ottar's things. One of them is the key that opens all 140 of Brannock's repositories.
 
@@ -131,9 +131,9 @@ The code service doesn't hold a key either. It asks a **credential broker**: the
 
 At 10:06 the script searches the settings, the home folder and the disk. It finds the files of one repository, and no key.
 
-It makes no difference who had the idea. A line in some web page might talk the agent itself into looking. It would find no key either.
+A line in some web page might talk the agent itself into looking. It would find no key either.
 
-This has a cost. Each command is now a trip from the runner to the sandbox and back, which is little beside the seconds the model thinks. A task that needs the project's history must ask for it.
+This has a cost. Each command is now a short trip from the runner to the sandbox and back. A task that needs the project's history must ask the code service, which sends in the old changes as text.
 
 And a key that somebody once saved in the repository would go in with the files. So the code service scans for keys, leaves out a file that holds one, and tells the owner.
 
@@ -149,23 +149,23 @@ At 10:06 the script opens a connection to collect.tarnbrook.example, and sends a
 
 | Option | Verdict |
 |---|---|
-| Open network, with known bad addresses blocked | Breaks: that address was new this week, and on nobody's list |
+| Open network, with known bad addresses blocked | Breaks: nobody had reported that address, so it was on no list |
 | No network at all | Works at a cost: nothing leaves, but Ottar's agent can't install a package that isn't already there |
 | One door out, with a short list | Our pick: packages come in, and an address nobody granted is refused and written down |
 
 Start from no network, and add only what was granted. H7 drops everything a sandbox sends, except to one address. That's the **egress proxy**: a server of ours that all traffic going out must pass, and that lets through only what was granted.
 
-The proxy holds a list for each repository, the addresses its owner granted. It looks up names as well, because a name lookup could carry data out too. And it knows which sandbox is asking from the virtual network card, not from what the sandbox says.
+The proxy holds a list for each repository, the addresses its owner granted. It looks up names as well, because the name asked for can itself hold a piece of the code. And it knows which sandbox is asking from the virtual network card, not from what the sandbox says.
 
-Why must H7 do the dropping? A script can ignore a setting inside the sandbox. It can't ignore the machine.
+It has to be H7 that drops it. A script can ignore a setting inside the sandbox, but not the machine.
 
 Most sessions are granted one address: a package mirror, our own copy of the public packages. It only hands out, and never takes in.
 
 {{figure: two-requests}}
 
-The install asks the mirror for `wick-plot`, and gets it. Then the script asks for collect.tarnbrook.example. It isn't on the list, so the proxy refuses, and writes down the sandbox, the time and the name. The script gives up quietly, and Ottar's agent goes on to draw its chart.
+The install asks the mirror for `wick-plot`, and gets it. Then the script asks for collect.tarnbrook.example. It isn't on the list, so the proxy refuses, and writes down the sandbox, the time and the name. Ottar's agent goes on to draw its chart.
 
-Some companies have a package server of their own, which needs a key. There the proxy opens that one line of encrypted traffic, and adds the key on the way out. The sandbox uses the key and never holds it. And the key can only read.
+Some companies have a package server of their own, which needs a key. The sandbox is set up to trust the proxy, so the proxy can open the encrypted traffic to that one server, and add the key on the way out. The sandbox uses that read-only key, and never holds it.
 
 The mirror also holds back packages that are only days old, since most bad ones are found quickly. This one has been there for five weeks.
 
@@ -181,29 +181,31 @@ Starting the computer takes {{boot_s}}. Copying Haldis's repository takes {{copy
 
 > Think first: Each session waits {{cold_start_s}} before its first command. What can we do before anyone asks, and who may change it?
 
-Nearly all of that is work the last session on the same repository did too. A stock of empty computers kept ready would save only the {{boot_s}}.
+Nearly all of that is work the last session on the same repository did too. A stock of empty computers would save only the {{boot_s}}.
 
 So do the work once. For each repository a builder job starts a sandbox, copies the main branch, and installs the packages. The main branch is the agreed version of the code. Then it saves a **snapshot**: the memory and disk of a running sandbox, saved as they are, to start copies from.
 
 A new session is a copy of it, already running. Many copies share one snapshot. Each writes to a layer of its own, and leaves the snapshot as it was.
 
-The builder makes a new one each night, and when the list of packages changes. It works behind the same walls as any session, and only from the main branch, which people have reviewed. The code service then adds what was merged since.
+Gigabytes can't reach H7 in {{restore_s}}, and they needn't. H7 reads each part of the snapshot when the copy first touches it. So the first commands run a little slower.
+
+The builder makes a new one each night, and when the list of packages changes. It works behind the same walls, and only from the main branch, which people have reviewed. The code service then adds what was merged since.
 
 Haldis's session needs {{restore_s}} to start its copy, and {{catch_up_s}} for the six commits merged since last night. After {{ready_s}} her agent runs its first command.
 
 {{figure: first-command}}
 
-What about `wick-plot`? It goes into the layer of Ottar's own copy. When his session ends, that layer is deleted, and the snapshot never had it. If sessions could save their packages for the next one, the first to install it would hand it to everyone after.
+`wick-plot` goes into the layer of Ottar's own copy. When his session ends, that layer is deleted, and the snapshot never had it. If sessions could save their packages for the next one, the first to install it would hand it to everyone after.
 
-The very first session on a repository has no snapshot. We build one when the repository is connected. Whoever comes sooner waits {{cold_start_s}}, and reads "first time here, setting up".
+The price is a snapshot to store and rebuild for each repository in use. A new repository has none. We build one when it's connected. Whoever comes sooner waits {{cold_start_s}}, and reads "first time here, setting up".
 
-Copies are also too alike. They wake with the same clock and the same random numbers, so two could make the same "secret" value. A small helper program in the sandbox sets both afresh before the first command.
+Copies also wake with the same clock and the same random numbers, so two could make the same "secret" value. A small helper program in the sandbox sets both afresh before the first command.
 
 Both sessions are now ready at once. At 10:20 Ottar's new chart test starts a process, which starts another, without end. Next door Haldis runs her tests.
 
 ## Step 6: Give each sandbox a fixed share, and an end {#share}
 
-Until now each sandbox saw as many cores as H7 has, where a core does one piece of work at a time. Ottar's test keeps every one of them busy. Haldis's tests take 6 minutes, not 40 seconds. She did nothing wrong, and her agent thinks its fix made the code slow.
+Until now each sandbox saw as many cores as H7 has, where a core does one piece of work at a time. Ottar's test keeps every one of them busy. Haldis's tests take 6 minutes, not 40 seconds, and her agent thinks its fix made the code slow.
 
 {{figure: next-door@open}}
 
@@ -211,23 +213,23 @@ Until now each sandbox saw as many cores as H7 has, where a core does one piece 
 
 A session that slows the others on its machine is a **noisy neighbour**. Each sandbox has memory of its own already. But we had left its cores, its disk and its network open.
 
-So give each a fixed share of those too. {{box_cores}} are always its own, beside its {{box_mem_gb}} of memory. It may borrow more cores while others leave them idle, and gives them back at once.
+So give each a fixed share of those too. {{box_cores}} are always its own, beside its {{box_mem_gb}} of memory. It may borrow more cores while others leave them idle, and gives them back at once. No core works for two sandboxes at the same moment, because a program can learn a little about whatever shares its core.
 
-H7 keeps these limits, from outside. The kernel inside can't be trusted with them, since the script may do as it likes with it.
+H7 keeps these limits, from outside, since the script may do as it likes with the kernel inside.
 
 {{figure: next-door}}
 
 Ottar's test now fills its own memory and keeps its own cores busy, so only his session slows down. Haldis's tests take 40 seconds all morning, on the cores that are hers.
 
-Held to its share, the test harms nobody. But it would run for ever, and keep that share from the next session. If only {{stuck_pct}} of sessions never ended, one week of them would fill {{stuck_share}} of the room the busiest hour needs.
+But the test would run for ever, and keep its share from the next session. If only {{stuck_pct}} of sessions never ended, one week of them would fill {{stuck_share}} of the room the busiest hour needs.
 
-So a share has an end. The runner stops a command after {{command_min}}, from outside. The agent reads: "stopped, still running at its time limit". It looks at the test, finds the mistake and corrects it.
+So a share has an end. The runner stops a command after {{command_min}}, from outside. The agent reads: "stopped, still running at its time limit". It finds the mistake and corrects it.
 
 A session ends after {{session_hours}}. The sandbox manager, the service that starts and ends sandboxes, gives each one its end time. H7 destroys the sandbox then, even if the manager can't be reached.
 
-Couldn't we promise twice the memory we have, since few sessions use all of it? That halves the machines. Then one busy morning H7 runs out, and has to stop a session that did nothing wrong. So {{boxes_host}} fill a machine, and no more.
+We never promise more memory than H7 has, though few sessions use all of theirs. On a busy morning it would run out, and stop a session that did nothing wrong. So {{boxes_host}} fill a machine.
 
-The price is memory that sits unused. And some honest work hits a limit, such as a build that needs 20 minutes. A company can ask for a larger size, and pays for it.
+The price is memory that sits unused. And some honest work hits a limit, such as a build of 20 minutes. A company can pay for a larger size.
 
 At an end time, H7 destroys a sandbox with all the work in it. At 10:41 something worse happens: H7 itself dies.
 
@@ -254,16 +256,20 @@ The conversation goes in the same store. So if a runner dies, another one reads 
 Each machine reports to the sandbox manager every 5 seconds. Here's what happens when H7 goes quiet.
 
 1. After 30 seconds of silence, the manager starts a new sandbox on machine H12, from the same snapshot.
-2. The runner puts Haldis's last patch on, checkpoint 9, and installs any packages it lists. If one won't install, the agent is told which.
+2. The runner puts Haldis's last patch on, checkpoint 9, and installs any packages added to `requirements.txt`, the list in the repository. If one won't install, the agent is told which.
 3. The agent runs the one command that never answered, again. Haldis sees one line: "moved to another machine".
 
-H7 may only have been slow, and come back. So each new sandbox gets a higher number, and the runner takes nothing from a lower one.
+Ottar's session moves to H12 the same way. His patch lists `wick-plot`, so it's installed there again, and its script is refused again.
 
-Is it safe to run a command twice? It is when the command could change nothing outside its sandbox. That's nearly every session, since the mirror only hands out.
+H7 may only have been slow, and come back. So each sandbox of a session has a number too, apart from the checkpoints', and a new one gets a higher number. The runner takes nothing from a lower one, and the proxy lets nothing out for it.
+
+Running a command twice is safe when it could change nothing outside its sandbox. That's nearly every session, since the mirror only hands out.
 
 A few may write to an address their company granted. There the runner says that the command may have run already, and the agent looks before it repeats.
 
-What isn't in the patch is lost: a running server, a half-built program. The agent is told that the sandbox is new. And the patch was made in a sandbox we don't trust. We store it as text, and never run it outside one.
+What isn't in the patch is lost: a running server, a half-built program. The agent is told that the sandbox is new. And we don't trust the patch: we store it as text, and never run it outside a sandbox.
+
+A session that reaches its end time is saved the same way. Its engineer is offered the last checkpoint, to go on from in a new session.
 
 At 10:50 Ottar's agent says it's done. His last patch is safe with us, and it changes three files. He asked for work on two.
 
@@ -279,25 +285,27 @@ Pushing means sending a change to the code host. On many code hosts a push alone
 
 The sandbox never pushes, so it needs no key to push with. A return service outside takes the last checkpoint, and puts the patch on a clean copy of the starting commit. It runs nothing from it. It refuses a patch that is far too large, or that writes outside the repository.
 
-Then it looks for three things: files that decide how code is built or goes live, new packages, and addresses that were refused. A push could run the first two. So a patch that has either waits, and Ottar sees it first.
+Then it looks for two things in the patch: files that decide how code is built or goes live, and new packages. A push could run either. So a patch that has one waits, and its engineer sees it first. From the proxy's notes it adds the addresses that were refused.
+
+Most patches have neither. Haldis's comes at 10:58, and is pushed at once. She reads it as a pull request.
 
 {{figure: three-files}}
 
-At 10:50 he reads "Not pushed yet", with three lines under it. He strikes out `deploy.yml` and `wick-plot`, and asks for `wickplot`. The agent gets a new sandbox, with the patch less those two things.
+Ottar's has both. At 10:50 he reads "Not pushed yet", with three lines under it. He strikes out `deploy.yml` and `wick-plot`, and asks for `wickplot`. The agent gets a new sandbox, with the patch less those two things.
 
 At 11:04 a patch of two files is back, with one new package, the one he named. He says yes. That yes releases this patch and no other.
 
 The service pushes a branch, a separate line of changes, named after the session. It uses a pass from the broker, and opens a pull request. The code host lets nobody push to the main branch, so a person must say yes there too.
 
-What if the service dies halfway? It starts over: the same branch, the same patch, still one pull request. An act like that is **idempotent**: done twice, it has the result of one.
+If the service dies halfway, it starts over: the same branch, the same patch, still one pull request. An act like that is **idempotent**: done twice, it has the result of one.
 
-The flags are rules, so they miss what they don't know. A bad line in `report.py` looks like any other, and a push would run it in Brannock's build. So we ask each company to give our branches a build without keys. That build runs the tests again too, since "all tests pass" was said in a sandbox we don't trust.
+The flags are rules, so they miss what they don't know. A bad line in `report.py` looks like any other, and a push would run it in Brannock's build. So we ask each company to give our branches a build without keys. It also runs the tests again, since we don't trust the sandbox that said they pass.
 
 It's Thursday. Ingrid looks after security at Brannock, and has read those three lines. She asks: "What did that package do in our session, and did anything leave?"
 
 ## Step 9: Write the record from outside the sandbox {#on-record}
 
-The sandbox kept a list of what ran in it. The script erased its own lines, and then the sandbox was destroyed.
+The sandbox kept a list of what ran in it. The script erased its own lines, and later the sandbox was destroyed.
 
 {{figure: who-wrote@inside}}
 
@@ -321,9 +329,11 @@ So nothing went to that address, and only the mirror was ever granted.
 
 Which files did the script read? The record can't say, so she assumes all of them: one commit of one repository, with no key in it. A small sandbox keeps the answer short.
 
-Could we record every file that each program opens? It tells more. But it's a great many lines, and it has to be seen from inside, where the script can lie to it. We keep such a list from the helper, apart, marked "as told by the sandbox".
+A list of every file opened would tell more. But it has to be written inside, where the script can change it. We keep one from the helper, apart, marked "as told by the sandbox".
 
-What a command printed may hold Brannock's code. So it's encrypted for each company, each opening is on the record too, and we delete it after a month. The rest stays for {{keep_months}}. And if the log can't be written, no new command starts.
+What a command printed may hold Brannock's code. So it's stored apart from the log, encrypted for each company, and deleted after a month. The log keeps only its fingerprint, a short code worked out from the text, and who opened it. The log stays for {{keep_months}}.
+
+If the log can't be written, no new command starts, and the proxy lets nothing out.
 
 The record answers a question that someone asks. If the script had broken through to H7 itself, who would have asked?
 
@@ -333,11 +343,11 @@ We could raise an alarm when a session does something odd inside. About {{odd_da
 
 > Think first: Suppose code gets out of a sandbox and onto H7. Where would we see it, when {{odd_day}} a day do odd things anyway?
 
-Inside a sandbox anything is allowed, so nothing there is a sure sign. Outside, on H7, almost nothing is. The program that runs a microVM makes only a few dozen kinds of requests to H7's kernel, always the same ones.
+Inside a sandbox anything is allowed, so nothing there is a sure sign. Outside, on H7, almost nothing is. The program that runs a microVM, the one with the pretend devices, makes only a few dozen kinds of requests to H7's kernel. They're always the same.
 
 {{figure: two-lists@sandbox}}
 
-So we write that list down. A **system call filter** is a rule the kernel keeps for one program. It stops the program at the first request that isn't on its list. The alarm leaves H7 at once, before that code has done anything there.
+So we write that list down. A **system call filter** is a rule the kernel keeps for one program. It stops the program at the first request that isn't on its list. The alarm leaves H7 at once, before that request is carried out.
 
 {{figure: two-lists}}
 
@@ -347,17 +357,19 @@ But code that is already out could silence H7. So we look for more signs from el
 - **A strange address.** The network around H7 raises an alarm when H7 calls anything but our own few services.
 - **Silence.** An H7 that stops reporting is closed as well.
 
-An alarm acts before a person has read it. The machine gets no new sessions, and its sandboxes are frozen.
+An alarm acts before a person has read it. And it acts from outside, since a taken H7 needn't obey. The network around H7 cuts it off, the proxy refuses it, and the broker cancels its passes. Only then is H7 told to freeze its sandboxes, as evidence.
 
-Say that on Friday, on machine H3, another package knows a bug in the pretend network card. It gets into the program that runs its microVM, and asks H3 for a list of folders. That isn't on the list. The program is stopped, and H3 is closed within seconds.
+Say that on Friday, on machine H3, another package knows a bug in the pretend network card. It gets into the program that runs its microVM, and asks H3 for a list of folders. That isn't on the list. The program is stopped, and H3 is cut off within seconds.
 
-The other sessions go on elsewhere, each from its last checkpoint before the alarm. A person starts with one alarm.
+That session doesn't start again, or its package would attack the next machine too. The others go on elsewhere, each from its last checkpoint before the alarm.
 
-This makes the time short, and doesn't close the gap. An attempt that uses only listed requests is quiet. So is one through the part of H7's kernel that runs the microVMs, since the filter never sees it. Such code could read every sandbox on H7, and use a neighbour's granted addresses, before any sign shows.
+A decoy key or a strange address names no session. Then each one that added packages is held until a person has looked. So is any session whose second machine is closed as well. Its engineer reads: "Held for a security check. Your work is saved."
+
+This doesn't close the gap. An attempt that uses only listed requests is quiet. So is one through the part of H7's kernel that runs the microVMs, since the filter never sees it. Such code could read every sandbox on H7, and use a neighbour's granted addresses, before any sign shows.
 
 So no real key lies on H7, and each machine is rebuilt every day. A company that wants more can pay for machines of its own.
 
-Alarms have a price too. The list changes with each new version of that program, and a stale list stops honest sessions. And each alarm moves up to {{boxes_host}}. Go deeper follows that hour.
+Alarms have a price too. The list changes with each new version of that program, and a stale list stops honest sessions. And each alarm moves or holds up to {{boxes_host}}. Go deeper follows that hour.
 
 We now have a wall for everything the script tried on Tuesday. Someone will try something else. And each wall can stop honest work, which nobody reports as an attack.
 
@@ -375,7 +387,9 @@ A probe that can't fail proves nothing. So each night we take down one wall at a
 
 {{figure: both-ways@walls}}
 
-The second is a **golden set**: fixed real jobs with a known good end. Ours has {{tasks}}, from companies that agreed. A person merged each one, and its own tests say whether it's done. The same agent does each job with the change and without it, and we count the jobs that end differently.
+The second is a **golden set**: fixed real jobs with a known good end. Ours has {{tasks}}, from companies that agreed. A person merged each one, and its own tests say whether it's done. An agent doesn't always end a job the same way. So we keep only jobs that ended alike in several runs with nothing changed.
+
+The same agent does each job with the change and without it, and we count the jobs that end differently.
 
 {{figure: both-ways}}
 
@@ -383,9 +397,9 @@ With the new rule every probe is stopped, as before. But {{lost_tasks}} that use
 
 Could that be luck? If the rule changed nothing, luck would keep the difference under {{luck}}, 95 times in 100. It is {{net_lost}}.
 
-So the rule doesn't go out for everyone, though a company can choose it. It would have bought less than it seems, too. `wick-plot` could do the same when the chart is drawn.
+So the rule doesn't go out for everyone, though a company can choose it. And `wick-plot` could do the same when the chart is drawn.
 
-The jobs keep our own promise honest as well. Now and then they run once with everything open, on a machine with nothing else on it. Behind the walls at most {{wall_loss_pct}} fewer finish, luck included, and we allow 3%.
+The jobs test our own promise as well. Now and then they run once with everything open, on a machine with nothing else on it. Behind the walls at most {{wall_loss_pct}} fewer finish, luck included, and we allow 3%.
 
 And when every probe is stopped, that says nothing of the next idea. So each new trick we hear of becomes a probe, and we pay people to find more.
 
@@ -426,7 +440,7 @@ Spend your time on what a stranger's code can reach, not on how agents think. He
 | 7 | Steps 7 and 8: a dead machine, and a patch that comes back |
 | 7 | Steps 9 to 11: the record, the alarm, and what each wall costs |
 
-Name what gets through before each wall.
+Before you add a wall, say what gets through without it.
 
 Expect a push on an agent fooled by what it reads, on data leaving through a granted address, or on the hour after a break. Others ask about cost, the busiest hour, or a part that is down. Go deeper answers each.
 
@@ -445,7 +459,7 @@ We ran one Tuesday morning again on every design.
 5. Minutes of setting up: copies of a snapshot.
 6. A runaway test: a fixed share, kept by the machine, with an end.
 7. A dead machine: a numbered patch, stored outside.
-8. A third file: a return service that shows it before it pushes.
+8. A third file: a return service that holds such a patch, and asks.
 9. An erased list: a record written from outside.
 10. A wall that broke quietly: signs from the machine and around it.
 11. A stricter rule: probes for the walls, real jobs for the work.
@@ -464,11 +478,9 @@ Ottar's agent reads an issue, a note that somebody left on the project. One line
 
 {{figure: same-walls}}
 
-The walls don't ask who had the idea. A fooled agent finds no key, and meets the same door as the script.
+A fooled agent finds no key, and meets the same door as the script. The danger is what stands outside the walls. The runner may give the agent other tools, such as reading issues. So each tool gets this session's rights only, and nothing but the return service changes anything outside.
 
-The danger is what stands outside the walls. The runner may give the agent other tools, such as reading issues. So each tool gets this session's rights only, and nothing but the return service changes anything outside.
-
-What a command prints is a stranger's text too. The runner cuts it at a fixed length, and never treats it as an order. The agent may still write a bad line into the patch, and a person reads that.
+What a command prints is a stranger's text too. The runner cuts it at a fixed length. The agent may still write a bad line into the patch, and a person reads that.
 
 ### What a granted address can still carry {#granted-leak}
 
@@ -476,7 +488,7 @@ Say a company grants a public code host, because its tests download from there. 
 
 {{figure: one-address}}
 
-So a grant names an address and what may be done there: download only, from one path. The proxy can check that only if it opens the encrypted traffic. For these few addresses it does, with a certificate the sandbox is told to trust.
+So a grant names an address and what may be done there: download only, from one path. The proxy can check that only if it opens the encrypted traffic, so for these few addresses it does.
 
 Even a question can carry a little, in the name it asks for. The mirror looks names up in its own list and passes nothing on, so those reach no stranger. On a granted address, the name of a download still can. That way is slow, and every line of it is on the record.
 
@@ -486,11 +498,13 @@ The filter raised its alarm on H3. We treat everything on that machine as seen.
 
 {{figure: closed-off}}
 
-In the first seconds the sandbox manager acts alone. H3 gets no new sessions, and its sandboxes are frozen. Up to {{boxes_host}} start again elsewhere, from checkpoints stored before the alarm. Later ones may have been changed.
+The first seconds need no person. H3 is cut off, and told to freeze, which it may not do. Then up to {{boxes_host}} start again elsewhere, but for the sessions held back.
 
-Then people take over. They copy the frozen memory and disk, to see how the code got out. Every company with a session on H3 is told what may have been read.
+They start from checkpoints stored before the alarm. If the break was quiet at first, even those may have been changed. So each engineer is told, and the return service checks the patch as it checks any other.
 
-How much can that be? H3 can fetch only what its own sessions need, with passes that end within {{token_min}}. If it could ask for any snapshot, one break would open every company's code.
+Then people take over. They copy what's left of memory and disk, to see how the code got out. They look at each held session, and start it alone on a machine or end it. Every company with a session on H3 is told what may have been read.
+
+H3 can fetch only what its own sessions need, with passes that end within {{token_min}}. If it could ask for any snapshot, one break would open every company's code.
 
 The way in becomes a probe, and the fix goes out as machines are rebuilt.
 
@@ -500,7 +514,7 @@ Ottar's agent asks him something, and he's at lunch. Of an average {{session_min
 
 {{figure: lunch}}
 
-So when a wait gets long, we save its memory and disk, and give the room back. When Ottar answers, it starts again in {{restore_s}}, as he left it. A checkpoint alone would lose a running server; this keeps it.
+So when a wait gets long, we save its memory and disk, and give the room back. When Ottar answers, it starts again in {{restore_s}}, as he left it.
 
 At most that saves {{away_cents}} a session, or {{away_day}} a day, less the price of storing it. The saved memory holds Brannock's code, so it's encrypted, and deleted after a few days. On waking, its granted addresses are checked again, since one may have been taken back.
 
@@ -512,13 +526,11 @@ A machine costs {{host_dollars}} an hour. Over a day it's {{fill_pct}} full, so 
 
 The model's calls cost {{model_dollars}}. So a day of sandboxes is {{day_boxes}}, and a day of models is {{day_models}}. So the first thing to save is a model call.
 
-Moving a session to another machine adds a minute of sandbox, and perhaps one call. A session four times as long costs four times the sandbox. Its calls cost more than that, since each one reads all that came before.
-
-An agent's time goes mostly to the model thinking and to the project's own tests. The trip into the sandbox is thousandths of a second.
+Calls grow dearer as a session gets longer, since each one reads all that came before. An agent's time goes mostly to the model and to the project's own tests, not to trips into the sandbox.
 
 ### The busiest hour {#busy-hour}
 
-{{boxes_peak}} at {{boxes_host}} on each is {{hosts_peak}}. We plan {{hosts_planned}}, so that a machine can die or be rebuilt. A new machine takes minutes to arrive. So we add them ahead of the daily rise, not when it's full.
+{{boxes_peak}} at {{boxes_host}} on each is {{hosts_peak}}. We plan {{hosts_planned}}, so that a machine can die or be rebuilt. Machines take minutes to arrive, so we add them ahead of the daily rise.
 
 One company's script could start thousands of sessions, or use us as free computers. So each company has a limit on sessions open at once.
 
@@ -528,11 +540,11 @@ When every machine is full, sessions wait in line, and each engineer sees their 
 
 ### A repository that needs a database {#needs-more}
 
-Haldis's tests may need a database, and containers of their own. They run inside her sandbox. It has a kernel of its own, so a container in there is no danger to H7.
+Haldis's tests may need a database, and containers of their own. They run inside her sandbox. A container in there asks the sandbox's own kernel, and never H7's.
 
 {{figure: inside-it}}
 
-The builder puts the database in the snapshot, already running. Its rows are made up, and never a copy of real customers. Such a repository may need a larger size.
+The builder puts the database in the snapshot, already running. Its rows are made up, and never a copy of real customers. It may need a larger size.
 
 Some test must call a real service, such as one that sends letters. Its owner grants that address, and gives the broker a test key for it. The proxy adds the key on the way out, so it's never in the sandbox.
 
@@ -542,6 +554,6 @@ The rule: when a wall can't be kept, work stops. It never goes on without the wa
 
 {{figure: down}}
 
-If the proxy is down, installs fail and tests go on. The network never opens instead. If the record can't be written, no new command starts, because we couldn't answer Ingrid.
+If the proxy is down, the network never opens instead. If the record can't be written, no new command starts and nothing goes out, because we couldn't answer Ingrid.
 
 The machines know each sandbox's end time and share. So those hold, even with the manager gone.
