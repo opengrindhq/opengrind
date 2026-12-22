@@ -1,10 +1,14 @@
 ## The question {#question}
 
-A company sells an API that summarises documents. Many customers share it, and each pays for the words it writes. Every customer has a plan, which says how much it may call, and a cap, the most it will spend in a month. Design the layer in front of the API. It lets each call in or refuses it, and it counts what each customer owes.
+A company sells an API that summarises documents. Many customers share it, and each pays for the words it writes. Every customer has a plan, which says how much it may call, and a cap, the most it will spend in a month.
+
+Design the layer in front of the API. It lets each call in or refuses it, and it counts what each customer owes.
 
 {{figure: question}}
 
-Here's one problem to keep in mind. Maple, a small software firm, has 10 cents left under its cap. Five calls start at the same moment. Each may cost up to 4 cents, and we learn the real cost only when a call finishes. How many of them may run? Step 5 answers it.
+Here's one problem to keep in mind. Maple, a small software firm, has 10 cents left under its cap. Five calls start at the same moment.
+
+Each may cost up to 4 cents, and we learn the real cost only when a call finishes. How many of them may run? Step 5 answers it.
 
 {{figure: ten-cents@five-calls}}
 
@@ -29,7 +33,7 @@ So the layer has four jobs:
 - Keep one customer's heavy work from taking the API away from the others.
 - Show each customer what it has used and what it costs, minutes after the calls.
 
-We're not building payments, tax, sign-in or API keys. Each call arrives with a key that names its customer. An answer is sent whole, not word by word. And we start with one region.
+We're not building payments, tax or sign-in. Each call arrives with a key that names its customer. An answer is sent whole, not word by word. And we start with one region.
 
 ## The numbers that matter {#numbers}
 
@@ -37,7 +41,7 @@ Five numbers decide the design.
 
 - **{{peak_calls}} at the busiest hour.** One machine can't check them all. Once there are many, no single one sees all of a customer's calls.
 - **{{check_budget}} for the check.** That's room for one trip to a store in memory nearby, not for a chain of trips.
-- **{{harbor_heavy}} at once from one customer.** Harbor, a large insurer, sends {{harbor_rate}}. When its documents get long, each call runs for {{heavy_call_s}} instead of {{call_s}}. The whole API has room for {{api_room}}.
+- **{{harbor_heavy}} at once from one customer.** Harbor, a large insurer, sends {{harbor_rate}}. When its documents get long, each call runs for {{heavy_call_s}} instead of {{call_s}}. The API has room for {{api_room}}.
 - **{{harbor_updates}} to one database row.** That's what Harbor's calls need if the database checks its money on every call. It's more than one row takes.
 - **{{month_records}} in a month.** That's Harbor alone, if it kept its full rate. It's too many to add up each time someone opens the usage page.
 
@@ -64,7 +68,7 @@ Maple's bucket is full when the script starts. In the first second {{first_secon
 
 It costs a few numbers in memory for each tenant. When the gateway restarts, every bucket is full again, so a tenant may get one extra burst.
 
-One gateway can't carry {{peak_calls}}, though. And if it stops, the API is gone for everyone.
+One gateway can't carry {{peak_calls}}, though. And if it stops, nobody can reach the API.
 
 ## Step 2: Share one count across every gateway {#one-count}
 
@@ -88,7 +92,9 @@ The refill, the check and the take are one **atomic step**: nothing else can com
 
 The trip stays inside our region. It takes {{check_ms}} for the slowest 1% of calls, inside the {{check_budget}} we have.
 
-The cost: every call waits for that trip, and none gets in without the store. One node, meaning one machine of the store, takes {{store_node_steps}}. Step 3 adds a second step to every call, which leaves too little to spare. So we split the store by tenant over {{store_nodes}}, each with a copy. All of a tenant's counts stay together on one node.
+The cost: every call waits for that trip, and none gets in without the store.
+
+One node, meaning one machine of the store, takes {{store_node_steps}}. Step 3 adds a second step to every call, which leaves too little to spare. So we split the store by tenant over {{store_nodes}}, each with a copy. All of a tenant's counts stay together on one node.
 
 A rate counts how often calls arrive. It says nothing about how long each one runs.
 
@@ -104,7 +110,9 @@ Calls running at once are the rate times the time. When each call takes {{call_s
 
 The API can run {{api_room}}. A normal peak leaves {{spare_room}} of that spare. Harbor's long calls are 19,000 more than usual, so they take all the spare room and still want more.
 
-So each plan also says how many calls may run at once. That's a **concurrency limit**. The quota store keeps the count next to the bucket. In the same atomic step that takes a token, the call takes a slot. If either is missing, it's refused and takes neither. When the call ends, the gateway gives the slot back.
+So each plan also says how many calls may run at once. That's a **concurrency limit**. The quota store keeps the count next to the bucket.
+
+In the same atomic step that takes a token, the call takes a slot. If either is missing, it's refused and takes neither. When the call ends, the gateway gives the slot back.
 
 Harbor's limit is {{harbor_at_once}}. Now its long calls take a thousand of the spare slots and no more. The rest get a 429.
 
@@ -134,7 +142,9 @@ A tenant's share comes from its plan. Harbor pays for ten times Maple's limit, s
 | Keep some servers for each large tenant | Works at a cost: Harbor's servers do nothing on its quiet days |
 | A line for each tenant, and the smallest share goes next | Our pick |
 
-A real server runs {{server_slots}} at once. Even when it's full of {{heavy_call_s}} calls, a slot frees every {{slot_free_s}} on average. A call that has waited {{queue_wait}} is refused with a 503, "busy, try again", and costs nothing.
+A real server runs {{server_slots}} at once. Even when each one runs for {{heavy_call_s}}, a slot frees every {{slot_free_s}} on average.
+
+A call that has waited {{queue_wait}} is refused with a 503, "busy, try again", and costs nothing.
 
 The cost: a running call is never stopped, so even the next in line waits for a slot. Each server knows only its own calls, so shares are right on average, not exactly. And if the API stays full, tenants above their share are slow until we add servers.
 
@@ -167,7 +177,7 @@ If the first `UPDATE` changes no row, the call doesn't fit. It's refused with a 
 
 {{figure: ten-cents@held}}
 
-Two calls hold 8 cents, and the other three are refused. The two finish at 3 cents each, so 6 are spent and 4 are free. One more call fits, and costs 3. Now 9 are spent, and the last cent buys nothing.
+Two calls hold {{max_cost}} each, and the other three are refused. The two finish at 3 cents each, so 6 are spent and 4 are free. One more call fits, and costs 3. Now 9 are spent, and the last cent buys nothing.
 
 How bad was counting at the finish? Maple can run {{maple_at_once}} at once, so it could go over by {{finish_over}}. That's small against a cap of 500 dollars. But some tenants set a cap of 20 dollars, thousands may be near theirs, and we pay for whatever slips past.
 
@@ -206,7 +216,6 @@ The cap still holds, by a short chain. All leases fit under the cap, all holds f
 
 The costs are at the edges:
 
-- The database's "spent" runs a lease or two ahead of the truth.
 - A lowered cap stops new leases at once, but the open one runs on for up to {{lease_life}}.
 - The first call after a quiet minute finds no open lease. That one call waits for the database, and can miss our time limit.
 
@@ -220,7 +229,7 @@ An API server sends Maple its summary. Then it dies, before it writes down what 
 
 > Think first: A machine can die between any two steps. Which should happen first, the answer to Maple or the record of what it used?
 
-Turn the order around: the record first, the answer second. The API server knows how many words it wrote. Before the answer leaves, it writes a usage record to a **durable log**, such as Kafka. That's a list that only grows, kept on three machines, so losing one loses nothing.
+Turn the order around. The API server knows how many words it wrote. Before the answer leaves, it writes a usage record to a **durable log**, such as Kafka. That's a list that only grows, kept on three machines, so losing one loses nothing.
 
 {{figure: who-knows}}
 
@@ -234,7 +243,9 @@ A record looks like this:
 
 The answer goes out only when the log says "saved".
 
-A log write can also get stuck and land much later, when the caller has long given up. So a record has a deadline. The log stamps each record with the time it was saved. It counts only if that's within {{call_limit}} of the call being let in. After that no answer goes out, and the call is free.
+A log write can also get stuck and land much later, when the caller has long given up. So a record has a deadline.
+
+The log stamps each record with the time it was saved. It counts only if that's within {{call_limit}} of the call being let in. After that no answer goes out, and the call is free.
 
 | Option | Verdict |
 |---|---|
@@ -256,9 +267,9 @@ Only the client knows that the second call is the first one again. So it puts a 
 
 The quota store looks at the id first, in its atomic step:
 
-- **A new id** is marked as running. The call takes its token, its slot and its hold.
-- **A copy of a running call** takes nothing, and is told to ask again shortly.
-- **A copy of a finished call** takes nothing either. The gateway sends the saved answer.
+- A new id is marked as running. The call takes its token, its slot and its hold.
+- A copy of a running call takes nothing, and is told to ask again shortly.
+- A copy of a finished call takes nothing either. The gateway sends the saved answer.
 
 The API server saves each answer under its id, just before it writes the record. So an answer that was billed can be fetched again.
 
@@ -270,7 +281,9 @@ The log can still hold two records for M7. A server that hears nothing back from
 
 Ids and answers are kept for {{resend_h}}. After that, an id counts as a new call. The answers of one busy day can reach {{answers_day}}, so they go in a store on disk that drops them by age, not in memory.
 
-The cost is that store, and a call without an id is refused. If the server running a call dies, the id stays marked until its slot frees, after {{call_limit}}. Until then the client is told to wait, and then the copy runs.
+The cost is that store, and a call without an id is refused.
+
+If the server running a call dies, the id stays marked until its slot frees, after {{call_limit}}. Until then the client is told to wait, and then the copy runs.
 
 The log now has everything an invoice needs. But Maple can't see any of it.
 
@@ -294,17 +307,19 @@ The log is split by tenant, so every copy of an id reaches the same meter. It re
 
 A call counts in the minute it was let in. Its record may come up to {{call_limit}} later, so a minute isn't complete until that long after it ends. The page says how far it has counted. On 26 June, Maple's says "$430, up to 14:05".
 
-So the page runs about {{page_lag}} behind. That's fine for reading, and wrong for refusing. At its full rate, Maple could spend {{lag_over}} in that time. So the cap never reads these totals. It uses the leases.
+So the page runs about {{page_lag}} behind. That's fine for reading, and wrong for refusing. At its full rate, Maple could spend {{lag_over}} in that time. So the cap uses the leases, never these totals.
 
 And the leases sit in the memory of one quota node, and nodes stop.
 
 ## Step 10: Keep the cap when a quota node stops {#node-stops}
 
-Go back to Maple's last 10 cents, now all in one lease. Two calls hold 4 cents each. Then their quota node stops. Its copy runs a few milliseconds behind, and has seen only the first hold. It shows 6 cents free. Let one more call in, and the three can cost 12.
+Maple's last 10 cents are now all in one lease. Two calls hold 4 cents each. Then their quota node stops.
+
+Its copy runs a few milliseconds behind, and has seen only the first hold. It shows 6 cents free. Let one more call in, and the three can cost 12.
 
 > Think first: The quota node with Maple's lease stops, and its copy missed the last hold. What may the copy do about money?
 
-A copy taking over for a machine that stopped is a **failover**. This copy takes over, but it doesn't trust the lease it was copied. It asks the database for a new one.
+A copy taking over for a machine that stopped is a **failover**. This copy doesn't trust the lease it was copied. It asks the database for a new one.
 
 {{figure: copy-behind}}
 
@@ -336,11 +351,13 @@ It's midnight on 30 June. One of Maple's calls started at 23:59:50 and is still 
 
 Don't bill from the live totals. Wait until June can't change, then count it again.
 
-First, which month is that late call in? A call belongs to the month whose lease paid for it. Maple's was let in on a June lease, so it's a June call, even though it ends in July. No June lease runs past midnight, and a record counts only within {{call_limit}} of its call. So a minute after midnight, June is fixed.
+A call belongs to the month whose lease paid for it. Maple's was let in on a June lease, so it's a June call, even though it ends in July.
+
+No June lease runs past midnight, and a record counts only within {{call_limit}} of its call. So a minute after midnight, June is fixed.
 
 {{figure: month-end}}
 
-The log's records are also kept as files, in cheap storage for large files. The month closes {{close_h}} after midnight, once the files holding that last minute are complete. Then the invoice job reads June's records and counts them again.
+The log's records are also kept as files, in cheap storage. The month closes {{close_h}} after midnight, once the files holding that last minute are complete. Then the invoice job reads June's records and counts them again.
 
 ```sql
 -- June, counted again from the files
@@ -357,7 +374,7 @@ WHERE lease_month = '2026-06'
 GROUP BY tenant;
 ```
 
-It leaves out records that came too late, and keeps the first record of each id. Each cost uses the price written in the record, so a price change can't rewrite June.
+It leaves out records that came too late, and keeps the first record of each id. Each cost uses the price in the record, so June keeps June's prices.
 
 Then it compares its sum with the minute totals, and with the cap. Checking two separate counts against each other is a **reconciliation**. If they agree, the invoice goes out. If not, a person looks first.
 
@@ -397,7 +414,7 @@ Here's what each store holds, and what happens when it stops.
 
 ## In the interview {#interview}
 
-Spend your time where the interviewer will push: the cap under calls that start together, and the records behind the invoice. Here's one way to use 45 minutes.
+Spend your time where the interviewer will push: calls that start together, and the records behind the invoice. Here's one way to use 45 minutes.
 
 | Minutes | What to cover |
 |---|---|
@@ -423,7 +440,7 @@ What each level should show:
 
 ## Recap {#recap}
 
-We started with one gateway and a count for each tenant, and let each problem break it.
+We started with one gateway, and let each problem break it.
 
 1. A script that never stops: a bucket for each tenant.
 2. Many gateways: one shared count, changed in one step.
@@ -443,7 +460,7 @@ Check yourself:
 
 ## Go deeper {#go-deeper}
 
-These go past what most interviews reach. Read them once the core makes sense.
+These go past what most interviews reach.
 
 ### A gateway dies in the middle of a call {#lost-finish}
 
@@ -451,11 +468,13 @@ The gateway tells the quota node when a call ends. If it dies first, nobody does
 
 {{figure: lost-finish}}
 
-The slot frees itself after {{call_limit}}. The money can't simply come back then, because the call may have run and cost something. So a hold with no finish counts at its most. Its lease is settled from the records, just like a lost node's. If a record names the call, that's what it cost. If none does, the call was free.
+The slot frees itself after {{call_limit}}. The money can't simply come back then, because the call may have run and cost something.
+
+So a hold with no finish counts at its most. Its lease is settled from the records, just like a lost node's. If a record names the call, that's what it cost. If none does, the call was free.
 
 The same rule covers a server that can't tell whether its record was saved. It sends no answer, and reports no cost. The records decide.
 
-A finish can also come late, or twice. Each one names its request id, and the first removes the hold. After that there's nothing left to change.
+A finish can also come late, or twice. The first one removes the hold, so a second changes nothing.
 
 ### When the check can't be made: refuse or let in? {#open-or-closed}
 
@@ -463,7 +482,7 @@ The gateway waits {{check_budget}} for the quota store, then gives up. What it d
 
 For the rate, letting calls in is fine for a few seconds. Each gateway keeps a small bucket of its own for each tenant, so the API stays protected.
 
-For the cap, letting calls in means we may pay for them. One node's calls can cost up to {{open_cost}} before its copy takes over. We refuse with a 503, because we agreed that's better than unpaid calls. A product that sells uptime might let in tenants whose last known spend was far from their cap, and accept the bill.
+For the cap, letting calls in means we may pay for them, up to {{open_cost}} before one node's copy takes over. We refuse with a 503, because we agreed that's better than unpaid calls. A product that sells uptime might let in tenants whose last known spend was far from their cap, and accept the bill.
 
 The database can stop too. Then no new leases come. Open ones run on, so busy tenants notice within seconds, and quiet ones within {{lease_life}}. A second machine has every write, so the database is usually back sooner than that.
 
