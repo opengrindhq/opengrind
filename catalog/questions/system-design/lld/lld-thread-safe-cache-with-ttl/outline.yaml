@@ -80,11 +80,11 @@ scope:
     - you: What unit is time in, and at which moment exactly is a value gone?
       them: Whole numbers, passed in on every call, in order. A value stored at 0 for 10 is good at 9 and gone at 10.
     - you: What happens when I store a key that's already there, and what does a read give when there's nothing?
-      them: The new value replaces the old one and its time starts again. A missing or expired key gives the empty string.
+      them: The new value replaces the old one and its time starts again. A missing or expired key gives the empty string, and removing one answers false.
     - you: Can one entry have its own time to live?
       them: Yes. A time below 1 is refused and changes nothing.
     - you: Does something remove expired entries in the background?
-      them: No. An entry goes when a call finds it expired, or when the owner asks for a clean-up. The count of live entries leaves the expired ones out.
+      them: No. An entry goes when a call finds it expired, or when the owner asks for a clean-up. The count of live entries leaves the expired ones out, and counting or listing removes nothing.
     - you: When several threads want one missing key, who loads it?
       them: The first to ask. The others wait, in the order they asked. If the load fails they ask again, and the first to do so loads.
     - you: Will the number of entries be limited?
@@ -102,7 +102,7 @@ scope:
     - Two calls at once give the same result as one after the other.
     - A slow load never holds up a read of another key.
     - A request that can't be met changes nothing and never throws.
-    - A new rule for which entry leaves is a new class, not another branch.
+    - A new rule for which entry leaves is a class of its own, not another branch.
   not_now:
     - Saving to disk. After a restart the cache is empty and fills again.
     - Sharing one cache between several servers.
@@ -121,7 +121,7 @@ steps:
       Remember the answer. The prompt's nouns are cache, key, value, entry, clock, thread and loader. A key and a value are
       strings, and the clock and the thread arrive as arguments, so none of those needs a class. Entry and loader: not yet. What has a
       job is the thing that holds the scores: CacheStore, a map from a match to its score. put stores one, get
-      reads one, remove takes one out, and size and keys say what's there. TtlCache is the class we were asked for. It's a thin
+      reads one, remove takes one out, and size and keys say what's there. TtlCache is the class the tests call. It's a thin
       front that passes each call on, so what's behind it can change.
     moves: [simplest-design]
     cost: The front does nothing yet but pass calls along. The scores live in memory, so a restart starts empty.
@@ -272,7 +272,7 @@ steps:
     ask: 'The derby ended at second 10 and nobody has asked for it since. Is it a problem that it''s still in the map?'
     wrong:
       - says: 'Let size remove the dead ones while it counts them'
-        works_at_a_cost: 'it saves memory, but then asking a question changes the data; we were told size and keys remove nothing'
+        works_at_a_cost: 'it saves memory, but then asking a question changes the data; we agreed that counting and listing remove nothing'
     exit: At second 10 the cache holds three scores and one has ended. What do size and stored say, and what makes them agree again?
 
   # code: none from the reference, which never fetches. Two short fenced blocks, java then python: the caller's get, fetch, put,
@@ -289,7 +289,7 @@ steps:
       Holding the lock does give one fetch for the derby. But the one lock covers every match, so a slow fetch of
       one holds up all the others. So never do slow work while holding a lock that others need. Mia's thread asks, is told the
       derby is missing, and lets go. It fetches for 2 seconds holding nothing. Then it comes back and stores
-      the score. The cache never fetches anything itself, so there's no Loader interface; real code wraps the calls in one getOrLoad(key, loader),
+      the score. The cache never fetches anything itself, so there's no Loader class; real code wraps the calls in one getOrLoad(key, loader),
       in Go deeper. At second 11 Omar gets 0-0 at once.
     moves: [wrong-answer-failing]
     cost: >-
@@ -451,7 +451,7 @@ steps:
       Limit 2 at second 27: the cup is dead and goes; the derby and the semi stay. At 28 the derby is read, use 14, and
       then the semi, use 15. The cup is stored again, 1-0. Three are held and none is dead, so the lowest number goes: the derby.
     cost: >-
-      Every read now writes a number, so a lock that lets readers share no longer helps a get. Finding the lowest walks all the entries: fine for thousands, slow for millions. A map kept in order of use finds it
+      Every read now writes a number, so a lock that lets readers share no longer helps a get. A trim walks all the entries once for the dead, then once for each score it pushes out: fine for thousands, slow for millions. A map kept in order of use finds it
       in one step, but the clean-up before it still walks them all: one step needs that dropped, or a second order, by end time. A limit of two is for the drawing; a live derby is lost, and must be fetched again.
     leaves_open: '"Used longest ago" is written into the store. The people who run the app already have another rule in mind.'
     numbers: []
@@ -532,7 +532,7 @@ go_deeper:
     covers: >-
       Java and Python blocks to read: a condition on the coordinator's lock; wait in a loop while the load is on; finish and
       fail wake all. Finish or fail in a finally. Hand the score over in the Flight: with a limit of 1 it can be pushed out before
-      Noor asks again. Read a clock that never jumps back, inside the lock: a time read before waiting for it can be stale.
+      Noor asks again. One gap: that score may have ended, so keep its end there too. Read the clock inside the lock.
     pictures: [asleep]
   - id: remove-mid-load
     title: 'A put or a remove during a load'
@@ -546,7 +546,7 @@ go_deeper:
     title: 'A waiting thread that gives up'
     covers: >-
       Change: Flight (each waiter is a name and when it began), LoadCoordinator (drops those too old, in place, so the
-      order holds), TtlCache (waiting has no time today). Same: store, Entry, rule. A loader that dies: give the load a start time too; past it the next to ask loads, and
+      order holds), TtlCache (waiting and fail_load have no time today). Same: store, Entry, rule. A loader that dies: give the load a start time too; past it the next to ask loads, and
       the late finish is refused. The fetch's own limit is shorter.
     pictures: [twist-waiter-timeout]
   - id: remember-failure
@@ -570,9 +570,9 @@ go_deeper:
     title: 'When one lock is too slow'
     covers: >-
       Lock striping: several pairs of a store and its coordinator, chosen by the key's hash, so both locks are split. Change: TtlCache
-      (picks the pair), CacheStore (lends its lock). Same: LoadCoordinator, Entry, Flight, the rule. size, keys
+      (picks the pair), CacheStore (lends its lock, counts without retaking it). Same: LoadCoordinator, Entry, Flight, the rule. size, keys
       and purge visit all, with every lock in one order. The limit becomes per pair, so "longest ago" is too.
-      Before that: call get first and begin_load only on a miss.
+      First: begin_load only on a miss.
     pictures: [twist-striping]
   - id: coding-round
     formats: [machine-coding]
