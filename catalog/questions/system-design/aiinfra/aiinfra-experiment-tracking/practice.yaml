@@ -1,0 +1,201 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the service that records {{runs_month}} of training, each reporting {{metrics_per_step}} every {{step_s}}.
+  It takes one line of setup and never slows training. People compare up to {{chart_runs}} on a chart and in a table,
+  and trace a model version back to exactly what made it, even years later. Old runs are kept cheaply, and one team never
+  sees another's.
+plan:
+- part: 'Scope: the runs, what they report, who asks later'
+  minutes: 5
+- part: 'Recording a run and logging it, through an outage and a crash'
+  minutes: 14
+- part: Comparing runs on a chart and in a table
+  minutes: 9
+- part: 'Tracing a model, and keeping what it needs'
+  minutes: 12
+- part: Keeping teams apart, and showing it
+  minutes: 5
+checkpoints:
+- id: changed-on-the-line
+  case: Maya's settings file says learning rate 0.0001, and she starts the run with 0.0003 on the command line. What does
+    your record say?
+  passes: 0.0003, because a library reads the settings after the program has loaded them, with no help from her.
+  steps:
+  - record
+  hints:
+  - Which place holds the value the run really uses?
+  - The program itself knows its settings once it has loaded them.
+  - Let a library in her program read the loaded settings and write the record at the start.
+- id: slow-tracker
+  case: The tracker takes a whole second to answer each call this morning. How much slower is training?
+  passes: Not at all. A step puts its values on a list and goes on, and another thread sends them about once a second.
+  steps:
+  - handoff
+  hints:
+  - What does the training step do with the tracker's answer?
+  - Sending can happen beside training, not inside a step.
+  - Put values on a list in memory, and let a second thread send them in batches.
+- id: night-away
+  case: The tracker is away from midnight to 9:00, and training crashes at 3:10 and restarts on other machines. Which points
+    are lost?
+  passes: None, if the first machines are still there. Every point was on disk before it was sent, and a separate program on
+    each machine sends the file at 9:00.
+  steps:
+  - outage
+  hints:
+  - What survives when a program crashes?
+  - The program that wrote the file may never run on that machine again.
+  - Write to a file on disk first, and let a small program outside training send it and clear it.
+- id: sent-twice
+  case: Ingest stores a batch, but its answer gets lost, so the same batch is sent again. What does the chart show?
+  passes: The same as before. A point is stored under its run, attempt, metric and step, so the second copy lands on the
+    first, and buckets are worked out from stored points.
+  steps:
+  - outage
+  - chart
+  hints:
+  - How would you tell the second copy from a new point?
+  - A point's place can come from what it is, not from when it arrived.
+  - Store each point under its run, attempt, metric and step, and make coarse copies from what is stored.
+- id: repeated-steps
+  case: Step 246,000 was logged before the crash and again after the restart from step 244,800. The older value arrives
+    last. Which one is drawn?
+  passes: The one from after the restart. Each attempt says the step it went on from, and a step is read from the latest
+    attempt that went on from an earlier one.
+  steps:
+  - attempts
+  hints:
+  - Which value did the finished model go through?
+  - Arrival order says nothing here. What could each start of the program tell you?
+  - Number each start, store the number with its points, and note the step it went on from.
+- id: one-jump
+  case: One step's loss jumps to 9.8 among {{steps_per_pixel}} that share a pixel. Can Maya see it on the whole run's chart?
+  passes: Yes. Each bucket keeps its lowest and highest value as well as its average, so the jump shows in the band.
+  steps:
+  - chart
+  hints:
+  - What does an average do to one odd value among hundreds?
+  - Which values in a group must survive for a jump to show?
+  - Keep lowest, highest, sum and count for each bucket, and draw a band behind the line.
+- id: three-week-runs
+  case: Maya opens a page of charts of runs that lasted three weeks. Why doesn't the page take half a minute?
+  passes: The charts read copies made ahead of time, the coarsest with a bucket for every pixel. Longer runs get a coarser
+    copy, so each curve needs about ten buckets a pixel at most.
+  steps:
+  - chart
+  hints:
+  - How many points would you read if you started from the raw ones?
+  - The folding could be done before anyone asks.
+  - Keep copies at several sizes, and read the coarsest that still fills the chart.
+- id: what-changed
+  case: Runs 412 and 398 have {{settings_per_run}} each. Maya wants only what differs. What does she see?
+  passes: The learning rate and the warm-up steps, the lines of code that changed and the data's version. The seed and output
+    folder stand apart, since they nearly always differ.
+  steps:
+  - table
+  - pin
+  hints:
+  - Would she find it by reading both lists?
+  - Think of a setting as a row with a run, a name and a value.
+  - Ask the database for the names whose values aren't the same in the two runs.
+- id: same-table-name
+  case: Run 398 and run 412 both read "clicks", three weeks apart, and the table is rewritten every night. Did they read the
+    same data?
+  passes: No, and the records say so, with version 1,204 for one and 1,225 for the other. Those lines can't be edited later.
+  steps:
+  - pin
+  hints:
+  - What does the name "clicks" stand for next month?
+  - The table's store gives each rewrite its own number.
+  - Record the version a table had, and a code worked out from a file's bytes, and never change them.
+- id: only-a-version
+  case: Omar has only "version 8". Which tables does he end up with?
+  passes: Clicks and reviews. The links go from the version to its checkpoint, to run 412 and its clicks, then through Ben's
+    checkpoint to run 377 and its reviews.
+  steps:
+  - trace
+  hints:
+  - What did run 412 start from?
+  - Each "came from" can be a small row, written when it happens.
+  - Follow links from version to checkpoint to run to data, and go on wherever a run started from a checkpoint.
+- id: big-bill
+  case: Storage for three years of runs would cost {{ckpt_all_cost}}. What do you cut first?
+  passes: Checkpoints. Keeping the final and the best of each run brings that to {{ckpt_kept_cost}}. The points hardly count,
+    and move to cheaper storage as they age.
+  steps:
+  - keep
+  hints:
+  - Which part of a run is the largest?
+  - One checkpoint is {{ckpt_bytes}}, and a run saves {{ckpts_saved}}.
+  - Keep two checkpoints a run, and give points, output and records each their own rule.
+- id: borrowed-checkpoint
+  case: Ben's checkpoint at step 200,000 is neither his best nor one of his last two. Maya's run started from it. Does it go
+    tonight?
+  passes: No. The nightly job follows the links forward, finds run 412, and keeps it. Later it stays for as long as version 8
+    does.
+  steps:
+  - protect
+  hints:
+  - How would the job know that anyone used it?
+  - The link from Maya's run is already stored.
+  - Before a delete, follow the links forward, and keep anything that leads to a live run, a recent one or a model version.
+- id: start-during-delete
+  case: The nightly job finds nothing made from a checkpoint. A second later a run starts from it. What does that run find?
+  passes: The checkpoint. The job only marked it, the bytes go a day later, and the new link clears the mark.
+  steps:
+  - protect
+  - delete-race
+  hints:
+  - What happens between checking and deleting?
+  - Deleting doesn't have to happen on the same night as deciding.
+  - Mark first, delete a day later, and let a new link clear the mark.
+- id: across-teams
+  case: Maya traces version 8, and the walk leads into Ben's run, which holds customers' reviews. What does she see?
+  passes: Run 377 and that Ben's team owns it, with no loss, code or data. The query service checks every read against who
+    signed in, whichever page asked.
+  steps:
+  - isolation
+  hints:
+  - Who decides what she may read, the page or the service behind it?
+  - The trace is one more way to read a run.
+  - Check every read in one service by who signed in, and show other teams' runs as a number and an owner.
+- id: prove-it
+  case: The company asks you to show that no team can read another's runs. What do you show?
+  passes: A tester signs in as each team and asks for the others' made-up runs on every path, all day, and an alarm rings if
+    a marker comes back. A log of every read says who saw what. Neither covers a path nobody thought of.
+  steps:
+  - isolation
+  hints:
+  - A promise isn't enough. What could you try, over and over?
+  - A made-up run can carry a marker that no other team should ever get.
+  - Plant a marked run in each project, ask for it as every other team, and log every read.
+self_check:
+  mid:
+  - I recorded a run from one line, with the settings it really used.
+  - I kept logging out of the training step.
+  - I drew charts from far fewer points than a run has.
+  - I stored settings so that two runs can be compared.
+  senior:
+  - I kept points safe through an outage and a crash, wherever the job restarted.
+  - I said which value wins for a step that ran twice.
+  - I kept the range as well as the average.
+  - I named data by version or by a code from its bytes.
+  - I traced a model through every run behind it.
+  - I found that checkpoints are the storage bill.
+  staff:
+  - I said early that the load is small, and spent my time on the record staying true.
+  - I never deleted what a model was made from, even with a run starting at that moment.
+  - I sized what holding old data costs, and said whose bill it is.
+  - I showed that teams are kept apart, and said what the tests don't cover.
+variants:
+- id: many-more-runs
+  title: Ten times the runs
+  change: Teams now start ten times as many runs, most of them small ones in searches. Which part gives way first, and what
+    do you keep of a search?
+- id: outside-machines
+  title: Runs on rented machines
+  change: Some runs train on another company's machines, which are wiped the minute a job ends. What happens to the file on
+    disk, and to the data's versions?
+- id: must-forget
+  title: A right to be forgotten
+  change: Customers may now ask for their data to be removed within a month. What changes in held tables, old runs and models
+    in use?

@@ -1,0 +1,275 @@
+# The interviewer's notes for Experiment Tracking, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Our teams start hundreds of training runs a month. Maya trains the model that ranks our shop's search results.
+  A few weeks later, nobody can say which settings or which data made the model that's live. Design the service that
+  writes down her runs, lets her compare them, and lets someone ask, a year on, what a model was made from.
+clarifications:
+- ask: How many runs are there, and how big is one?
+  answer: About {{runs_month}}. An average run lasts {{run_hours}} on {{machines}} of eight accelerators, and such a
+    machine costs {{machine_price}}. Sometimes a team starts {{search_runs}} at once, small ones, to search over settings.
+  shows: question
+- ask: What does a run report?
+  answer: '{{metrics_per_step}} every step, such as the loss, and a step takes {{step_s}}. Each machine also reports its
+    own health, {{health_rate}}. A record has about {{settings_per_run}}.'
+- ask: How much may the person training change?
+  answer: One line at the start of their code. They will still forget to log things, and they turned off the last tool
+    because it slowed training.
+- ask: Do runs crash and restart?
+  answer: Often. A run saves a checkpoint about once an hour. After a crash it goes back to the last one, perhaps on other
+    machines, and repeats the steps since. The training platform keeps the job's number and counts its restarts.
+- ask: How fast and how reliable is a call to the service?
+  answer: About {{call_ms}} for a call and its answer when all is well. Assume the service is sometimes away for hours.
+- ask: Who traces a result, and from what?
+  answer: An engineer or an auditor, starting from a model version in use. They want the exact data, code and settings
+    behind it.
+- ask: Where do the data and the checkpoints live?
+  answer: Data is in tables and files that other systems keep. The table store gives each rewrite a version, and clears old
+    ones after about a week unless asked to hold them. Checkpoints are in an object store. You may decide which go.
+- ask: How big are the stored things, and what does storage cost?
+  answer: A checkpoint is {{ckpt_bytes}}, and a run saves about {{ckpts_saved}}. A point is {{point_bytes}} packed. For
+    one GB, fast storage is {{fast_price}}, the object store {{object_price}}, and its archive {{archive_price}}, read back
+    in hours.
+- ask: How long must runs be kept?
+  answer: Whatever is behind a model version, for as long as it's used and then for audits. The rest, as long as it's
+    cheap. Full detail of an old run may be slow.
+- ask: How fast must a chart be?
+  answer: Maya compares up to {{chart_runs}} on one chart. It should open in under a second, on a screen {{chart_pixels}}
+    wide.
+- ask: May teams see each other's runs?
+  answer: Not unless they were given access. Some train on customers' text. You must be able to show that it holds.
+- ask: What is left out?
+  answer: Starting runs, choosing the next settings, watching machines, and approving models. A model registry does that
+    last one, and it can call you.
+path:
+- phase: Scope, the runs, and who asks later
+  minutes: 5
+  steps: []
+- phase: Recording a run and logging it
+  minutes: 14
+  steps:
+  - record
+  - handoff
+  - outage
+  - attempts
+- phase: Comparing runs
+  minutes: 9
+  steps:
+  - chart
+  - table
+- phase: Tracing a model, and keeping what it needs
+  minutes: 12
+  steps:
+  - pin
+  - trace
+  - keep
+  - protect
+- phase: Keeping teams apart, and showing it
+  minutes: 5
+  steps:
+  - isolation
+probes:
+- step: record
+  first: Maya starts run 412. What gets written down, and who writes it?
+  push:
+  - Her file says learning rate 0.0001, and she typed 0.0003 on the command line. What does your record say?
+  - She has two lines of code she hasn't saved in git. Can you rebuild what ran?
+  good: A library added with one line reads the settings after they are loaded, so the record says 0.0003. It takes the git
+    version with the unsaved lines, the container image, the seed, the data's names and the starting checkpoint. The run's
+    number comes from the training platform. Knows it sees only what passes through it.
+- step: handoff
+  first: Each step reports {{metrics_per_step}}. Walk me through what the training loop does with them.
+  push:
+  - What does one call a step cost over a month?
+  - The sender gets stuck. What happens to the machine's memory?
+  good: One call a value waits {{wait_each_s}} on a step of {{step_s}}. One call a step still costs {{one_call_share}}, about
+    {{one_call_cost}}. Puts values on a list with a limit, and another thread sends a batch about once a second. One program
+    reports the loss, each machine its own health.
+- step: outage
+  first: The service goes away at midnight and comes back at 9:00. At 3:10 the training program crashes. What does Maya have
+    in the morning?
+  push:
+  - The job started again on different machines. Who sends what the first program left behind?
+  - The same batch arrives twice. What happens?
+  - The outage lasts a week. Now what?
+  good: 'Memory alone loses {{lost_points}}. Writes everything to a file on the machine''s disk first, the record too. A
+    separate program on each machine sends it, so a crash or a move doesn''t matter. A batch leaves the file only once it is
+    stored safely, and a second copy lands on the first. {{spill_bytes}} holds {{spill_days}}; past that, drops and counts,
+    and training goes on. The chart says when it last heard. A lost machine loses its file.'
+- step: attempts
+  first: After the crash, the run goes back to step 244,800 and repeats {{repeated_steps}} with slightly different values.
+    What does Maya's curve show?
+  push:
+  - The first program's points arrive last. Does that change the curve?
+  good: Keeps one run and numbers its starts, storing the number with each point. Each start says the step it went on from.
+    A step is read from the latest start that went on from an earlier step, whatever order points arrive in. The left-out points
+    stay stored.
+- step: chart
+  first: Maya puts {{chart_runs}} on one chart, each with {{run_steps}}. How do you draw it?
+  push:
+  - One step's loss jumped to 9.8 and came back. Does she see it?
+  - What do you read when she zooms in to a few hundred steps?
+  - A late batch lands in a part of the chart you've already prepared. What happens?
+  good: '{{chart_points}} for {{chart_pixels}}. Keeps the lowest, highest, sum and count for each group of steps, so the jump
+    shows in a band. Prepares copies of {{bucket_steps}} and of 1,000 ahead, and reads the coarsest that still fills every
+    pixel, {{chart_buckets}} here; the points when zoomed in. Works a group out again from stored points if a late batch
+    touches it, and keeps restarts apart.'
+- step: table
+  first: Run 412 beat run 398. How does Maya find out what was different?
+  push:
+  - Every project names its settings differently. What does your table look like?
+  - Does your table tell her which change made the difference?
+  good: 'A row for each setting with run, name and value, and a query for the names whose values differ. Results as rows too,
+    so sorting many runs reads one name. {{setting_rows}} after three years fit one ordinary database with an index. Sets the seed
+    and output folder apart. Says it shows what differs, not what mattered.'
+- step: pin
+  first: Both records say the data was "clicks". Is that enough?
+  push:
+  - The file was replaced at the same path the same afternoon. Can you tell?
+  - Can Maya correct a mistake in her record?
+  good: No, the table is rewritten every night. Records the table's version, a code worked out from a file's bytes, the git
+    version, and the image's own code, not its label. These lines are written once and never edited; titles and notes are kept
+    apart. Knows a version number names the rows but doesn't keep them.
+- step: trace
+  first: Omar, an auditor, has only "version 8 of the search model". Show me how he gets to the data behind it.
+  push:
+  - Run 412 started from another team's checkpoint. Does he find that team's data?
+  - A table turns out to be wrong. Which models were made from it?
+  good: Stores a link for each "came from" when it happens, with the registry's call adding the last. Walks from the version
+    to its checkpoint, run 412, clicks, then Ben's checkpoint, run 377 and the reviews. Indexed at both ends, so it walks
+    forward too. {{links_total}} fit an ordinary table. Marks runs whose reads went around the library.
+- step: keep
+  first: It's three years later. What have you still got of a run nobody has opened since, and where is it?
+  push:
+  - Which part of a run costs the most to keep?
+  - Someone opens a two-year-old run. How long do they wait, and for what?
+  good: 'Counts first: {{run_ckpts}} of checkpoints against {{run_own}} of everything else. All checkpoints would cost
+    {{ckpt_all_cost}}; the final and the best alone cost {{ckpt_kept_cost}}. Records, links and prepared charts stay fast.
+    Full points move to the object store after {{hot_months}} and the archive after {{cold_months}}. The run opens at once,
+    and a deep zoom waits hours.'
+- step: protect
+  first: Your nightly job finds a checkpoint of Ben's that no rule keeps. Is it safe to delete?
+  push:
+  - A run starts from it at that very moment. What happens?
+  - The table store clears old versions after a week. Is the data behind version 8 still there?
+  - What does all this holding cost, and who pays?
+  good: Follows the links forward first. Keeps what leads to a live run, a run less than {{hot_months}} past its end, or any
+    model version. Marks first and deletes a day later, and a new link clears the mark. Asks the table store to hold versions
+    in the same way. One checkpoint is {{one_ckpt_cost}}, a large nightly table {{held_tables_cost}}. Deletes nothing
+    while catching up after an outage.
+- step: isolation
+  first: Ben's team trains on customers' reviews. How do you stop Maya's team reading them, and how do you show me it works?
+  push:
+  - Maya traces version 8 and it leads into Ben's run. What does she see?
+  - Someone steals a training job's key. What can they read?
+  good: One service checks every read, by who signed in, and nobody can reach the stores around it. The trace shows another
+    team's run as a number and an owner. A job's key only adds to its own project, and can't link to what its owner may not
+    read. Made-up runs with markers are asked for by every other team, on every path, all day. Every read is logged. Knows
+    tests cover only known paths.
+- step: read-loss
+  first: Your logging never touches the network, and training still got slower. What could it be?
+  good: The loss sits on the accelerator, and reading it at once waits for all the queued work. Starts a copy and reads it a
+    step later, packs a step's values into one copy, and adds up costly metrics over several steps.
+- step: burst
+  first: The service comes back at 9:00 after nine hours. What hits it?
+  good: '{{backlog_points}} held on the machines, against a usual {{usual_points_s}}. A limit for each run keeps three servers
+    about half busy, so it takes about {{drain_hours}}. Charts lag and say so. Training doesn''t notice.'
+- step: rerun
+  first: Omar asks you to train version 8 again and get the same model. Can you?
+  good: The same inputs, from the record, but not the same bits, since accelerators add numbers in a varying order. Compares
+    the curves within a margin set by a few runs with other seeds. Tries it now and then on versions in use, before an audit.
+- step: remove-data
+  first: A customer asks for their reviews to be deleted. What do you do?
+  good: The rows go from every held version, since the law comes first. Walks forward from the table to every run, checkpoint
+    and model, and tells the owners, who decide on training again. Records and links stay, marked. Searches runs' output too.
+wrong_roads:
+- says: Spends the time on taking in huge numbers of points
+  exposes: The usual load is {{usual_points_s}}, which one server could take. What is hard is a record that stays true.
+- says: Asks people to fill in the settings
+  exposes: What was typed and what ran differ from the first day.
+  shows: three-values@copied
+- says: Keeps unsent points only in the training program's memory
+  exposes: A crash during an outage loses the whole night.
+- says: Averages the steps behind each pixel
+  exposes: A jump of one step can't be seen.
+  shows: one-pixel@average
+- says: Records a table's name, a branch or an image's label
+  exposes: The name points at something else by next week, and nothing says so.
+  shows: same-name@name
+- says: Deletes runs by age
+  exposes: Version 8 is fourteen months old and still in use.
+- says: Stops the trace at the run that saved the checkpoint
+  exposes: That run started from another run's checkpoint, and the data behind that one is missed.
+  shows: came-from@one-run
+- says: Hides other teams' runs in the web page
+  exposes: Anyone who asks the service without the page gets them.
+levels:
+  mid: Records a run from one line of code, with its settings, code, data and results. Keeps logging out of the training
+    step, draws charts from fewer points, and stores settings so two runs can be compared.
+  senior: Keeps points on disk through an outage and a crash, and tells restarts apart. Keeps the range as well as the
+    average. Names inputs by version or hash, links a model back through every run behind it, and sees that checkpoints
+    are the storage bill.
+  staff: Sees early that the load is small and that time is the enemy. Never deletes what a model was made from, and
+    handles the run that starts during the delete. Sizes what holding data costs others, and shows, not only claims, that teams
+    are kept apart.
+rubric:
+- dimension: requirements
+  strong: Asks who traces a model and how long after, how much the person training will do, what happens when runs crash,
+    and which other systems own the data.
+  weak: Treats it as a store for metrics with a chart on top.
+  level:
+    mid: Asks what a run reports and how often.
+    senior: Asks about restarts, outages and how long things are kept.
+    staff: Asks what an audit needs to prove, and who may see what.
+- dimension: estimation
+  strong: Works out what a call per value costs a step, the points behind a chart, and a run's checkpoints against its
+    points, and lets each decide something.
+  weak: Computes points a second and stops there.
+  level:
+    mid: Sees that waiting on each value slows a step.
+    senior: Finds that checkpoints dwarf everything else.
+    staff: Says early that the load is small, and moves the time to what is hard.
+- dimension: architecture
+  strong: A library, a file on disk with a separate sender, a run service that only adds, a points store with coarse
+    copies, links in an ordinary database, and one service for every read.
+  weak: A training script that writes straight to a database.
+  level:
+    mid: Separates the record from the points.
+    senior: Puts the sender outside the training program, and prepares charts ahead.
+    staff: Has the registry and the nightly job both use the same links.
+- dimension: deepDive
+  strong: Goes deep on one hard case, such as steps logged twice after a restart, or a checkpoint deleted while a run
+    starts from it.
+  weak: Names a technique without the case it is for.
+  level:
+    mid: Explains why an average hides a jump.
+    senior: Says which value wins for a repeated step, in any order of arrival.
+    staff: Closes the gap between checking the links and deleting.
+- dimension: tradeoffs
+  strong: Says what each choice costs, a chart a second behind, a lost machine's file, a middle checkpoint gone, tables
+    held on another team's bill.
+  weak: Presents each choice as free, or keeps everything forever.
+  level:
+    mid: Names one cost per choice.
+    senior: Weighs what to keep against what it costs.
+    staff: Says what the design can't promise, such as links nobody reported.
+- dimension: communication
+  strong: Follows Maya's run from its start to the audit, and says what goes wrong before each part.
+  weak: Lists parts with no run going through them.
+  level:
+    mid: Explains each part clearly.
+    senior: Uses one run and one crash to show each problem.
+    staff: Leads the talk to the record staying true, and says what stays unknown.
+notes: 'The load is small on purpose. If they spend ten minutes on taking in points, ask how many arrive a second, and let
+  them find out.
+
+
+  Bring the crash in only after they have logging that doesn''t wait. Keep both facts together: the service is away, and the
+  program dies during it. Let them say where the points are.
+
+
+  Don''t mention that run 412 started from another team''s checkpoint until they trace version 8. Then ask what is behind
+  that checkpoint. The same fact comes back when old checkpoints are cleared, and again when teams are kept apart.
+
+
+  Copying the starting checkpoint into Maya''s run, and copying the data, both lose the walk back to Ben''s run. Neither is a
+  full answer. Save time for the last probe.'
