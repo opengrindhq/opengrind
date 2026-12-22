@@ -67,7 +67,7 @@ GROUP BY f.variant;
 
 Exposures matter as much as orders. If we recorded only orders, we couldn't say how many people had the chance to order. And every time here is when something happened, not when its row arrived.
 
-The query runs each time the page opens, over all the experiment's events. For a small shop, that's fine. The first real problem is somewhere else: the app writes each row itself, and waits for the table to answer.
+The query runs each time the page opens, over all the experiment's events. That's fine for a small shop. The first real problem is somewhere else: the app writes each row itself, and waits for the table to answer.
 
 ## Step 2: Never make the shop wait {#background}
 
@@ -115,7 +115,7 @@ So read each event once. Workers read the log as it grows, and add each event to
 
 At peak, {{event_peak}} arrive, and one worker takes about {{worker_rate}}. We keep workers {{target_load}} busy at most, so we run {{workers}}. Together they serve every experiment, not one page.
 
-For now, the sums are rough: showings and orders, per variant. The app writes the variant on every event, so any worker can take any event and know which sum to raise. Nobody checks each shopper's own hour, as the query in step 1 did. The next step brings that back.
+For now, the sums are rough: exposures and orders, per variant. The app writes the variant on every event, so any worker can take any event and know which sum to raise. Nobody checks each shopper's own hour, as the query in step 1 did. The next step brings that back.
 
 The table goes. The price is that a sum answers only the question it was built for. A new metric has to be counted again from the files.
 
@@ -159,7 +159,7 @@ The one that has his record. The log is cut into slices called partitions, and o
 
 {{figure: three-splits}}
 
-Splitting by experiment looks tidy, since each result would sit in one place. But the biggest experiment brings {{hot_events}}, and one worker takes {{worker_rate}}. Adding workers doesn't help, because all of those events still go to one.
+Splitting by experiment is tempting: each result would sit in one place. But the biggest experiment brings {{hot_events}}, and one worker takes {{worker_rate}}. Adding workers doesn't help, because all of those events still go to one.
 
 {{figure: hot-worker}}
 
@@ -218,7 +218,9 @@ At 9:20 the page says new 7%, old 2%. At 10:00 it says 8% and 8%. Only the secon
 
 New shoppers keep joining all day, so there are always some in this unfair stretch. Waiting a few days shrinks the gap, but on day two it's still about half of the rise we look for.
 
-A shopper who joined five minutes ago and hasn't ordered isn't a "no". They aren't finished. So nobody enters the sums until their hour is over. The worker keeps Rui's total to itself until 10:12. Then it adds him once: one person who ordered, 50 euros.
+A shopper who joined five minutes ago and hasn't ordered isn't a "no". They aren't finished. So nobody enters the sums until their hour is over.
+
+The worker keeps Rui's total to itself until 10:12. Then it adds him once: one person who ordered, 50 euros.
 
 {{figure: rui-hour@full-hour}}
 
@@ -230,7 +232,9 @@ One thing is left. It's 10:12, Rui's hour is over, and his second order hasn't r
 
 ## Step 8: Wait for events still on their way {#late-orders}
 
-Rui paid at 10:02, inside his hour. Then his train entered a tunnel, before the app had sent the event. It arrives at 10:13. If his hour closed at 10:12, 30 euros are missing. Had it been his only order, he would count as someone who didn't order.
+Rui paid at 10:02, inside his hour. Then his train entered a tunnel, before the app had sent the event. It arrives at 10:13.
+
+If his hour closed at 10:12, 30 euros are missing. Had it been his only order, he would count as someone who didn't order.
 
 > Think first: Rui's hour ends at 10:12, and his 10:02 order arrives at 10:13. When should the worker close his hour?
 
@@ -240,7 +244,7 @@ Rui's hour closes when the watermark passes 10:12. That's at about 10:14, and hi
 
 {{figure: rui-hour@late-orders}}
 
-The watermark follows the events' own times, not the worker's clock. That will matter in step 11. Phone clocks can be wrong, so the collector corrects each batch by its own clock, and lets no event be later than now. One phone set a day ahead can't close everyone's hour.
+The watermark follows the events' own times, not the worker's clock. That will matter in step 11. Phone clocks can be wrong, so the collector corrects each batch by its own clock, and lets no event be later than now. So a phone whose clock is a day ahead can't close every open hour.
 
 | Option | Verdict |
 |---|---|
@@ -293,7 +297,9 @@ The same sums give a range for the true lead that holds at every look. It's wide
 
 So the answer to the first page is no. Don't ship yet: keep running.
 
-The cost is more shoppers. The usual test needs {{needed_per_variant}} in each variant, or {{days_needed}} of traffic. Ours may need up to {{seq_cost}} that, which is all {{max_days}}. Then it finds a rise of the planned size {{seq_power}} of the time. A bigger change shows sooner.
+The cost is more shoppers. The usual test needs {{needed_per_variant}} in each variant, or {{days_needed}} of traffic.
+
+Ours may need up to {{seq_cost}} that, which is all {{max_days}}. Then it finds a rise of the planned size {{seq_power}} of the time. A bigger change shows sooner.
 
 ## Step 10: Stop harm now, and make a win wait {#stop-rule}
 
@@ -303,9 +309,9 @@ Suppose another change really gains twice the planned size. In our simulation, i
 
 No. They get different rules, and both are fixed in the plan before the start.
 
-- **Harm** stops the experiment at the first look that shows it.
-- **A win** counts only after {{min_days}}, once every weekday is in. Then a person decides whether to ship.
-- **Neither**: after {{max_days}} the experiment ends, and the page gives the range.
+- Harm stops the experiment at the first look that shows it.
+- A win counts only after {{min_days}}, once every weekday is in. Then a person decides whether to ship.
+- With neither, the experiment ends after {{max_days}}, and the page gives the range.
 
 {{figure: decide}}
 
@@ -321,7 +327,9 @@ Say another team's button breaks payments. The share of shoppers with a failed p
 
 To stop it, the analyser tells the flag platform to put everyone back on the old page. It does that by itself, at any hour of the day.
 
-And Dana's button? On day 14, old has 8.02% and new 8.03%. The score is under 1. The range runs from 0.12 points behind to 0.14 ahead, so a rise of {{min_lift}} is ruled out, at the same one-in-twenty risk. The button made people order sooner, not more often. That's a result too.
+And Dana's button? On day 14, old has 8.02% and new 8.03%. The score is under 1.
+
+The range runs from 0.12 points behind to 0.14 ahead, so a rise of {{min_lift}} is ruled out, at the same one-in-twenty risk. The button made people order sooner, but no more of them ordered. That's a result too.
 
 A true win now waits up to a week. And each guardrail is one more test that can raise a false alarm. So the guardrails share one allowance of one in twenty, and each gets a stricter line than 20.
 
@@ -419,7 +427,9 @@ These go past what most interviews reach. Read them once the core makes sense.
 
 ### Events out of order, repeated, or too many {#wrong-order}
 
-Mei's exposure and her order can come from two different apps, so the order may arrive first. The worker knows no exposure for her yet. It holds the order in her record for one hour of event time. If an exposure from before the order arrives, the order counts. If none does, it's dropped and counted as unmatched. When unmatched orders climb, some app has stopped sending exposures.
+Mei's exposure and her order can come from two different apps, so the order may arrive first. The worker holds the order in her record for one hour of event time.
+
+If an exposure from before the order arrives, the order counts. If none does, it's dropped and counted as unmatched. When unmatched orders climb, some app has stopped sending exposures.
 
 {{figure: wrong-order}}
 
@@ -447,9 +457,11 @@ And if the workers are down, it doesn't show at all. So errors get a path of the
 
 {{figure: error-path}}
 
-It's a coarse alarm. It counts errors, not people, so one shopper who retries ten times looks like ten. So it asks for a big jump against old, held for several minutes in a row.
+It's a coarse alarm. It counts errors, not people, so one shopper who retries ten times looks like ten. So it goes off only when new has far more errors than old, for several minutes in a row.
 
-Say new starts failing payments at 20:20, with the workers down. The first bad minute is counted by 20:22. The jump holds for three minutes, and at about 20:25 the alarm tells the flag platform to stop. Apps pick up the change within a minute. The page still says "complete up to 20:03", and adds "stopped for errors".
+Say new starts failing payments at 20:20, with the workers down. The first bad minute is counted by 20:22. The jump holds for three minutes, and at about 20:25 the alarm tells the flag platform to stop.
+
+Apps pick up the change within a minute. The page still says "complete up to 20:03", and adds "stopped for errors".
 
 ### When the two groups are not comparable {#unfair-groups}
 
@@ -475,7 +487,7 @@ The files also help when plans change. A metric added on day five can be counted
 
 ### How the score is worked out {#score-sums}
 
-The score needs the lead, the planned rise, and the noise: how far luck alone moves the lead. The noise comes from how much one person differs from the next, the **variance**, divided by the number of people.
+The score needs three things: the lead, the planned rise, and the noise. The noise is how far the lead moves by luck alone. It comes from the **variance**, how much one person differs from the next, divided by the number of people.
 
 {{figure: score-parts}}
 
@@ -487,7 +499,9 @@ score = sqrt(v / (v + p)) * exp(lead squared * p / (2 * v * (v + p)))
 
 The score behaves like money in a fair game. It starts at 1, and if nothing changed, its average stays 1. If more than one player in twenty reached 20, the average would be above 1. So at most one in twenty does.
 
-For a share, two counts give the variance. For money spent, the database keeps a third sum: each person's total, squared. Squares are added per person, never per order. For our four shoppers, that's 2,500 for Rui and 400 for Mei. By order it would be 400, 900 and 400, and people would seem to differ by 11 euros, not 20. A lucky lead would look real.
+For a share, two counts give the variance. For money spent, the database keeps a third sum: each person's total, squared. Squares are added per person, never per order.
+
+For our four shoppers, that's 2,500 for Rui and 400 for Mei. By order it would be 400, 900 and 400, and people would seem to differ by 11 euros, not 20. A lucky lead would look real.
 
 Some practical points:
 
