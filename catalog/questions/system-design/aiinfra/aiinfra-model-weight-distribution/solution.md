@@ -19,13 +19,13 @@ Ask before you design. These answers shape everything after.
 | How fast are the links and the disks? | The link from the store into each region keeps {{link_bw}} for this. The store sends up to {{store_bw}}. A machine has {{nic_bw}} each way. Its disks write {{disk_bw}} and read {{read_bw}}. |
 | Does the copy share the network with live traffic? | Yes, and users must not notice it. The copy may use up to {{copy_share}} of a machine's link, and live traffic always goes first. |
 | How soon must every machine be on the new version, and may we copy it ahead of time? | Within {{target_min}} of its approval. The copy may not start before that, since a file that isn't approved can still change. |
-| What does it take to change a machine, and to trust the change? | It answers nobody while it changes: {{finish_warm_s}} to finish its open answers and warm up, plus the time to load. An answer still open after that moves to another machine. A region can spare a tenth of its machines at once. After a stage, watch for {{watch_min}}. |
+| What does it take to change a machine, and to trust the change? | It answers nobody while it changes: {{finish_warm_s}} to finish the answers it has open and warm up on a few practice ones, plus the time to load. An answer still open after that moves to another machine. A region can spare a tenth of its machines at once. After a stage, watch for {{watch_min}}. |
 | How often does a version come, and how different is it? | About {{versions_month}}. Some are trained again from the start, so every byte is new. In most, only a few layers were trained again, about {{changed_share}} of the bytes. Data between regions costs {{cross_price}}. Inside a region it is free. |
 | Who decides that a version is good, or that we go back? | The model registry, the list of approved versions. It asks you for a version. You get it onto the machines, prove it's right, and move them to it in stages. |
 
 A few words first. The model's **weights** are its learned numbers, one for each parameter, and the file is nothing but those. An **accelerator** is a chip built for a model's sums, such as a GPU, with its own fast memory.
 
-A rack is a cabinet of machines that share one network switch. A **chunk** is an equal part of the file, which can be sent and checked by itself.
+A rack is a cabinet of machines that share one network switch. A **chunk** is a part of the file that can be sent and checked by itself.
 
 So we build four things:
 
@@ -80,7 +80,7 @@ Someone has to say who hands to whom. A *coordinator* does, one small service in
 
 | Option | Verdict |
 |---|---|
-| Every machine reads from the store | Breaks: {{central_h}}, and a copy for every machine between regions costs {{pull_bill}} |
+| Every machine reads from the store | Breaks: {{central_h}}, and sending each machine outside Oslo its own copy costs {{pull_bill}} |
 | A bigger store | Breaks: the link into Lima is the narrow part, and it still carries every copy |
 | A shared cache in each region, on {{cache_nodes}} | Breaks: the link carries one copy, but filling Lima from so few servers takes {{cache_min}}, longer than the whole rollout may |
 | A shared cache in each region, on {{cache_fit}} | Works at a cost: fast enough, but every region must buy them, and they sit idle between rollouts |
@@ -104,7 +104,7 @@ Divide what one machine may send by what one can take in. {{send_bw}} over {{dis
 
 Fewer than three leaves the link idle. More than three splits it, so each machine is fed below the speed of its disks. A reads each chunk from its disk once and sends it to all three, so its disk isn't a limit.
 
-Back to the eight machines. A has the file after turn 4. It feeds B, C and D together, and they're done after turn 8. Those four then have plenty of room to feed the last four, done after turn 12.
+Back to the eight machines, where one can send three chunks in a turn. A has the file after turn 4. It feeds B, C and D together, and they're done after turn 8. Those four then have plenty of room to feed the last four, done after turn 12.
 
 | Option | Verdict |
 |---|---|
@@ -112,7 +112,7 @@ Back to the eight machines. A has the file after turn 4. It feeds B, C and D tog
 | Three at once | Our pick: 12 turns |
 | Everyone who asks, all at once | Breaks: A's link is shared by seven, so it takes 14 turns. At real size, A alone would feed Lima for {{all_at_once_h}} |
 
-Won't the copy slow down real users? It could, since it may take up to {{copy_share}} of a machine's link. So the copy travels in a low-priority class. The network always sends live traffic first.
+The copy may take up to {{copy_share}} of a machine's link, which could slow down real users. So it travels in a low-priority class, and the network always sends live traffic first.
 
 At real size the number of filled machines now grows four times over each round. Lima takes {{three_min}}, still over the {{copy_room_min}} it has. Look at B: it holds chunks of the file from turn 5, and sends nothing until turn 9.
 
@@ -134,7 +134,7 @@ Now A feeds B, C and D. B feeds E, F and G, and C feeds H. A has chunk 1 after t
 
 Each machine now has one parent, the machine that feeds it, and up to three children, the machines it feeds. Drawn out, that's a tree with A at the top.
 
-How far behind does the last machine run? One chunk takes {{chunk_hop_ms}} to receive and check. The tree we end up with has {{levels}}, so its last machine runs {{lag_s}} behind A. All of Lima is ready in {{tree_s}}.
+How far behind does the last machine run? One chunk takes {{chunk_hop_ms}} to receive and check. Step 4 makes our tree a little deeper, {{levels}} in all, so the last machine runs {{lag_s}} behind A. All of Lima is ready in {{tree_s}}.
 
 That's within a second of what one machine's disks allow, so no other plan can do much better. It also leaves most of the {{copy_room_min}} for things to go wrong. Smaller chunks would only shorten a wait that is already half a second.
 
@@ -146,11 +146,11 @@ Our tree wastes a network that live traffic needs. A to D share one rack, and E 
 
 {{figure: two-racks@any-order}}
 
-Machines in a rack talk through their own switch. Traffic between racks crosses the *spine*, the shared network that joins them, and it's narrower. It carries only half of what all the machines could send together. In a big region nearly every hand-over would cross it, and they'd take {{spine_any_pct}} of it.
+Traffic between racks crosses the *spine*, the shared network that joins them. It carries only half of what all the machines could send together. In a big region nearly every hand-over would cross it, and they'd take {{spine_any_pct}} of it.
 
 > Think first: A to D share a rack, and E to H another. Who should feed E, F, G and H?
 
-One machine in each rack should be fed from outside, and feed the rest. A plan like this is **rack-aware**: it knows which rack each machine is in, so the file enters each rack once.
+One machine in each rack is fed from outside, and the rack does the rest. Such a plan is **rack-aware**: it knows which rack each machine is in, so the file enters each rack once.
 
 {{figure: two-racks}}
 
@@ -174,9 +174,11 @@ E's disk is failing, and E runs at a quarter of its speed. It passes every healt
 
 A machine that is slow but not dead, so others wait for it, is a **straggler**. The trouble is finding which one it is. F, G and H are slow too, but only because they're waiting.
 
-So let one place look at all of them. Every machine reports each second how fast it is filling. The coordinator looks for a slow machine whose own parent is fine. That one is the cause, and the slow ones below it are only waiting.
+So let one place look at all of them: every machine reports each second how fast it is filling. The coordinator looks for a slow machine whose own parent is fine. That one is the cause, and the slow ones below it are only waiting.
 
-Then it moves the cause's children, and nobody else. Every machine has a second parent from the start, one that isn't below the first and has a place to spare. The slow machine keeps filling, but it feeds nobody for the rest of this rollout.
+A machine can also fill well and send badly. So when several machines fed by one parent are all slow, the parent is the cause, however healthy it looks.
+
+Then the coordinator moves the cause's children, and nobody else. Every machine has a second parent from the start. It isn't below the first, and it has room for one more, as a machine at the bottom does. The slow machine keeps filling, but it feeds nobody for the rest of this rollout.
 
 {{figure: slow-e}}
 
@@ -189,7 +191,7 @@ In the real Lima the coordinator compares speeds over {{detect_s}}, so the regio
 | Option | Verdict |
 |---|---|
 | Wait for it | Works at a cost: about {{behind_slow}} finish at its pace, after {{slow_min}}. That's nearly all of the {{copy_room_min}} the copy has, and a slower machine misses it |
-| Each machine leaves its parent when it's fed slowly | Works at a cost: G and H leave too, though F is healthy. In a big region hundreds move at once. Random waits thin the crowd, but make every move later |
+| Each machine leaves its parent when it's fed slowly | Works at a cost: G and H leave too, though F is healthy. In a big region hundreds move at once. If each waits a random time first, fewer move together, but every move comes later |
 | Any machine asks any other for any chunk | Works at a cost: one slow machine hardly matters. But chunks cross between racks at random again, and nobody can say when the last machine is done |
 | The coordinator finds the cause, and moves only its children | Our pick |
 
@@ -209,7 +211,9 @@ Catch it at C, before C keeps it. For that, C has to know what chunk 3 should be
 
 The *publisher* is the program that puts a version in the store. It writes a list of the version's files, with a cryptographic hash of every chunk. A hash is a short fingerprint, and it changes if any byte does.
 
-Then the publisher signs the list with a key only it has. That list is a **signed manifest**. The manifest has a hash of its own, and we use that as the version's ID. So asking for one ID fixes every byte of the version. The registry approves that ID, and the machines are asked for it.
+Then the publisher signs the list. Any machine can check the signature, but only the publisher has the key that makes it. That list is a **signed manifest**.
+
+The manifest has a hash of its own, and we use that as the version's ID. So one ID stands for exactly these bytes. The registry approves that ID, and the machines are asked for it.
 
 A machine checks three times:
 
@@ -231,7 +235,7 @@ After a second bad chunk from B, the coordinator moves C and D to A for good. B 
 | One hash for the whole file, checked at the end | Works at a cost: no wrong file is loaded. But C and D find out last, copy all four chunks again, and can't say who did it |
 | A signed list, with a hash for each chunk | Our pick |
 
-The cost is {{hash_cores}} busy on each machine during the copy, and twice as many while it loads. And the publisher has a key to guard.
+The cost is {{hash_cores}} busy on each machine during the copy, and twice as many while it loads, since disks read twice as fast as they write. And the publisher has a key to guard.
 
 By 14:01, every machine in Lima but two holds exactly Curlew 5. E is catching up, and B is out for repair. That doesn't mean Curlew 5 is any good.
 
@@ -249,11 +253,15 @@ A *controller*, one service for all regions, sets these stages, and they're the 
 
 What does it look at? It compares the machines on Curlew 5 with those still on Curlew 4 in the same region. They must answer as fast, with no more errors, and no more empty or broken answers. At the last watch nobody is on Curlew 4, so it compares with that morning's numbers instead.
 
+A machine that has just changed is slower at first, because its caches of recent prompts are empty. So its speed in the first minute isn't counted.
+
 {{figure: half-hour}}
 
 Lima has its copy by 14:01. Its first rack is on Curlew 5 at 14:02, and is watched until 14:06. By 14:07 the next {{tenth}} have changed, and they're watched too.
 
-The last nine groups follow with no watch between them. Each starts once the one before it answers again. With a last watch, the rollout takes {{rollout_min}}. That leaves {{slack_min}} of the half hour, enough for about two more changes.
+The last nine groups follow with no wait between them. Each starts once the one before it answers again. The comparison keeps running all the while, and a bad result pauses the region at once.
+
+With a last watch, the rollout takes {{rollout_min}}. That leaves {{slack_min}} of the half hour, enough for about two more changes.
 
 Is one rack enough to judge by? It is for a version that can't load, or that crashes. A rare fault needs more answers to show.
 
@@ -267,7 +275,7 @@ An answer that reads well and is wrong passes both checks. People have to find t
 | One region after another | Breaks: a bad version stays in one region, which is worth having. But it takes {{by_region_h}} |
 | Stages inside every region, all regions side by side | Our pick: it fits, and each region is judged on its own |
 
-Our pick gives something up. A fault that shows only after the last watch has reached all four regions by then.
+Our pick gives something up. If a fault shows only after the last watch, it's in all four regions by then.
 
 The rollout doesn't wait for a region's last few machines, such as E. Up to {{late_ok}} may be late, and they catch up later.
 
@@ -277,37 +285,43 @@ And at 14:09, while the tenth is being watched, Lima's machines on Curlew 5 begi
 
 ## Step 8: Pause one region, and delete nothing {#pause}
 
-Lima must stop at 14:09, and Oslo, Osaka and Dallas must go on. Whatever Lima has copied and checked, it should still have when it starts again.
+Lima must stop at 14:09, and Oslo, Osaka and Dallas must go on. Whatever Lima has copied and checked, it should still have when it starts again. Suppose a pause came during the copy, and cleared what had landed. All of it would be fetched again.
 
 {{figure: chunks-held@cleared}}
 
-> Think first: Lima has to stop now, and go on later. What does each machine keep, and how does a late order not undo the pause?
+The coordinator tells machines to pause or go on by sending them orders. An order can be held up on the way, so an old "go on" may arrive after a newer "pause".
+
+> Think first: Lima has to stop now, and go on later. What does each machine keep, and how can it tell that an order is an old one?
 
 A pause is a stored order, not a stopped program. The *rollout database* keeps one row for each region. The row holds the region's state, and an order number that goes up by one with each order.
 
-When its watch fails, Lima's coordinator writes the pause itself. Rosalind can write one too, through the controller. The write goes through only if nobody has changed the row since it was read, so two orders never share a number.
+When the comparison goes bad, Lima's coordinator writes the pause itself. Rosalind can write one too, through the controller. The write goes through only if nobody has changed the row since it was read, so two orders never share a number.
 
-Machines finish the chunk or the change they're in, then start nothing new. Nothing is deleted, and each machine stays on the version it serves.
+Machines finish the chunk or the change they're in, then start nothing new. Nothing is deleted, and each machine stays on the version it has loaded.
 
 {{figure: chunks-held}}
 
 Say the pause had come during the copy, after turn 4 of step 4's healthy run. The eight machines would hold 18 of their 32 chunks. Going on, they would fetch only the other 14.
 
-It really came at 14:09, as order 7. Lima stays with {{on_new}} on Curlew 5 and {{rest_machines}} on Curlew 4. Rosalind finds an old setting on some of Lima's racks, one that Curlew 5 doesn't suit. The first rack didn't have it, which is why its watch passed.
+It really came at 14:09, as order 7. Lima stays with {{on_new}} on Curlew 5 and {{rest_machines}} on Curlew 4.
 
-The fix goes on every rack that has the setting, those still to change included. Then order 8 says go on, and Lima watches its tenth again. Nothing is copied.
+The slow answers must stop too. So the coordinator takes the tenth it was watching out of service. A region can spare that many, and the other machines answer their users.
 
-What if an order gets lost? The reply to each machine's report repeats the current order, so one that missed it hears within a second or so. A machine that can't hear its coordinator starts no change.
+Rosalind finds an old setting on some of Lima's racks, one that Curlew 5 doesn't suit. The first rack didn't have it, which is why its watch passed.
+
+The new setting suits both versions, so it goes on every rack that has the old one. Then order 8 says go on. The tenth serves again, and Lima watches it from the start. Nothing is copied.
+
+An order can also get lost. So the reply to each machine's report repeats the current one, and a machine that missed it hears within a second or so. A machine that can't hear its coordinator starts no change.
 
 {{figure: late-order@sent}}
 
-And what if an order arrives late? Say Lima has to pause once more, with order 9, and one machine hears 9 before 8. The late "go on" must not undo the pause.
+Now the late order. Say Lima has to pause once more, with order 9, and one machine hears 9 before 8. The late "go on" must not undo the pause.
 
 So a machine refuses any order with a number lower than the highest it has seen, and it keeps that number on its disk. A number used this way is a **fencing token**.
 
 {{figure: late-order}}
 
-The cost is that Lima serves two versions for as long as it's paused, and it misses the half hour. By the evening Curlew 5 is everywhere. On Thursday, the registry wants Curlew 4 back.
+The cost is that Lima runs two versions with no machines to spare until it goes on, and misses the half hour. By the evening Curlew 5 is everywhere. On Thursday, the registry wants Curlew 4 back.
 
 ## Step 9: Keep the last versions on the disk {#go-back}
 
@@ -323,11 +337,13 @@ From its own disk. We keep the last {{keep_versions}} on every machine, already 
 
 It runs a tenth of each region at a time, all regions together. There is no watching between, since we know how Curlew 4 behaves. Lima goes back in ten changes of {{swap_s}} each, so {{back_min}}, and the other regions do the same at the same time.
 
-That's still a long time to give bad advice. If the harm is serious, the registry may ask for larger groups. Going back is then faster, with fewer machines left to answer.
+If the bad advice does serious harm, the registry may ask for larger groups. Going back is then faster, with fewer machines left to answer.
+
+A region that pauses late needs this too. If more machines have changed than it can spare, they go back to the old version, a tenth at a time.
 
 | Option | Verdict |
 |---|---|
-| Delete the old version, and copy it again if needed | Works at a cost: the copy itself adds only {{tree_s}}. But going back now needs the store, the links and the coordinator all to be well |
+| Delete the old version, and copy it again if needed | Works at a cost: the copy itself adds only {{tree_s}}. But going back now needs the store and the links to be well |
 | Keep the old version in the accelerators too | Breaks: there's no room there for a second version |
 | Keep the last few on the disk | Our pick |
 
@@ -349,17 +365,19 @@ That only works if we cut in the right places.
 
 {{figure: new-cuts@every-so-many}}
 
-In our small file, chunk 1 is the table of words the model knows, and it grew by a few rows. That pushes along everything after it. Cut every so many bytes, all four chunks now hold different bytes from before. So all four have new names, and all four move.
+In our small file only chunk 1 was trained again, the table of words the model knows. It also grew by a few rows, which pushes along everything after it. Cut every so many bytes, the file now makes four chunks and a short fifth. All five hold different bytes from before, so all five move.
 
 {{figure: new-cuts}}
 
-The weights are many *tensors*, blocks of numbers, laid end to end. So each tensor starts a new chunk, and a long one is cut from its own start. Now only chunk 1 is new. The other three keep their names.
+The weights are many *tensors*, blocks of numbers, laid end to end. So each tensor starts a new chunk, and a long one is cut from its own start. Chunks are no longer all one size.
+
+Now only the table's two chunks are new, a full one and a short one. The other three keep their names.
 
 For the real Curlew 6, Lima is ready in {{changed_s}}. The link into each region carries {{changed_bytes}}, which costs {{changed_bill}} where a whole version costs {{once_bill}}.
 
 The large saving came in step 1. What this saves is traffic and disk. If every version is a small change to the one before, the kept ones and a new one fit in {{kept_changed}}, not {{kept_bytes}}.
 
-There are other ways to send less. A file of the differences between two versions is small too. But it helps only a machine that has exactly Curlew 5, so each pair of versions needs its own.
+A file of the differences between two versions is small too. But it helps only a machine that has exactly Curlew 5, so each pair of versions needs its own.
 
 The cost is care when deleting: a chunk may go only when no kept version lists it. And a version trained from the start shares nothing, so it still moves whole. This is the final design.
 
@@ -399,7 +417,7 @@ Start from the link into one region, and count how many times it carries the fil
 
 Say early that copying and changing over are two separate things. Many people roll out both together.
 
-Expect pushes on letting machines trade chunks freely, on a dead coordinator, on losing the first machine, on who may ask for the weights, and on the bill. Go deeper answers each.
+Go deeper answers the pushes that usually follow.
 
 What each level should show:
 
@@ -432,11 +450,9 @@ These are the pushes that come after the core.
 
 Many people's first answer is a **swarm**: machines trading chunks freely, each asking anyone who has one. Each machine asks for the rarest chunk first, so no chunk is ever held by just one of them for long.
 
-It has real strengths. Nobody plans a tree, a slow machine hardly matters, and machines may come and go. It's the right choice when the senders are weak or can't be relied on, such as people's own computers.
+It has real strengths. Nobody plans a tree, a slow machine hardly matters, and machines may come and go. It's the right choice when the senders can't be relied on, such as people's own computers.
 
-Here it buys little. The disks set the speed, and our tree is already within a second of that.
-
-In return, chunks would cross between racks at random, unless each machine is told to prefer its neighbours. Someone must keep track of which machine holds which of {{chunks}}. And the last machine's finish is hard to predict, when our rollout waits for it.
+Here it buys little, since our tree is already within a second of what the disks allow. In return, chunks would cross between racks at random, unless each machine is told to prefer its neighbours. And the last machine's finish is hard to predict, when our rollout waits for it.
 
 ### When the coordinator dies, or is only slow {#coordinator}
 
@@ -444,9 +460,13 @@ Chunks keep flowing when Lima's coordinator dies, because each machine knows bot
 
 How does the spare know it may? The coordinator holds a **lease**, a right to act that runs out unless it's renewed, in the rollout database. When it runs out, the spare takes it, and with it a term number one higher. Every plan and every order carries that number.
 
-The old coordinator may only have been slow. When it wakes up it still thinks it's in charge. But machines have seen the higher number, so they refuse its plans. The database refuses its writes for the same reason.
+The old coordinator may only have been slow, and still think it's in charge. So a coordinator checks its lease before it starts any change. And a spare tells every machine its new number before it changes any.
+
+From then on they refuse the old one, and so does the database. A machine compares the term number first, then the order number.
 
 The spare reads Lima's row before it does anything. If Lima is paused, it stays paused. If a stage was being watched, the watch starts again, which costs a few minutes.
+
+The rollout database keeps copies in several regions, so losing one doesn't lose the orders. What if Lima can't reach it? Its coordinator can't renew the lease, so it starts no change, and Lima stands still. And if the controller is down, a region can still pause, since its coordinator writes that itself.
 
 ### When the first machine or a rack switch fails {#first-machine}
 
@@ -454,42 +474,38 @@ A can die too, and A is the only machine reading from the store. B and E lose th
 
 {{figure: a-is-gone}}
 
-B's second parent is the store itself, and E's is B. B holds two chunks, and asks the store for the two it lacks. Nothing that reached the region is fetched again. B then feeds E, and the rest carry on.
+Every machine is below A, so B's second parent is the store itself. E's is B. B holds two chunks, asks the store for the other two, and feeds E.
+
+Only what no living machine holds is fetched again. So chunk 3, which only A had, crosses the link twice.
 
 When a rack's switch dies, its machines are cut off, and can't serve either. The racks it fed turn to their second parents, which are in other racks. The dead rack's machines count as late, and up to {{late_ok}} in a region may be. If it was the first rack to change, that stage fails, and the coordinator picks another rack and starts the stage again.
 
 ### Machines that were off, and a newer version {#late-machines}
 
-A machine that starts up asks its coordinator which version the region is on. It fetches what it lacks from its neighbours, checks it, and only then serves. So a machine that slept through Tuesday never answers with Curlew 4 on Friday.
+A machine that starts up asks its coordinator which version the region is on. It fetches what it lacks from its neighbours, checks it, and only then serves. So a machine that slept through Tuesday never answers with Curlew 4 on Wednesday.
 
-What if Curlew 6 is approved while Curlew 5 is still rolling out? The older rollout stops where it is. The newer one starts from its first rack, with watches of its own, since nothing learned about Curlew 5 proves anything about Curlew 6. The chunks they share are already on the disks.
+What if Curlew 6 is approved while Curlew 5 is still rolling out? The older rollout stops where it is. The newer one starts from its first rack, with watches of its own. The chunks they share are already on the disks.
 
 ### Faster links, bigger models, other chunk sizes {#faster}
 
-Links twice as fast change little. Each machine could feed about six, so the tree gets wider and shallower. But the disks still set the time.
+Links twice as fast change little. Each machine could feed about six, but the disks still set the time. To gain, a machine would take chunks into memory, pass them on, and let the disk catch up. The ready mark must still wait for the disk.
 
-To gain, a machine would take chunks into memory, pass them on, and let the disk catch up behind. The ready mark must still wait for the disk.
+A model twice as large takes twice as long to copy, and to load. The load hurts more, since it's paid at every one of the eleven changes.
 
-A model twice as large takes twice as long to copy, and longer to load too. The load hurts more, since it's paid at every one of the eleven changes.
-
-What about the chunks? Very small ones make a long manifest and a great many requests. Very large ones share less between versions, and a bad one costs more to send again. At {{chunk_bytes}} neither matters much.
+Very small chunks make a long manifest and a great many requests. Very large ones share less between versions, and a bad one costs more to send again. At {{chunk_bytes}} neither matters much.
 
 ### Who may ask a machine for weights {#who-may-ask}
 
-Every serving machine now hands out the company's most valuable file. So both ends of each connection prove who they are, with a key of their own that the fleet issued. A machine that isn't in the fleet gets nothing.
+Every serving machine now hands out the company's most valuable file. So both ends of each connection prove who they are, with a key that the fleet issued. Knowing a chunk's hash is not permission, since manifests may leak.
 
-Knowing a chunk's hash is not permission. Manifests are copied around and may leak, so a machine never sends a chunk just because someone names it.
-
-In this fleet, every machine may hold the one model. If some may not, for example when two teams share machines, the coordinator gives out a signed pass that names one machine and one version. Every sender checks the pass and that the version lists the chunk. It answers the same way whether or not it holds the chunk, so a refused machine learns nothing.
+In this fleet, every machine may hold the one model. If some may not, for example when two teams share machines, the coordinator gives out a signed pass that names one machine and one version. Every sender checks the pass and that the version lists the chunk. It answers a refused machine the same way whether or not it holds the chunk.
 
 ### What one rollout costs {#bill}
 
-Data between regions was the large bill, and step 1 removed it.
-
 {{figure: where-it-goes}}
 
-If every machine read from the store, one rollout would cost {{pull_bill}}. With one copy a region it's {{once_bill}}, and for a small change {{changed_bill}}. Even if every version were new throughout, that's {{month_bill}}. There are no cache servers to buy.
+If every machine read from the store, one rollout would cost {{pull_bill}}. With one copy a region it's {{once_bill}}, and for a small change {{changed_bill}}. Even if every version were new throughout, that's {{month_bill}}.
 
-What's left is time. While machines change they answer nobody, and across the fleet that's worth {{idle_bill}}. It isn't a new charge, since the machines are already paid for. It's serving time we lose.
+What's left is time. While machines change they answer nobody, and across the fleet that's worth {{idle_bill}}. The machines are already paid for, so it's serving time lost, not a new charge.
 
-To shorten it, start loading earlier: a machine reads the next version into its main memory while it still answers with the old one. Then it stops, finishes its open answers, and copies the version across to its accelerators, which is much faster than reading a disk. The change is then mostly finishing and warming up. It needs main memory for a whole second version.
+To shorten it, a machine can read the next version into its main memory while it still answers with the old one. Copying it from there to the accelerators is much faster than reading a disk. It needs main memory for a whole second version.
