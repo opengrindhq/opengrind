@@ -178,7 +178,9 @@ Each step starts where the last one ended, which is `at`, and never at "now". Sa
 
 {{figure: replay}}
 
-{{fig:replay}} follows the loop. The green ended at 4, the yellow at 6, the clearance at 7. The next step is E and W's green, which ends at 11. That's after 9, so the loop stops. N is red and E is green.
+{{fig:replay}} follows the loop. It passes the green, the yellow and the clearance, which have all ended. The next step is E and W's green, which ends at 11.
+
+That's after 9, so the loop stops. N is red and E is green.
 
 The machine has lived through the silence exactly as if someone had asked every second. A clearance of 0 needs nothing special either. It ends in the second it starts, so the loop goes straight through it.
 
@@ -296,7 +298,12 @@ else:  # the walk is over
 
 {{figure: gap}}
 
-{{fig:gap}} shows the press at second 2. All red at 6, and walk from 7 up to 17. Then Eli gets his full green, from 17 to 21, where he would have had it from 7 to 11. N and S are next at 24.
+{{fig:gap}} shows the press at second 2, and what follows.
+
+- At 6, every light is red.
+- From 7 up to 17, people walk.
+- From 17 to 21, Eli gets his full green. Without the press it would have started at 7.
+- At 24, N and S are next.
 
 The lights in the walk need no new rule. A light has a colour only in green and yellow, so in a walk all four are red.
 
@@ -364,7 +371,12 @@ Ours is so regular that one line of code says it. Two different roads conflict u
 
 {{code: Junction.conflict}}
 
-The junction then builds the phases only if four things hold. Every name is known. No name comes twice. No pair inside a phase conflicts. And all four roads are there.
+The junction then builds the phases only if four things hold.
+
+1. Every name is known.
+2. No name comes twice.
+3. No pair inside a phase conflicts.
+4. All four roads are there.
 
 {{code: Junction.buildPlan}}
 
@@ -374,7 +386,7 @@ If any check fails, it builds nothing, and the caller gets false. {{fig:plan-che
 
 The last check is easy to forget. A plan with only N,S is safe, since nobody ever meets. But Eli's light would stay red for ever.
 
-This rule covers four roads, and all the traffic of a road moving together. A different layout needs a table of its own. *Turn arrows, and other layouts*, in Go deeper, builds one.
+The rule is for four roads, with all the traffic of a road moving together. A different layout needs a table of its own. *Turn arrows, and other layouts*, in Go deeper, builds one.
 
 We have a safe list. But the junction is in the middle of running another one.
 
@@ -406,7 +418,7 @@ The front class joins the two halves. The junction builds the plan or refuses it
 
 So a refused plan can't disturb one that's already waiting. And a later good plan replaces it, which is the rule we were given: the last one wins.
 
-Now the problem from the start. At second 5, Nora's light is yellow. Priya presses, and gets true. The council sends its order, and gets true. Neither changes a light.
+Now the problem from the start. At second 5, Nora's light is yellow. Priya's press and the council's order both get true, and neither changes a light.
 
 {{figure: both}}
 
@@ -420,17 +432,15 @@ Here's the price. A new plan starts at its first phase, whoever was next. With t
 
 If that's a worry, agree on another rule first, such as at most one new plan a lap. Ours says the last good plan wins.
 
-{{figure: map@swap-plan}}
-
 ## The final design {#final}
 
 Here's the whole system.
 
 {{figure: map}}
 
-Read it from the top. Callers talk to SignalController, and it only passes calls on.
+Start with SignalController. Callers talk to it, and it only passes calls on.
 
-Junction knows the roads and which of them conflict. It never sees the time. Machine knows the time, and whose turn it is. It never decides which roads are safe together. A list of Phases passes from one to the other, and Timing says how long each step lasts.
+Junction knows the roads and which of them conflict, and it never sees the time. Machine knows the time and whose turn it is, and it never decides which roads are safe together. A list of Phases passes from one to the other, and Timing says how long each step lasts.
 
 Here's Priya's press at second 2, on a fresh junction, and the walk it brings.
 
@@ -526,15 +536,17 @@ The code at the end of this page has no lock on purpose. Its tests make one call
 
 {{figure: skip-laps}}
 
-First let the loop serve a waiting walk or plan, since those change the cycle. After that, every lap is the same. In {{fig:skip-laps}}, the green ends at 4 and someone asks at 1000. That's 71 whole laps of 14 seconds, so move the end to 998 in one sum. The loop does the last two steps, and all four lights are red.
+First let the loop serve a waiting walk or plan, since those change the cycle. After that, every lap is the same.
 
-**A late call.** Ask for second 5 after someone asked for second 9, and you get the lights of second 9. The machine only goes forward. We were promised calls in time order, so nothing breaks. If someone needs the past, keep a record of each change.
+In {{fig:skip-laps}}, the green ends at 4 and someone asks at 1000. That's 71 whole laps of 14 seconds, so move the end to 998 in one sum. The loop does the last two steps, and all four lights are red.
+
+**A late call.** Ask for second 5 after someone asked for second 9, and you get the lights of 9, since the machine only goes forward. We were promised calls in time order, so nothing breaks. If someone needs the past, keep a record of each change.
 
 **A restart.** Everything here is in memory. A waiting press is lost, and so is the council's plan, both the one running and the one waiting.
 
 Save each accepted plan before you say true, and load it at the start. A lost press matters less, since Priya will press again.
 
-And don't start real lamps on green, as our rules do. A car may be inside when the power comes back. Start with every light red for a few seconds, then the first green.
+And don't start on green with real lamps, as our rules do. A car may be inside when the power comes back. Start with every light red for a few seconds, then the first green.
 
 ### An ambulance from the north {#ambulance}
 
@@ -542,9 +554,13 @@ And don't start real lamps on green, as our rules do. A car may be inside when t
 
 {{figure: twist-emergency}}
 
-It's one more thing that waits for a safe moment, like the walk. The machine keeps a waiting road. As a clearance ends, the loop looks for that road first, and runs a phase with only that road in it. Then the plan goes on from where it was. SignalController passes on one more call. Junction, Phase and Timing stay the same.
+It's one more thing that waits for a safe moment, like the walk. The machine keeps a waiting road. As a clearance ends, the loop looks for that road first, and runs a phase with only that road in it. Then the plan goes on from where it was.
 
-Ask one question before you design: may a green be cut short? Say the call comes at second 8, when E and W have had green for a second. If it may not, N goes at 14. If it may, the green ends at 8, and the yellow and the clearance still run in full. N goes at 11.
+SignalController passes on one more call. Junction, Phase and Timing stay the same.
+
+Ask one question before you design: may a green be cut short?
+
+Say the call comes at second 8, when E and W have had green for a second. If it may not, N goes at 14. If it may, the green ends at 8, and the yellow and the clearance still run in full. N goes at 11.
 
 Never cut a yellow or a clearance, whoever is coming. Don't cut a walk either, because Priya is on the road.
 
@@ -556,7 +572,9 @@ If N is green already, hold that green until the ambulance is through. And if a 
 
 {{figure: twist-night-flash}}
 
-It's one more step of the machine, not a new kind of light. It begins as a clearance ends, and has no end of its own until morning comes. So asked for at second 2, it starts at 7. Machine changes, and SignalController passes on two more calls. The other three classes stay as they are.
+It's one more step of the machine, not a new kind of light. It begins as a clearance ends, and has no end of its own until morning comes. So asked for at second 2, it starts at 7.
+
+Machine changes, and SignalController passes on two more calls. The other three classes stay as they are.
 
 In the morning, don't go straight to green. Cars have been crossing with care all night, so run a clearance first. You may want a longer one here. Then the phase that was due next gets its green.
 
