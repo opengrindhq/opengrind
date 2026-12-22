@@ -1,0 +1,675 @@
+# Model Weight Distribution: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in numbers.yaml; a picture
+# is an id in figures.yaml (map:<step> is the growing map's stage for that step; <figure>:<group> is
+# a staged figure shown up to that group).
+#
+# How it differs from its neighbours. Resumable Model Downloader follows one machine through one download and breaks it
+# (drops, a power cut, its record on disk), and its region is served by a shared cache. Here no machine is followed: the
+# same eight machines are filled five ways, counted in turns, and the machines feed each other. One machine's own
+# restart is taken as given. LLM Inference Service grows by pressure inside one accelerator; Straggler Mitigation
+# follows one slow training machine and asks what it is worth to swap it. Here a slow machine matters only for who is
+# waiting behind it, and the second half is about stages, a pause and going back.
+# There is no isolation step: the fleet serves one model, and every machine in it may hold it (scope). Who may ask a
+# machine for weights is one clause in step 1 and a deep dive.
+#
+# Why the copy must be fast: changing over in stages takes most of the half hour, so the copy has under five minutes
+# (copy_room_min). Steps 2 and 3 are measured against that, not against the half hour.
+#
+# Letters A to H, turns, chunk numbers, order numbers and clock times are the worked example's own values, typed here
+# and in figures.yaml's givens. A simulation of the eight machines gives the turns: 32, 16, 12, 6, 7; slow E 19, moved
+# 10; held after turn 4: 18 of 32.
+#
+# Numbers: 30 given, 31 listed sums, 16 aside (the caps are 32, 32 and 16).
+outline: 1
+question: aiinfra-model-weight-distribution
+
+hard: >-
+  Copying a file is easy. This file is hundreds of gigabytes, and thousands of machines want it at once, over links
+  sized for a few copies. If machines hand it to each other, one slow machine holds up everyone behind it, and one
+  damaged chunk can spread. And a copy that arrives perfectly may still be a bad version. So we also need to stop one
+  region, and go back, without copying again.
+
+way_in:
+  main: compare-on-one-input
+  also: [grow-by-pressure]
+  why: >-
+    The heart of this question is a choice between ways to spread one file, and they are easy to confuse in words. So
+    we take eight machines and a file of four chunks, and fill them again and again, a new way each time. We count
+    turns: 32, then 16, then 12, then 6. The reader can check every count by hand, then see the same change at real
+    size, from hours to about a minute. The eight machines stay. In the later steps one of them turns slow, one
+    damages a chunk, and a pause catches them half filled. Only then does the story widen from one region's copy to a
+    rollout across four. The nearest finished question follows one machine's download and breaks it. Here a single
+    machine teaches nothing, because the trouble is what they do to each other.
+
+example:
+  story: >-
+    A company serves an assistant called Curlew in {{regions}}: Oslo, Lima, Osaka and Dallas. Its one store of model
+    files is in Oslo. On Tuesday at 14:00 Curlew 5 is approved, and every machine must move from Curlew 4 to
+    Curlew 5. Rosalind runs the rollout. We watch Lima, and mostly eight of its machines, A to H. A to D share one
+    rack and E to H share another. Later E turns slow, B damages a chunk, and at 14:09 Lima starts to answer slowly.
+    The week after comes Curlew 6, a small change to Curlew 5.
+  small: >-
+    Eight machines, a file of four chunks, equal parts of it. In one turn the link into Lima carries one chunk, and a machine takes in
+    one chunk and sends up to three. All from the store: 32 turns. Handed on whole, to one machine at a time: 16. To
+    three at once: 12. Chunk by chunk: 6. The same, crossing between racks once instead of four times: 7.
+  values:
+    model: Curlew
+    old_version: Curlew 4
+    new_version: Curlew 5
+    next_version: 'Curlew 6, Curlew 5 with a small change'
+    person: Rosalind, who runs the rollout
+    region: Lima
+    store_region: Oslo
+    other_regions: Osaka and Dallas
+    racks: 'A, B, C, D in one; E, F, G, H in the other'
+    tree: 'A feeds B and E; B feeds C and D; E feeds F; F feeds G and H'
+    second_parents: 'the store for B, B for E, A for C and D, D for F, C for G and H'
+    slow_machine: E, at a quarter of its speed
+    damaged: 'chunk 3, in B''s memory'
+    clock: '14:00 copy starts, 14:01 copied, 14:02 first rack on Curlew 5, 14:07 a tenth, 14:09 Lima pauses'
+    orders: '7 says pause, 8 says go on, 9 pauses again; a machine that heard 9 first refuses a late 8'
+
+scope:
+  asks:
+    - you: How big is the model, and how does a machine hold it?
+      them: 'A model of {{params}} at 8 bits, so {{version_bytes}}. Each machine holds all of it in its accelerators, and has no room there for a second version. Its local disk is {{disk_bytes}}.'
+    - you: How many machines, how are they laid out, and may all of them hold this model?
+      them: '{{regions}}, {{region_machines}} in each, in racks of {{rack_machines}}. One store, in Oslo, holds every version. The fleet serves one model, and every machine in it holds the same one.'
+    - you: How fast are the links and the disks?
+      them: 'The link from the store into each region keeps {{link_bw}} for this, and the store sends up to {{store_bw}}. A machine has {{nic_bw}} each way. Its disks write {{disk_bw}} and read {{read_bw}}.'
+    - you: Does the copy share the network with live traffic?
+      them: 'Yes, and users must not notice it. The copy may use up to {{copy_share}} of a machine''s link, and live traffic always goes first.'
+    - you: How soon must every machine be on the new version, and may we copy it ahead of time?
+      them: 'Within {{target_min}} of its approval. We don''t want two versions answering side by side for long. The copy may not start before that, since a file that isn''t approved can still change.'
+    - you: What does it take to change a machine, and to trust the change?
+      them: 'It answers nobody while it changes: {{finish_warm_s}} to finish the answers it has open and warm up on a few practice ones, and the time to load. An answer still open after that moves to another machine. A region can spare a tenth of its machines at once. After a stage, watch for {{watch_min}}.'
+    - you: How often does a version come, and how different is it?
+      them: 'About {{versions_month}}. Some are trained again from the start, so every byte is new. In most, only a few layers were trained again, about {{changed_share}} of the bytes. Data between regions costs {{cross_price}}; inside a region it is free.'
+    - you: Who decides that a version is good, or that we go back?
+      them: 'The model registry, the list of approved versions. It asks you for a version. You get it onto the machines, prove it is right, and move them to it in stages.'
+  must:
+    - Get an approved version from the store onto every machine.
+    - Prove that a machine holds exactly the version it was asked for.
+    - Move machines to it in stages, and pause one region while the others go on.
+    - Go back to the version before.
+  well:
+    - 'Every machine is on the new version within {{target_min}}. Changing over safely takes about 25 of them, so the copy has under 5.'
+    - No link carries more than it must, and live traffic never waits for the copy.
+    - One slow or broken machine doesn't hold up the rest.
+    - A pause throws away nothing that was copied.
+  not_now:
+    - Deciding whether a version is good enough to approve.
+    - 'How one machine''s download survives a dropped connection or a restart: an agent on each machine does that.'
+    - Making the model server load weights faster.
+
+numbers_that_matter:
+  - n: version_bytes
+    decides: 'What every machine must receive. Everything else is about how many times each link carries it.'
+  - n: link_bw
+    decides: 'The narrow way into a region. It can carry a copy or two quickly, never one for each machine.'
+  - n: floor_s
+    decides: 'One machine''s disks need this long to write a version. No way of spreading it can be faster.'
+  - n: swap_s
+    decides: 'A machine answers nobody while it changes versions, so they can''t all change at once.'
+  - n: copy_room_min
+    decides: 'What is left of the half hour for the copy, once the machines change in stages and we watch. Every way of copying is held against it.'
+
+steps:
+  - id: pass-on
+    title: Let machines hand the file to each other
+    reason:
+      kind: number
+      n: central_h
+      says: 'The simplest design has every machine read Curlew 5 from the store. The link into Lima then carries it {{region_machines}} times, at {{link_bw}}. That takes {{central_h}}.'
+    idea: >-
+      Bring the file into Lima once, and let the machines do the rest. This is peer-to-peer distribution: a machine
+      that has the file sends it to one that doesn't. Machine A, the first, reads it from the store. Then A hands it
+      to another machine, those two hand it to two more, and the number of machines that have it doubles each round.
+      A coordinator in each region, a small service, says who hands to whom.
+      Only this fleet's machines may connect, each proving itself with a key of its own.
+    moves: [deciding-number, tiny-example, options-with-verdicts]
+    worked: >-
+      Eight machines, four chunks, and a link that carries one chunk a turn. All from the store, the link carries 32
+      chunks, so 32 turns. Handed on, A has the file after turn 4, two machines after 8, four after 12 and all eight
+      after 16. The link carried four chunks. At real size a round takes {{floor_s}}, the time one machine's disks need, and
+      all of Lima is done in {{one_by_one_min}}.
+    options:
+      - try: Every machine reads from the store
+        verdict: breaks
+        why: 'it takes {{central_h}} against a target of half an hour. And sending each machine outside Oslo its own copy costs {{pull_bill}}'
+      - try: A bigger store
+        verdict: breaks
+        why: 'the link into Lima is the narrow part, and it still carries every copy'
+      - try: 'A shared cache in each region, on {{cache_nodes}}'
+        verdict: breaks
+        why: 'the link carries one copy, but filling Lima from the cache takes {{cache_min}}, longer than the whole rollout may'
+      - try: 'A shared cache in each region, on {{cache_fit}}'
+        verdict: works at a cost
+        why: 'that many fill Lima in the time the copy has, but every region must buy them, and they sit idle between rollouts'
+      - try: Machines hand the file to each other
+        verdict: our pick
+        why: 'the link carries one copy, for {{once_bill}} between regions, and there is nothing to buy'
+    cost: Every serving machine now also sends, so the machines depend on each other, and someone has to plan who feeds whom.
+    leaves_open: 'The copy may take {{copy_room_min}}, and this takes {{one_by_one_min}}. Each round, a machine sends to just one other. Is that all its link can do?'
+    numbers: [central_h, floor_s, one_by_one_min, copy_room_min, pull_bill, once_bill, cache_min, cache_fit]
+    term: peer-to-peer
+    pictures: ['eight-filled:from-store', 'eight-filled:handed-on', map:pass-on]
+    ask: The link into Lima can carry the file once or twice in good time, not a thousand times. Where do the other machines get it?
+    wrong:
+      - says: Give the store more servers
+        breaks: 'every copy still crosses the one link into Lima, and that link is what is full'
+      - says: Put a cache in every region
+        breaks: 'a few cache servers must then feed the whole region, which takes {{cache_min}} for the copy alone. It takes {{cache_fit}} in every region to make it fit'
+      - says: Start the machines at different times
+        breaks: 'the link carries just as many copies, so the last machine finishes no sooner'
+    exit: How many times does the link into Lima carry the file now, and who carries it the rest of the way?
+
+  - id: how-many
+    title: Feed three machines at once
+    reason:
+      kind: number
+      n: one_by_one_min
+      against: copy_room_min
+      says: 'Handed on to one machine at a time, the copy takes {{one_by_one_min}}, and it has {{copy_room_min}}. Yet most of each link is idle. A machine takes the file in at {{disk_bw}}, as fast as its disks write, and it may send {{send_bw}}.'
+    idea: >-
+      Divide what one machine may send by what one machine can take in: {{send_bw}} over {{disk_bw}}, rounded down, is {{feeds}},
+      each fed at full speed. A chunk is read from the disk once, and sent to all three. That number is the fan-out. Fewer leaves the link
+      idle. More splits it, so each
+      one is fed below the speed of its disks. Each round, every machine that has the file now adds three more, so the
+      number of filled machines grows four times over.
+    moves: [deciding-number, tiny-example, options-with-verdicts]
+    worked: >-
+      On the eight machines, where one can send three chunks in a turn: A has the file after turn 4. It feeds B, C and D together, done
+      after turn 8. The four of them have
+      plenty of room for the last four, done after turn 12. At real size, {{one_by_one_min}} becomes {{three_min}}.
+    options:
+      - try: One at a time
+        verdict: works at a cost
+        why: 'simple, but most of each link is idle. It takes 16 turns, and at real size it misses the time the copy has'
+      - try: Three at once
+        verdict: our pick
+      - try: Everyone who asks, all at once
+        verdict: breaks
+        why: 'A feeds all seven, but three chunks a turn shared by seven is slow, so it ends in turn 14. At real size A alone would feed the region for {{all_at_once_h}}'
+    cost: The copy may take up to {{copy_share}} of a machine's link for a short while. It goes in a low-priority class, so live traffic is always sent first.
+    leaves_open: 'It still takes {{three_min}}, against {{copy_room_min}}. And B holds chunks of the file from turn 5, but sends nothing until turn 9.'
+    numbers: [disk_bw, send_bw, feeds, one_by_one_min, three_min, copy_room_min, all_at_once_h]
+    term: fan-out
+    pictures: [three-lines, map:how-many]
+    ask: A has the whole file. How many machines should it feed at the same time?
+    wrong:
+      - says: As many as ask, so more of them start early
+        breaks: 'its link is split, so each gets less than its disks could take. With a whole region asking, A alone would feed it for {{all_at_once_h}}'
+      - says: One, so that it finishes fast
+        works_at_a_cost: 'it finishes no faster than one of three would, since the disks set the speed, and most of the link sits idle'
+    exit: Which two speeds give the fan-out, and what happens to each machine when we feed more than that?
+
+  - id: pass-chunks
+    title: Pass each chunk on as soon as it lands
+    reason:
+      kind: number
+      n: three_min
+      against: copy_room_min
+      says: 'Lima takes {{three_min}}, and the copy has {{copy_room_min}}. One machine can write the file in {{floor_s}}. The rest is waiting: in each round machines wait for the whole file before they send any of it.'
+    idea: >-
+      So far a chunk was only a way to count. Now really cut the file, into chunks of {{chunk_bytes}}, which makes {{chunks}}. A machine
+      sends each chunk on as soon as it has it,
+      while the next one is still arriving. This is pipelining. All the machines then fill at nearly the same time, a chunk
+      or so behind each other. Each machine is now fed by one parent and feeds up to three, all the way through, so
+      the plan is a tree with A at the top.
+    moves: [tiny-example, deciding-number]
+    worked: >-
+      A feeds B, C and D. B feeds E, F and G, and C feeds H. A has chunk 1 after turn 1, B after turn 2, H after turn
+      3. Chunk 4 follows three turns behind, so H is done after turn 6, against 12. At real size a chunk takes
+      {{chunk_hop_ms}} to receive and check. Step 4 makes the tree a little deeper, {{levels}} in all, so its last machine starts {{lag_s}}
+      behind A. The whole region is ready in {{tree_s}}.
+    why_enough: >-
+      {{tree_s}} is within a second of what one machine's disks allow, so no other plan can do much better. It also leaves room in the
+      {{copy_room_min}} for things to go wrong. Smaller chunks would only
+      shorten a wait that is already half a second.
+    cost: Every machine below another waits on it for the whole copy, not for one round. The coordinator must keep a tree in good shape.
+    leaves_open: 'We drew the tree without looking at where the machines stand. A to D share a rack, E to H another.'
+    numbers: [floor_s, three_min, copy_room_min, chunks, chunk_hop_ms, levels, lag_s, tree_s]
+    term: pipelining
+    pictures: ['when-ready:whole', 'when-ready:by-chunk', map:pass-chunks]
+    ask: B has chunk 1 of four. What should it do with it?
+    wrong:
+      - says: Keep it until the file is complete, so nothing half finished is passed on
+        works_at_a_cost: 'each level of the tree then waits a whole file''s time; a chunk can be checked by itself, which step 6 does'
+      - says: Put all the machines in one long line, each feeding the next
+        works_at_a_cost: 'with chunks a line isn''t slow, 11 turns here, but one slow machine near the front then holds up nearly all of the region'
+    exit: Why does a machine deep in the tree finish only a moment after A?
+
+  - id: racks
+    title: Enter each rack once
+    reason:
+      kind: number
+      n: spine_any_pct
+      says: 'Four of the seven hand-overs go from one rack to the other. In a big region nearly all do, and they take {{spine_any_pct}} of the network between racks, which live traffic needs too.'
+    idea: >-
+      Machines in a rack share a switch, and talk to each other through it alone. Traffic between racks crosses the
+      spine, the shared network that joins them, and it carries only half of what all the machines could send. So make the plan rack-aware. Each
+      rack has one first machine, fed from outside. That one feeds the first machines of two other racks, and one
+      machine beside it. That second machine feeds the other two. The file then enters each rack once.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      A feeds B, beside it, and E, the first machine of the other rack. B feeds C and D. E feeds F, and F feeds G and
+      H. One hand-over crosses, not four. H is done after turn 7, one turn later than before. In real Lima that extra
+      depth costs a fraction of a second, and the spine carries {{spine_rack_pct}}, a quarter of what it did.
+    cost: 'The tree is a little deeper, {{levels}} from top to bottom. The coordinator must know which rack each machine is in.'
+    leaves_open: 'Half of a region now hangs below each rack that A feeds. What if the first machine of one is slow?'
+    numbers: [spine_any_pct, spine_rack_pct, levels]
+    term: rack-aware
+    pictures: ['two-racks:any-order', 'two-racks:by-rack', map:racks]
+    ask: A to D share a rack, and E to H another. Who should feed E, F, G and H?
+    wrong:
+      - says: 'It doesn''t matter, every machine is fed at full speed'
+        works_at_a_cost: 'the copy is just as fast, but it takes about half of a network that live traffic shares'
+      - says: Have the store feed one machine in every rack
+        breaks: 'the link into Lima would carry the file once for each rack, and there are hundreds of racks'
+    exit: How many times does the file enter a rack, and what did that cost the last machine?
+
+  - id: slow-machine
+    title: Move machines away from a slow one
+    reason:
+      kind: example
+      says: 'E''s disk is failing, and E runs at a quarter of its speed. It passes every health check. F, G and H can''t have a chunk before E does, so H finishes after turn 19, not 7. Scope asks that one slow machine holds up nobody else.'
+    idea: >-
+      A machine that is slow but not dead is a straggler. Give every machine a second parent from the start. It isn't below the first, and
+      it has room for one more, as a machine at the bottom does. Every machine reports each second how fast it is filling. The coordinator
+      looks for the highest slow
+      machine whose own parent is fine: that one is the cause, and those below it are only waiting. When several machines fed by one parent
+      are all slow, the parent sends badly, so it is the cause even if it fills well. It moves the
+      cause's children to their second parents, and nobody else. The slow machine keeps filling, and feeds nobody for
+      the rest of this rollout. A dead parent is simpler: it stops answering, so its children move by themselves.
+    moves: [wrong-answer-failing, tiny-example, options-with-verdicts]
+    options:
+      - try: Wait for it
+        verdict: works at a cost
+        why: 'about {{behind_slow}} finish at the slow machine''s pace, after {{slow_min}}. That uses up nearly all of the {{copy_room_min}} the copy has, and a slower machine misses it'
+      - try: Each machine leaves its parent when it is fed slowly
+        verdict: works at a cost
+        why: 'F, G and H are all fed slowly, so all three leave, though only E is at fault. In a big region hundreds move at once. If each waits a random time first, fewer move together, but every move comes later'
+      - try: Any machine asks any other for any chunk
+        verdict: works at a cost
+        why: 'a slow machine hardly matters, but chunks cross between racks at random again, and nobody can say when the last machine is done'
+      - try: The coordinator finds the cause, and moves only its children
+        verdict: our pick
+    worked: >-
+      By the end of turn 5, E has one chunk where B has four. The coordinator sees that A is fine and E is not. It
+      moves F to D, which feeds nobody and has every chunk F needs in time. F gets a chunk a turn from turn 6, and is done after turn 9.
+      G and H never move, and are done after turn 10. E is done after turn 17. In real Lima the coordinator looks over {{detect_s}}, and
+      the region is ready in about {{moved_s}}.
+    cost: 'A plan of second parents to keep, and a report from every machine each second. E itself still finishes late.'
+    leaves_open: The copy is fast now, whatever one machine does. But are the bytes that reach H the ones the model team made?
+    numbers: [behind_slow, slow_min, copy_room_min, detect_s, moved_s]
+    term: straggler
+    pictures: ['slow-e:waiting', 'slow-e:moved', map:slow-machine]
+    ask: F, G and H all see their chunks arrive slowly. Which of them should change parent, and who decides?
+    wrong:
+      - says: Every machine that is fed slowly should switch
+        works_at_a_cost: 'G and H would leave F, which is healthy, and in a big region a whole branch moves at once. It can be made to work with random waits, but each move then comes later'
+      - says: Remove machines that fail their health check
+        breaks: 'E passes its health check; it is slow, not broken'
+    exit: How does the coordinator tell E, the cause, from F, which is only waiting?
+
+  - id: check
+    title: Check every chunk before passing it on
+    reason:
+      kind: example
+      says: 'A fault in B''s memory changes a few bytes of chunk 3 before B sends it. C and D take it, and in a big region so does everyone below them. The file has the right size, it loads, and the answers are quietly wrong.'
+    idea: >-
+      When a version is published, the publisher, the program that puts it in the store, writes a list. It holds the version's
+      files and a cryptographic hash of each chunk, a short fingerprint that changes if any byte does. It signs the list. Any machine can
+      check the signature, but only the publisher has the key that makes it. This is a signed manifest. Its own hash is the version's ID, so
+      one ID stands for exactly these bytes.
+      A machine fetches the manifest first, and checks the ID and the signature. Then it hashes each chunk as it lands, and keeps it and
+      passes it on only if it matches. When every chunk on its disk has matched, it writes a ready mark, last of all.
+      The model server loads only a version with that mark, and checks each chunk once more as it reads it.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: Trust the network's own checks
+        verdict: breaks
+        why: 'they show the bytes didn''t change on the way, but B sent wrong bytes, and they arrived perfectly'
+      - try: One hash for the whole file, checked at the end
+        verdict: works at a cost
+        why: 'no wrong file is loaded, but C and D find out last, copy all four chunks again, and can''t say who did it'
+      - try: 'A signed list, with a hash for each chunk'
+        verdict: our pick
+    worked: >-
+      C hashes chunk 3, and it doesn't match. C drops it, asks its second parent, A, for that chunk alone, and reports B.
+      D does the same. Two chunks are sent again, not eight, and nothing wrong goes further down. After a second bad chunk from B, the
+      coordinator moves C and D to A for good. B feeds nobody, and is taken out of service for repair, since faulty memory would spoil its
+      answers too.
+    cost: 'Checking at full speed keeps {{hash_cores}} busy on each machine during the copy, and twice as many while it loads, since disks read twice as fast as they write. And the publisher has a key to guard.'
+    leaves_open: 'By 14:01 every machine in Lima but two holds exactly Curlew 5. E is catching up, and B is out for repair. That doesn''t mean Curlew 5 is any good.'
+    numbers: [hash_cores]
+    term: signed-manifest
+    pictures: ['bad-chunk:at-the-end', 'bad-chunk:each-hop', map:check]
+    ask: B passes on a damaged chunk 3. Where should it be caught, and what should C ask for?
+    wrong:
+      - says: Check the whole file when the copy ends
+        works_at_a_cost: 'nothing wrong is served, but the bad chunk has reached everyone below B, and each of them copies the whole file again'
+      - says: Machines on our own network can be trusted
+        breaks: 'B isn''t lying, its memory is faulty; with thousands of machines, some machine is likely to have a fault'
+    exit: What does a machine check before it starts, for each chunk, and before the model server may load the file?
+
+  - id: waves
+    title: Copy everywhere, then switch in stages
+    reason:
+      kind: number
+      n: swap_s
+      says: 'A machine can''t hold two versions, so it stops answering for {{swap_s}} to change: finish its open answers, load, warm up. Change all of Lima at 14:01, and Lima answers nobody. And a bad Curlew 5 reaches every user.'
+    idea: >-
+      Copying is safe to do everywhere at once: a version on the disk changes nothing for users. Changing what a machine
+      serves is what needs care. So the controller, one service for all regions, sets the stages, the same in each
+      region. First one rack, a canary: a small group that meets trouble before the rest. Then a tenth of the region. Then the rest, a
+      tenth at a time, each group once the one before it answers again. Each region's coordinator moves its own machines and watches them,
+      for {{watch_min}} after the rack, after the tenth, and once at the end.
+      It goes on only if the machines on Curlew 5 do as well as those still on Curlew 4 in the same region. That means as fast, with no more
+      errors, and no more empty or broken answers. A machine's speed in its first minute isn't counted, since its caches of recent prompts
+      are still empty. The rollout doesn't wait for a region's last few machines: up to {{late_ok}} may be late, and they catch up later.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: Everything at once
+        verdict: breaks
+        why: 'no region answers anyone while it loads, and a bad version reaches all users'
+      - try: 'One region after another'
+        verdict: breaks
+        why: 'a bad version stays in one region, which is worth having. But the rollout takes {{by_region_h}}, far past the half hour'
+      - try: 'Stages inside every region, all regions side by side'
+        verdict: our pick
+        why: 'it fits, and each region is judged on its own. What it gives up: a fault that shows only after the last watch has reached all four'
+    worked: >-
+      Lima has its copy by 14:01. Its first rack is on Curlew 5 at 14:02, and is watched until 14:06. Then {{tenth}} change, by 14:07, and
+      are watched too. The rest follow, nine groups one straight after another, with no wait between them. The comparison keeps running, and
+      a bad result pauses the region at once. With a last watch, against that morning's numbers, the rollout takes {{rollout_min}}. That
+      leaves {{slack_min}} of the half hour, about two more changes.
+    why_enough: >-
+      A version that can't load, or crashes, shows on one rack. A rare fault needs more answers to show. Say it leaves
+      {{rare_share}} of answers empty, which a check can see. The rack gives {{rack_answers}} in a watch, so about {{rack_rare}}, and may
+      well give none. A tenth of the region
+      gives {{tenth_answers}} and about {{tenth_rare}}, which stands out if Curlew 4 hardly ever does it. An answer that reads well and is
+      wrong passes both. That takes people to find.
+    cost: 'Two versions answer side by side until the end. Each region needs a tenth of its machines to spare, so we don''t start at the busiest hour. And most of the time goes on watching.'
+    leaves_open: 'At 14:09, while the tenth is being watched, Lima''s machines on Curlew 5 begin to answer slowly. The other regions are fine.'
+    numbers: [swap_s, watch_min, tenth, by_region_h, rack_answers, rack_rare, tenth_rare, rollout_min]
+    term: canary
+    pictures: [half-hour, map:waves]
+    ask: Every machine has Curlew 5 on its disk. When does each one start to serve it?
+    wrong:
+      - says: As soon as it has checked its copy
+        breaks: 'they are all ready in the same minute, so a whole region stops answering together'
+      - says: 'Copy in stages too, to be safe'
+        works_at_a_cost: 'a checked copy on the disk harms nobody, so holding it back only makes the rollout longer'
+    exit: Why may the copy go everywhere at once when the change may not, and what does each stage show?
+
+  - id: pause
+    title: Pause one region, and delete nothing
+    reason:
+      kind: requirement
+      says: 'Lima must stop at 14:09, and Oslo, Osaka and Dallas must go on. Whatever Lima has copied and checked, it should still have when it starts again. And an old "go on" may arrive after a newer "pause".'
+    idea: >-
+      A pause is a stored order, not a stopped program. The rollout database keeps one row for each region, with its state
+      and an order number that goes up by one with each order. When the comparison goes bad, a region's coordinator writes the pause itself,
+      and takes the machines it was watching out of service, so users stop getting slow answers. A region can spare a tenth; Rosalind
+      can write one too, through the controller. Machines finish the chunk or the change they are in, then start nothing new. Nothing is
+      deleted, and each machine stays on the version it has loaded. The reply to each machine's report repeats the current order, so one
+      that missed it hears within a second or so.
+      A machine that can't hear its coordinator starts no change. Orders can arrive late, so a machine refuses any with a number lower than
+      the highest it has seen. A number used this way is a fencing token.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      At 14:09 order 7 says pause. Lima stays with {{on_new}} on Curlew 5 and {{rest_machines}} on Curlew 4. Rosalind
+      finds an old setting on some of Lima's racks, though not on the first one, which is why its watch passed. The new setting suits both
+      versions, so it goes on every rack that has the old one. Order 8 says go on, the tenth serves again, and Lima watches it from the
+      start. Nothing is copied. Say Lima has to pause once more, with order 9. A machine that hears 9 first refuses the late 8.
+      Had the pause come during the copy, after turn 4 of step 4's healthy run, the eight machines would hold 18 of their 32 chunks. They would fetch
+      only the other 14.
+    cost: 'Lima runs two versions with no machines to spare until it goes on, and misses the half hour.'
+    leaves_open: 'Lima catches up, and by the evening Curlew 5 is everywhere. On Thursday the registry wants Curlew 4 back.'
+    numbers: [on_new, rest_machines]
+    term: fencing-token
+    pictures: ['chunks-held:cleared', 'chunks-held:kept', late-order, map:pause]
+    ask: Lima has to stop now, and go on later. What does each machine keep, and how can it tell that an order is an old one?
+    wrong:
+      - says: Cancel the transfers and clear what is half copied
+        breaks: 'going on then means copying from the start, and a region that pauses twice may never finish'
+      - says: Tell every machine to stop, once
+        breaks: 'a machine that missed the message carries on, and an older order that arrives late starts others again'
+    exit: What does a paused machine keep, and why does each order carry a number?
+
+  - id: go-back
+    title: Keep the last versions on the disk
+    reason:
+      kind: requirement
+      says: 'On Thursday Curlew 5 turns out to give wrong advice about refunds. All {{machines}} must return to Curlew 4. If we deleted it, they need a new copy, from the same store and links, at the worst moment.'
+    idea: >-
+      Keep the last {{keep_versions}} on every machine's disk, already checked, with their ready marks. Going back to one is a rollback, and it's
+      then only a change of what each machine serves. It runs a tenth of each region at a time, all regions
+      together, with no watching between: we know how Curlew 4 behaves. An agent on each machine reads the
+      kept versions again, slowly, all the time. A chunk that has gone bad on the disk is fetched from a neighbour long before
+      anyone needs it. The version that is serving and the one before it are never deleted.
+    moves: [options-with-verdicts, deciding-number]
+    options:
+      - try: Delete the old version, and copy it again if needed
+        verdict: works at a cost
+        why: 'the copy itself adds only {{tree_s}}, but going back now needs the store and the links to be well'
+      - try: Keep the old version in the accelerators too
+        verdict: breaks
+        why: 'there is no room there for a second version'
+      - try: 'Keep the last few on the disk'
+        verdict: our pick
+    worked: >-
+      Lima goes back in ten turns of a tenth each, {{swap_s}} a turn, so {{back_min}}. The other regions do the same at the
+      same time. If Curlew 5 is doing real harm, the registry may ask for larger groups: faster, with fewer machines left to answer. A
+      region paused late, with more machines changed than it can spare, goes back the same way.
+    cost: 'With a new version on its way, the kept ones and the new one take {{kept_bytes}}, {{disk_pct}} of the disk. And {{back_min}} is still a long time to give bad answers.'
+    leaves_open: 'Next week Curlew 6 is approved. It is Curlew 5 with a small change, and we are about to copy all of it.'
+    numbers: [machines, tree_s, swap_s, back_min, kept_bytes, disk_pct]
+    term: rollback
+    pictures: ['one-inside:serving', 'one-inside:going-back', map:go-back]
+    ask: The registry wants Curlew 4 back on every machine. Where does each one get it from?
+    wrong:
+      - says: Copy it again, the copy takes about a minute
+        works_at_a_cost: 'it does when all is well; now going back depends on the store and the links, and trouble there may be why we are going back'
+      - says: Change every machine back at once
+        breaks: 'they would all be loading at the same time, and no region would answer anyone'
+    exit: What sets the time it takes to go back, now that no copying is needed?
+
+  - id: changed
+    title: Move only the chunks that changed
+    reason:
+      kind: requirement
+      says: 'No link may carry more than it must. In Curlew 6 only a few layers were trained again, {{changed_bytes}} of Curlew 5''s {{version_bytes}}. We would send all of it across every link, and keep it all again on every disk.'
+    idea: >-
+      Name each chunk by its hash, not by its place in a file. This is content addressing: the same bytes always have the same name, whichever
+      version they came with. A machine reads Curlew 6's manifest, sees which names it already has, and asks only for
+      the others. The publisher uploads only those too. Where we cut matters. The weights are many tensors, blocks of
+      numbers, laid end to end, and one that grows pushes along everything after it. So each tensor starts a new chunk, and a long one is
+      cut from its own start.
+    moves: [wrong-answer-failing, tiny-example, cost-split]
+    worked: >-
+      In the small file, only chunk 1 was trained again, the table of words, and it also grew by a few rows. Cut every so many bytes, the
+      file makes four chunks and a short fifth. All five hold different bytes from before, so all five move. Cut where each tensor starts,
+      only the table's two chunks are new, a full one and a short one. For the
+      real Curlew 6, Lima is ready in {{changed_s}}. Into each region the link carries {{changed_bytes}}. That costs {{changed_bill}} a
+      rollout, not {{once_bill}}.
+      The large saving came in step 1, so what this saves is traffic and disk. If every version is a small change to the one before, a
+      disk holds the kept ones and a new one in {{kept_changed}}, not {{kept_bytes}}.
+    cost: 'A chunk may be deleted only when no kept version lists it. And a version trained from the start shares nothing, so it still moves whole.'
+    leaves_open: Nothing. This is the final design.
+    numbers: [changed_bytes, version_bytes, changed_s, kept_changed, kept_bytes, changed_bill, once_bill]
+    term: content-addressing
+    pictures: ['new-cuts:every-so-many', 'new-cuts:at-tensors', map:changed]
+    ask: Most of Curlew 6 is the same as Curlew 5. How does a machine know which chunks it already has?
+    wrong:
+      - says: Compare chunk 1 with chunk 1, chunk 2 with chunk 2
+        breaks: 'the table that was trained again also grew by a few rows, so every later chunk begins at a different byte and none of them match'
+      - says: Send a file of the differences between the two versions
+        works_at_a_cost: 'it is small, but it only helps a machine that has exactly Curlew 5, so each pair of versions needs its own'
+    exit: What is a chunk's name made from, and why does each tensor start a new chunk?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-rollout
+      title: Curlew 5 reaches every machine
+      lines:
+        - 'The publisher has uploaded the chunks the store lacked, with the signed manifest last. The registry approves.'
+        - 'The controller tells each region''s coordinator the version''s ID and the stages.'
+        - 'The coordinator plans a tree by rack, with a second parent for every machine.'
+        - 'The first machine reads the chunks from the store. Each machine checks a chunk, keeps it and passes it on.'
+        - 'A machine whose chunks have all matched writes its ready mark, and reports it.'
+        - 'The controller opens the first stage. Each coordinator changes one rack, and watches. Then a tenth, and watches again.'
+        - 'The rest change a tenth at a time, with one watch at the end. Curlew 4 stays on every disk.'
+    - id: flow-pause
+      title: Lima stops, and goes on
+      lines:
+        - 'Lima''s machines on Curlew 5 answer more slowly than those on Curlew 4.'
+        - 'Lima''s coordinator writes a pause in the rollout database, with the next order number.'
+        - 'Machines start nothing new, and refuse any order with a lower number. The slow tenth goes out of service.'
+        - 'The other regions go on.'
+        - 'Rosalind fixes the setting on every rack that has it, and gives the order to go on.'
+        - 'Lima watches its tenth again, then changes the rest. No chunk is copied twice.'
+  stored: kept-where
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: swarm
+    title: Why not let machines trade chunks freely
+    covers: 'a swarm: ask anyone who has a chunk, rarest first; a slow machine hardly matters and no tree is planned; but chunks cross racks at random, the last machine is hard to predict, and someone tracks every chunk on every machine; the disks are the limit here, so it isn''t faster; right when senders are weak or come and go'
+  - id: coordinator
+    title: When the coordinator dies, or is only slow
+    covers: 'chunks keep flowing, since each machine knows both its parents; a spare takes a lease and a higher term number in the rollout database; a coordinator checks its lease before it starts a change, and the spare tells every machine its number first, so the old one does no harm; it reads the stored pause before it plans; a region that can''t reach the database starts no change'
+  - id: first-machine
+    title: When the first machine or a rack switch fails
+    covers: 'A dies: a machine it fed reads from the store, asking only for what no living machine holds; a rack switch dies: its machines are cut off, and the racks it fed move to second parents; they count as late, and up to {{late_ok}} in a region may be; but if it is the first rack, that stage fails and another rack is chosen'
+    pictures: [a-is-gone]
+  - id: late-machines
+    title: Machines that were off, and a newer version
+    covers: 'a machine that starts up asks which version its region wants, fetches what it lacks and serves nothing older; a newer version approved mid-rollout: the older rollout stops, and the newer starts from the first rack with checks of its own; what both share is already on the disks'
+  - id: faster
+    title: 'Faster links, bigger models, other chunk sizes'
+    covers: 'links twice as fast: a wider, shallower tree, and the same time, since the disks set it; to gain, take chunks into memory and write to disk behind; a model twice as large takes twice as long; small chunks make a long list and many requests; large ones share less between versions'
+  - id: who-may-ask
+    title: Who may ask a machine for weights
+    covers: 'every serving machine now hands out the company''s weights, so both ends prove who they are with a key of their own; knowing a chunk''s hash is not permission; if some machines may not hold a model, a signed pass names the machine and the version, and every sender checks it, whether it holds the chunk already or not'
+  - id: bill
+    title: What one rollout costs
+    covers: 'between regions, {{pull_bill}} if every machine reads from the store, {{once_bill}} with one copy a region, {{changed_bill}} for a small change; {{month_bill}} a month at {{versions_month}}; machines answering nobody while they change: {{idle_bill}} of serving time, already paid for; no cache servers to buy; to shorten it, read the next version into main memory before the machine stops answering'
+    pictures: [where-it-goes]
+
+pictures:
+  - id: question
+    shows: 'One store in Oslo, four regions full of machines, and one large file they all want'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: thin-link
+    shows: 'The link into Lima with one copy to carry, and with one for every machine'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: numbers
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: every step
+    stages: [pass-on, how-many, pass-chunks, racks, slow-machine, check, waves, pause, go-back, changed]
+  - id: eight-filled
+    shows: 'Eight machines filled from the store, then handed the file by each other, with the turns counted'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: pass-on
+    stages: [from-store, handed-on]
+  - id: three-lines
+    shows: 'A''s link shared out: to one machine, to three, to seven'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: how-many
+  - id: when-ready
+    shows: 'What A, B, C and H receive turn by turn: the whole file at a time, then chunk by chunk'
+    kind: 'hand-made time lanes, two stages'
+    look: sketch
+    where: pass-chunks
+    stages: [whole, by-chunk]
+  - id: two-racks
+    shows: 'Who feeds whom across two racks: in any order, then by rack'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: racks
+    stages: [any-order, by-rack]
+  - id: slow-e
+    shows: 'E slow with F, G and H waiting behind it, then F fed by D'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: slow-machine
+    stages: [waiting, moved]
+  - id: bad-chunk
+    shows: 'Where B''s damaged chunk 3 gets to: checked at the end, then checked by each machine'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: check
+    stages: [at-the-end, each-hop]
+  - id: half-hour
+    shows: 'Lima''s rollout on the clock: the copy, one rack, a tenth, the rest, and the watching between'
+    kind: 'hand-made time line'
+    look: sketch
+    where: waves
+  - id: chunks-held
+    shows: 'The chunks the eight machines hold when a pause comes after turn 4: cleared, then kept'
+    kind: 'hand-made grid, two stages'
+    look: sketch
+    where: pause
+    stages: [cleared, kept]
+  - id: late-order
+    shows: 'Orders 9 and 8 on their way to one machine, and what it does with each'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: pause
+  - id: one-inside
+    shows: 'Inside one machine: the version in its accelerators and those on its disk, then going back'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: go-back
+    stages: [serving, going-back]
+  - id: new-cuts
+    shows: 'Curlew 5 and Curlew 6 cut every so many bytes, then where each tensor starts'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: changed
+    stages: [every-so-many, at-tensors]
+  - id: five-ways
+    shows: 'The turns the eight machines took, for each way we filled them'
+    kind: 'bar chart'
+    look: clean
+    where: final
+  - id: flow-rollout
+    shows: 'Curlew 5 from publishing to every machine'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: flow-pause
+    shows: 'Lima paused, then going on'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: kept-where
+    shows: 'What the manifest, the rollout database and a machine''s disk each hold'
+    kind: 'tables'
+    look: clean
+    where: final
+  - id: a-is-gone
+    shows: 'A gone halfway, and B reading from the store only what no living machine holds'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: first-machine
+  - id: where-it-goes
+    shows: 'What one rollout costs between regions each way, and in idle machines'
+    kind: 'bar chart'
+    look: clean
+    where: bill

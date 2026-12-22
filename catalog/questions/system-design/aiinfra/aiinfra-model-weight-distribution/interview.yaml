@@ -1,0 +1,283 @@
+# The interviewer's notes for Model Weight Distribution, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: We serve one large model, called Curlew, on thousands of machines in four regions. When a new version is approved, its file sits
+  in one store in Oslo, and every machine needs it within half an hour. Rosalind runs these rollouts. Design the system that gets a version
+  onto every machine, proves it's the right one, and moves the fleet to it safely.
+clarifications:
+- ask: How big is the model, and how does a machine hold it?
+  answer: A model of {{params}} at 8 bits, so {{version_bytes}}. Each machine holds all of it in its accelerators, with no room there for a
+    second version. Its local disk is {{disk_bytes}}.
+  shows: question
+- ask: How many machines, how are they laid out, and may all of them hold this model?
+  answer: '{{regions}}, {{region_machines}} in each, in racks of {{rack_machines}}. One store, in Oslo, holds every version. The fleet serves one
+    model, and every machine in it may hold it.'
+- ask: How fast are the links and the disks?
+  answer: The link from the store into each region keeps {{link_bw}} for this, and the store sends up to {{store_bw}}. A machine has {{nic_bw}} each
+    way. Its disks write {{disk_bw}} and read {{read_bw}}.
+- ask: What about the network inside a region?
+  answer: Machines in a rack share a switch. Between racks, the network carries only half of what all the machines could send together.
+- ask: Does the copy share the network with live traffic?
+  answer: Yes, and users must not notice it. The copy may use up to {{copy_share}} of a machine's link, and live traffic always goes first.
+- ask: How soon must every machine be on the new version, and may we copy it ahead of time?
+  answer: Within {{target_min}} of its approval. The copy may not start before that, since a file that isn't approved can still change.
+- ask: What does it take to change a machine?
+  answer: It answers nobody while it changes. It needs {{finish_warm_s}} to finish the answers it has open and warm up on a few practice
+    ones, plus the time to load. An answer
+    still open after that moves to another machine. A region can spare a tenth of its machines at once.
+- ask: How long do you want to watch a new version before going on?
+  answer: '{{watch_min}} after a stage. One machine gives about {{machine_rps}}.'
+- ask: How often does a version come, and how different is it?
+  answer: About {{versions_month}}. Some are trained again from the start, so every byte is new. In most, only a few layers were trained again,
+    about {{changed_share}} of the bytes.
+- ask: What does moving data cost?
+  answer: '{{cross_price}} between regions. Inside a region it is free.'
+- ask: Who decides that a version is good, or that we go back?
+  answer: The model registry, the list of approved versions. It asks you for a version. You get it onto the machines, prove it's right, and move
+    them to it.
+- ask: What is left out?
+  answer: Deciding whether a version is good enough to approve, how one machine's download survives a dropped connection, and making the model
+    server load faster.
+path:
+- phase: Scope, the links, and where the half hour goes
+  minutes: 6
+  steps: []
+- phase: Spreading one copy through a region
+  minutes: 13
+  steps:
+  - pass-on
+  - how-many
+  - pass-chunks
+  - racks
+- phase: A slow machine, and a damaged chunk
+  minutes: 9
+  steps:
+  - slow-machine
+  - check
+- phase: Stages, watching, and stopping one region
+  minutes: 11
+  steps:
+  - waves
+  - pause
+- phase: Going back, and a small change
+  minutes: 6
+  steps:
+  - go-back
+  - changed
+probes:
+- step: pass-on
+  first: Every machine in Lima asks the store for the file at 14:00. When is the last one done?
+  push:
+  - What if I give you a cache in each region, of {{cache_nodes}}?
+  - The rollout has half an hour. How much of it does the copy get?
+  good: 'The link carries a copy for every machine, so {{central_h}}. Brings in one copy, and lets machines that have it send it on. A cache of
+    {{cache_nodes}} takes {{cache_min}}; {{cache_fit}} would fit, but sit idle between rollouts. Changing in groups and watching takes about
+    {{change_watch_min}},
+    so the copy has about {{copy_room_min}}. One hand-over at a time takes {{one_by_one_min}}, too slow. A copy for every machine costs
+    {{pull_bill}}, one a
+    region {{once_bill}}.'
+- step: how-many
+  first: One machine has the whole file. How many others should it feed at once?
+  push:
+  - Why not everyone who asks?
+  - How do you keep this away from users' traffic?
+  good: 'What it may send, {{send_bw}}, over what one machine''s disks write, {{disk_bw}}, so {{feeds}}. More splits the link, fewer leaves
+    it idle. One machine
+    feeding all of Lima would take {{all_at_once_h}}. Three a round gives {{three_min}}, still over {{copy_room_min}}. The copy travels in a
+    low-priority class.'
+- step: pass-chunks
+  first: You're still at {{three_min}}, and one machine's disks need only {{floor_s}}. Where does the rest go?
+  push:
+  - How far behind the first machine does the last one run?
+  - Would smaller parts help?
+  good: 'Machines wait for the whole file before sending any. Cuts it into chunks, here {{chunk_bytes}}, and sends each on as it lands. One takes
+    {{chunk_hop_ms}} to receive and check, over {{levels}}, so the last machine is {{lag_s}} behind and Lima is ready in {{tree_s}}. Smaller
+    chunks save
+    almost nothing.'
+- step: racks
+  first: Your machines stand in racks. Does it matter who feeds whom?
+  push:
+  - What did that cost the last machine?
+  good: 'In any order, nearly every hand-over crosses between racks and takes {{spine_any_pct}} of that network. One machine a rack is fed
+    from outside, and
+    feeds two other racks and one neighbour, so {{spine_rack_pct}}. The tree gets a little deeper, a fraction of a second. The store can''t feed every
+    rack: hundreds of copies on the link.'
+- step: slow-machine
+  first: One machine near the top runs at {{slow_share}} of its speed, and passes its health check. What happens below it?
+  push:
+  - Everyone below it sees a slow parent. Do they all move?
+  - What if it's dead, not slow?
+  - What if it fills well itself, but sends badly?
+  good: 'About {{behind_slow}} finish at its pace, after {{slow_min}}, nearly all the copy''s time. Every machine reports its speed each
+    second. The coordinator
+    looks for a slow machine whose own parent is fine, and moves only its children, to second parents chosen up front. Compared over
+    {{detect_s}}, Lima is ready in
+    about {{moved_s}}. The slow one feeds nobody. Children of a dead parent move by themselves. If several machines fed by one parent are
+    slow, that parent is the cause, even if it fills well.'
+- step: check
+  first: A machine's memory damages one part of the file just before it sends it on. When do you find out?
+  push:
+  - The network has its own checks. Aren't those enough?
+  - The machine restarts halfway through the copy. What stops the server from loading what's there?
+  - After the copy, a chunk goes bad on the disk. Who notices?
+  good: 'The next machine finds out, as it lands. The publisher signs a list with a hash for every chunk; the list''s own hash is the version''s ID. A
+    chunk that doesn''t match is dropped and asked for again from the second parent, and the sender is reported. A ready mark is written
+    last, once all have
+    matched. The server loads only with that mark, and checks each chunk again as it reads. Costs {{hash_cores}} a machine during the copy.'
+- step: waves
+  first: At 14:01 nearly every machine has the file. What happens at 14:02?
+  push:
+  - How many answers do you see before you go on? Is that enough?
+  - Why not finish one region first?
+  - What does your watching not catch?
+  good: 'One rack in each region, watched {{watch_min}}, then a tenth, watched, then nine more groups with no wait between, and one last
+    watch. The comparison keeps running, so a bad result pauses the region at once. New against old in the same
+    region: speed, errors, empty answers. The rack gives {{rack_answers}} a watch, enough for a crash. A fault in {{rare_share}} of answers
+      shows about {{rack_rare}}
+    there, and about {{tenth_rare}} on the tenth. {{rollout_min}} in all. One region after another takes {{by_region_h}}. Wrong but
+    well-written answers need people.'
+- step: pause
+  first: At 14:09 Lima's machines on the new version answer slowly. The other regions are fine. What do you do?
+  push:
+  - What do Lima's users see while you look for the cause?
+  - You pause, go on, and pause again, and the middle order arrives last. What happens?
+  - The first rack passed its watch. Why didn't it show this?
+  good: 'Pauses Lima only: an order stored in Lima''s row, with a number that goes up. Machines finish what they''re in, start nothing new,
+    delete nothing. The slow tenth is taken out of service, since a region can spare it, so users get normal answers. Each
+    reply repeats the current order, and a machine that can''t hear its coordinator starts no change. It refuses a number lower than the
+    highest it saw. The first
+    rack didn''t have the old setting. The fix goes on every rack that has it, then the tenth serves and is watched again.'
+- step: go-back
+  first: On Thursday the new version turns out to give wrong advice. How fast are you back on the old one?
+  push:
+  - The store in Oslo is down that morning. Does that change your answer?
+  good: 'Keeps the last {{keep_versions}} on every disk, already checked, so nothing is copied. A tenth of each region at a time, {{swap_s}}
+    each, so {{back_min}}.
+    Larger groups are faster, with fewer machines left to answer. Kept versions and a new one take {{kept_bytes}}, {{disk_pct}} of the disk.
+    Reads them again
+    in the background, to find chunks that went bad.'
+- step: changed
+  first: Next week's version differs in {{changed_share}} of its bytes. What do you send?
+  push:
+  - A table near the front of the file was trained again, and grew by a few rows. Do your later chunks still match?
+  - When may a chunk be deleted?
+  good: 'Names chunks by their hash, so a machine fetches only names it lacks: {{changed_bytes}} in {{changed_s}}. Starts a new chunk at
+    each tensor, so a table that
+    grows doesn''t shift the rest. A chunk goes only when no kept version lists it. Says the money was small already, {{once_bill}} against
+    {{changed_bill}}, and that
+    this saves traffic and disk.'
+- step: swarm
+  first: Why plan a tree at all? Machines could ask anyone who has a chunk.
+  good: A slow machine hardly matters then, and nothing is planned. But chunks cross between racks at random, someone tracks who has what,
+    and the last machine's
+    finish is hard to predict. The disks set the speed, so it isn't faster here. Right when senders are weak or come and go.
+- step: coordinator
+  first: Lima's coordinator stops answering in the middle of the copy. What happens?
+  good: Chunks keep flowing, since each machine knows both its parents. No new plans or changes until a spare takes over, through a right to
+    act that runs out,
+    with a number one higher. It tells every machine that number before it changes any, so they refuse the old one. If Lima can't reach the
+    database, that right can't be renewed, so Lima starts no change. The spare reads the stored state first, so a pause stays a pause.
+- step: who-may-ask
+  first: Every serving machine now hands out our weights. Who can take them?
+  good: Both ends prove who they are with keys of their own. Knowing a chunk's hash is not permission. If some machines may not hold a
+    model, a signed pass names
+    the machine and the version, and every sender checks it, whether it holds the chunk or not.
+- step: bill
+  first: Finance asks what one rollout costs. What do you tell them?
+  good: '{{pull_bill}} between regions if every machine read from the store, {{once_bill}} with one copy a region, {{changed_bill}} for a
+    small change. The larger part
+    is time machines answer nobody, worth {{idle_bill}}, already paid for. Loading the next version into main memory first would shorten it.'
+wrong_roads:
+- says: Makes the store bigger
+  exposes: The link into each region is the narrow part, and it still carries a copy for every machine.
+  shows: thin-link
+- says: Compares the copy with the whole half hour
+  exposes: Changing in groups and watching take most of it, so a copy that looks fast enough makes the rollout late.
+- says: Lets each machine pass the file on once it has all of it
+  exposes: Every level then waits a whole file's time.
+  shows: when-ready@whole
+- says: Lets every machine leave a slow parent by itself, all at once
+  exposes: Machines that are only waiting move too, and a whole branch lands on healthy machines together.
+  shows: slow-e@waiting
+- says: Checks one hash when the copy ends
+  exposes: A damaged chunk has spread by then, everyone below copies the whole file again, and nobody knows who damaged it.
+  shows: bad-chunk@at-the-end
+- says: Changes each machine as soon as its copy is ready
+  exposes: They're all ready in the same minute, so the region stops answering, and a bad version reaches everyone.
+- says: Pauses by cancelling the copy
+  exposes: Going on means starting over.
+  shows: chunks-held@cleared
+- says: Cuts the file every so many bytes and compares chunks by place
+  exposes: One table that grows shifts everything after it, so nothing matches.
+  shows: new-cuts@every-so-many
+levels:
+  mid: Shows that one store feeding every machine takes hours, and lets machines hand the file on. Checks a hash before loading, and changes
+    machines over in
+    groups with some watching.
+  senior: Works out how many machines one can feed, passes chunks on as they land, and enters each rack once. Moves only the children of a
+    slow machine, checks
+    every chunk against a signed list, pauses one region without losing what it copied, and goes back without copying.
+  staff: Splits the half hour first, and holds every way of copying against the few minutes left. Sizes each stage by what it can show, and
+    says what it can't.
+    Numbers orders so a late one does no harm, and says which choices save money and which save traffic.
+rubric:
+- dimension: requirements
+  strong: Asks for the file's size, the links, the disks, whether the copy may start early, what a change costs a machine, and who approves.
+  weak: Starts drawing before knowing which link is narrow.
+  level:
+    mid: Asks for the size of the file and the fleet.
+    senior: Asks what live traffic needs, and how long a machine is out.
+    staff: Separates copying from changing over, and asks how long to watch.
+- dimension: estimation
+  strong: Works out the time from the store, one machine's own limit, how many it can feed, the tree's time, and what is left of the half
+    hour for the copy.
+  weak: Says "peers make it fast" with no sum.
+  level:
+    mid: Shows the store takes hours.
+    senior: Gets the number fed from the link and the disks.
+    staff: Splits the half hour, and sizes each stage by the answers it gives.
+- dimension: architecture
+  strong: One copy into each region, a planned tree by rack, a coordinator in each region, a controller for the stages, and orders kept in a database.
+  weak: A store, some peers, and nobody who plans or stops them.
+  level:
+    mid: Draws machines feeding machines.
+    senior: Gives each region a coordinator that plans and watches.
+    staff: Says what each part does when another is down.
+- dimension: deepDive
+  strong: Explains passing chunks on as they land, finding the cause of a slow branch, checking every chunk, and orders that can't be undone
+    by late ones.
+  weak: Names a peer protocol without saying what it does here.
+  level:
+    mid: Explains why a hash is needed.
+    senior: Tells a slow machine from the ones waiting on it.
+    staff: Explains where to cut chunks, and what a late order or an old coordinator can do.
+- dimension: tradeoffs
+  strong: Says what each choice costs, an extra level for the racks, two versions side by side, a fault that shows late in all regions, disk
+    for kept versions.
+  weak: Presents each choice as free.
+  level:
+    mid: Names one cost per choice.
+    senior: Weighs a cache against the machines, and stages against time.
+    staff: Says which steps save money, which save traffic, and which only save trouble.
+- dimension: communication
+  strong: Follows one version from approval to the last machine, and shows each problem on a few machines.
+  weak: Lists parts with no order and no example.
+  level:
+    mid: Explains each part clearly.
+    senior: Uses a small example to show why one way beats another.
+    staff: Leads with the narrow link and the split half hour, and says what stays unknown.
+notes: 'Let them find the narrow link themselves. If they size only the store, ask how the bytes get into Lima.
+
+
+  Many candidates say half an hour is plenty for the copy. Ask how long the changes take, and let them do the sum. Without it, nothing after
+  the first step has
+  a reason.
+
+
+  A shared cache is not wrong. With enough servers it works, so ask how many, and what they do between rollouts. Trading chunks freely
+  isn''t wrong either: say so,
+  and ask what it does to the network between racks.
+
+
+  Bring in the slow machine only after they have a plan of who feeds whom. The first rack passes its watch and Lima still goes slow. That is
+  on purpose: the old
+  setting is on some racks only.'
