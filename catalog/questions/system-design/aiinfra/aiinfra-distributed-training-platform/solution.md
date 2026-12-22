@@ -149,7 +149,7 @@ Now the run gets a program of its own, the **controller**, which starts, watches
 1. It writes the run in the registry, a small database: which text snapshot, which code, which settings. Those never change afterwards.
 2. It tells each accelerator its place, such as "copy 76, fourth machine, second slice", and starts them all.
 
-The cost is that machines already set aside sit idle until the last one comes free. Short jobs that will end in time may use them meanwhile.
+The cost is that machines already set aside sit idle until the last one comes free, though short jobs may use them meanwhile.
 
 The run is going. How long until one of its machines stops?
 
@@ -202,7 +202,7 @@ So give every save one more file, the **manifest**: the list of a save's files w
 3. When every accelerator has reported, the controller writes the manifest.
 4. Then it points the registry's "newest save" at that manifest.
 
-A restart follows the registry's pointer and looks at nothing else. As it loads, each accelerator checks its file against the checksum. A folder with no manifest is not a save, however full it looks.
+A restart follows the registry's pointer and looks at nothing else. As it loads, each accelerator checks its file against the checksum. If one doesn't match, the run falls back to the save before. A folder with no manifest is not a save, however full it looks.
 
 {{figure: half-save}}
 
@@ -224,7 +224,7 @@ The weights are back at step 1,200. The readers aren't. A reader is a separate p
 
 {{figure: reading@carry-on}}
 
-So the copies now train on different steps. And the text of steps 1,201 to 1,242 is never learned, because the weights that learned it are gone. No error shows.
+So the copies now train on different steps, and the text of steps 1,201 to 1,242 is never learned. No error shows.
 
 > Think first: The weights went back 42 steps. What should each copy read next, and how does it know?
 
@@ -238,11 +238,9 @@ So any machine can work out any step's reading from four things: the snapshot, t
 
 Try it for copy 76, Machine 1204's copy. Each step takes {{batch_seqs}}, so the first 1,200 steps used places 0 to 4,915,199 of the order. Step 1,201 starts at 4,915,200. Each copy takes 32, and copy 76 starts after 75 others. It reads places 4,917,600 to 4,917,631, exactly as it did the first time.
 
-Two more lines go in the manifest: the step and the seeds. After a restart, every reader works out step 1,201 from them.
+Two more lines go in the manifest: the step and the seeds. After a restart, every reader works from them. Steps 1,201 to 1,242 are read twice, but not learned twice. The weights that learned from the first reading were thrown away. In the model that's left, each example is learned once.
 
-Steps 1,201 to 1,242 are read twice, but not learned twice. The weights that learned from the first reading were thrown away. In the model that's left, each example is learned once.
-
-Two small checks prove it. Before each average, every copy says which step it's on, and the average goes ahead only if all agree. And each copy notes the places it read, by step, so anyone can check later that none was skipped.
+Two small checks guard it. Before each average, every copy says which step it's on, and the average goes ahead only if all agree. And each copy notes the places it read, by step, so anyone can check later that none was skipped.
 
 The cost is that the order can't change while the run goes. New text, or a different batch size, needs a recorded change at a known step.
 
@@ -266,7 +264,7 @@ Then it has to name one machine out of thousands. They all wait for each other, 
 
 {{figure: green-lights}}
 
-1. The other copies wait for copy 76. That leaves sixteen machines, 1201 to 1216.
+1. The other copies wait for copy 76. That leaves its sixteen machines, 1201 to 1216.
 2. Inside copy 76, the waits end at two messages that were sent and never arrived: one from 1203 to 1204, and one from 1204 to 1205.
 3. The two share one machine. So 1204 is named.
 
@@ -303,7 +301,7 @@ How many spares? Count the machines that are away at once.
 
 {{figure: pool}}
 
-Usually {{away}} are in repair, and in a bad week {{away_bad}}. Then leave room for one bigger accident. Sixteen machines share a switch, the box that joins them to the network, and a broken switch takes them all. Step 10 gives the rest a job. A repaired machine is tested, then joins the spares.
+Usually {{away}} are in repair, and in a bad week {{away_bad}}. Sixteen machines also share a switch, the box that joins them to the network, and a broken switch takes them all. Step 10 gives the rest a job. A repaired machine is tested, then joins the spares.
 
 The cost is about three parts in a hundred on the bill, whether the spares work or not. And the restart is now the largest loss at each stop.
 

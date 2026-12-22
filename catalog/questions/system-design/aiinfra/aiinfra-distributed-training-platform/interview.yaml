@@ -1,0 +1,270 @@
+# The interviewer's notes for Distributed Training Platform, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Our research group trains its largest models on thousands of machines at once. Hana's team is about to start a run
+  that takes about five weeks. Design the platform that starts it, keeps the machines working together, saves its progress,
+  and brings it back when hardware breaks. Her team should be able to sleep at night.
+clarifications:
+- ask: How big is the model, and how much does it train on?
+  answer: A dense model of {{params}} in {{layers}}, trained on {{train_tokens}}. Each step uses {{batch_seqs}} of
+    {{seq_len}}, a size the researchers set for learning. A parameter and a token cost about {{ops_per_token}}, forward and back.
+  shows: question@ask
+- ask: What hardware does the run get?
+  answer: '{{machines}}, each with {{per_machine}}. An accelerator has {{hbm_bytes}} of memory and does {{peak_flops}} at its
+    peak. Expect {{busy}} of that, waits inside a step included. It sends {{fast_bw}} inside its machine, {{net_bw}} to other
+    machines, and {{host_bw}} to main memory.'
+- ask: How much memory does training need besides the weights?
+  answer: Say 16-bit weights and gradients, and an optimizer that keeps a 32-bit master and two averages for each weight. The
+    middle results for the backward pass take {{act_bytes}} on an accelerator, with a copy over sixteen machines.
+- ask: Where do the data and the saves live?
+  answer: The text is a fixed snapshot that nothing changes. Saves go to a shared store, which gives the run {{store_write}} for
+    writes and {{store_read}} for reads.
+- ask: How often do machines break, and how long is a repair?
+  answer: One machine stops about every {{machine_fail_h}}, by a crash, a dead link or a chip that stops answering. It's back
+    {{repair_h}} later. What that means for the run is yours to work out.
+- ask: Can a machine be wrong without stopping?
+  answer: Yes. One gives a wrong number, silently, about every {{machine_wrong_h}}.
+- ask: After a restart, must the result be the same bit for bit?
+  answer: No. But no example may be repeated or skipped in the training that counts, and every worker must be on the same step.
+- ask: Is the cluster shared?
+  answer: Yes, it has 3,000 machines, and other groups run jobs on it. Who deserves machines first is decided elsewhere. You place this run
+    and keep it alive.
+- ask: What does well enough mean?
+  answer: At least nine tenths of the run's time should be training that counts. A stopped machine should cost about ten minutes, at
+    any hour, with nobody called.
+- ask: What does a machine cost?
+  answer: An accelerator costs {{price}} an hour, busy or idle.
+- ask: What is left out?
+  answer: Choosing the model, its data or its learning rate, dividing the cluster between groups, and serving the model afterwards.
+path:
+- phase: Scope, how often things break, and what must never happen
+  minutes: 5
+  steps: []
+- phase: Getting the run going
+  minutes: 10
+  steps:
+  - copies
+  - fit
+  - gang
+- phase: Saving, and carrying on from a save
+  minutes: 12
+  steps:
+  - save
+  - commit
+  - data
+- phase: Noticing and replacing a machine
+  minutes: 10
+  steps:
+  - detect
+  - spare
+  - attempt
+- phase: Trusting the run, and trusting the recovery
+  minutes: 8
+  steps:
+  - recheck
+  - rehearse
+probes:
+- step: copies
+  first: You have {{machines}} and one model. What does each machine do in a step, and what do they tell each other?
+  push:
+  - Why not let each group train alone, and combine the models once a day?
+  - One machine is a second late. Who notices?
+  good: Copies of the model take different text, average their gradients every step and apply the same average, so they stay
+    equal. A step takes {{step_s}} and the run {{ideal_days}}. Knows the price, that every step waits for the slowest, and
+    one stopped machine stops all.
+- step: fit
+  first: Walk me through what sits in one accelerator's memory during training.
+  push:
+  - What does your split send over the network in each step, and does it fit in the step?
+  - Which of those things does every copy really need?
+  good: 'Counts more than weights: {{train_state}} with gradients and optimizer state. A copy over {{copy_machines}} with
+    all its own optimizer state needs {{whole_mem}}, which doesn''t fit. Shares one state out over the run, {{state_part}} each,
+    {{part_mem}} in all. Counts the traffic: {{swap_s}} inside the machine, {{hand_on_s}} between a copy''s machines,
+    {{sync_s}} between copies.'
+- step: gang
+  first: Hana's run has 1,700 machines and needs the rest. Another job holds 1,300 of the 1,400 it needs. None are free. What happens?
+  push:
+  - The last machine you're waiting for never comes. Then what?
+  good: Sees that both wait for ever. Every machine at once or none, one big request filled at a time, with a deadline after which it lets go.
+    Then a program of the run's own records the snapshot, code and settings, and gives every accelerator its place.
+- step: save
+  first: How often does a run this size stop, and how often should it save?
+  push:
+  - What exactly is in a save, and how long does it take to write?
+  - Your save is only in the machines' own memory for a while. What if one stops then?
+  good: 'A stop every {{fail_gap_h}}. A save is the optimizer state, {{save_bytes}}, and takes {{write_s}} to write. Copies it to main
+    memory in a moment and writes it beside training, so a save costs {{save_cost_s}}, and can come every few minutes.
+    Stopping for each save leaves at best {{stop_useful}} of the time. Knows the interval trades saving against
+    steps lost.'
+- step: commit
+  first: A machine dies half way through writing its part of a save. The other parts are there. What does the restart load?
+  push:
+  - How do you know a file is whole, and not just present?
+  - In what order are things written?
+  good: Files under new names, each reported with a checksum. When all are in, a list of them is written last, then the registry's pointer
+    moves. The restart follows the pointer, so it loads the save before, and checks each file. A missing list means no save.
+- step: data
+  first: The run went back 42 steps. Which example does copy 76 read next, and how do you know that none repeats?
+  push:
+  - The new machine has never read anything. How does it know its place?
+  - Steps 1,201 to 1,242 are read a second time. Is that a repeat?
+  good: Reading is worked out from the seed, the step and the copy's number, so any machine gets the same text. The step and seeds
+    are saved with the state. Read twice isn't learned twice, since the weights from the first time are gone. Copies confirm
+    they're on the same step before averaging, and note the places they read.
+- step: detect
+  first: Every machine sends a sign of life every few seconds, and nothing has moved for a minute. What do you do?
+  push:
+  - All of them say they're waiting. Which one do you replace?
+  - A step takes 40 seconds once, because of a slow disk. Does your design restart?
+  good: Trusts the step number, since a finished step proves every machine did its part. A timer of about {{notice_s}} that steps reset,
+    longer before the first step. Then asks each machine what it waits for, and follows that to the messages that
+    never arrived. Reports of work against waiting also show a slow machine.
+- step: spare
+  first: You know which machine died, and repairs take {{repair_h}}. What now?
+  push:
+  - How many machines do you keep ready, and why that many?
+  - Only one machine was lost. Why does every machine load the save?
+  - The weights exist many times over. Why go back at all, and not keep a second copy of the rest?
+  good: 'A ready machine takes the place, and all reload, since the others are past the save. {{restart_min}} to restart,
+    {{fail_cost_min}} for an average stop. About {{away}} are in repair, {{away_bad}} in a bad week, plus a switch''s
+    sixteen, so {{spares}}. A second copy of each optimizer share would save the steps done again, but the restart is
+    over two thirds of a stop, so that comes first.'
+- step: attempt
+  first: The machine you replaced comes back ten minutes later and says its part of the save is written. What happens?
+  push:
+  - You told it to stop, and it never answered. Is it dead?
+  - Where exactly is the check made?
+  good: A number that goes up at each restart, before anything else. Every process, file name and report carries it, and an older
+    one is refused. The registry moves its pointer only for the current number, checking and writing in one step.
+    Doesn't rely on reaching the old machine, or on clocks.
+- step: recheck
+  first: The loss is smooth, every machine is up and steps are on time. Is the run healthy?
+  push:
+  - All the copies have identical weights. Does that prove the sums are right?
+  - You find a bad machine at noon. Which save do you go back to?
+  good: 'Knows a wrong gradient reaches every copy, so they still agree. About one every {{wrong_gap_days}}. {{checkers}} repeat one
+    machine''s step after another and compare to the last bit, a round in {{sweep_h}}. Goes back to a save older than
+    the last good check, so hourly saves are kept. That costs {{rollback_h}} and leaves {{useful_all}}. Says what a check doesn''t prove.'
+- step: rehearse
+  first: How do you know your recovery works?
+  push:
+  - It worked eight times yesterday. What hasn't been tested?
+  - Every checksum passes. What could still be wrong with the save?
+  good: Real stops only test the newest save and one lost machine. Kills a small run at each risky moment before a change is used, and compares the
+    places it reads with a run that never stopped. Reads hourly saves back and builds weights from
+    them. Knows a checksum can't show what was never written.
+- step: bill
+  first: How much of the paid time is really training, and what would you improve first?
+  good: '{{useful_all}} of the run''s time, and {{paid_useful}} of the paid time once idle spares count. {{wall_days}} and
+    {{run_cost}}. The restart is the largest loss, so keep processes alive and swap only the lost one''s; then keep a second copy of
+    each share in memory. Counts from the run''s records, not from how busy the chips look. Twice the machines gives {{useful_twice}}.'
+- step: slow-machine
+  first: One machine's steps take a fifth longer than everyone else's. Swap it, or leave it?
+  good: Everyone waits, so it costs {{slow_cost}}. A swap costs one restart, so it pays if the machine stays slow over
+    {{slow_even_min}} more. Looks for a cause, leaves a slow moment alone, and swaps right after a save counts.
+- step: slow-store
+  first: For an hour the store takes writes ten times slower. What happens to the run?
+  good: Training goes on. A write takes eight minutes, so every machine skips the next save together, and none holds two copies. The newest
+    whole save gets older, so a stop costs about twice as much. An alarm on the age of that save.
+- step: controller-down
+  first: The program that watches the run dies with half of a save's reports in. What now?
+  good: Steps go on without it. A standby takes over by raising a number of its own in the registry, so the old one is refused if it wakes. State is in the
+    registry. Machines send their reports again, or that save never counts. With the registry down, no save counts and no restart begins.
+- step: few-spares
+  first: Repairs start taking a week. When do you run out of machines, and what do you give up first?
+  good: About 57 away at once, nearly the whole pool. Watches days of cover. Stops the checks and uses those spares, knowing the run is
+    then blind to wrong machines, borrows from less urgent jobs, and leaves a slow machine in.
+- step: same-step
+  first: The run crashes at one step, restarts with a new machine, and crashes at the same step again. What do you conclude?
+  good: Probably the text or the code, not a machine. Stops using up spares, goes back before that step, leaves its examples out and records them. If it
+    crashes again, it's the code, and a person takes over.
+- step: other-teams
+  first: Another group gets these machines next month. What could they find on them?
+  good: Nothing, if machines are wiped, accelerator memory and disks too, and a test job looks for leftovers. Each run's identity reads its
+    own snapshot and writes its own saves only, checked by the store.
+wrong_roads:
+- says: Counts only the weights in memory
+  exposes: Gradients, optimizer state and the backward pass's middle results take several times more.
+  shows: memory@whole
+- says: Stops the run for every save
+  exposes: The run waits for the store many times a day, and about an eighth of its time is lost.
+  shows: saves@stop
+- says: Loads the newest folder in the store
+  exposes: A file cut off half way is still there by name, so a broken state loads.
+  shows: half-save@cut-off
+- says: Lets each reader carry on from its own place
+  exposes: The copies train on different steps, and the text after the save is never learned.
+  shows: reading@carry-on
+- says: Relies on signs of life from each machine
+  exposes: Every machine is up and says so, while nothing trains.
+  shows: green-lights@heartbeats
+- says: Assumes that a replaced machine is gone
+  exposes: It may come back and report old work as new.
+  shows: late-report@believed
+- says: Watches the loss to know the run is healthy
+  exposes: A slightly wrong gradient moves the loss less than it moves by itself, and every copy takes it in.
+  shows: wrong-number@average
+- says: Trusts recovery because it is written down, or because the newest save loads
+  exposes: Going back hours, or a stop during a restart, has never been tried.
+levels:
+  mid: Trains copies in step by averaging gradients, and knows a big model must be cut across machines. Saves regularly to a store, notices a
+    dead machine and restarts from the last save.
+  senior: Works out how often the run stops and sizes the save interval from it. Writes saves in the background, makes a save count only
+    when it's whole, and works the reading out from the step. Watches progress and not signs of life, and sizes the spares.
+  staff: Makes a replaced machine harmless, finds a machine that is quietly wrong, and knows how far back to go. Turns every loss into a
+    share of the paid time and says what to improve first. Rehearses the paths that real stops never test.
+rubric:
+- dimension: requirements
+  strong: Asks about the model's size, the rate of failures, repairs, silent errors, and what may repeat after a restart.
+  weak: Treats it as a job queue with retries.
+  level:
+    mid: Asks how big the model and the cluster are.
+    senior: Asks how often machines fail, and what a restart may change.
+    staff: Asks whether a machine can be wrong without stopping.
+- dimension: estimation
+  strong: Works out the memory of one accelerator, the time between stops, the write time of a save, the interval and the spares.
+  weak: Says failures are frequent without a number.
+  level:
+    mid: Knows the weights don't fit on one machine.
+    senior: Turns one machine's failures into the run's, and that into a save interval.
+    staff: Adds up every loss into the share of paid time that counts.
+- dimension: architecture
+  strong: A scheduler that gives all or nothing, a controller apart from the run, a registry, a store, readers that work from the step, and spares.
+  weak: A script that restarts the job, with no record of attempts or saves.
+  level:
+    mid: Draws the copies, the store and something that restarts them.
+    senior: Keeps the controller and its records apart from the training machines.
+    staff: Adds checks for wrong machines, and a drill for recovery.
+- dimension: deepDive
+  strong: Goes deep on what makes a save count, on reading after a restart, and on the machine that comes back.
+  weak: Says "restore from the last checkpoint" and moves on.
+  level:
+    mid: Explains why a half-written save is dangerous.
+    senior: Gives the order of writes, and works out one copy's place in the text.
+    staff: Finds the race between an old machine and its replacement, and closes it in one step.
+- dimension: tradeoffs
+  strong: Says what each choice costs, the interval against lost steps, spares against the bill, a short timer against false restarts.
+  weak: Presents each choice as free.
+  level:
+    mid: Names one cost per choice.
+    senior: Weighs saving often against its price, with numbers.
+    staff: Says what stays unproven, such as a chip that is wrong now and then.
+- dimension: communication
+  strong: Follows one bad night by the clock, and says what each part knows at each moment.
+  weak: Lists tools with no failure to test them on.
+  level:
+    mid: Explains each part clearly.
+    senior: Uses one lost machine to show each problem in turn.
+    staff: Leads the talk to what could go wrong unseen, and what would show it.
+notes: 'Get the run going in ten minutes; the hard part is what breaks it. If they stay on how to cut the model, move them on once one
+  accelerator''s memory adds up.
+
+
+  Tell the night in order. At 2:58 Machine 1204''s network card dies while save 1,240 is being written; step 1,242 was the last. At 2:59
+  the run is found to have stopped. At 3:04 it runs again from save 1,200. At 3:09 Machine 1204 comes back. Only tell each part when they reach it.
+
+
+  Heartbeats alone fail in this case on purpose: 1204''s agent answers over a separate control network. If they propose a heartbeat over the
+  training network, say that would catch this one, and ask about a machine whose program hangs.
+
+
+  Dropping copy 76 and going on, and stopping for each save, both work at a cost. Don''t call them wrong; ask what they cost.'
