@@ -47,7 +47,7 @@ Five numbers shape this design.
 
 **A big story on top of a busy hour brings {{storm_total_per_s}}.** We reserve room for {{reserved_per_s}} from the model. So people with the same question share one answer.
 
-**One answer costs {{answer_cents}}, with every part counted.** That's just under the limit. It still comes to {{daily_cost}}, so whatever goes to the model has to earn its place.
+**One answer costs {{answer_cents}}, before retries and our own machines.** That's under the limit, with a little left for those. It still comes to {{daily_cost}}, so whatever goes to the model has to earn its place.
 
 {{all-numbers}}
 
@@ -197,7 +197,7 @@ Port Arne Post is even stamped 08:40, later than the railway's 08:30. So the mod
 
 Not what most pages say. The three are one text, printed three times. Old news has had more time to be copied, so on the open web it often outnumbers the page that corrects it.
 
-So count stories, not pages. Two texts that are almost the same are **near-duplicates**, and here that means both come from one text. Once the passages are scored, code compares the pages and folds near-duplicates into one story. The story takes the time of its earliest page, and its most trusted site speaks for it.
+So count stories, not pages. Two texts that are almost the same are **near-duplicates**, and here that means both come from one text. Once the passages are scored, code compares the pages and folds near-duplicates into one story. The story takes the time of its earliest page, and its most trusted site speaks for it. (Step 7 grades trust.)
 
 {{figure: four-voices}}
 
@@ -211,7 +211,7 @@ How does code spot a copy? It cuts each text into short runs of words, and compa
 
 There's a trap. Suppose the Herald adds "Update: the strike is over" to its old text. The whole page still looks like a copy, and folding would hide the very line we want.
 
-So we fold two pages only when the passages that answer the question match too. A page that differs there stays a story of its own, with the time its text changed.
+So we fold two pages only when the passages that answer the question match too. A page that differs there stays a story of its own, dated by when we first saw the change. If we never held the old text, we have only the page's own stamp, and that can mislead.
 
 And how does code know who is first-hand? A list says who owns each site. The small model that names the question's kind also names who it's about.
 
@@ -241,9 +241,11 @@ A sentence needs one high source, or two middle ones with separate stories. A cl
 
 The fast trains and the Herald's report pass both. The buses fail the first question, and Friday fails the second. Each question catches what the other lets through. If nothing is left, we say that no good source was found, and list the pages.
 
-One more case is our own worst failure: "All trains are cancelled today [2]." Its page says so, and the Herald is graded high. It's just old. So the small model also sees the newest first-hand passage. A sentence that disagrees with it must say when it was reported, or it's left out.
+A third check is for our own worst failure: "All trains are cancelled today [2]." Its page says so, and the Herald is graded high. It's just old. So the small model also sees the newest first-hand passage. A sentence that disagrees with it must say when it was reported, or it's left out.
 
-Pages come from strangers, so some will try to give the model orders. We treat page text as data. The writer has no tools, so it can't do anything but write. And a page that fools the small model still can't change its own site's grade, since that rule is plain code.
+Pages come from strangers, so some will try to give the model orders. We treat page text as data. The large model can't open a page or run anything here, only write. Go deeper shows a page that tries.
+
+And a page that fools the small model still can't change its own site's grade, since that rule is plain code.
 
 What does it cost? A small call for each sentence, and some true claims, such as a tip that only one small site has. Two middle sites that each retell one report in their own words still pass as two. The small model is wrong at times, both ways, and step 11 measures how often.
 
@@ -276,7 +278,7 @@ Jonas reads his first sentence after {{first_words_s}}. Each part here is its sl
 
 Later sentences don't keep him waiting. Checking one takes less time than writing the next, so the checks keep up. When every page is already saved, stage 2 is gone. And the list of pages goes on screen before the first word, so there's something to look at.
 
-Two cases still miss the promise by a little: a second wait for pages, and a follow-up whose first sentence is left out. Both are rare.
+One case still misses the promise by a little: a second wait for pages, which brings the first sentence after {{retry_s}}. It's rare.
 
 Couldn't we stream the words as they're written, and check at the end? Jonas would read about the buses before the check removes them, and may already have left for one.
 
@@ -308,6 +310,8 @@ Couldn't we search with the whole conversation? The search weighs every word, so
 
 The search now has to wait for the rewrite, where before the two ran side by side. So a follow-up's first sentence comes after {{follow_up_s}}, still inside {{first_target_s}}.
 
+If the check leaves that sentence out, Jonas waits for the next one, and it comes just late, after {{follow_drop_s}}.
+
 A wrong rewrite gives a good answer to a question nobody asked. So the page shows the question we searched for, and Jonas can correct it. If the small model can't tell what he means, it asks him.
 
 Saved turns can be personal. We keep them for thirty days, and a person can delete them sooner.
@@ -332,22 +336,31 @@ Write the answer once, and give it to everyone with the same question. The store
 
 Its key is the question in its rewritten form, with its kind and language, and for news the date. So the small model now rewrites every question, not only follow-ups, and many ways of typing it lead to one key. If the same answer is being written already, the next person joins it.
 
-An answer is as old as the oldest page it used, so for news it runs out within {{news_age_min}}. Then the next person's question is searched again. If the same pages come back unchanged, the answer is good for another spell. If not, it's written again.
+A first question doesn't wait for this. It's still searched as typed, side by side with the rewrite, and the rewritten form is only for the key.
 
-And when the fetcher sees that a cited page has changed, the answer is dropped at once.
+Some answers depend on where a person is: "Is it going to rain today?" So the rewrite puts the town into the question, and takes "today" from the person's own clock. If it doesn't know the town, it asks. Such a search does wait for the rewrite, as a follow-up's does.
+
+An answer is as old as the oldest page it used. For news it runs out within {{news_age_min}}, and often sooner, because its pages may be saved copies. Then the next person's question is searched again. If the same pages come back unchanged, the answer is good for another spell. If not, it's written again.
+
+Two things end it early:
+
+- The fetcher sees that a cited page has changed. The answer is dropped at once.
+- A page that missed the deadline comes in after all. The answer written without it isn't shared any further, and the next person's is written with it.
 
 {{figure: shared-until}}
 
-At 08:10 Mara's question becomes "Are Velland Rail trains running today?" Thousands who typed something else get the same key, and one answer: no. It's renewed until 08:30. When we read the railway's new page, it's dropped.
+At 08:10 Mara's question is already in its full form. Thousands who typed something else get the same key. Mara's own "no" was written without the railway's page, and that page lands two seconds later. So the next "no" is written with it, and links the railway.
 
-At 08:47 an answer has just run out, and Lena is the first to ask. Hers is written from the pages as they are now. Three minutes later Jonas gets it too.
+That one is shared, and renewed until 08:30. When we read the railway's new page, it's dropped.
+
+At 08:47 an answer has just run out, and Lena is the first to ask. This time the search brings a page the index has only just found, Port Arne Post's. The pages aren't the same, so her answer is written new. The oldest copy it uses was read a minute before, so it's still good when Jonas asks at 08:50.
 
 About {{same_form_pct}} of questions on the strike come out in one of a few forms. So the large model writes for {{storm_left_per_s}}, and that fits. Someone who gets a shared answer has it as soon as the question is read, well inside {{first_target_s}}.
 
 Sharing has its own risks:
 
 - A bad answer is shared too. So when many people mark a sentence as wrong, the answer is dropped.
-- A rewritten question can hold something personal. So sharing starts only once three different people have asked the same. Until then, each gets their own.
+- A rewritten question can hold something personal. So sharing starts only once three different people have asked the same. Until then, each gets their own. It's a guard and no guarantee: three people in one office can ask the same private thing.
 - The rewrite may drop a word such as "local", and someone gets the wrong answer. Step 11 tests for that.
 
 It all works for Mara, Lena and Jonas. Now someone wants to change the wait for pages, and nobody knows what that does to other questions.
@@ -360,13 +373,17 @@ We can't compare this week's answers with last week's, because the news has move
 
 > Think first: Someone wants a shorter wait for pages. How do we find out whether answers get worse?
 
-Keep a **golden set**: fixed real questions, each with the facts a right answer must hold, written by a person. Ours has {{test_questions}}. Here each one also carries the moment it was asked, and the pages as they were then, with how long each took to come.
+Keep a **golden set**: fixed real questions, each with the facts a right answer must hold, written by a person. Ours has {{test_questions}}. Here each one also carries the moment it was asked, and the pages as they were then: which ones we had saved, and how long each of the others took to come.
 
-So both versions can be run on the same past moment, and only our change differs. A page that took longer than half a second is there for the old wait, and missing for the new one.
+So both versions can be run on the same past moment, and only our change differs. Saved pages are there at once for both. A page that took between half a second and {{fetch_limit_ms}} is there for the old wait, and missing for the new one.
 
 {{figure: dated-rows}}
 
 Mara's question is in the set twice. Asked at 08:10, the right answer is no. Asked at 08:50, it's yes, in part.
+
+Neither row changes with a shorter wait. At 08:10 the railway's page misses both waits, and at 08:50 it's a saved copy. The museum's page wasn't saved, and it came between the two waits, so the shorter wait loses it.
+
+The ferry goes the other way: the page left behind was out of date, and it had misled the answer.
 
 Another model, the judge, compares each answer with the facts. We count other things too:
 
@@ -375,13 +392,17 @@ Another model, the judge, compares each answer with the facts. We count other th
 - news questions taken for reference
 - the time to the first sentence, and the cost
 
-With the shorter wait, {{lost}} that were right turn wrong, and {{won}} that were wrong turn right. Is that a real loss, or luck? If the change did nothing, each of those {{changed}} would be a coin toss. Then the gap would stay under {{luck}} 95 times in 100.
+With the shorter wait, {{lost}} that were right turn wrong, and {{won}} that were wrong turn right. Is that a real loss, or luck?
+
+If the change did nothing, each of those {{changed}} would be a coin toss, as likely to turn right as wrong. The gap that luck leaves is then under about twice the square root of their number. That's {{luck}}, 95 times in 100.
 
 The gap is {{net_loss}}, so answers did get worse. We keep {{fetch_limit_ms}}.
 
 A change goes out only if none of these counts gets clearly worse. Even then it goes to a small share of people first, and to everyone a few days later.
 
-The judge is a model, so it can be wrong. People grade some of its verdicts again, {{people_graded}}, and we fix it when the two drift apart. They also mark as many cited sentences from real answers. That tells us how often the check in step 7 lets a bad sentence through.
+The judge is a model, so it can be wrong. People grade some of its verdicts again, {{people_graded}}, and we fix it when the two drift apart.
+
+They also mark as many sentences that were sent, and as many that the check in step 7 left out. So we see its mistakes both ways. A few hundred show a large change in how often it's wrong, and not a small one.
 
 Saved pages can't show one thing: whether the live web still reaches us in time. So each morning people write a few dozen questions from that day's news, and we run them live. One morning shows only a large fall, so we also add up each week.
 
@@ -468,15 +489,15 @@ This is prompt injection: text that tries to give the model orders.
 
 {{figure: hidden-line}}
 
-Telling the model to ignore such lines helps a little. It's no defence, because the next line will be cleverer. So ask instead what a fooled writer could reach here.
+Telling the model to ignore such lines helps a little. It's no defence, because the next line will be cleverer. So ask instead what a fooled model could reach here.
 
-It reaches very little. It has no tools and sees nobody's private data. All it can change is the words on one person's screen.
+It reaches very little. It has no tools, so it can't open a page or run anything. All it knows of anyone is this person's question and last turn. All it can change is the words on their screen.
 
-So we guard those words:
+So we guard both:
 
 - The fetcher cuts text that a reader wouldn't see.
 - The shop's site is graded low, and a claim that only low pages make is left out.
-- Links go only to pages the answer cites, and no pictures load from outside. A web address can carry data out, so the model may not write its own.
+- Links go only to pages the answer cites, and no pictures load from outside. A web address can carry the person's words out to a stranger's site, so the model may not write its own.
 
 A site we trust can still be broken into. Then its lie goes out like any other claim it makes, until people mark the sentence or the site is graded down.
 
@@ -490,7 +511,9 @@ The chosen passages are the largest part, and the written answer is next. The re
 
 The instructions are the same for everyone, so they stand first in the prompt. Many providers keep the work done on a beginning they have just seen, and charge less for it.
 
-With nothing shared, that comes to {{daily_cost}}. Shared answers bring that down. Some things come on top: a call that fails and is tried again, an answer the person stopped halfway, and the re-ranker's machines, which cost the same all night.
+With nothing shared, that comes to {{daily_cost}}. Shared answers bring that down.
+
+Some things come on top: a call that fails and is tried again, an answer the person stopped halfway, and the re-ranker's machines, which cost the same all night. The limit leaves {{room_cents}} an answer for them. If they take more, the first thing to cut is a passage or two from the prompt.
 
 ### When a rush outgrows the model {#overload}
 
@@ -498,9 +521,11 @@ Sharing brought the busy hour and the strike down to {{storm_left_per_s}}. A big
 
 {{figure: gives-way}}
 
-First our own test runs wait, which nobody sees. Then long answers become short ones, which frees the model sooner. After that, no new answers are written. A person gets links, with each page's own first lines, marked as the page's words and not ours.
+First our own test runs wait, which nobody sees. Then long answers become short ones, which frees the model sooner.
 
-Last, shared answers are kept past their limit. Each then says when it was written, in the first line. An old answer that shows its time is honest, and one that hides it is our worst failure.
+Then shared answers are kept past their limit. Each says when it was written, in the first line. An old answer that shows its time is honest, and one that hides it is our worst failure. This helps only with repeated questions, and most of the {{storm_left_per_s}} ask different ones.
+
+Last, no new answers are written. A person gets links, with each page's own first lines, marked as the page's words and not ours.
 
 One script can also use up the room for everyone. So each person gets a limit on questions a minute.
 
@@ -540,7 +565,9 @@ They have their own rows in the golden set, and their own bar for release. An av
 
 {{figure: two-searches}}
 
-So the small model splits it, one search for each side, and four searches at most. The eight pages are shared out between them. The cost is small: one more search, at {{search_cents}}.
+So the small model splits it, with one search for each side, and the eight pages are shared out between them. Each extra search costs {{search_cents}}. We stop at three searches, since a fourth would take the answer over {{cost_limit_cents}}.
+
+The split has to come before the searches. So the first sentence comes as late as a follow-up's, after {{follow_up_s}}.
 
 Why not split every question? A question about one thing would then get only a few pages from its best search, and the rest from worse ones.
 
