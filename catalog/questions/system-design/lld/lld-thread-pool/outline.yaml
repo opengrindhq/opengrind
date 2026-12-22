@@ -27,7 +27,8 @@ way_in:
     same five tasks run every time, so a reader sees exactly what each rule changes on one small
     timeline. Threads come last, on purpose. By then the reader knows what "take the next task" does,
     and can see the two halves of it that another worker can slip between. The problem planted in the
-    question, two workers reaching for one last task, is paid off there.
+    question, two workers reaching for one last task, is paid off there. Steps 10 and 11 are the same pool on real threads:
+    a worker takes for itself, and nobody calls advance.
 
 example:
   story: >-
@@ -40,8 +41,8 @@ example:
   small: >-
     The problem to keep in mind. At second 6 both workers finish at the same moment, and one task is
     left in the line: signin. On a real server each worker is a thread, and both reach for the line at once. Both see
-    signin. How many codes does Omar get? Step 10 answers it: he can get two, and one lock around the
-    whole "take" makes it one.
+    signin. How many codes does Omar get? Step 10 answers it: our Java
+    can send two, and in Python the slower worker throws. One lock around the whole "take" makes it one code.
   values:
     workers: 2
     tasks: 'shrink 5 s at 0, scan 3 s at 1, tag 2 s at 2, feed 1 s at 3, signin 1 s at 3; ids T-1 to T-5'
@@ -57,7 +58,9 @@ scope:
     - you: How many workers are there, and can that number change?
       them: As many as the constructor says, named W-1, W-2 and so on. Fewer than one gives one. The number stays fixed for now.
     - you: What is a task here, and do real threads run it?
-      them: No threads. A task is a name and a cost in time units. Time is a whole number given on each call, and calls come in time order.
+      them: No threads in the tests. A task is a name and a cost in time units, and time is a whole number given on each call. Calls come one at a time, in time order. Be ready to show what breaks with real threads.
+    - you: What does a caller get back? The task's result?
+      them: Only an id, for now. With it they can ask where the task is. A task with no name, or a cost below 1, is refused. It gets an empty id, uses up no number and changes nothing.
     - you: Which worker gets a task, and what if none is free?
       them: The lowest-numbered idle one. Otherwise the task waits in one shared line, first come first served, and a worker takes the next one at the moment its own task ends.
     - you: What if two tasks end at the same moment?
@@ -68,8 +71,6 @@ scope:
       them: 'Two ways to stop. Both refuse new tasks and let running ones finish. One also runs what is waiting, the other drops it.'
     - you: Will the order of waiting tasks always be first come, first served?
       them: Expect a second order, by priority, switched while tasks wait.
-    - you: Can several threads call the pool at once?
-      them: The tests make one call at a time. Be ready to show what breaks with real threads, and how you'd fix it.
   must:
     - Take a task and answer at once with an id, such as T-1.
     - Run every accepted task on a fixed set of workers that share one line, unless it's dropped at a stop.
@@ -81,7 +82,7 @@ scope:
     - The same calls always give the same workers, times and order, ties included.
     - A refused task gets an empty id, uses up no number and changes nothing.
   not_now:
-    - The value a task returns, and callers who wait for it.
+    - The value a task returns, and callers who wait for it. Go deeper adds both.
     - Trying a failed task again, or cancelling one.
     - A pool that grows and shrinks, or a limit on the line.
     - Saving tasks. A restart loses whatever is in memory.
@@ -98,8 +99,7 @@ steps:
         after that.
     idea: >-
       She doesn't need the small copy to know that her photo arrived. So answer her at once, and let
-      someone else do the work. On a server that someone is a thread: a line of work that runs at the
-      same time as the others. To hand work over, it must be a thing we can hold. So the first class is
+      someone else do the work. On a server that someone is a thread. To hand work over, it must be a thing we can hold. So the first class is
       Task, with an id, a name, a cost and a status. The second is Worker, with a name and the one task it's
       running now. Nobody waits for the task, so the reply carries its id, T-1. With the id, the page can ask later
       whether the task is still running or done. In the code we test, no thread runs. A worker is an object, a
@@ -110,7 +110,7 @@ steps:
       gone. And the tasks live in memory, so a crash loses them.
     leaves_open: The worker is busy for 5 seconds. More photos arrive before it's free.
     numbers: []
-    term: thread
+    term: null   # thread is taught in the scope, before the questions use it
     pictures: [map:one-worker, reply]
     ask: Lena only needs to hear that her photo arrived. What must the site hold on to so the rest can happen later?
     wrong:
@@ -134,8 +134,7 @@ steps:
       them once. That is a thread pool: a fixed set of workers that are used again and again. A class
       must own them. Pool makes the workers when it's built, W-1 and W-2 for us, and keeps every task by
       its id. A new task goes to the lowest-numbered idle worker. At second 0 shrink goes to W-1, and at
-      second 1 scan goes to W-2. Callers use one thin class, ThreadPool, which passes each call to Pool. A
-      task with no name or no cost gets an empty id back, uses up no number, and changes nothing.
+      second 1 scan goes to W-2. Callers use one thin class, ThreadPool, which passes each call to Pool.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
       - try: 'One worker for everything'
@@ -166,20 +165,20 @@ steps:
     reason:
       kind: example
       says: >-
-        tag arrives at second 2 and both workers are busy. If we deal it to W-1, it sits behind shrink until second 5. But W-2 is
-        free from second 4, with nothing to do.
+        Suppose only the first three tasks have come. tag arrives at second 2, and both workers are busy. If we deal it to W-1, it sits behind shrink
+        until second 5. But W-2 is free from second 4, with nothing to do.
     idea: >-
       We dealt the task too early. Nobody knows yet which worker will be free first. So don't choose a
       worker until one is free. Put the task in one shared line, a queue, where the first to come is the first
       served. A worker that becomes free takes the task at the front. That needs a class of its own,
       TaskQueue, which only keeps waiting tasks in the order they came. This is the producer-consumer
-      pattern: one side adds work, the other takes it, and they meet only at the queue. It's also why a
-      task runs once. A Task is one object. It leaves the queue when a worker takes it, and nothing puts it back.
+      pattern: one side adds work, the other takes it, and they meet only at the queue. Taking a task removes it, so while
+      one take happens at a time, as in our code, no two workers get the same one. Step 10 drops that.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
       - try: 'A line for each worker, tasks dealt out in turn'
         verdict: 'works at a cost'
-        why: 'workers never meet at one line, but tag starts at 5 behind a long task while W-2 stands idle from 4'
+        why: 'workers never meet at one line, but tag waits for W-1 until 5, while W-2 has been free since 4'
       - try: 'One shared line'
         verdict: 'our pick'
         why: 'tag starts at 4, on whichever worker is free first'
@@ -189,7 +188,7 @@ steps:
     cost: >-
       Every worker and every caller now touches the same queue. Step 10 is about what that costs. And the line has no
       limit, so if tasks come faster than they end, it grows. Go deeper gives it one.
-    leaves_open: W-2 is free at second 4. But our pool has no clock of its own, and the next call comes at second 8.
+    leaves_open: W-2 is free at second 4. But our pool has no clock of its own, and (still with three tasks) the next call comes at second 8.
     numbers: []
     term: producer-consumer
     pictures: [map:one-line, lines, 'life:run']
@@ -201,7 +200,7 @@ steps:
         works_at_a_cost: 'nobody has asked for an order yet; first come, first served is enough until step 9'
       - says: 'Put a lock on the queue now'
         works_at_a_cost: 'real threads will need one; with one call at a time nothing can go wrong yet, and step 10 shows what the lock must cover'
-    exit: Why does one shared line beat a line for each worker, and what stops a task from running twice?
+    exit: Why does one shared line beat a line for each worker, and when should a worker be chosen?
 
   # code: Pool.dispatch (Python's is _dispatch). It passes the pool's rule to queue.take: say it's "the first in line" until step 9.
   - id: end-moment
@@ -260,7 +259,7 @@ steps:
       ends signin. The order they ended in: T-2, T-1, T-4, T-3, T-5.
     cost: >-
       Each ending looks at every worker again to find the earliest. With a handful of workers that's nothing. With
-      thousands, keep the running tasks in a heap, which always has the earliest end on top.
+      thousands, keep the running tasks in a heap, ordered by end and then by worker number, or ties would come out differently.
     leaves_open: Every task so far ended well. Lena's file is damaged, and scan is about to throw.
     numbers: []
     term: null
@@ -352,14 +351,15 @@ steps:
       halfway through writing a file, so leave it alone. shutdownNow closes the same door, then empties the
       queue in one go. Each task it takes out gets a last status of its own, dropped. It has no worker and
       isn't in finished, because it never ran. The call gives back how many it dropped, so the caller knows that work was
-      lost and can log it. It also works after a plain shutdown, for when waiting took too long.
+      lost and can log it. It also works after a plain shutdown, for when waiting took
+      too long. Java's own shutdownNow also asks the running tasks to stop. Ours was asked to leave them alone.
     moves: [tiny-example]
     worked: >-
       shutdownNow(3) drops tag, feed and signin, and says 3. scan ends at 4 and shrink at 5, and the pool is terminated at 5, not at 7. If
       shutdown(3) comes first and shutdownNow(4) after it, tag has already started, so only 2 are dropped.
     cost: >-
-      Accepted work is lost, and Omar gets no code. Somebody has to act on that: submit the dropped tasks again after
-      the restart, or tell him to ask for a new code.
+      Accepted work is lost, and Omar gets no code. A count can't say which tasks were dropped, and the statuses are gone after the restart. So
+      the caller must keep its ids, ask for each status before the program exits, and send those tasks again. Or shutdownNow returns the tasks, as Java's own does.
     leaves_open: Stopping is settled. Back to a normal evening, where signin stands in line for 3 seconds behind Lena's photo chores.
     numbers: []
     term: null
@@ -402,7 +402,7 @@ steps:
       - try: 'A list in arrival order, and a rule that picks from it'
         verdict: 'our pick'
     worked: >-
-      The same five tasks, with signin at priority 9 and the rest at 0. At 4 W-2 is free and takes signin, so Omar's code is out at 5, not 7.
+      The same five tasks on a pool switched to priority (it starts with first come, first served), with signin at priority 9 and the rest at 0. At 4 W-2 is free and takes signin, so Omar's code is out at 5, not 7.
       At 5 both end: W-1 takes tag, then W-2 takes feed. The last task still ends at 7. The order changed, not the amount of work.
     cost: >-
       A pick reads the whole line. And if important tasks keep coming, tag may never run, which is called starvation. One cure is to
@@ -419,9 +419,8 @@ steps:
         works_at_a_cost: 'every new rule must then remember to remove, and one that forgets makes a task run twice'
     exit: What does the rule do, what does the queue do, and why does a switch reach tasks that are already waiting?
 
-  # code: none from the reference, which has no lock. Two fenced blocks, java then python: Pool's submit and advance under one lock.
-  #   Java: `synchronized` on every method of Pool. Python: `with self.lock:`, with an RLock, made in __init__: submit calls advance, and a
-  #   plain Lock taken twice by one thread waits for itself for ever (checked).
+  # code: none from the reference, which has no lock. Two fenced blocks, java then python: Pool's takeNext (new, for real threads) and submit under one lock.
+  #   Java: `synchronized` on every method of Pool. Python: `with self.lock:`. Both were run on real threads.
   # No stage: the tests call one method at a time. An implementation round may skip this step.
   - id: one-at-a-time
     title: Let one worker take at a time
@@ -429,14 +428,14 @@ steps:
       kind: example
       says: >-
         The problem from the start. It's second 6, feed and tag end together, and only signin is waiting. Now the workers
-        are real threads. W-1 looks at the line and picks signin. Before it can remove it, W-2 looks too, and picks signin.
+        are real threads, and each takes for itself. W-1 looks at the line and picks signin. Before it can remove it, W-2 looks too, and picks signin.
     idea: >-
       Taking a task is two moves: pick one, then remove it. Between them, the line still shows a task that
       is already spoken for. That's a race condition: the result depends on which thread moves first. In
       Java the second remove finds nothing and says nothing, so both workers run signin, and Omar gets two
       codes. In Python the second remove throws. So let one thread in at a time. Put one lock on the pool, a thing only one thread can hold,
-      and hold it from the pick until the task is marked as running. Every method of Pool takes the same lock: a
-      submit adds to the same line, and a reader would otherwise count a task that is in neither place. The queue
+      and hold it from the pick until the task is marked as running. On real threads nobody calls advance: a worker's thread runs its task, sees it end, and takes
+      the next one itself, with a method we call takeNext. The lock covers its pick, its remove and its mark. Every other method of Pool takes the same lock: a submit adds to the same line, and a reader would otherwise count a task that is in neither place. The queue
       and the rules need no lock, since they're reached only through the pool. The task itself runs after the lock is let go.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
@@ -446,15 +445,14 @@ steps:
       - try: 'A lock inside the queue only'
         verdict: 'works at a cost'
         why: >-
-          signin runs once. But submit checks the stopped flag, and then adds. A shutdown can land between the two: the
-          workers go home, and then the task goes in, with an id and nobody to run it
+          signin runs once. But submit checks the stopped flag, and then adds. A shutdown can land between the two: terminated says true, the server switches off, and then the task goes in, with an id and nobody to run it
       - try: 'One lock on the pool, held for the whole call'
         verdict: 'our pick'
     worked: >-
       W-1 has the lock: it picks signin, removes it, marks it running, and lets go. W-2 gets the lock, finds an empty line, and
       takes nothing. One code goes out.
     cost: >-
-      Workers and callers take turns at the lock, for a few steps in memory each time. That holds up only while nothing slow runs inside it. The tested
+      Workers and callers take turns at the lock. A priority pick and the removal read the whole line, so a long line holds it for longer. That holds up only while nothing slow runs inside it. The tested
       code has no lock on purpose: its tests make one call at a time, so there is nobody to keep out.
     leaves_open: W-2 found an empty line. What does it do now?
     numbers: []
@@ -484,7 +482,7 @@ steps:
       submit can't slip in between the look and the sleep. submit adds the task and wakes one worker. A
       woken worker looks at the line again before it takes, because another worker may have got there first. So the wait sits in a loop: while the line is
       empty and the pool isn't stopped, wait. Stopping needs a wake-up as well. shutdown sets the flag and wakes
-      everyone. Each worker takes what's left, and goes home when the pool is stopped and the line is empty.
+      everyone, and so does shutdownNow. Each worker takes what's left, and goes home when the pool is stopped and the line is empty.
     moves: [wrong-answer-failing, options-with-verdicts]
     options:
       - try: 'Look again and again'
@@ -497,11 +495,11 @@ steps:
         verdict: 'our pick'
     worked: >-
       Second 7: signin is done, the line is empty, and both workers sleep. A new task comes in: one worker wakes and takes it, and
-      the other sleeps on. Then shutdown wakes both. Each finds the line empty and the pool stopped, and its loop ends.
+      the other sleeps on. Once that task is done, both sleep again. Then shutdown wakes both. Each finds the line empty and the pool stopped, and its loop ends.
     cost: >-
       A forgotten wake-up is silent. If shutdown only sets the flag, both workers sleep on for ever, and a server that waits for them never
       restarts.
-    leaves_open: Nothing. This is the final design.
+    leaves_open: Nothing. That's the pool on real threads.
     numbers: []
     term: condition-variable
     pictures: [map:sleep-until-work, 'nap:work', 'nap:stop']
@@ -518,16 +516,15 @@ final:
   flows:
     - id: submit-end
       title: tag arrives, waits, and gets a worker
+      # The tested design, one call at a time: no lock lines. On real threads steps 10 and 11 say what replaces advance.
       lines:
         - At second 2 the site submits tag. ThreadPool passes it to Pool.
-        - Pool takes its lock and catches up to second 2. Nothing has ended.
+        - Pool catches up to second 2. Nothing has ended.
         - The pool isn't stopped, and the name and cost are good. It makes T-3, keeps it by id, and adds it to the queue.
-        - Both workers are busy, so T-3 stays queued. The lock is let go, and T-3 goes back to the site.
-        - At second 4 the pool is told the time, and takes its lock again.
-        - The earliest ending is scan, on W-2. It's marked done and added to finished.
+        - Both workers are busy, so T-3 stays queued, and its id goes back to the site.
+        - At second 4 the pool is told the time. The earliest ending is scan, on W-2. It's marked done and added to finished.
         - W-2 is free, so Pool asks the queue for a task. The queue asks the rule, the rule names tag, and the queue removes it.
-        - W-2 has tag, running from 4 to 6.
-        - Pool looks again. Nothing else has ended by 4, so the lock is let go.
+        - W-2 has tag, running from 4 to 6. Pool looks again, and nothing else has ended by 4.
 
 recap:
   picture: map
@@ -560,9 +557,9 @@ go_deeper:
     twist: cancel
     title: 'Cancel a task by its id'
     covers: >-
-      Change: ThreadPool (one call), Pool (finds the task by id, decides by status), TaskQueue (removes one task), Task (one more last
-      status). Same: Worker, rules. Waiting: out of the line, true. Running: false, left to end; on real threads a flag the task checks
-      itself. Ended: false. The status check and the removal share the pool's lock.
+      Change: ThreadPool (one call), Pool (finds the task by id), TaskQueue (removes one task), Task (one more last status). Same: Worker,
+      rules. Waiting: out of the line, true. Running: false, left to end; on real threads a flag the task checks, since a thread can't be
+      safely killed. A task that hangs keeps its worker: put a time limit on what it waits for. Ended: false. One lock covers both.
     pictures: [twist-cancel]
   - id: more-workers
     twist: resize
@@ -699,7 +696,7 @@ pictures:
     where: 'go deeper'
   - id: full
     shows: 'A full line and one more task: refused, made to wait, or run by its caller'
-    kind: 'hand-made drawing, three stages'
+    kind: 'hand-made drawing, four stages'
     look: sketch
     where: 'go deeper'
   - id: twist-retries
