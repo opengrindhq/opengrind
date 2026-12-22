@@ -16,7 +16,7 @@ clarifications:
   answer: One origin store, away from the serving regions, holds them all and sends up to {{origin_bw}}. A published version
     never changes. A name such as quillby-latest is moved to newer versions, at any time.
 - ask: Who decides what a machine fetches, and when it takes traffic?
-  answer: A scheduler. It names the version, and sends a machine that model's traffic only once the machine says it is ready.
+  answer: A scheduler. It names the version, and sends a machine that model's traffic only once the machine has loaded it.
 - ask: Do all of a region's machines ever ask at once?
   answer: Yes, when a model is placed on a region. The link from a region to the others keeps {{link_bw}} for models. You may
     add servers inside a region. Each sends up to {{node_bw}}, and we plan to use {{cache_use}} of that.
@@ -74,7 +74,8 @@ probes:
   push:
   - What does one drop cost you now?
   - How big is each piece, and what happens if you make it ten times smaller?
-  good: 'Ten connections. Cuts the version into fixed numbered pieces, here {{chunk_bytes}}, so {{chunks}}, taken from a shared pile and
+  good: 'Ten connections. Cuts the version into fixed numbered pieces, here {{chunk_bytes}}, so {{chunks}}, taken from
+    a shared pile and
     written in place. A drop costs one piece. {{alone_s}} at full speed. Asks for the next piece early to hide the round trip, which
     would be {{chunk_wait_pct}} of the time. Smaller pieces wait more and need longer lists; larger ones lose more at a drop.'
 - step: record
@@ -83,15 +84,17 @@ probes:
   push:
   - You wrote the piece and then noted it as done. Can that note be wrong?
   - How much is fetched twice, at most?
-  good: 'Keeps a record of finished pieces on disk. Knows a write sits in memory first, so it makes the data safe before noting it. Does
-    it once a second and swaps the record whole. The note can lag the data, never lead it. Loses at most about {{crash_loss}}. May
+  good: 'Keeps a record of finished pieces on disk. Knows a write sits in memory first, so it makes the data safe
+    before noting it. Does it once a second, makes the new record safe too, and swaps it in whole. The note can lag
+    the data, never lead it. Loses at most about {{crash_loss}}. May
     check the newest notes again after a restart, and hash everything if the record itself is damaged.'
 - step: manifest
   first: Halfway through, someone on the model team moves quillby-latest to version 8. What ends up on Machine 17?
   push:
   - The connection is encrypted and every file has the right size. Isn't that enough?
   - One piece keeps failing its check, from two different sources. Now what?
-  good: 'Asks by a fixed ID, never by the name. The publisher signs a list of files, sizes and a hash for every piece; the machine checks
+  good: 'Asks by a fixed ID, never by the name. The publisher signs a list of files, sizes and a hash for every piece;
+    the machine checks
     the signature and ID once, then each piece as it lands, for {{hash_core_pct}} of a core. A bad piece alone is fetched again. Wrong
     from two sources: stop, report it; two machines agreeing blame the source, one alone may have bad memory. Knows it doesn''t
     prove the model is good.'
@@ -100,8 +103,9 @@ probes:
   push:
   - Every piece was checked as it arrived. Why look at them again?
   good: 'Fetches into a folder the server never opens. With every piece noted, reads the version back from the disk itself, not from
-    memory, in {{readback_s}} with {{readback_cores}}. Then renames the folder into place, one step on the same disk, makes that safe too,
-    and only then says ready. Until then the server loads version 6.'
+    memory, in {{readback_s}} with {{readback_cores}}. Then renames the folder into place, one step on the same disk,
+    makes that safe too,
+    and only then says ready to load. Until then the server loads version 6.'
 - step: cache
   first: It's 9:00 and version 7 is placed on all of East. When does the last machine have it?
   push:
@@ -110,14 +114,19 @@ probes:
   good: '{{no_cache_h}} if every machine brings its own copy over the link. Puts servers in the region that keep each piece. The first
     request for a piece starts one fetch and the rest wait for it. One copy crosses in {{fill_s}}. {{cache_nodes}} then give
     {{region_share}} each, so about {{region_pull_min}}. Starts machines at random places so all servers stay busy. The origin sees
-    {{merged_requests}} in place of {{direct_requests}}, against {{origin_conns}} it can serve.'
+    {{merged_requests}} in place of {{direct_requests}}, and can serve {{origin_conns}} at
+    full speed. Without them the narrow links still protect it, but it sends a copy to every machine.'
 - step: silence
   first: At 9:04 the servers in East stop sending. The connections stay open. What does Machine 17 do?
   push:
   - A source sends plenty of bytes, and all of them fail their check. Does your rule catch it?
   - One of the eight servers is just very slow. Does your rule catch that?
-  good: 'Watches the time since a piece last passed its check, only while requests are open. Usually {{chunk_gap_s}}; leaves after
-    {{stall_s}}. Goes to another region''s cache for the {{missing}} it lacks, since the record and the list name no source. Bad bytes
+  - At 9:00 those servers are empty. Could your rule fire on a healthy morning?
+  good: 'Watches the time since a piece last passed its check, only while requests are open. Usually {{chunk_gap_s}};
+    leaves after {{stall_s}}. Sees that an empty cache takes {{fill_s}} to fill, so a cache still filling must say so
+    and
+    not look silent. Goes to another region''s cache for the {{missing}} it lacks, since the record and the list name
+    no source. Bad bytes
     are caught too. One slow server isn''t, as other pieces keep landing: it needs a limit on each request, and then the next server.'
 - step: backoff
   first: All of East now turns to West at the same moment. What does West see, and what does it say?
@@ -125,7 +134,8 @@ probes:
   - West says no. When does each machine come back?
   - How many of East's machines does this save?
   good: '{{retry_burst}} over a link that carries {{rescue_machines}} at full speed. Taking all means {{swamped_s}} a piece, and nobody
-    gets one in time. West gives a few machines a place until they finish and tells the rest "busy". They wait random times under a
+    gets one in time. West gives a few machines from other regions a place until they finish and tells the rest
+    "busy"; its own machines never need one. They wait random times under a
     ceiling that doubles to {{backoff_cap_s}}, asking once each, so about {{backoff_rate}}. Knows this protects West: only about
     {{late_served}} of East''s machines finish.'
 - step: give-up
@@ -134,14 +144,17 @@ probes:
   - Where does your limit come from?
   - Most of East fails at the same minute. What should the scheduler conclude?
   good: 'A deadline from the slowest healthy pull, a region from an empty cache at {{region_ready_min}}, times three: {{give_up_min}}.
-    Three times one machine alone, {{tight_limit_min}}, would fail healthy machines. The start time survives a restart. Reports
-    fetching, checking, ready or failed, with a reason. The old version keeps serving. Many failures in one region mean the region; one
+    Three times one machine alone, {{tight_limit_min}}, would fail healthy machines. The start time survives a
+    restart. Reports fetching, checking, ready to load or failed, with a reason. Traffic waits until the version is
+    loaded, not just on disk.
+    The old version keeps serving. Many failures in one region mean the region; one
     means the machine.'
 - step: disk
   first: That was the third failed download this month. What does the disk of Machine 17 look like now?
   push:
   - In ten minutes the scheduler asks for A, then B, A, B, then C. What is on the disk at the end?
-  good: 'Two ready versions at {{kept_bytes}} leave room for {{partials_fit}}. Settles the space first: deletes unwanted leftovers, then
+  good: 'Two ready versions at {{kept_bytes}} leave room for {{partials_fit}}. Settles the space first: deletes
+    unwanted leftovers, then
     the oldest version but never the last two, and fails at once if it still doesn''t fit. Claims the full size so logs can''t take it.
     For A, B, C: a number on each request so late ones are ignored, a folder and record each, so A and B can carry on later.'
 - step: isolation
@@ -150,13 +163,16 @@ probes:
   push:
   - The server already holds that piece. Does your check still run?
   - How would you show me that no server forgot to check?
-  good: 'Not unless the scheduler allowed it. The scheduler gives each machine a signed, short-lived pass for one version, tied to that
-    machine. Every server checks it before any answer, held or not, and before a request joins a running fetch. Refusals look the same
+  good: 'Not unless the scheduler allowed it. The scheduler gives each machine a signed, short-lived pass for one
+    version, tied to that machine and kept on its disk for a restart. Every server checks it before any answer, held
+    or not, and before a request joins a running fetch. Refusals look the same
     whether the version exists or not. A checker asks every server each minute with missing, old and wrong passes for a test model, and
-    any piece it gets raises an alarm. A withdrawn right lasts until the pass runs out, up to {{give_up_min}}.'
+    any piece it gets raises an alarm; one right pass shows the server still answers. A withdrawn right lasts until
+    the pass runs out, up to {{give_up_min}}.'
 - step: cost
   first: What do those servers in every region cost, and are they worth it?
-  good: '{{cache_day}} in each region. A region of new machines waiting costs {{idle_cache}} of machine time with them and {{idle_direct}}
+  good: '{{cache_day}} in each region. A region of new machines waiting costs {{idle_cache}} of machine time with them
+    and {{idle_direct}}
     without. In a region already serving an older version the gain is time. With a model five times larger, one version fills the
     disk, so keeping two no longer works.'
 - step: early-load
@@ -190,15 +206,18 @@ wrong_roads:
 levels:
   mid: Carries on after a drop from the bytes on disk, fetches numbered pieces over several connections, and checks hashes. Puts a
     cache in each region, retries with waits, and reports a failure.
-  senior: Gets the order of writes right, so a crash never leaves a false mark. Checks each piece against a signed list, shows a version
+  senior: Gets the order of writes right, so a crash never leaves a false mark. Checks each piece against a signed
+    list, shows a version
     only when it's whole, shares one fetch between everyone who misses together, and leaves a source by progress. Checks who may fetch
     before every answer.
-  staff: Works out how many cuts a download meets, what a region gets, and how few machines a far cache can save. Sets the deadline from
+  staff: Works out how many cuts a download meets, what a region gets, and how few machines a far cache can save. Sets
+    the deadline from
     the slowest healthy case. Says what each check proves and what it doesn't, and how a running system shows that no server
     forgot to check.
 rubric:
 - dimension: requirements
-  strong: Asks how often connections drop, whether a version can change, who names the version, whether a region asks at once, and who may
+  strong: Asks how often connections drop, whether a version can change, who names the version, whether a region asks
+    at once, and who may
     fetch what.
   weak: Treats it as copying a file, with no failure in sight.
   level:
@@ -213,7 +232,8 @@ rubric:
     senior: Compares a region's pull over the link and from a cache.
     staff: Shows how few machines a far cache can serve before the deadline.
 - dimension: architecture
-  strong: An agent with a record and a staging folder, a signed list, a cache in each region with one fetch per piece, and a scheduler that
+  strong: An agent with a record and a staging folder, a signed list, a cache in each region with one fetch per piece,
+    and a scheduler that
     hears ready or failed.
   weak: A script that copies from a bucket and restarts on error.
   level:
@@ -228,7 +248,8 @@ rubric:
     senior: Knows a write isn't on disk until the disk says so.
     staff: Knows the read-back must skip the copy in memory, and why.
 - dimension: tradeoffs
-  strong: Says what each choice costs, chunks fetched twice, a slower finish for the read-back, servers in every region, a pass that outlives a
+  strong: Says what each choice costs, chunks fetched twice, a slower finish for the read-back, servers in every
+    region, a pass that outlives a
     withdrawn right.
   weak: Presents each choice as free.
   level:
@@ -242,13 +263,19 @@ rubric:
     mid: Explains each part clearly.
     senior: Uses one machine to show each failure.
     staff: Finishes one machine first, then the region, and says what stays unknown.
-notes: 'The boxes are the easy part. What separates candidates is the order of writes on disk and the sums. Don''t let "use checksums" pass:
+notes: 'The boxes are the easy part. What separates candidates is the order of writes on disk and the sums. Don''t let
+  "use checksums" pass:
   ask what is hashed, when, and against what.
 
 
-  Push on four moments: a crash, a wrong byte, a region asking at once, and a source that goes quiet. If they go to machines passing pieces to
+  Push on four moments: a crash, a wrong byte, a region asking at once, and a source that goes quiet. If they go to
+  machines passing pieces to
   each other, say it works for a fleet and bring them back to one machine and one region.
 
 
-  A longer timeout and a queue at West both fail. Random waits alone and doubling alone are each half an answer, so ask what the other half
+  If they say the origin falls over without a cache, have them add up the six links: it doesn''t. The hours are the reason.
+
+
+  A longer timeout and a queue at West both fail. Random waits alone and doubling alone are each half an answer, so
+  ask what the other half
   does. If they never ask who may fetch what, bring in Payroll with time to spare. It tells senior from staff.'
