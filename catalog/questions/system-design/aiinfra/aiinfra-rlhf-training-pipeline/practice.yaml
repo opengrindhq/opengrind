@@ -1,0 +1,194 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a pipeline that trains a chat model of {{params}} further, using people's picks between pairs of answers.
+  Start with {{pairs}}. A run goes through {{rounds}}, and {{runs}} go at once, from several teams, on machines of
+  {{acc_per_machine}}. Say how picks are cleaned, how the model learns, how a run survives a failure, what it costs,
+  and how you know the result is better before it's released.
+plan:
+- part: 'Scope: the picks, the model, the machines, what must be shown'
+  minutes: 5
+- part: 'The loop on paper: a score, clean picks, one round'
+  minutes: 12
+- part: 'The loop on machines: memory, time, sharing'
+  minutes: 11
+- part: Many teams, and failures
+  minutes: 8
+- part: Is it any good, and may it be released
+  minutes: 9
+checkpoints:
+- id: too-many-answers
+  case: One run writes {{run_answers}}. Who scores the answer to the oven question in round 200?
+  passes: A reward model trained on people's picks. People would cost {{people_run_cost}} a run, and couldn't keep
+    up with a round a minute.
+  steps:
+  - scorer
+  hints:
+  - What would it cost to ask a person each time?
+  - People have time for some picks. What could learn from those?
+  - Train a model to give the picked answer of each pair the higher score, and let it score the rest.
+- id: left-clicker
+  case: Person 31 picked the left answer in 94 of 100 pairs. Does the scorer learn from them?
+  passes: No. The cleaning job drops everything from a person who picks one side whatever it says, along with ties
+    and forms sent twice.
+  steps:
+  - clean
+  hints:
+  - Would these picks change if the answers swapped places?
+  - Compare how often each person picks left with what chance would give.
+  - Drop that person's picks before anything learns from them, and show answers in random order.
+- id: near-copies
+  case: '"My oven clock is flashing" is in the training pile. "Set the clock on my oven" is in the test pile. Can
+    you trust the test?'
+  passes: No, it partly measures memory. Near copies are grouped first, and a whole group goes to one pile.
+  steps:
+  - clean
+  hints:
+  - Has the model really not seen the test prompt?
+  - Think of prompts, not pairs, when you split.
+  - Group near copies of a prompt, then send whole groups to one pile or the other.
+- id: better-than-expected
+  case: One answer scores 1.1 where 0.4 was expected. Another scores 0.2 where 0.6 was expected. What happens to each?
+  passes: The first one's words become more likely and the second one's less, each by a limited amount. The value
+    model made the guesses.
+  steps:
+  - round
+  hints:
+  - Is 1.1 good for this prompt?
+  - You need a guess to compare the score with.
+  - Push words by how far the score was above or below the guess, with a limit on each push.
+- id: checked-checked
+  case: '"Checked. Checked. Checked." scores 3.8 and a useful answer 1.4. Which one does your policy learn to write?'
+  passes: The useful one. Its drift from the start costs 0.3, and the nonsense's costs 4.5, so they end at 1.1 and
+    -0.7.
+  steps:
+  - leash
+  hints:
+  - Would the starting model ever have written that?
+  - Keep a frozen copy of the start to compare with.
+  - Take off a charge that grows with how unlike the start the answer is.
+- id: memory-plan
+  case: Four models, each of {{params}}. How many machines does the trainer need?
+  passes: Eight. The two learners take {{learner_bytes}} each and the frozen ones {{model_weights}}, {{four_models}}
+    in all, and each accelerator needs working space too.
+  steps:
+  - spread
+  hints:
+  - Which of the four are learning?
+  - A learner keeps gradients, a finer copy of its weights and two running averages.
+  - Count sixteen bytes a parameter for a learner and two for a frozen model, then add room to work.
+- id: which-version
+  case: The trainer is turning version 40 into 41. Which version wrote the batch it learns from, and what if it was
+    version 38?
+  passes: Version 39, exactly one version old. A batch from version 38 is refused and written again, since its writer's
+    version is stamped on it.
+  steps:
+  - overlap
+  hints:
+  - What was the writer holding when that batch was written?
+  - Each batch should say who wrote it.
+  - Stamp batches with their writer's version, and refuse any that isn't one version old.
+- id: long-batch
+  case: In one round, far more answers than usual run to {{max_answer}}. What happens to the writer?
+  passes: It fits the average, {{writer_cache}}, but not a batch where all run long. It holds some prompts back until
+    others end, so that round is slower and nothing crashes.
+  steps:
+  - overlap
+  hints:
+  - What does each unfinished answer keep in memory?
+  - The sum at the average length isn't the worst case.
+  - Start new prompts only when there's room, and let the round run a little longer.
+- id: burst
+  case: Another team's run sends answers four times as long as yours to the scoring machines. Does your round wait
+    for all of them?
+  passes: No. Runs take turns by a slice of tokens each, and each run may have only so much waiting.
+  steps:
+  - pool
+  hints:
+  - What should one turn be worth?
+  - Answers differ in length, so count something else.
+  - Give each run a slice of tokens in turn, with a cap on what it may have waiting.
+- id: wrong-path
+  case: A settings file in Travel's run points at Home's batches. What does Travel's trainer get?
+  passes: A refusal, written down. The batch is stamped Home and the run's key opens only Travel's things.
+  steps:
+  - owner
+  hints:
+  - Who decides whether a batch may be read?
+  - Everything a run makes could say whose it is.
+  - Stamp each batch with its owner, and let the store check the key against the stamp.
+- id: round-92
+  case: A machine of the trainer dies in round 92. The last save is from round 80. What is done again?
+  passes: Training on batches 81 to 92, from the store, in {{replay_min}}. Nothing is written or scored again but
+    batch 93, which was half written.
+  steps:
+  - resume
+  hints:
+  - Which work was lost, and which is still in a store?
+  - Scored batches can wait until the next save is complete.
+  - Load both learners from round 80, and train on the kept batches in order.
+- id: late-machine
+  case: After the restart, a machine from before the failure wakes up and sends its part of round 92. What happens?
+  passes: It's refused. The run has a new try number, and what the old machine sends carries the old one.
+  steps:
+  - resume
+  hints:
+  - How could a store tell the two apart?
+  - Number each try of a run.
+  - Raise the try number at every restart, and refuse anything with an older one.
+- id: false-line
+  case: The score is 1.9, the highest yet. 71 in 100 answers claim "I've checked each step." Which save do you keep?
+  passes: Round 120's. A judge the run never learned from gave it 63 wins in 100, and 56 and 55 at the last two readings.
+  steps:
+  - judge
+  hints:
+  - What does the score say about its own mistake?
+  - Ask a scorer that learned from other pairs.
+  - Count its wins against the start, and keep the save where they were highest.
+- id: one-low-reading
+  case: The judge's wins go from 63 to 60. Does the run stop?
+  passes: No. The fall is smaller than {{reading_margin}}, so it may be luck. It takes two readings in a row below
+    that line.
+  steps:
+  - judge
+  hints:
+  - How much do two readings of the same model differ?
+  - Work out the luck in {{heldout}}.
+  - Set a margin of three times the usual spread, and ask for two low readings in a row.
+- id: release
+  case: The judge says 63 wins in 100. Do customers get this model today?
+  passes: Not yet. People compare it with the live one, unmarked, on {{verdict_pairs}} nobody has used. It must win
+    by more than {{verdict_margin}} over half, and pass the fixed tests.
+  steps:
+  - people
+  hints:
+  - Who picked this save as the best one?
+  - The judge learned from people. Ask them.
+  - Run a side-by-side test with people, and tests for what the run didn't practise.
+self_check:
+  mid:
+  - I trained a scorer on people's picks, and tested it on pairs kept back.
+  - I explained one round on one prompt.
+  - I charged answers for straying from the start.
+  - I saved the run so it could carry on.
+  senior:
+  - I counted what learning and frozen models take in memory.
+  - I wrote the next round while training this one, and knew how old each batch was.
+  - I shared the models that never change.
+  - I kept scored batches, so a restart is the same run.
+  - I checked the result with something the run never learned from.
+  staff:
+  - I turned a round into the time and cost of a run.
+  - I gave the stop rule a margin, and said what it misses.
+  - I kept teams' text apart in everything shared, and said what a marker can't prove.
+  - I said why the judge's number flatters, and let people decide.
+variants:
+- id: long-answers
+  title: Answers four times longer
+  change: Answers grow to four times their length. What happens to the writer's memory, to what sets the pace of a
+    round, and to the scoring machines?
+- id: two-goals
+  title: Helpful and careful
+  change: 'People now make two kinds of pick: which answer is more helpful, and which is safer. Do you train one scorer
+    or two, and what does the stop rule watch?'
+- id: one-machine
+  title: A tenth of the money
+  change: One team has a single machine and a small model. Which steps do you keep, and which do you drop first?

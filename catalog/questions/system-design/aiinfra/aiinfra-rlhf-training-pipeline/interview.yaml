@@ -1,0 +1,281 @@
+# The interviewer's notes for RLHF Training Pipeline, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: We make a chat assistant called Perrin. We want its answers to be ones people like better. So people are
+  shown two answers to a prompt and pick one. Yrsa, on the Home team, wants to use those picks to train Perrin further,
+  and several other teams want the same, on the same machines. Design the pipeline that does it, from the picks to
+  a model we could release.
+clarifications:
+- ask: Which model do we tune, and how big are the others?
+  answer: A chat model of {{params}} that already follows instructions. If you need other models beside it, assume
+    they're the same size.
+  shows: question
+- ask: Who collects people's picks?
+  answer: A labelling platform. It shows people two answers to a prompt and returns the pick, for {{pick_price}} each.
+    You choose what it shows. You get about {{pairs}} to start.
+- ask: What hardware is there?
+  answer: Machines of {{acc_per_machine}}, each with {{acc_memory}}, at {{price}} for one accelerator. Each accelerator
+    has a link of {{link_speed}} to other machines and to its own machine's memory.
+- ask: How fast is an accelerator?
+  answer: At its best it does {{acc_math}} and reads its memory at {{acc_read}}. Training reaches about {{train_eff}}
+    of those sums. Writing and scoring reach about {{serve_eff}}. While training, keep {{work_bytes}} on each for
+    working space.
+- ask: How big is one run?
+  answer: About {{batch}} a round and {{rounds}} a run. An average prompt is {{prompt_tokens}} and an average answer
+    {{answer_tokens}}, with {{max_answer}} at most.
+- ask: How many runs at once, and do they share anything?
+  answer: '{{runs}} at busy times, from several teams. Mostly they start from the same few models. Each team''s prompts
+    may come from its own customers, and are its own. There are also prompts every team may use.'
+- ask: Who places jobs on the machines?
+  answer: A cluster scheduler. It can take machines back for urgent work, with {{notice_s}} of notice.
+- ask: How often do machines fail?
+  answer: About once every {{machine_fail_h}} for each machine. The shared store takes in or gives back a save at
+    {{store_speed}}.
+- ask: If a run is interrupted, must it be the same run after?
+  answer: Yes. No answers trained on twice or skipped, and the same settings. The last digits may differ.
+- ask: What comes out, and who releases it?
+  answer: A model, and the evidence that it's better than the one we started from. The release team decides on that
+    evidence.
+- ask: How fast should a run be?
+  answer: Started at 9:00, done by lunch, so a team can try a second idea the same day.
+- ask: What is left out?
+  answer: Finding and paying the people who pick, placing jobs, the training that came before, and serving the released
+    model.
+path:
+- phase: 'Scope: the picks, the model, the machines, what must be shown'
+  minutes: 5
+  steps: []
+- phase: 'The loop on paper: a score, clean picks, one round'
+  minutes: 12
+  steps:
+  - scorer
+  - clean
+  - round
+  - leash
+- phase: 'The loop on machines: memory, time, sharing'
+  minutes: 11
+  steps:
+  - spread
+  - overlap
+  - pool
+- phase: Many teams, and failures
+  minutes: 8
+  steps:
+  - owner
+  - resume
+- phase: Is it any good, and may it be released
+  minutes: 9
+  steps:
+  - judge
+  - people
+probes:
+- step: scorer
+  first: One run writes {{run_answers}}. How does each of them get judged?
+  push:
+  - Why two answers side by side, and not a mark out of ten?
+  - For which answers would you trust it least?
+  good: Sees people would cost {{people_run_cost}} a run and be too slow. Trains a reward model on the pairs, which
+    starts as a copy of Perrin and learns to put the picked answer's score above the other's. Knows only the gap between
+    scores means anything, and that it is a poor guess for answers unlike those in the pairs.
+- step: clean
+  first: The picks have just come back. Walk me through what happens to them.
+  push:
+  - Two of the prompts are almost the same question. Does it matter where they go?
+  - It agrees with people 72 times in 100. Is that good?
+  good: 'Drops repeats, ties, and a person who picks one side whatever it says. Keeps pairs people disagree on, or
+    says what dropping them costs. Splits by groups of prompts, so near copies stay together. Tests on {{check_pairs}}
+    held out: agrees 72 in 100, give or take {{check_margin}}, against 75 between two people. Saves each set under
+    an id. The first picks cost {{pairs_cost}}.'
+- step: round
+  first: You can score an answer. Now change what Perrin writes about the oven clock.
+  push:
+  - An easy prompt always scores high. Does that teach it anything?
+  - Why write new answers each round, when the pairs already hold some?
+  good: Rounds of write, score, compare, nudge, with fresh answers each time. A value model guesses the score, and
+    words are pushed by how much better than expected the answer did. Each push has a limit, about a fifth, since
+    the policy moves between the two halves of a batch. Knows training straight on the pairs is cheaper, about {{direct_cost}},
+    and stops gaining sooner.
+- step: leash
+  first: By round 40 the best score goes to an answer that says "Checked. Checked. Checked." What do you do?
+  push:
+  - How do you choose how strong that is?
+  - What does it cost you when the new answer really is better?
+  good: 'Keeps a frozen copy of the start, measures how far each answer drifts from it, and takes drift times a strength
+    off the score. With 0.05: 1.4 less 0.3, against 3.8 less 4.5. Steers the strength to a target average drift instead
+    of guessing it. Says a tight leash also blocks real gains.'
+- step: spread
+  first: What does your loop need in memory, and on how many machines?
+  push:
+  - Which of the models needs the most, and why?
+  - What crosses the links while you train, and for how long?
+  good: A learner takes {{learner_bytes}} with its gradients and optimizer state, a frozen model {{model_weights}}.
+    Four take {{four_models}}, against {{machine_memory}} a machine. Eight machines, slices to train, {{trainer_held}}
+    an accelerator. A whole copy gathered to write, since writing from slices takes {{gather_min}}. Counts the fetching,
+    {{fetch_s}} of link time in a round's training. A round in turn takes {{round_turn_s}}.
+- step: overlap
+  first: While answers are being written, your trainer does nothing. Does that bother you?
+  push:
+  - In round 41, which version wrote the batch you're learning from?
+  - The new weights never reached the writer. What happens?
+  - What if far more answers than usual run to the limit?
+  good: 'Moves writing to a machine of its own: {{write_s}} beside {{train_s}} of training, so a round is {{round_s}}
+    and a run {{run_h}}, not {{run_turn_h}}. Each batch is then one version old. Stamps it with its writer''s version,
+    keeps that version''s weights, works out the old chances in the trainer, and refuses any other. One writer is
+    enough. Average-length answers need {{writer_cache}}; if more run long, holds prompts back.'
+- step: pool
+  first: There are {{runs}} at once, and each one scores its own answers. What would you change?
+  push:
+  - Which models can't be shared, and why?
+  - One team's answers are four times as long as everyone else's. Who waits?
+  good: Alone, a run needs {{own_score_acc}} for scoring, busy {{own_score_busy}} of the time. Shares the frozen models
+    in a pool kept about {{pool_busy}} busy, {{pool_per_run}} a run, saving {{pool_saved_cost}} in all. Turns by tokens,
+    with a cap on what each run has waiting. Requests named, so a score that comes twice counts once. A run takes
+    {{run_acc}} and costs {{run_cost}}.
+- step: owner
+  first: Home's prompts come from its customers. How do you show me that Travel's runs never read them?
+  push:
+  - The scoring machines see everyone's text. What do they keep?
+  - Your marker has turned up nowhere for a month. What does that prove?
+  good: 'Stamps the owner on every batch, save, model and hour. A key for each run opens only its owner''s things,
+    checked at the store, and refusals are written down. The pool keeps no text. A shared scorer learns only from
+    prompts every team may use. A test team''s marker, and a watcher that looks for it. The bill reads the same stamp:
+    {{team_left}} left is {{runs_fit}} at {{run_cost}}.'
+- step: resume
+  first: In round 92, one machine of the trainer dies. What happens next?
+  push:
+  - What would be different if you had only the policy's weights?
+  - A machine you thought was dead sends its results. What do you do with them?
+  - The scheduler wants your machines in two minutes. Do you lose anything?
+  good: 'Saves every {{save_every}}: both learners with their averages, the last version''s weights, the strength
+    and the round, {{save_bytes}}, paused for {{pause_s}}. Frozen models are only named. Keeps scored batches, so
+    rounds 81 to 92 are trained again in {{replay_min}} and only 93 is written again. Waits for all machines at once.
+    A new try number refuses late writes. On notice, finishes and saves in {{notice_need_s}}.'
+- step: judge
+  first: The score has gone up at every reading, and it's now at 1.9. Would you call this run a success?
+  push:
+  - 71 in 100 answers now end with "I've checked each step." How did that happen?
+  - One reading is lower than the last. Do you stop?
+  - What could fool your check as well?
+  good: 'Asks a second scorer, trained on other prompts and other models'' answers, that the run never learns from.
+    Counts wins over the start on {{heldout}} every {{save_every}}: 57, 63, 60, 56, 55. Stops when wins fall more
+    than {{reading_margin}} below the best twice running, and keeps round 120. Saves {{stop_saves}}. Knows the line
+    pays 0.6 and is charged 0.25. Says what the judge can miss.'
+- step: people
+  first: You have a candidate. What do you put in front of the release team?
+  push:
+  - Your own check said 63 wins in 100 and people said 55. Why?
+  - A team sends you twenty candidates. What worries you?
+  good: People compare it with the live model on {{verdict_pairs}} nobody has used, unmarked and in random order.
+    825 picks, 55 in 100, less {{verdict_margin}} for luck, is still above half. Fixed tests for what the run didn't
+    practise, and a limit on false claims. Costs {{verdict_cost}}, so only a few candidates get it, each with fresh
+    prompts. Knows why the judge's 63 flatters. New picks go back to the store.
+- step: longer
+  first: Next month, answers get four times longer. What gives first?
+  good: 'The writer: its memory no longer holds a batch, so it writes in two parts, and writing passes training. A
+    second writer now pays, or batches two versions old. The pool gets two and a half times the work a round.'
+- step: quiet-faults
+  first: Nothing has crashed, but in round 136 the training measure jumps. What do you do?
+  good: Goes back to the last save and trains on the same batches on other machines. If it comes back at the same
+    batch, sets the batch aside and notes it. If not, a chip was bad. Finds a slow accelerator by its step time, and
+    ends a hung step with a timer.
+- step: bill
+  first: Finance asks where the money of a run goes, and how to halve it.
+  good: The trainer is most of {{run_cost}}. Fewer rounds and earlier stops save most. Settings tried on a small model
+    first, a few full runs, then more of the best. The bill split by finished, stopped and failed. Picks cost more
+    than the machines of many runs.
+wrong_roads:
+- says: Counts each model once, by its weights
+  exposes: The two that learn hold eight times their weights, so everything is planned several times too small.
+  shows: four-models@sizes
+- says: Trains until the score stops rising
+  exposes: The score is only a stand-in for people, and it keeps rising after the answers get worse.
+  shows: readings@score
+- says: Checks the final model with the score it was trained on
+  exposes: It has the same blind spot, so it pays for the same trick.
+- says: Writes answers and trains on whatever batch is there
+  exposes: Nobody knows which version wrote a batch, so after one failed send the answers grow old unseen.
+- says: Saves only the model's weights
+  exposes: The value model, the running averages and the strength of the charge are lost, so it's a new run, not the
+    same one.
+  shows: rounds-kept@lost
+- says: Gives every run its own copy of every model
+  exposes: Scoring machines sit idle about half the time, for models that never change.
+  shows: scoring@own
+- says: Splits the pairs at random to test the scorer
+  exposes: Near copies of one prompt land on both sides, so the test measures memory.
+levels:
+  mid: 'Trains a scorer on people''s picks, and explains a round: write, score, learn. Keeps some pairs back to test
+    on. Knows the model must be held near its start, and that a run has to be saved.'
+  senior: Counts what learning models take in memory, and fits the loop to machines. Writes the next round beside
+    training, and knows how old each batch is. Shares the frozen models between runs. Resumes as the same run. Checks
+    the result with something the run never learned from.
+  staff: Turns the loop into minutes and money for each run, and knows which part sets the pace. Gives the stop rule
+    a margin with a reason. Knows each check's blind spot, up to people themselves. Keeps teams' text apart in the
+    shared scorer too, and says what a marker can't prove.
+rubric:
+- dimension: requirements
+  strong: Asks about the models' sizes, who collects picks, how many runs share the machines, whose text it is, and
+    what a release needs.
+  weak: Starts training with no word on the picks, the owners or the release.
+  level:
+    mid: Asks what the picks look like and what comes out.
+    senior: Asks what must be the same after a failure, and what runs share.
+    staff: Asks what evidence the release team will accept, before designing.
+- dimension: estimation
+  strong: Works out the memory of learning and frozen models, the time of each part of a round, and the cost of a
+    run.
+  weak: Counts weights only, or gives no time for a round.
+  level:
+    mid: Knows a learning model takes far more than its weights.
+    senior: Finds the slowest part of a round and fits the rest beside it.
+    staff: Turns it into the cost of a run, and sizes the stop margin and the last test.
+- dimension: architecture
+  strong: A scorer from clean picks, a trainer, a writer, shared scoring, stores with owners, a controller that steers,
+    saves and stops.
+  weak: One training job with a scorer attached.
+  level:
+    mid: Draws the loop with its models.
+    senior: Separates writing from training, with stamped batches between them.
+    staff: Shares what never changes, and keeps owners apart in everything shared.
+- dimension: deepDive
+  strong: Goes deep on how old a batch is, on what a save must hold, or on why the score gets fooled, with a worked
+    case.
+  weak: Names methods without saying what they do to one answer.
+  level:
+    mid: Explains one round on one prompt.
+    senior: Follows a batch by version through writing, training and a failure.
+    staff: Explains why the charge let a trick through, in numbers.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: older batches, a tight leash, pairs kept back, late stops, days with people.'
+  weak: Presents each choice as free.
+  level:
+    mid: Names one cost per choice.
+    senior: Weighs the full loop against training straight on the pairs.
+    staff: Knows when each choice flips, such as a second writer for long answers.
+- dimension: communication
+  strong: Follows one run and one prompt from the picks to the release, and says which problem each part solves.
+  weak: Lists models and techniques with no example.
+  level:
+    mid: Explains each part clearly.
+    senior: Uses the oven answer to show each problem.
+    staff: Keeps saying what the score is and isn't, and where the design is still blind.
+notes: 'The methods'' formulas aren''t what this tests. If they start deriving one, ask what it does to the oven answer.
+
+
+  Let them get the loop right on paper before you ask about machines. Then ask for memory, and wait for the learners''
+  extra bytes. If they count weights only, ask what training keeps besides them.
+
+
+  Don''t say that the score can be fooled. Give them the readings and the 71 in 100, and see what they conclude. Two
+  roads fail here: the same scorer on new prompts, and a tighter charge. Even a charge twice as strong leaves the
+  line worth writing, 0.5 against 0.6.
+
+
+  Training straight on the pairs is a fair first version. If they choose it with reasons, accept it, then ask what
+  they''d do once its gains stop.
+
+
+  Two designs are both fine: everything in turn, about the same money and {{run_turn_h}} a run, or side by side. The
+  target of a second try the same day decides it.
+
+
+  If they never mention other teams'' text, ask that probe with time to spare.'
