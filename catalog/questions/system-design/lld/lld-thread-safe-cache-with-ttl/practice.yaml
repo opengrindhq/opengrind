@@ -1,0 +1,157 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design an in-memory cache that many threads share. Every value is kept for a set time and must never be returned after it. When a key is
+  missing, only one thread loads it while the others wait. Later the cache also gets a maximum size, and the rule for which entry leaves may change.
+  Time and the thread's name are passed in on each call.
+plan:
+- part: 'Scope: when exactly a value is gone, who loads'
+  minutes: 5
+- part: The map, the end time, and two calls at once
+  minutes: 10
+- part: A time of its own, and entries nobody asks for
+  minutes: 5
+- part: 'A missing value: who fetches, who waits, how it ends'
+  minutes: 13
+- part: A maximum size and its rule
+  minutes: 8
+- part: One more change
+  minutes: 4
+checkpoints:
+- id: first-class
+  case: Every request for the derby waits 2 seconds for the same score. Which class do you write first, and what does it hold?
+  passes: The class that holds the scores, a map from a match to its score. No class for a key, a clock or a thread.
+  steps: [one-map]
+  hints:
+  - Which noun in the prompt has something to hold on to between two calls?
+  - The time and the thread's name come in on each call. What's left?
+  - One class with a map from the key to the value.
+- id: last-second
+  case: The derby is stored at second 0 for 10 seconds. What do reads at 9 and at 10 return?
+  passes: 1-0 at 9, and the empty string at 10. One comparison in one place decides both.
+  steps: [end-time]
+  hints:
+  - What would you write on the score when you store it?
+  - Write down the second it ends. Is 10 before 10?
+  - It's good while now is less than the end, and only the entry makes that comparison.
+- id: fresh-one-lost
+  case: Mia's read finds a dead score. Before it's removed, Ravi stores a fresh one. What does Noor read next?
+  passes: Ravi's score, whichever of the two calls goes first.
+  steps: [one-lock]
+  hints:
+  - Which entry did Mia's read check, and which one does it remove?
+  - Finding, checking and removing must happen with nobody in between.
+  - One lock on the store, taken at the start of every method and held to its end.
+- id: a-longer-life
+  case: The semi is over and should be kept for 60 seconds from second 5. Then someone stores it again with a time of 0. What does a read at 64 return?
+  passes: The first score, 3-3. The call with a time of 0 changed nothing, and the entry ends at 65.
+  steps: [own-time]
+  hints:
+  - Does your check care how long the entry was meant to last?
+  - Let the caller pass the time, and refuse one below 1 before you touch the map.
+  - The usual put calls the longer form with 10, so there's one way in.
+- id: nobody-asks
+  case: The derby ended at 10 and nobody has asked for it. The cup and the semi are good. How many entries are live, and how many are held?
+  passes: Two are live and three are held. Counting removes nothing.
+  steps: [found-dead]
+  hints:
+  - Has anything happened that could have removed the derby?
+  - Can a reader be harmed by an entry that's still there?
+  - Keep two counts, and add one call that removes every dead entry when it's asked to.
+- id: omar-and-the-cup
+  case: Mia fetches the derby from 10 to 12. Omar asks for the cup at 11, and it's in the cache. When does he get it?
+  passes: At 11. No lock is held while Mia fetches.
+  steps: [fetch-outside]
+  hints:
+  - What is Mia's thread holding during those 2 seconds?
+  - Which matches does that lock cover?
+  - Ask, let go, fetch, then come back and store.
+- id: three-ask
+  case: The derby is missing. Mia asks at 10, Noor and Ravi at 11, and Noor asks once more. What is each told, and what order do they wait in?
+  passes: Mia is told to load, the others to wait. The line is Noor, then Ravi, and her second ask doesn't move her.
+  steps: [one-load]
+  hints:
+  - What would Noor need to see to know that she shouldn't fetch?
+  - Keep a small record for the key while it's being loaded.
+  - The record has the loader's name and a list of waiting names, each once.
+- id: both-look-first
+  case: Mia and Noor both look before either has written anything down. How many of them are told to load?
+  passes: One. Looking and writing are a single step, so the second to arrive already sees the first.
+  steps: [one-load]
+  hints:
+  - What can happen between looking and writing?
+  - The two must be done while holding one lock.
+  - Give the class with the records its own lock, held from the look to the answer.
+- id: back-with-a-score
+  case: Mia is back at 12 with 2-0. At the same moment Omar asks for the derby. Can he be told to load it?
+  passes: No. He sees either Mia's load or her score, never neither.
+  steps: [hand-over]
+  hints:
+  - What three things are out of date when Mia comes back?
+  - Do them in one call, under one lock.
+  - Store the score, remove the record, and return the waiting names.
+- id: a-stranger-finishes
+  case: Mia is loading. Noor, who was told to wait, hands in a score. Then Mia hands in an empty one. What changes?
+  passes: Nothing, both times. The load goes on, and Mia is still the loader.
+  steps: [hand-over]
+  hints:
+  - Who was asked to fetch?
+  - Compare the name on the call with the name in the record.
+  - Refuse any other thread and any empty value, and return an empty list.
+- id: the-service-is-down
+  case: Mia's load fails with Noor and Ravi waiting. Then Ravi asks first, and Noor after him. What is each told?
+  passes: Ravi is told to load and Noor to wait. Nothing was stored for the failure.
+  steps: [load-fails]
+  hints:
+  - What would the next thread be told if the record stayed?
+  - End the load without storing anything, and return the waiting names.
+  - They ask again, and the first to ask starts a new record.
+- id: three-in-two
+  case: The limit is set to two at second 27. The cache holds the derby, the semi, and a cup that ended at 14. The semi was used longest ago. Which goes?
+  passes: The cup, because it's dead. The semi and the derby stay.
+  steps: [full]
+  hints:
+  - Can anyone read all three?
+  - Clear out what's dead before you give up something good.
+  - Dead entries first. Only if it's still too full, drop the one used longest ago.
+- id: same-second-reads
+  case: The limit is two. In second 28 the derby is read, then the semi, and then a new cup is stored. Which one goes?
+  passes: The derby. It was read before the semi, though the time on both calls is the same.
+  steps: [full]
+  hints:
+  - What does your entry remember about its last use?
+  - The time ties. What always goes up?
+  - A counter that adds one on each use, written on the entry.
+- id: ends-soonest
+  case: The team wants to drop the entry that ends soonest instead. Which classes change?
+  passes: One new class that names an entry, and the line that makes the rule. Locks, loading, and dropping dead entries first stay as they are.
+  steps: [rule-apart]
+  hints:
+  - Your code decides when to remove and which one. Which of those is changing?
+  - Give the choice a method of its own, which only names an entry.
+  - The rule gets the entries and returns one. The store removes it.
+self_check:
+  mid:
+  - I kept the end time on each entry, and compared it in one place.
+  - I got the last second right, good at 9 and gone at 10.
+  - I held one lock for the whole of each call, reads included.
+  - I never fetched while holding a lock.
+  senior:
+  - I kept one load for each key, with its loader and its line of waiting names.
+  - I made looking for a load and starting one a single step.
+  - I ended a load on failure as well as on success, and only for its loader.
+  - I kept the rule for who leaves apart from the store, and said what it can't see.
+  staff:
+  - I said in which order the two locks are taken, and why that's enough.
+  - I found the old score that a load brings back after a remove.
+  - I said what happens when the loader dies, and how long the others wait.
+  - I said what splitting the lock does to size and to the limit.
+variants:
+- id: refresh-early
+  title: Fetch before it ends
+  change: A popular score should be fetched again a second before it ends, while readers still get the old one. Who starts that fetch, and what do readers see if it
+    fails?
+- id: count-by-size
+  title: A limit in bytes
+  change: The limit is now a total size in bytes, not a number of entries. What does an entry need to know, and can one put push out several?
+- id: tell-me
+  title: Tell someone when an entry goes
+  change: Another part of the app wants to hear when an entry leaves the cache, and why. Where do you call it, and which locks do you hold at that moment?

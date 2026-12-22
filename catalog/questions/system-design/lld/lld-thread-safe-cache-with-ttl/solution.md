@@ -71,9 +71,9 @@ A milk carton has a date on it, and you look before you drink. Do the same here.
 
 {{figure: edge}}
 
-At second 9, 9 is before 10, so the read gets 1-0. At second 10, 10 isn't before 10, so the read gets nothing. One small `<` decides that, and it's written once. get, remove, size and keys all ask the entry.
+At second 9, 9 is before 10, so the read gets 1-0. At second 10, 10 isn't before 10, so the read gets nothing. One `<` decides that, written once. get, remove, size and keys all ask the entry.
 
-You could keep the second it was stored instead, and let each method add the 10. That works until one method writes "at or before" and the others write "before".
+You could keep the second it was stored instead, and let each method add the 10. That works until one method writes "at or before" where the others write "before".
 
 Storing a match again makes a new entry, so its time starts again. Stored at 0, and again at 8, the derby ends at 18.
 
@@ -125,7 +125,7 @@ The semi is over at 3-3, and we still fetch it again every 10 seconds. That scor
 
 > Think first: The semi should last 60 seconds and the derby 10. What has to change, in storing and in checking?
 
-Checking doesn't change, because each entry already carries its own end. Only storing does. A second call, `put_for`, takes the time to live as an argument. In Java it's putFor. Then put is one line: it calls putFor with the usual 10.
+Checking doesn't change, because each entry already carries its own end. Only storing does. A second call, `put_for`, or putFor in Java, takes the time to live. Then put is one line: it calls putFor with the usual 10.
 
 {{figure: bars}}
 
@@ -159,7 +159,9 @@ So the cache has two counts. size says how many scores are live, and stored says
 
 {{figure: shelf}}
 
-At second 10, size is 2 and stored is 3. A get for the derby gives nothing, and drops the dead entry. For scores nobody asks for again there's purge. It removes every dead entry and says how many it removed: at 14, that's 1, the cup. Calling it late harms nobody.
+At second 10, size is 2 and stored is 3. A get for the derby gives nothing, and drops the dead entry.
+
+For scores nobody asks for again there's purge. It removes every dead entry and says how many it removed: at 14, that's 1, the cup. Calling it late harms nobody.
 
 {{code: CacheStore.purge}}
 
@@ -202,7 +204,7 @@ if not score:
 
 That's the caller's code, not the cache's. So we have no Loader interface: the thread that needs the score runs the fetch itself. Real code would wrap this in one call, `getOrLoad(key, loader)`, where the loader is the function that fetches. Go deeper writes it.
 
-Omar now gets 0-0 at once. But look at Noor and Ravi.
+Omar now gets 0-0 at once. But look at the others.
 
 {{figure: waiting-outside}}
 
@@ -318,7 +320,7 @@ At 24 Ravi happens to ask first, so he's told load. Noor asks after him and is t
 
 {{figure: load-life}}
 
-In {{fig:load-life}} only the loader can end a load. That's the weak spot. If Mia's thread dies and calls neither, the load never ends. So a caller must always finish or fail. Go deeper adds a time limit.
+In {{fig:load-life}} only the loader can end a load. That's the weak spot: if Mia's thread dies and calls neither, the load never ends. So a caller must always finish or fail. Go deeper adds a time limit.
 
 While the service is down, the waiting threads take turns to fail, one at a time.
 
@@ -358,7 +360,9 @@ Setting a limit trims at once, and so does every putFor. Both do it under the st
 
 For now, read `policy.victim` as one line that finds the lowest use number. Step 11 says why it's apart.
 
-Every read now writes a number, so step 3's lock that lets readers share would no longer help a get. And a trim that's over the limit walks the entries twice, for the dead ones and for the lowest number. That's fine for thousands and slow for millions. A map kept in order of use finds the oldest in one step. But the clean-up before it still walks. To lose that walk too, drop "dead first", or keep a second order, by end time.
+Every read now writes a number, so step 3's lock that lets readers share would no longer help a get.
+
+And a trim that's over the limit walks the entries twice, for the dead ones and for the lowest number. That's fine for thousands and slow for millions. A map kept in order of use finds the oldest in one step, but the clean-up before it still walks. To lose that walk too, drop "dead first", or keep a second order, by end time.
 
 A good derby has just been thrown out, and will have to be fetched again. The team would rather try another rule.
 
@@ -573,7 +577,9 @@ The line in the Flight now holds each name with the second it began to wait. The
 
 The store, the entry and the eviction rule stay the same.
 
-The loader needs a limit too, for the thread that dies while it's fetching. Give the load a start time. Once it's too old, the next thread to ask becomes the loader. If the first one comes back late, its finish is refused, because it's no longer the loader. Keep the fetch's own time limit shorter than this one.
+The loader needs a limit too, for the thread that dies while it's fetching. Give the load a start time. Once it's too old, the next thread to ask becomes the loader.
+
+If the first one comes back late, its finish is refused, because it's no longer the loader. Keep the fetch's own time limit shorter than this one.
 
 ### Remember a failed load for a while {#remember-failure}
 
@@ -630,7 +636,7 @@ You have two hours, and code that has to run. One file for each job, named after
 
 {{timeplan}}
 
-Get the end time exactly right first, because every later part asks the entry. Put the lock in from the first method.
+Get the end time right first: every later part asks the entry. Put the lock in from the first method.
 
 Write a small demo that runs the evening, seconds 0 to 28, and prints what each call returned. Then expect these.
 
@@ -641,7 +647,9 @@ Write a small demo that runs the evening, seconds 0 to 28, and prints what each 
 
 ### In an implementation round {#stage-by-stage}
 
-The work comes in four parts, and each adds to the last. The code in the steps is the finished version, so leave out what a later part adds. put, get and remove are one look in a map. size, purge and a trim walk every entry.
+The work comes in four parts, and each adds to the last. The code in the steps is the finished version, so leave out what a later part adds.
+
+put, get and remove are one look in a map. size, purge and a trim walk every entry.
 
 **Entries that expire** is steps 1 to 3. These tests catch people:
 
