@@ -51,7 +51,7 @@ scope:
     - you: What hardware, and how is it joined?
       them: '{{group}} to a machine, on a fast link. Between machines the network is about ten times slower. Price one machine first, then a group of {{machines}}.'
     - you: Where does the data start, and where must it end?
-      them: 'In training each accelerator starts with its own tokens and must end with those tokens'' output. In serving every accelerator has the whole small input, and all of them need the whole output. The weights are always stored in equal parts.'
+      them: 'In training each accelerator starts with its own tokens and must end with those tokens'' output. In serving every accelerator has the whole small input, and all of them need the whole output. The weights are always stored in equal parts, whichever suit the split.'
     - you: How right must a prediction be?
       them: 'Within {{err_pct}} of the measured time, on nine runs in ten. People will drop a split without trying it.'
     - you: Can we run anything on real machines?
@@ -125,7 +125,7 @@ steps:
     idea: >-
       Count the bytes each accelerator reads and writes, and divide by how fast it reads. It reads and does sums at
       the same time, so the time is the longer of the two, not their total. Which one wins depends on how often a
-      weight is used after it is read. A weight is two bytes, and each token uses it for two sums, a multiply and an add. So every token adds one sum for each byte of weights read. In the time it reads its weights, one accelerator can do the sums for about {{turn_tokens}}. If it works on fewer tokens than that, it waits on memory.
+      weight is used after it is read. A weight is two bytes, and each token uses it for two sums, a multiply and an add. So for each byte of weights read, every token brings one sum. In the time the chip reads one byte, it can do that one sum for about {{turn_tokens}}. With fewer tokens than that, it waits on memory.
     moves: [deciding-number, tiny-example]
     worked: >-
       With {{serve_tokens}} in the serving step, each weight is read, used only that often, and the chip waits. In the
@@ -151,7 +151,7 @@ steps:
       says: 'In the tiny output split, A needs both tokens and starts with only [1, 2]. It also ends with 43, which belongs to B''s token. Our prediction charges nothing for either.'
     idea: >-
       Compare where the data starts with what each accelerator needs, and what it makes with where the output must
-      end. The gaps are what must be sent. The token split needs all the weights, so everyone gathers the parts it
+      end. The gaps are what must be sent. The weights are stored to suit the split: by column in the output split, by row in the inner split, any equal parts in the token split. The token split needs all the weights, so everyone gathers the parts it
       lacks. The output split needs every token, so the input is gathered, and afterwards everyone swaps the
       answers that belong to others. The inner split swaps the input, then adds the partial answers across accelerators,
       each keeping its own tokens' totals. A move that every accelerator joins is a collective. These three are called an all-gather, an
@@ -224,15 +224,15 @@ steps:
       against: token_added_us
       says: 'Added up, the output split wins, {{output_added_us}} to {{token_added_us}}. But the link and the chip are separate parts, and good code keeps both busy.'
     idea: >-
-      Cut the call into {{pieces}}, the count the team's code uses. While one piece is multiplied, the link brings in the next and sends out the last
+      Each accelerator works through its shard in {{pieces}}, an eighth of the tokens at a time, the count the team's code uses. While one piece is multiplied, the link brings in the next and sends out the last
       one's answers. Only the first piece coming in and the last one going out have nothing beside them. So at best the output split takes the sums plus one piece's sending, or the whole sending if that is longer. That is exact for Meera's calls, and too low when one of its two transfers is much larger than the other; Go deeper has the full rule. The token split
-      does better still: weights are known before the call starts, so they are fetched while the layer before runs, and
-      the call takes the longer of sums and fetching. A transfer beside the sums takes some of the chip's memory speed,
-      so the sums run {{stretch_pct}} slower. The model prints what is hidden and what shows.
+      does better still: weights are known before the call starts, so they are fetched while the layer before runs, and the next layer's while this one runs.
+      We assume those layers are about as long as this one, so the call takes the longer of its sums and one fetch. The model asks for the time of the layer before, and charges what doesn't fit under it. The chip has to start and feed each transfer,
+      so the sums beside one run {{stretch_pct}} slower, a constant to measure. The model prints what is hidden and what shows.
     moves: [cost-split, wrong-answer-failing]
     worked: >-
       The sums stretch to {{sums_beside_us}}. The output split's sending, in pieces, takes {{output_cut_us}}. One piece of
-      it shows, so the call takes {{output_us}}. The token split's fetch hides whole, so its call takes {{token_us}}. The
+      it shows, so the call takes {{output_us}}. The token split's fetch hides whole, so its call takes {{token_us}}; with nothing before it, {{token_added_us}}. The inner split sends far more than fits, so its call takes {{inner_us}}. The
       order has turned round: the token split now leads.
     cost: 'More pieces leave less showing, but every piece pays for its rounds again, so past some count the sending no longer fits. And the token split must keep the next layer''s weights in memory.'
     leaves_open: 'The token split leads because its fetch just fits under the sums. How far does that hold?'
@@ -258,7 +258,7 @@ steps:
       Ask of each term what makes it grow. Sums grow with the tokens. The token split sends weights, and those stay the
       same size, so it hides only in a call of more than {{hide_tokens}}. The output split sends tokens and answers,
       whose bytes grow with the tokens just as the sums do. More tokens hardly help it: only the rounds' share shrinks. Wider layers do, and more accelerators hurt it, since
-      each has fewer sums and still needs every token. The model reports this point beside every
+      each has fewer sums and still needs every token. The winner changes a little below this point, since the output split always has a piece showing. The model reports both sizes beside every
       prediction, so Meera sees how near the edge she is.
     moves: [wrong-answer-failing, deciding-number]
     worked: >-
@@ -285,8 +285,8 @@ steps:
       says: 'Across eight machines each accelerator has only {{wide_sums_us}} of sums for the same training call. The parts now cross a network about ten times slower than the fast link.'
     idea: >-
       Price each link by what crosses it. The library works on two levels. First each accelerator fetches, over the network,
-      the parts its own machine lacks, sharing that work with the seven beside it. Then the eight pass those parts round on the fast link. So a part
-      enters each machine once. Add the two times, each with its own rounds and speed. Whichever single split we cut across all of them, the sending is far longer than the sums. So cut two ways: give each machine tokens of its own, and cut the outputs inside it. Then nothing in the call crosses the network. In training the changes to the weights must still be added up across machines afterwards.
+      the tokens its own machine lacks, sharing that work with the seven beside it. Then the eight pass those tokens round on the fast link. So a token
+      enters each machine once. The library runs one level after the other, so add the two times, each with its own rounds and speed. Whichever single split we cut across all of them, the sending is far longer than the sums. So cut two ways: give each machine tokens of its own, and cut the outputs inside it. Then nothing in the call crosses the network. In training the changes to the weights must still be added up across machines afterwards.
     moves: [deciding-number, options-with-verdicts]
     options:
       - try: One price, at the fast link's speed
@@ -323,7 +323,7 @@ steps:
     idea: >-
       Run small tests that each show one constant alone, on the reserved machines, for each kind of hardware and its driver. A large multiply shows
       the share of the printed speed it reaches. A thin one, with few tokens, shows the reading speed. One collective at
-      many sizes gives a line: where it starts is the rounds' wait, how steeply it climbs is the link's speed, and a
+      many sizes gives a line: where it starts is the rounds' wait, the flatter it climbs the faster the link, and a
       kink is where the library changes its way. A multiply with a transfer beside it shows the stretch. A fitter turns the
       timings into a constants file with a version. One test runs at a time, so no other traffic is in the timing.
     moves: [numbered-flow, options-with-verdicts]
@@ -361,21 +361,21 @@ steps:
       kind: requirement
       says: 'Meera will ask about shapes nobody has timed, and wants nine predictions in ten within {{err_pct}}. A model checked on its own data can''t promise that.'
     idea: >-
-      Time a grid of whole calls, {{grid_shapes}} in each split and group size. Keep half the shapes away from the fitter, every run of them, and score the
-      predictions on those alone. A shape with some runs in the fit has already been seen. Then score apart the calls limited by sums, by
-      reading and by the link. One score for all can look fine while every call limited by the link is wrong. If one kind misses, look for a term the model lacks before bending a constant to fit: the overlap rule of step 5 is too low when one transfer dwarfs the other, and that shows here as calls limited by the link that all run longer than predicted. A version is published only when, in each kind, at most one run in ten misses.
+      Time a grid of whole calls, {{grid_shapes}} in each split and group size, with a small test program that works in the same pieces, sends in the background and repeats each call. Keep half the shapes away from the fitter, every run of them, and score the
+      predictions on those alone. The other half checks how the terms combine; the constants stay as the small tests measured them. A shape with some runs in the other half has already been seen. Then score apart the calls limited by sums, by
+      reading and by the link. One score for all can look fine while every call limited by the link is wrong. If one kind misses, look for a term the model lacks before bending a constant to fit: the overlap rule of step 5 is too low when one transfer dwarfs the other, and that shows in the fitter's half as calls limited by the link that all run longer than predicted. If a held-out miss leads to a change, score the next version on fresh shapes. A version is published only when, in each kind, at most one run in ten misses.
     moves: [wrong-answer-failing, deciding-number]
     worked: >-
-      The grid is {{grid_runs}} and costs {{grid_cost}} of machine time, cheap enough to repeat for each driver. Half are held out, chosen so that each kind of limit gets at least {{part_shapes}}. We count shapes as well as runs, since the runs of one shape tend to miss together. Even if they always do, a model that misses one in five fails a kind more than nine times in ten. One right at the line passes a kind only a little more than half the time. So aim the fit well inside the limit; this is a first gate, and step 11 keeps counting.
-    cost: 'Half the timed shapes teach the fit nothing. Shapes outside the grid stay unproven, and are marked so.'
+      The grid is {{grid_runs}} and costs {{grid_cost}} of machine time, cheap enough to repeat for each driver. Half are held out, chosen so that each kind of limit gets at least {{part_shapes}}. We count shapes as well as runs, since the runs of one shape tend to miss together. Even if they always do, a model that misses one in five fails a kind more than nine times in ten. One that misses exactly one in ten passes a kind nearly two times in three, and all three about one time in four. So aim well inside the limit; this is a first gate, and step 11 keeps watching.
+    cost: 'Half the timed shapes never help improve the model. Shapes outside the grid stay unproven, and are marked so.'
     leaves_open: 'The model is within {{err_pct}} on most runs. The two best splits are nearly that close to each other.'
     numbers: [err_pct, grid_shapes, grid_runs, grid_cost, part_shapes]
     term: held-out-set
     pictures: ['shapes-grid:timed', 'shapes-grid:kept', map:held-out]
-    ask: The constants fit every run we timed. How do you know the model is right on Meera's new shape?
+    ask: The constants fit every small test. How do you know the model is right on Meera's new shape?
     wrong:
       - says: 'Hold back some runs, picked at random'
-        breaks: 'other runs of the same shape are in the fit, so the model has seen the answer to nearly the same question'
+        breaks: 'other runs of the same shape helped build it, so the model has seen the answer to nearly the same question'
       - says: 'Score it over all the runs together'
         breaks: 'many easy calls limited by sums can cover for every call limited by the link'
     exit: What is kept from the fitter, and why is each kind of limit scored apart?
@@ -391,13 +391,13 @@ steps:
       A split that doesn't fit in memory is out before any timing. For the rest, give a verdict only where the error can't change it. Take the worst case: the best split is really slower than
       predicted, and the other really faster, each by the full error. Only past {{out_ratio}} the best time is a split
       still slower even then, so it is out. Closer than that is a close call, and the model says so. A runner then times
-      both on the reserved machines, with plain library calls, so nobody writes the real code first. The timings settle it, and join the
+      both on the reserved machines, with step 9's test program, so nobody writes the real code first. Plain calls one after another would favour the output split, {{output_added_us}} to {{token_added_us}}. Close calls go ahead of a grid's next run. The timings settle it, and join the
       record. A shape outside the tested grid is never ruled out: it gets a prediction marked as unproven.
     moves: [deciding-number, tiny-example]
     worked: >-
       The inner split is at {{inner_ratio}} the best, so it is out. The output split is at {{output_ratio}}, a close call, so
       both are timed. Repeats of one run differ by about {{noise_pct}}, so a few repeats of each can separate a gap of that kind.
-      If they can't, the two are a tie, and Meera picks by memory. The pick is for the forward call; the whole training step is priced the same way in Go deeper, and stays a close call. In the serving step the output split takes {{serve_us}}. The inner split takes {{serve_inner_us}}, past {{out_ratio}}, and the token split reads for {{serve_token_us}} before it sends anything, so both are out: the winner changes with the call.
+      If they can't, the two are a tie, and Meera picks by memory. The pick is for the forward call; the whole training step is priced the same way in Go deeper, and stays a close call. In the serving step, once small shapes have passed their own test, the output split takes {{serve_us}}. The inner split takes {{serve_inner_us}}, past {{out_ratio}}, and the token split reads for {{serve_token_us}} before it sends anything, so both are out: the winner changes with the call.
     cost: 'Close calls wait for a machine, minutes in place of a moment. And an error past the limit, one run in ten, can still rule out a good split.'
     leaves_open: 'The verdicts are sound today. Then someone updates the driver.'
     numbers: [output_ratio, err_pct, out_ratio, inner_ratio, noise_pct, serve_us, serve_inner_us, serve_token_us]
@@ -421,8 +421,8 @@ steps:
     idea: >-
       Log every prediction with the versions of its constants and its driver. When a call is timed, for a close call
       or in a real job, compare the two. Keep the usual error apart for each driver and each kind of limit, so the gap shows in
-      its own row and the rest stay trusted. When five shapes in a row miss the same way by more than {{err_pct}}, mark the row unproven: those shapes still get a prediction, but none is ruled out. Each night the runner also times five shapes for each row, so a row nobody uses is checked within a day. Rerun the tests for the new driver, score again, publish a new version, and keep the old one for machines not yet
-      updated. Then look in the log for splits the old constants ruled out there, and time them. And time {{spot_runs}} ruled-out splits a month, picked at random, since nobody would ever see a wrong one.
+      its own row and the rest stay trusted. When five shapes, one after another, miss the same way by more than {{err_pct}}, or the average error of a row's last {{row_shapes}} moves by more than {{shift_pct}}, mark the row unproven: those shapes still get a prediction, but none is ruled out. Each night the runner also times five shapes for each row, so a large change usually shows in a day or two and a smaller one in about a week. Rerun the tests for the new driver, score again, publish a new version, and keep the old one for machines not yet
+      updated. Then look in the log for splits the old constants ruled out there, and time them. And time {{spot_runs}} ruled-out splits a month, picked at random, since nobody would ever see a wrong one. One that wins is a miss in its row.
     moves: [numbered-flow, wrong-answer-failing]
     worked: >-
       Four rows: old and new driver, inside a machine and between machines. Three stay near zero. In the fourth, the predictions run
@@ -430,7 +430,7 @@ steps:
       the machine and leave the constants alone.
     cost: 'Timings must come back from real jobs, tagged with driver and machine. While a row is unproven its splits need timing. And no reversal in {{spot_runs}} says only, with 95% confidence, that at most about {{spot_bound}} of rule-outs are wrong.'
     leaves_open: Nothing. This is the final design.
-    numbers: [driver_pct, err_pct, spot_runs, spot_bound]
+    numbers: [driver_pct, err_pct, row_shapes, shift_pct, spot_runs, spot_bound]
     term: model-drift
     pictures: ['error-rows:before', 'error-rows:after', map:drift]
     ask: A driver update makes some calls faster than predicted. How does the model find out, and what may it still say?
@@ -447,12 +447,13 @@ final:
     - id: flow-ask
       title: Meera's question, end to end
       lines:
-        - 'Meera sends the shape, the group, the hardware and driver, where the input starts and where the output must end.'
+        - 'Meera sends the shape, the group, the hardware and driver, where the input starts, where the output must end, and how long the layer before runs.'
         - The model lists the three splits, drops any that doesn't fit in memory, and works out what each must send.
         - 'It reads the newest constants for that hardware and driver, and prices sums, reading and sending.'
         - 'It overlaps them, and works out how much sending shows and at what size it stops hiding.'
         - 'The verdict: the inner split is out, and the other two are a close call.'
-        - The runner times both on the reserved machines and sends Meera the result.
+        - The runner times both on the reserved machines, with its test program.
+        - The timings come back, and Meera gets the faster one.
         - 'The prediction, its versions and the timings go to the log.'
     - id: flow-refit
       title: 'New constants for a new driver'
@@ -460,7 +461,7 @@ final:
         - 'Timings from updated machines arrive, and one row of errors moves away from zero.'
         - 'That row is marked unproven, so nothing in it is ruled out.'
         - 'The runner runs the small tests, then the grid, one at a time, saving each as it ends.'
-        - 'The fitter works out new constants from the tests and half the shapes, and scores the other half.'
+        - 'The fitter works out new constants from the small tests, checks the terms on half the shapes, and scores the other half.'
         - 'Each kind of limit passes, so the new version is published for the new driver.'
         - Splits the old constants ruled out there are timed again.
 
@@ -489,7 +490,7 @@ go_deeper:
     covers: 'work is handed to a chip''s many units in fixed tiles; a thin serving part leaves units idle, and a fixed start-up cost shows; a share fitted on large shapes is wrong here, so small shapes get their own test; uneven parts: price the largest'
   - id: what-fits
     title: What each split holds in memory
-    covers: 'the token split holds a whole layer''s weights, and the next layer''s while it fetches ahead; the output split holds every token''s input; the inner split holds partial answers of full size; training keeps inputs for the backward pass; a split that doesn''t fit is out before any timing'
+    covers: 'the token split holds a whole layer''s weights, and the next layer''s while it fetches ahead; the output split holds every token''s input; the inner split holds partial answers of full size; {{weight_bytes}} twice, {{in_bytes}} and {{out_bytes}}; training keeps inputs for the backward pass; a split that doesn''t fit is out before any timing'
   - id: busy-link
     title: A shared link or a slow machine
     covers: 'constants come from quiet machines; another job''s traffic lowers the link''s speed for this call, so predict with the speed it will get, or time it there; every collective waits for its slowest member, so one slow machine sets the pace of the whole group'

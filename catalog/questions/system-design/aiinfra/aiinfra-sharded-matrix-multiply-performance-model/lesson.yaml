@@ -53,8 +53,8 @@ steps:
     board: reuse@serving
   - say: The chip reads and does sums at the same time. So a shard's time is the longer of the two. That's the roofline model.
     note: 'roofline: the longer of sums and reading'
-  - say: What decides is how often a weight is used after it's read. A weight is two bytes, and each token uses it for two sums. So every token adds one sum for each byte read.
-  - say: In the time it reads its weights, one accelerator can do the sums for about {{turn_tokens}}. The serving step has {{serve_tokens}}, so it waits.
+  - say: What decides is how often a weight is used after it's read. A weight is two bytes, and each token uses it for two sums. So for each byte read, every token brings one sum.
+  - say: In the time the chip reads one byte, it can do that one sum for about {{turn_tokens}}. With fewer, it waits on memory. The serving step has {{serve_tokens}}, so it waits.
   - say: The training call has {{train_tokens}}. Its reading takes {{train_read_us}}, and hides behind {{sums_us}} of sums.
     board: reuse
   - say: So we need two speeds for each chip, and a count of bytes for each split. In training, all three still tie.
@@ -77,13 +77,14 @@ steps:
       breaks: In training each accelerator starts with its own tokens, and the weights are stored in equal parts. So something is always missing.
   hint: Take the output split. Which token does A not have, and whose answer is forty-three?
   beats:
+  - say: The weights are stored to suit the split. By column in the output split, by row in the inner split. In the token split any equal parts will do, and here A has the first column.
   - say: Take the output split. Before the sums, A and B swap their tokens so both have both. Afterwards A sends forty-three to B, and gets twenty-two back.
     board: handoffs@outputs
   - say: In the token split, only weights move, and nothing is sent afterwards. In the inner split, one number of each token moves, then partial answers are added up.
     board: handoffs
   - say: A move that everyone in the group joins is called a collective. Gathering every part is an all-gather. Swapping pieces is an all-to-all. Adding up partial answers is a reduce-scatter.
     note: 'collective: a move everyone joins'
-  - say: Nobody picks these. They follow from where the data starts and where it must end.
+  - say: Nobody picks these. They follow from where the data starts and where it must end, so the model has to be told both.
   - say: On Meera's call the sizes decide. An accelerator sends {{token_send}} in the token split, {{output_send}} in the output split, and {{inner_send}} in the inner split.
     board: map@sends
   term: collective
@@ -98,7 +99,7 @@ steps:
     - says: Almost no time, it's only a few megabytes
       breaks: Every round has a fixed wait. At this size the waits take about as long as the bytes.
     - says: Seven rounds, one for each other accelerator
-      breaks: It fails to be the fastest for a small message. A ring takes seven, and is fine for large ones. If each swaps all it holds with a partner, three rounds do it.
+      breaks: It isn't the fastest for a small message. A ring takes seven, and is fine for large ones. If each swaps all it holds with a partner, three rounds do it.
     - says: Send it while the sums run, so it costs nothing
       breaks: This gather needs finished output, and the step is too short to cut up. So here there are no sums left to run beside it. Hold on to the idea for the training call, though. It's the next step.
   hint: If the message were a single byte, would the time be nothing?
@@ -111,7 +112,7 @@ steps:
   - say: So the price is rounds times the wait, plus bytes over the link's speed. That's the latency-bandwidth model.
     note: 'latency-bandwidth: rounds × wait + bytes ÷ speed'
   - say: Why ever use a ring? In doubling, far partners send at once and may share a link. For a large message that can cost more than the extra waits. So we price the way the library picks at each size.
-  - say: The serving step comes to {{serve_us}}, reading and then the gather. A ring would have charged {{gather_ring_us}} for the gather alone.
+  - say: Every accelerator already has the small input, so nothing is sent first. The serving step comes to {{serve_us}}, reading and then the gather. A ring would have charged {{gather_ring_us}} for the gather alone.
     board: map@rounds
   term: latency-bandwidth-model
 - step: overlap
@@ -132,12 +133,14 @@ steps:
   beats:
   - say: Here's the call with one thing after another. Tokens in, sums, answers out.
     board: side-by-side@added
-  - say: Now cut it into {{pieces}}, as Meera's team does. While the chip works on one piece, the link brings in the next and sends out the last one's answers. That's overlap.
+  - say: Now each accelerator works through its shard in {{pieces}}, an eighth of the tokens at a time. While the chip works on one piece, the link brings in the next and sends out the last one's answers. That's overlap.
     board: side-by-side
     note: 'overlap: send while the sums run'
-  - say: A transfer also slows the sums beside it, by {{stretch_pct}}. They stretch to {{sums_beside_us}}. The sending takes {{output_cut_us}}, and one piece of it shows. So the call takes {{output_us}}.
+  - say: The chip has to start and feed each transfer, so the sums beside one run {{stretch_pct}} slower. They stretch to {{sums_beside_us}}. The sending takes {{output_cut_us}}, and one piece of it shows. So the call takes {{output_us}}.
   - say: That's sums plus one piece, or all the sending if it's longer. It's exact for Meera's calls. It's too low when one transfer dwarfs the other, and the pages have the full rule.
-  - say: The token split's weights are known ahead, so they're fetched during the layer before. The fetch hides whole, and the call takes {{token_us}}. The order has turned round.
+  - say: The token split's weights are known ahead, so they're fetched during the layer before. And while this call runs, the link fetches the next layer's. So each call has one fetch beside it, if the layers are about the same size.
+  - say: It takes the longer of its sums and that fetch. The fetch hides whole, and the call takes {{token_us}}. The order has turned round.
+  - say: After a shorter layer, we'd charge the part of the fetch that doesn't fit under it. And the inner split? It sends far too much to hide, and takes {{inner_us}}.
     board: map@overlap
   - say: The cost. More pieces pay for more rounds, and the token split keeps the next layer's weights in memory.
   term: overlap
@@ -162,7 +165,7 @@ steps:
   - say: Now the output split. What it sends grows with the tokens, just as the sums do. More tokens hardly help. Only the share of its fixed rounds shrinks.
     board: growth
   - say: So at half the tokens, the output split takes {{half_output_us}} and leads clearly. A pick is good only for the size it was made for.
-  - say: The model reports that point beside every prediction, so Meera sees how near the edge she is.
+  - say: The winner itself changes a little below that point, since the output split always has a piece showing. The model reports both sizes beside every prediction.
     board: map@crossing
   term: crossover-point
 - step: machines
@@ -181,14 +184,14 @@ steps:
       breaks: That doesn't answer this cut, where the outputs go across everything. But it's the right way out, and we'll price it in a moment.
   hint: In the output split, how many of the tokens does each accelerator need, however many accelerators there are?
   beats:
-  - say: The library works in two levels. First, parts cross the network. The eight in a machine share that work, so each part enters a machine once.
+  - say: The library works in two levels. First, tokens cross the network. The eight in a machine share that work, so each token enters a machine once.
     board: two-links@between
-  - say: Then the eight pass the parts round on the fast link. That's a hierarchical collective. We add the two times, each at its own speed.
+  - say: Then the eight pass those tokens round on the fast link. That's a hierarchical collective. The library runs one level after the other, so we add the two times, each at its own speed.
     board: two-links
     note: 'hierarchical collective: between, then inside'
   - say: The network takes {{wide_net_us}}, and both links {{wide_us}}. On one machine the whole call took {{token_us}}. So cut one way, eight times the machines make it slower.
   - say: So cut two ways. Each machine gets its own tokens, and cuts the outputs inside. Nothing in the call crosses the network, and it takes {{two_way_us}}.
-  - say: In training there's a catch. Each machine has its own changes to the weights, and adding them up takes {{grad_net_us}}, however many tokens there are. So it pays when each machine brings many more.
+  - say: In training there's a catch. Each machine has its own changes to the weights, and adding them up takes {{grad_net_us}}, longer than the call on one machine, however many tokens there are. So it pays when each machine brings many more.
     board: map@machines
   term: hierarchical-collective
 - step: constants
@@ -197,7 +200,7 @@ steps:
   answers:
     right:
     - Time one collective at many sizes, with nothing else running. The small ones show the wait, the large ones show the speed.
-    - A small test of just the link. Plot time against size, and read off where it starts and how steeply it climbs.
+    - A small test of just the link. Plot time against size, and read off where it starts and how it climbs.
     wrong:
     - says: Time whole calls, and adjust the constants until they fit
       breaks: Two errors can cancel in a whole call, and come apart on the next shape. A slow link and a slow chip look the same in one total.
@@ -210,7 +213,7 @@ steps:
   - say: Run small tests, each showing one constant alone. Such a test is a microbenchmark. A large multiply shows the share of the printed speed. One with few tokens shows the reading speed.
     board: small-tests@each
     note: 'microbenchmark: one constant alone'
-  - say: One collective at many sizes gives a line. Where it starts is the rounds' wait. How it climbs is the link's speed. A kink is where the library changes its way.
+  - say: One collective at many sizes gives a line. Where it starts is the rounds' wait. The flatter it climbs, the faster the link. A kink is where the library changes its way.
     board: small-tests
   - say: Say an almost empty gather takes {{empty_gather_us}}. The library doubles there, so that's three rounds, and one round is {{link_round}}.
   - say: A runner starts the tests on reserved machines, one at a time, for each chip and each driver. The driver is the software that runs the chip and its links.
@@ -219,29 +222,31 @@ steps:
   term: microbenchmark
 - step: held-out
   frame: Meera will ask about shapes nobody has timed. She wants nine predictions in ten within {{err_pct}}. A model checked on its own data can't promise that.
-  ask: The constants fit every run we timed. How do you know the model is right on Meera's new shape?
+  ask: The constants fit every small test. How do you know the model is right on Meera's new shape?
   answers:
     right:
-    - Time whole calls on many shapes, keep half the shapes away from the fit, and score the predictions on those.
+    - Time whole calls on many shapes, keep half the shapes away from the fitter, and score the predictions on those.
     - Test it on shapes it has never seen, and score each kind of limit apart.
     wrong:
     - says: Hold back some runs, picked at random
-      breaks: Other runs of the same shape are still in the fit. So the model has seen the answer to nearly the same question. Keep whole shapes out.
+      breaks: Other runs of the same shape are still in the other half. So the model has seen the answer to nearly the same question. Keep whole shapes out.
     - says: Score it over all the runs together
       breaks: Many easy calls limited by sums can cover for every call limited by the link being wrong.
     - says: Compare it with real jobs as they run
       breaks: We will, later. But people drop splits on its word from the first day, so it has to be scored before then.
-  hint: If one run of a shape is in the fit, is another run of that shape really new?
+  hint: If one run of a shape was used to build the model, is another run of that shape really new?
   beats:
   - say: Time a grid of whole calls, {{grid_shapes}}, in every split and at four group sizes. That's {{grid_runs}}, for {{grid_cost}}.
     board: shapes-grid@timed
+  - say: A small test program runs them, around the library as it is. It works in the same pieces, sends in the background, and repeats each call, so the weights of one are fetched behind the one before.
   - say: Keep half the shapes away from the fitter, every run of them. That's the held-out set. Score only on those.
     board: shapes-grid
-    note: 'held-out set: shapes the fitter never sees'
+    note: 'held-out set: shapes kept only for scoring'
+  - say: The other half checks how the terms fit together. The constants stay as the small tests measured them.
   - say: Score three kinds apart, limited by sums, by reading and by the link. A version is published only when at most one run in ten misses in each.
-  - say: If the link's calls all run longer than predicted, look for a missing term before bending the link's speed. Our short rule for sending beside sums is one. It's too low when one transfer dwarfs the other.
-  - say: Runs of one shape miss together, so count shapes. Each kind gets at least {{part_shapes}}. A model that misses one in five fails more than nine times in ten.
-  - say: A model right at the line passes a kind only a little more than half the time. So aim well inside it, and keep counting afterwards.
+  - say: Say in the fitter's half the link's calls all run longer than predicted. Look for a missing term before bending the link's speed. Our short rule for sending beside sums is one, too low when one transfer dwarfs the other. If a held-out miss leads to a change, score the next version on fresh shapes.
+  - say: Runs of one shape miss together, so count shapes, and pick them so each kind gets at least {{part_shapes}}. A model that misses one in five fails more than nine times in ten.
+  - say: A model that misses exactly one in ten passes a kind nearly two times in three, and all three about one time in four. So aim well inside it, and keep watching afterwards.
     board: map@held-out
   term: held-out-set
 - step: margin
@@ -265,8 +270,9 @@ steps:
   - say: Now put the error round each. That's its error band. In the worst case the best is slower and the other faster. Past {{out_ratio}} the best time, a split is slower even then, so it's out.
     board: verdicts
     note: 'error band: where the real time may be'
-  - say: The inner split is at {{inner_ratio}}, so it's out. The output split is a close call. The runner times both, with plain library calls. Repeats differ by {{noise_pct}}, so a few settle it.
-  - say: In the serving step, the output split takes {{serve_us}} and the inner split {{serve_inner_us}}, past the limit. The token split reads all the weights, {{serve_token_us}}. Both are out. The winner changes with the call.
+  - say: The inner split is at {{inner_ratio}}, so it's out. The output split is a close call. The runner times both, with the same test program.
+  - say: Plain calls would hide nothing, and could pick the wrong one. Repeats differ by {{noise_pct}}, so a few settle it, or call it a tie.
+  - say: Now the serving step, once small shapes have passed their own test. The output split takes {{serve_us}} and the inner split {{serve_inner_us}}, past the limit. The token split reads all the weights, {{serve_token_us}}. Both are out. The winner changes with the call.
   - say: That's for one forward call. The pages price the whole training step the same way, and it stays a close call. And a shape outside the tested grid is never ruled out.
     board: map@margin
   term: error-band
@@ -291,11 +297,12 @@ steps:
   - say: Now the new driver's rows. Inside a machine, still fine. Between machines, predictions run high, call after call. That's model drift.
     board: error-rows
     note: 'model drift: the hardware changed, the model didn''t'
-  - say: When five shapes in a row miss the same way by more than {{err_pct}}, that row is unproven. It still gets predictions, but nothing in it is ruled out. The runner times five shapes a row each night, so a change shows within a day.
+  - say: When five shapes, one after another, miss the same way by more than {{err_pct}}, that row is unproven. It still gets predictions, but nothing in it is ruled out.
+  - say: A smaller change needs a slower alarm. If the average error of a row's last {{row_shapes}} moves by more than {{shift_pct}}, mark it too. The runner times five shapes a row each night, so a large change usually shows in a day or two, and a smaller one in about a week.
   - say: A slow machine looks different. Its errors follow one machine, under any driver. We report the machine and leave the constants alone.
   - say: Then rerun the small tests for the new driver, score again, publish a version, and keep the old one for old machines. Time the splits the old constants ruled out there.
     board: map@drift
-  - say: One mistake never shows by itself, a good split we ruled out. So time {{spot_runs}} of those a month at random. If none wins, at most about {{spot_bound}} are wrong, with 95% confidence.
+  - say: One mistake never shows by itself, a good split we ruled out. So time {{spot_runs}} of those a month at random. If none wins, at most about {{spot_bound}} are wrong, with 95% confidence. If one wins, find the cause, and time that row's other rule-outs.
   term: model-drift
 recap:
 - say: Here's the whole model. We started with a count of sums, and added what each prediction lacked.

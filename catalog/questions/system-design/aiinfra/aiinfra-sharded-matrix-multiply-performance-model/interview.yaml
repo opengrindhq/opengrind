@@ -18,7 +18,7 @@ clarifications:
   answer: Start with {{math_eff}} of the sums and {{read_eff}} of the reading. How you would check those is up to you.
 - ask: Where does the data start, and where must it end?
   answer: In training each accelerator starts with its own tokens and must end with those tokens' output. In serving every accelerator has the
-    whole small input, and all of them need the whole output. The weights are stored in equal parts.
+    whole small input, and all of them need the whole output. The weights are stored in equal parts, whichever suit the split.
 - ask: How right must a prediction be?
   answer: Within {{err_pct}} of the measured time, on nine runs in ten. People will drop a split without trying it.
 - ask: Can we run anything on real machines?
@@ -30,6 +30,8 @@ clarifications:
   answer: No. Take both as they are, and predict what they reach.
 - ask: Who asks, and how fast do they need an answer?
   answer: A few dozen engineers on one planning team, with nothing to hide from each other. They try many shapes, so well under a second.
+- ask: What runs before this multiply?
+  answer: Another layer of about the same size, so it takes about as long.
 - ask: Is it one forward call, or the whole training step?
   answer: Start with one forward call. The backward pass is two more multiplies of the same size, if there's time.
 path:
@@ -92,22 +94,24 @@ probes:
   push:
   - What does your answer say if the code is cut into very many pieces?
   - Is anything known before the call starts?
-  good: Not a plain sum, and not just the longer. Cuts the call into {{pieces}} and lets the link and chip work at once. The sums slow by {{stretch_pct}} beside
+  good: Cuts the call into {{pieces}} and lets the link and chip work at once. Sums slow by {{stretch_pct}} beside
     a transfer. One piece shows at the ends, so the output split takes {{output_us}}, against {{output_added_us}} added up. The token split's weights are
-    fetched ahead, so it takes {{token_us}}. More pieces pay for more rounds. May know the rule is too low when one transfer dwarfs the other.
+    fetched during the layer before, and the next layer's during this call, so it takes {{token_us}}. That needs a layer before about as long;
+    after a shorter one, part of the fetch shows, and with none, all of it. More pieces pay for more rounds.
 - step: crossing
   first: Meera asks about a call of half the tokens. Does your answer change?
   push:
   - And if she doubles them, which split gains?
   good: The token split fetches the same weights, {{token_link_us}}, so it hides only past {{hide_tokens}}. The output split's bytes grow with its sums, so tokens
-    hardly help it. At half the tokens it takes {{half_output_us}} and leads. Reports the point with each prediction.
+    hardly help it. At half the tokens it takes {{half_output_us}} and leads. The lead passes a little below that point, since the output split always has a piece showing. Reports both
+    sizes with each prediction.
 - step: machines
   first: Meera is offered eight machines in place of one. Is her call faster?
   push:
   - What crosses the network, and how many times does each part cross it?
   - Is there a way to use all eight without the network in the forward call?
   good: Cut one way across all of them, no. Sums drop to {{wide_sums_us}}, but the output split needs {{wide_net_us}} on the network and {{wide_us}} on both links,
-    against {{token_us}} on one machine. Cut two ways, tokens across machines and outputs inside, the call takes {{two_way_us}}. In training, adding up the
+    against {{token_us}} on one machine. Running both links at once helps but still loses to one machine. Cut two ways, tokens across machines and outputs inside, the call takes {{two_way_us}}. In training, adding up the
     weight changes takes {{grad_net_us}}, so it pays with many more tokens a machine.
 - step: constants
   first: Where do your speeds and waits come from?
@@ -115,31 +119,34 @@ probes:
   - Suppose the link is a quarter slower than you assumed. What happens to your pick?
   - Why not fit everything at once from a few whole calls?
   good: Small tests, one constant each, on reserved machines, one at a time, for each chip and driver. One move at many sizes gives a line, its start
-    the wait and its climb the speed. A quarter slower, the token split takes {{slow_token_us}} and the output split {{slow_output_us}}, so the leader
+    the wait; the flatter its climb, the faster the link. A quarter slower, the token split takes {{slow_token_us}} and the output split {{slow_output_us}}, so the leader
     changes. In whole calls two errors can cancel.
 - step: held-out
-  first: Your constants fit every run you timed. Why should Meera believe the model on a new shape?
+  first: Your constants fit every small test you ran. Why should Meera believe the model on a new shape?
   push:
   - You kept back some runs of each shape. Is that enough?
   - The calls limited by the link all run longer than you predict. What do you do?
-  good: Times {{grid_shapes}} in each split and four group sizes, {{grid_runs}}, for {{grid_cost}}. Keeps half the shapes out whole. Scores sums, reading and the link apart, at
+  good: Times {{grid_shapes}} in each split and four group sizes, {{grid_runs}}, for {{grid_cost}}. Keeps half the shapes out whole. The other half checks how the terms combine; the constants stay as the small
+    tests measured them. Scores sums, reading and the link apart, at
     least {{part_shapes}} each, and passes a kind when at most one run in ten misses. Knows runs of one shape miss together, and that a model
-    right at the line passes only a bit over half the time. Looks for a missing term before bending a constant.
+    right at the line passes one kind nearly two times in three, and all three about one in four. Looks for a missing term before bending a constant, and scores a changed model on fresh shapes.
 - step: margin
   first: Your model says one split is a tenth slower than another. What do you tell Meera?
   push:
   - How far apart must two predictions be before you drop one?
   - And for the serving step, which split?
   good: Too close to call, since each may be off by {{err_pct}}. Out only past {{out_ratio}} the best. The inner split, at {{inner_ratio}}, is out; the output split, at
-    {{output_ratio}}, is timed against the best on the reserved block. In serving, the output split takes {{serve_us}} and the inner {{serve_inner_us}}, so it is out,
+    {{output_ratio}}, is timed against the best on the reserved block, by a test program that works in pieces and sends in the background.
+    In serving, once small shapes have passed their own test, the output split takes {{serve_us}} and the inner {{serve_inner_us}}, so it is out,
     and the token split reads for {{serve_token_us}}, out too. Never rules out a shape outside the tested grid.
 - step: drift
   first: Six months later, calls between machines on some machines are faster than you predict. How would you find out?
   push:
   - How do you tell that from one slow machine?
   - What about a good split your model ruled out, which nobody ever ran?
-  good: Logs each prediction with its versions, and compares it with timings tagged by driver and machine, in separate rows. The change is {{driver_pct}} less time. Five shapes in
-    a row past {{err_pct}} the same way marks the row unproven, so nothing there is ruled out. Retests, keeps old constants for old machines. A slow machine's
+  good: Logs each prediction, and compares it with timings by driver and machine, in separate rows. The change is {{driver_pct}} less time. Five shapes
+    one after another past {{err_pct}} the same way marks the row unproven, so nothing there is ruled out. So does a move of the average of its last {{row_shapes}} past {{shift_pct}}.
+    A large change usually shows in a day or two. Retests, keeps old constants for old machines. A slow machine's
     errors follow the machine. Times {{spot_runs}} ruled-out splits a month; none winning means at most about {{spot_bound}} are wrong, with 95% confidence.
 - step: whole-step
   first: That was the forward call. What does the backward pass do to your ranking?
@@ -170,7 +177,7 @@ wrong_roads:
   exposes: The gap may be smaller than the error.
   shows: verdicts@times
 - says: Holds back random runs to test the model
-  exposes: Other runs of the same shapes are in the fit.
+  exposes: Other runs of the same shapes helped build the model.
 levels:
   mid: Names the three splits, counts sums and reading for one shard, and takes the longer. Says what each split sends, and prices it by rounds and bytes.
   senior: Lets sending hide behind the sums and charges for what shows. Finds the size where it stops hiding, prices the network and the fast link apart, and
