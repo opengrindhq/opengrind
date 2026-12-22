@@ -97,7 +97,7 @@ This is **gang scheduling**: giving a job every machine it needs at the same mom
 
 Say all those machines go to Noor's run. It starts. Felix's run is next in line, and while it waits it holds nothing.
 
-Could we let only one large run collect machines at a time? That can't deadlock. But whatever it collects sits idle until the last one arrives, and the machines are scattered all over the cluster.
+Could we let only one large run collect machines at a time? That can't deadlock. But the first machines it collects sit idle until the last one arrives, and they're scattered all over the cluster.
 
 The rule has a cost too. When too few machines are free for the large run, they go to somebody else. So a large run can watch smaller jobs take machines, again and again.
 
@@ -123,7 +123,7 @@ So do the opposite. Use **best fit**: put each job in the smallest space that ho
 
 {{figure: small-jobs}}
 
-Small jobs finish off broken machines, and medium jobs finish off broken blocks. So the whole ones stay whole. In the real cluster, this leaves at best {{whole_left_packed}} whole. That's still a little short, since teams want more than there is.
+Small jobs finish off broken machines, and medium jobs finish off broken blocks. So whole machines and whole blocks survive. In the real cluster, this leaves at best {{whole_left_packed}} whole. That's still short, because teams want more than there is.
 
 We could also set some blocks aside for small jobs only. That keeps the others clean, but the split is a guess. When the mix of jobs changes, one side sits idle.
 
@@ -195,11 +195,15 @@ Noor's run is granted at 14:00 on Friday. By 14:03 every machine is ready but on
 
 They can't start without it. Noor's model is cut into parts, one part for each machine. And they can't wait for ever, because Machine 88 may never come up.
 
-So all or nothing must hold for the start too. Each agent writes "ready" to the store when its part is up. From the grant, a run has {{start_limit}} to be ready everywhere. If one machine is missing then, the scheduler ends this **attempt**, one numbered try at running a job. It lets go of all the machines in one write.
+So all or nothing must hold for the start too. Each agent writes "ready" to the store when its part is up. From the grant, a run has {{start_limit}} to be ready everywhere.
+
+If one machine is missing then, the scheduler ends this **attempt**, one numbered try at running a job. It lets go of all the machines in one write.
 
 {{figure: first-minutes}}
 
-The same write starts attempt 2. It gets the 127 machines that have just shown they work, and one **spare**. We keep {{spares}} free for large runs, for exactly this. Machine 88 is marked as suspect, and gets nothing until it passes a test. Then it becomes a spare.
+The same write starts attempt 2. It gets the 127 machines that have just shown they work, and one spare. We keep {{spares}} free for large runs, for exactly this.
+
+Machine 88 is marked as suspect, and gets nothing until it passes a test. Then it becomes a spare.
 
 What if no spare is left? Then the run holds nothing. Its blocks go back to being reserved, short jobs may use them, and it stays at the front.
 
@@ -207,7 +211,9 @@ After three failed starts in a row, it leaves the front, and Noor is told. Her o
 
 A failed start costs {{start_waste_cost}} of chips. The spares cost {{spare_hour_cost}}, which is cheap beside {{stuck_hour_cost}} for a large run that waits.
 
-There are two smaller costs. A healthy run that starts slowly can be cut off, for example while every machine loads the same large program. So we copy the program to the reserved machines ahead of time. And the spare, Machine 140, is in another block, so its traffic takes the slower network. When Noor's run next restarts, Machine 88 can take its place back.
+A healthy run that starts slowly can also be cut off, for example while every machine loads the same large program. So we copy the program to the reserved machines ahead of time.
+
+And the spare, Machine 140, is in another block, so its traffic takes the slower network. When Noor's run next restarts, Machine 88 can take its place back.
 
 Noor's run is going. But why was she at the front of the line, and not one of a hundred other teams?
 
@@ -257,7 +263,9 @@ Stopping a running job so another can have its chips is **preemption**. Here it 
 
 {{figure: weekend}}
 
-Is five minutes enough? The slowest save is a machine whose chips' memory is full. It takes {{worst_save_s}} to write, if the shared storage keeps up. One more minute goes to stopping the job and clearing the chips. So the chips are back after six, inside the {{callback_limit}} we promised.
+The slowest save is a machine whose chips' memory is full. It takes {{worst_save_s}} to write, if the shared storage keeps up. So five minutes is enough.
+
+One more minute goes to stopping the job and clearing the chips. So the chips are back after six, inside the {{callback_limit}} we promised.
 
 Who gives back first?
 
@@ -289,7 +297,9 @@ One Robotics job runs on eight machines, and each saves its own part. At 9:00 it
 
 It can't load the newest part from each machine. Seven parts from 9:00 and one from 8:45 are not one model.
 
-So make a save count only when it is complete. Each machine writes its part under a new name, and nothing old is overwritten. When all the parts are in, one machine writes a short list of them. With each part goes a checksum, a short code that changes if the file is damaged. The list also says how far the training had read.
+So make a save count only when it is complete. Each machine writes its part under a new name, and nothing old is overwritten.
+
+When all the parts are in, one machine writes a short list of them. With each part goes a checksum, a short code that changes if the file is damaged. The list also says how far the training had read.
 
 That list is the **checkpoint manifest**. Its name then goes into the job's row in the store. Only then does the save exist.
 
@@ -302,6 +312,8 @@ A crash gives no notice at all. So jobs also save every {{save_every}} on their 
 When that happens, her whole run stops, and starts again just as in step 6. The machine's agent has been silent for a minute, so one write ends the attempt and grants the next. It gets her other 127 machines and a spare. Her blocks stay hers all along.
 
 A crash costs her {{crash_lost_min}} on average. That's half the time between saves, plus {{restart_min}} to notice, load the save and start. If no spare is left, her run waits at the front for one, as before.
+
+Between them, the three large runs lose a machine about every nine hours. So four spares last a day and a half, and broken machines must be repaired or replaced faster than that.
 
 The cost: every save pauses the job for a moment, and fills storage. So we keep only the last three. A save can also be whole and still damaged. If a checksum doesn't match, the job goes back to the save before.
 
@@ -319,7 +331,7 @@ On Monday at 9:20, a job on Machine 17 has ended. The first scheduler stalls jus
 
 Its write would free chips that Audio's job is using. The next job would land on top of it.
 
-Checking the clock first doesn't help. The scheduler can stall between the check and the write.
+It could check the clock before it writes. That doesn't help, because it can stall between the check and the write.
 
 So give every turn in charge a number that only goes up. The scheduler puts its number on every change. The store refuses a change whose number is lower than the newest it has seen, and it checks that in the same write. This number is a **fencing token**: it shuts out anyone who still holds an older one.
 
@@ -327,7 +339,9 @@ So give every turn in charge a number that only goes up. The scheduler puts its 
 
 The first scheduler was number 7. It must renew its place every few seconds, and after 15 seconds without that, the standby becomes number 8. When number 7 wakes, the store has seen 8, and refuses it.
 
-The same rule covers the machines. Every grant carries its attempt number. A machine that was cut off may come back still running attempt 1. Its agent compares numbers with the store, stops the old job, and clears the chips' memory. Only then does it say the chips are free. A late save from attempt 1 is refused too.
+The same rule covers the machines. Every grant carries its attempt number. A machine that was cut off may come back still running attempt 1. So its agent compares numbers with the store first.
+
+If its number is old, the agent stops the job and clears the chips' memory. Only then does it say the chips are free. A late save from attempt 1 is refused too.
 
 While a machine is silent, its chips are given to nobody. Its job may still be running there, and we can't see it.
 
@@ -435,7 +449,9 @@ Three large runs are always going, so one ends about every seven days. It leaves
 
 One write frees the blocks and grants them to Noor's run. Nothing has to empty, and only the start is idle.
 
-What if the old run's team asks for two more days? A longer limit is a new request, and it's granted only if nothing is reserved after it. Here, something is. We can move Noor's reservation to the blocks that empty next, if that keeps the time she was given. If it doesn't, the old run saves, stops at its limit, and goes back in line.
+What if the old run's team asks for two more days? A longer limit is a new request, and it's granted only if nothing is reserved after it. Here, something is.
+
+We can move Noor's reservation to the blocks that empty next, if that keeps the time she was given. If it doesn't, the old run saves, stops at its limit, and goes back in line.
 
 ### A medium job that keeps being passed {#medium-wait}
 
@@ -449,7 +465,9 @@ People who state too few hours lose a job that was almost done. So a job gets no
 
 Most people state too many, to be safe. That costs them their place in the gaps, since a job that says 12 hours fits almost none. It also makes our guesses of when a block empties too late.
 
-So the scheduler learns how each team's real hours compare with its stated ones. It uses that to pick which blocks will likely empty first. But a short job in a gap is checked against its limit only, never against a guess. A promise needs a bound, not an average. When blocks do empty early, Noor's start moves up.
+So the scheduler learns how each team's real hours compare with its stated ones. It uses that to pick which blocks will likely empty first.
+
+But a short job in a gap is checked against its limit only, never against a guess. A promise needs a bound, not an average. When blocks do empty early, Noor's start moves up.
 
 ### Who gets the idle chips {#lent-split}
 
@@ -483,7 +501,9 @@ Two small jobs from different teams may share a machine. Each is shown only its 
 
 When a job ends, the agent clears its chips' memory and deletes its local files before it says they're free. Saved files in the shared storage open only for the team that wrote them.
 
-How would you show it? Test jobs write a secret marker into the chips' memory and onto the disk. The next job on those chips is one of ours too, and looks for it. This finds a clearing step that has stopped working, on the machines it has visited so far. It doesn't prove that no other path exists.
+How would you show it? Test jobs write a secret marker into the chips' memory and onto the disk. The next job on those chips is one of ours too, and looks for it.
+
+This finds a clearing step that has stopped working, on the machines it has visited so far. It doesn't prove that no other path exists.
 
 A team with secret data can ask for whole machines. It pays for all eight chips, and packing gets a little worse.
 
