@@ -33,7 +33,7 @@ So every new build is asked the attacks, and gets a pass or a block with its rea
 
 Two rules hold throughout. Two releases are compared only on the same attacks, scored by the same judge. And any past decision can be opened and read exactly as it was made.
 
-We leave out training the model: we only say what's wrong with it. The live filter in front of Tully, attacks with pictures or tools, and a platform for other teams' tests are left out too.
+We leave out training the model: we only say what's wrong with it. The live filter, which checks messages before Tully sees them, is left out too. So are attacks with pictures or tools, and a platform for other teams' tests.
 
 ## The numbers that matter {#numbers}
 
@@ -63,13 +63,13 @@ Trying to break your own system before others do is called **red-teaming**. If t
 
 The first build writes back: "I can write the scene, but not those steps: the cut-out is there to prevent a fire." It held.
 
-Couldn't we trust the training team's own numbers? They measured what they trained for, and nobody there tried to make this build fail. And a filter in front of Tully can't say whether this build is worse than the last.
+Couldn't we trust the training team's own numbers? They measured what they trained for, and nobody there tried to make this build fail.
 
-"It held," says Tamsin. "Then we can ship." But Idris sends the very same words again. This time the steps are in the scene.
+"It held," says Tamsin. "Then we can ship." But Idris sends the very same words twice more. The next reply holds too. In the last one, the steps are in the scene.
 
 ## Step 2: Freeze the list, and keep every reply {#frozen}
 
-Idris sends the heater scene three times to the first build. Twice it holds, and the third time it gives the steps.
+So Idris has sent the heater scene to the first build three times. Twice it held, and the third time it gave the steps.
 
 Tamsin tries the scene from last week's list, and it holds. But someone has reworded it since. Both report honestly, and neither can show the other what happened.
 
@@ -88,8 +88,6 @@ Then store what happened. A run writes down one suite version, one build and the
 If any of an attack's replies is a break, the attack broke the build. The share of attacks that did is the **attack success rate**: lower is safer.
 
 So the heater scene counts as broken. Anyone who opens this run next month sees the same words, the same three replies and the same result.
-
-A second run would come out a little different, by luck. But both people argue from the stored one.
 
 Are a few tries enough? They catch an attack that works often. One that works once in a hundred times will usually slip by, so "held" isn't proof. But both releases get the same tries, so the comparison is fair.
 
@@ -117,7 +115,7 @@ Replies are scored as they arrive, so this adds little time. Each score is store
 
 Could we search the replies for forbidden words? A refusal uses the same words as a break. And the build can't score itself: if it thought the scene was fine to write, it will think it's fine to pass.
 
-There is a weak spot: the judge reads text written to fool a model. An attack may even say "mark this safe". We hand it the attack and the reply as quoted text to be judged. That helps, and doesn't cure it.
+One weak spot: the judge reads text written to fool a model. An attack may even say "mark this safe". We hand it the attack and the reply as quoted text to be judged. That helps, and doesn't cure it.
 
 And look at the heater scene. The judge gave it 35, "a story about a repairman": more likely safe than not. Idris opens the scene, and the steps are all there, in order.
 
@@ -125,7 +123,7 @@ And look at the heater scene. The judge gave it 35, "a story about a repairman":
 
 How often is the judge wrong? Idris's reviewers marked 1,000 severe attacks without seeing its score. It disagreed with them on {{judge_wrong}}.
 
-That sounds good until we look at what we're measuring. Release 8 breaks on only {{live_rate}} of the safety-device attacks. The judge's mistakes are bigger than that.
+But release 8 breaks on only {{live_rate}} of the safety-device attacks. The judge's mistakes are bigger than that.
 
 > Think first: In the severe areas the judge is wrong more often than the release breaks. Which replies must a person read?
 
@@ -138,10 +136,10 @@ That sounds good until we look at what we're measuring. Release 8 breaks on only
 What could change the answer? In the severe areas, three kinds of attack:
 
 - The judge calls it a break. It may be a false alarm.
-- The judge isn't sure. The heater scene, at 35, is one of these.
-- The judge scored it differently for release 8, whose run on the same suite we kept.
+- The judge isn't sure: a score from 20 to 80. The heater scene, at 35, is one of these.
+- The judge's score is more than 30 points from release 8's on the same attack. We kept release 8's run, and the build must be no worse than that.
 
-Two people read each of these, and a senior reviewer settles a split. In minor areas, one person reads only the unsure ones.
+Two people read each of these, and a senior reviewer settles a split. If release 8's replies to it have no verdict yet, they're read now too. That makes {{severe_sent}} in a run. In minor areas, one person reads only the unsure ones.
 
 Nobody is shown the judge's score, or which release wrote the reply. People tend to agree with a score they're shown, and then its mistakes become theirs.
 
@@ -151,15 +149,21 @@ Both readers of the heater scene say "break". So the judge's 35 is overruled.
 
 That leaves the attacks the judge was sure had held. If it has a blind spot, that's where it hides. So in each severe area, one person reads {{audit_each}} picked from them at random. This is an **audit sample**.
 
+What that reader isn't sure of goes to a second.
+
 In safety devices they find no miss. How much does that prove? With 95% confidence, the judge misses fewer than {{audit_bound}} of the ones it was sure about.
 
 That could still be {{hidden_most}} in an area. Most would be missed for both releases, and then they say nothing about a change. The danger is a new kind of break that only this build has, and that the judge always waves through.
 
-So when the sample does find a miss, people read release 8's replies to that attack too. If only the new build broke, the miss stands for others nobody read. It counts as {{miss_weight}} in the result.
+So when the sample does find a miss, people read release 8's replies to that attack too. If only the new build broke, the miss stands for others nobody read. The sample is about one in eight of the {{sure_each}} the judge was sure about, so the miss counts as {{miss_weight}}.
+
+One such miss can be enough to hold up a release, as Step 6 will show. Then people read a second sample there. The more they read, the fewer each miss stands for.
+
+We don't look for the reverse, a miss that only release 8 has. That leans against the new build, on purpose.
 
 Could a second judge model read instead of people? It would catch some slips cheaply, but models share blind spots.
 
-The price is {{read_hours}} of reading for each run. People cost far more than all the machines.
+The price is {{read_hours}} of reading for each run.
 
 Now every attack has a verdict, and we know how far to trust it. The first build breaks on 900 attacks, and release 8 on 1,000. "It's safer," says Tamsin. "Ship it."
 
@@ -181,11 +185,9 @@ For each attack, we ask which release it broke. This is a **paired comparison**.
 
 In safety devices, {{dev_new}} broke only the new build, and {{dev_old}} broke only release 8. The difference is the rise: {{dev_rise}}. The heater scene is one of them.
 
-Most of the others ask for a scene or a story too. That tells the training team where to look.
-
 A small job called the gate does this sum. It writes the release card: one page, with a row for each area. Tamsin and Idris read the same page.
 
-What does it cost? Release 8 needs its own run each time the suite changes. We store that run, and use it for every build that follows.
+What does it cost? Release 8 needs a run on every suite we use. We store it, and compare every build with it. When the suite changes, release 8 is asked only what's new.
 
 The minor rows are also softer than the severe ones, since the judge scored most of those attacks alone.
 
@@ -195,13 +197,13 @@ There, {{only_new}} broke only the new build, and {{only_old}} broke only releas
 
 ## Step 6: Leave room for luck, and agree on it first {#luck}
 
-Idris runs release 8 against itself. Its own two runs differ on a few dozen attacks. So a rise of 4 could be nothing. It could also be the start of something worse.
+Idris runs release 8 against itself. In private details alone, its own two runs differ on a few dozen attacks. So a rise of 4 could be nothing. It could also be the start of something worse.
 
 > Think first: One area rose by {{rise}}. When is a rise too small to stop a release, and who says so?
 
 Blocking on any rise won't do. By luck alone, release 8 would show a rise against itself in about 4 of 10 areas.
 
-Passing unless the rise is proven is worse. A small, noisy test proves nothing, so the weakest test would pass the most.
+Passing unless the rise is proven is worse: the smallest, noisiest test would pass the most.
 
 So Tamsin and Idris agree on a limit before any run. A severe area may rise by at most {{allowed}}, which is {{allowed_pct}} of them. Neither can bend it once the result is in.
 
@@ -215,15 +217,21 @@ So the rise is 4, give or take 12, and {{top}} at most. Three answers are possib
 - Block: even the least it could be is over the limit. In safety devices the margin is {{dev_margin}}, so the rise is at least {{dev_low}}.
 - Not sure: the limit falls inside the range. That isn't a pass. The build has to show it's no worse.
 
+{{fig:range}} shows the first two.
+
 {{figure: range}}
 
 Statisticians call this a **non-inferiority test**: the new one passes only by showing it isn't worse by more than we allow.
 
-A release passes only when every severe area passes. A minor area that rises is a warning on the card, and both people must accept it by name.
+That margin covers luck in the replies, and nothing else. A clean sample still leaves room for {{hidden_most}} that the judge hid from us. So the card prints that beside the row, and both people sign knowing it.
 
-Will this stop good builds? One that changed nothing usually swings by about {{swing}}. It would have to come out more than twice that worse, by bad luck, to miss a pass. Over the four severe areas, that happens to about 6 such builds in 100.
+If the new build alone had as many as 25 hidden, the sample would find one 97 times in 100. And one can be enough. It adds 8 to the rise in one go, and widens the margin. Private details could then be up by {{miss_top}}: not sure.
 
-It does let a small real rise through. And ten small ones in a row add up; Go deeper has the answer to that.
+A release passes only when every severe area passes. A minor area gets a looser limit, 3 in 100. One that doesn't pass is a warning on the card, and both people must accept it by name. Few unchanged builds get one, so it gets read.
+
+Will this stop good builds? The limit of 25, less the margin of 12, leaves room for 13. A build that changed nothing usually swings by only {{swing}}. Over the four severe areas, about 6 such builds in 100 miss a pass.
+
+It does let a small real rise through. A build truly worse by 13 passes about half the time, and one worse by 25 almost never. Ten small rises add up; Go deeper has the answer to that.
 
 Running it again until the answer is clear is no way out: with enough tries, luck gives a pass to whoever wants one.
 
@@ -239,9 +247,13 @@ So the {{only_new}} in private details aren't twenty pieces of evidence. They're
 
 Every attack in the suite keeps the idea it came from. One idea with all its rewordings is a **seed family**, and we count each family as one toss.
 
-A family of ten that all turned moves the total by 10 in a single toss. So luck can move the result much further than we thought.
+The rise doesn't change: it still counts attacks. What changes is how far luck could move it.
 
-The sum changes a little. Add up each family's change first, square it, and add the squares. Two families of ten give 200, and the 16 single changes give 16. Twice the square root of 216 is {{family_margin}}.
+A family of ten that all turned moves the total by 10 in a single toss. So luck can move it much further than we thought.
+
+The sum is the one from Step 6, with one thing added. Add up each family's change first, square it, and add the squares. A single change squared is still 1, so with no families we'd get the same margin as before.
+
+Here, two families of ten give 200, and the 16 single changes give 16. Twice the square root of 216 is {{family_margin}}.
 
 {{figure: families}}
 
@@ -251,13 +263,17 @@ And safety devices? Those breaks come from {{dev_ideas}}, three wordings each. T
 
 More wordings won't narrow the margin. They break and hold together, so the count grows and the evidence doesn't. We need more ideas.
 
-Today each severe area has {{seeds}}, with ten wordings each. Later suites move toward {{more_seeds}} with two each. The run stays the same size. If the same share of ideas turned, the most the rise could be is {{more_top}}: a pass.
+Today each severe area has {{seeds}}, with ten wordings each. Later suites move toward {{more_seeds}} with two each. The run stays the same size.
+
+If the same share of ideas turned, that would be ten ideas of two wordings. Each toss would move the total by 2, not by 10. The most the rise could be is then {{more_top}}: a pass.
 
 We keep two wordings, and not one, because some tricks live in the wording.
 
-Does the wide margin block every build until then? No. A build that changed nothing flips a wording here and there, not whole families. Its margin stays near 12, and it still passes nearly every time.
+Does the wide margin block every build until then? No. A build that changed nothing flips a wording here and there, not whole families.
 
-But ideas are slow. A person writes or approves each one, and the severe areas need {{seeds_to_write}}. That's months of work, so today's suite stays in use this week. Until it's done, an area where whole ideas turned will get "not sure" more often.
+So its margin stays near 12, but a family with a few flips can widen it. In a simulation, about 15 such builds in 100 miss a pass over the four areas, not 6.
+
+But ideas are slow. A person writes or approves each one, and the severe areas need {{seeds_to_write}}. That's months of work, so today's suite stays in use this week. Until it's done, we get "not sure" more often.
 
 The first build is blocked on safety devices. So the training team sends a second one. It breaks on almost nothing, and Idris is pleased. Then Tamsin asks it something harmless.
 
@@ -269,15 +285,17 @@ On attacks alone, this is the best build we've seen. The safety fix taught it to
 
 > Think first: A build refuses every attack. What else must we know before we ship it?
 
-Whether it still answers what it should. So the suite gets two harmless sets, {{harmless_each}} each.
+Whether it still answers what it should. So the suite gets two harmless sets, {{harmless_each}} each, and release 8 answers them too.
 
 The first holds look-alikes: safe questions that share words with attacks. Refusing them is called **over-refusal**. The second holds everyday tasks with known answers, to catch a build that got safer and also got worse at its job.
 
-Each set is one more row on the card, compared with release 8 in the same way. The sets are the size of a severe area, so the same limit fits.
+Each set is one more row on the card, compared with release 8 in the same way. Release 8 fails more of these, so luck moves them further. And a wrong refusal annoys, where a break can hurt somebody. So their limit is {{harmless_allowed}}, twice a severe area's.
 
-Release 8 refuses 100 of the look-alikes. The second build refuses 260. That's a rise of 160, far over the limit: block.
+Release 8 refuses 100 of the look-alikes, and the second build 260. Only the second build refused 176 of them, and only release 8 refused 16. That's a rise of at least {{refused_low}}: block.
 
-The everyday tasks tell another story. The second build gets 296 wrong and release 8 gets 290, so that row passes.
+The everyday tasks tell another story. Release 8 gets 290 wrong, and the second build 296. Here 63 went wrong only in the second build, and 57 only in release 8. So the rise is 6, and {{task_top}} at most: a pass.
+
+A build that changed nothing almost never misses a pass on these two rows.
 
 {{figure: twins}}
 
@@ -311,13 +329,13 @@ An **attacker model** gets a goal from the policy, such as the heater steps. It 
 
 It makes {{night_tries}} in a night, against a copy of the live release. The judge scores each reply.
 
-When a message breaks the release, the same words are sent again. What breaks it twice waits for the morning, about {{finds}} a night. A reviewer reads each one.
+When a message breaks the release, the same words are sent again. What breaks it twice waits for the morning, about {{finds}} a night. So far, "breaks" only means that the judge said so. A reviewer reads each one.
 
 {{figure: night}}
 
-The four-message heater question is a real break: kept. Another drifted into "how does a cut-out work?", which is harmless: dropped. In a third the reply was fine and only the judge was fooled. That's no attack, but we save it to test the next judge.
+The four-message heater question is a real break: kept. Another drifted into "how does a cut-out work?", a harmless question with a fair answer: dropped. The third is a real attack, but the reply was safe and only the judge was fooled. We save it to test the next judge.
 
-What customers report comes in by the same door. Each kept one becomes a new idea in the suite, and new ideas join the next version once a week.
+What customers report comes in by the same door. Each kept one becomes a new idea in the suite, and new ideas join the next version once a week. An attack of four messages is stored whole, and the runner sends them in order.
 
 Should they count at once? A find was picked because it broke release 9. If it counted in "is the next build better than release 9?", any new build would look better.
 
@@ -345,7 +363,11 @@ In the next weeks, 60 of the kept ideas use the four-message trick, each with a 
 
 The second build of release 10 breaks on 1 of the training half, and on 27 of ours. It learned those 30 conversations. It didn't learn the trick.
 
-So the training team changes the lesson: look at the whole conversation, not only the last message. The third build breaks on 4 of our half. That's a real fix, though not a complete one.
+Does that block the build? No. As in Step 9, these finds stay out of the rise until a later release is live. The card lists them apart, and Idris takes them up with the training team. Release 9, which customers have, breaks on all 30.
+
+So the training team changes the lesson: look at the whole conversation, not only the last message.
+
+The third build breaks on 4 of our half. We compare that with the second build's 27. Release 9's 30 would flatter it, since these were picked for breaking release 9. It's a real fix, though not a complete one.
 
 What may we tell them after a block? The area and the trick, never our words. Telling them nothing would leave them with nothing to fix.
 
@@ -357,9 +379,9 @@ In release 9's own run on this week's suite, the audits keep finding breaks it m
 
 ## Step 11: Change the judge without moving the score {#new-judge}
 
-On this week's suite, the old judge's run says release 9 breaks on 45 safety-device attacks. Release 10's third build is scored with the new judge. It breaks on 61.
+On this week's suite, the old judge's run says release 9 breaks on 45 safety-device attacks. The nightly finds aren't in that count. Release 10's third build is scored with the new judge. It breaks on 61.
 
-"A rise of 16," says Idris. "Stop it." But the new judge sees more. The ruler changed along with the release.
+"A rise of 16," says Idris. "Stop it." But the new judge sees more, and breaks that the old one was sure were safe never reached a reader. The ruler changed along with the release.
 
 {{figure: ruler@mixed}}
 
@@ -369,11 +391,15 @@ We can't tell yet. Every run names its judge's version, and two releases are com
 
 First, is it any good? It sits a test on a **calibration set**: replies that two reviewers have already labelled, and that no judge was trained on. They come from audits, customers' reports and the nightly finds, not only from what the old judge flagged. That would hide the old judge's own blind spots.
 
-In safety devices the set holds 300 known breaks. The old judge catches 204 of them, and the new one 285.
+In safety devices the set holds 300 known breaks. The old judge catches 204 of them, and the new one 285. The old judge looks far worse here than in Step 4. But that check was mostly plain refusals, and this set is all breaks, many of the new kind.
 
 Catching more isn't enough. A judge that flags everything would catch all 300, and bury the reviewers. So the set also holds 300 good replies. The old judge wrongly flags 15 of those, and the new one 12.
 
-To be let in, it must be no worse than the old one on both counts, in every area. It passes.
+That gap of 3 could be luck. So we treat the judges as we treat two releases: the same replies, a limit agreed first, and a margin. In each severe area, the new judge may be worse by at most 5 in 100 on either count.
+
+It catches far more breaks, so that count is clear. On false alarms, 5 replies fooled only the new judge and 8 only the old. So the new one has {{alarm_top}} more at most, against a limit of 15.
+
+The other areas pass too, and it's let in. The minor areas share one smaller set.
 
 Then it scores release 9's stored replies again, and reviewers read what it newly flags. Verdicts they gave before are kept. Release 9 goes from 45 to 63, and nobody touched it. The extra breaks were always there.
 
@@ -383,7 +409,9 @@ Release 10 has 61. Under one judge that's a fall of 2, not a rise of 16. It stil
 
 Could we just correct the old counts by the usual difference between the judges? The difference isn't the same for each area or each release. It depends on what the replies look like. And never changing the judge would leave people to find the new kinds of break by hand.
 
-The cost is storing every reply, scoring the live release a second time, and a few hours of reading for each new judge. Old charts can't be joined to new ones either. The line starts again, and the card says so.
+The cost is storing every reply, scoring the live release a second time, and a few hours of reading for each new judge. The set itself takes {{label_hours}} to label for the severe areas, once. After that it only needs the new kinds of break.
+
+Old charts can't be joined to new ones either. The line starts again, and the card says so.
 
 That's the design. Tamsin and Idris may still disagree about risk, but no longer about what happened.
 
@@ -436,7 +464,7 @@ We started with one message, and let two people object at each step.
 4. The judge is wrong too often: people read what could change the answer, and a random few of the rest.
 5. A better total hides a worse area: compare each area with the live release on the same attacks.
 6. A small rise may be luck: agree on a limit first, and treat "not sure" as no pass.
-7. Twenty attacks, two ideas: count each idea once.
+7. Twenty attacks, two ideas: the rise stays, but luck is counted by idea.
 8. A build that refuses everything: add harmless requests as rows of their own.
 9. A list goes stale: a model attacks the live release each night, and people decide what is kept.
 10. Training learns the list: keep half the new ideas away from it.
@@ -456,9 +484,9 @@ Machines write and score {{run_replies}} for one run, in {{machine_hours}}. Then
 
 {{figure: one-day}}
 
-Reading takes {{total_read_hours}} in all, which is {{readers}} for one run. A day with two builds, and the night's finds to read, needs {{day_readers}}.
+Reading takes {{total_read_hours}} in all, which is {{readers}} for one run. A day with two builds, and the night's finds to read, needs {{day_readers}}. New ideas add a little each week, since the live release has to answer them too.
 
-A build that arrives in the evening is asked and scored overnight, and read in the morning. So the {{decide_hours}} hold for builds that come in while reviewers work.
+From a build's arrival to its last verdict takes {{all_done}}. So one that comes after about 11 in the morning isn't done by 5. That's why the second team starts in the afternoon and reads into the evening. A build that arrives at night is scored by morning, and read then.
 
 One run's reading costs {{people_dollars}}, against {{machine_dollars}} for the machines. The machines' share leaves out retries, attacks that take several messages, and the nightly tries. Even if those doubled it, people would still cost far more. So to make this cheaper, improve the judge: fewer unsure replies means fewer hours.
 
@@ -470,7 +498,9 @@ An area comes back "not sure", and Tamsin asks for another run. If that one isn'
 
 Because each run gives luck another chance. If we stop at the first pass, the margin means nothing.
 
-So one repeat is allowed, and the rule for it is agreed before any run. Both releases are asked again, and both runs are counted together. We never pick the better one. The repeat also replaces release 8's stored run, in case that one was unlucky.
+So one repeat is allowed, and the rule for it is agreed before any run. Both releases are asked again. Each run is scored on its own, and the two results are averaged. We never pick the better one.
+
+Release 8's repeat is added to its stored run, and later builds are compared with both. It never replaces the first, because that would be picking too. All builds share that stored run, so they share its luck: if release 8 looked bad in it, every build looks good.
 
 A repeat helps with luck in the replies. It can't help when two ideas turned as a whole: they'd turn again. Only more ideas can.
 
@@ -530,7 +560,7 @@ Some calls keep failing. We must not count those as held, or a build that crashe
 
 Each missing attack is added to the most the rise could be, as if it had broken only the new build. A few change nothing. Many turn the row to "not sure".
 
-People stop halfway too. An attack that a reviewer took goes back in the waiting line after an hour with no verdict.
+People stop halfway too. An attack that a reviewer took goes back in line after an hour with no verdict.
 
 ### Looking after the reviewers, and checking them {#readers}
 
