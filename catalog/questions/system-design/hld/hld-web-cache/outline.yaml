@@ -3,20 +3,11 @@
 # numbers.yaml; a picture is an id in figures.yaml (map:<step> is the growing map's
 # stage for that step; <figure>:<group> is a staged figure shown up to that group).
 #
-# The numbers named here, for numbers.yaml.
-# Given: peak_rps 5M/s; public share 90%; hit share 90%; sites 3; hot_pages 10M (each language counted);
-#   page_bytes 60 KB; machine_memory 64 GB, filled to 70%; machine_rps 250,000/s; machine link 12.5 GB/s;
-#   viral_rps 50,000/s; render_s 0.2 s; product_rps 2,000/s; page_life 5 min; page_extra 1 min; price_max 30 s;
-#   price_early 24 s; wait_max 0.5 s; changes_day 100,000; purge_target 5 s.
-# Worked out: private_rps 5M x 10% = 500,000/s. public_rps 4.5M/s. page_misses 4.5M x 10% = 450,000/s.
-#   origin_rps 950,000/s. page_max 6 min. whole_page_renewals 10M / 30 s = 333,000/s at most, for one cache.
-#   page_renewals 10M / 300 s = 33,000/s at most. page_checks_day 33,333 x 86,400 = 2.9 billion at most.
-#   hot_bytes 10M x 60 KB = 600 GB. A site's machines: memory 600 / (64 x 70%) = 14, link 5M x 60 KB / 3 / 12.5 GB = 8
-#   (link_machines), requests 5M / 3 / 250,000 = 7. The largest and a spare: site_machines 15.
-#   viral_renders 50,000 x 0.2 = 10,000.
-# Checked: with pages and prices each half of the public requests and a skewed popularity (Zipf 0.6 to 1.0), the hot
-#   set alone hits about 96% at these lives, so 90% with rarely read pages mixed in is fair. On the same traffic, whole
-#   pages kept 30 s are renewed 4 to 6 times as often as pages kept 5 min, not the full 10: always say "at most" or "up to".
+# Half of the public requests are for pages and half for small price answers (page_share), and private ones never
+# touch the cache machines, so a site's machines are 14 for memory, 6 for requests and 4 for links, and one spare.
+# With a skewed popularity (Zipf 0.6 to 1.0), the hot set alone hits about 96% at these lives, so 90% with rarely
+# read pages mixed in is fair. Whole pages kept 30 s are then renewed 4 to 6 times as often as pages kept 5 min,
+# not the full 10: always say "at most" or "up to". The renewal ceilings are for one site's cache.
 outline: 1
 question: hld-web-cache
 
@@ -79,7 +70,9 @@ scope:
     - you: How soon must a correction show?
       them: 'When staff correct a page or a price, normally within {{purge_target}}. Stock that moves with each order can wait for the {{price_max}} limit.'
     - you: How much traffic, and how uneven is it?
-      them: '{{peak_rps}} at peak, spread over three sites. Nine in ten are public. One product that goes viral can take {{viral_rps}}.'
+      them: '{{peak_rps}} at peak, spread over three sites. Nine in ten are public, half of them for pages and half for prices. One product that goes viral can take {{viral_rps}}.'
+    - you: How many pages are popular?
+      them: 'About {{hot_pages}}, counting each language. The rest are opened now and then.'
     - you: What if the origin is slow or down?
       them: Keep showing descriptions for a little while. Never show an old price as if it were current.
   must:
@@ -120,7 +113,7 @@ steps:
       memory. Each copy has a time to live, {{page_life}} for now. After that the
       cache throws it away, and the next request fetches the page again.
     moves: [simplest-design, numbered-flow]
-    cost: 'A shopper can see a page up to {{page_life}} old. The first shopper after each fetch runs out still waits for the origin.'
+    cost: 'A shopper can see a page up to {{page_life}} old. The first shopper after each copy runs out still waits for the origin.'
     leaves_open: >-
       The cache keeps every answer it sees, whoever it was made for. And the coat's
       price sits inside that page, {{page_life}} old at worst. Remember the problem
@@ -144,10 +137,11 @@ steps:
         Lena opens /orders, and the cache keeps the answer under that URL. Omar opens
         /orders a minute later, and sees Lena's orders and address.
     idea: >-
-      Nothing is shared unless two sides agree. The cache has a short list of public
+      Nothing is shared unless two sides agree. A load balancer now stands in front of
+      the cache, and every request reaches it first. It has a short list of public
       routes, product pages and category lists. Everything else goes straight to
-      the origin and is never kept. On a public route, the cache removes cookies
-      before it asks, so the origin doesn't know who is asking. When the answer comes
+      the origin and is never kept. On a public route, cookies are removed
+      before we ask, so the origin doesn't know who is asking. When the answer comes
       back, it is kept only if its Cache-Control header, the origin's note on who may
       keep an answer and for how long, says public, and if it sets no cookie.
     moves: [wrong-answer-failing, options-with-verdicts]
@@ -229,7 +223,8 @@ steps:
       {{price_max}} old. The page's script asks for it when the page opens. The
       cache counts a price's age by its own clock, from the moment it asked the
       origin, so no two clocks need to agree, and the price can only be younger than we
-      think. The origin reads prices from its main database, never a copy that may lag.
+      think. The origin reads prices from its main database, never a copy that may lag. A
+      category list does the same, with one fragment for all its prices.
     moves: [options-with-verdicts, breaking-number]
     options:
       - try: 'Keep the whole page for {{page_life}}'
@@ -237,7 +232,7 @@ steps:
         why: 'the price can be that old too'
       - try: 'Keep the whole page for {{price_max}}'
         verdict: 'works at a cost'
-        why: 'the origin builds up to {{whole_page_renewals}} pages, against {{page_renewals}} at the longer life, nearly all with the same description'
+        why: 'with {{hot_pages}} popular, each site''s cache asks for up to {{whole_page_renewals}} whole pages, against {{page_renewals}} at the longer life. A price fragment is asked for as often, but it is a small read and not a page build'
       - try: 'Two answers, put together by the cache'
         verdict: 'works at a cost'
         why: 'one request for the browser, but the cache must take every page apart and hold it back until the price is there'
@@ -248,9 +243,9 @@ steps:
       page. If no price young enough can be had, the page says "price unavailable, try
       again" rather than show an old one.
     leaves_open: 'Every {{page_life}} the cache throws away a page that almost certainly hasn''t changed, and has it built again.'
-    numbers: [page_life, price_max, whole_page_renewals, page_renewals]
+    numbers: [page_life, price_max, hot_pages, whole_page_renewals, page_renewals]
     term: fragment
-    pictures: [question, map:split-price, two-lives]
+    pictures: [coat-page, map:split-price, two-lives]
     ask: The coat's description changes a few times a year, and its price in any minute. How long do we keep the page?
     wrong:
       - says: 'Keep the whole page for {{price_max}}'
@@ -266,8 +261,7 @@ steps:
       n: page_checks_day
       against: changes_day
       says: >-
-        A cache full of popular pages renews them up to {{page_checks_day}} times a
-        day. Thistle's staff make {{changes_day}}. Nearly every renewal brings back the same page.
+        One site's cache, full of popular pages, renews them up to {{page_checks_day}}. Thistle's staff make {{changes_day}}. Nearly every renewal brings back the same page.
     idea: >-
       When the page's life ends, keep the copy but stop showing it, and ask the
       origin: has it changed since this one? The origin sends an ETag, a short label
@@ -275,7 +269,11 @@ steps:
       it still matches, the origin answers "not modified", with no page, and the copy
       starts a new life. To make that cheap, every product has a version number that goes up with each
       staff change. The label is that number and the page template's own, so the
-      origin compares two numbers and builds nothing.
+      origin compares two numbers and builds nothing. It reads the version from the main
+      database, and builds a changed page from data at that version or later, so a lagging
+      copy can't pass an old page off as new. The page's age, like the price's, counts from
+      when the origin was asked. A category list has a number of its own, raised
+      whenever a product on it changes.
     moves: [breaking-number, numbered-flow]
     cost: >-
       A renewal is still a trip to the origin and a small read. The price fragment
@@ -303,10 +301,11 @@ steps:
       against: machine_memory
       says: 'The popular pages, {{hot_pages}} of about {{page_bytes}} each, take {{hot_bytes}}. One machine has {{machine_memory}}.'
     idea: >-
-      Each site gets a group of machines, and each key lives on one of them. The load balancer,
-      which shares requests among machines, hashes the key to pick it. With
+      Each site gets a group of machines, and each key lives on one of them. The load balancer
+      hashes the key to pick it. With
       consistent hashing, losing a machine moves only its own keys. Memory decides the size: {{site_machines}} a site
-      with one spare. That's more than the requests or the network links need. When a
+      with one spare. That's more than the requests or the network links need, since only
+      page requests carry {{page_bytes}}. When a
       machine is full, it drops the copy that was asked for longest ago.
     moves: [breaking-number, options-with-verdicts]
     options:
@@ -315,16 +314,17 @@ steps:
         why: 'every machine fills with the same most popular pages, so the group holds little more than one machine does'
       - try: 'Keep the less popular pages on fast local disks'
         verdict: 'works at a cost'
-        why: 'fewer machines and a slightly slower page, but the network links still need {{link_machines}}'
+        why: 'fewer machines and a slightly slower page, though the requests alone still need {{request_machines}}'
       - try: 'One machine per key, all in memory'
         verdict: 'our pick'
     cost: >-
       All requests for one key land on one machine. That's fine here: even
-      {{viral_rps}} is a fraction of the {{machine_rps}} one machine answers. When a machine dies, its share of pages must be fetched again.
+      {{viral_rps}} is a fraction of the {{machine_rps}} one machine answers. When a machine dies, its share of pages
+      must be fetched again. One key busier than a whole machine would be kept on several.
     leaves_open: The coat's page lives on one machine a site. What happens when it isn't there, and the coat is viral?
-    numbers: [hot_pages, page_bytes, hot_bytes, machine_memory, site_machines, link_machines, viral_rps, machine_rps]
+    numbers: [hot_pages, page_bytes, hot_bytes, machine_memory, site_machines, request_machines, viral_rps, machine_rps]
     term: consistent-hashing
-    pictures: [map:hot-pages, what-decides]
+    pictures: [map:hot-pages, one-home, what-decides]
     ask: The popular pages take {{hot_bytes}}, and a machine has {{machine_memory}}. How should a site's machines share them?
     wrong:
       - says: 'Let every machine keep whatever it is asked for'
@@ -337,13 +337,12 @@ steps:
     title: Fetch a missing page once
     reason:
       kind: number
-      n: viral_renders
+      n: viral_rps
       against: product_rps
       says: >-
-        The coat gets {{viral_rps}} when its copy is missing. A build takes
-        {{render_s}}, so {{viral_renders}} requests reach the origin before the first
-        answer is back. The part of the database that holds the coat can serve
-        {{product_rps}} for one product.
+        The coat gets {{viral_rps}} when its copy is missing. The part of the database
+        that holds the coat can serve {{product_rps}}. A build takes {{render_s}}, so
+        {{viral_renders}} reach the origin before the first one is done.
     idea: >-
       Let one request fetch, and let the others wait for its answer. This is request
       coalescing. The coat's key has one home at each site, so that machine simply
@@ -365,9 +364,9 @@ steps:
     cost: >-
       If that one fetch is slow, everyone waiting is slow with it. And if the machine
       dies mid-fetch, its waiting shoppers must reload. Another machine then
-      fetches the page, at worst one extra build.
+      fetches the page, at worst one extra build. At most {{waiting_max}} wait at once.
     leaves_open: 'A crowd now costs one fetch a site. But every time the coat''s copy ends its life, that crowd still stands and waits.'
-    numbers: [viral_rps, render_s, viral_renders, product_rps, wait_max]
+    numbers: [viral_rps, render_s, viral_renders, product_rps, wait_max, waiting_max]
     term: request-coalescing
     pictures: [crowd]
     ask: The coat goes viral, and its copy has just gone. What should the origin see?
@@ -470,8 +469,7 @@ steps:
       number. The purge says "wool-coat, version 8", and the tag on every answer says
       which version it was built from. Each machine remembers the highest version it
       has been told for a tag. An answer built from a lower one isn't kept. The machine
-      asks again, and says it needs version 8 or later. The origin then reads its main
-      database, in case the copy it used was behind. The check and the store are one
+      asks again. The save came before the purge, so the main database now says 8. The check and the store are one
       step under one lock, so a purge can't slip between them.
     moves: [wrong-answer-failing, numbered-flow]
     worked: >-
@@ -482,18 +480,19 @@ steps:
     cost: >-
       A small list of versions in each machine, one per recently changed product. Each is kept
       for {{page_max}}, far longer than any fetch may take. The shoppers waiting for
-      that page wait for a second fetch, inside the same {{wait_max}}. A "not modified" for
+      that page wait for a second fetch, inside the same {{wait_max}}. If it isn't back by
+      then, they get the "busy" page. A "not modified" for
       version 7 that lands after the purge is refused the same way.
     leaves_open: All of this works for a machine that hears the purge.
     numbers: [page_max, wait_max]
     term: null
-    pictures: [late-page]
+    pictures: [late-page, version-check]
     ask: The purge finds nothing to clear, and then the old page arrives. How can the machine tell that it's old?
     wrong:
       - says: 'Purge again a second later'
-        works_at_a_cost: 'it clears a slow answer, but guesses how long the origin''s own database copies may lag'
+        works_at_a_cost: 'no fetch lasts a second, so it does clear the old page, but shoppers see it until then, and every correction costs two rounds of fetches'
       - says: 'Compare the ETags'
-        breaks: 'two labels can say the pages differ, not which is newer'
+        breaks: 'a cache may only test whether two labels are the same. What is inside a label is the origin''s business, so it can''t say which is newer'
       - says: 'Compare the time each answer arrived'
         breaks: 'the old page arrives after the purge, so it looks newer'
     exit: What does a machine remember after a purge, and what does it do with an answer built from an older version?
@@ -511,8 +510,9 @@ steps:
       transaction, the purge as a row in an outbox table. A relay, a small worker,
       reads new rows and sends each to every machine, again and again, until each one
       confirms. A repeat does no harm: a machine drops only copies older than the version
-      named. While Frankfurt can't hear, the lives we chose earlier limit the harm: a price
-      is wrong for at most {{price_max}}, and a page for at most {{page_max}}.
+      named. While Frankfurt can't hear, the lives we chose earlier limit the harm. Every copy
+      asked for after the save is right, so a price is wrong for at most {{price_max}} after it,
+      and a page for at most {{page_max}}.
     moves: [options-with-verdicts, break-and-fix]
     options:
       - try: 'Send the purge once'
@@ -524,14 +524,15 @@ steps:
       - try: 'Save the purge with the change, and resend until confirmed'
         verdict: 'our pick'
     cost: >-
-      The relay tracks which machine confirmed what. {{purge_target}} is the normal
+      The relay tracks which machine confirmed what, for {{page_max}} at most: by then every copy
+      from before the save has run out. {{purge_target}} is the normal
       case, not a promise; the limits are the promise. When the oldest unconfirmed purge passes
-      {{purge_target}}, someone on call is told. A machine that has been gone too long is taken off
-      the relay's list, and must start empty to come back.
+      {{purge_target}}, someone on call is told. That alarm reads the outbox itself, so it also goes
+      off when the relay has stopped, and a second relay takes over.
     leaves_open: Nothing. This is the final design.
     numbers: [price_max, page_max, purge_target]
     term: outbox
-    pictures: [map:missed-purge, deaf-site]
+    pictures: [map:missed-purge, resend, deaf-site]
     ask: Frankfurt hears no purges for ten minutes, and keeps serving. What can its shoppers see, and how does it catch up?
     wrong:
       - says: 'Send the purge once, straight after the save'
@@ -547,7 +548,7 @@ final:
       title: Lena opens the coat
       lines:
         - Lena's browser asks the Frankfurt site for the coat's page.
-        - The load balancer sees a public route, builds the key from the path and the language, and sends the request to that key's machine.
+        - The load balancer sees a public route, builds the key from the path and the language, and passes the request to that key's machine.
         - The machine has a copy still in its normal life, and sends it from memory.
         - The page's script asks for the coat's price, which has a key and a machine of its own.
         - 'That price is past {{price_early}} but under {{price_max}}, so Lena gets it at once.'
@@ -600,8 +601,8 @@ go_deeper:
     title: 'A shared cache in front of the origin'
     covers: >-
       One more cache that all sites ask on a miss. If half their misses hit there, the origin gets about a quarter fewer requests,
-      since private ones are untouched. Its two traps: a price 29 s old given 30 fresh seconds at a site, fixed by passing the age on in the Age header,
-      and purging it before the sites, with versions as the guard
+      since private ones are untouched. Its two traps: a price 20 s old given 30 new seconds at a site, fixed by the Age header,
+      and purging it before the sites
     pictures: [age-restart]
   - id: private-answer
     title: 'A public route that answers with a private page'
@@ -616,8 +617,8 @@ go_deeper:
   - id: full-memory
     title: 'What to drop when memory is full'
     covers: >-
-      Counting bytes rather than copies, a scan by a search robot that pushes popular pages out, letting a page in only if it's asked for more often
-      than what it replaces, a size limit per answer, and an alarm when one route's number of keys jumps
+      Counting bytes, not copies; a search robot's scan that pushes popular pages out, and letting a page in only if it's asked for more often
+      than what it replaces; a size limit per answer; a flood of made-up product URLs, and how long "not found" is kept
     pictures: [scan-pushes-out]
   - id: empty-site
     title: 'A site that comes back empty, or goes away'
@@ -629,7 +630,7 @@ go_deeper:
     title: 'The origin is down for an hour'
     covers: >-
       What runs out when: prices at their limit, then pages. Showing descriptions for hours in an outage (stale-if-error), what that costs when a purge was missed,
-      why checkout stays closed, and why errors are kept for a second at most
+      why checkout stays closed, and why errors aren't kept
   - id: wide-purge
     title: 'A change that touches every page'
     covers: >-
@@ -643,10 +644,15 @@ go_deeper:
 
 pictures:
   - id: question
-    shows: 'The coat''s page: a slow description and a fast price, and a cache that must choose how long to keep it'
+    shows: 'Shoppers, the origin, and what must sit between them'
     kind: 'question picture'
     look: sketch
     where: question
+  - id: coat-page
+    shows: 'One page, two speeds: a description that rarely changes and a price that can change any minute'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: [question, split-price]
   - id: map
     shows: 'The system, a stage per step that adds a part'
     kind: 'growing system map'
@@ -654,7 +660,7 @@ pictures:
     where: 'every step'
     stages: [keep-copy, what-to-share, split-price, hot-pages, purge-tags, missed-purge]
     note: >-
-      One cache box, then the private path around it, then the price as a second answer, then three sites of machines behind load balancers. At purge-tags the origin
+      One cache box, then a load balancer with the private path around the cache, then the price as a second answer, then many machines a site. At purge-tags the origin
       sends purges itself; at missed-purge the outbox and the relay replace that arrow. The other steps change what a machine does, and show the stage before.
   - id: hit-and-miss
     shows: 'Two requests for the coat: Lena''s misses, Omar''s hits'
@@ -682,6 +688,12 @@ pictures:
     kind: 'numbered sequence between cache and origin'
     look: sketch
     where: ask-if-changed
+  - id: one-home
+    shows: 'Three machines and the pages they hold: each keeps what it sees, then one home a key'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: hot-pages
+    stages: [any-machine, one-each]
   - id: what-decides
     shows: 'Machines a site needs for memory, for links and for requests'
     kind: 'bar chart to scale'
@@ -695,8 +707,8 @@ pictures:
     stages: [everyone, one-fetch]
   - id: two-times
     shows: 'When the page and the price start renewing, and when they stop being shown'
-    kind: 'bands on a time axis'
-    look: clean
+    kind: 'hand-made drawing, two time lines'
+    look: sketch
     where: renew-early
   - id: tagged-copies
     shows: 'Five copies on three machines and their tags, before and after the purge'
@@ -706,10 +718,19 @@ pictures:
     stages: [before, after]
   - id: late-page
     shows: 'Frankfurt, the origin and Nadia at noon: the purge passes the page on its way'
-    kind: 'numbered sequence with times, two stages: kept, then refused'
+    kind: 'sequence with times'
     look: sketch
     where: late-answer
-    stages: [no-check, with-check]
+  - id: version-check
+    shows: 'The same second, with a version on the purge and on each page'
+    kind: 'numbered sequence'
+    look: sketch
+    where: late-answer
+  - id: resend
+    shows: 'A purge saved with its change, and sent again until Frankfurt confirms'
+    kind: 'numbered sequence'
+    look: sketch
+    where: missed-purge
   - id: deaf-site
     shows: 'Ten minutes without purges in Frankfurt: what is old, and until when'
     kind: 'bands on a time axis'
@@ -728,7 +749,7 @@ pictures:
   - id: stores
     shows: 'What a machine keeps for each copy and each tag, and what the origin''s database keeps'
     kind: 'record cards'
-    look: sketch
+    look: clean
     where: final
   - id: age-restart
     shows: 'A price''s age through two caches: restarted, then carried'
