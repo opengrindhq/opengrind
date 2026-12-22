@@ -1,6 +1,8 @@
 ## The question {#question}
 
-A company has tens of millions of documents, product records and support tickets. It wants to search them by meaning, so each one has to become vectors, lists of numbers that lie close together when texts mean similar things. Build the pipeline that makes those vectors, keeps them in step as the sources change, and writes them where search can use them. Say what happens when a batch fails, when an item changes, and when the model changes. And say how you know nothing is missing.
+A company has tens of millions of documents, product records and support tickets. It wants to search them by meaning, so each one has to become vectors, lists of numbers that lie close together when texts mean similar things. Build the pipeline that makes those vectors, keeps them in step as the sources change, and writes them where search can use them.
+
+Say what happens when a batch fails, when an item changes, and when the model changes. And say how you know nothing is missing.
 
 {{figure: question}}
 
@@ -23,7 +25,9 @@ Ask before you design. These answers shape everything after.
 | What can the vector index do for us? | Another team runs it. It takes {{index_write_rate}}. It can check a number kept on a record in the same step as it writes, and change a record's labels without its vector. It can list one item's records, or everything in bulk. Search can be pointed at another index. |
 | What happens when the model changes? | A few times a year a larger one comes. Search must keep working, must not get worse, and there must be a way back. |
 
-A few words first. A **token** is a piece of a word, the unit a model reads. An **accelerator** is a chip built for a model's sums, such as a GPU. A **vector index** is a store that finds the vectors nearest to a given one. A **change feed** is a source's own list of its changes, in order, that can be read again.
+A few words first. A **token** is a piece of a word, the unit a model reads. An **accelerator** is a chip built for a model's sums, such as a GPU.
+
+A **vector index** is a store that finds the vectors nearest to a given one. A **change feed** is a source's own list of its changes, in order, that can be read again.
 
 So we build a pipeline that turns every item into vectors, replaces them when the item changes, and removes all of them when it is deleted. It moves to a new model without breaking search. And it can show that the index holds what the sources hold.
 
@@ -53,7 +57,7 @@ Maud should find ticket 812 by its meaning. The model that turns text into a vec
 
 > Think first: Ticket 812 is longer than the encoder can read. How does it become something Maud can find?
 
-Cut the ticket into **chunks**, short pieces the encoder can read whole, and number them by their place. We cut at about {{chunk_tokens}}. The encoder turns each chunk into one vector, its **embedding**: a list of numbers for a text, where texts that mean similar things get lists that lie close together.
+Cut the ticket into *chunks*, short pieces the encoder can read whole, and number them by their place. We cut at about {{chunk_tokens}}. The encoder turns each chunk into one vector, its **embedding**: a list of numbers for a text, where texts that mean similar things get lists that lie close together.
 
 {{figure: cut}}
 
@@ -73,7 +77,7 @@ Filling the index once takes one accelerator {{fill_accel_h}}. If its worker die
 
 > Think first: An encoder dies halfway through the fill. How much work is done again, and how does anyone notice?
 
-Split the worker's job in two. A **planner**, a program with no accelerator, reads the items, cuts them, and saves the chunks' text. It puts the work on a list in a database, as **tasks** of {{task_tokens}} each. The workers with accelerators only encode and write now, so we'll call them encoders.
+Split the worker's job in two. A *planner*, a program with no accelerator, reads the items, cuts them, and saves the chunks' text. It puts the work on a list in a database, as *tasks* of {{task_tokens}} each. The workers with accelerators only encode and write now, so we'll call them encoders.
 
 An encoder borrows one task at a time. The loan is a **lease**: it ends unless the borrower keeps renewing it. A healthy encoder renews every few seconds. After {{lease_s}} of silence the lease is over, and the next free encoder takes the task.
 
@@ -201,13 +205,13 @@ So write to those places too. For each place version 2 no longer has, write a re
 
 Now all five places refuse the late version 1. New chunks are written first and tombstones after, so the ticket is never missing in between.
 
-A deletion is the same thing at every place. At 15:00, Lunete's request arrives as version 4, and all five places get a tombstone at version 4. That needs no accelerator, so a **writer**, a small program of its own, does it.
+A deletion is the same thing at every place. At 15:00, Lunete's request arrives as version 4, and all five places get a tombstone at version 4. That needs no accelerator, so a *writer*, a small program of its own, does it.
 
 A deletion also removes the chunks' saved text, and any copy on the set-aside list. Those hold the phone number too. A task that later finds its text gone has nothing left to do. An edit removes the older version's text too, once no task is waiting for it.
 
 The cost is room, though a tombstone takes little without a vector. We clear them after a week, far longer than any task lives. If something still writes after that, step 9 finds it.
 
-How do we know which places to mark? For now, we ask the index which places ticket 812 has. That works on an ordinary day. In the import, version 2 came first. What would the index have said then?
+For now, we ask the index which places ticket 812 has. That works on an ordinary day. In the import, version 2 came first. What would the index have said then?
 
 ## Step 7: Write down what the index should hold {#ledger}
 
@@ -221,7 +225,7 @@ It has a row for each ticket, with its newest version. It also has a row for eac
 
 {{figure: rows@second}}
 
-At 10:00, version 1 adds rows 1 to 5, none confirmed. At 10:02, version 2 finds those five rows and has three chunks. So it plans vectors for 1 to 3 and tombstones for 4 and 5, though nothing has landed yet.
+At 10:00, version 1 adds a row for each of its five places, none confirmed. At 10:02, version 2 finds those rows and has three chunks. So it plans vectors for 1 to 3 and tombstones for 4 and 5, though nothing has landed yet.
 
 The planner does each change in one transaction, which is all done or not at all:
 
@@ -273,7 +277,9 @@ What if Maud changes team? Nothing in the index changes. Her own groups are look
 | Ask the source about each result before showing it | Works at a cost: always current, but every search waits on three sources; a good second check for the most private queues |
 | Groups on every record, and the filter inside the index | Our pick |
 
-Isolation has to be shown, not promised. So we hide a test ticket with a secret sentence in each closed queue. A program with no access searches for those sentences all day, and one hit raises an alarm. It finds a filter that has stopped working. It can't find one real ticket whose move we never heard of, which is the next step's job.
+Isolation has to be shown, not promised. So we hide a test ticket with a secret sentence in each closed queue. A program with no access searches for those sentences all day, and one hit raises an alarm.
+
+That test finds a filter that has stopped working. It can't find one real ticket whose move we never heard of, which is the next step's job.
 
 The cost: most changes, {{same_text_day}}, leave the text alone. Those that touch the groups now write to the index, which is still far below what it can take. And until that write lands, within {{freshness_min}}, the old groups count.
 
@@ -293,7 +299,9 @@ Comparing {{items}} one by one is slow, so spread them over {{buckets}} first. A
 
 Once a day, each source lists its ids and versions, and we compare its buckets with the ledger's. Every few hours, we compare the ledger's rows with the index's records in the same way. That second one matters too: after a disk fault, the index can lose a record that the ledger calls confirmed.
 
-Things change while we count, though: {{hour_changes}} arrive in an hour. Nearly every bucket would differ for that reason alone. So we fix a time first. On both sides, we leave out every item that changed after it, and every item with an open row. The next count takes them. A row open for more than an hour raises an alarm of its own.
+Things change while we count, though: {{hour_changes}} arrive in an hour. Nearly every bucket would differ for that reason alone.
+
+So we fix a time first. On both sides, we leave out every item that changed after it, and every item with an open row. The next count takes them. A row open for more than an hour raises an alarm of its own.
 
 {{figure: buckets}}
 
@@ -354,7 +362,7 @@ The switch is one write to that record. So every query sees the old pair or the 
 - The new model does no worse on a fixed set of searches that people have judged, for each source too.
 - The service that reads queries already runs the new model.
 
-After the switch, keep sending every change to the old index for {{keep_days}}. Going back is then the same write. Say ticket searches look worse on the second day. The search team writes the old pair back, and no deleted ticket returns, because the old index has heard every change.
+After the switch, keep sending every change to the old index for {{keep_days}}. Going back is then the same write. Say ticket searches look worse on the second day. The search team writes the old pair back. And no deleted ticket returns, because the old index has heard every change.
 
 Freezing the old index "just in case" would fail there. Going back would bring back old text, and tickets deleted since the switch.
 
@@ -463,13 +471,17 @@ Someone adds a notice at the top of a long manual. Every later chunk moves one p
 
 Cut at boundaries found in the text itself, such as headings, and name each chunk by a fingerprint of its content. Then only the touched chunks change.
 
-It costs something. Names no longer count up, so only the ledger knows which ones an item has. And if a paragraph is removed and later returns, it comes back under the same name, so it needs a higher version to beat its own tombstone. The item's version gives it that. With {{day_text_cost}} of new text to encode, we stay with places until long documents change often.
+It costs something. Names no longer count up, so only the ledger knows which ones an item has. And if a paragraph is removed and later returns, it comes back under the same name, so it needs a higher version to beat its own tombstone. The item's version gives it that.
+
+Encoding new text costs only {{day_text_cost}}, so names by place will do until edits to long documents get common.
 
 ### The index loses a day {#lost-day}
 
 A disk fails, and the index team restores part of the index from yesterday's backup. Edits are a day old, and deleted tickets are back. The ledger calls it all confirmed.
 
-The next count shows it, and there are far too many differences to repair without asking. A person confirms. Then plan everything confirmed since the backup again, as repairs, tombstones first. Until the tombstones are in, take the restored part out of search if it holds deleted tickets. A day's changed text is cheap to encode, so the writing takes minutes, not hours.
+The next count shows it, and there are far too many differences to repair without asking. Once a person agrees, plan everything confirmed since the backup again, as repairs, tombstones first.
+
+Until the tombstones are in, take the restored part out of search if it holds deleted tickets. A day's changed text is cheap to encode, so the writing takes minutes, not hours.
 
 ### Is the new model really better? {#better}
 
@@ -479,7 +491,9 @@ Even between two equal models there's a gap, by chance. Nine times in ten it's u
 
 {{figure: per-source}}
 
-In this example the new model is better overall and worse on tickets, by more than chance explains. So we don't switch. An alias for each source would let products and documents move first. That works while people search one source at a time. A search across all three would need both models, and a way to merge their results, since their distances can't be compared.
+In this example the new model is better overall and worse on tickets, by more than chance explains. So we don't switch.
+
+An alias for each source would let products and documents move first. That works while people search one source at a time. A search across all three would need both models, and a way to merge their results, since their distances can't be compared.
 
 ### What it costs, and what fills up first {#cost}
 
