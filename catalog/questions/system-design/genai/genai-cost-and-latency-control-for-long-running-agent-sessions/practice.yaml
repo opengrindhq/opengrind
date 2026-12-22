@@ -1,0 +1,175 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: 'Design the budgeting layer for an AI agent that works in long sessions, about {{steps_per_session}} on average, each a model
+  call and a tool. Each session has a limit and each customer a month''s budget, and neither is ever passed. A watched step takes at
+  most {{step_target}}, nine times in ten. A script can start {{burst_sessions}} at once. The prompt grows with every step, the model is
+  sometimes slow, and teams want {{alert_lead_min}} of warning before a limit.'
+plan:
+- part: 'Scope: session length, prices, what was promised'
+  minutes: 5
+- part: One loop, what a late step costs, and the cache
+  minutes: 8
+- part: What the prompt keeps, shortens and never touches
+  minutes: 10
+- part: Limits, stops and warnings
+  minutes: 10
+- part: Who waits, and which model does the step
+  minutes: 7
+- part: Knowing the cheaper agent is as good
+  minutes: 5
+checkpoints:
+- id: late-step
+  case: Your agent opens one note at step 10 and one at step 50. Everything is sent at each step. Why does the later step cost so much
+    more?
+  passes: 'The model remembers nothing, so each call carries all the steps before it. With 50 behind it a step costs {{cost_step_50}},
+    about four times the earlier one.'
+  steps: [resend]
+  hints:
+  - What does the model know at step 50 that isn't in the prompt?
+  - Count what is new in each prompt, and what was read before.
+  - The new part is the same size. The old part is read again, and it is what grew.
+- id: clock-on-top
+  case: The prompt is cached and cheap. A teammate adds the current time to its first line. What happens to the bill?
+  passes: Every prompt now differs from the last at its first line, so all of it is read at full price again. Anything that changes goes
+    at the very end.
+  steps: [cache]
+  hints:
+  - How does the cache decide what is the same?
+  - It matches from the start, up to the first difference.
+  - Keep the start fixed, put the time last, and watch the share read from the cache.
+- id: full-window
+  case: 'The window is full after {{window_fills}}, and the job needs {{steps_per_session}}. What leaves the prompt?'
+  passes: Old tool results. Each becomes one line with an id, the whole result stays in a store, and the agent can open it again.
+  steps: [set-aside]
+  hints:
+  - Which part of a step is the largest?
+  - When is a result needed most?
+  - Keep the newest result whole, and leave a line with an id for the others.
+- id: drop-the-oldest
+  case: To keep the prompt short, a teammate drops the oldest step each time a new one arrives. Is it cheaper than keeping every line?
+  passes: 'No. Each drop changes the prompt near its start, so almost all of it is read in full, {{slide_step_cost}} a step against
+    {{stubs_step_cost}} for keeping every line. A block folded once costs {{step_cost}}.'
+  steps: [fold, cache]
+  hints:
+  - What does a change near the start do to the cache?
+  - Price the step, don't just count its tokens.
+  - Fold a full block into a summary, once, so the start changes rarely.
+- id: forgotten-rule
+  case: Ines says at step 3 to leave the Quayside shop out. The first block is summarised at step 25. Where does your agent go at step 31?
+  passes: To another shop. Code copied her message word for word and kept it above the summary, so no model chose whether it mattered.
+  steps: [pin]
+  hints:
+  - Who decides what a summary keeps?
+  - Which lines must not depend on that choice?
+  - Copy the user's own messages with code, and never summarise them.
+- id: last-evening
+  case: '{{month_left}} are left this month. A script starts {{burst_sessions}} in the same second, and each makes a call. What does the
+    month end at?'
+  passes: 'Just under its limit. Each call first sets aside the most it can cost, checked and taken in one step. {{holds_fit}} fit at
+    first, and the others wait.'
+  steps: [hold]
+  hints:
+  - What does each session see when it looks at the budget?
+  - Looking and spending must not be two steps.
+  - Set aside the most a call can cost before it runs, and put the true cost in its place after.
+- id: long-reply
+  case: You set aside what a call usually costs. The cache has forgotten the prompt, and the reply is very long. Is the limit still safe?
+  passes: No. Set aside every prompt token at full price and the longest reply allowed, and have the gateway cut the reply there.
+  steps: [hold]
+  hints:
+  - Which two things can make a call dearer than usual?
+  - A limit needs the worst case, not the average.
+  - Count the prompt at full price, add the longest reply, and enforce that length.
+- id: mid-shop
+  case: The next hold is refused in the middle of the ninth shop. What does Ines find when she comes back two hours later?
+  passes: A paused session, its work saved, and a question. If she raises the limit it goes on from the same step. If she stops it, a
+    report comes from money set aside at the start.
+  steps: [pause]
+  hints:
+  - Is a refused hold an error?
+  - What must be saved to go on from here?
+  - Save a record after each step, pause, ask, and keep the report's money aside.
+- id: two-speeds
+  case: 'Two sessions have the same limit. One spends three times as much a step. Your alarm rings at 80%. Does each team get
+    {{alert_lead_min}}?'
+  passes: 'No, they get {{share_lead}} and {{share_lead_big}}. Warn by time: what is left, divided by what the session spends a minute.'
+  steps: [warn]
+  hints:
+  - Turn the last fifth of the money into minutes.
+  - The same money lasts a different time in each.
+  - Divide what is left by what the last few steps spent a minute.
+- id: false-alarm
+  case: 'Ines raises her limit to 8 dollars, and the job will end within it. Near the end, less than {{alert_lead_min}} of money is left.
+    Does her phone ring?'
+  passes: No. What is spent, divided by the share of the job done, says the job will fit. Only a session that can't say how much is done
+    is warned on time alone.
+  steps: [warn]
+  hints:
+  - What would she do with that warning?
+  - The question is whether the money runs out before the job is done.
+  - Work out what the whole job will cost, and stay quiet when it fits.
+- id: flooded-line
+  case: The model writes at half speed, and another customer's script starts {{burst_sessions}} in the background. Ines is watching her
+    session. Is her next step on time?
+  passes: 'Yes, a usual one, in {{slow_step_s}}. Each call has a due time from what its session was promised, and the soonest goes first.
+    The script''s steps take {{bg_step_s}}, inside their own promise.'
+  steps: [due]
+  hints:
+  - Who was promised what?
+  - Give each call a time by which it must be answered.
+  - Serve the call due soonest, so a background call is never stuck for ever either.
+- id: slow-hour
+  case: 'The model stays slow for the whole busiest hour. You''d need {{slow_need}} and have {{large_slots}}. What does a better order do
+    for you?'
+  passes: 'Nothing: the line still grows. Move routine steps to a small model, which leaves {{routed_need}} on the large one.'
+  steps: [small]
+  hints:
+  - Compare what comes in with what goes out.
+  - Which steps don't need the large model?
+  - Let the large model write a short list, and the small one carry it out.
+- id: silent-call
+  case: 'A watched step''s call to the large model has said nothing for {{switch_s}}. What do you do?'
+  passes: Cancel it and send it to the small model, with a hold of its own. There is still time for a full read, the reply and the tool
+    within the promise.
+  steps: [small, quiet-call]
+  hints:
+  - How much time is left, and what still has to happen in it?
+  - Count back from the promise.
+  - Switch at the last moment that still leaves the small model time to answer.
+- id: cheap-and-wrong
+  case: 'With the small model, {{jobs_lost}} known jobs are lost and {{jobs_won}} are gained. Do you ship it?'
+  passes: 'Yes, with care. The gap is within luck, about {{jobs_luck}}, and a finished job costs {{per_job_routed}}, not {{per_job_large}}.
+    But a loss of {{hidden_loss_pts}} in a hundred could still hide.'
+  steps: [measure]
+  hints:
+  - Which jobs tell the two designs apart?
+  - Would a coin toss split them like that?
+  - Compare the gap with luck, say what the set can't see, and count cost for each finished job.
+self_check:
+  mid:
+  - I priced a late step, and saw that old text is what costs.
+  - I kept the start of the prompt the same.
+  - I took old results out of the prompt, with a way to open them again.
+  - I stopped a session at its limit without losing its work.
+  senior:
+  - I priced each way to shorten the prompt before I chose one.
+  - I kept the user's own words out of any summary.
+  - I set aside the most a call can cost, in one step with the check.
+  - I warned by time left, and not when the job will fit.
+  - I served the call due soonest, and bounded a call that hangs.
+  - I moved routine steps to a small model.
+  staff:
+  - I said why a better order can't help when more comes in than goes out.
+  - I compared designs on known jobs, and said how large a loss could hide.
+  - I named a cost for each part, and what a user sees when it fails.
+  - I counted a lost cost record as spent until the log settled it.
+variants:
+- id: own-machines
+  title: You run the models yourself
+  change: The models run on your own machines, so a token has no price, but a machine does. What do holds count now, and what does the
+    cache cost you?
+- id: tools-that-act
+  title: The agent may change stock records
+  change: Tools may now correct a stock record. What must a pause and a cancelled call take care of, and what needs a person's yes?
+- id: many-agents
+  title: Ten agents on one goal
+  change: Ten agents share Ines's limit and work at once. Who gets a hold when little is left, and how does the progress sum work?
