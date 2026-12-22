@@ -1,0 +1,205 @@
+# The interviewer's notes for Model Registry and Deployment, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Our company trains hundreds of models. Data scientists save new versions all day, and product engineers put some of them on the servers that answer customers. Take our fraud
+  model, which blocks card payments by itself. Version 7 is live, and version 8 was trained on Monday. Design the platform that takes version 8 from the training job to every customer, and off again if it's bad.
+clarifications:
+- ask: How many models are there, and how often does a new version come?
+  answer: Hundreds of models. Teams save {{versions_day}} together, most from jobs that retrain on a schedule. About {{releases_day}} go live.
+  shows: question
+- ask: How big is a version, and how busy is a model?
+  answer: A typical one is {{artifact_bytes}} of files. The fraud model takes {{model_rps}} at its peak, on {{servers}}. Many are small, near {{small_rps}}. A few are large language models of {{big_bytes}}, on servers with {{big_memory}}.
+- ask: What does a server have, and how fast does it load a model?
+  answer: One accelerator with {{server_memory}} of memory. A loaded fraud model takes {{loaded_bytes}}, its weights and room to work. A server reads files at {{read_rate}}. Building a model and warming it up takes {{warm_s}} more.
+- ask: Who uses the platform?
+  answer: Data scientists save and test versions. Product engineers own the services that call them, start releases, and are on call.
+- ask: Are some models riskier than others?
+  answer: Yes. The fraud model blocks payments by itself, so the risk group must agree to it. An internal tool needs less.
+- ask: What counts as downtime?
+  answer: A request that fails or slows down because of a release. There should be none.
+- ask: How fast must a bad release be undone?
+  answer: One that is plainly failing, within a minute and without a person. One that is quietly wrong, as soon as there is enough evidence to tell.
+- ask: How often does a healthy model fail, and how many payments does it block?
+  answer: About {{fail_pct}} of its answers fail or come too late. The fraud model blocks {{block_pct}} of payments.
+- ask: What exists already?
+  answer: A training platform that records every run, a data platform with snapshots that never change, a file store, and a sign-in service for people.
+- ask: How long must versions be kept?
+  answer: Every version for {{keep_days}}, and one that went live for {{keep_released_days}}.
+- ask: What is left out?
+  answer: Training, choosing which model is better for the business, copying files to thousands of machines, and watching for slow drift in the weeks after a release.
+path:
+- phase: Scope, the scale, and what downtime means
+  minutes: 5
+  steps: []
+- phase: Recording a version, and who may approve it
+  minutes: 12
+  steps: [number, contents, origin, approval]
+- phase: What a server checks, and what a model can reach
+  minutes: 8
+  steps: [signed, closed-room]
+- phase: Moving customers to the new version
+  minutes: 12
+  steps: [beside, copies, enough]
+- phase: Going back
+  minutes: 8
+  steps: [hold, send-back]
+probes:
+- step: number
+  first: Today each training job writes its files to a folder called "latest", and the servers restart. What would you change first?
+  push:
+  - Something is wrong at noon. How does Kofi find out what is running?
+  - How much do you store, if you keep every version?
+  good: One record for each version of each model, with a number that's never used again, who saved it, where the files are, and its state. The servers are told the number. Saving releases nothing. Kept by the rules given, about {{stored_total}} of files for models of the typical size, which a file store holds, and one ordinary database holds the records.
+- step: contents
+  first: Hours after version 8 was tested, a retried job writes new files into its folder. What happens in your design?
+  push:
+  - Why isn't it enough to make the folder read-only?
+  - Who works out that name, the job or the platform?
+  good: Files are named by a digest of their bytes, computed by the platform as they come in, and never written over. A list of the files gets a digest too, and that names the version. Number 8 already belongs to 7c1, so e09 is refused under it. The server computes the digests again while reading, {{read_s}} for a typical version.
+- step: origin
+  first: Someone from risk asks which payments version 8 learned from. What does your platform know?
+  push:
+  - A team is in a hurry and can't name its data. Do you take the version?
+  - Could you delete the files, and train again when you need them?
+  good: Five parts - data snapshot, code commit, settings, run, test report - each naming something that can't change, and each looked up before the version is accepted. The run's own digests must match the files, and the report must be about them. A missing part means refusal, since later the answer is gone. Training again gives other weights, so the files are kept. The record is separate from the files, with its own digest.
+- step: approval
+  first: Version 8 is ready to go live. Who may say yes, and how does the platform know?
+  push:
+  - The trainer asks a friend to save it under the friend's name. Now what?
+  - Two people press the button in the same second. Can the rules slip?
+  - Teams save {{versions_day}}. Does a person read every report?
+  good: Never the maker, who is taken from the training run's record and the code's history. One yes for low risk, two from different groups for high risk, and the risk group sets the level. Admins have no right to approve. Going back to a version approved before, and not withdrawn, needs no new yes. The yes names the exact files and their record. Check, yes and state change are one transaction. Low-risk scheduled models may have the pipeline approved once, within bounds.
+- step: signed
+  first: A script with a typing mistake tells every server to load files that nobody approved. The files are undamaged. What stops it?
+  push:
+  - Someone changes a row in your database from "saved" to "approved". What do the servers do?
+  - The registry is down and a server restarts. Can it load its model?
+  - The secret behind all this leaks. In what order do you repair it?
+  good: A separate signer learns from the training platform who made the version, checks the approvers' own signed yeses again, then signs a note naming the files' digest and the lineage record's digest. The server's agent checks the signature, then the files, and asks nobody. Notes last a week, are renewed daily for live and held versions, and are kept on disk. An expired note stops a load, never a running model. After a leak - new key, check and sign the live and held versions again, send it out, then drop the old key.
+- step: closed-room
+  first: Another team's approved model has a hidden line in one of its libraries. It runs when the model loads. What can it do?
+  push:
+  - How would you show my team, today, that it can't read our files?
+  - Your model needs a live table as well as the request. How does it get it?
+  good: Each version runs as a closed process with its own files, no network and no keys. The manifest names its inputs, and the agent hands them in. One team at a time on an accelerator, memory cleared before a server passes to another, so all teams share one pool. The registry never says a file already exists. A test model tries to get out before a server joins and once a day. Knows the test finds only the ways out someone thought of.
+- step: beside
+  first: It's 10 in the morning and Kofi starts the release. Walk me through one server.
+  push:
+  - Both versions share one accelerator. Does version 7 get slower?
+  - Why not restart the servers one at a time?
+  good: Getting ready takes {{ready_s}}, so restarting all at once loses {{lost_restart}}. Loads version 8 beside version 7, {{two_copies}} of {{server_memory}}, and warms it up with recorded payments, live ones first. Then traffic moves by a routing table. One at a time takes {{one_by_one_min}}, measures nothing, and is as slow on the way back.
+- step: copies
+  first: Version 8 is loaded and has answered nobody. Its tests used Sunday's data. What next?
+  push:
+  - Version 8 was trained to score differently. How do you tell a good difference from a bad one?
+  - What can this never show you?
+  good: Sends it copies of real payments, uses only version 7's answer, and compares the pairs - failures, waits, scores, blocks. {{shadow_pct}} for {{shadow_min}} gives {{shadow_pairs}}. The report declared the expected difference and the approvers saw it. A copy never acts. It can't show what the caller does with an answer.
+- step: enough
+  first: The first real customers get version 8. How many, for how long, and what makes you stop?
+  push:
+  - Try your rule on the address checker, at {{small_rps}}. What do you see after five minutes?
+  - The payments service can't read any answer from version 8. How long before you stop?
+  - One small country fails four times as often. Does your check see it?
+  good: 'A step ends by a count, {{step_need}}: {{healthy_fails}} on a healthy version, stop at {{stop_fails}}, or one and a half times version 7''s share over its last day, since late in a release version 7 has too few answers in the same minutes. Chance stops a healthy one once in 500 steps at most. {{step1_min}} at {{canary_pct}}. A quick rule at five times a healthy step''s failures catches total failure in {{quick_s}}. A small model would need {{small_step1_h}}, so it copies everything, then starts at a quarter. Named groups counted alone. A card stays on one version.'
+- step: hold
+  first: Every step has passed. What do you do with version 7?
+  push:
+  - It has been idle for ten hours. How do you know it still works?
+  - A model is released every day. Do you ever hold three versions?
+  good: Keeps it loaded for {{hold_h}}, so going back is a new table in {{route_s}} and costs {{switch_bad}}, against {{reload_bad}} for a reload. Leaves {{holdback_pct}} of the cards on it, to show it works and to compare with. Keeps its inputs from being retired. The next release ends the old hold.
+- step: send-back
+  first: At 18:00 version 8 starts to refuse three times as many payments. No errors, no delays. It's evening, and nobody is looking. What happens?
+  push:
+  - Real fraud also makes blocked payments triple. What does your rule do then?
+  
+  - It's three at night, with a tenth of the payments. Does your rule still hold?
+  - What if version 7 is the one that broke?
+  good: 'Compares both versions, going back until version 7''s small share has blocked {{holdback_blocks}}, and {{window_min}} at least. Near the peak {{window_min}} do, while one minute brings {{minute_blocks}}. At a tenth of the traffic it is {{quiet_window_min}}, so a fault runs longer. Goes back at double, or at half or less, after about {{notice_s}}, and calls Kofi. In real fraud both move and stay close, if both know it. If only version 8 does, the better model goes off. Checks first that version 7 is near its own usual share; if not, calls people. Marks version 8 withdrawn.'
+- step: undo
+  first: Version 7 is back. Pilar's shoes are still refused. What did version 8 leave behind?
+  good: Every answer was logged with its version. About {{blocked_window}} blocked since 18:00, {{wrong_blocks}} of them wrongly. Marks a bad window from where the tripping five minutes start, has version 7 score {{redo_blocks}} again, keeps the window out of training, and throws away saved answers.
+- step: too-big
+  first: Now release the help assistant, a language model of {{big_bytes}}. Its servers have {{big_memory}}. Does your way still work?
+  good: The weights of two copies are {{big_two}}, so no. New servers beside the old, same steps and same way back by routing. Holding the old set a day costs {{big_hold_cost}} at {{big_fleet_hour}}, so a shorter hold, then a reload of at least {{big_ready_s}}.
+- step: two-controllers
+  first: The service that runs releases dies between two steps. Later it wakes up and carries on. What goes wrong?
+  good: State is saved before acting. A second one takes over under a lease and starts the step's count again. Each table has a higher number, given only to the lease's holder, and routers refuse an older one, so a late table can't undo a rollback. Routers keep the last table meanwhile.
+- step: prove-it
+  first: A year later an auditor asks who approved version 8, and doesn't trust your admins. What can you show?
+  good: A log where each entry holds the digest of the one before, so an edit breaks what follows. The newest digest is signed every hour and kept where nobody can overwrite it, so a rewritten or shortened log doesn't match. Entries since the last copy are still open to change.
+wrong_roads:
+- says: The servers load whatever is in the folder called "latest"
+  exposes: Nobody can say what is running, and the version that worked has been written over.
+  shows: which-one@folder
+- says: The digest check proves the version was approved
+  exposes: It proves the files are whole. Files that nobody approved are whole too.
+  shows: at-the-door@order
+- says: The approver list is a page in the team's wiki
+  exposes: Nothing enforces it, and the trainer can still press the button.
+- says: Restart the servers in turn, and watch the dashboards
+  exposes: Everyone is on the new version before anything was measured, and the way back takes as long.
+- says: Five minutes at a small share for every model
+  exposes: A small model has one or two failures in that time, healthy or not.
+  shows: how-many-fail@minutes
+- says: Raise an alarm when blocked payments pass a fixed limit
+  exposes: A wave of real fraud passes it too, and a good version is sent back.
+- says: After going back, the incident is over
+  exposes: The blocked payments are still blocked, and tonight's training learns from them.
+levels:
+  mid: Keeps a record and a number for every version, and stores who made it and from what. Asks for an approval by someone else. Loads the new version while the old one answers, moves traffic in steps, and can go back.
+  senior: Names files by their contents and has servers check them. Refuses versions with a gap in their history, and enforces approval by risk. Sizes a step by the number of answers it needs. Keeps the old version loaded, and goes back by routing.
+  staff: Makes each server able to check the approval alone, and names what a leaked key means. Treats small and very large models apart, with the price of each. Compares two versions with each other, knows when going back won't help, and cleans up what the bad version did.
+rubric:
+- dimension: requirements
+  strong: Asks how many versions and how big, who approves what, what counts as downtime, and how fast a plain and a quiet fault must be undone.
+  weak: Treats it as file storage with a deploy button.
+  level:
+    mid: Asks who uses it and what a release must not break.
+    senior: Separates risky models from harmless ones, and a plain fault from a quiet one.
+    staff: Asks what must go on working when the platform itself is down.
+- dimension: estimation
+  strong: Works out the load time and what a restart loses, the memory of two versions, and how many answers a step needs before failures can be told apart.
+  weak: Picks a share and a number of minutes from habit.
+  level:
+    mid: Sees that loading takes far too long to do while customers wait.
+    senior: Turns a failure rate into a count for each step.
+    staff: Works the same sum for a small model and for the window that sends a version back.
+- dimension: architecture
+  strong: A registry with records and a file store, a signer apart from it, agents on servers, a router with a table, and a controller that compares.
+  weak: Servers that pull the newest file from a bucket.
+  level:
+    mid: Draws the registry, the file store, the servers and the routing.
+    senior: Splits recording a version from releasing it, with a controller between.
+    staff: Keeps serving independent of the registry, and gives the controller a stand-in.
+- dimension: deepDive
+  strong: Goes deep on one hand-over, such as what the server checks before it loads, or why a step ends by a count, and gets the details right.
+  weak: Names techniques without saying what they check.
+  level:
+    mid: Explains why the trainer's own yes doesn't count.
+    senior: Explains what the digest proves and what it doesn't.
+    staff: Handles a leaked key, a frozen controller, or an old version that is broken too.
+- dimension: tradeoffs
+  strong: Says what each safety costs - memory kept for a second copy, a release that takes most of an hour, healthy releases stopped by chance, more customers exposed on a small model.
+  weak: Presents each safety as free.
+  level:
+    mid: Names one cost for each choice.
+    senior: Weighs a longer step against more customers exposed.
+    staff: Prices the hold for a very large model, and chooses.
+- dimension: communication
+  strong: Follows version 8 from the training job to every customer and back, and breaks one link at a time.
+  weak: Lists tools with no version and no failure.
+  level:
+    mid: Explains each part clearly.
+    senior: Uses version 8's day to show why each part is there.
+    staff: Says what each part can check by itself, and what stays unproven.
+notes: 'Let them reach approval before you mention risk levels. If they say "then someone approves it", ask who, and wait.
+
+
+  Hold back the address checker until they have named a share and a time. Then ask for the failures in that time. If they answer
+  with a sum, they have found the point of the step.
+
+
+  Bring 18:00 in only after they have said what happens to version 7. "No errors, no delays" is the whole clue; don''t say what broke. If asked, version 8 reads a table of what each shop usually
+  sells for, and it came out half empty. Version 7 doesn''t read it.
+
+
+  Restarting in turn and a second set of servers both work at a cost, so let a candidate defend either, but ask how they go back. Asking the registry at each load does fail, when the registry is down.'
