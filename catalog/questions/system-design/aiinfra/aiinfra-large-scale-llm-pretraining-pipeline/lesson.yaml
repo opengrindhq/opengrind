@@ -43,14 +43,14 @@ steps:
   answers:
     right:
     - Cut every layer across the eight accelerators of one machine, which work on each sequence together and swap
-      results over the machine's fast link.
+      results in every layer over the machine's fast link.
     - Split each layer's weight tables eight ways inside a machine, so one machine holds one copy of the model.
     wrong:
     - says: Give every accelerator its own copy
       breaks: A copy needs {{state_bytes}}, far past one chip. And two accelerators would have to share each sequence
         anyway.
     - says: Cut each layer across machines
-      breaks: The swaps after every layer would go over the network, and take {{tp_traffic_s}} a sequence, longer than
+      breaks: The swaps in every layer would go over the network, and take {{tp_traffic_s}} a sequence, longer than
         its sums.
     - says: Put the layers on machines in a row
       breaks: That helps later, and we'll weigh it in two steps. First, a copy has to fit, and each layer still has to
@@ -60,8 +60,8 @@ steps:
   - say: A model is a stack of layers, each mostly big tables of weights. Cut every layer's tables into eight slices,
       one per accelerator of a machine.
     board: layer-cut@cut
-  - say: The eight work on the same sequence at once, and swap their partial results after each layer. That needs the
-      fastest link, and only the machine's own link is fast enough.
+  - say: The eight work on the same sequence at once, and swap their partial results in every layer, twice forward
+      and twice back. That needs the fastest link, and only the machine's own link is fast enough.
     board: layer-cut
   - say: Over the network, the swaps for one sequence would take {{tp_traffic_s}}, against {{micro_s}} of sums. That's
       tensor parallelism, and it stays inside one machine.
@@ -98,7 +98,8 @@ steps:
       the others.
     board: memory
   - say: One accelerator now holds {{opt_per_acc}} of optimizer state, {{act_bytes}} of activations for one sequence, and
-      {{flat_mem}} in all. It fits.
+      {{flat_mem}} in all. It fits, because a copy's four sequences run one after another, each freed after its
+      backward pass.
     board: map@share-state
   - say: The cost. Each step swaps {{flat_traffic_s}} of gradients and weights over the network. About one sequence's
       sums, {{micro_s}}, hide it. The rest, {{flat_exposed_s}}, is a wait, and the run reaches {{flat_mfu}}.
@@ -120,7 +121,9 @@ steps:
   hint: When a pipeline starts a step, what is the last stage doing?
   beats:
   - say: Put the layers on four machines in a row. A copy is now four machines, so each accelerator swaps a quarter of
-      the gradients. There are {{copies}}, {{micro}} each, and only {{exposed_s}} of the swap shows.
+      the gradients. There are {{copies}}, {{micro}} each.
+  - say: A stage runs a quarter of the layers, so one sequence keeps it busy a quarter as long. That still hides most of
+      the smaller swap, and {{exposed_s}} shows.
   - say: But a pipeline starts empty. The last stage waits at the start, and again at the end while the backward pass
       drains. The first stage waits in the middle, for the first sequence to come back.
     board: pipeline-fill@block
@@ -131,8 +134,8 @@ steps:
     board: pipeline-fill
   - say: A step is now {{step_s}}, and the run reaches {{mfu}}, against {{flat_mfu}}. About a day shorter.
     board: map@pipeline
-  - say: The cost. The sends between stages, {{send_s}} a step, mostly hide under the next sequence. And below about 37%
-      while computing, the simpler layout wins, so we measure both before booking.
+  - say: The cost. The sends between stages, {{send_s}} a step, mostly hide under the next sequence. And slower sums
+      favour the simpler layout. Below about 37% while computing, it wins, so we measure both before booking.
   term: pipeline-bubble
 - step: mixture
   frame: Tomas, a researcher, wants the curated books, papers and maths to be a third of every batch. The run reads
@@ -148,7 +151,7 @@ steps:
       breaks: The web would fill most of every batch, and the best text would get about 36 of the {{global_seqs}}, a
         quarter of its budget.
     - says: A third of every batch, since it's the best
-      breaks: It would be read {{naive_epochs}} times, and memorised.
+      breaks: It would be read {{naive_epochs}} times, and likely memorised.
   hint: At a third of every batch, how many times is each curated token read?
   beats:
   - say: At a third, the curated text would be read {{naive_epochs}} times. A model that reads a small source that often
@@ -184,8 +187,10 @@ steps:
   - say: Work every batch out from three things only. The mixture, the seed, a fixed number every random choice starts
       from, and the batch number.
     board: batch-pick@counts
-  - say: Each source keeps a running total from the batch number. Its places in a batch are its rounded total after it,
-      less before it. So every budget comes out exact.
+  - say: Each source has a running total, the sequences it should have given by batch n, worked out fresh from n.
+      Round the web's, then web and code together, and curated text takes what's left of 1,024 times n.
+  - say: A source's places in a batch are its total after it, less before it. For batch 412,000, curated text gets 146
+      places. Every batch holds exactly 1,024.
   - say: The total numbers each draw. A draw's number gives its pass and its place. A shuffle keyed by the seed, the
       source and the pass turns the place into a sequence, and an index gives its shard and row.
     board: batch-pick
@@ -234,13 +239,15 @@ steps:
     - Check the whole gradient's size inside the step, before the update, and skip on every copy together.
     wrong:
     - says: Each accelerator checks its own part
-      breaks: Parts differ, so some skip and some apply. The copies stop being identical, and nothing brings them back.
+      breaks: Some parts skip and others apply. Every copy gets the same weights, but the model takes half an update.
+        And a norm wild only in total passes every local check.
     - says: Clip it and carry on
-      breaks: Clipping limits it, but the optimizer scales each update by its past gradients. A clipped bad gradient still
-        moves the weights where one batch points.
+      breaks: Clipping shortens the gradient, but the optimizer then rescales each update by its past gradients. The
+        step can still be large, in the bad batch's direction.
   hint: What number could every accelerator hold, the same, before anyone updates?
   beats:
   - say: Here are three accelerators' parts of the gradient. Each judging its own, one would skip and two would apply.
+      Half an update would land.
     board: one-norm@alone
   - say: So one small combine adds up the squares of every part. Every accelerator gets the same gradient norm, the
       overall size of the gradient.
@@ -253,7 +260,8 @@ steps:
       up later.
   term: gradient-norm
 - step: rewind
-  frame: Batches 412,004 and 412,011 are skipped too. Three skips in twenty steps, and the loss won't settle.
+  frame: Batches 412,004 and 412,011 are skipped too. Three skips in twenty steps, and the loss won't settle. Smaller
+    updates before them each passed the check, but together pushed the weights somewhere unstable.
   ask: You go back to the save. What will the run read next, and how do you stop the spike coming back?
   answers:
     right:
@@ -262,24 +270,25 @@ steps:
     - Record a gap and a new attempt first, then load the save and read from after the gap.
     wrong:
     - says: Reload the last save and carry on
-      breaks: The sampler is exact, so the same batches from the same weights walk back into the same spike.
+      breaks: The sampler is exact, so the same batches from the same weights very likely walk back into the same spike.
     - says: Page a person
       breaks: A person decides well, but at night the whole cluster waits an hour or more for a choice a rule can make.
   hint: If the run reloads the save at 411,850, which batch does it read next?
   beats:
-  - say: Reload the save at 411,850 and carry on, and the run reads the same batches from the same weights. Same spike.
+  - say: Reload the save at 411,850 and carry on, and the run reads the same batches from the same weights. Very likely, the same spike.
     board: spike-trace@same-data
-  - say: So a monitor beside the run applies a fixed rule. Three skips within 20 steps, a loss not back within 50, or a
-      second value that isn't a number, and it rewinds.
-  - say: First, in one write to the registry, it records attempt 2 and the {{skip_batches}} to leave out. Then every copy
-      loads the save, and the run reads 412,350.
+  - say: So a monitor beside the run applies a fixed rule. Three skips within 20 steps, a loss not back within 50, or
+      two values that aren't numbers within 1,000, and it rewinds.
+  - say: First, in one write to the registry, it records attempt 2, the run's second stretch, and the {{skip_batches}}
+      to leave out. Then every copy loads the save, and the run reads 412,350.
     board: spike-trace
-  - say: That's a rollback with a gap. The save is at most one interval before the first sign, and the monitor needs at
-      most 50 steps to notice, so the gap always reaches past the bad batch.
+  - say: That's a rollback with a gap. If the newest save counted, it's at most one interval before the first sign, and
+      the monitor needs at most 50 steps. So the gap covers every batch from the save to the notice.
     note: 'rollback: back to a save, a gap left out'
     board: map@rewind
   - say: Over the run, {{rewinds}} rewinds lose at most {{rewind_lost_h}}, and leave out {{skipped_tokens}}. If a spike
-      comes back soon, the next rewind also lowers the learning rate.
+      comes back soon, the trouble may predate the save. The next rewind goes to an older save, and lowers the
+      learning rate, how far each update moves the weights.
   term: rollback
 - step: evaluate
   frame: On day twelve the training loss falls smoothly. But Tomas finds the model's loss on code it never trains on has
@@ -302,8 +311,8 @@ steps:
       takes {{eval_s}}.
     board: curves
     note: 'held-out loss: loss on text never trained on'
-  - say: Each score is filed by attempt and batch number, so a voided save drops off the chart. A flat code curve shows
-      within a day or so.
+  - say: Each score is filed in the registry by attempt and batch number, so a voided save drops off the chart. Beside
+      the curve the team's small models predict, a flat code curve shows within a day or so.
     board: map@evaluate
   - say: Then Tomas looks at the code source, and if needed the team plans a new mixture from a recorded batch number.
   term: held-out-loss

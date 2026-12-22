@@ -5,7 +5,7 @@
 # Batch numbers, the save at batch 411,850, the skipped batches and the days of the spike and the flat curve are the
 # worked example's own values, typed here and in figures.yaml's givens.
 # numbers.yaml holds the values (32 givens, 32 listed sums, 16 aside, each at its cap). The rules' own values (four
-# times the median, the last 500 steps, three skips in 20 steps, 50 steps, 5,000 steps) are choices, said in words.
+# times the median, the last 500 steps, three skips in 20 steps, 50 steps, 1,000 steps, 5,000 steps) are choices, said in words.
 outline: 1
 question: aiinfra-large-scale-llm-pretraining-pipeline
 
@@ -131,7 +131,7 @@ steps:
       says: 'Training keeps weights, gradients and the optimizer''s state: {{state_bytes}}, against {{hbm_bytes}} on one accelerator. And a step has {{global_seqs}} for {{accelerators}}, so a copy per accelerator would leave half with nothing to do.'
     idea: >-
       Cut every layer's weight matrices into eight slices, one per accelerator of a machine. The eight work on the same
-      sequence together. After each layer they swap partial results, and only the machine's own fast link can carry
+      sequence together. In every layer they swap partial results, and only the machine's own fast link can carry
       that: over the network, the swaps for one sequence would take {{tp_traffic_s}}, longer than its sums. So the
       split stays inside a machine, and each machine holds one whole copy of the model. That gives {{machines}}, four
       sequences each a step.
@@ -149,7 +149,7 @@ steps:
       - says: Give every accelerator its own copy of the model
         breaks: 'a copy needs {{state_bytes}}, and two accelerators would have to share each sequence anyway'
       - says: Cut each layer across machines, over the network
-        breaks: 'the swaps after every layer would take longer than the sums they serve'
+        breaks: 'the swaps in every layer would take longer than the sums they serve'
     exit: Why do the eight accelerators of a machine share a layer, and why can't that split cross machines?
 
   - id: share-state
@@ -201,8 +201,9 @@ steps:
       says: 'Each step waits {{flat_exposed_s}} on the network, close to a tenth of it. Over a million steps that is more than two days of the whole cluster.'
     idea: >-
       Put the layers on four machines in a row, a pipeline. A copy is now four machines, so each accelerator holds a
-      quarter of the layers and swaps a quarter of the gradients. There are {{copies}}, {{micro}} each a step, so one
-      sequence's sums still hide most of the swap: only {{exposed_s}} shows. But a pipeline starts empty. The last stage
+      quarter of the layers and swaps a quarter of the gradients. There are {{copies}}, {{micro}} each a step. A stage
+      runs a quarter of the layers, so one sequence's sums there are a quarter as long; they still hide most of the
+      smaller swap, and {{exposed_s}} shows. But a pipeline starts empty. The last stage
       waits at the start for the first sequence to reach it, and is idle again at the end while the backward pass drains
       back. The first stage waits in the middle, for the first sequence to come back, and finishes last. That idle time is
       the pipeline bubble. Dealing each accelerator {{slices}} small slices of layers, in turn, in place of one block,
@@ -219,12 +220,12 @@ steps:
         verdict: our pick
       - try: Eight stages of five slices
         verdict: works at a cost
-        why: 'a quarter of a point better on paper, before the sends between stages are counted; those double, and add more than the shorter fill and the lighter traffic save'
+        why: 'a quarter of a point of utilisation better if the sends between stages hide; they double, so if they don''t, four stages is ahead'
     worked: >-
       A step now computes for {{compute_s}}, waits {{bubble_s}} in the bubble and {{exposed_s}} on the network:
       {{step_s}} in all, a utilisation of {{mfu}}. The run trains for {{train_days}}, and costs {{pipeline_saves}} less
       than copies of single machines.
-    cost: 'More activations wait in flight, which fit. The sends between stages, {{send_s}} a step, are left out of the step because most run while the next sequence computes. And the gain rests on the share we assumed: below about 37% while computing, copies of single machines win. So we measure both layouts on a few machines before booking.'
+    cost: 'More activations wait in flight, which fit. The sends between stages, {{send_s}} a step, are left out of the step because most run while the next sequence computes; counted in full, four stages still beat copies of single machines. And the gain rests on the share we assumed: slower sums hide more of the single machines'' swap and stretch the bubble, so below about 37% while computing (39% if the sends don''t hide), copies of single machines win. So we measure both layouts on a few machines before booking.'
     leaves_open: 'The cluster now runs a step in {{step_s}}. What goes into each step''s {{global_seqs}}?'
     numbers: [flat_exposed_s, micro, exposed_s, bubble_s, plain_bubble_s, mfu, send_s, step_s]
     term: pipeline-bubble
@@ -253,7 +254,7 @@ steps:
     worked: >-
       A third of {{train_tokens}} from a source of {{curated_size}} is {{naive_epochs}} passes. At the cap of
       {{curated_epochs}}, curated text is a smaller share of each batch, and over a quarter of the web is never read.
-    cost: 'Less of the best text than the researchers hoped, and a mixture fixed for the run; changing it mid-run is a new plan, recorded as one.'
+    cost: 'Less of the best text than the researchers hoped, and a mixture fixed for the run; changing it mid-run is a new plan, recorded as one. The cap of four is a choice checked on smaller runs: each source''s loss on text it never trains on shows where memorising starts.'
     leaves_open: 'Every batch holds {{curated_per_batch}} of curated text. Which rows fill those places, and could we name them after a restart?'
     numbers: [naive_epochs, curated_size, curated_epochs, code_epochs, web_epochs, web_per_batch, code_per_batch, curated_per_batch]
     term: epoch
@@ -263,7 +264,7 @@ steps:
       - says: Mix sources by their size
         breaks: 'the web would fill most of every batch, and the best text would get about 36 of the 1,024, a quarter of its budgeted share'
       - says: A third of every batch, since it is the best
-        breaks: 'it would be read {{naive_epochs}} times, and memorised'
+        breaks: 'it would be read {{naive_epochs}} times, and likely memorised'
     exit: How many times does the run read each source, and why is the curated text capped?
 
   - id: sampler
@@ -272,15 +273,18 @@ steps:
       kind: example
       says: 'Each copy streams its own shards through a shuffle buffer. On day nine a machine dies, and after the restart the buffers fill in a new order. Tomas asks which rows were in batch 412,000, and nobody can say.'
     idea: >-
-      Work every batch out from three things only: the mixture, the seed and the batch number. Each source keeps a running
-      total worked out from the batch number: its places in batch n are its rounded total after n, less its rounded total
-      before n. So the budgets come out exact, and the total also numbers each draw. A draw's number gives its pass over
+      Work every batch out from three things only: the mixture, the seed and the batch number. Each source has a running
+      total, the sequences it should have given by batch n, worked out fresh from n. Round the web's total, then the
+      web's and code's together; curated text takes what is left of 1,024 times n. A source's places in batch n are its
+      total after n, less its total before n. So every batch holds exactly 1,024, each source stays within one of its
+      budget, and the total also numbers each draw. A draw's number gives its pass over
       the source and its place in that pass. A shuffle keyed by the seed, the source and the pass turns the place into a
       sequence, and an index turns that into a shard and a row. Nothing depends on an earlier batch. Each copy works out
       only its own {{micro}}, and reads them a step ahead.
     moves: [wrong-answer-failing, numbered-flow]
     worked: >-
-      Batch 412,000 names its places, each place its draw, each draw its shard and row, on any machine, on any day.
+      For batch 412,000, curated text's total is 60,269,568 before it and 60,269,714 after: 146 places, draws
+      60,269,568 to 60,269,713. Any machine, on any day, gets the same rows.
       A save holds the batch number, and nothing else about the data. The whole run reads {{batch_tokens}} a step,
       {{read_mb_s}}, so feeding the copies is easy; knowing what they read is the work.
     cost: 'An index of every sequence''s shard and row, built once before the run. And a batch number is no longer a step number once batches are left out; the registry keeps which is which.'
@@ -345,8 +349,9 @@ steps:
       Check inside the step, before the update. Each accelerator holds the summed gradient for its own part. One small
       combine adds up the squares of every part, so every accelerator gets the same norm. If it is over four times the
       median of the last 500 steps, or not a number, every accelerator leaves the update out, and the batch is recorded
-      as skipped. Below that, the gradient is clipped as usual. The decision uses a number every accelerator holds, so
-      the copies stay identical.
+      as skipped. Below that, the gradient is clipped as usual. After a restart the check reloads the last 500 norms
+      from the metrics store. The decision uses a number every accelerator holds, so the whole model takes the update
+      or none of it.
     moves: [wrong-answer-failing, tiny-example]
     worked: >-
       Batch 412,000 is skipped on all {{copies}} at once, and the run goes on to 412,001. A false skip costs one step,
@@ -360,24 +365,26 @@ steps:
     ask: Batch 412,000's gradient is nine times its usual size. Who decides to leave it out, and on what number?
     wrong:
       - says: Each accelerator checks its own part and skips if it looks large
-        breaks: 'parts differ, so some skip and some apply; the copies stop being identical and nothing brings them back'
+        breaks: 'some parts skip and others apply: every copy still gets the same weights, but the model takes half an update, a step no gradient asked for; and a norm wild only in total passes every local check'
       - says: Clip the gradient and carry on
-        works_at_a_cost: 'it limits the step, but the optimizer scales each update by its past gradients, so a clipped bad gradient still moves the weights where one batch points'
+        works_at_a_cost: 'clipping shortens the gradient, but the optimizer then rescales each update by its past gradients, so the step can still be large, in the bad batch''s direction'
     exit: Why does every accelerator take the same decision, and what does a false skip cost?
 
   - id: rewind
     title: Go back, and leave the batches out
     reason:
       kind: example
-      says: 'Three skips in twenty steps, and the loss won''t settle. Reload the save at batch 411,850 and carry on: the sampler is exact, so the run reads the same batches from the same weights, and walks back into the same spike.'
+      says: 'Three skips in twenty steps, and the loss won''t settle. The skips kept those batches out, but smaller updates before them each passed the check and together pushed the weights somewhere unstable. Reload the save at batch 411,850 and carry on: the sampler is exact, so the run reads the same batches from the same weights, and very likely walks back into the same spike.'
     idea: >-
-      A monitor beside the run reads each step's loss, norm and update size next to the weights, against their recent
-      medians. On three skips within 20 steps, a loss not back within 50, or a second value that isn't a number, it
-      rewinds. In one write to the run's registry it records a new attempt and the {{skip_batches}} to leave out from the
-      save on, and marks any later saves void. Then every copy loads the newest counted save from before the first sign,
-      and reads the batch after the gap. That save is at most one interval before the first sign, and the monitor needs
-      at most 50 steps to notice, so the gap always reaches past the bad batch. If the spike comes back within 5,000
-      steps, the next rewind also lowers the learning rate.
+      A monitor beside the run reads each step's loss, norm and update size compared with the weights' own size, against
+      their recent medians. On three skips within 20 steps, a loss not back within 50, or two values that aren't numbers
+      within 1,000, it rewinds. In one write to the run's registry it records a new attempt and the {{skip_batches}} to
+      leave out from the save on, and marks any later saves void. Then every copy loads the newest counted save from
+      before the first sign, and reads the batch after the gap. If that save counted, it is at most one interval before
+      the first sign, and the monitor needs at most 50 steps, so the gap covers every batch from the save to the notice;
+      if the newest save never counted, the gap runs from the save loaded to the notice, plus a margin. The trouble may
+      predate the save, so if the spike comes back within 5,000 steps, the next rewind goes to an older save and also
+      lowers the learning rate.
     moves: [wrong-answer-failing, numbered-flow]
     worked: >-
       The rewind fires at batch 412,011, 161 steps after the save at 411,850. The next save was due near 412,136, so
@@ -392,7 +399,7 @@ steps:
     ask: You go back to the save. What will the run read next, and how do you stop the spike coming back?
     wrong:
       - says: Reload the last save and carry on
-        breaks: 'the same batches from the same weights lead back into the same spike'
+        breaks: 'the same batches from the same weights very likely lead back into the same spike'
       - says: Page a person to decide
         works_at_a_cost: 'a person can decide well, but at night the whole cluster waits an hour or more for a choice a known rule can make'
     exit: What does a rewind write before anything loads, and what does the run read after it?
@@ -407,13 +414,14 @@ steps:
       its 32-bit master weights and turns them to 16 bits, which fits on one machine. It measures the held-out loss of
       each source, on text the run never trains on, and in the time left runs a set of benchmarks. Each score is filed
       under its attempt and batch number, so a save made void by a rewind drops off the chart. Researchers see every
-      curve beside the one predicted from smaller runs, and decide whether to adjust or stop.
+      curve beside the one predicted from the small models the team trained first, and decide whether to adjust or stop.
     moves: [tiny-example]
     worked: >-
       One pass of held-out loss reads {{eval_tokens}} in {{eval_s}} on one machine, so the evaluator scores about every
       other save, each {{save_every_min}} apart. Held-out loss moves very little in a few hours this late in a run, so a
       flat code curve is seen within a day or so, not at the end. The three days are what it costs when only the total
-      loss is watched. Tomas can then look at the code source, and plan a new mixture from a recorded batch number.
+      loss is watched. Tomas can then look at the code source, for a shard bad from the start or a filter that let the
+      wrong text in, and plan a new mixture from a recorded batch number.
     cost: 'One machine more for the month. Benchmarks are noisy early in a run, so the decision rests on held-out loss first.'
     leaves_open: Nothing. This is the final design.
     numbers: [eval_tokens, eval_s, save_every_min]
@@ -466,16 +474,16 @@ go_deeper:
     covers: 'activations grow with the length and use up the free room; recompute attention''s activations first, then more; attention''s share of the sums grows and must be counted; fewer sequences a step, so fewer per copy and a bigger bubble'
   - id: bigger-cluster
     title: Twice the accelerators
-    covers: 'with the batch fixed, twice the copies run half the sequences each; the bubble and the exposed traffic stay the same length beside half the computing, so their share doubles; about 1.89 times as fast; a larger batch would win it back if learning allows'
+    covers: 'with the batch fixed, twice the copies run half the sequences each; the bubble and the exposed traffic stay the same length beside half the computing, so their share doubles; about 1.89 times as fast; a larger batch would win it back if learning allows; twice the machines fail twice as often, one about every 12 hours'
   - id: keep-saves
     title: Which saves to keep
     covers: 'a save is {{save_bytes}}; keep every one for the last few hours, one an hour for a few days, one a day for good; a rewind must reach before the first sign; void saves are kept apart, never loaded'
   - id: not-a-number
     title: Values that aren't numbers
-    covers: 'where they come from at 16 bits; skip on the first, rewind on the second; an accelerator that computes wrong answers is found by running the step again on other hardware and comparing, then reported to the cluster''s tools'
+    covers: 'where they come from at 16 bits; skip on the first, rewind on a second within 1,000 steps; an accelerator that computes wrong answers is found by running the step again on other hardware and comparing, then reported to the cluster''s tools'
   - id: lost-shard
     title: A shard that can't be read
-    covers: 'the store loses a code shard for two days; the loader can''t substitute rows on its own; the run leaves out the batches that need it, recorded like a rewind''s gap, or waits if it is soon back'
+    covers: 'the store loses a code shard for two days; the loader can''t substitute rows on its own; the shuffle spreads a shard''s rows across the whole pass, so leaving out each batch that needs one drops a whole batch, {{global_seqs}}, for one row, in scattered batches; read a second copy of the corpus, or wait; any batch left out is recorded like a rewind''s gap'
   - id: monitor-down
     title: When the monitor is down
     covers: 'skips go on, since they are decided inside the step; rewinds wait; a new monitor reads the missed steps from the metrics store; an older attempt''s writes to the registry are refused'
@@ -505,7 +513,7 @@ pictures:
     where: work
     stages: [one, cluster]
   - id: layer-cut
-    shows: 'One layer''s weights cut into eight slices, then the swap after the layer, inside the machine'
+    shows: 'One layer''s weights cut into eight slices, then the swaps in every layer, inside the machine'
     kind: 'hand-made drawing, two stages'
     look: sketch
     where: split-layers
