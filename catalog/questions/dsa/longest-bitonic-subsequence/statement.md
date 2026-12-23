@@ -1,9 +1,12 @@
-Given an array `arr` of integers, find the length of its longest bitonic subsequence.
+A subsequence is what remains after deleting some elements from an array, keeping the rest in their original order. Deleting none is allowed.
 
-A subsequence keeps the order of the original elements, but its elements do not have to sit next to each other. A sequence is bitonic when it strictly rises, strictly falls, or strictly rises up to one top element and then strictly falls from there.
+A sequence is bitonic when it rises strictly up to one top element, then falls strictly after it. Either part may be empty, so a sequence that only rises, only falls, or holds a single element is bitonic too. Two equal values next to each other are never a rise or a fall.
 
-Return the length only.
+Given an array `arr` of integers, return the length of its longest bitonic subsequence.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
+
 - `1 <= arr.length <= 1000`
 - `-10^6 <= arr[i] <= 10^6`
