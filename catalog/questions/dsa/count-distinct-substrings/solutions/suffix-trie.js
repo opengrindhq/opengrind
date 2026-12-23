@@ -1,18 +1,18 @@
 function countDistinctSubstrings(s) {
-    const children = new Map();
+    const root = {};
     let count = 0;
     for (let start = 0; start < s.length; start++) {
-        let node = 0;
+        let node = root;
         for (let i = start; i < s.length; i++) {
-            const key = node * 26 + (s.charCodeAt(i) - 97);
-            let child = children.get(key);
+            const ch = s[i];
+            let child = node[ch];
             if (child === undefined) {
-                count++;
-                child = count;
-                children.set(key, child);
+                count++; // a new node is a substring not seen before
+                child = {};
+                node[ch] = child;
             }
             node = child;
         }
     }
-    return count + 1;
+    return count + 1; // the root is the empty substring
 }
