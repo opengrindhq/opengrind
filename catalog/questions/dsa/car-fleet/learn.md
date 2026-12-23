@@ -1,28 +1,33 @@
 ## Pattern
 
-Sort by one coordinate, then walk the items in order and keep the best value seen so far, counting a new group only when an item beats it.
+Sort by position, then walk from the front and keep one value, the latest arrival so far. An item starts a new group only when it beats that value.
 
 ## Key insight
 
-A car behind cannot arrive before the car in front, so the latest arrival seen so far is the arrival of the fleet a car would join. A car starts a new fleet exactly when its own arrival is strictly later.
+A car can't arrive before any car in front of it. So only the latest arrival in front matters: a car that would arrive later starts a fleet, and any other car joins the fleet that arrives then.
 
 ## Questions that lead there
 
-1. Which car's arrival is never slowed down by anything?
-2. Can a car behind arrive earlier than the car in front of it?
-3. If a car catches a fleet, what arrival does it end up with?
-4. In what order should the cars be walked, and why?
-5. What single value is enough to decide whether a car starts a new fleet?
-6. How can you compare two arrival times exactly, using only whole numbers?
+1. Show `question`. Which car can nothing ever slow down?
+2. How long does a car take if the road is empty?
+3. Show `held-up` up to where they meet. When does the faster car really arrive? Now show the held-up car.
+4. Which cars could hold this one up, and what must be true of their arrival times?
+5. How would you count the fleets with no cleverness at all? Show `every-car-ahead`, then step through it.
+6. Which car blocks each car that joins? Why is it the same one every time?
+7. So what is the one number to keep, and in what order must we take the cars?
+8. Show `walk`, then step through it. At each car, ask first: above the line, or not?
+9. What happens to a car whose time is exactly on the line?
+10. How can you compare two times exactly, using only integers?
 
 ## Traps
 
-- **Comparing speeds.** Ask: "Does a faster car always reach the destination later than the car it catches?" Let them run `speed-trap`.
-- **Comparing with the raw time of the car ahead.** Ask what arrival the car ahead really has. Let them run `nearest-raw-trap`.
-- **Multiplying in 32 bits.** Ask how big the cross-multiplied products can get. Let them run `value-limits-pair`.
-- **Counting a tie as a new fleet.** Ask what happens to a car that reaches the destination at the same moment as a fleet. Let them run `all-merge-at-target`.
+- **Comparing speeds.** Ask: "The car behind is faster. Does it have enough road left to catch up?" Let them run `speed-trap`.
+- **Comparing with the car just ahead, by its time alone.** Ask when that car really arrives. Let them run `nearest-raw-trap`.
+- **Counting a tie as a new fleet.** Ask what the statement says about catching a fleet at the target. Let them run `all-merge-at-target`.
+- **Multiplying in 32 bits.** Ask how big the products can get. Let them run `value-limits-pair`.
 
 ## Prerequisites
 
-- Sorting items with a key.
-- Comparing two fractions with cross-multiplication, and knowing that the products can reach 10^12.
+- Sorting items by a key.
+- Time is distance divided by speed.
+- Comparing two fractions by cross-multiplying.
