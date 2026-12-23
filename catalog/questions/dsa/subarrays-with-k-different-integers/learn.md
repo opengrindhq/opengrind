@@ -25,7 +25,7 @@ Cutting numbers off the front of a subarray never adds a different value. So for
 - **Adding one for each end.** Ask: "With 1, 1, 2 and k equal to 2, how many subarrays ending at the 2 count?" Put up the picture one-per-end and let them run `repeat-before-new`.
 - **Counting at most k and stopping there.** Ask: "Does a subarray with one value count when k is 2?" Let them run `two-of-three`.
 - **Checking every subarray.** Ask: "When all the numbers are equal and k is 1, does the inner loop ever stop early?" Let them run `max-all-same`.
-- **Leaving a zero in the counts.** Ask: "After a value's last copy leaves the window, should it still count as one of the different values?"
+- **Leaving a zero in the counts.** Ask: "After a value's last copy leaves the window, should it still count as one of the different values?" Let them run `example-1`.
 
 ## Prerequisites
 
