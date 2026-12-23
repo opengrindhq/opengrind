@@ -7,14 +7,13 @@ tables:
     orders: |
       SELECT item_id, ordered_on, quantity FROM shop_orders ORDER BY order_id
     plain_rows: |
-      SELECT category, quantity FROM (
-        SELECT i.item_id AS iid, o.order_id AS oid, i.category AS category, o.quantity AS quantity
-        FROM catalog_items i JOIN shop_orders o ON o.item_id = i.item_id
-        UNION ALL
-        SELECT i.item_id, 0, i.category, 'no row'
-        FROM catalog_items i
-        WHERE NOT EXISTS (SELECT 1 FROM shop_orders o WHERE o.item_id = i.item_id)
-      ) ORDER BY iid, oid
+      SELECT i.category, o.quantity
+      FROM catalog_items i JOIN shop_orders o ON o.item_id = i.item_id
+      ORDER BY i.item_id, o.order_id
+    lost_items: |
+      SELECT i.item_id, i.category FROM catalog_items i
+      WHERE NOT EXISTS (SELECT 1 FROM shop_orders o WHERE o.item_id = i.item_id)
+      ORDER BY i.item_id
     left_rows: |
       SELECT i.category, o.quantity
       FROM catalog_items i LEFT JOIN shop_orders o ON o.item_id = i.item_id
@@ -117,18 +116,28 @@ figures:
     look: sketch
     say:
       stages:
-        plain: "A plain join keeps only items with an order line. {{given.unsold}} has none, so it loses its only row, and no later clause can bring it back."
+        plain: "A plain join gives a row only where an item meets an order line. Each order line finds its item here, so each gives one row."
+        lost: "{{given.unsold}} has no order line, so the plain join leaves it out. No later clause can bring it back."
         left: "A left join keeps every item. {{given.unsold}} stays, with NULL where an order's values would be."
     figures:
       - id: plain
         form: grid
         title: Plain join
-        reveal: [{id: plain, role: setup, label: "a plain join: the category with no order is lost"}]
+        reveal: [{id: plain, role: setup, label: "a plain join: only items with an order line"}]
         grid:
           style: table
           columns: [category, quantity]
-          tones: [{is: Mugs, tone: c1}, {is: Candles, tone: c2}, {is: Vases, tone: c3}, {is: "no row", tone: bad}]
+          tones: [{is: Mugs, tone: c1}, {is: Candles, tone: c2}, {is: Vases, tone: c3}]
           from: {each: "{{given.plain_rows}}", pick: ["[0]", "[1]"]}
+      - id: lost
+        form: grid
+        title: Left out by the plain join
+        reveal: [{id: lost, role: setup, label: "the item with no order line, lost"}]
+        grid:
+          style: table
+          columns: [item_id, category]
+          tones: [{is: Vases, tone: bad}]
+          from: {each: "{{given.lost_items}}", pick: ["[0]", "[1]"]}
       - id: left
         form: grid
         title: Left join
@@ -138,15 +147,15 @@ figures:
           columns: [category, quantity]
           tones: [{is: Mugs, tone: c1}, {is: Candles, tone: c2}, {is: Vases, tone: c3}, {is: "NULL", tone: muted}]
           from: {each: "{{given.left_rows}}", pick: ["[0]", "[1]"]}
-    rows: [[plain, left]]
+    rows: [[plain, left], [lost]]
 
   - id: day-number
     title: From a date to its weekday
     look: sketch
     say:
       stages:
-        dates: "A date doesn't show its weekday, but the database can give it as a number. {{given.orders[2][1]}} gives {{given.numbered[1][3]}}: which day is that?"
-        guess: "Our week starts on Monday, so it's tempting to call {{given.numbered[1][3]}} Monday. Then the {{given.orders[3][2]}} units {{given.other}} sold on Sunday, {{given.orders[3][1]}}, land under monday, and every other order is a day late too."
+        dates: "A date doesn't show its weekday, but SQLite's strftime with '%w' turns it into a day number. {{given.orders[2][1]}} gives {{given.numbered[1][3]}}: which day is that?"
+        guess: "Our week starts on Monday, so it's tempting to call {{given.numbered[1][3]}} Monday. Then the {{given.orders[3][2]}} units {{given.other}} sold on Sunday, {{given.orders[3][1]}}, land under monday, and all the other orders land a day late too."
         real: "The numbers start at Sunday: {{given.numbered[1][3]}} is Sunday and {{given.numbered[0][3]}} is Monday. Now each order line has its true day; {{given.unsold}} has no date, so it has no day."
     figures:
       - id: dates
@@ -155,7 +164,7 @@ figures:
         reveal: [{id: dates, role: setup, label: "each row's date and day number"}]
         grid:
           style: table
-          columns: [category, quantity, ordered_on, number]
+          columns: [category, quantity, ordered_on, "strftime('%w')"]
           tones: [{is: Mugs, tone: c1}, {is: Candles, tone: c2}, {is: Vases, tone: c3}, {is: "NULL", tone: muted}]
           from: {each: "{{given.numbered}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
       - id: guess
@@ -189,12 +198,12 @@ figures:
     look: sketch
     say:
       stages:
-        lines: "Each row puts its quantity in the column of its own day, and the other day columns stay NULL. We draw three of the seven days; the other four work the same way."
+        lines: "Each day column is a CASE: it takes the row's quantity when the row falls on that day, and gives NULL when it doesn't. We draw three of the seven days; the other four work the same way."
         sums: "Grouping by category turns its rows into one, and each column adds up its own day. {{given.pair}} sold {{given.spread[0][2]}} and {{given.spread[2][2]}} on two different Mondays, so its monday is {{given.sums[0][1]}}."
     figures:
       - id: lines
         form: grid
-        title: "A quantity goes under its own day"
+        title: "One CASE for each day column"
         reveal: [{id: lines, role: setup, label: "each row's quantity in the column of its day"}]
         grid:
           style: table
@@ -226,7 +235,7 @@ figures:
       - id: blank
         form: grid
         title: SUM alone
-        reveal: [{id: blank, role: setup, label: "the totals with blanks on quiet days"}]
+        reveal: [{id: blank, role: setup, label: "the totals with NULL on quiet days"}]
         grid:
           style: table
           columns: [category, monday, tuesday, sunday]

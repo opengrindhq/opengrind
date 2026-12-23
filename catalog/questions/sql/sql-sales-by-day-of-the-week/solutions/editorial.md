@@ -18,7 +18,7 @@ We use the left join and start it from `catalog_items`. That table decides which
 
 ### Step 2: find each order's weekday
 
-The answer has a column for each weekday, but a row only has a date such as `2026-03-08`. In SQLite, `strftime('%w', ordered_on)` turns the date into a day number. The trap is which day the numbers start from.
+The answer has a column for each weekday, but a row only has a date. In SQLite, `strftime('%w', ordered_on)` turns the date into a day number. The trap is which day the numbers start from.
 
 <figure data-figure="day-number"></figure>
 
@@ -36,7 +36,7 @@ Two items and two different Mondays all land in the same Mugs cell. That is what
 
 ### Step 4: show 0 on a quiet day
 
-The rows and the sums are right, but the quiet days are blank.
+The rows and the sums are right, but the quiet days are NULL.
 
 <figure data-figure="quiet-days"></figure>
 
