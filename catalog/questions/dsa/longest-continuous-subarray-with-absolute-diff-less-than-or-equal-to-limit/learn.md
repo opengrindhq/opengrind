@@ -23,8 +23,7 @@ Adding a number never narrows a run, so the left end only moves right. And once 
 
 - **Checking neighbours only.** Ask whether small steps always mean a narrow run. Let them run `steady-climb`.
 - **Checking the two ends only.** Ask whether a number in the middle can be the smallest. Let them run `ends-trap`.
-- **Moving the left end only once.** Ask what happens if the number that left was neither the largest nor the smallest. Step the last picture to its end, on `example-4`.
-- **Storing values, not positions.** Ask how they would know that a front has left the run when numbers repeat, as in `fours-and-nine`.
+- **Storing values and dropping equal ones.** Ask what happens when the older of two equal numbers leaves the run. Trace `[1, 1, 2, 2]` with a limit of 0 by hand: the answer is 2.
 
 ## Prerequisites
 
