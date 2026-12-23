@@ -1,11 +1,11 @@
-Every call in the `call_log` table joins two users. `caller_id` is the user who dialled and `callee_id` is the user who was rung. A call counts for both users, whichever one dialled. `placed_at` is the time the call started, as text in the form 'YYYY-MM-DD HH:MM:SS', read as local time with no time zone. `call_id` is unique. No column is ever NULL. No call has the same user as caller and callee. Two calls that involve the same user never start at the same second.
+Each row of `call_log` is one phone call between two different users. `caller_id` is the user who dialled and `callee_id` is the user who was rung. `placed_at` is when the call started, as text in the form 'YYYY-MM-DD HH:MM:SS'. `call_id` is unique, but its order need not match the order of the calls. No column is NULL.
 
-Take one user and one calendar day, meaning the date part of `placed_at`. Look at every call that user was part of on that day, whether they dialled it or were called. The first call is the one with the earliest `placed_at`, and the last call is the one with the latest. Each call has an other person: the user at the other end of it.
+A call counts for both users, whoever dialled. For each of them, the other person is the user at the other end.
 
-A user qualifies on that day if the other person on their first call is the same as the other person on their last call. A day with only one call qualifies too, because its first and last call are the same call.
+Take all of one user's calls on one calendar day, which is the date part of `placed_at`. The first call is the earliest and the last call is the latest. No user has two calls that start at the same second. The user qualifies on that day if the other person is the same on the first call and on the last. A day with only one call qualifies, because that call is both the first and the last.
 
-Return the `user_id` of every user who qualifies on at least one day. Each user appears once, even if they qualify on several days. If the table is empty, or no user qualifies, the result has no rows.
+Return every user who qualifies on at least one day. If nobody does, return no rows.
 
 ## Output
 
-One column, `user_id`, with one row for each user who qualifies on at least one day. The rows can come in any order.
+One column, `user_id`. Each user appears once, however many days they qualify on. The rows can come in any order.
