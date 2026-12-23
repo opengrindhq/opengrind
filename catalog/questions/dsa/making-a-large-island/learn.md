@@ -1,27 +1,30 @@
 ## Pattern
 
-A grid of connected regions. Measure each region once, then combine the regions around each empty cell.
+Flood fill on a grid, with a label for each region. Measure every region once, then combine the regions around each empty cell.
 
 ## Key insight
 
-Flipping one zero only changes the islands that touch it. Every other island keeps its size. So the work splits in two: find each island's size once, and for each zero add up the islands on its four sides, counting each island once.
+Flipping a zero joins the whole islands on its four sides and changes nothing else. So count each island once, then add up the different islands around each zero, plus one for the flipped cell.
 
 ## Questions that lead there
 
-1. If you flip one zero, which islands change, and by how much?
-2. How many times would you flood-fill if you measured every flip from scratch?
-3. Could you measure each island once and remember its size?
-4. For one zero, how many of its four sides can belong to the same island?
-5. So what must you do with the sides before you add their sizes?
-6. What happens when the grid has no zeros?
+1. Show `question`. If you flip the centre zero, which islands become one?
+2. How would you find the best zero with no cleverness at all? Show `flip-each`, then step through it.
+3. Which island was walked more than once? Did its own size ever change?
+4. How could you count each island only once, and find its size again from any of its cells? Show `label-once`, then step through it.
+5. Why does a 1 with no label always start a new island?
+6. With labels and sizes ready, what does one zero have to read? Show `combine`, then step through it.
+7. Can two sides of a zero have the same label? What should happen then? Show `once-per-side`, then step through it.
+8. What should the answer be when the grid has no zeros? What about no ones?
 
 ## Traps
 
-- **Counting one island twice.** Ask: "If one island touches the zero on two sides, how often should its size count?" Let them run `same-island-twice`.
+- **Counting one island twice.** Ask: "If one island touches the zero on two sides, how often should its size count?" Let them run `corner-touched-twice`.
 - **Looking one way only.** Ask: "Which neighbours of a zero did you check?" Let them run `forward-only`.
 - **Adding one to the biggest island.** Ask: "What does flipping a zero between two islands do to both?" Let them run `bridge-two`.
+- **Forgetting the grid with no zeros.** Ask what the second pass does when there is nothing to flip. Let them run `all-ones-3`.
 
 ## Prerequisites
 
 - Flood fill over a grid, from one cell to all cells it connects to.
-- Using a set to count each item once.
+- Using a set to keep each item once.

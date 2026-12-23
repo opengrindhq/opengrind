@@ -18,6 +18,7 @@ class Solution {
             if (options != null && !options.isEmpty()) {
                 stack.push(options.remove(options.size() - 1));
             } else {
+                // No ticket left: everything after this stop is already recorded.
                 route.add(stack.pop());
             }
         }

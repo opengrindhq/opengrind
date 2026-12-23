@@ -11,8 +11,9 @@ public:
             heap.pop();
             int lighter = heap.top();
             heap.pop();
-            if (heavier != lighter) {
-                heap.push(heavier - lighter);
+            int leftover = heavier - lighter;
+            if (leftover > 0) {
+                heap.push(leftover);
             }
         }
         return heap.empty() ? 0 : heap.top();
