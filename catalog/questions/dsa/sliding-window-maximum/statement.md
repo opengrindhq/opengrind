@@ -1,6 +1,11 @@
-You are given an array of integers `nums` and a window size `k`. A window covers `k` consecutive numbers. It starts over the left end of the array and slides one place to the right at a time, until its right end reaches the last number.
+You are given a list of integers `nums` and a window size `k`. The window covers `k` numbers in a row. It starts at the left end and slides one place right at a time, until it reaches the right end.
 
-Return the largest number inside the window at each position, from the leftmost window to the rightmost. The answer has `nums.length - k + 1` numbers.
+<figure data-figure="question"></figure>
+
+Return the largest number in each window, from the leftmost window to the rightmost.
+
+- Numbers may repeat, and may be negative.
+- The window always fits, so there are `nums.length - k + 1` answers. When `k` is the whole length, there is one.
 
 ## Constraints
 
