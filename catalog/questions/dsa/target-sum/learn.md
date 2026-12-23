@@ -23,7 +23,7 @@ Call the plus side P and the minus side N. P + N is the total of the list, and P
 - **Skipping zeros.** Ask: "How many signs can a zero take?" Let them run `zero-and-one`.
 - **Counting ways to make the target itself.** Ask: "Is the plus side's total the target?" Let them run `negative-target`.
 - **Filling from left to right.** A number then reads a box it has already changed, and is used twice. Let them run `many-ways`.
-- **A target out of reach.** Ask: "What is the largest total any signs can give?" Let them run `beyond-the-sum`.
+- **A target out of reach.** Ask: "What is the largest total any signs can give?" Let them run `below-minus-the-sum`: the plus side would be negative, so there is no table to fill.
 
 ## Prerequisites
 
