@@ -1,52 +1,58 @@
 # What the Interview room needs beyond the statement.
 clarifications:
-  - question: Can rider_id in rentals be empty?
-    answer: Yes. A NULL rider_id means the bike was taken out without signing in, so no rider owns that rental. Such rentals do not change the answer.
-    volunteer: true
-  - question: Can two riders share a name?
-    answer: Yes. Each rider is its own row, so two riders can share a name and each one is judged on its own.
-    volunteer: false
-  - question: Is the order of the rows fixed?
-    answer: No. The rows can come back in any order.
-    volunteer: false
-  - question: Can rider_name be empty?
-    answer: No. rider_name is NOT NULL, so every rider has a name.
-    volunteer: false
-  - question: Can the tables be empty?
-    answer: Yes. An empty riders table gives an empty answer, and an empty rentals table means every rider is listed.
+  - question: Can rider_id be NULL on a rental, and what does that mean?
+    answer: Yes. It means the bike was taken out without signing in. The rental counts for no rider, so it leaves nobody out.
     volunteer: true
   - question: Can a rental name a rider_id that is not in riders?
-    answer: The statement does not say how to treat that case. It does not change the answer, because only riders are returned, but nothing in the data rules it out, so do not assume it cannot happen.
+    answer: Yes. Only riders in the riders table are returned, so such a rental changes nothing.
+    volunteer: false
+  - question: Can two riders share a name?
+    answer: Yes. They are separate riders with separate ids. If both belong in the answer, the name appears twice.
+    volunteer: true
+  - question: Can a rider have several rentals?
+    answer: Yes. One rental is enough to leave a rider out, and more make no difference.
+    volunteer: false
+  - question: Can the tables be empty?
+    answer: Yes. With no riders the answer is empty. With no rentals every rider is returned.
+    volunteer: false
+  - question: Do the rows need an order?
+    answer: No. Any order passes.
     volunteer: false
 
 followUps:
-  - question: The plan changes. Count only rentals dated in March 2026 as rentals. A rider whose only rentals are in February should now be listed. What changes?
-    goodAnswer: The check against rentals gets a date condition, so only March rentals count. A rider whose only rentals are in February now has no matching March rental and is listed. The test per rider stays the same; only the rentals it looks at change.
-  - question: A rental with no rider sits alongside riders who have none. Does the answer change?
-    goodAnswer: No. A rental with no rider matches no rider, so it cannot hide anyone. The riders with no rentals are still listed, and the rental with no rider is not returned.
-  - question: The table has ten million riders and rentals. What does the query scan, and what index would help?
-    goodAnswer: Checking each rider against rentals means one lookup per rider. Without an index on rentals rider_id, each lookup scans the rentals, so the work grows with riders times rentals. An index on rider_id lets each lookup go straight to that rider's rentals. Rentals with a NULL rider_id are never matched, so they add nothing to the lookups.
+  - question: Now only rentals in March 2026 count. A rider whose only rentals were in February should be listed. What changes?
+    goodAnswer: >-
+      Only the check inside the subquery. It also asks that rented_on is on or after '2026-03-01' and before '2026-04-01', so a February rental is no longer found. If the rentals are attached with an outer join instead, the date test goes in the ON clause. In WHERE it would remove the riders who have no March rental.
+  - question: A teammate collects the rider ids of all rentals in a list and keeps the riders whose id is not on it. It worked for a year, and today it returned nothing. What happened?
+    goodAnswer: >-
+      A bike was taken out without signing in, so the list now holds a NULL. Comparing any id with NULL gives NULL, so the test is never true and no rider is kept. Leave the NULLs out of the list, or look for a matching rental for each rider instead, which a NULL can't break.
+  - question: Now return every rider with their number of rentals, with zero for a rider who has none.
+    goodAnswer: >-
+      Attach the rentals with a LEFT JOIN so that every rider stays, group by rider_id and rider_name, and count rental_id. COUNT(rental_id) skips the NULL of a rider with no rental and gives zero. COUNT(*) would give one, because the empty row is still a row.
+  - question: There are now ten million riders and a hundred million rentals. How would you keep this fast?
+    goodAnswer: >-
+      Add an index on rentals(rider_id). Each rider's check then goes straight to one rental, or finds that there is none, without opening the table. Without it, the database may scan the rentals for every rider, or read them once to build a temporary lookup table. The riders are still read once each, because any of them could be in the answer.
 
 timePlan: {intro: 2, clarify: 3, approach: 6, coding: 7, testing: 6, followUps: 5, wrapUp: 2}
 
 rubric:
   - dimension: problemSolving
-    strong: Runs the example, spots that Bo and Dana have no rentals, and names the rental with no rider as the source of the trouble before changing any test.
-    weak: Adds conditions until the example looks right, without knowing why the list test drops riders.
+    strong: Says before writing that each rider is kept or left out by whether a matching rental is found, and asks what a rental with no rider should do.
+    weak: Adds conditions until the example looks right, and never asks whether rider_id can be NULL.
   - dimension: coding
-    strong: One select from riders, with a per-rider check that no rental names that rider, so a rental with no rider cannot interfere.
-    weak: Tests rider_id against a list from rentals, so one empty value empties the whole answer.
+    strong: Reads from riders, checks each one for a rental with the same id, and returns one row for each rider kept.
+    weak: Compares each id with a list that can hold a NULL, or counts joined rows and expects zero.
   - dimension: communication
-    strong: Says that a comparison with a NULL value is neither yes nor no before writing the check.
-    weak: Writes the query in silence and explains the missing riders only when asked.
+    strong: Explains with one rider what a comparison with NULL gives, and why that empties the list version of the answer.
+    weak: Changes the query until the result looks right and cannot say why it now works.
   - dimension: testing
-    strong: Runs a table where a rental has no rider, one where every rider rented, and one with no rentals at all, and checks each row by hand.
-    weak: Reruns only the example and counts the rows by eye.
+    strong: Tries by hand a rental with no rider, two riders with one name and no rentals, an empty rentals table and a table where every rider has rented.
+    weak: Reruns only the example, which has no NULL and no shared name.
   - dimension: complexity
-    strong: Says the check runs once per rider, so the work grows with riders times rentals without an index, and an index on rider_id turns each check into a seek.
-    weak: Adds a join or a list without a reason and cannot say what it costs on a big table.
+    strong: Says each rider needs one lookup, and that an index on rentals(rider_id) makes it a seek that stops at the first match.
+    weak: Cannot say how often the rentals are read, or what an index would change.
 
 interviewerNotes: >-
-  Most candidates reach first for a list test, which reads naturally but breaks when the list holds an empty value. The other usual wrong turn is to join the riders to their rentals and count the rows, which never gives zero for a rider with no rentals. Let them run the null-rider-rental dataset and see the empty answer themselves rather than telling them about the empty value. Strong candidates say what a rental with no rider does to each rider's check before they write anything. Save time for the big-table follow-up.
+  The story has four steps, and each has a picture to talk through afterwards: the answer by hand and the list that fails (meet, list-check), the search for one rider (one-rider), who is kept (decide), and shared names (same-name). Most candidates start with a list of ids, which is right on the example. Let them run null-rider-rental and see the empty answer before you say anything, then ask what a comparison with an unknown id gives. Others attach the rentals and count the rows, which never gives zero. Let them run no-rentals and ask how many joined rows a rider with no rentals has (empty-side, count-rows). If they add DISTINCT, same-name-no-rentals shows the lost rider. Strong candidates ask about a NULL rider_id before they write any SQL. Save time for the follow-up about the teammate's query, since it shows whether they understand NULL.
 
-vocabulary: ['riders', 'rentals', 'rider_id', 'rider_name', 'rental_id', 'rented_on', 'NULL', 'SELECT', 'WHERE', 'GROUP BY', 'HAVING', 'COUNT', 'JOIN', 'IS NULL']
+vocabulary: [riders, rentals, rider_id, rider_name, rental_id, rented_on, 'NULL', SELECT, FROM, WHERE, JOIN, 'ON', 'GROUP BY', HAVING, COUNT, DISTINCT, 'IS NULL']
