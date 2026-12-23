@@ -1,53 +1,62 @@
 # What the Interview room needs beyond the statement.
 clarifications:
-  - question: Do shifts that only touch at an endpoint count as overlapping?
-    answer: No. A shift that ends at 10:00 and another that starts at 10:00 share no time, so that pair does not count.
+  - question: Do two shifts that only touch count as overlapping?
+    answer: No. A shift that ends at 10:00 and one that starts at 10:00 share no time.
     volunteer: true
-  - question: Does a shift that sits entirely inside another one count?
-    answer: Yes. Both shifts share time with each other, so both count.
+  - question: Does a shift that lies entirely inside another one count?
+    answer: Yes. The two share time, so both count.
     volunteer: true
   - question: Do shifts of different bakers count against each other?
-    answer: No. Only shifts of the same baker are compared. Clashes with another baker's shifts are ignored.
+    answer: No. Two bakers may work at the same time. Only shifts of the same baker are compared.
     volunteer: false
-  - question: Does a baker with no shifts at all appear in the result?
-    answer: No. The result has a row only for each baker who is in the table. A baker in the table whose shifts clash with nothing appears with 0.
+  - question: If a shift overlaps two others, does it count twice?
+    answer: No. We count shifts, so it counts once.
     volunteer: false
-  - question: Do shifts on different days with the same clock times clash?
-    answer: No. The times include the date, so shifts on different days never share time.
+  - question: Can a baker have two shifts with exactly the same times?
+    answer: Yes. They are two shifts with different ids, they overlap, and both count.
     volunteer: false
-  - question: Can the table be empty, and can a time be NULL?
-    answer: The table can be empty, and then the answer has no rows. Neither time is ever NULL, and every shift ends after it starts.
+  - question: What do we show for a baker whose shifts overlap nothing?
+    answer: A row with 0. Every baker who has a shift in the table appears.
+    volunteer: false
+  - question: Can a time be NULL, or can the table be empty?
+    answer: No time is NULL, and every shift ends after it starts. The table can be empty, and then the result has no rows.
     volunteer: false
 
 followUps:
-  - question: Now count only the shifts that overlap a shift of a different baker. What changes?
-    goodAnswer: Replace the same-baker test with a different-baker test and keep the time test. A baker whose shifts clash with nobody else still appears, with 0.
-  - question: Two shifts of one baker are identical. Do both count, and does the baker get 2?
-    goodAnswer: Yes. Each of the two shares all its time with the other, so each counts once and the baker gets 2. The shift_id keeps the two rows apart, so neither is merged.
-  - question: What happens on a table of millions of shifts? What would an index change?
-    goodAnswer: Without an index each shift may be checked against every row of the table, so the work grows roughly with the square of the row count. An index on baker and starts_at lets the engine seek to one baker's shifts for each check, so far fewer rows are read.
+  - question: Now list the pairs of shifts that overlap, each pair once. What changes?
+    goodAnswer: >-
+      Join the table to itself with the same baker and time tests, and return both ids. Use a smaller-than test on the ids in place of a different-id test, so each pair appears once and no shift meets itself.
+  - question: Suppose ends_at can be NULL, for a shift that is still running. What does your query do, and how would you fix it?
+    goodAnswer: >-
+      A comparison with NULL is never true, so a running shift would overlap nothing, both when it is the shift we ask about and when it is found by another. Treat the missing end as a time later than every other, for example with COALESCE and a far date.
+  - question: The table has millions of shifts. What does the query cost, and what would an index change?
+    goodAnswer: >-
+      Without an index, each shift may read the whole table, so the work grows with the square of the rows. An index on baker and starts_at lets each search read only that baker's shifts that start before this one ends. That is still slow for a baker with very many shifts.
+  - question: One baker has a hundred thousand shifts. Can you avoid comparing them with each other?
+    goodAnswer: >-
+      Sort the baker's shifts by start and read them once. A shift overlaps an earlier one when it starts before the latest end of all the rows above it. It overlaps a later one when the next start below comes before its own end. Window functions give both values, so the cost is a sort.
 
 timePlan: {intro: 2, clarify: 3, approach: 7, coding: 8, testing: 6, followUps: 5, wrapUp: 2}
 
 rubric:
   - dimension: problemSolving
-    strong: Lists the example's pairs by hand and names the touching and nested cases before writing anything.
-    weak: Writes a query and only then asks what counts as overlapping.
+    strong: Draws one baker's shifts as lines, says the two ways a pair can share no time, and turns them into the test.
+    weak: Lists cases such as "starts inside" or "ends inside" one by one and still misses one.
   - dimension: coding
-    strong: Compares each shift with its own baker's other shifts, flags each shift once, and keeps every baker in the result.
-    weak: Joins the shifts and counts rows, so a shift that clashes twice is counted twice.
+    strong: Compares each shift with different shifts of the same baker, counts it once, and keeps every baker in the result.
+    weak: Counts joined rows, or lets a shift overlap itself, and patches the number afterwards.
   - dimension: communication
-    strong: Says that a shift ending at 12:00 and one starting at 12:00 share no time before writing the test.
-    weak: Treats touching shifts as overlapping without saying so, and nobody notices until the answer is checked.
+    strong: Says before writing the test that shifts which only touch share no time, and what that means for the comparison.
+    weak: Chooses between the two comparisons without saying why.
   - dimension: testing
-    strong: Tries a touching pair, a nested pair, a single shift and a baker with no clash on a small table by hand.
-    weak: Checks only the example and never tries a shift that ends where another starts.
+    strong: Tries small tables by hand, with a touching pair, one shift inside another, two identical shifts, a single shift, and two bakers at the same hours.
+    weak: Checks only the example, where every shift counts.
   - dimension: complexity
-    strong: Says each shift is compared with other shifts, so without an index the work grows roughly with the square of the rows, and an index on baker and start time narrows each check to one baker's shifts.
-    weak: Cannot say what the query scans or how it would behave on a large table.
+    strong: Says each shift searches the table, so the work grows with the square of the rows, and that an index on baker and start time narrows each search.
+    weak: Cannot say what the query reads for one shift.
 
 interviewerNotes: >-
-  Most candidates know that overlap means the times meet, then write less-or-equal and count touching shifts as clashing. The other usual wrong turns are checking only whether another shift starts inside this one, which misses the inner shift of a nested pair, and joining pairs with an inner join, which drops bakers with no clash. Let them find the touching case by running endpoint-touch rather than telling them, and let them find the dropped baker by running no-overlap-baker. Strong candidates say what a shift ending at noon means for a shift starting at noon before they write any test. Save time for the index follow-up.
+  The story has three steps, each with a picture to talk through afterwards: the time test for one pair (time-test), the search for one shift (search), and one flag for each shift, added up for each baker (flags). Every shift in the example overlaps another, so of the wrong turns below it catches only the test on the start alone. Let the candidate meet the wrong turns by running the hidden tables. A test that lets touching shifts pass fails on endpoint-touch. A test on the start alone fails on nested-shift. A shift that meets itself shows on one-shift, and a missing baker check on two-bakers-one-day. Counting pairs fails on chain-overlap, and a plain join loses a baker on no-overlap-baker. Ask what a pair with no shared time looks like before you give any hint about the test. Save time for the question about millions of shifts.
 
 vocabulary:
   - 'bakery_shifts'

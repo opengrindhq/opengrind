@@ -1,31 +1,36 @@
 ## Pattern
 
-Finding the rows in a group that share some stretch of time with another row in the same group.
+Finding the rows that overlap another row of the same group, when each row is a stretch of time.
 
 ## Key insight
 
-Two shifts share time when each one starts before the other one ends. A shift that ends exactly when another starts only touches it. Check each shift against the other shifts of its own baker, and count each shift once, however many clashes it has.
+Two shifts share time when each one starts before the other one ends. For each shift, search the table for a different shift of the same baker that passes this test. Whether the search finds one shift or five, the shift gets a single 1. Adding those up for each baker gives the count, and a baker with only zeros still has a row.
 
 ## Questions that lead there
 
-1. In the example, which of Ana's two shifts share some time? Write down the stretch they share.
-2. Ben has one shift inside another. Does the short shift clash with the long one? Does the long one clash with the short one?
-3. Cal's shifts clash in time with Ana's and Ben's. Should those clashes count for Cal? Why or why not?
-4. If one shift ends at 12:00 and another starts at 12:00, is there any time they both cover?
-5. For one shift, what do you have to compare it with to decide whether it clashes with anything?
-6. If a shift clashes with two others, how many times should it be counted?
-7. Which bakers should be in the result, and what number belongs next to a baker with no clashes?
+1. Look at the lines on the clock. Which of Nia's shifts share time with another of Nia's, and why does Omar get 0? (picture: shifts)
+2. Take shift 3. Shifts 2 and 4 both miss it. How is the reason different for each? (picture: time-test)
+3. How would you write those two reasons as tests on the starts and ends, and which shift passes both? (picture: time-test)
+4. Now search the whole table for Omar's shift 5. The time test passes for three rows. Which of them should count? (picture: search)
+5. What must you check besides the times, and why use the id to tell a shift from itself? (picture: search)
+6. Shift 1 finds two others. How much should it add to Nia's count? (picture: flags)
+7. How do you turn the flags into one row for each baker, and what does Omar's row say? (picture: flags)
+8. What changes if the test uses `<=`? What if you ask only whether another shift starts during this one? (picture: wrong-tests)
+9. Join each shift to the shifts it overlaps instead. Why does counting rows give Nia one too many? (picture: joined)
+10. Every joined row has an id for its own shift. How do you count each shift once and leave out those with no partner? (picture: joined)
+11. What happens to Omar if that join keeps only the rows with a partner? (picture: inner-join)
 
 ## Traps
 
-- **Counting touching shifts.** They allow a shift to start the moment another ends. Ask: Do the 10:00 shifts of Dee share any time? Let them run `endpoint-touch`.
-- **Missing the short shift.** They count a shift only when another starts inside it. Ask: Does Hal's 09:00 to 10:00 shift share time with his long shift? Does any other shift start inside it? Let them run `nested-shift`.
-- **Dropping bakers with no clash.** They use a join that loses bakers with no partner. Ask: Is Rhea in your result, and what number do you show for her? Let them run `no-overlap-baker`.
-- **Comparing clock times alone.** They match shifts by time of day and forget the date. Ask: Do two shifts at 08:00 on different days share any time? Let them run `other-day-same-time`.
+- **Counting shifts that touch.** The test lets a shift start at the moment another ends. Ask: "How many minutes do Dee's first two shifts share?" Let them run `endpoint-touch`.
+- **Missing the shift inside.** A shift counts only when another starts during it. Ask: "Does anything start during Hal's short shift? Does it share time with the long one?" Let them run `nested-shift`.
+- **Meeting itself.** The search does not leave out the shift it is for. Ask: "Ola has one shift. What did the search find for it?" Let them run `one-shift`.
+- **Mixing the bakers.** The search never checks the baker. Ask: "Whose shift does Omar's early shift share time with?" Let them run `two-bakers-one-day`.
+- **Counting pairs.** Each overlap adds one, so a shift with two overlaps counts twice. Ask: "How many joined rows does Max's middle shift have?" Let them run `chain-overlap`.
+- **Losing a baker.** A plain join drops shifts with no partner. Ask: "Where is Rhea in your result?" Let them run `no-overlap-baker`.
 
 ## Prerequisites
 
-- Comparing timestamps stored as text in one fixed format.
-- Matching a table against itself, one row against the others.
-- Grouping rows and counting per group.
-- Reading time intervals laid out on a line.
+- Comparing times stored as text in one fixed format.
+- Reading the same table twice in one query, under two names.
+- Grouping rows and adding up a column in each group.
