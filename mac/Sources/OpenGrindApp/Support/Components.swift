@@ -870,6 +870,18 @@ struct PromptedField: View {
         return nil
     }
 
+    /// A field that takes the keyboard with words in it selects them, so the next letter would replace them. Where the words were being
+    /// typed a moment ago, in a field this one stands in for, the cursor goes to their end instead.
+    static func typeOn(from words: String) async {
+        for _ in 0..<20 {
+            try? await Task.sleep(for: .milliseconds(10))
+            guard let field = editingField(), field.isFieldEditor, field.string == words else { continue }
+            let all = NSRange(location: 0, length: (words as NSString).length)
+            guard field.selectedRange() == all else { continue }
+            return field.setSelectedRange(NSRange(location: all.length, length: 0))
+        }
+    }
+
     /// Return in a text area adds a line where the cursor is; ⌘↩ runs `command`; anything else is left to the field.
     static func handleReturn(_ press: KeyPress, newline: Bool, command: (() -> Void)?) -> KeyPress.Result {
         if press.modifiers.contains(.command) {
