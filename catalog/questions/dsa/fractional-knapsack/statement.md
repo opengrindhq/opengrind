@@ -1,8 +1,12 @@
-A shop has `n` goods on a shelf. Good `i` is worth `values[i]` and weighs `weights[i]`. The bag you have brings home at most `capacity` of weight.
+You have `n` items and a knapsack. Item `i` is worth `values[i]` and weighs `weights[i]`. The knapsack holds a total weight of at most `capacity`.
 
-Goods can be cut. Slicing off a share of a good gives you that share of its worth, and it costs that share of its weight. For instance, half of a good of weight 6 costs 3 units of the bag.
+You may cut an item and pack only part of it. The part has the same share of the item's value as it has of its weight: half the weight of an item brings half its value. Each item can be used once, whole or in part.
 
-Work out the largest worth the bag can carry, and round it to 6 decimal places.
+Return the largest total value the knapsack can hold, rounded to 6 decimal places.
+
+The picture below shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
