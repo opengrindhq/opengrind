@@ -1,6 +1,6 @@
 class SnapshotArray:
     def __init__(self, length):
-        self.snap_count = 0
+        self.snap_count = 0  # sets are recorded under the snap that comes next
         self.history = [[(0, 0)] for _ in range(length)]
 
     def set(self, index, val):
