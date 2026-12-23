@@ -186,10 +186,10 @@ struct EmptyOwnList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title).display(26, .bold).foregroundStyle(Palette.label).lineLimit(2).help(title).accessibilityAddTraits(.isHeader)
-            if app.progress.goal?.list == list.id { ListAbout(app: app, list: list, rounds: []).padding(.top, 4) }
+            if app.progress.goal?.list == list.id { ListAbout(app: app, list: list, rounds: []).padding(.top, 6) }
             Text("Your list. Add a few questions to start it, or use Add to list on any question.")
-                .font(.ui(14)).foregroundStyle(Palette.label2).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
-            QuestionFinderView(app: app, finder: finder, listID: list.id, isFresh: true) { finder.text = "" }.padding(.top, 22)
+                .font(.ui(14)).foregroundStyle(Palette.label2).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+            QuestionFinderView(app: app, finder: finder, listID: list.id, isFresh: true) { finder.text = "" }.padding(.top, 24)
             HStack(spacing: 12) {
                 Text("Or").foregroundStyle(Palette.label2)
                 Button { app.listSheet = .addTo(list.id) } label: {

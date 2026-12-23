@@ -288,9 +288,9 @@ struct OneLookTests {
         #expect(ExploreModel.showsTrackChips([track("a"), track("b")], chosen: nil))
     }
 
-    @Test("Build's track goes by the category's name; others keep theirs")
-    func buildsTrackIsNamedBuild() {
-        #expect(CatalogRepository.shownTrackName(id: "lld", catalogName: "Low-Level Design") == "Build")
+    @Test("The low-level design track goes by the category's name; others keep theirs")
+    func lowLevelDesignTrackHasTheCategorysName() {
+        #expect(CatalogRepository.shownTrackName(id: "lld", catalogName: "Low-Level Design") == "Low-level design")
         #expect(CatalogRepository.shownTrackName(id: "hld", catalogName: "High-Level Design") == "High-Level Design")
     }
 

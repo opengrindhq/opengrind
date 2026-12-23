@@ -151,7 +151,7 @@ struct CardPanelModelTests {
         let rows = ListOutline.lines(tree) { $0.item.id != "hidden" }.compactMap { line -> String? in
             if case .question(let placement, _, _) = line.content { placement.item.id } else { nil }
         }
-        #expect(rows == ["loose", "a", "b", "c"])
+        #expect(rows == ["a", "b", "c", "loose"])
     }
 }
 

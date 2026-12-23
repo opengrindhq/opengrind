@@ -12,7 +12,7 @@ struct ListPageLayout: Equatable {
     var list: CGFloat
     /// The page is too narrow for the side column, so its count is a line under the name.
     var showsTotals: Bool
-    /// The buttons over the rows say less.
+    /// The rows say less.
     var isShort: Bool
 
     /// `page` is the whole page's width, and `room` what an open card's panel leaves of it. The count never comes under the name because

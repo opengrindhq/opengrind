@@ -127,7 +127,7 @@ struct ListDetailView: View {
             if let list, let shape, shape.isEmpty, list.isMine {
                 PageHeader(app: app) { ListHeaderActions(app: app, list: list, confirmsDelete: $confirmsDelete) }
                 ScrollView {
-                    EmptyOwnList(app: app, finder: finder, list: list, title: title(list)).pageMargins().padding(.top, 14).padding(.bottom, Metrics.pageMargin)
+                    EmptyOwnList(app: app, finder: finder, list: list, title: title(list)).pageMargins().padding(.top, 17).padding(.bottom, Metrics.pageMargin)
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 // The first question added makes this the usual page, with the finder still there.
@@ -251,17 +251,17 @@ struct ListDetailView: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title(list)).display(26, .bold).foregroundStyle(Palette.label).lineLimit(2).help(title(list))
                 .accessibilityAddTraits(.isHeader)
-            ListAbout(app: app, list: list, rounds: shape.rounds.compactMap { HomeFile.shared.round($0.round)?.name }).padding(.top, 4)
+            ListAbout(app: app, list: list, rounds: shape.rounds.compactMap { HomeFile.shared.round($0.round)?.name }).padding(.top, 6)
             if !shape.isEmpty {
                 ListTotalsLine(app: app, list: list)
                 if let chosen = shape.round {
-                    RoundTabs(tabs: shape.rounds.map(Self.tab), selected: chosen) { round = $0 }.padding(.top, 14)
+                    RoundTabs(tabs: shape.rounds.map(Self.tab), selected: chosen) { round = $0 }.padding(.top, 16)
                 }
-                tools(list, shape: shape).padding(.top, shape.round == nil ? 18 : 12).padding(.bottom, 12)
+                tools(list, shape: shape).padding(.top, shape.round == nil ? 20 : 13).padding(.bottom, 12)
                 Hairline()
             }
         }
-        .padding(.top, 14)
+        .padding(.top, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -505,7 +505,7 @@ private struct ListToolsRow<Chips: View, Actions: View>: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            if !layout.isShort { row(.full) }
+            row(.full)
             row(.short)
             row(.icons)
             // A list of every kind of filter beside a card: the chips scroll, and no button is cut.

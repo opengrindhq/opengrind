@@ -147,12 +147,12 @@ struct GoalWithoutList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(app.goalName(goal)).display(26, .bold).foregroundStyle(Palette.label).lineLimit(2).accessibilityAddTraits(.isHeader)
-            if let date = goal.date { Text(GoalDays.left(until: date)).font(.ui(14)).foregroundStyle(Palette.label2).padding(.top, 4) }
+            if let date = goal.date { Text(GoalDays.left(until: date)).font(.ui(14)).foregroundStyle(Palette.label2).padding(.top, 6) }
             // While the catalog opens the list simply isn't here yet: nothing says it's gone.
             if app.goalNeedsAList { chooseAList.padding(.top, 24) }
         }
         .pageMargins()
-        .padding(.top, 14)
+        .padding(.top, 16)
     }
 
     private var chooseAList: some View {
