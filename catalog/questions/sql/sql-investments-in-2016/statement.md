@@ -4,7 +4,7 @@ A beekeeping co-op values each of its hives once a year. Each row of `hive_stock
 
 A hive counts when it passes both tests:
 
-- At least one other hive has the same `value_2015`. That other hive does not have to count itself.
+- At least one other hive has the same `value_2015`. It does not matter whether that other hive counts.
 - No other hive stands on the same site. Two hives are on the same site only when both `site_lat` and `site_lon` are equal.
 
 Add up `value_2016` for the hives that count, rounded to two decimals. If no hive counts, the total is 0.

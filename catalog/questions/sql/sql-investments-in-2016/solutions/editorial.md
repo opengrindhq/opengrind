@@ -26,7 +26,7 @@ Cleo and Dov also pass this test, and they should not count. We still have to lo
 
 ### Check that no other hive is on the site
 
-The second test wants the opposite answer: no row found. So we use `NOT EXISTS`. It is easy to compare one coordinate and forget the other.
+The second test wants the opposite answer: no row found. So we use `NOT EXISTS`, and leave out the hive's own row again. It is easy to compare one coordinate and forget the other.
 
 <figure data-figure="site-test"></figure>
 
@@ -59,7 +59,7 @@ One case is left. If `WHERE` drops every row, the sum has nothing to add.
 
 <figure data-figure="no-hive"></figure>
 
-`ROUND(..., 2)` goes round the outside and keeps two decimals. Here is the whole query.
+The question asks for two decimals, so `ROUND(..., 2)` goes round the outside. Here is the whole query.
 
 ```sql
 SELECT ROUND(COALESCE(SUM(h.value_2016), 0), 2) AS total_2016
