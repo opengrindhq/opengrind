@@ -16,7 +16,8 @@ A pair is two different tickets of one rider. The self-join puts both days on on
 6. Each pair is there both ways round. What does the subtraction give for Uma each way, and which of the two would pass the limit? (picture: days-between)
 7. After the limit, how many rows does each kept rider have? What makes that one? (picture: cut)
 8. Try a limit that stops just under seven, one that goes up to eight, and a test for a strictly earlier ticket. Which rider does each get wrong? (picture: limits)
-9. Now sort one rider's tickets by day. Why is it enough to compare each ticket with the one just before it? (picture: neighbours)
+9. Now sort each rider's tickets by day, and put the day of the ticket before on each row. Which rows have nothing before them? (picture: neighbours)
+10. Take a pair with other tickets between them. How does its gap compare with the gaps inside it, and why is checking neighbours enough? (picture: skipped)
 
 ## Traps
 

@@ -14,7 +14,7 @@ There is a trap in it. A ticket has the same rider as itself, so it matches itse
 
 <figure data-figure="meet-itself"></figure>
 
-So the join needs a second condition, `b.ticket_id <> a.ticket_id`. The ticket id is the only column that tells two tickets apart. Two tickets bought on one day share the rider and the day.
+So the join needs a second condition, `b.ticket_id <> a.ticket_id`. The ticket id is the only column sure to tell two tickets apart. Two tickets bought on one day share the rider and the day, and often the fare.
 
 ### Count the days between them
 
@@ -32,7 +32,7 @@ Now we can apply the limit. One rider can still have several rows, so the list n
 
 ### Check both ends of the limit
 
-"At most seven" has two ends that are easy to get wrong: a gap of exactly seven, and a gap of zero. Here are three tempting tests beside the right one, on the same pairs.
+"At most seven" has two ends that are easy to get wrong: a gap of exactly seven, and a gap of zero. Here are three tempting tests beside the right one, on the same pairs. The last asks for a strictly earlier ticket, to stop a ticket meeting itself.
 
 <figure data-figure="limits"></figure>
 
@@ -71,6 +71,10 @@ We can also sort each rider's tickets by day and compare each one only with the 
 <figure data-figure="neighbours"></figure>
 
 The days are sorted, so no gap is negative and `ABS` is not needed. No ticket comes before itself, so no id check is needed either.
+
+This looks at fewer pairs than the self-join. The next picture takes a rider with more tickets, to show that no close pair is missed.
+
+<figure data-figure="skipped"></figure>
 
 ```sql
 WITH gaps AS (
