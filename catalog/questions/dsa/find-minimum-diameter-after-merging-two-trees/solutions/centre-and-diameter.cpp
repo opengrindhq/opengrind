@@ -1,46 +1,52 @@
-#include <vector>
 #include <algorithm>
-#include <queue>
+#include <utility>
+#include <vector>
 using namespace std;
 
 class Solution {
 public:
     int minimumDiameterAfterMerge(vector<vector<int>>& edges1, vector<vector<int>>& edges2) {
-        int d1 = diameter(edges1), d2 = diameter(edges2);
-        return max({d1, d2, (d1 + 1) / 2 + (d2 + 1) / 2 + 1});
+        int d1 = diameter(edges1);
+        int d2 = diameter(edges2);
+        // A centre of a tree is half its diameter, rounded up, from its farthest node.
+        int reach1 = (d1 + 1) / 2;
+        int reach2 = (d2 + 1) / 2;
+        int across = reach1 + 1 + reach2;
+        return max({d1, d2, across});
     }
 
 private:
-    int diameter(vector<vector<int>>& edges) {
-        int n = edges.size() + 1;
-        vector<vector<int>> adj(n);
-        for (auto& e : edges) {
+    vector<vector<int>> neighbours(const vector<vector<int>>& edges) {
+        vector<vector<int>> adj(edges.size() + 1);
+        for (const auto& e : edges) {
             adj[e[0]].push_back(e[1]);
             adj[e[1]].push_back(e[0]);
         }
-        auto farthest = [&](int src, int& dist_out) {
-            vector<int> dist(n, -1);
-            dist[src] = 0;
-            queue<int> q;
-            q.push(src);
-            int last = src;
-            while (!q.empty()) {
-                int u = q.front();
-                q.pop();
-                last = u;
-                for (int v : adj[u]) {
-                    if (dist[v] < 0) {
-                        dist[v] = dist[u] + 1;
-                        q.push(v);
-                    }
+        return adj;
+    }
+
+    // A farthest node from src, and its distance.
+    pair<int, int> farthest(const vector<vector<int>>& adj, int src) {
+        vector<int> dist(adj.size(), -1);
+        dist[src] = 0;
+        vector<int> order = {src};
+        for (size_t i = 0; i < order.size(); i++) {
+            int u = order[i];
+            for (int v : adj[u]) {
+                if (dist[v] < 0) {
+                    dist[v] = dist[u] + 1;
+                    order.push_back(v);
                 }
             }
-            dist_out = dist[last];
-            return last;
-        };
-        int d = 0;
-        int a = farthest(0, d);
-        farthest(a, d);
-        return d;
+        }
+        int far = order.back();  // nodes join nearest first, so the last one is a farthest
+        int away = dist[far];
+        return {far, away};
+    }
+
+    int diameter(const vector<vector<int>>& edges) {
+        vector<vector<int>> adj = neighbours(edges);
+        int end = farthest(adj, 0).first;
+        return farthest(adj, end).second;
     }
 };
