@@ -24,7 +24,7 @@ The cost depends only on how many numbers of each value are in the container. So
 - **Always paying the count below.** Ask what a new number costs when it is the largest so far. Let them run `low-only-trap`.
 - **Counting equal numbers as smaller.** Ask which side a number equal to the new one belongs on. Let them run `ties-in-middle`.
 - **Sizing the table by how many numbers there are.** Ask what range of values it must hold. Let them run `wide-gap-pair`.
-- **A total that overflows.** Ask how large the total can get over 100,000 inserts, and whether 32 bits hold it. Let them run `random-row`.
+- **A total that overflows.** Ask how large the total can get over 100,000 inserts, and whether 32 bits hold it. Let them run `closing-in-row`.
 
 ## Prerequisites
 
