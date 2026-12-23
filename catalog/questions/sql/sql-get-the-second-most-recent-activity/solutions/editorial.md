@@ -16,7 +16,7 @@ The cutoff belongs to one member. For anyone whose own latest is earlier, it cut
 
 ### Give each member a numbered list
 
-A window function computes a value for each row from a group of related rows, and it keeps every row. `PARTITION BY member_id` makes one group for each member. `ORDER BY checked_in_at DESC` inside `OVER` puts the latest first. `ROW_NUMBER` then counts down each group.
+A window function computes a value for each row from a group of related rows, and it keeps every row. `PARTITION BY member_id` makes one group for each member. `ORDER BY checked_in_at DESC` inside `OVER` puts the latest first. `ROW_NUMBER` then counts down each group. A member's times never repeat, so there are no ties to settle.
 
 <figure data-figure="lists"></figure>
 
@@ -35,6 +35,8 @@ This is the usual wrong turn. It passes when every member has two check-ins or m
 To catch those members, each row must know how many check-ins its member has. `COUNT(*)` with the same `PARTITION BY` gives that number, and still keeps every row.
 
 <figure data-figure="list-size"></figure>
+
+A list of one has no place two, and a longer list has exactly one. So no member matches both rules, and each gives one row.
 
 With one check-in, the place is always 1. So `AND place = 1` changes nothing; it only says plainly which row we keep.
 
@@ -81,9 +83,11 @@ A mid-level answer handles the single check-in without a hint. A senior answer a
 
 - Why does the newest check-in of the whole table make a wrong cutoff?
 - What does place one mean in a member's list, and what does place two mean?
+- Why must the place be computed before the query that filters on it?
 - Which members does `WHERE place = 2` lose?
 - Why use `COUNT(*) OVER` here and not `GROUP BY`?
 - Why does each member give exactly one row?
+- What does asking for more than two check-ins do to a member with exactly two?
 
 ## Find each latest, then the latest before it
 

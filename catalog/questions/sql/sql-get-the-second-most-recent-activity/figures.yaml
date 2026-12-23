@@ -3,12 +3,7 @@ tables:
   dataset: mixed-members
   queries:
     checkins: |
-      SELECT member_id, checked_in_at, zone, 'c' || member_id,
-             CASE WHEN COUNT(*) OVER (PARTITION BY member_id) = 1 THEN 'only one'
-                  WHEN ROW_NUMBER() OVER (PARTITION BY member_id ORDER BY checked_in_at DESC) = 1 THEN 'latest'
-                  WHEN ROW_NUMBER() OVER (PARTITION BY member_id ORDER BY checked_in_at DESC) = 2 THEN 'second latest'
-                  ELSE 'older' END
-      FROM gym_checkins ORDER BY checkin_id
+      SELECT member_id, checked_in_at, zone FROM gym_checkins ORDER BY checkin_id
     whole: |
       WITH marked AS (
         SELECT member_id, checked_in_at,
@@ -57,7 +52,7 @@ tables:
         FROM gym_checkins
       )
       SELECT member_id, substr(checked_in_at, 1, 10), checkins, 'c' || member_id,
-             CASE WHEN (place = 2 AND checkins > 2) OR (checkins = 1 AND place = 1) THEN 'kept' ELSE 'lost' END
+             CASE WHEN place = 2 AND checkins > 2 THEN 'place = 2' WHEN checkins = 1 AND place = 1 THEN 'only row' ELSE 'lost' END
       FROM ranked WHERE place = 2 OR (checkins = 1 AND place = 1) ORDER BY member_id
     steps: |
       WITH latest AS (
@@ -150,7 +145,7 @@ figures:
     look: sketch
     say:
       stages:
-        own-lists: "PARTITION BY member_id gives each member a list of their own. ORDER BY checked_in_at DESC puts the latest at the top of each list."
+        own-lists: "PARTITION BY member_id gives each member a list of their own. ORDER BY checked_in_at DESC puts the latest at the top; a member's times never repeat, so there are no ties."
         counted-down: "ROW_NUMBER counts down each list and starts again at {{given.first}} for the next member. So place {{given.first}} is a member's own latest, and place {{given.wanted_place}} is the one just before it."
     figures:
       - id: split
@@ -212,7 +207,7 @@ figures:
       stages:
         sizes: "COUNT(*) OVER (PARTITION BY member_id) writes the length of the list, checkins, on each of its rows. Only member {{given.one}}'s list has a length of {{given.one_n}}."
         two-rules: "Keep a row in place {{given.wanted_place}}, or the only row of a list of {{given.one_n}}. A list of {{given.one_n}} has no place {{given.wanted_place}}, and a longer list has exactly one, so each list keeps exactly one row."
-        final-rows: "The result has one row for each of the {{given.members}} members, with its full time and zone. ORDER BY member_id sorts them."
+        final-rows: "ranked also carries the full time and the zone, so the second query returns them for the {{given.members}} kept rows. ORDER BY member_id sorts the result."
     figures:
       - id: sized
         form: grid
@@ -254,7 +249,7 @@ figures:
     say:
       stages:
         right-rows: "These are the right rows, with each member's number of check-ins. It is tempting to trust place {{given.wanted_place}} only when checkins > {{given.wanted_place}}."
-        guard-fails: "Member {{given.two}} has exactly {{given.two_n}} check-ins, so that test fails, and so does the rule for a list of {{given.one_n}}. The right row, {{given.two_prior}}, is lost: two check-ins are enough for a place {{given.wanted_place}}."
+        guard-fails: "Member {{given.two}} has exactly {{given.two_n}} check-ins, so the extra test fails and the right row, {{given.two_prior}}, is lost. Member {{given.one}} is still kept, by the rule for a list of {{given.one_n}}."
     figures:
       - id: rights
         form: grid
@@ -266,12 +261,12 @@ figures:
           from: {each: "{{given.guarded}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}", tones: *who}
       - id: guard
         form: grid
-        title: "the extra test"
+        title: "with the extra test"
         reveal: [{id: guard-fails, role: answer, label: "what the extra test loses"}]
         grid:
           style: table
-          columns: [result]
-          from: {each: "{{given.guarded}}", pick: ["[4]"], tones: [{is: "kept", tone: good}, {is: "lost", tone: bad}]}
+          columns: [kept_by]
+          from: {each: "{{given.guarded}}", pick: ["[4]"], tones: [{is: "place = 2", tone: good}, {is: "only row", tone: good}, {is: "lost", tone: bad}]}
     rows: [[rights, guard]]
 
   - id: without-places
@@ -301,7 +296,7 @@ figures:
           from: {each: "{{given.steps}}", pick: ["[0]", "[1]"], tone: "{{.[5]}}", tones: *who}
       - id: priors
         form: grid
-        title: "earlier"
+        title: "after the LEFT JOIN"
         reveal: [{id: one-before, role: answer, label: "the latest before that one"}]
         grid:
           style: table

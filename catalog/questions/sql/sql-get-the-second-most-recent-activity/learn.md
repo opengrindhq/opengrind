@@ -11,8 +11,8 @@ Number each member's check-ins from the latest down. The second most recent is t
 1. Look at the three members (picture: desk). Which check-in should come back for each of them, and what is different about member 1?
 2. Suppose we take the newest check-in of the whole gym as the cutoff for everyone. Which check-in does member 3 get, and why is it wrong? (picture: one-cutoff)
 3. What would give each member a list of their own, with the latest at the top? Once each list is numbered, what does place two mean? (picture: lists)
-4. If we keep only place two, which member disappears, and why? (picture: second-only)
-5. Why must the filter on the place sit in a second query? (picture: second-only)
+4. Why must the filter on the place sit in a second query? (picture: second-only)
+5. If we keep only place two, which member disappears, and why? (picture: second-only)
 6. What does each row need to know so that we can spot a list of one? Can any member match both rules, or neither? (picture: list-size)
 7. Should place two count only for members with more than two check-ins? Try it on member 2. (picture: strict-guard)
 8. Without numbering, how could you find a member's latest check-in, then the one before it? What do you get for member 1? (picture: without-places)
