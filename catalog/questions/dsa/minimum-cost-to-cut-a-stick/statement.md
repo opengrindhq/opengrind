@@ -1,4 +1,4 @@
-A stick is `n` units long. You are given `cuts`, a list of distances from its left end where it must be cut. Each cut lies strictly between the two ends. No place is listed twice, and the list can be in any order.
+A stick is `n` units long. You are given `cuts`, a list of distances from its left end where it must be cut. Each cut lies strictly between the two ends. The list can be in any order.
 
 <figure data-figure="question"></figure>
 

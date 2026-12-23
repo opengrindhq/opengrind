@@ -18,7 +18,7 @@ That is true of any first cut. It costs the length of the piece, and it leaves t
 
 <figure data-figure="first-cut"></figure>
 
-So take any piece. Suppose we know the least cost for every piece with fewer cuts inside. Try each cut in the piece as the first one, and add three numbers: the length of the piece, the least cost of its left side, and the least cost of its right side. The smallest sum is the least cost for the piece.
+So take any piece. Suppose we know the least cost for every piece with fewer cuts inside. Try each cut in the piece as the first one. Add three numbers: the length of the piece, and the least cost of each side. The smallest sum is the least cost for the piece.
 
 Which pieces can there be? Sort the cuts and add the two ends, `0` and `n`. Call these places marks. Every piece runs from one mark to another, so a table with a cell for each pair of marks holds them all.
 
