@@ -1,30 +1,35 @@
 ## Pattern
 
-A weighted average over rows, where each row stands for several identical orders. The divisor is the number of orders, not the number of rows.
+A weighted average over rows, where each row stands for several identical orders. We divide by the number of orders, not the number of rows.
 
 ## Key insight
 
-Each row counts as times_placed orders. So the total items is the sum of items_in_order times times_placed, and the number of orders is the sum of times_placed. Divide one by the other as a real number, then round to two decimals.
+A row is a pattern that was placed `times_placed` times. So its items are `items_in_order` times `times_placed`. Add those up for the total items, add up `times_placed` for the number of orders, and divide one by the other as a decimal.
 
 ## Questions that lead there
 
-1. In the example, how many rows are there, and how many orders do they stand for together?
-2. The first row holds two orders of one item each. How many items does that row add to the total?
-3. In the example the plain average of the two items_in_order values happens to match. If the first row held nine orders and the second only one, would ignoring times_placed still give the right mean?
-4. How could a single row tell the sum that it stands for two orders at once?
-5. Once you have the total items and the total orders, what does SQLite return when you divide two whole numbers?
-6. How many decimal places does the statement ask for, and where in the query should the rounding happen?
+1. Read the row of pattern 2. Say in words what happened at the canteen. (picture: unpack)
+2. If we wrote every order on its own line, how many lines would there be, and how many items in all? (picture: unpack)
+3. What does the plain average of `items_in_order` count once: a row or an order? (picture: plain)
+4. Pattern 3 was placed once. Why does it pull the plain average up so far? (picture: plain)
+5. How can one row give all the items of its pattern, without writing the orders out? (picture: weigh)
+6. Which two columns do we add up, and what does each total mean? (picture: weigh)
+7. Pattern 1 adds no items. If we leave its row out, which total changes, and which way does the average move? (picture: no-items)
+8. Both totals are whole numbers. What does SQLite give when it divides one by the other? (picture: divide)
+9. How do we keep the fraction, and when do we round? (picture: divide)
+10. What does each sum give when the table has no rows, and how many rows does the query return? (picture: nothing)
 
 ## Traps
 
-- **Plain average of rows.** They average items_in_order over the rows and forget that some rows hold far more orders. Ask: "In the skewed table, how many orders does the one-item row stand for, compared with the four-item row?" Run `uneven-weights`.
-- **Whole-number division.** They divide the two sums directly, so the fraction is lost before the rounding sees it. Ask: "What type does dividing four by three give in SQLite, and where does the fraction go?" Run `integer-truncation`.
-- **One decimal place.** They round to one decimal, which the statement does not allow. Ask: "How many decimal places does the statement ask for, and what does a mean of one point eight five seven become at that precision?" Run `rounding-matters`.
-- **Dropping zero-item orders.** They filter out rows with no items, as if an empty order does not count. Ask: "Does an order that holds nothing still count toward how many orders the canteen took?" Run `zero-items`.
+- **Plain average of rows.** The query averages `items_in_order` over the rows, so a rare pattern counts as much as a common one. Ask: "How many orders does the one-item row stand for, and how many does the four-item row?" Let them run `uneven-weights`.
+- **Leaving out the empty orders.** A filter drops the rows with no items, and their orders leave the count. Ask: "Is an order that holds nothing still an order the canteen took?" Let them run `zero-items`.
+- **Whole-number division.** The two sums are divided as they are, so the fraction is lost before the rounding. Ask: "What does SQLite do with the fraction when both sides are whole numbers?" Let them run `integer-truncation`.
+- **One decimal place.** The average is right but rounded too far. Ask: "How many decimal places does the statement ask for?" Let them run `rounding-matters`.
 
 ## Prerequisites
 
-- Multiplying two columns inside a SUM.
-- Summing and dividing totals with SUM.
-- Knowing how SQLite divides whole numbers.
-- Rounding a number with ROUND.
+- Adding up a column with SUM, and multiplying two columns inside it.
+- What an average is: a total divided by a count.
+- How SQLite divides two whole numbers, and how to get a decimal.
+- Rounding a number to a set number of places.
+- NULL: what SUM gives when there are no rows.
