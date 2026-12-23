@@ -11,10 +11,11 @@ def top_view(root):
             queue.append((node.left, col - 1))
         if node.right:
             queue.append((node.right, col + 1))
-    cols = [c for c, _ in order]
+    cols = [col for col, _ in order]
     result = []
     for c in range(min(cols), max(cols) + 1):
-        for col, val in order:
+        # place counts the entries passed over before the first one in column c.
+        for place, (col, val) in enumerate(order):
             if col == c:
                 result.append(val)
                 break
