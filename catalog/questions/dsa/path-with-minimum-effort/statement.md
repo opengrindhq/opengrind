@@ -1,10 +1,12 @@
-You are given `heights`, a grid with some rows and some columns. The cell in row `r` and column `c` has height `heights[r][c]`.
+You are given `heights`, a grid of integers. The cell in row `r` and column `c` has height `heights[r][c]`.
 
-You start in the top-left cell and want to reach the bottom-right cell. Each move goes up, down, left or right into a neighbouring cell that is inside the grid.
+A route starts at the top-left cell and ends at the bottom-right cell. Each step goes up, down, left or right to a neighbouring cell. The size of a step is the absolute difference between the two heights.
 
-The effort of a route is the largest absolute difference in height between any two neighbouring cells that the route steps between. A route that makes no step, because the grid has a single cell, has effort 0.
+The effort of a route is the size of its largest step.
 
-Report the least effort that any walk running from the top-left corner to the bottom-right corner can achieve.
+<figure data-figure="question"></figure>
+
+Return the smallest effort any route can have. If the grid has a single cell, the route has no steps and its effort is 0.
 
 ## Constraints
 

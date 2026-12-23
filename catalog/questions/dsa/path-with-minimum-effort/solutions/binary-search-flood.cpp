@@ -18,35 +18,39 @@ public:
         }
         const int dr[] = {1, -1, 0, 0};
         const int dc[] = {0, 0, 1, -1};
-        auto reachable = [&](int limit) {
-            vector<vector<bool>> seen(rows, vector<bool>(cols, false));
-            queue<pair<int, int>> frontier;
-            seen[0][0] = true;
-            frontier.push({0, 0});
-            while (!frontier.empty()) {
-                auto [r, c] = frontier.front();
-                frontier.pop();
+        // Marks the cells found from the top-left over steps of at most limit. It stops at the corner.
+        auto flood = [&](int limit) {
+            vector<vector<bool>> reached(rows, vector<bool>(cols, false));
+            queue<pair<int, int>> cells;
+            reached[0][0] = true;
+            cells.push({0, 0});
+            while (!cells.empty()) {
+                auto [r, c] = cells.front();
+                cells.pop();
                 if (r == rows - 1 && c == cols - 1) {
-                    return true;
+                    break;
                 }
                 for (int k = 0; k < 4; k++) {
                     int nr = r + dr[k], nc = c + dc[k];
-                    if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !seen[nr][nc]
-                        && abs(heights[nr][nc] - heights[r][c]) <= limit) {
-                        seen[nr][nc] = true;
-                        frontier.push({nr, nc});
+                    if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !reached[nr][nc]) {
+                        int step = abs(heights[nr][nc] - heights[r][c]);
+                        if (step <= limit) {
+                            reached[nr][nc] = true;
+                            cells.push({nr, nc});
+                        }
                     }
                 }
             }
-            return false;
+            return reached;
         };
-        int low = 0, high = highest - lowest;
+        int low = 0, high = highest - lowest;  // no step is bigger
         while (low < high) {
             int mid = low + (high - low) / 2;
-            if (reachable(mid)) {
-                high = mid;
+            auto reached = flood(mid);
+            if (reached[rows - 1][cols - 1]) {
+                high = mid;  // every bigger limit works too
             } else {
-                low = mid + 1;
+                low = mid + 1;  // every smaller limit fails too
             }
         }
         return low;
