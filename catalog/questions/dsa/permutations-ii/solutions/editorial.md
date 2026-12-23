@@ -35,7 +35,7 @@ So equal copies always go in from left to right. Each arrangement can be built i
 
 ### The skip that goes too far
 
-It is easy to leave out the second half of the check, and skip every value that equals the one before it. The picture below does that. The red boxes are real answers.
+It is easy to leave out the second half of the check, and skip every value that equals the one before it. The picture below does that. The red boxes on the right are real answers.
 
 <figure data-figure="skip-too-much"></figure>
 
