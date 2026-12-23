@@ -1,6 +1,8 @@
-Given an array of integers `nums` and an integer `k`, cut `nums` into exactly `k` parts. Each part is a non-empty run of numbers that sit next to each other in the array, and every number belongs to exactly one part.
+You are given an array of whole numbers `nums` and an integer `k`. Cut `nums` into exactly `k` parts. Each part is one or more numbers that sit next to each other, and every number is in exactly one part.
 
-The score of a cut is the largest sum among its parts. Return the smallest score you can reach by choosing where to cut.
+<figure data-figure="question"></figure>
+
+The score of a cut is its largest part sum. Return the smallest score any cut can reach.
 
 ## Constraints
 

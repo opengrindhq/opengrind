@@ -1,8 +1,10 @@
-A list of whole numbers is sorted from smallest to largest. Every value in it appears twice, except one value that appears only once.
+You get a list of integers, `nums`, sorted from smallest to largest. Every value appears exactly twice, except one value that appears once.
 
-Return the value that appears only once.
+<figure data-figure="question"></figure>
 
-Solve it in O(log n) time, using O(1) extra space.
+Return the value that appears once.
+
+Your solution must take O(log n) time and O(1) extra space.
 
 ## Constraints
 

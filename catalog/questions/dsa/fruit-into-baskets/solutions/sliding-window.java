@@ -4,7 +4,8 @@ class Solution {
         int left = 0;
         int best = 0;
         for (int right = 0; right < fruits.length; right++) {
-            counts.merge(fruits[right], 1, Integer::sum);
+            int kind = fruits[right];
+            counts.merge(kind, 1, Integer::sum);
             while (counts.size() > 2) {
                 int gone = fruits[left];
                 int remaining = counts.get(gone) - 1;
@@ -15,7 +16,8 @@ class Solution {
                 }
                 left++;
             }
-            best = Math.max(best, right - left + 1);
+            int length = right - left + 1;
+            best = Math.max(best, length);
         }
         return best;
     }
