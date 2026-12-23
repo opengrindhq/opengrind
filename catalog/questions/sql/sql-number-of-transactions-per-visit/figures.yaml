@@ -1,0 +1,551 @@
+format: 1
+tables:
+  dataset: twice-in-a-day
+  queries:
+    visits: SELECT checkin_id, member_code, visit_day, substr(visit_day, 6) FROM checkins ORDER BY checkin_id
+    sales: SELECT member_code, sale_day FROM shop_sales ORDER BY sale_id
+    tallies: |
+      SELECT member_code, sale_day, COUNT(*), substr(sale_day, 6) FROM shop_sales
+      GROUP BY member_code, sale_day ORDER BY member_code, sale_day
+    plain_join: |
+      SELECT c.checkin_id, c.member_code, COALESCE(s.n, 'dropped')
+      FROM checkins c LEFT JOIN (
+        SELECT member_code, sale_day, COUNT(*) AS n FROM shop_sales GROUP BY member_code, sale_day
+      ) s ON s.member_code = c.member_code AND s.sale_day = c.visit_day
+      ORDER BY c.checkin_id
+    left_join: |
+      SELECT c.checkin_id, c.member_code, s.n, COALESCE(s.n, 0)
+      FROM checkins c LEFT JOIN (
+        SELECT member_code, sale_day, COUNT(*) AS n FROM shop_sales GROUP BY member_code, sale_day
+      ) s ON s.member_code = c.member_code AND s.sale_day = c.visit_day
+      ORDER BY c.checkin_id
+    day_tallies: SELECT substr(sale_day, 6), COUNT(*) FROM shop_sales GROUP BY sale_day ORDER BY sale_day
+    day_or_both: |
+      SELECT c.checkin_id, c.member_code,
+             (SELECT COUNT(*) FROM shop_sales s WHERE s.sale_day = c.visit_day),
+             (SELECT COUNT(*) FROM shop_sales s WHERE s.member_code = c.member_code AND s.sale_day = c.visit_day)
+      FROM checkins c ORDER BY c.checkin_id
+    by_count: |
+      SELECT c.checkin_id, c.member_code,
+             (SELECT COUNT(*) FROM shop_sales s WHERE s.member_code = c.member_code AND s.sale_day = c.visit_day) AS n
+      FROM checkins c ORDER BY n, c.checkin_id
+    buckets: |
+      SELECT n, COUNT(*) FROM (
+        SELECT c.checkin_id,
+               (SELECT COUNT(*) FROM shop_sales s WHERE s.member_code = c.member_code AND s.sale_day = c.visit_day) AS n
+        FROM checkins c
+      ) GROUP BY n ORDER BY n
+    count_up: |
+      WITH RECURSIVE per_visit AS (
+        SELECT (SELECT COUNT(*) FROM shop_sales s WHERE s.member_code = c.member_code AND s.sale_day = c.visit_day) AS n
+        FROM checkins c
+      ),
+      counts(k) AS (
+        SELECT 0 WHERE EXISTS (SELECT 1 FROM checkins)
+        UNION ALL
+        SELECT k + 1 FROM counts WHERE k < (SELECT MAX(n) FROM per_visit)
+      )
+      SELECT k, CASE WHEN k < (SELECT MAX(n) FROM per_visit) THEN 'yes, add ' || (k + 1) ELSE 'no, stop' END
+      FROM counts ORDER BY k
+    first_k: |
+      SELECT 0, 'yes, add ' || 1 WHERE EXISTS (SELECT 1 FROM checkins)
+    matched: |
+      WITH RECURSIVE histogram AS (
+        SELECT n, COUNT(*) AS visits FROM (
+          SELECT (SELECT COUNT(*) FROM shop_sales s WHERE s.member_code = c.member_code AND s.sale_day = c.visit_day) AS n
+          FROM checkins c
+        ) GROUP BY n
+      ),
+      counts(k) AS (
+        SELECT 0 WHERE EXISTS (SELECT 1 FROM checkins)
+        UNION ALL
+        SELECT k + 1 FROM counts WHERE k < (SELECT MAX(n) FROM histogram)
+      )
+      SELECT k, h.visits FROM counts LEFT JOIN histogram h ON h.n = k ORDER BY k
+    answer_rows: |
+      WITH RECURSIVE histogram AS (
+        SELECT n, COUNT(*) AS visits FROM (
+          SELECT (SELECT COUNT(*) FROM shop_sales s WHERE s.member_code = c.member_code AND s.sale_day = c.visit_day) AS n
+          FROM checkins c
+        ) GROUP BY n
+      ),
+      counts(k) AS (
+        SELECT 0 WHERE EXISTS (SELECT 1 FROM checkins)
+        UNION ALL
+        SELECT k + 1 FROM counts WHERE k < (SELECT MAX(n) FROM histogram)
+      )
+      SELECT k AS sales_count, COALESCE(h.visits, 0) AS visit_count
+      FROM counts LEFT JOIN histogram h ON h.n = k ORDER BY k
+    merged_answer: |
+      WITH RECURSIVE histogram AS (
+        SELECT n, COUNT(*) AS visits FROM (
+          SELECT (SELECT COUNT(*) FROM shop_sales s WHERE s.member_code = d.member_code AND s.sale_day = d.visit_day) AS n
+          FROM (SELECT DISTINCT member_code, visit_day FROM checkins) d
+        ) GROUP BY n
+      ),
+      counts(k) AS (
+        SELECT 0 WHERE EXISTS (SELECT 1 FROM checkins)
+        UNION ALL
+        SELECT k + 1 FROM counts WHERE k < (SELECT MAX(n) FROM histogram)
+      )
+      SELECT k, COALESCE(h.visits, 0) FROM counts LEFT JOIN histogram h ON h.n = k ORDER BY k
+    lone_sales: {dataset: no-visits, sql: "SELECT member_code, sale_day FROM shop_sales ORDER BY sale_id"}
+    unguarded:
+      dataset: no-visits
+      sql: |
+        WITH RECURSIVE counts(k) AS (
+          SELECT 0
+          UNION ALL
+          SELECT k + 1 FROM counts
+          WHERE k < (SELECT MAX(n) FROM (
+            SELECT (SELECT COUNT(*) FROM shop_sales s WHERE s.member_code = c.member_code AND s.sale_day = c.visit_day) AS n
+            FROM checkins c
+          ))
+        )
+        SELECT k, (SELECT COUNT(*) FROM checkins) FROM counts ORDER BY k
+    ana: {value: true, sql: "SELECT member_code FROM checkins GROUP BY member_code, visit_day HAVING COUNT(*) > 1"}
+    ana_day: {value: true, sql: "SELECT visit_day FROM checkins GROUP BY member_code, visit_day HAVING COUNT(*) > 1"}
+    ana_a: {value: true, sql: "SELECT MIN(checkin_id) FROM checkins GROUP BY member_code, visit_day HAVING COUNT(*) > 1"}
+    ana_b: {value: true, sql: "SELECT MAX(checkin_id) FROM checkins GROUP BY member_code, visit_day HAVING COUNT(*) > 1"}
+    ben:
+      value: true
+      sql: |
+        SELECT c.member_code FROM checkins c
+        WHERE NOT EXISTS (SELECT 1 FROM shop_sales s WHERE s.member_code = c.member_code AND s.sale_day = c.visit_day)
+    ben_buys:
+      value: true
+      sql: |
+        SELECT s.sale_day FROM shop_sales s
+        WHERE NOT EXISTS (SELECT 1 FROM checkins c WHERE c.member_code = s.member_code AND c.visit_day = s.sale_day)
+    ben_wrong:
+      value: true
+      sql: |
+        SELECT (SELECT COUNT(*) FROM shop_sales s WHERE s.sale_day = c.visit_day) FROM checkins c
+        WHERE NOT EXISTS (SELECT 1 FROM shop_sales s WHERE s.member_code = c.member_code AND s.sale_day = c.visit_day)
+    cal: {value: true, sql: "SELECT member_code FROM checkins ORDER BY checkin_id DESC LIMIT 1"}
+    cal_wrong:
+      value: true
+      sql: SELECT COUNT(*) FROM shop_sales WHERE sale_day = (SELECT visit_day FROM checkins ORDER BY checkin_id DESC LIMIT 1)
+    cal_n:
+      value: true
+      sql: |
+        SELECT COUNT(*) FROM shop_sales s JOIN (SELECT * FROM checkins ORDER BY checkin_id DESC LIMIT 1) c
+          ON s.member_code = c.member_code AND s.sale_day = c.visit_day
+    zero:
+      value: true
+      sql: |
+        SELECT MIN(n) FROM (
+          SELECT (SELECT COUNT(*) FROM shop_sales s WHERE s.member_code = c.member_code AND s.sale_day = c.visit_day) AS n
+          FROM checkins c)
+    top:
+      value: true
+      sql: |
+        SELECT MAX(n) FROM (
+          SELECT (SELECT COUNT(*) FROM shop_sales s WHERE s.member_code = c.member_code AND s.sale_day = c.visit_day) AS n
+          FROM checkins c)
+    top_visits:
+      value: true
+      sql: |
+        SELECT COUNT(*) FROM (
+          SELECT (SELECT COUNT(*) FROM shop_sales s WHERE s.member_code = c.member_code AND s.sale_day = c.visit_day) AS n
+          FROM checkins c) GROUP BY n ORDER BY n DESC LIMIT 1
+    gap:
+      value: true
+      sql: |
+        SELECT MIN(n) + 1 FROM (
+          SELECT (SELECT COUNT(*) FROM shop_sales s WHERE s.member_code = c.member_code AND s.sale_day = c.visit_day) AS n
+          FROM checkins c)
+        WHERE n + 1 NOT IN (
+          SELECT (SELECT COUNT(*) FROM shop_sales s WHERE s.member_code = c.member_code AND s.sale_day = c.visit_day)
+          FROM checkins c)
+    merged_top:
+      value: true
+      sql: |
+        SELECT COUNT(*) FROM (
+          SELECT (SELECT COUNT(*) FROM shop_sales s WHERE s.member_code = d.member_code AND s.sale_day = d.visit_day) AS n
+          FROM (SELECT DISTINCT member_code, visit_day FROM checkins) d) GROUP BY n ORDER BY n DESC LIMIT 1
+  answer: answer_rows
+figures:
+  - id: logs
+    title: The check-in log and the shop log
+    look: sketch
+    say:
+      stages:
+        came-in: "Each row is one visit. {{given.ana}} checked in twice on {{given.ana_day}}, so {{given.ana}} has two visits that day."
+        bought: "A purchase belongs to a visit when both the member and the day match. {{given.ben}} bought on {{given.ben_buys}} but visited on another day, so that purchase belongs to no visit."
+    figures:
+      - id: door
+        form: grid
+        title: checkins
+        reveal: [{id: came-in, role: setup, label: the visits}]
+        grid:
+          style: table
+          columns: [checkin_id, member_code, visit_day]
+          tones: &people [{is: Ana, tone: c1}, {is: Ben, tone: c2}, {is: Cal, tone: c3}, {is: "NULL", tone: muted}, {is: dropped, tone: bad}]
+          from: {each: "{{given.visits}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: till
+        form: grid
+        title: shop_sales
+        reveal: [{id: bought, role: setup, label: the purchases}]
+        grid:
+          style: table
+          columns: [member_code, sale_day]
+          tones: *people
+          from: {each: "{{given.sales}}", pick: ["[0]", "[1]"]}
+    rows: [[door], [till]]
+    marks:
+      - {id: stray, kind: highlight, at: ["till:3/*"], tone: muted, reveal: bought}
+
+  - id: goal
+    title: The rows we want
+    look: sketch
+    say:
+      stages:
+        by-hand: "Count the purchases of each visit. Both of {{given.ana}}'s visits get all {{given.top}} of {{given.ana}}'s purchases, and {{given.ben}}'s visit gets {{given.zero}}."
+        wanted: "The answer turns this round: for each number of purchases, how many visits had it? {{given.top_visits}} visits had {{given.top}} purchases. No visit had {{given.gap}}, but every number up to the largest count, {{given.top}}, needs a row."
+    figures:
+      - id: hand
+        form: grid
+        title: each visit, by hand
+        reveal: [{id: by-hand, role: setup, label: each visit with its number of purchases}]
+        grid:
+          style: table
+          columns: [member_code, purchases]
+          tones: *people
+          from: {each: "{{given.day_or_both}}", pick: ["[1]", "[3]"]}
+      - id: wanted-rows
+        form: grid
+        title: the answer we want
+        reveal: [{id: wanted, role: answer, label: how many visits had each number of purchases}]
+        grid:
+          style: table
+          columns: [sales_count, visit_count]
+          from: {each: "{{given.answer_rows}}", pick: ["[0]", "[1]"]}
+    rows: [[hand, wanted-rows]]
+    marks:
+      - {id: hole, kind: highlight, at: ["wanted-rows:2/*"], tone: accent, reveal: wanted}
+
+  - id: tally
+    title: One tally for each member and day
+    look: sketch
+    say:
+      stages:
+        each-sale: "The shop log has a row for each purchase. A visit needs only one number: how many that member bought that day."
+        tallied: "GROUP BY member_code and sale_day puts {{given.ana}}'s {{given.top}} purchases in one group, and COUNT(*) gives n. Now each member and day has one row, so a visit can match only one."
+    figures:
+      - id: till-rows
+        form: grid
+        title: shop_sales
+        reveal: [{id: each-sale, role: setup, label: the purchases}]
+        grid:
+          style: table
+          columns: [member_code, sale_day]
+          tones: *people
+          from: {each: "{{given.sales}}", pick: ["[0]", "[1]"]}
+      - id: tally-rows
+        form: grid
+        title: tallies
+        reveal: [{id: tallied, role: answer, label: one row for each member and day}]
+        grid:
+          style: table
+          columns: [member, day, n]
+          tones: *people
+          from: {each: "{{given.tallies}}", pick: ["[0]", "[3]", "[2]"]}
+    joins:
+      - {from: till-rows, to: tally-rows, "on": {from: member_code, to: member}}
+    rows: [[till-rows, tally-rows]]
+
+  - id: keep-visits
+    title: Give each visit its tally
+    look: sketch
+    say:
+      stages:
+        pairs: "Each check-in is a visit, numbered by its checkin_id. An arrow joins it to the tally with the same member and day; {{given.ben}}'s has none, because {{given.ben}}'s tally is for another day."
+        plain: "A plain join keeps only visits with an arrow. The row marked dropped is not in its result, so {{given.ben}}'s visit can never be counted under {{given.zero}}."
+        outer: "A LEFT JOIN keeps every visit. {{given.ben}}'s n is NULL, meaning no tally was found, and COALESCE turns that NULL into {{given.zero}}."
+    figures:
+      - id: comers
+        form: grid
+        title: visits
+        reveal: [{id: pairs, role: setup, label: the visits and the tallies they match}]
+        grid:
+          style: table
+          columns: [visit, member, day]
+          tones: *people
+          from: {each: "{{given.visits}}", pick: ["[0]", "[1]", "[3]"]}
+      - id: tally-side
+        form: grid
+        title: tallies
+        reveal: [{id: pairs, role: setup, label: the visits and the tallies they match}]
+        grid:
+          style: table
+          columns: [member, day, n]
+          tones: *people
+          from: {each: "{{given.tallies}}", pick: ["[0]", "[3]", "[2]"]}
+      - id: inner
+        form: grid
+        title: plain join
+        reveal: [{id: plain, role: answer, label: a plain join loses the visit with no tally}]
+        grid:
+          style: table
+          columns: [visit, member, n]
+          tones: *people
+          from: {each: "{{given.plain_join}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: outer-join
+        form: grid
+        title: left join
+        reveal: [{id: outer, role: answer, label: a left join keeps every visit}]
+        grid:
+          style: table
+          columns: [visit, n, n or zero]
+          tones: *people
+          from: {each: "{{given.left_join}}", pick: ["[0]", "[2]", "[3]"]}
+    rows: [[comers, tally-side], [inner, outer-join]]
+    marks:
+      - {id: ana-one, kind: arrow, at: ["comers:0/2"], to: "tally-side:0/0", reveal: pairs}
+      - {id: ana-two, kind: arrow, at: ["comers:1/2"], to: "tally-side:0/0", reveal: pairs}
+      - {id: cal-one, kind: arrow, at: ["comers:3/2"], to: "tally-side:2/0", reveal: pairs}
+      - {id: lost, kind: highlight, at: ["inner:2/*"], tone: bad, reveal: plain}
+      - {id: kept, kind: highlight, at: ["outer-join:2/*"], tone: good, reveal: outer}
+
+  - id: day-alone
+    title: Matching on the day alone
+    look: sketch
+    say:
+      stages:
+        by-day: "A tempting shortcut: tally the purchases by day and forget who bought."
+        strangers: "Now {{given.ben}}'s visit is given {{given.ben_wrong}} purchases, all of them {{given.ana}}'s. {{given.cal}} gets {{given.cal_wrong}}, because {{given.ben}}'s purchase that day is added to {{given.cal}}'s own."
+        own: "Matching on the member too gives each visit only its own purchases: {{given.zero}} for {{given.ben}} and {{given.cal_n}} for {{given.cal}}."
+    figures:
+      - id: days
+        form: grid
+        title: purchases of each day
+        reveal: [{id: by-day, role: setup, label: one tally for each day}]
+        grid:
+          style: table
+          columns: [day, n]
+          from: {each: "{{given.day_tallies}}", pick: ["[0]", "[1]"]}
+      - id: loose
+        form: grid
+        title: match on the day
+        reveal: [{id: strangers, role: answer, label: the counts when only the day matches}]
+        grid:
+          style: table
+          columns: [visit, member, n]
+          tones: *people
+          from: {each: "{{given.day_or_both}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: strict
+        form: grid
+        title: member and day
+        reveal: [{id: own, role: answer, label: the counts when both match}]
+        grid:
+          style: table
+          columns: [visit, member, n]
+          tones: *people
+          from: {each: "{{given.day_or_both}}", pick: ["[0]", "[1]", "[3]"]}
+    rows: [[days], [loose, strict]]
+    marks:
+      - {id: loose-wrong, kind: highlight, at: ["loose:2/2", "loose:3/2"], tone: bad, reveal: strangers}
+      - {id: strict-right, kind: highlight, at: ["strict:2/2", "strict:3/2"], tone: good, reveal: own}
+
+  - id: buckets
+    title: How many visits have each count
+    look: sketch
+    say:
+      stages:
+        sorted: "Every visit now has its n, and the order here is by n. The members no longer matter, only how often each n appears."
+        bucketed: "GROUP BY n makes one bucket for each n, and COUNT(*) counts the visits in it. {{given.ana}}'s visits share the bucket for {{given.top}}, so its count is {{given.top_visits}}."
+    figures:
+      - id: counted
+        form: grid
+        title: visits with their count
+        reveal: [{id: sorted, role: setup, label: "each visit with its count, sorted by count"}]
+        grid:
+          style: table
+          columns: [visit, member, n]
+          tones: *people
+          from: {each: "{{given.by_count}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: piles
+        form: grid
+        title: one bucket for each n
+        reveal: [{id: bucketed, role: answer, label: one row for each count that some visit has}]
+        grid:
+          style: table
+          columns: [n, visits]
+          from: {each: "{{given.buckets}}", pick: ["[0]", "[1]"]}
+    rows: [[counted, piles]]
+    marks:
+      - {id: pile-none, kind: arrow, at: ["counted:0/2"], to: "piles:0/0", reveal: bucketed}
+      - {id: pile-one, kind: arrow, at: ["counted:1/2"], to: "piles:1/0", reveal: bucketed}
+      - {id: pile-top, kind: arrow, at: ["counted:2/2"], to: "piles:2/0", reveal: bucketed}
+      - {id: pile-top-too, kind: arrow, at: ["counted:3/2"], to: "piles:2/0", reveal: bucketed}
+
+  - id: count-up
+    title: Make a row for every count
+    look: sketch
+    say:
+      stages:
+        piles-again: "The buckets jump over {{given.gap}}: no visit has that count, so no row could make a bucket for it. The missing row must come from a list of every number."
+        begins: "A recursive query, one that reads its own rows, makes it. It starts the list with a single row, {{given.zero}}, and asks whether k is below the largest count, {{given.top}}."
+        climbs: "While the answer is yes, it adds a row with k one higher. At {{given.top}} it stops, so the list has every count, {{given.gap}} included."
+    figures:
+      - id: gappy
+        form: grid
+        title: one bucket for each n
+        reveal: [{id: piles-again, role: setup, label: the buckets with a hole}]
+        grid:
+          style: table
+          columns: [n, visits]
+          from: {each: "{{given.buckets}}", pick: ["[0]", "[1]"]}
+      - id: seed
+        form: grid
+        title: first row
+        reveal: [{id: begins, role: answer, label: the list starts}]
+        grid:
+          style: table
+          columns: [k, "below the largest?"]
+          from: {each: "{{given.first_k}}", pick: ["[0]", "[1]"]}
+      - id: ladder
+        form: grid
+        title: the whole list
+        reveal: [{id: climbs, role: answer, label: the list grows to the largest count}]
+        grid:
+          style: table
+          columns: [k, "below the largest?"]
+          from: {each: "{{given.count_up}}", pick: ["[0]", "[1]"]}
+    rows: [[gappy], [seed, ladder]]
+    marks:
+      - {id: filled-hole, kind: highlight, at: ["ladder:2/0"], tone: accent, reveal: climbs}
+
+  - id: fill
+    title: Put the buckets on the list
+    look: sketch
+    say:
+      stages:
+        lined-up: "An arrow joins each k to the bucket with the same n. {{given.gap}} has no bucket."
+        attached: "A LEFT JOIN from the list keeps every k. {{given.gap}} finds no bucket, so its visits cell is NULL."
+        filled: "COALESCE turns that NULL into {{given.zero}}, so every count from {{given.zero}} to {{given.top}} has its row. ORDER BY makes sure they always come back in this order."
+    figures:
+      - id: list
+        form: grid
+        title: the whole list
+        reveal: [{id: lined-up, role: setup, label: the list and the buckets it matches}]
+        grid:
+          style: table
+          columns: [k]
+          from: {each: "{{given.matched}}", pick: ["[0]"]}
+      - id: bucket-side
+        form: grid
+        title: one bucket for each n
+        reveal: [{id: lined-up, role: setup, label: the list and the buckets it matches}]
+        grid:
+          style: table
+          columns: [n, visits]
+          from: {each: "{{given.buckets}}", pick: ["[0]", "[1]"]}
+      - id: with-null
+        form: grid
+        title: after the left join
+        reveal: [{id: attached, role: answer, label: every count with its visits or NULL}]
+        grid:
+          style: table
+          columns: [k, visits]
+          tones: *people
+          from: {each: "{{given.matched}}", pick: ["[0]", "[1]"]}
+      - id: final
+        form: grid
+        title: the answer
+        reveal: [{id: filled, role: answer, label: every count with its number of visits}]
+        grid:
+          style: table
+          columns: [sales_count, visit_count]
+          from: {each: "{{given.answer_rows}}", pick: ["[0]", "[1]"]}
+    joins:
+      - {from: list, to: bucket-side, "on": {from: k, to: n}}
+    rows: [[list, bucket-side], [with-null, final]]
+    marks:
+      - {id: hole-filled, kind: highlight, at: ["final:2/*"], tone: good, reveal: filled}
+
+  - id: merged
+    title: Two visits on one day, merged by mistake
+    look: sketch
+    say:
+      stages:
+        distinct: "DISTINCT on member and day looks like tidying up. But visits {{given.ana_a}} and {{given.ana_b}} become one row, and a real visit is gone."
+        short: "So the bucket for {{given.top}} holds {{given.merged_top}} visit, though {{given.ana}} came in twice."
+        whole: "Counting by check-in row keeps both of {{given.ana}}'s visits, and the bucket for {{given.top}} holds {{given.top_visits}}."
+    figures:
+      - id: squashed
+        form: grid
+        title: checkins
+        reveal: [{id: distinct, role: setup, label: the visit that DISTINCT drops}]
+        grid:
+          style: table
+          columns: [checkin_id, member_code, visit_day]
+          tones: *people
+          from: {each: "{{given.visits}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: too-few
+        form: grid
+        title: with DISTINCT
+        reveal: [{id: short, role: answer, label: the answer with a visit missing}]
+        grid:
+          style: table
+          columns: [sales_count, visit_count]
+          from: {each: "{{given.merged_answer}}", pick: ["[0]", "[1]"]}
+      - id: all-there
+        form: grid
+        title: every check-in
+        reveal: [{id: whole, role: answer, label: the answer with every visit}]
+        grid:
+          style: table
+          columns: [sales_count, visit_count]
+          from: {each: "{{given.answer_rows}}", pick: ["[0]", "[1]"]}
+    rows: [[squashed], [too-few, all-there]]
+    marks:
+      - {id: dropped, kind: highlight, at: ["squashed:1/*"], tone: bad, reveal: distinct}
+      - {id: too-few-top, kind: highlight, at: ["too-few:3/*"], tone: bad, reveal: short}
+      - {id: right-top, kind: highlight, at: ["all-there:3/*"], tone: good, reveal: whole}
+
+  - id: nobody-came
+    title: An empty check-in log
+    look: sketch
+    say:
+      stages:
+        empty-door: "Another small case: the check-in log is empty, though the shop sold something. With no visits, the answer must have no rows."
+        always: "If the list always starts at {{given.zero}}, that first row is there even now. It is a wrong extra row: no visit happened, so no count should be reported."
+        guarded: "Start the list only WHERE EXISTS a check-in. With none, there is no first row, so nothing can grow from it."
+    figures:
+      - id: empty-log
+        form: grid
+        title: checkins
+        reveal: [{id: empty-door, role: setup, label: an empty check-in log and one purchase}]
+        grid:
+          style: table
+          columns: [member_code, visit_day]
+          cells: [["(none)", ""]]
+      - id: one-sale
+        form: grid
+        title: shop_sales
+        reveal: [{id: empty-door, role: setup, label: an empty check-in log and one purchase}]
+        grid:
+          style: table
+          columns: [member_code, sale_day]
+          from: {each: "{{given.lone_sales}}", pick: ["[0]", "[1]"]}
+      - id: phantom
+        form: grid
+        title: list always starts
+        reveal: [{id: always, role: answer, label: a row for visits that never happened}]
+        grid:
+          style: table
+          columns: [sales_count, visit_count]
+          from: {each: "{{given.unguarded}}", pick: ["[0]", "[1]"]}
+      - id: silent
+        form: grid
+        title: starts only with a visit
+        reveal: [{id: guarded, role: answer, label: no rows at all}]
+        grid:
+          style: table
+          columns: [sales_count, visit_count]
+          cells: [["(none)", ""]]
+    rows: [[empty-log, one-sale], [phantom, silent]]
+    marks:
+      - {id: ghost, kind: highlight, at: ["phantom:0/*"], tone: bad, reveal: always}
