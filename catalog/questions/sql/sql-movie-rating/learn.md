@@ -1,31 +1,34 @@
 ## Pattern
 
-Two separate winners, each picked by a count or an average, returned together in one column.
+Two separate winners, each the first row of its own sorted groups, stacked in one column.
 
 ## Key insight
 
-Each answer is its own question, with its own rows and its own date rule. Solve each one as a single row, then put the two rows one under the other.
+The two halves use different scores. Every score counts for the member, and only February's scores count for the film. So work out each half on its own, cut each to one row with a sort that also settles ties, and stack the two rows without comparing them.
 
 ## Questions that lead there
 
-1. Count the scores each member gave, using every date. Which member comes out on top in the example?
-2. Does the film average use the same scores as the count? Which scores does it use?
-3. In the example, which films have a February score at all? Which one has the best February average?
-4. If two films had the same February average, which one should come back? How does your query decide that?
-5. If two members had the same count, how would your query choose between them?
-6. How many rows does the answer have, and which part of the query produces each one?
-7. Once the two single rows are stacked, could two different answers ever merge into one?
+1. Look at the scores. Which of them count for the member, and which count for the film? (picture: three-tables)
+2. Put each member's scores together and count them. Who has the most? (picture: most-scores)
+3. Omar and Lena have the same count. What must the sort look at next, so that Lena always comes first? (picture: most-scores)
+4. Now the film. Gravel has a score from the February of an earlier year. Does it stay? Do Opal's January and March scores? (picture: february-only)
+5. Average the stars of each film's February scores. Which films are level, and which one do we keep? (picture: best-average)
+6. Suppose one February filter covers both halves. Who wins the member half then? And if there is no filter at all, which film wins? (picture: one-rule)
+7. Each half is now one row with one column. How do we put the two rows in one column? (picture: stack)
+8. A member and a film are both called Carmen, and both win. How many rows should come back? (picture: same-words)
+9. If no score is in February, how many rows does the film half give? What is the answer then? (picture: quiet-february)
 
 ## Traps
 
-- **Using the same dates for both parts.** The member count can drift when a date filter reaches it. Ask whether a March score should change who has the most scores. Run `outside-february`.
-- **Ignoring the tie on the film average.** Two films can share a February average. Ask which title should come back when the averages are equal. Run `tied-films`.
-- **Ignoring the tie on the count.** Two members can give the same number of scores. Ask how the query decides between them. Run `tied-raters`.
-- **Forgetting the empty February.** A table can have scores but none in February. Ask what the film part returns then. Run `no-february`.
+- **February for both halves.** The candidate filters the scores once, then counts and averages what is left. Ask: "Does a March score count toward a member's total?" Let them run `outside-february`.
+- **No February filter.** The candidate averages every score a film has. Ask: "Which of Opal's scores may the average use?" Let them run `ties-and-dates`.
+- **The tie on the count goes the wrong way.** The sort takes the last name, or does not look at the name at all. Ask: "Two members gave two scores each. Which one does your sort put first, and why?" Let them run `tied-raters`.
+- **The tie on the average goes the wrong way.** The same slip in the film half. Ask: "Two films have the same average. What decides between them?" Let them run `tied-films`.
+- **A repeated name is dropped.** The candidate stacks the rows with a plain UNION. Ask: "What does UNION do with two rows that read the same?" Let them run `shared-name`.
 
 ## Prerequisites
 
-- Counting rows per group with GROUP BY.
-- Filtering a text date by its month.
-- Sorting on a second key to break ties.
-- Putting two results together in one column.
+- Joining two tables on a shared key.
+- Counting and averaging the rows of each group.
+- Reading the month from a text date.
+- Sorting by more than one column.
