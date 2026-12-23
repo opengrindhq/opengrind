@@ -2,7 +2,8 @@ def next_greatest_letter(letters: list[str], target: str) -> str:
     low, high = 0, len(letters)
     while low < high:
         mid = (low + high) // 2
-        if letters[mid] <= target:
+        letter = letters[mid]
+        if letter <= target:
             low = mid + 1
         else:
             high = mid

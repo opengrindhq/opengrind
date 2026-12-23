@@ -7,7 +7,8 @@ function nextGreatestLetter(letters, target) {
     let low = 0, high = letters.length;
     while (low < high) {
         const mid = Math.floor((low + high) / 2);
-        if (letters[mid] <= target) {
+        const letter = letters[mid];
+        if (letter <= target) {
             low = mid + 1;
         } else {
             high = mid;
