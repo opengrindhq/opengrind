@@ -1,5 +1,5 @@
 def num_subarray_product_less_than_k(nums, k):
-    # Wrong on purpose: adds one for each right edge that has a valid window, not the window's width.
+    # Wrong on purpose: adds one for each right edge, not the window's width.
     if k <= 1:
         return 0
     product, left, count = 1, 0, 0

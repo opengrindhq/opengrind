@@ -9,5 +9,6 @@ def num_subarray_product_less_than_k(nums: list[int], k: int) -> int:
         while product >= k:
             product //= nums[left]
             left += 1
-        count += right - left + 1
+        added = right - left + 1
+        count += added
     return count

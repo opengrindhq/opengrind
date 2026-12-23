@@ -1,17 +1,47 @@
 ## Try every start
 
-Take each position as the start of a run. Multiply the values one at a time, moving right. Once the product reaches `k`, stop, because every longer run from this start has a product of at least `k` too. Count the runs that stayed below `k`.
+A list of n values has about n²/2 runs of neighbours, and any of them might count. We need the total without multiplying out each one.
 
-This is correct, and it stops early when values are large. In the worst case it checks about n²/2 runs, so it is O(n²) time and O(1) space. When every value is 1 and `k` is large, no run stops early, and this takes too long at the largest size.
+The plain way takes each value as a start and multiplies its way right. Every value is at least 1, so the product never gets smaller as the run grows. Once it reaches `k`, every longer run from that start is too big as well, and we can stop.
 
-## Sliding window
+The picture below walks the last example. The grid has a cell for every run: its row is the start, its column the end. Each step settles one row, and the answer is the number of blue cells.
 
-Keep a window from a left edge to a right edge, along with the product of its values. Move the right edge one step to the right and multiply in its value. While the product is at least `k`, divide out the value at the left edge and move the left edge right.
+<figure data-figure="every-start"></figure>
 
-Every value is at least 1, so the product never shrinks as the window grows. Once the window is too big, moving the left edge is the only way back under `k`, and the left edge never has to move back. Each value enters and leaves the window once, so the work is O(n) time and O(1) space.
+No start is skipped, so the count is right. But stopping early only helps when the products grow fast. With 30,000 ones and a large `k`, no walk ever stops, and that is about 450 million runs. The time is O(n²). We keep only a product and a count, so the space is O(1).
 
-For each right edge, every start inside the window gives a valid run, and there are `right - left + 1` of them. Add that width to the count.
+The lower rows show the waste: later walks multiply the same neighbours again.
 
-Take `nums = [2, 3, 4]` with `k = 10`. At the first value, the window is `[2]`, with product 2, and adds 1. At the second, the window is `[2, 3]`, with product 6, and adds 2. At the third, the product is 24, so the left value 2 goes, giving 12, then the left value 3 goes, giving 4. The window is `[4]` and adds 1. The total is 4.
+## Slide a window across the list
 
-If `k` is 1 or less, no run qualifies, because every product is at least 1. The code returns 0 at once.
+When a walk from one start gets too big, the next start holds the same values without the first. We already know their product. Divide out the first value, and there is no need to start again.
+
+So keep one run, from `left` to `right`, and its product. This run is called a window. Take in one value on the right. While the product is at least `k`, divide out the value at `left` and move `left` one place right.
+
+That leaves the longest run ending at `right` whose product is below `k`. Any later start inside the window gives a shorter run, which only leaves values out, so it counts too. So the number of runs that end at `right` and count is the number of starts in the window: `right - left + 1`.
+
+The picture below runs this on the same list. This time each step settles a column: every run that ends at `right`. Watch the green cells, and check that there is one for each box in the window.
+
+<figure data-figure="window"></figure>
+
+The cells that count are the same eleven as before. This technique is called a sliding window.
+
+### Why nothing is missed
+
+`left` passes a start only when the run from there to `right` has a product of at least `k`. Adding more values can't make it smaller. So that start is finished for every later `right` too, and `left` never has to go back.
+
+Every run ends at exactly one place. We count it when `right` is there, so each run that fits is counted once.
+
+### The traps
+
+**Counting a product equal to `k`.** The limit is strict, so the window must shrink while the product is at least `k`, not only while it is above. The second example starts with a value equal to `k`. The picture below shows the window going empty, with `left` one place past `right`. The width is then 0, so nothing is added.
+
+<figure data-figure="equal-to-k"></figure>
+
+**Adding one for each `right`.** The last step above adds two runs: the pair of ones, and the last one alone. Adding only one there gives 2, but the answer is 3.
+
+**Forgetting a tiny `k`.** An empty window has a product of 1. If `k` is 0 or 1, that is still not below `k`, so the loop would keep dropping values past `right`. No product is ever below 1, so return 0 before starting.
+
+### Cost
+
+There is a loop inside a loop, but `left` only moves forward. Each value enters the window once and leaves at most once. That is at most `2n` moves, so the time is O(n). We store two positions, a product and a count, so the space is O(1).

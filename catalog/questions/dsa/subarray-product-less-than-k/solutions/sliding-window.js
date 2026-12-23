@@ -14,7 +14,8 @@ function numSubarrayProductLessThanK(nums, k) {
             product /= nums[left];
             left++;
         }
-        count += right - left + 1;
+        const added = right - left + 1;
+        count += added;
     }
     return count;
 }
