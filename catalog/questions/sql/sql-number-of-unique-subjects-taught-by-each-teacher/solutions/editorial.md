@@ -42,7 +42,7 @@ DISTINCT works inside one group at a time. Kofi and Lena both teach Algebra, and
 
 ### Step 5: count the right column, as it is
 
-Two other queries look almost the same and give wrong numbers. The first counts departments instead of subjects.
+Two other queries look almost the same and give wrong numbers. The first counts the different departments instead of the subjects.
 
 <figure data-figure="departments"></figure>
 
@@ -90,7 +90,7 @@ At mid level, get the repeats and the NULLs right. At senior level, also explain
 
 ## Reduce to tutor and subject pairs first
 
-The other way removes the repeats before it counts. An inner query keeps each pair of tutor and subject once, and the outer query counts the pairs for each tutor.
+The other way removes the repeats before it counts. An inner query keeps each pair of tutor and subject once, and the outer query groups those pairs by tutor and counts their subjects.
 
 <figure data-figure="pairs-first"></figure>
 
