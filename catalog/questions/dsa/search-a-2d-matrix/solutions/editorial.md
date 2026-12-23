@@ -36,7 +36,7 @@ Each look drops only cells that can't hold the target. They are the middle itsel
 
 Two slips break this:
 
-- **Dividing by the number of rows.** A row holds `n` cells, so `n` is the divisor. On a square grid the mistake doesn't show. On `one-column-hit`, with four rows and one column, it reads outside the grid.
+- **Dividing by the number of rows.** A row holds `n` cells, so `n` is the divisor. On a square grid the mistake doesn't show. On `one-column-hit`, with four rows and one column, it fails.
 - **Picking the row with `target < row's last value`.** A target equal to that last value moves on to the next row and is never found. On `trap-row-end`, 6 is the last value of the first row, and this returns false.
 
 ### Cost
