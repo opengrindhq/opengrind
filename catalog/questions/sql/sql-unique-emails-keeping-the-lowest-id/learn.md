@@ -1,31 +1,33 @@
 ## Pattern
 
-Keeping one row from each group of copies, and deciding which copy survives.
+Keep one whole row from each group of copies, chosen by a rule.
 
 ## Key insight
 
-Copies of an email form a group. Inside each group one row wins, the one with the smallest roster_id. Pick that winner by comparing ids inside the group, then keep only the winners. The order the rows were typed in plays no part.
+The email decides which rows are copies, and the smallest roster_id decides which copy stays. Number the rows of each email from the smallest id up, and the row to keep is always number 1. One filter then does the rest, and each kept row stays whole.
 
 ## Questions that lead there
 
-1. In the example, how many rows carry milo@choir.example? Which of them should stay?
-2. Why should row 4 go and row 2 stay? What single rule chooses between them?
-3. Hana has two rows, but with two different emails. Should either one disappear? What makes two rows copies of each other?
-4. Suppose a sixth row had Ruth's email and an id bigger than 5. Could it ever survive?
-5. For one email, how would you find its smallest roster_id using only the rows that carry that email?
-6. Once you know the winners, how would you return the whole rows that match them?
-7. Ruth's email appears only once, so it has no copy to beat. What should happen to her row?
+1. Look at the roster (picture: roster). How many rows should the result have, and how do you know?
+2. Suppose we keep only the emails that appear once. Who is left, and who is missing? (picture: once-only)
+3. Each email has to keep one row. If we keep the copy that was typed first, which id stays for Ada? Is it the one we want? (picture: typed-first)
+4. Bea's row comes out right with that rule. Why is that luck? (picture: typed-first)
+5. We want to compare each row only with the rows that share its email. What splits the rows that way, and what puts the smallest id at the top? (picture: numbered)
+6. Count down each list, starting again at the next. Which number does the row we want always get? (picture: numbered)
+7. Why can the filter on that number not sit in the same SELECT that computes it? Where does it go? (picture: first-places)
+8. Now two people share one email, and one of them has a second email. What goes wrong if we number the rows by name? (picture: name-or-email)
+9. A shorter query groups by email and takes the smallest id and the smallest name. Which row of the table does it return for the shared email? (picture: mixed-row)
 
 ## Traps
 
-- **Keeping the first row typed.** They take whichever copy comes first in the table. Ask: "Does the typed order decide the survivor, or the id?" Let them run `ids-out-of-order`.
-- **Dropping every repeated email.** They keep only emails that appear once. Ask: "Should Milo's first sign-up vanish just because the email came again?" Let them run `three-copies`.
-- **Treating one name as one singer.** They group by singer_name. Ask: "Are the two Sams on rows 1 and 2 the same singer?" Let them run `same-name-two-emails`.
-- **Losing rows without a copy.** They filter out anything that has no duplicate. Ask: "What does your query return for a table with no repeats at all?" Let them run `all-unique`.
+- **Dropping every repeated email.** The candidate keeps only emails that appear once. Ask: "Pip signed up three times with one email. How many rows should Pip have in the result?" Let them run `three-copies`.
+- **Keeping the first copy typed.** The candidate takes whichever copy comes first in the table. Ask: "Ada's id 8 was typed before id 6. Which one does the question ask for?" Let them run `ids-out-of-order`.
+- **Grouping by name.** The candidate treats rows with one singer_name as copies. Ask: "Sam has two emails. Should Sam lose a row?" Let them run `shared-address`.
+- **Building a row from two.** The candidate groups by email and takes the smallest of each column. Ask: "Your result says id 5 is Ana. Who is on row 5 of the table?" Let them run `shared-address`.
 
 ## Prerequisites
 
-- Filtering rows with WHERE and a comparison.
-- Grouping rows by one column and reading each group.
-- Comparing two rows of the same table.
-- Knowing that a number column can decide between copies.
+- Filtering rows with WHERE.
+- Grouping rows, and why a group collapses them to one row.
+- What a window function is, at least in outline.
+- Reading one query from another with WITH.

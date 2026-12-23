@@ -1,26 +1,32 @@
 ## Pattern
 
-Keep a list of days that are still waiting for an answer, and settle the ones a new day answers.
+Keep the days that are still waiting on a stack, and let each new day answer the ones it is warmer than.
 
 ## Key insight
 
-A day that is still waiting can only be answered by a warmer day. When a warm day arrives, it settles every waiting day that is colder than it. The waiting days stay in order by temperature, so the ones that get settled are always at the top of the list. Each day is added once and removed once.
+A day still waiting has met no warmer day yet. So the waiting days never get warmer from oldest to newest, and the newest is the coldest. A new day checks the newest first and stops at the first one that isn't colder.
 
 ## Questions that lead there
 
-1. If you looked forward from every day separately, how many comparisons would that take in the worst case?
-2. When a day arrives, which earlier days can it settle?
-3. Does a day that has been settled ever need to be looked at again?
-4. In what order are the waiting days, by temperature, from bottom to top?
-5. Should the list hold temperatures or day numbers? Why would day numbers be enough?
-6. How many times does each day enter and leave the list?
+1. Show `question`. How long does day 0 wait? How did you find out?
+2. What is the simplest way to do that for every day? Show `scan-each-day`, then step through it.
+3. Look at column 4 of the grid. How many days find day 4, each on its own?
+4. If the temperatures never rise, how many looks is that for 100,000 days?
+5. Turn it round. When day 4 arrives, which earlier days can it answer?
+6. Days 0, 1 and 2 are all still waiting. Could day 1 be warmer than day 0? Why not?
+7. So which waiting day should a new day check first, and when can it stop? Show `waiting-days`, then step through it.
+8. Day 3 is as warm as day 2. What should happen?
+9. How many times can one day go on the stack, and come off? Show `skipped-looks`, and ask why each cross is safe.
+10. Which days are on the stack at the end, and what are their answers?
 
 ## Traps
 
-- **Counting an equal day as warmer.** A day that matches the waiting one should not settle it. Ask: "Does an equal reading answer the question?" Let them run `ties-trap`.
-- **Looking only at tomorrow.** The first warmer day can be several days later. Let them run `next-day-trap`.
+- **Counting an equal day as warmer.** Ask: "Does an equal day end the wait?" Let them run `ties-trap`.
+- **Looking only at tomorrow.** Ask what happens when the warmer day comes two days later. Let them run `next-day-trap`.
+- **Storing only temperatures.** Ask how they would work out the gap. A day number gives the gap and the temperature.
+- **Calling it quadratic.** There is a loop inside a loop. Ask how many days can come off the stack in the whole run.
 
 ## Prerequisites
 
 - Using a stack: push, pop and look at the top.
-- Walking an array while keeping state from earlier items.
+- Walking an array while keeping something from earlier items.

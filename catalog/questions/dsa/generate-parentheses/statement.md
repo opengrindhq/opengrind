@@ -1,8 +1,10 @@
-Given `n` pairs of parentheses, return every string that is well-formed and uses exactly those `n` pairs.
+Given `n`, return every well-formed string made of exactly `n` pairs of parentheses.
 
-A string is well-formed when each opening parenthesis can be matched with a closing one that comes after it, and every parenthesis is matched. Strings that close a parenthesis before it has been opened are not well-formed.
+A string is well-formed when every `(` is closed by its own `)` later in the string. So `(())` is well-formed, but `)(` and `(()` are not.
 
-Return the strings in any order.
+<figure data-figure="question"></figure>
+
+Return each string once, in any order.
 
 ## Constraints
 

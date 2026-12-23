@@ -169,10 +169,16 @@ internal sealed class SheetDialog
 
     public void Hide() => Dialog.Hide();
 
+    /// A dialog is about to come up, and it has gone. `LibraryScreen` listens: a page that came while it was up takes the keyboard.
+    public static event Action? Showing;
+    public static event Action? Gone;
+
     public async Task ShowAsync()
     {
+        Showing?.Invoke();
         try { await Dialog.ShowAsync(); }
         catch (Exception e) { Log.Error($"A sheet couldn't be shown: {e.Message}"); }
+        Gone?.Invoke();
     }
 
     private void OnKey(object sender, KeyRoutedEventArgs e)
