@@ -1,0 +1,316 @@
+format: 1
+tables:
+  dataset: mixed-members
+  queries:
+    checkins: |
+      SELECT member_id, checked_in_at, zone FROM gym_checkins ORDER BY checkin_id
+    whole: |
+      WITH marked AS (
+        SELECT member_id, checked_in_at,
+               (SELECT MAX(checked_in_at) FROM gym_checkins) AS newest,
+               ROW_NUMBER() OVER (PARTITION BY member_id ORDER BY checked_in_at DESC) AS place,
+               COUNT(*) OVER (PARTITION BY member_id) AS checkins
+        FROM gym_checkins
+      ), picked AS (
+        SELECT member_id, MAX(checked_in_at) AS picked_at FROM marked WHERE checked_in_at < newest GROUP BY member_id
+      )
+      SELECT m.member_id, substr(m.checked_in_at, 1, 10), 'c' || m.member_id,
+             CASE WHEN m.checked_in_at = m.newest THEN 'the cutoff'
+                  WHEN m.checked_in_at = p.picked_at AND (m.place = 2 OR m.checkins = 1) THEN 'picked, right'
+                  WHEN m.checked_in_at = p.picked_at THEN 'picked, wrong'
+                  WHEN m.place = 2 THEN 'missed'
+                  ELSE 'not picked' END
+      FROM marked m JOIN picked p ON p.member_id = m.member_id
+      ORDER BY m.checked_in_at DESC
+    numbered: |
+      SELECT member_id, substr(checked_in_at, 1, 10), 'c' || member_id,
+             ROW_NUMBER() OVER (PARTITION BY member_id ORDER BY checked_in_at DESC),
+             COUNT(*) OVER (PARTITION BY member_id),
+             CASE WHEN ROW_NUMBER() OVER (PARTITION BY member_id ORDER BY checked_in_at DESC) = 2 THEN 'kept'
+                  WHEN COUNT(*) OVER (PARTITION BY member_id) = 1 THEN 'lost'
+                  ELSE 'goes' END,
+             CASE WHEN ROW_NUMBER() OVER (PARTITION BY member_id ORDER BY checked_in_at DESC) = 2 THEN 'place = 2'
+                  WHEN COUNT(*) OVER (PARTITION BY member_id) = 1 THEN 'only row'
+                  ELSE 'goes' END
+      FROM gym_checkins ORDER BY member_id, checked_in_at DESC
+    kept: |
+      WITH ranked AS (
+        SELECT member_id, checked_in_at, zone,
+               ROW_NUMBER() OVER (PARTITION BY member_id ORDER BY checked_in_at DESC) AS place,
+               COUNT(*) OVER (PARTITION BY member_id) AS checkins
+        FROM gym_checkins
+      )
+      SELECT member_id, checked_in_at, zone
+      FROM ranked
+      WHERE place = 2 OR (checkins = 1 AND place = 1)
+      ORDER BY member_id
+    guarded: |
+      WITH ranked AS (
+        SELECT member_id, checked_in_at,
+               ROW_NUMBER() OVER (PARTITION BY member_id ORDER BY checked_in_at DESC) AS place,
+               COUNT(*) OVER (PARTITION BY member_id) AS checkins
+        FROM gym_checkins
+      )
+      SELECT member_id, substr(checked_in_at, 1, 10), checkins, 'c' || member_id,
+             CASE WHEN place = 2 AND checkins > 2 THEN 'place = 2' WHEN checkins = 1 AND place = 1 THEN 'only row' ELSE 'lost' END
+      FROM ranked WHERE place = 2 OR (checkins = 1 AND place = 1) ORDER BY member_id
+    steps: |
+      WITH latest AS (
+        SELECT member_id, MAX(checked_in_at) AS last_at FROM gym_checkins GROUP BY member_id
+      ), earlier AS (
+        SELECT g.member_id, MAX(g.checked_in_at) AS prior_at
+        FROM gym_checkins g JOIN latest l ON l.member_id = g.member_id
+        WHERE g.checked_in_at < l.last_at GROUP BY g.member_id
+      )
+      SELECT l.member_id, substr(l.last_at, 1, 10), substr(e.prior_at, 1, 10), substr(COALESCE(e.prior_at, l.last_at), 1, 10), c.zone, 'c' || l.member_id
+      FROM latest l LEFT JOIN earlier e ON e.member_id = l.member_id
+      JOIN gym_checkins c ON c.member_id = l.member_id AND c.checked_in_at = COALESCE(e.prior_at, l.last_at)
+      ORDER BY l.member_id
+    one: {value: true, sql: "SELECT member_id FROM gym_checkins GROUP BY member_id ORDER BY COUNT(*)  LIMIT 1"}
+    two: {value: true, sql: "SELECT member_id FROM gym_checkins GROUP BY member_id HAVING COUNT(*) = 2"}
+    many: {value: true, sql: "SELECT member_id FROM gym_checkins GROUP BY member_id ORDER BY COUNT(*) DESC LIMIT 1"}
+    one_n: {value: true, sql: "SELECT COUNT(*) FROM gym_checkins WHERE member_id = (SELECT member_id FROM gym_checkins GROUP BY member_id ORDER BY COUNT(*)  LIMIT 1)"}
+    two_n: {value: true, sql: "SELECT COUNT(*) FROM gym_checkins WHERE member_id = (SELECT member_id FROM gym_checkins GROUP BY member_id HAVING COUNT(*) = 2)"}
+    many_n: {value: true, sql: "SELECT COUNT(*) FROM gym_checkins WHERE member_id = (SELECT member_id FROM gym_checkins GROUP BY member_id ORDER BY COUNT(*) DESC LIMIT 1)"}
+    two_prior: {value: true, sql: "SELECT substr(checked_in_at, 1, 10) FROM gym_checkins WHERE member_id = (SELECT member_id FROM gym_checkins GROUP BY member_id HAVING COUNT(*) = 2) ORDER BY checked_in_at DESC LIMIT 1 OFFSET 1"}
+    many_last: {value: true, sql: "SELECT substr(checked_in_at, 1, 10) FROM gym_checkins WHERE member_id = (SELECT member_id FROM gym_checkins GROUP BY member_id ORDER BY COUNT(*) DESC LIMIT 1) ORDER BY checked_in_at DESC LIMIT 1 OFFSET 0"}
+    many_prior: {value: true, sql: "SELECT substr(checked_in_at, 1, 10) FROM gym_checkins WHERE member_id = (SELECT member_id FROM gym_checkins GROUP BY member_id ORDER BY COUNT(*) DESC LIMIT 1) ORDER BY checked_in_at DESC LIMIT 1 OFFSET 1"}
+    top_day: {value: true, sql: "SELECT substr(MAX(checked_in_at), 1, 10) FROM gym_checkins"}
+    top_who: {value: true, sql: "SELECT member_id FROM gym_checkins ORDER BY checked_in_at DESC LIMIT 1"}
+    first: {value: true, sql: "SELECT MIN(p) FROM (SELECT ROW_NUMBER() OVER (PARTITION BY member_id ORDER BY checked_in_at DESC) AS p FROM gym_checkins)"}
+    wanted_place: {value: true, sql: "SELECT 2"}
+    members: {value: true, sql: "SELECT COUNT(DISTINCT member_id) FROM gym_checkins"}
+  answer: kept
+figures:
+  - id: desk
+    title: Three members and their check-ins
+    look: sketch
+    say:
+      stages:
+        rows-in: "Member {{given.one}} came in once, member {{given.two}} twice and member {{given.many}} came {{given.many_n}} times. We want one row for each member."
+        wanted-rows: "The marked rows are the ones we want. Members {{given.two}} and {{given.many}} get the check-in just before their own latest; member {{given.one}} has only one, so that one is the answer."
+    figures:
+      - id: desk-rows
+        form: grid
+        title: "gym_checkins"
+        reveal: [{id: rows-in, role: setup, label: "the check-ins"}]
+        grid:
+          style: table
+          columns: [member_id, checked_in_at, zone]
+          from: {each: "{{given.checkins}}", pick: ["[0]", "[1]", "[2]"], tones: [{is: "{{given.one}}", tone: c1}, {is: "{{given.two}}", tone: c2}, {is: "{{given.many}}", tone: c3}]}
+      - id: wish
+        form: grid
+        title: "the rows we want"
+        reveal: [{id: wanted-rows, role: answer, label: "the rows we want"}]
+        grid:
+          style: table
+          columns: [member_id, checked_in_at, zone]
+          from: {each: "{{given.kept}}", pick: ["[0]", "[1]", "[2]"], tones: [{is: "{{given.one}}", tone: c1}, {is: "{{given.two}}", tone: c2}, {is: "{{given.many}}", tone: c3}]}
+    rows: [[desk-rows], [wish]]
+    marks:
+      - {id: wanted-single, kind: highlight, at: ["desk-rows:0/*"], tone: good, reveal: wanted-rows}
+      - {id: wanted-pair, kind: highlight, at: ["desk-rows:1/*"], tone: good, reveal: wanted-rows}
+      - {id: wanted-many, kind: highlight, at: ["desk-rows:5/*"], tone: good, reveal: wanted-rows}
+
+  - id: one-cutoff
+    title: One cutoff for the whole gym
+    look: sketch
+    say:
+      stages:
+        newest-of-all: "A tempting start: find the newest check-in in the table, member {{given.top_who}}'s on {{given.top_day}}, and use it as the cutoff for everyone."
+        before-cutoff: "Then take each member's latest check-in before that cutoff. Member {{given.many}}'s own latest, {{given.many_last}}, is already before it, so it is picked by mistake, and {{given.many_prior}}, the right row, is missed."
+    figures:
+      - id: queue
+        form: grid
+        title: "each check-in's day, newest first"
+        reveal: [{id: newest-of-all, role: setup, label: "the whole table sorted"}]
+        grid:
+          style: table
+          columns: [member, day]
+          from: {each: "{{given.whole}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: &who [{is: c1, tone: c1}, {is: c2, tone: c2}, {is: c3, tone: c3}]}
+      - id: fate
+        form: grid
+        title: "one cutoff"
+        reveal: [{id: before-cutoff, role: answer, label: "what one cutoff picks"}]
+        grid:
+          style: table
+          columns: [result]
+          from: {each: "{{given.whole}}", pick: ["[3]"], tones: [{is: "the cutoff", tone: muted}, {is: "picked, right", tone: good}, {is: "picked, wrong", tone: bad}, {is: "missed", tone: bad}, {is: "not picked", tone: muted}]}
+    rows: [[queue, fate]]
+    marks:
+      - {id: cutoff-row, kind: highlight, at: ["queue:0/*"], tone: warn, reveal: newest-of-all}
+
+  - id: lists
+    title: A list for each member, numbered from the latest
+    look: sketch
+    say:
+      stages:
+        own-lists: "PARTITION BY member_id gives each member a list of their own. ORDER BY checked_in_at DESC puts the latest at the top; a member's times never repeat, so there are no ties."
+        counted-down: "ROW_NUMBER counts down each list and starts again at {{given.first}} for the next member. So place {{given.first}} is a member's own latest, and place {{given.wanted_place}} is the one just before it."
+    figures:
+      - id: split
+        form: grid
+        title: "one list for each member"
+        reveal: [{id: own-lists, role: setup, label: "each member's list, latest first"}]
+        grid:
+          style: table
+          columns: [member, day]
+          from: {each: "{{given.numbered}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: *who}
+      - id: count
+        form: grid
+        title: "ROW_NUMBER"
+        reveal: [{id: counted-down, role: answer, label: "the place in each list"}]
+        grid:
+          style: table
+          columns: [place]
+          from: {each: "{{given.numbered}}", pick: ["[3]"], tones: [{is: "{{given.wanted_place}}", tone: good}]}
+    rows: [[split, count]]
+
+  - id: second-only
+    title: Keeping place two and nothing else
+    look: sketch
+    say:
+      stages:
+        first-query: "WHERE can't see a place made in its own query. So a first query, named ranked, makes the places, and a second query filters them."
+        second-filter: "WHERE place = {{given.wanted_place}} is right for members {{given.two}} and {{given.many}}. Member {{given.one}}'s list stops at place {{given.first}}, so no row passes and member {{given.one}} is wrongly lost."
+    figures:
+      - id: ranked-rows
+        form: grid
+        title: "ranked"
+        reveal: [{id: first-query, role: setup, label: "the numbered check-ins"}]
+        grid:
+          style: table
+          columns: [member, day]
+          from: {each: "{{given.numbered}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: *who}
+      - id: ranked-place
+        form: grid
+        title: "its place"
+        reveal: [{id: first-query, role: setup, label: "the numbered check-ins"}]
+        grid:
+          style: table
+          columns: [place]
+          from: {each: "{{given.numbered}}", pick: ["[3]"]}
+      - id: passes
+        form: grid
+        title: "the filter"
+        reveal: [{id: second-filter, role: answer, label: "what the filter keeps"}]
+        grid:
+          style: table
+          columns: [result]
+          from: {each: "{{given.numbered}}", pick: ["[5]"], tones: [{is: "kept", tone: good}, {is: "lost", tone: bad}, {is: "goes", tone: muted}]}
+    rows: [[ranked-rows, ranked-place, passes]]
+
+  - id: list-size
+    title: A second rule for a list of one
+    look: sketch
+    say:
+      stages:
+        sizes: "COUNT(*) OVER (PARTITION BY member_id) writes the length of the list, checkins, on each of its rows. Only member {{given.one}}'s list has a length of {{given.one_n}}."
+        two-rules: "Keep a row in place {{given.wanted_place}}, or the only row of a list of {{given.one_n}}. A list of {{given.one_n}} has no place {{given.wanted_place}}, and a longer list has exactly one, so each list keeps exactly one row."
+        final-rows: "ranked also carries the full time and the zone, so the second query returns them for the {{given.members}} kept rows. ORDER BY member_id sorts the result."
+    figures:
+      - id: sized
+        form: grid
+        title: "ranked"
+        reveal: [{id: sizes, role: setup, label: "the places and the list lengths"}]
+        grid:
+          style: table
+          columns: [member, day]
+          from: {each: "{{given.numbered}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: *who}
+      - id: sized-counts
+        form: grid
+        title: "its numbers"
+        reveal: [{id: sizes, role: setup, label: "the places and the list lengths"}]
+        grid:
+          style: table
+          columns: [place, checkins]
+          from: {each: "{{given.numbered}}", pick: ["[3]", "[4]"]}
+      - id: why
+        form: grid
+        title: "kept by"
+        reveal: [{id: two-rules, role: answer, label: "the two rules"}]
+        grid:
+          style: table
+          columns: [rule]
+          from: {each: "{{given.numbered}}", pick: ["[6]"], tones: [{is: "place = 2", tone: good}, {is: "only row", tone: good}, {is: "goes", tone: muted}]}
+      - id: result
+        form: grid
+        title: "the result"
+        reveal: [{id: final-rows, role: answer, label: "one row for each member"}]
+        grid:
+          style: table
+          columns: [member_id, checked_in_at, zone]
+          from: {each: "{{given.kept}}", pick: ["[0]", "[1]", "[2]"], tones: [{is: "{{given.one}}", tone: c1}, {is: "{{given.two}}", tone: c2}, {is: "{{given.many}}", tone: c3}]}
+    rows: [[sized, sized-counts, why], [result]]
+
+  - id: strict-guard
+    title: Asking for more than two check-ins
+    look: sketch
+    say:
+      stages:
+        right-rows: "These are the right rows, with each member's number of check-ins. It is tempting to trust place {{given.wanted_place}} only when checkins > {{given.wanted_place}}."
+        guard-fails: "Member {{given.two}} has exactly {{given.two_n}} check-ins, so the extra test fails and the right row, {{given.two_prior}}, is lost. Member {{given.one}} is still kept, by the rule for a list of {{given.one_n}}."
+    figures:
+      - id: rights
+        form: grid
+        title: "the right rows"
+        reveal: [{id: right-rows, role: setup, label: "the right rows and the list lengths"}]
+        grid:
+          style: table
+          columns: [member, day, checkins]
+          from: {each: "{{given.guarded}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}", tones: *who}
+      - id: guard
+        form: grid
+        title: "with the extra test"
+        reveal: [{id: guard-fails, role: answer, label: "what the extra test loses"}]
+        grid:
+          style: table
+          columns: [kept_by]
+          from: {each: "{{given.guarded}}", pick: ["[4]"], tones: [{is: "place = 2", tone: good}, {is: "only row", tone: good}, {is: "lost", tone: bad}]}
+    rows: [[rights, guard]]
+
+  - id: without-places
+    title: The same rows without places
+    look: sketch
+    say:
+      stages:
+        own-latest: "Another way to the same rows, with no numbering. GROUP BY member_id with MAX(checked_in_at) finds each member's own latest, marked here."
+        one-before: "Leave those latest rows out and take MAX again: that gives the green rows. Member {{given.one}} has no row left, so a LEFT JOIN from latest keeps the member, with NULL."
+        fall-back: "COALESCE takes the first value that is not NULL: the check-in before if there is one, else the latest. Joining back on member and time finds its zone."
+    figures:
+      - id: again
+        form: grid
+        title: "the check-ins"
+        reveal: [{id: own-latest, role: setup, label: "each member's own latest"}]
+        grid:
+          style: table
+          columns: [member, day]
+          from: {each: "{{given.numbered}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: *who}
+      - id: tops
+        form: grid
+        title: "latest"
+        reveal: [{id: own-latest, role: setup, label: "each member's own latest"}]
+        grid:
+          style: table
+          columns: [member, last_day]
+          from: {each: "{{given.steps}}", pick: ["[0]", "[1]"], tone: "{{.[5]}}", tones: *who}
+      - id: priors
+        form: grid
+        title: "after the LEFT JOIN"
+        reveal: [{id: one-before, role: answer, label: "the latest before that one"}]
+        grid:
+          style: table
+          columns: [member, prior_day]
+          from: {each: "{{given.steps}}", pick: ["[0]", "[2]"], tones: [{is: "{{given.one}}", tone: c1}, {is: "{{given.two}}", tone: c2}, {is: "{{given.many}}", tone: c3}, {is: "NULL", tone: bad}]}
+      - id: picks
+        form: grid
+        title: "picked"
+        reveal: [{id: fall-back, role: answer, label: "the fallback and the zone"}]
+        grid:
+          style: table
+          columns: [member, day, zone]
+          from: {each: "{{given.steps}}", pick: ["[0]", "[3]", "[4]"], tones: [{is: "{{given.one}}", tone: c1}, {is: "{{given.two}}", tone: c2}, {is: "{{given.many}}", tone: c3}]}
+    rows: [[again, tops], [priors, picks]]
+    marks:
+      - {id: own-tops, kind: highlight, at: ["again:0/*", "again:1/*", "again:3/*"], tone: warn, reveal: own-latest}
+      - {id: next-ones, kind: highlight, at: ["again:2/*", "again:4/*"], tone: good, reveal: one-before}

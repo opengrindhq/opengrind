@@ -1,30 +1,31 @@
 ## Pattern
 
-Picking a fixed position, such as the second, from the rows of each group, with a fallback when a group is too small.
+Picking a fixed place, such as the second, from each group's rows, with a fallback for a group that is too small.
 
 ## Key insight
 
-Give each member's check-ins a place, counting from the latest down. Then the second latest is simply the row in place two. A member with one check-in has no place two, so that member needs its own rule.
+Number each member's check-ins from the latest down. The second most recent is then the row in place two. A member with one check-in has no place two, so a second rule keeps the only row of a list of one. Every member matches exactly one of the two rules.
 
 ## Questions that lead there
 
-1. Take member 1 in the example. List their check-ins from latest to earliest. Which one should come back?
-2. For any check-in, how can you tell how many later check-ins the same member has?
-3. Suppose a member in the example had only one check-in. What should the answer be for them, and which rule would pick it?
-4. If you keep only the row in second place, which members disappear from the result?
-5. Does a member's latest check-in depend on any other member's check-ins at all?
-6. Member 3 in the example has four check-ins. Which one comes back, and why is the newest time in the whole table the wrong reference for them?
-7. Put your two rules together. How many rows come out for each member, and in what order?
+1. Look at the three members (picture: desk). Which check-in should come back for each of them, and what is different about member 1?
+2. Suppose we take the newest check-in of the whole gym as the cutoff for everyone. Which check-in does member 3 get, and why is it wrong? (picture: one-cutoff)
+3. What would give each member a list of their own, with the latest at the top? Once each list is numbered, what does place two mean? (picture: lists)
+4. Why must the filter on the place sit in a second query? (picture: second-only)
+5. If we keep only place two, which member disappears, and why? (picture: second-only)
+6. What does each row need to know so that we can spot a list of one? Can any member match both rules, or neither? (picture: list-size)
+7. Should place two count only for members with more than two check-ins? Try it on member 2. (picture: strict-guard)
+8. Without numbering, how could you find a member's latest check-in, then the one before it? What do you get for member 1? (picture: without-places)
 
 ## Traps
 
-- **Dropping the single check-in.** They keep only place two. Ask what place two looks like for a member who has only one row. Run `one-activity-member`.
-- **Treating two as the minimum.** They add a guard that wants more than two check-ins. Ask which check-in is second latest for a member with exactly two. Run `exactly-two-member`.
-- **Using one cutoff for everyone.** They compare each member with the newest time in the table. Ask whose latest check-in sets the cutoff in their query. Run `several-members-dates`.
+- **Dropping the single check-in.** The candidate keeps only place two. Ask: "What is in place two for a member who came in once?" Let them run `one-activity-member`.
+- **Asking for more than two.** The candidate keeps place two only for members with more than two check-ins. Ask: "Which check-in is second most recent for a member with exactly two?" Let them run `exactly-two-member`.
+- **One cutoff for everyone.** The candidate compares every member with the newest time in the table. Ask: "Whose check-in is that cutoff, and what does it do to a member who stopped coming earlier?" Let them run `several-members-dates`.
 
 ## Prerequisites
 
-- Grouping rows by one column.
-- Sorting rows by time within a group.
-- Comparing text dates, which sort in time order.
-- Handling a group that has too few rows.
+- Grouping rows by one column, and why a group collapses to one row.
+- Sorting rows from latest to earliest.
+- What a window function is, at least in outline.
+- Reading from a named query made with `WITH`.
