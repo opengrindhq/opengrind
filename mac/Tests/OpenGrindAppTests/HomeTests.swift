@@ -275,6 +275,7 @@ struct GoalPageScreenTests {
 @MainActor
 struct HomeClickTests {
     /// A page tall enough that nothing on it is scrolled away, in a window of its own that nobody sees.
+    @MainActor
     private final class Page {
         /// Takes clicks as the key window would, and stays where it is put: far off every screen.
         private final class FarWindow: NSWindow {
@@ -297,11 +298,16 @@ struct HomeClickTests {
 
         func close() { window.close() }
 
-        func settle() async throws {
-            for _ in 0..<8 {
+        /// The page once two looks in a row are the same: everything it had to load or move is in place.
+        func still() async throws -> Data {
+            var last: Data?
+            try await eventually("the page is still") {
                 view.layoutSubtreeIfNeeded()
-                try await Task.sleep(for: .milliseconds(40))
+                let now = try? drawn()
+                defer { last = now }
+                return now != nil && now == last
             }
+            return try #require(last)
         }
 
         func drawn() throws -> Data {
@@ -312,17 +318,27 @@ struct HomeClickTests {
 
         /// Clicks down (or up) the page at `x` until something was chosen: a control is found where it is, not where a test says.
         func click(x: CGFloat, y ys: StrideTo<CGFloat>, until chosen: () -> Bool) async throws {
-            for y in ys where !chosen() {
-                for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                    let event = try #require(NSEvent.mouseEvent(
-                        with: kind, location: CGPoint(x: x, y: Self.size.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                        windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+            let presses = ys.flatMap { y in [NSEvent.EventType.leftMouseDown, .leftMouseUp].map { (y, $0) } }
+            var next = 0
+            try await eventually("a click reached it") {
+                if chosen() { return true }
+                let (y, kind) = presses[next % presses.count]
+                next += 1
+                if let event = NSEvent.mouseEvent(
+                    with: kind, location: CGPoint(x: x, y: Self.size.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1) {
                     window.sendEvent(event)
-                    try await Task.sleep(for: .milliseconds(30))
                 }
+                return false
             }
-            #expect(chosen(), "a click reached it")
-            try await settle()
+        }
+
+        /// Waits until the page is drawn differently from `before`: what was chosen shows.
+        func redrawn(from before: Data) async throws {
+            try await eventually("the page shows what was chosen") {
+                view.layoutSubtreeIfNeeded()
+                return (try? drawn()).map { $0 != before } ?? false
+            }
         }
     }
 
@@ -345,11 +361,10 @@ struct HomeClickTests {
         }
         let page = Page(HomeScreen(app: app))
         defer { page.close() }
-        try await page.settle()
-        let first = try page.drawn()
+        let first = try await page.still()
         try await page.click(x: 130, y: stride(from: 60, to: 160, by: 8)) { app.memo(HomeScreen.roundMemo) != nil }
+        try await page.redrawn(from: first)
         #expect(app.path.isEmpty && app.section == .home)
-        #expect(try page.drawn() != first)
     }
 
     @Test("See all on Lists shows the rest of the cards, and a word of Also here opens its lists")
@@ -360,13 +375,12 @@ struct HomeClickTests {
         app.go(.lists)
         let page = Page(ListsView(app: app))
         defer { page.close() }
-        try await page.settle()
-        var before = try page.drawn()
+        var before = try await page.still()
         try await page.click(x: Page.size.width - Metrics.pageMargin - 20, y: stride(from: 90, to: 170, by: 8)) { app.memo(ListsView.allCardsMemo) != nil }
-        #expect(try page.drawn() != before)
-        before = try page.drawn()
+        try await page.redrawn(from: before)
+        before = try await page.still()
         try await page.click(x: Metrics.pageMargin + 90, y: stride(from: Page.size.height - 8, to: 400, by: -8)) { app.memo(ListsView.foldedMemo) != nil }
-        #expect(try page.drawn() != before)
+        try await page.redrawn(from: before)
         #expect(app.path.isEmpty && app.listSheet == nil)
     }
 }

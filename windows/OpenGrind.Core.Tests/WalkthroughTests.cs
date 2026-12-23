@@ -664,8 +664,8 @@ public class WalkthroughTests
         h.Talker.Enqueue("[STEP 2]", "[STEP 2] A read goes to the cache first.");
         await h.Engine.CandidateTyped("And the reads?");
         await h.Advance(3);
+        await Fakes.Eventually("asked again", () => h.Talker.Requests.Any(r => StateText(r).Contains("Your last reply was only a step tag", StringComparison.Ordinal)));
         Assert.False((await Lesson(h))?.WaitingForGoOn);
-        Assert.Contains(h.Talker.Requests, r => StateText(r).Contains("Your last reply was only a step tag", StringComparison.Ordinal));
         Assert.Contains("A reed goes to the cache", await h.SpokenLine(3), StringComparison.Ordinal);
     }
 
