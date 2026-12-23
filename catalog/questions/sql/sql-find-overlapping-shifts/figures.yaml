@@ -1,0 +1,395 @@
+# Find Overlapping Shifts: shifts on a clock, the two-sided time test, the search each shift makes, and the flags added up.
+format: 1
+tables:
+  dataset: two-bakers-one-day
+  queries:
+    listed: SELECT shift_id, baker, starts_at, ends_at FROM bakery_shifts ORDER BY shift_id
+    first_spans: |
+      SELECT shift_id, SUBSTR(starts_at, 12, 5), SUBSTR(ends_at, 12, 5)
+      FROM bakery_shifts WHERE baker = 'Nia' ORDER BY starts_at, shift_id
+    second_spans: |
+      SELECT shift_id, SUBSTR(starts_at, 12, 5), SUBSTR(ends_at, 12, 5)
+      FROM bakery_shifts WHERE baker = 'Omar' ORDER BY starts_at, shift_id
+    shared_spans: |
+      SELECT a.shift_id, b.shift_id, SUBSTR(MAX(a.starts_at, b.starts_at), 12, 5) AS s, SUBSTR(MIN(a.ends_at, b.ends_at), 12, 5)
+      FROM bakery_shifts a JOIN bakery_shifts b
+        ON b.baker = a.baker AND b.shift_id > a.shift_id AND b.starts_at < a.ends_at AND a.starts_at < b.ends_at
+      ORDER BY s
+    counted: |
+      WITH flagged AS (
+        SELECT s.baker AS baker,
+               EXISTS (SELECT 1 FROM bakery_shifts o
+                       WHERE o.baker = s.baker AND o.shift_id <> s.shift_id
+                         AND o.starts_at < s.ends_at AND s.starts_at < o.ends_at) AS is_clash
+        FROM bakery_shifts s
+      )
+      SELECT baker, SUM(is_clash) AS overlapping_shifts FROM flagged GROUP BY baker ORDER BY baker
+    picked_span: SELECT shift_id, SUBSTR(starts_at, 12, 5), SUBSTR(ends_at, 12, 5) FROM bakery_shifts WHERE shift_id = 3
+    beside: |
+      SELECT o.shift_id, SUBSTR(o.starts_at, 12, 5) AS s, SUBSTR(o.ends_at, 12, 5),
+             CASE WHEN o.starts_at < p.ends_at THEN 'yes' ELSE 'no' END,
+             CASE WHEN p.starts_at < o.ends_at THEN 'yes' ELSE 'no' END,
+             CASE WHEN o.starts_at < p.ends_at AND p.starts_at < o.ends_at THEN 'yes' ELSE 'no' END
+      FROM bakery_shifts o JOIN bakery_shifts p ON p.shift_id = 3 AND o.baker = p.baker AND o.shift_id <> p.shift_id
+      ORDER BY o.shift_id
+    searched: |
+      SELECT o.shift_id, o.baker, SUBSTR(o.starts_at, 12, 5), SUBSTR(o.ends_at, 12, 5),
+             CASE WHEN o.starts_at < s.ends_at AND s.starts_at < o.ends_at THEN 'yes' ELSE 'no' END,
+             CASE WHEN o.baker = s.baker THEN 'yes' ELSE 'no' END,
+             CASE WHEN o.shift_id <> s.shift_id THEN 'yes' ELSE 'no' END,
+             CASE WHEN o.starts_at < s.ends_at AND s.starts_at < o.ends_at AND o.baker = s.baker AND o.shift_id <> s.shift_id THEN 'yes' ELSE 'no' END
+      FROM bakery_shifts o JOIN bakery_shifts s ON s.shift_id = 5
+      ORDER BY o.shift_id
+    marked: |
+      SELECT s.shift_id, s.baker, SUBSTR(s.starts_at, 12, 5), SUBSTR(s.ends_at, 12, 5),
+             COALESCE((SELECT GROUP_CONCAT(i, ', ') FROM (
+               SELECT o.shift_id AS i FROM bakery_shifts o
+               WHERE o.baker = s.baker AND o.shift_id <> s.shift_id AND o.starts_at < s.ends_at AND s.starts_at < o.ends_at
+               ORDER BY o.shift_id)), 'none'),
+             EXISTS (SELECT 1 FROM bakery_shifts o
+                     WHERE o.baker = s.baker AND o.shift_id <> s.shift_id AND o.starts_at < s.ends_at AND s.starts_at < o.ends_at),
+             EXISTS (SELECT 1 FROM bakery_shifts o
+                     WHERE o.baker = s.baker AND o.shift_id <> s.shift_id AND o.starts_at <= s.ends_at AND s.starts_at <= o.ends_at),
+             EXISTS (SELECT 1 FROM bakery_shifts o
+                     WHERE o.baker = s.baker AND o.shift_id <> s.shift_id AND o.starts_at >= s.starts_at AND o.starts_at < s.ends_at)
+      FROM bakery_shifts s ORDER BY s.shift_id
+    added: |
+      WITH f AS (
+        SELECT s.shift_id AS i, s.baker AS baker,
+               EXISTS (SELECT 1 FROM bakery_shifts o
+                       WHERE o.baker = s.baker AND o.shift_id <> s.shift_id AND o.starts_at < s.ends_at AND s.starts_at < o.ends_at) AS c
+        FROM bakery_shifts s ORDER BY i
+      )
+      SELECT baker, GROUP_CONCAT(c, ' + '), SUM(c) FROM f GROUP BY baker ORDER BY baker
+    left_rows: |
+      SELECT s.baker, s.shift_id, o.shift_id
+      FROM bakery_shifts s LEFT JOIN bakery_shifts o
+        ON o.baker = s.baker AND o.shift_id <> s.shift_id AND o.starts_at < s.ends_at AND s.starts_at < o.ends_at
+      ORDER BY s.shift_id, o.shift_id
+    rows_counted: |
+      SELECT s.baker, COUNT(o.shift_id)
+      FROM bakery_shifts s LEFT JOIN bakery_shifts o
+        ON o.baker = s.baker AND o.shift_id <> s.shift_id AND o.starts_at < s.ends_at AND s.starts_at < o.ends_at
+      GROUP BY s.baker ORDER BY s.baker
+    distinct_counted: |
+      SELECT baker, COALESCE(GROUP_CONCAT(i, ', '), 'none'), COUNT(i) FROM (
+        SELECT DISTINCT s.baker AS baker, CASE WHEN o.shift_id IS NOT NULL THEN s.shift_id END AS i
+        FROM bakery_shifts s LEFT JOIN bakery_shifts o
+          ON o.baker = s.baker AND o.shift_id <> s.shift_id AND o.starts_at < s.ends_at AND s.starts_at < o.ends_at
+        ORDER BY 1, 2)
+      GROUP BY baker ORDER BY baker
+    inner_counted: |
+      SELECT s.baker, COUNT(DISTINCT s.shift_id)
+      FROM bakery_shifts s JOIN bakery_shifts o
+        ON o.baker = s.baker AND o.shift_id <> s.shift_id AND o.starts_at < s.ends_at AND s.starts_at < o.ends_at
+      GROUP BY s.baker ORDER BY s.baker
+    nia: {value: true, sql: "SELECT MIN(baker) FROM bakery_shifts"}
+    omar: {value: true, sql: "SELECT MAX(baker) FROM bakery_shifts"}
+    long: {value: true, sql: "SELECT shift_id FROM bakery_shifts ORDER BY julianday(ends_at) - julianday(starts_at) DESC LIMIT 1"}
+    inner_one: {value: true, sql: "SELECT i.shift_id FROM bakery_shifts i JOIN bakery_shifts l ON l.baker = i.baker AND l.starts_at < i.starts_at AND i.ends_at < l.ends_at"}
+    late: {value: true, sql: "SELECT shift_id FROM bakery_shifts WHERE shift_id = 3"}
+    late_start: {value: true, sql: "SELECT SUBSTR(starts_at, 12, 5) FROM bakery_shifts WHERE shift_id = 3"}
+    late_end: {value: true, sql: "SELECT SUBSTR(ends_at, 12, 5) FROM bakery_shifts WHERE shift_id = 3"}
+    inner_end: {value: true, sql: "SELECT SUBSTR(ends_at, 12, 5) FROM bakery_shifts WHERE shift_id = 2"}
+    last: {value: true, sql: "SELECT MAX(shift_id) FROM bakery_shifts WHERE baker = 'Nia'"}
+    early: {value: true, sql: "SELECT MIN(shift_id) FROM bakery_shifts WHERE baker = 'Omar'"}
+    nia_count: {value: true, sql: "SELECT COUNT(DISTINCT s.shift_id) FROM bakery_shifts s JOIN bakery_shifts o ON o.baker = s.baker AND o.shift_id <> s.shift_id AND o.starts_at < s.ends_at AND s.starts_at < o.ends_at WHERE s.baker = 'Nia'"}
+    touch_nia: {value: true, sql: "SELECT COUNT(DISTINCT s.shift_id) FROM bakery_shifts s JOIN bakery_shifts o ON o.baker = s.baker AND o.shift_id <> s.shift_id AND o.starts_at <= s.ends_at AND s.starts_at <= o.ends_at WHERE s.baker = 'Nia'"}
+    touch_omar: {value: true, sql: "SELECT COUNT(DISTINCT s.shift_id) FROM bakery_shifts s JOIN bakery_shifts o ON o.baker = s.baker AND o.shift_id <> s.shift_id AND o.starts_at <= s.ends_at AND s.starts_at <= o.ends_at WHERE s.baker = 'Omar'"}
+    inside_nia: {value: true, sql: "SELECT COUNT(DISTINCT s.shift_id) FROM bakery_shifts s JOIN bakery_shifts o ON o.baker = s.baker AND o.shift_id <> s.shift_id AND o.starts_at >= s.starts_at AND o.starts_at < s.ends_at WHERE s.baker = 'Nia'"}
+    nia_rows: {value: true, sql: "SELECT COUNT(*) FROM bakery_shifts s JOIN bakery_shifts o ON o.baker = s.baker AND o.shift_id <> s.shift_id AND o.starts_at < s.ends_at AND s.starts_at < o.ends_at WHERE s.baker = 'Nia'"}
+    one: {value: true, sql: "SELECT 1"}
+    nought: {value: true, sql: "SELECT 0"}
+  answer: counted
+figures:
+  - id: shifts
+    title: The shifts on a clock, and the counts we want
+    look: sketch
+    say:
+      stages:
+        rows: "Each row is one shift of one baker. {{given.nia}} has four and {{given.omar}} has two, all on the same day."
+        lines: "The same shifts as lines on a clock, each baker apart. Two lines of one baker overlap when they cover some of the same time."
+        wanted: "The green lines are the time {{given.nia}}'s shifts share. Shifts {{given.long}}, {{given.inner_one}} and {{given.late}} each share some with another, so {{given.nia}} gets {{given.nia_count}}. {{given.omar}}'s two only touch, so {{given.omar}} gets {{given.nought}}; {{given.nia}}'s shifts do not count against {{given.omar}}'s."
+    figures:
+      - id: sold
+        form: grid
+        title: bakery_shifts
+        reveal: [{id: rows, role: setup, label: the shifts}]
+        grid:
+          style: table
+          columns: [shift_id, baker, starts_at, ends_at]
+          from: {each: "{{given.listed}}", pick: ["[0]", "[1]", "[2]", "[3]"], tone: "{{.[1]}}", tones: &baker [{is: Nia, tone: c1}, {is: Omar, tone: c2}]}
+      - id: clock
+        form: chart
+        title: the day
+        reveal: [{id: lines, role: setup, label: the shifts as lines}, {id: wanted, role: answer, label: the shared time and the counts}]
+        chart:
+          x: {label: time of day, kind: time}
+          bands:
+            - {id: first-baker, label: "{{given.nia}}", ends: half, tone: c1, reveal: lines, from: {each: "{{given.first_spans}}", pick: ["[1]", "[2]"], label: "shift {{.[0]}}"}}
+            - {id: shared, label: shared, ends: half, tone: good, reveal: wanted, from: {each: "{{given.shared_spans}}", pick: ["[2]", "[3]"], label: "{{.[0]}} and {{.[1]}}"}}
+            - {id: second-baker, label: "{{given.omar}}", ends: half, tone: c2, reveal: lines, from: {each: "{{given.second_spans}}", pick: ["[1]", "[2]"], label: "shift {{.[0]}}"}}
+      - id: counts
+        form: grid
+        title: the counts we want
+        reveal: [{id: wanted, role: answer, label: the shared time and the counts}]
+        grid:
+          style: table
+          columns: [baker, overlapping_shifts]
+          from: {each: "{{given.counted}}", pick: ["[0]", "[1]"], tone: "{{.[0]}}", tones: *baker}
+    rows: [[sold], [clock], [counts]]
+
+  - id: time-test
+    title: Does one shift share time with another?
+    look: sketch
+    say:
+      stages:
+        picked: "Take shift {{given.late}} and {{given.nia}}'s other shifts. On the clock it shares time only with shift {{given.long}}. We need a test that sees this from the starts and ends alone."
+        begun: "First test: the other shift starts before shift {{given.late}} ends, at {{given.late_end}}. Shift {{given.last}} starts at {{given.late_end}} exactly, not before it, so it comes after and shares no time."
+        over: "Second test: shift {{given.late}} starts, at {{given.late_start}}, before the other one ends. Shift {{given.inner_one}} ended at {{given.inner_end}}, so it was already over."
+        together: "Two shifts can only miss each other in those two ways: the other comes after, or it is over before. A shift that passes both tests must share time, and only shift {{given.long}} does."
+    figures:
+      - id: pair-clock
+        form: chart
+        title: one shift and the others
+        reveal: [{id: picked, role: setup, label: one shift and the baker's others}]
+        chart:
+          x: {label: time of day, kind: time}
+          bands:
+            - {id: this-one, label: "shift {{given.late}}", ends: half, from: {each: "{{given.picked_span}}", pick: ["[1]", "[2]"], label: "{{.[1]}} to {{.[2]}}"}}
+            - {id: the-others, label: the others, ends: half, tone: c1, from: {each: "{{given.beside}}", pick: ["[1]", "[2]"], label: "shift {{.[0]}}"}}
+      - id: starts-first
+        form: grid
+        title: test one
+        reveal: [{id: begun, role: answer, label: the first test}]
+        grid:
+          style: table
+          columns: [shift, start, "start < {{given.late_end}}"]
+          from: {each: "{{given.beside}}", pick: ["[0]", "[1]", "[3]"], tones: &yesno [{is: "no", tone: bad}]}
+      - id: ends-later
+        form: grid
+        title: test two
+        reveal: [{id: over, role: answer, label: the second test}]
+        grid:
+          style: table
+          columns: [end, "{{given.late_start}} < end"]
+          from: {each: "{{given.beside}}", pick: ["[2]", "[4]"], tones: *yesno}
+      - id: overlap
+        form: grid
+        title: both
+        reveal: [{id: together, role: answer, label: both tests together}]
+        grid:
+          style: table
+          columns: [shift, overlap]
+          from: {each: "{{given.beside}}", pick: ["[0]", "[5]"], tones: [{is: "yes", tone: good}, {is: "no", tone: muted}]}
+    rows: [[pair-clock], [starts-first, ends-later, overlap]]
+
+  - id: search
+    title: The search made for one shift
+    look: sketch
+    say:
+      stages:
+        copies: "Take one shift and call it s. Here it is {{given.omar}}'s shift {{given.early}}. The query reads the whole table again for it, and calls each row there o. The purple row is s itself."
+        time: "The two time tests pass for shifts {{given.long}}, {{given.inner_one}} and {{given.early}}. None of them should count: two are {{given.nia}}'s, and the third is s itself."
+        same: "o.baker = s.baker says no to all of {{given.nia}}'s rows. Two bakers may work at the same time."
+        itself: "A shift shares all its time with itself. o.shift_id <> s.shift_id says no to that row. No row says yes to all three, so shift {{given.early}} overlaps nothing."
+    figures:
+      - id: o-rows
+        form: grid
+        title: every row as o
+        reveal: [{id: copies, role: setup, label: one shift and the whole table}]
+        grid:
+          style: table
+          columns: [id, baker, start, end]
+          from: {each: "{{given.searched}}", pick: ["[0]", "[1]", "[2]", "[3]"], tone: "{{.[1]}}", tones: *baker}
+      - id: by-time
+        form: grid
+        title: time
+        reveal: [{id: time, role: answer, label: the two time tests}]
+        grid:
+          style: table
+          columns: [shares]
+          from: {each: "{{given.searched}}", pick: ["[4]"], tones: *yesno}
+      - id: by-baker
+        form: grid
+        title: baker
+        reveal: [{id: same, role: answer, label: the same baker}]
+        grid:
+          style: table
+          columns: [same]
+          from: {each: "{{given.searched}}", pick: ["[5]"], tones: *yesno}
+      - id: by-id
+        form: grid
+        title: not s itself, then all together
+        reveal: [{id: itself, role: answer, label: not the shift itself}]
+        grid:
+          style: table
+          columns: [id, other id, all three]
+          from: {each: "{{given.searched}}", pick: ["[0]", "[6]", "[7]"], tones: *yesno}
+    rows: [[o-rows, by-time, by-baker], [by-id]]
+    marks:
+      - {id: s-itself, kind: highlight, at: ["o-rows:4/*"], tone: accent, reveal: copies}
+
+  - id: flags
+    title: One flag for each shift, then one row for each baker
+    look: sketch
+    say:
+      stages:
+        partners: "The same search, made for every shift. Shift {{given.long}} finds two others. Shifts {{given.inner_one}} and {{given.late}} each find only shift {{given.long}}. The rest find none."
+        marks: "EXISTS asks only whether the search found a row: {{given.one}} for yes, {{given.nought}} for no. Shift {{given.long}} found two but its flag is still {{given.one}}, so no shift counts twice."
+        sums: "GROUP BY baker puts each baker's flags together and SUM adds them. {{given.omar}}'s shifts are still rows, each with a {{given.nought}}, so {{given.omar}} appears, with {{given.nought}}."
+    figures:
+      - id: every-shift
+        form: grid
+        title: every shift
+        reveal: [{id: partners, role: setup, label: what each shift overlaps}]
+        grid:
+          style: table
+          columns: [id, baker, start, end]
+          from: {each: "{{given.marked}}", pick: ["[0]", "[1]", "[2]", "[3]"], tone: "{{.[1]}}", tones: *baker}
+      - id: found-ids
+        form: grid
+        title: its search
+        reveal: [{id: partners, role: setup, label: what each shift overlaps}]
+        grid:
+          style: table
+          columns: [finds]
+          from: {each: "{{given.marked}}", pick: ["[4]"], tones: [{is: none, tone: muted}]}
+      - id: exists-mark
+        form: grid
+        title: EXISTS
+        reveal: [{id: marks, role: answer, label: a flag for each shift}]
+        grid:
+          style: table
+          columns: [is_clash]
+          from: {each: "{{given.marked}}", pick: ["[5]"]}
+      - id: summed
+        form: grid
+        title: one row for each baker
+        reveal: [{id: sums, role: answer, label: the flags added up}]
+        grid:
+          style: table
+          columns: [baker, flags, overlapping_shifts]
+          from: {each: "{{given.added}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[0]}}", tones: *baker}
+    rows: [[every-shift, found-ids, exists-mark], [summed]]
+
+  - id: wrong-tests
+    title: Two wrong time tests on the same shifts
+    look: sketch
+    say:
+      stages:
+        right-test: "The right test, as before: each shift starts before the other ends. {{given.nia}} gets {{given.nia_count}} and {{given.omar}} gets {{given.nought}}."
+        touching: "With <= in place of <, shifts that only touch pass. Shift {{given.last}} starts as shift {{given.late}} ends, and {{given.omar}}'s two shifts meet the same way. All three get a wrong {{given.one}}, so {{given.nia}} gets {{given.touch_nia}} and {{given.omar}} gets {{given.touch_omar}}."
+        starts-inside: "This test asks only whether another shift starts during this one. Shifts {{given.inner_one}} and {{given.late}} are lost: the one they overlap, shift {{given.long}}, started before them. {{given.nia}} drops to {{given.inside_nia}}."
+    figures:
+      - id: right-marks
+        form: grid
+        title: right test
+        reveal: [{id: right-test, role: setup, label: the right test}]
+        grid:
+          style: table
+          columns: [id, baker, flag]
+          from: {each: "{{given.marked}}", pick: ["[0]", "[1]", "[5]"], tones: *baker}
+      - id: again
+        form: chart
+        title: the shifts
+        reveal: [{id: right-test, role: setup, label: the right test}]
+        chart:
+          x: {label: time of day, kind: time}
+          bands:
+            - {id: first-again, label: "{{given.nia}}", ends: half, tone: c1, from: {each: "{{given.first_spans}}", pick: ["[1]", "[2]"], label: "shift {{.[0]}}"}}
+            - {id: second-again, label: "{{given.omar}}", ends: half, tone: c2, from: {each: "{{given.second_spans}}", pick: ["[1]", "[2]"], label: "shift {{.[0]}}"}}
+      - id: touch-marks
+        form: grid
+        title: with <=
+        reveal: [{id: touching, role: answer, label: a test that lets touching shifts pass}]
+        grid:
+          style: table
+          columns: [flag]
+          from: {each: "{{given.marked}}", pick: ["[6]"]}
+      - id: inside-marks
+        form: grid
+        title: starts during it
+        reveal: [{id: starts-inside, role: answer, label: a test on the start alone}]
+        grid:
+          style: table
+          columns: [flag]
+          from: {each: "{{given.marked}}", pick: ["[7]"]}
+    rows: [[right-marks, touch-marks, inside-marks], [again]]
+    marks:
+      - {id: touched, kind: highlight, at: ["touch-marks:3/*", "touch-marks:4/*", "touch-marks:5/*"], tone: bad, reveal: touching}
+      - {id: missed, kind: highlight, at: ["inside-marks:1/*", "inside-marks:2/*"], tone: bad, reveal: starts-inside}
+
+  - id: joined
+    title: Another way, with a row for each overlap
+    look: sketch
+    say:
+      stages:
+        partners-joined: "This is a second way to the same counts. LEFT JOIN puts each shift beside every shift it overlaps, one row each. A shift with no partner keeps one row, with NULL."
+        too-many: "COUNT(o id) counts the rows with a partner. That gives {{given.nia}} {{given.nia_rows}}, one too many, because shift {{given.long}} has two rows."
+        once: "COUNT(DISTINCT ...) counts the different s ids that have a partner. That takes shift {{given.long}} once, so {{given.nia}} gets {{given.nia_count}}. {{given.omar}}'s rows have only NULL, so {{given.omar}} gets {{given.nought}}."
+    figures:
+      - id: left-join
+        form: grid
+        title: joined rows
+        reveal: [{id: partners-joined, role: setup, label: each shift beside its partners}]
+        grid:
+          style: table
+          columns: [baker, s id, o id]
+          from: {each: "{{given.left_rows}}", pick: ["[0]", "[1]", "[2]"], tones: &named [{is: Nia, tone: c1}, {is: Omar, tone: c2}, {is: "NULL", tone: muted}]}
+      - id: row-count
+        form: grid
+        title: COUNT(o id)
+        reveal: [{id: too-many, role: answer, label: the rows counted}]
+        grid:
+          style: table
+          columns: [baker, count]
+          from: {each: "{{given.rows_counted}}", pick: ["[0]", "[1]"], tones: *named}
+      - id: distinct-count
+        form: grid
+        title: each s id once
+        reveal: [{id: once, role: answer, label: the different shifts counted}]
+        grid:
+          style: table
+          columns: [baker, s ids with a partner, count]
+          from: {each: "{{given.distinct_counted}}", pick: ["[0]", "[1]", "[2]"], tones: *named}
+    rows: [[left-join, row-count], [distinct-count]]
+    marks:
+      - {id: twice, kind: highlight, at: ["left-join:0/*", "left-join:1/*", "row-count:0/*"], tone: bad, reveal: too-many}
+
+  - id: inner-join
+    title: The same join without LEFT
+    look: sketch
+    say:
+      stages:
+        dropped: "A plain JOIN keeps only rows with a partner, so the red rows are never made. {{given.nia}} loses one row, and {{given.omar}} loses both."
+        missing: "{{given.nia}}'s count is still right. {{given.omar}} has no row left to group, so {{given.omar}} is missing where the answer needs a {{given.nought}}."
+    figures:
+      - id: inner-rows
+        form: grid
+        title: rows of the LEFT JOIN
+        reveal: [{id: dropped, role: setup, label: the rows a plain join drops}]
+        grid:
+          style: table
+          columns: [baker, s id, o id]
+          from: {each: "{{given.left_rows}}", pick: ["[0]", "[1]", "[2]"], tones: *baker}
+      - id: inner-count
+        form: grid
+        title: with JOIN
+        reveal: [{id: missing, role: answer, label: the counts beside the right ones}]
+        grid:
+          style: table
+          columns: [baker, count]
+          from: {each: "{{given.inner_counted}}", pick: ["[0]", "[1]"], tones: *named}
+      - id: left-count
+        form: grid
+        title: with LEFT JOIN
+        reveal: [{id: missing, role: answer, label: the counts beside the right ones}]
+        grid:
+          style: table
+          columns: [baker, count]
+          from: {each: "{{given.counted}}", pick: ["[0]", "[1]"], tones: *named}
+    rows: [[inner-rows, inner-count, left-count]]
+    marks:
+      - {id: gone, kind: highlight, at: ["inner-rows:4/*", "inner-rows:5/*", "inner-rows:6/*"], tone: bad, reveal: dropped}
+      - {id: no-row, kind: highlight, at: ["left-count:1/*"], tone: good, reveal: missing}
