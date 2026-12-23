@@ -5,7 +5,7 @@ class Solution {
         return boards;
     }
 
-    private void place(int row, int n, int[] columns, boolean[] usedCol, boolean[] usedDiag,
+    private void place(int row, int n, int[] columns, boolean[] usedCols, boolean[] usedDiag,
                        boolean[] usedAnti, List<List<String>> boards) {
         if (row == n) {
             List<String> board = new ArrayList<>();
@@ -21,11 +21,11 @@ class Solution {
         for (int col = 0; col < n; col++) {
             int diag = row - col + n - 1;
             int anti = row + col;
-            if (usedCol[col] || usedDiag[diag] || usedAnti[anti]) continue;
+            if (usedCols[col] || usedDiag[diag] || usedAnti[anti]) continue;
             columns[row] = col;
-            usedCol[col] = usedDiag[diag] = usedAnti[anti] = true;
-            place(row + 1, n, columns, usedCol, usedDiag, usedAnti, boards);
-            usedCol[col] = usedDiag[diag] = usedAnti[anti] = false;
+            usedCols[col] = usedDiag[diag] = usedAnti[anti] = true;
+            place(row + 1, n, columns, usedCols, usedDiag, usedAnti, boards);
+            usedCols[col] = usedDiag[diag] = usedAnti[anti] = false;
         }
     }
 }

@@ -15,8 +15,11 @@ class Solution {
                 if (!done[node] && best[node] < INF && (u == -1 || best[node] < best[u])) u = node;
             if (u == -1) break;
             done[u] = true;
-            for (int[] e : adj.get(u))
-                if (best[u] + e[1] < best[e[0]]) best[e[0]] = best[u] + e[1];
+            for (int[] e : adj.get(u)) {
+                int v = e[0], w = e[1];
+                int arrival = best[u] + w;
+                if (arrival < best[v]) best[v] = arrival;
+            }
         }
         int worst = 0;
         for (int node = 1; node <= n; node++) worst = Math.max(worst, best[node]);
