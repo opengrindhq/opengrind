@@ -1,29 +1,32 @@
 ## Pattern
 
-Repeatedly take anything that is ready. A course is ready when nothing it needs is still left.
+Topological sort: keep taking whatever waits on nothing, and write down the order you took it in.
 
 ## Key insight
 
-Keep a count of unfinished prerequisites for each course. A course is ready when its count is zero. Taking a course lowers the count of every course that waits on it. If the count of some course never reaches zero, that course is part of a loop.
+Count what each course still waits on. Taking a course lowers the count of only the courses that need it. A course is free when its count reaches zero. If some are never free, each waits on another one left, so there is a loop.
 
 ## Questions that lead there
 
-1. What must be true about a course before you can take it?
-2. Which courses can you take first, with nothing done yet?
-3. When you finish one course, which other courses change status?
-4. How would you know the course you just unlocked is ready?
-5. What is left over at the end if some courses were never taken?
-6. So what should the answer be in that case?
+1. Show `question`. Which courses could go first, and how can you tell from the arrows?
+2. What must be true about a course before you can take it?
+3. How would you build an order with no cleverness at all? Show `passes`, then step through it. Before each step, ask which courses the pass can take.
+4. Look at the last column of that table. What work is done again? How many passes would it take if course 0 needs 1, 1 needs 2, and so on?
+5. When you take one course, which other courses could become free? Which ones can't have changed?
+6. What is the least you must remember about each course to know when it is free?
+7. Show `take`, then step through it. Before each step, ask which counts drop and who joins the queue.
+8. Why is course 3 not free after course 4 is taken?
+9. What happens when two courses need each other? Show `stuck`, then step through it.
+10. At the end of `stuck`, the order holds three courses. What should the code return, and how does it know?
 
 ## Traps
 
 - **Returning the partial order.** Ask: "What comes back when some courses never get taken?" Let them run `free-course-then-loop`.
-- **Backwards pairs.** Ask: "In `[a, b]`, which course is finished first?" Let them run `chain-with-gap`.
-- **Forgetting free courses.** Ask: "Where does the first course come from?" Let them run `no-prerequisites`.
-- **Two courses that need each other.** Ask what the loop does to the count. Let them run `two-way-loop`.
+- **Reading a pair backwards.** Ask: "In `[a, b]`, which course is finished first?" Let them run `chain-with-gap`.
+- **Forgetting courses in no pair.** Ask: "Where do courses that no pair mentions come from?" Let them run `no-prerequisites`.
+- **Queuing a course every time its count drops, not only at zero.** Ask: "Course 3 needs both 4 and 5. Is one of them enough?" Let them run `example-4`.
 
 ## Prerequisites
 
-- Lists and adjacency lists.
-- A queue, and a single pass over the pairs.
-- Counting, and what a count of zero means.
+- Graphs with arrows, stored as a list of neighbours for each node.
+- A queue: add at the back, take from the front.

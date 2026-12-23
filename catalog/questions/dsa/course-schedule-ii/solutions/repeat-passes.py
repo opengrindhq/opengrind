@@ -1,13 +1,18 @@
 def find_order(num_courses, prerequisites):
     taken = set()
     order = []
-    while len(taken) < num_courses:
-        progress = False
+    while len(order) < num_courses:
+        took = []  # what this pass takes
+        skipped = []  # what this pass tries and has to leave for the next one
         for c in range(num_courses):
-            if c not in taken and all(b in taken for a, b in prerequisites if a == c):
+            if c in taken:
+                continue
+            if all(b in taken for a, b in prerequisites if a == c):
                 taken.add(c)
                 order.append(c)
-                progress = True
-        if not progress:
-            return []
+                took.append(c)
+            else:
+                skipped.append(c)
+        if not took:
+            return []  # a whole pass took nothing, so no later pass can either
     return order

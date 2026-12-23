@@ -1,6 +1,6 @@
 class Solution {
     public int[] findOrder(int numCourses, int[][] prerequisites) {
-        int[] waiting = new int[numCourses];
+        int[] waiting = new int[numCourses]; // how many untaken courses each one still needs
         List<List<Integer>> unlocks = new ArrayList<>();
         for (int c = 0; c < numCourses; c++) unlocks.add(new ArrayList<>());
         for (int[] p : prerequisites) {
@@ -10,14 +10,17 @@ class Solution {
         Deque<Integer> ready = new ArrayDeque<>();
         for (int c = 0; c < numCourses; c++)
             if (waiting[c] == 0) ready.add(c);
-        int[] order = new int[numCourses];
-        int taken = 0;
+        List<Integer> order = new ArrayList<>();
         while (!ready.isEmpty()) {
-            int c = ready.poll();
-            order[taken++] = c;
-            for (int nxt : unlocks.get(c))
-                if (--waiting[nxt] == 0) ready.add(nxt);
+            int course = ready.poll();
+            order.add(course);
+            List<Integer> freed = new ArrayList<>();
+            for (int later : unlocks.get(course))
+                if (--waiting[later] == 0) freed.add(later);
+            ready.addAll(freed);
         }
-        return taken == numCourses ? order : new int[0];
+        // A course left out waits on another one left out, so there is a loop.
+        if (order.size() != numCourses) return new int[0];
+        return order.stream().mapToInt(Integer::intValue).toArray();
     }
 }
