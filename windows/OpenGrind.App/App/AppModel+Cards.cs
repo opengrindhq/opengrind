@@ -68,8 +68,9 @@ public sealed partial class AppModel
     /// list with no sections shows on its rows, which the panel's counter then says.
     private Dictionary<string, string> CardMemo(string id, IEnumerable<string> shown, string? title, Dictionary<string, int>? places = null) => new()
     {
-        [OpenCardKey] = id,
+        // The deck first: the panel draws the card as its id is set, with its place in the deck.
         [QuestionDeck.MemoKey] = KeepDeck(new QuestionDeck(shown.Where(IsCard), id, title, showsBar: false, places)),
+        [OpenCardKey] = id,
     };
 
     /// Opens a card in this page's panel, `shown` being the rows on screen in their order.

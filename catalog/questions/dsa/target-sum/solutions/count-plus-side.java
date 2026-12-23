@@ -7,9 +7,12 @@ class Solution {
         int[] ways = new int[goal + 1];
         ways[0] = 1;
         for (int x : nums) {
-            // Going down keeps each number from being used twice. A zero doubles every entry.
+            // Going down, ways[rest] has not counted this x yet, so x is used at most once.
             for (int s = goal; s >= x; s--) {
-                ways[s] += ways[s - x];
+                int rest = s - x;
+                int skip = ways[s];     // x goes on the minus side
+                int take = ways[rest];  // x goes on the plus side
+                ways[s] = skip + take;
             }
         }
         return ways[goal];

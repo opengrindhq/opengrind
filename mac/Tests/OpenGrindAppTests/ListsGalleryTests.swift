@@ -187,7 +187,10 @@ struct ListsGalleryTests {
         let pick = HomeFile.Card(id: "a", kind: .pick), mine = HomeFile.Card(id: "b", kind: .mine), goal = HomeFile.Card(id: "c", kind: .goal)
         #expect(ListsView.line([pick]) == "One list for each of your rounds")
         #expect(ListsView.line([mine, pick]) == "Your lists first, then our picks for your rounds")
-        #expect(ListsView.line([goal, mine, pick]) == "Your goal first, then pinned lists, then lists you made")
+        #expect(ListsView.line([goal, mine, pick]) == "Your goal first, then your lists and our picks")
+        #expect(ListsView.line([goal, pick]) == "Your goal first, then our picks for your rounds")
+        #expect(ListsView.line([goal, mine]) == "Your goal first, then pinned lists, then lists you made")
+        #expect(ListsView.line([mine]) == "Pinned lists first, then lists you made")
         #expect(ListsView.cardColumns(width: 719) == 2 && ListsView.cardColumns(width: 720) == 3)
     }
 
