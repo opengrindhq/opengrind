@@ -1,30 +1,56 @@
 ## Evaluate the innermost groups, then repeat
 
-A group whose arguments are only `t`, `f` and commas has no group inside it. Evaluate every such group, replace it with `t` or `f`, and repeat. Each pass peels off one level of nesting, so the string shrinks until one letter is left.
+You meet an operator before you know the values it works on. In `|(&(t,f),t)`, the `|` comes first, but one of its values is a whole group that nobody has worked out yet.
 
-Each pass scans the whole string. With deep nesting there can be as many passes as there are levels, so the time is O(n²) in the worst case. The space is O(n) for the string.
+Some groups are ready at once. If a group holds only letters, no group sits inside it, so we can work out its value and write that one letter in its place. Then the groups around it may be ready too. Repeat until one letter is left.
+
+The picture below runs this on the fourth example. Blue groups are ready, and green letters are what they became.
+
+<figure data-figure="innermost"></figure>
+
+This is correct, because a group and its value mean the same thing to the group around them. But every pass reads the whole string again, and a pass removes only one level of nesting.
+
+An expression of 20,000 characters can hold 6,666 NOT groups, one inside the other. That takes 6,666 passes, which read about 67 million characters in all. So the time is O(n²), with O(n) space for the string.
 
 ## Track open groups on a stack
 
-Read the expression once, from left to right:
+We read the text again only because a group's operator is far behind us when its `)` arrives. So keep the open groups instead: for each one, its operator and the values it has so far.
 
-- An operator (`&`, `|` or `!`) opens a group. Remember its operator, and start an empty list of values for it.
-- A `t` or `f` is a finished value. Add it to the list of the group that is open now.
-- A `)` closes the most recent open group. Combine its values with its operator, then add the result to the group around it. If no group is left open, the result is the answer.
+A group must close before the group around it can. So the newest open group is always the next to close. A list where you add and remove only at the newest end is a stack, and it keeps the open groups in exactly this order.
+
+Now one pass is enough:
+
+- An operator opens a group. Put it on top of the stack, with no values yet.
+- A `t` or `f` is a value of the group on top.
+- A `)` closes the group on top. Take it off, combine its values, and give the result to the group below it. If no group is left, the result is the answer.
 - A `(` or a `,` changes nothing.
 
-The most recent open group is always the first one to close, so a stack is enough to keep them in order.
+The picture below runs this on the first example. Watch the first `)`: the AND group leaves the stack, and its result becomes a value of the OR group.
 
-Walk the first example, `|(&(t,f),t)`:
+<figure data-figure="open-groups"></figure>
 
-| Read | Action | Open groups (operator: values) |
-|---|---|---|
-| `\|` | open an OR group | OR: [] |
-| `&` | open an AND group | OR: [], AND: [] |
-| `t`, `f` | add to the AND group | AND: [t, f] |
-| `)` | close AND: all of [t, f] is false; add it to OR | OR: [false] |
-| `,` | nothing | OR: [false] |
-| `t` | add to OR | OR: [false, t] |
-| `)` | close OR: any of [false, t] is true; no group is left | answer: true |
+To the OR group, a finished group is one more value, the same as a letter. That is why any depth of nesting works with the same few rules.
 
-Each character is handled once, so O(n) time. The stack holds at most one entry per open group, so O(n) space in the worst case.
+The next picture goes three groups deep and shows only the closing brackets. It has all three operators.
+
+<figure data-figure="closings"></figure>
+
+### Why it is correct
+
+The top of the stack is always the newest group still open, so each letter and each result lands in the group it stands in. When a `)` arrives, every group inside this one has already closed and handed over its value. So the list of values is complete.
+
+### Three slips
+
+**Splitting at every comma.** On `&(|(f,t),t)`, the first comma belongs to the OR group, not to the AND. Splitting there cuts the OR group in half. The stack avoids this, because a value goes to the group on top.
+
+**Treating AND like OR.** On `&(t,f)`, one true value is not enough for an AND. The answer is false.
+
+**Forgetting the single letter.** On `t`, no group ever opens, so there is no stack to give the value to. The code answers this case first.
+
+### Cost
+
+Each character is read once. Each value is added to one group and combined once, when that group closes. So this is O(n) time.
+
+The stack holds every open group and its values. With deep nesting, or one group with many values, that grows with the string, so it is O(n) space.
+
+A recursive version works the same way, with the call stack in place of ours. But 6,666 open groups means 6,666 open calls, which is more than some languages allow by default.

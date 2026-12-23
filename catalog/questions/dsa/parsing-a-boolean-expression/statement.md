@@ -3,12 +3,14 @@ A boolean expression has one of these forms:
 - `t` is true.
 - `f` is false.
 - `!(e)` is the opposite of the expression `e`.
-- `&(e1,e2,...,en)` is true only when every one of its `n` expressions is true, where `n` is at least 1.
-- `|(e1,e2,...,en)` is true when at least one of its `n` expressions is true, where `n` is at least 1.
+- `&(e1,e2,...,en)` is true when all of its expressions are true.
+- `|(e1,e2,...,en)` is true when at least one of its expressions is true.
 
-Each of `e`, `e1`, and so on is itself a boolean expression, so groups can sit inside other groups.
+An `&` or `|` group holds one or more expressions. Each of `e`, `e1` and so on is itself a boolean expression, so groups can sit inside other groups.
 
-Given a string `expression` in this form, return the value it evaluates to. The string is always valid.
+Given a string `expression` in one of these forms, return its value: true or false. The string is always valid and has no spaces.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
