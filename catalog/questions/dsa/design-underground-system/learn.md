@@ -1,27 +1,32 @@
 ## Pattern
 
-A stream of events that each finish a record, and a query that only needs a summary of the finished records for one key.
+Two hash maps: one holds what is unfinished, by rider, and one holds a summary of what is finished, by pair of stations.
 
 ## Key insight
 
-A trip only matters to later questions through its duration and its ordered pair of stations. Once a trip finishes, you can add it to a running total and a count for that pair, and throw the trip itself away. A query is then one division.
+An average is a sum divided by a count. So a finished trip can be added to two numbers for its ordered pair of stations and then forgotten. A question is one lookup and one division.
 
 ## Questions that lead there
 
-1. What does the system have to remember about a rider between tap-in and tap-out?
-2. When a trip ends, which parts of it can a later query ever use?
-3. If two trips share a start and an end station, what does a query about them need from each?
-4. Do the two directions of a pair share a total? Why or why not?
-5. How much work does a query do if it has to scan every trip, and can you avoid that?
+1. Show `question`. Rider 7 taps out at Mill at time 9. How long was the trip, and how do you know?
+2. So what must the system remember about a rider between the two taps, and until when?
+3. The trip is finished. What is the simplest thing to do with it, and how would you then answer a question? Show `scan`, then step through it.
+4. The last question is the same as the first. What did the system do again? What does that cost with 5,000 trips and 10,000 questions?
+5. What do you need to know to work out an average?
+6. A new trip of 9 ends after a trip of 7. How do those numbers change? Do you still need the 7 on its own?
+7. Show `totals`, then step through it. Why can each trip be crossed out?
+8. When rider 7 goes back from Mill to Harbor, which entry changes?
+9. Could you keep only the average for each pair, without the count?
 
 ## Traps
 
-- **Mixing directions.** The trip from B to A must not change the answer for A to B. Let them run `both-ways`.
-- **Cutting the average to a whole number.** A query can have a fraction. Ask what the answer should look like when the total does not divide evenly. Let them run `uneven-split`.
-- **Keeping the first tap-in.** A rider can ride again, so the newest tap-in has to replace the old one. Ask what time a second trip should start from. Let them run `rider-repeats`.
+- **Mixing the two directions.** Ask whether the trip back says anything about the trip there. Let them run `both-ways`.
+- **Dropping the fraction.** Ask what the total divided by the count gives when it doesn't come out even. Let them run `uneven-split`.
+- **Keeping the first tap-in.** Ask what the system should know about a rider who has just left. Let them run `rider-repeats`.
+- **Joining the names with nothing between them.** Ask what key A to BC gets, and what key AB to C gets.
 
 ## Prerequisites
 
-- Maps keyed by an id or a pair of values.
-- Keeping a sum and a count so an average can be taken later.
-- Reading a list of method calls in order and keeping state between them.
+- Hash maps, with a pair of values or a joined text as the key.
+- An average as a sum divided by a count.
+- A class that keeps its state from one call to the next.

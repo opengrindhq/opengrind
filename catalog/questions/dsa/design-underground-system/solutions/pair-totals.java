@@ -1,25 +1,30 @@
 class UndergroundSystem {
-    // rider id -> the station and the time of the tap-in
-    private final Map<Integer, String> stationOf = new HashMap<>();
-    private final Map<Integer, Integer> timeOf = new HashMap<>();
+    private record TapIn(String station, int time) {}
+
+    private final Map<Integer, TapIn> tappedIn = new HashMap<>();  // rider id -> station and time of tap-in
     // "start,end" -> {sum of trip durations, number of trips}; long, since the sums can pass the int range
     private final Map<String, long[]> totals = new HashMap<>();
 
+    public UndergroundSystem() {
+    }
+
     public void checkIn(int id, String stationName, int t) {
-        stationOf.put(id, stationName);
-        timeOf.put(id, t);
+        tappedIn.put(id, new TapIn(stationName, t));
     }
 
     public void checkOut(int id, String stationName, int t) {
-        String start = stationOf.remove(id);
-        int tIn = timeOf.remove(id);
-        long[] entry = totals.computeIfAbsent(start + "," + stationName, k -> new long[2]);
-        entry[0] += t - tIn;
+        TapIn tapIn = tappedIn.remove(id);
+        int duration = t - tapIn.time();
+        String pair = tapIn.station() + "," + stationName;  // no name holds a comma, so two pairs never share a key
+        long[] entry = totals.computeIfAbsent(pair, k -> new long[2]);
+        entry[0] += duration;
         entry[1]++;
     }
 
     public double getAverageTime(String startStation, String endStation) {
-        long[] entry = totals.get(startStation + "," + endStation);
-        return (double) entry[0] / entry[1];
+        String pair = startStation + "," + endStation;
+        long[] entry = totals.get(pair);
+        long total = entry[0], count = entry[1];
+        return (double) total / count;
     }
 }
