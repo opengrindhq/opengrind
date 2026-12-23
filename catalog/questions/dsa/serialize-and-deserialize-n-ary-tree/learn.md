@@ -26,7 +26,7 @@ Values alone can't say where one node's children end. A child count written with
 - **A zero as the closing mark.** Ask: "What if a child's value is the same as your mark?" Let them run `trap-zero-child`.
 - **Mirrored children.** Ask which child is on top of the stack after all of them go on. Let them run `typical-mixed`.
 - **Closing a node too early.** Ask when a node leaves the stack: before or after its last child is hung under it?
-- **Recursion on a deep tree.** It is fine in idea, but ask what Python does with a path of 1000 nodes.
+- **Recursion on a deep tree.** It is fine in idea, but ask how many calls are open at once on a path of 1000 nodes, and what Python's usual limit is.
 
 ## Prerequisites
 

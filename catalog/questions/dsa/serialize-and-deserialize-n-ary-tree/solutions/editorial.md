@@ -28,7 +28,7 @@ The picture below rebuilds the tree. Watch the number beside each open node fall
 
 The writer finishes everything under one child before it starts the next. So the tokens right after a node belong to that node until its count is used up. The reader does the same: a new open node goes on top and stays above its parent until it is full. When a token arrives, the top is the last node opened that still misses a child, which is the node the writer was in.
 
-Two slips are common. Stacking the children first to last while writing puts the last child on top, so the tree comes back mirrored; `typical-mixed` catches it. Recursion works in idea, but the `deep_chain` test has a path of 1000 nodes. In Python, 1000 nested calls reach the default recursion limit. A stack in a loop has no such limit.
+Two slips are common. Stacking the children first to last while writing puts the last child on top, so the tree comes back mirrored; `typical-mixed` catches it. Recursion works too, but a path of 1000 nodes means 1000 nested calls, and Python's usual limit is about that many. A stack in a loop has no such limit.
 
 ### Cost
 
