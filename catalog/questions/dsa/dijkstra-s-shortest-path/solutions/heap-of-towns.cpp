@@ -23,9 +23,10 @@ public:
             // An older entry for this town is still in the heap; a shorter one was already handled.
             if (d > dist[u]) continue;
             for (auto [v, w] : graph[u]) {
-                if (d + w < dist[v]) {
-                    dist[v] = d + w;
-                    heap.push({dist[v], v});
+                int arrival = d + w;
+                if (arrival < dist[v]) {
+                    dist[v] = arrival;
+                    heap.push({arrival, v});
                 }
             }
         }

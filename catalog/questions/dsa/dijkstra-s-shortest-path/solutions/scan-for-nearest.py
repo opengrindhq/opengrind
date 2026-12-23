@@ -17,6 +17,7 @@ def shortest_distances(vertex_count: int, edges: list[list[int]], source: int) -
             break
         done[u] = True
         for v, w in graph[u]:
-            if dist[u] + w < dist[v]:
-                dist[v] = dist[u] + w
+            arrival = dist[u] + w
+            if arrival < dist[v]:
+                dist[v] = arrival
     return dist

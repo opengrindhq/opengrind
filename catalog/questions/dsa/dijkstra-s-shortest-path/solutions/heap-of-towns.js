@@ -49,9 +49,10 @@ function shortestDistances(vertexCount, edges, source) {
         // An older entry for this town is still in the heap; a shorter one was already handled.
         if (d > dist[u]) continue;
         for (const [v, w] of graph[u]) {
-            if (d + w < dist[v]) {
-                dist[v] = d + w;
-                push([dist[v], v]);
+            const arrival = d + w;
+            if (arrival < dist[v]) {
+                dist[v] = arrival;
+                push([arrival, v]);
             }
         }
     }

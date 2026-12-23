@@ -16,7 +16,8 @@ def shortest_distances(vertex_count: int, edges: list[list[int]], source: int) -
         if d > dist[u]:
             continue
         for v, w in graph[u]:
-            if d + w < dist[v]:
-                dist[v] = d + w
-                heapq.heappush(heap, (dist[v], v))
+            arrival = d + w
+            if arrival < dist[v]:
+                dist[v] = arrival
+                heapq.heappush(heap, (arrival, v))
     return dist
