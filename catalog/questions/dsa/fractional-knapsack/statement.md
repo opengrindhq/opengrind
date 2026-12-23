@@ -14,3 +14,4 @@ The picture below shows the first example.
 - `1 <= capacity <= 10^9`
 - `1 <= values[i] <= 10000`
 - `1 <= weights[i] <= 10000`
+- All values, weights and the capacity are integers.

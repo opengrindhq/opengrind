@@ -24,7 +24,7 @@ An item is a pile of one-unit pieces, each worth value ÷ weight. Filling the ro
 - **Taking the most valuable item first.** Ask what one unit of each item is worth. Let them run `value-trap`.
 - **Taking the lightest item first.** Ask: "What does the light item leave for the heavy one?" Let them run `lightest-first-trap`.
 - **Packing the last item whole.** Ask how much room is left before it goes in. Let them run `example-3`, where the only item doesn't fit.
-- **Dividing integers.** In some languages 7 / 3 is 2. Ask what that does to the order and to the total.
+- **Dividing integers.** In some languages 7 / 3 is 2. Ask what that does to the order and to the total. Let them run `example-3`.
 
 ## Prerequisites
 
