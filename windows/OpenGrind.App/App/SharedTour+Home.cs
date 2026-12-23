@@ -103,7 +103,10 @@ public static partial class SharedTour
         app.CreateList(sampleLists["own-empty"]);
         app.CreateList(sampleLists["own-designs"], [("System design", designs.Skip(4).Take(8).ToList())]);
         app.CreateList(sampleLists["own-graphs"], [("Coding", graphs.Where(id => app.Entry(id) is not null).ToList())]);
-        var onsite = app.CreateList(sampleLists["own-onsite"], [("Coding", coding.Take(28).ToList()), ("System design", designs.Take(14).ToList())]);
+        // Under the topics of the list they come from, as bringing that list in leaves them.
+        var asked = coding.Take(28).ToHashSet();
+        var topics = (app.List("blind-75")?.List.Groups ?? []).Select(g => (g.Name, Questions: g.AllItems.Select(i => i.Id).Where(asked.Contains).ToList())).Where(g => g.Questions.Count > 0).ToList();
+        var onsite = app.CreateList(sampleLists["own-onsite"], [.. topics, ("System design", designs.Take(14).ToList())]);
         foreach (var id in new[] { "blind-75", "system-design-hld-core" }) if (app.List(id) is not null && !app.IsPinnedList(id)) app.TogglePinnedList(id);
         if (level != "goal") return;
         app.SetGoal(sampleLists["own-onsite"], onsite, DateTimeOffset.Now.AddDays(14), "google", "swe", "mid");

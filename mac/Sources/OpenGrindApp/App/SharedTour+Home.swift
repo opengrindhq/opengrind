@@ -75,7 +75,10 @@ extension SharedTour {
         app.createList(named: sampleLists["own-empty"]!)
         app.createList(named: sampleLists["own-designs"]!, sections: [("System design", Array(designs.dropFirst(4).prefix(8)))])
         app.createList(named: sampleLists["own-graphs"]!, sections: [("Coding", graphs.split(separator: " ").map(String.init).filter { app.entry($0) != nil })])
-        let onsite = app.createList(named: sampleLists["own-onsite"]!, sections: [("Coding", Array(coding.prefix(28))), ("System design", Array(designs.prefix(14)))])
+        // Under the topics of the list they come from, as bringing that list in leaves them.
+        let asked = Set(coding.prefix(28))
+        let topics = (app.list("blind-75")?.list.groups ?? []).map { (name: $0.name, questions: $0.allItems.map(\.id).filter(asked.contains)) }.filter { !$0.questions.isEmpty }
+        let onsite = app.createList(named: sampleLists["own-onsite"]!, sections: topics + [("System design", Array(designs.prefix(14)))])
         for id in ["blind-75", "system-design-hld-core"] where app.list(id) != nil && !app.isPinned(list: id) { app.togglePin(id) }
         guard level == "goal" else { return }
         app.setGoal(title: sampleLists["own-onsite"]!, list: onsite, date: Calendar.current.date(byAdding: .day, value: 14, to: .now), company: "google", family: "swe", band: "mid")
