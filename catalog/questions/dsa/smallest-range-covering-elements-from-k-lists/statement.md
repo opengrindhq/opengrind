@@ -1,8 +1,12 @@
-You are given `k` lists of integers. Each list is sorted in non-decreasing order.
+You are given `nums`, a list of `k` lists of integers. Each list is sorted in non-decreasing order.
 
-A range `[a, b]` is every number from `a` to `b`, both included. Find the narrowest range that holds at least one number from each of the lists. A range is narrower when `b - a` is smaller. If two ranges have the same width, the one with the smaller `a` wins.
+A range `[a, b]` holds every integer from `a` to `b`, both included. Its width is `b - a`.
 
-Return the chosen range as `[a, b]`.
+Find the narrowest range that holds at least one number from every list. If several ranges are equally narrow, choose the one with the smallest `a`.
+
+<figure data-figure="question"></figure>
+
+Return the range as `[a, b]`. The two ends may be the same number. A number may repeat, within a list or across lists.
 
 ## Constraints
 

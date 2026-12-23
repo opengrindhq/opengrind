@@ -7,21 +7,21 @@ class Solution {
             heap.offer(new int[] {nums[i][0], i, 0});
             high = Math.max(high, nums[i][0]);
         }
-        int bestWidth = Integer.MAX_VALUE, bestLow = 0, bestHigh = 0;
+        // {width, low, high} of the narrowest range so far.
+        int[] best = null;
         while (true) {
             int[] top = heap.peek();
             int low = top[0], i = top[1], j = top[2];
             int width = high - low;
-            if (width < bestWidth || (width == bestWidth && low < bestLow)) {
-                bestWidth = width;
-                bestLow = low;
-                bestHigh = high;
+            if (best == null || width < best[0] || (width == best[0] && low < best[1])) {
+                best = new int[] {width, low, high};
             }
             if (j + 1 == nums[i].length) break;
-            high = Math.max(high, nums[i][j + 1]);
+            int nxt = nums[i][j + 1];
+            high = Math.max(high, nxt);
             heap.poll();
-            heap.offer(new int[] {nums[i][j + 1], i, j + 1});
+            heap.offer(new int[] {nxt, i, j + 1});
         }
-        return new int[] {bestLow, bestHigh};
+        return new int[] {best[1], best[2]};
     }
 }
