@@ -1,8 +1,10 @@
-A line of text is made of three kinds of symbol: `(`, `)` and `*`. A `*` is a wildcard. It can be read as `(`, as `)`, or as nothing at all.
+You are given a string `s` made of three characters: `(`, `)` and `*`. Each `*` is a wildcard. You may read it as `(`, as `)`, or as nothing at all, and different stars may be read differently.
 
-The line is balanced when its brackets can be paired so that every `(` is closed by a `)` after it, and no `)` is left without a `(` before it. Choose a reading for each `*`, then check whether the line is balanced.
+A string is balanced when every `(` pairs with a `)` after it, every `)` pairs with a `(` before it, and no bracket is in two pairs. A string with no brackets left is balanced too.
 
-Return `true` if at least one choice of readings makes the line balanced, and `false` otherwise.
+Return `true` if at least one way of reading the stars makes `s` balanced, and `false` otherwise.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
