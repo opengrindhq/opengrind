@@ -9,12 +9,15 @@ public:
         unordered_map<char, int> counts;
         int left = 0, best = 0;
         for (int right = 0; right < (int)s.size(); right++) {
-            counts[s[right]]++;
+            char ch = s[right];
+            counts[ch]++;
             while ((int)counts.size() > k) {
-                if (--counts[s[left]] == 0) counts.erase(s[left]);
+                char out = s[left];
+                if (--counts[out] == 0) counts.erase(out);
                 left++;
             }
-            best = max(best, right - left + 1);
+            int length = right - left + 1;
+            best = max(best, length);
         }
         return best;
     }

@@ -1,8 +1,10 @@
-Stones sit on the integer points of a plane. Each point holds at most one stone, and no two stones share a point.
+Stones lie on the points of a grid, at most one on each point. You are given `stones`, where `stones[i] = [x_i, y_i]` says that stone `i` is in row `x_i` and column `y_i`.
 
-A stone may be removed when at least one other stone is still on the plane in the same row or the same column as it. A stone with no such partner must stay.
+You remove stones one at a time, in any order you like. A stone can be removed only if, at that moment, at least one other stone is still in its row or its column.
 
-You are given `stones`, where `stones[i] = [x_i, y_i]` is the position of the i-th stone: `x_i` is its row and `y_i` is its column. Stones are removed one at a time, in any order you like, and a stone's partner must still be on the plane at the moment it is removed. Return the largest number of stones that can be removed.
+<figure data-figure="question"></figure>
+
+Return the largest number of stones that can be removed. The picture shows the fourth example.
 
 ## Constraints
 
