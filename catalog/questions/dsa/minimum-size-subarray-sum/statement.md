@@ -1,4 +1,8 @@
-You are given a positive whole number `target` and a list `nums` of positive whole numbers. Find the shortest run of neighbouring numbers in `nums` whose sum is at least `target`, and return how many numbers the run holds.
+You are given a positive integer `target` and a list `nums` of positive integers. Values may repeat.
+
+A run is one or more numbers that sit next to each other in `nums`. Find the shortest run whose sum is at least `target`, and return how many numbers it holds.
+
+<figure data-figure="question"></figure>
 
 If no run reaches `target`, return 0.
 

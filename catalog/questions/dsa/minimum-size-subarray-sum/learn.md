@@ -1,27 +1,31 @@
 ## Pattern
 
-A window over a list that grows at one end and shrinks at the other, keeping the shortest window that meets a condition.
+A sliding window: a run that grows on the right and shrinks on the left, with its sum kept up to date.
 
 ## Key insight
 
-Every number is positive, so the sum only rises as the window grows and only falls as it shrinks. Once a window reaches the target, the left end can move forward until the window stops reaching it. The right end never has to move back, so each number enters and leaves the window at most once.
+Every number is positive. So once a run reaches the target, a later end only makes it longer, and its start is finished. Drop the left number, keep the rest of the sum, and never go back.
 
 ## Questions that lead there
 
-1. If every number is positive, what happens to the sum when the right end moves forward?
-2. Why is it safe to move the left end once the sum reaches the target?
-3. After a big number arrives, how many numbers may have to leave from the left?
-4. What should the answer be when no run reaches the target?
-5. Why does starting over from every number cost so much more?
+1. Show `question`. Which run here reaches the target with the fewest numbers?
+2. How would you find it with no cleverness at all? Show `every-start`, then step through it.
+3. Why can each walk stop at the first run that reaches the target?
+4. Look at two walks next to each other. Which numbers does the second one add again?
+5. You have the sum of a run. How do you get the sum of the same run without its first number?
+6. A run has just reached the target. Is there any reason to keep its start? Show `window`, then step through it.
+7. The sum has fallen below the target. Could a shorter run with the same end still reach it?
+8. When one big number arrives, how many numbers may have to leave?
+9. There is a loop inside a loop. How many times can one number come in, and how many times can it leave?
 
 ## Traps
 
-- **Shrinking only once.** Ask how many numbers can leave the window after one big number arrives. Let them run `one-shrink-trap`.
-- **Returning the window length when nothing fits.** Ask what the answer is when no run reaches the target. Let them run `no-subarray-long-enough`.
-- **Starting over at every number.** Ask how many additions that repeats on the largest input. Let them run `all-ones-no-answer`.
+- **Dropping only one number.** Show the drop-one picture and ask which runs were never measured. Let them run `one-shrink-trap`.
+- **Returning a length when nothing fits.** Show the none-reaches picture and ask what the best length holds at the end. Let them run `no-subarray-long-enough`.
+- **Checking for an exact sum.** The sum only has to be at least the target. Let them run `spike-middle`.
+- **Starting over at every number.** Ask how many additions that takes on the largest list. Let them run `all-ones-no-answer`.
 
 ## Prerequisites
 
-- Arrays and index arithmetic.
-- Running totals.
-- Reasoning about when a window is minimal.
+- Arrays and positions counted from zero.
+- Keeping a running sum.

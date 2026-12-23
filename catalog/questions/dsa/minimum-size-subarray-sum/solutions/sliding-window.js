@@ -3,11 +3,14 @@ function minSubArrayLen(target, nums) {
   let left = 0;
   let total = 0;
   for (let right = 0; right < nums.length; right++) {
-    total += nums[right];
+    const value = nums[right];
+    total += value;
     while (total >= target) {
-      best = Math.min(best, right - left + 1);
-      total -= nums[left];
+      const length = right - left + 1;
+      best = Math.min(best, length);
+      const dropped = nums[left];
       left++;
+      total -= dropped;
     }
   }
   return best <= nums.length ? best : 0;

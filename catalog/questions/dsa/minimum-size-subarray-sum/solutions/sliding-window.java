@@ -4,11 +4,14 @@ class Solution {
         int left = 0;
         long total = 0;
         for (int right = 0; right < nums.length; right++) {
-            total += nums[right];
+            int value = nums[right];
+            total += value;
             while (total >= target) {
-                best = Math.min(best, right - left + 1);
-                total -= nums[left];
+                int length = right - left + 1;
+                best = Math.min(best, length);
+                int dropped = nums[left];
                 left++;
+                total -= dropped;
             }
         }
         return best <= nums.length ? best : 0;
