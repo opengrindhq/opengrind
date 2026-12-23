@@ -1,13 +1,17 @@
-Given `n` vertices numbered 0 to n-1, an undirected graph as `edges`, and a number of colors `m`, decide whether every vertex can get one of the `m` colors so that no two vertices joined by an edge share a color.
+You are given an undirected graph with `n` vertices, numbered from 0 to `n - 1`, and `m` colors. Each entry `[a, b]` of `edges` joins vertices `a` and `b`.
 
-Return `true` if such a coloring exists and `false` otherwise. You do not need to return the coloring itself.
+Give every vertex one color. Two vertices joined by an edge must not have the same color. You don't have to use every color.
 
-Each entry of `edges` is `[a, b]`, joining two different vertices. The order of the two ends does not matter. No pair appears twice.
+Return `true` if this can be done, and `false` if it can't. You don't return the coloring.
+
+The picture shows the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= n <= 20`
-- `0 <= edges.length <= n(n-1)/2`
+- `0 <= edges.length <= n * (n - 1) / 2`
 - `1 <= m <= n`
-- Each edge is `[a, b]` with `0 <= a, b < n` and `a != b`.
-- No edge appears twice.
+- `edges[i] = [a, b]`, with `0 <= a, b < n` and `a != b`
+- No two vertices are joined by more than one edge.

@@ -1,28 +1,31 @@
 ## Pattern
 
-Build a valid answer one piece at a time, and step back when a piece cannot fit.
+Backtracking: paint one vertex at a time, and undo the last choice when a vertex has no color left.
 
 ## Key insight
 
-A vertex can take a color only if none of its painted neighbors has it. Colors nobody has used are interchangeable, so one fresh color is enough to try, and a dead end means undoing the last choice that still has another option.
+A color that clashes with a painted neighbor can be skipped, along with every coloring below it. Colors nobody has used yet are alike, so one fresh color is enough to try.
 
 ## Questions that lead there
 
-1. What is the smallest search you could write, and how many colorings does it check for 20 vertices?
-2. When you paint vertex 3, which vertices can already constrain it?
-3. If vertex 2 has no legal color, what do you change, and what do you leave alone?
-4. Suppose two colors have not been used yet. Does the order you try them change the answer?
-5. Does it matter which end of an edge the input lists first?
+1. Show `question`. What makes a coloring fail?
+2. What is the simplest search that can't miss an answer? Show `every-coloring`, then step through it.
+3. How many colorings is that for 20 vertices and four colors?
+4. In the first two rows, vertices 0 and 1 already clash. When could we have known?
+5. Compare the first row with the last one. What is different besides the names of the colors?
+6. So which colors does the first vertex really need to try? Show `one-at-a-time`, then step through it.
+7. A later vertex has no color left. Is the answer `false`? What would you change first?
+8. Show `turn-back`, then step through it. Which choice caused the dead end, and when was it undone?
+9. When the search does say `false`, how do you know no coloring was missed?
 
 ## Traps
 
-- **Choosing the lowest color and never reconsidering.** Ask: "If vertex 0 took a different color, would the answer change?" Let them run `crown-trap`.
-- **Only one end of an edge is recorded.** Ask what happens to vertex 1 when the edge is written as 0 then 1. Let them run `one-edge-one-color`.
-- **Forgetting that the graph can be split.** Ask what happens to a second, separate piece. Let them run `split-two-colors`.
-- **Odd cycles.** Ask why a ring of five needs three colors. Let them run `odd-cycle-two`.
+- **Taking the lowest free color and never looking back.** Ask: "Vertex 4 is stuck. Did vertex 1 have to take color 0?" Let them run `crown-trap`.
+- **Storing only one end of an edge.** Ask what vertex 1 knows when the edge is written 0, then 1. Let them run `one-edge-one-color`.
+- **Assuming the graph is one piece.** Ask what happens to vertices no edge leads to. Let them run `split-two-colors`.
+- **Assuming a ring always needs two colors.** Ask why a ring of five needs three. Let them run `odd-cycle-two`.
 
 ## Prerequisites
 
 - Recursion, and how a call returns true or false to its caller.
-- Adjacency lists for an undirected graph.
-- The idea of a search tree, and of pruning a branch once it cannot succeed.
+- Neighbor lists for an undirected graph.
