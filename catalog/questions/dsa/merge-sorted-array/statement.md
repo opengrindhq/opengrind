@@ -1,8 +1,12 @@
-You have two lists of integers, `nums1` and `nums2`. Both are sorted from smallest to largest.
+You get two lists of integers, `nums1` and `nums2`. The values in each are sorted from smallest to largest, and can repeat.
 
-`nums1` has length `m + n`. Its first `m` values are real values. Its last `n` slots are empty placeholders that hold `0` and mean nothing. `nums2` holds exactly `n` values.
+`nums1` has `m + n` slots. The first `m` hold its real values. The last `n` are free: they hold `0` as a placeholder, not as a value. `nums2` holds `n` values. Either `m` or `n` can be zero.
 
-Merge both lists so that `nums1` ends up holding every value, sorted from smallest to largest. Do not return a new list. Write the result into `nums1`.
+Merge the two lists into `nums1`, so that it holds all `m + n` values, sorted from smallest to largest.
+
+<figure data-figure="question"></figure>
+
+Change `nums1` in place. Return nothing.
 
 ## Constraints
 

@@ -20,10 +20,11 @@ public:
         const int dc[] = {0, 0, -1, 1};
         for (size_t head = 0; head < queue.size(); head++) {
             auto [r, c] = queue[head];
+            int steps = dist[r][c] + 1;
             for (int k = 0; k < 4; k++) {
                 int nr = r + dr[k], nc = c + dc[k];
                 if (nr >= 0 && nr < m && nc >= 0 && nc < n && dist[nr][nc] == -1) {
-                    dist[nr][nc] = dist[r][c] + 1;
+                    dist[nr][nc] = steps;
                     queue.push_back({nr, nc});
                 }
             }
