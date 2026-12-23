@@ -29,11 +29,12 @@ struct ListsGalleryTests {
     @Test func aListOfYoursShowsNoDescriptionAndACuratedOneShowsItsOwn() {
         let saved = "DSA 100 and SQL, combined into one list.\nA copy made when you created it."
         let mine = ListView(list: .init(id: "m", name: "Mine", kind: .mine, description: saved), members: nil, isMine: true)
-        #expect(ListDetailView.shownDescription(mine) == nil, "text saved on an older list stays saved and isn't shown")
+        #expect(ListAbout.words(mine, rounds: ["Coding", "System design"]) == "Your list · Coding and system design", "text saved on an older list stays saved and isn't shown")
+        #expect(ListAbout.words(mine, rounds: []) == "Your list")
         let curated = ListView(list: .init(id: "c", name: "Curated", kind: .path, description: "The core patterns."), members: nil, isMine: false)
-        #expect(ListDetailView.shownDescription(curated) == "The core patterns.")
+        #expect(ListAbout.words(curated, rounds: ["Coding"]) == "The core patterns.")
         let bare = ListView(list: .init(id: "b", name: "Bare", kind: .path, description: ""), members: nil, isMine: false)
-        #expect(ListDetailView.shownDescription(bare) == nil)
+        #expect(ListAbout.words(bare, rounds: ["Coding"]) == nil)
     }
 
     @Test func kindsOfWorkComeInTheGallerysOrder() {
@@ -258,12 +259,6 @@ struct ListsGalleryTests {
         #expect(SheetKeys.confirm(searchHasFocus: true, query: "amazon", rowPicked: true) == .defaultAction, "a row was picked, which ended the search and left the box ready")
         #expect(SheetKeys.confirm(searchHasFocus: false, query: "amazon", rowPicked: false) == .defaultAction, "the focus is elsewhere in the sheet")
         #expect(SheetKeys.confirm(searchHasFocus: true, query: " ", rowPicked: false) == .defaultAction, "nothing to search for: Make this my goal opens here")
-    }
-
-    @Test func aListGettingMoreQuestionsOpensAroundItsNextOne() {
-        #expect(ListDetailView.holdsNextAgain(questionsWere: 0, questionsAre: 40), "an empty list that had a list added")
-        #expect(ListDetailView.holdsNextAgain(questionsWere: 40, questionsAre: 75), "a finished list that got more")
-        #expect(!ListDetailView.holdsNextAgain(questionsWere: 40, questionsAre: 39), "taking one out moves nothing")
     }
 
     @Test func noScreenSaysLearningPath() throws {

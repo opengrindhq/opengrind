@@ -270,6 +270,10 @@ struct PillChip: View {
     let name: String
     var count: Int?
     let isOn: Bool
+    /// 30 on a page's tools row, beside its buttons.
+    var height: CGFloat = 26
+    /// A chevron: the chip opens a menu.
+    var opensMenu = false
 
     var body: some View {
         HStack(spacing: 5) {
@@ -279,12 +283,13 @@ struct PillChip: View {
                     .font(.mono(10.5))
                     .foregroundStyle(isOn ? Palette.accentText.opacity(0.75) : Palette.label3)
             }
+            if opensMenu { Image(systemName: "chevron.down").font(.ui(8.5, .bold)) }
         }
-        .font(.ui(12, isOn ? .semibold : .medium))
+        .font(.ui(height > 26 ? 12.5 : 12, isOn ? .semibold : .medium))
         .foregroundStyle(isOn ? Palette.accentText : Palette.label2)
         .padding(.horizontal, 11)
-        .frame(height: 26)
-        .pillSurface(isOn ? Palette.accentTint : .clear, border: isOn ? .clear : Palette.line2, height: 26)
+        .frame(height: height)
+        .pillSurface(isOn ? Palette.accentTint : .clear, border: isOn ? .clear : Palette.line2, height: height)
     }
 }
 
@@ -429,7 +434,8 @@ struct Banner: View {
 /// `secondary` a raised outlined button; `ghost` text that fills on hover; `danger` End.
 /// Hover brightens, a press sinks by 3%, disabled fades.
 struct OpenGrindButtonStyle: ButtonStyle {
-    enum Kind { case primary, secondary, ghost, danger }
+    /// `tinted` is a secondary button that is on (a pinned list's pin); `open` one whose card is showing.
+    enum Kind { case primary, secondary, ghost, danger, tinted, open }
     /// `page` is a page's own tools: Random question, New list, Add questions.
     enum Size {
         case small, regular, page, medium, large
@@ -528,13 +534,20 @@ struct OpenGrindButtonFace<Label: View>: View {
             shape.fill(Palette.endFill)
                 .overlay(shape.fill(Palette.end.opacity(hovering ? 0.08 : 0)))
                 .overlay(shape.strokeBorder(Palette.end.opacity(0.22), lineWidth: 1))
+        case .tinted:
+            shape.fill(Palette.accentTint)
+                .overlay(shape.strokeBorder(hovering ? Palette.accentRing : .clear, lineWidth: 1))
+        case .open:
+            shape.fill(Palette.raised2)
+                .overlay(shape.strokeBorder(Palette.accentRing, lineWidth: 1))
         }
     }
 
     private var foreground: Color {
         switch kind {
         case .primary: Palette.onAccent
-        case .secondary: Palette.label
+        case .secondary, .open: Palette.label
+        case .tinted: Palette.accentText
         case .ghost: hovering ? Palette.label : Palette.label2
         case .danger: Palette.end
         }

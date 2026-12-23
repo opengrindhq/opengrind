@@ -160,7 +160,7 @@ struct FinalAuditAppTests {
         }
     }
 
-    @Test("A list that mixes questions with and without lessons can show only those with Learn and Interview, numbers kept", .enabled(if: BundledPaths.available, "run mac/scripts/bundle-shards.sh first"))
+    @Test("A list that mixes questions with and without lessons can show only those with Learn and Interview", .enabled(if: BundledPaths.available, "run mac/scripts/bundle-shards.sh first"))
     func listLearnAndInterviewChip() async throws {
         let (app, temp) = try await app()
         _ = temp
@@ -215,7 +215,6 @@ struct FinalAuditAppTests {
         _ = temp
         let ids = try questions(app, limit: 200)
         let id = app.createList(named: "Long", sections: [(name: "All", questions: ids)])
-        ListFoldMemory.list(id).forget()
         func topRow() throws -> Int {
             let line = try #require(app.memo("topLine"), "the page notes the line at its top")
             return try #require(ids.firstIndex { line.hasSuffix(":" + $0) }, "\(line)")

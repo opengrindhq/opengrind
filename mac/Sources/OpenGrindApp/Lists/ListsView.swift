@@ -181,7 +181,7 @@ struct ListCard: View {
         Button { app.open(.list(list.id)) } label: {
             VStack(alignment: .leading, spacing: 0) {
                 heading
-                Text(name).font(.ui(19, .semibold)).tracking(-0.49).foregroundStyle(Palette.label).lineLimit(2).padding(.top, 4)
+                Text(name).font(.ui(19, .semibold)).tracking(-0.49).foregroundStyle(Palette.label).lineLimit(2).help(name).padding(.top, 4)
                 Text(line).font(.ui(13)).foregroundStyle(Palette.label2).lineLimit(2).padding(.top, 3.5)
                 Spacer(minLength: 16)
                 ListSquares(marks: marks, grid: Self.grid(count: marks.count))

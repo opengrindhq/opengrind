@@ -374,9 +374,7 @@ struct LibraryScreen: View {
     @ViewBuilder private func routePage(_ route: AppModel.Route) -> some View {
         switch route {
         case .question(let id): QuestionView(app: app, id: id)
-        case .list(let id):
-            // The goal's list is the Goal page, wherever it is opened from.
-            if let goal = app.progress.goal, app.showsGoalPage(forList: id) { GoalPage(app: app, goal: goal) } else { ListDetailView(app: app, id: id) }
+        case .list(let id): ListDetailView(app: app, id: id)
         case .company(let id): CompanyScreen(app: app, id: id)
         case .experience(let id): ExperienceView(app: app, id: id)
         case .systemDesignQuestion(let id): SystemDesignQuestionView(app: app, id: id)
