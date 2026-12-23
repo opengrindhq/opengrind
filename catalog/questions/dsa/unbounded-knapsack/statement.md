@@ -1,6 +1,8 @@
-You have a set of item types. Item type `i` has a value `values[i]` and a weight `weights[i]`. There is an unlimited supply of every item type, so the same type can be taken many times.
+You have a bag and a list of item types. Item type `i` is worth `values[i]` and weighs `weights[i]`. You may take any number of copies of each type, including none.
 
-Pack a bag that holds at most `capacity` weight. Choose any number of copies of any item types so that their total weight is no more than `capacity`. Return the largest total value you can reach. Taking nothing is allowed.
+Choose copies so that their total weight is at most `capacity`. The bag doesn't have to be full. Return the largest total value you can reach. If no item fits, return `0`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
@@ -8,3 +10,4 @@ Pack a bag that holds at most `capacity` weight. Choose any number of copies of 
 - `1 <= capacity <= 1000`
 - `1 <= weights[i] <= 500`
 - `1 <= values[i] <= 500`
+- Two item types may have the same value, the same weight, or both.

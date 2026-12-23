@@ -1,10 +1,14 @@
 def max_value(values: list[int], weights: list[int], capacity: int) -> int:
-    def best(room: int) -> int:
-        # Try every item that fits as the next pick, then solve the smaller bag.
-        options = [0]
+    def fill(room: int) -> int:
+        # The most value that fits in `room`. Putting nothing in is allowed, and worth 0.
+        most = 0
         for value, weight in zip(values, weights):
             if weight <= room:
-                options.append(value + best(room - weight))
-        return max(options)
+                left = room - weight
+                rest = fill(left)  # the most the room left can hold
+                total = rest + value
+                most = max(most, total)
+        return most
 
-    return best(capacity)
+    result = fill(capacity)
+    return result

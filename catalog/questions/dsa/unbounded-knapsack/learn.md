@@ -1,28 +1,33 @@
 ## Pattern
 
-Build the answer for a small bag first, then reuse those answers for bigger bags. Each item type can be taken any number of times.
+Dynamic programming over capacity. Find the best value for each size of bag, from small to large, and reuse the smaller answers.
 
 ## Key insight
 
-The best value for a bag of size `c` is the best of two things: nothing added, or one copy of an item that fits plus the best value for the room that copy leaves. Copies are unlimited, so that leftover room may hold the same item again. Because every smaller bag is already solved, one look back covers every case.
+The best value for a bag is the last item's value plus the best value for the room it leaves. That smaller bag is already solved. It may hold the same item, so copies cost nothing extra.
 
 ## Questions that lead there
 
-1. What is the best value for a bag that holds one unit of weight? Two units?
-2. For a bag of size 7, which item would you add last? What does the rest of the bag look like?
-3. Can the item you add last be one you already used? What does that do to the room left?
-4. If you knew the answer for every smaller bag, how would you get the answer for this one?
-5. Which answers do you need to store, and in what order should you compute them?
+1. Show `question`. What may go in the bag, and how often?
+2. Which item would you put in first, and why? Show `gap` and step through it. What went wrong with that plan?
+3. If no item is a safe first pick, what do you have to try?
+4. After the first pick, what question is left?
+5. Show `tries` and step through it. At each step, what does the room left hold, and what does this item add? Which room is worked out twice? What does that suggest?
+6. Does the most that 2 units can hold depend on how we came to have 2 units left?
+7. Show `order` and step through it. Which boxes does each new box read? Why are they always final by then?
+8. Stop at box 4. What does box 2 already hold? Why may the same item go in again?
+9. What does a box hold when nothing fits, or when a unit stays empty?
 
 ## Traps
 
 - **Using each item once.** Ask: "Can the bag hold two copies of the same item?" Let them run `reuse-needed`.
-- **Greedy by value per weight.** Ask: "What fills the room left over after the best item?" Let them run `ratio-greedy-trap`.
-- **Greedy by highest value.** Ask: "Does the most valuable item always fill the bag best?" Let them run `value-greedy-trap`.
-- **Nothing fits.** Ask: "What should the answer be when no item fits?" Let them run `nothing-fits`.
+- **Best value for its weight first.** Ask: "What fills the room left over?" Let them run `ratio-greedy-trap`.
+- **Most valuable item first.** Ask: "What could go in the same room as that heavy item?" Let them run `value-greedy-trap`.
+- **Counting only full bags.** A bag may have a gap. Let them run `example-2`, where the last unit stays empty.
+- **Nothing fits.** Ask: "What is an empty bag worth?" Let them run `nothing-fits`.
 
 ## Prerequisites
 
-- Arrays and nested loops.
-- Seeing a problem as smaller copies of itself.
-- Why a greedy choice can fail, at least informally.
+- Recursion: solving a problem through a smaller one of the same kind.
+- Filling a list from left to right using earlier entries.
+- Finding a small example where a greedy choice fails.
