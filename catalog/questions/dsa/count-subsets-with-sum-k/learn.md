@@ -1,28 +1,33 @@
 ## Pattern
 
-Count the ways to reach each total, one value at a time. Each new value either joins the subsets already counted or is skipped.
+Counting subset sums, a form of dynamic programming. Keep how many ways the values so far make each total, and add one value at a time.
 
 ## Key insight
 
-For a total `s`, the ways after adding a value equal the old ways for `s` (value skipped) plus the old ways for `s` minus the value (value included). Only the counts from before the value are needed, so one table of totals covers every subset.
+Every subset that makes a total `s` either leaves the new value out or takes it. So the new count for `s` is the old count for `s` plus the old count for `s` minus the value.
 
 ## Questions that lead there
 
-1. How many subsets of a one-value array reach each total?
-2. Add a second value. Which totals gain new subsets, and from what?
-3. When you add a value, which old counts do you read? Which of them must not have changed yet?
-4. Two positions can hold the same value. Do they give one subset or two?
-5. What does the table look like after the last value, and which entry is the answer?
+1. Show `question`. Can you find one subset that makes the target? Is there another?
+2. How would you count them with no cleverness at all? Show `every-choice`, then step through it. What does one more value do to the number of columns?
+3. In that picture, why do two columns with the same values both count?
+4. Say 40 subsets make 7, and a new 5 arrives. What do you know about total 12, without listing any of them?
+5. With no values at all, which totals can you make, and in how many ways?
+6. Now add a value. Which two old counts make the new count for a total? Show `counts`, then step through it.
+7. Can a subset be in both of those counts, or in neither?
+8. Each row reads only the one above. If you keep a single row, which old count must not have changed yet?
+9. So in which order do you visit the totals? Show `down`, then step through it.
+10. What happens in the other order? Show `up`, then step through it.
 
 ## Traps
 
 - **Merging equal values.** Ask: "Are two 2s at different positions the same subset?" Let them run `duplicates-trap`.
-- **Using a value twice.** Ask: "Can a single position be in one subset twice?" Let them run `reuse-trap`.
-- **Nothing reaches the target.** Ask: "What should the count be when no subset adds up?" Let them run `no-room`.
+- **Using a value twice.** Ask: "Has this value already changed the box you are reading?" Let them run `reuse-trap`.
+- **Forgetting the empty choice.** If total 0 starts at 0, every count stays 0. Let them run `single-hit`.
 - **Huge counts.** Ask: "Can the count fit in a 64-bit integer at 100 values?" Let them run `large-ones`.
 
 ## Prerequisites
 
-- Arrays and loops over values.
-- Seeing a count as a sum over smaller cases.
-- Modular arithmetic at a basic level.
+- Arrays and nested loops.
+- Working out a count from smaller counts.
+- Taking a sum modulo a number.

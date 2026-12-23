@@ -7,5 +7,8 @@ def count_subsets(arr: list[int], k: int) -> int:
     ways[0] = 1
     for value in arr:
         for total in range(value, k + 1):
-            ways[total] = (ways[total] + ways[total - value]) % MOD
+            rest = total - value
+            skip = ways[total]
+            take = ways[rest]  # on this walk, may already include this value
+            ways[total] = (skip + take) % MOD
     return ways[k]
