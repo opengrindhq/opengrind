@@ -4,13 +4,14 @@ def calculate(s: str) -> int:
         b = nums.pop()
         a = nums.pop()
         if op == "+":
-            nums.append(a + b)
+            value = a + b
         elif op == "-":
-            nums.append(a - b)
+            value = a - b
         elif op == "*":
-            nums.append(a * b)
+            value = a * b
         else:
-            nums.append(a // b)
+            value = a // b
+        nums.append(value)
 
     def rank(op: str) -> int:
         return 1 if op in "+-" else 2
@@ -21,10 +22,11 @@ def calculate(s: str) -> int:
     while i < n:
         c = s[i]
         if c.isdigit():
-            j = i
+            j = i + 1
             while j < n and s[j].isdigit():
                 j += 1
-            nums.append(int(s[i:j]))
+            v = int(s[i:j])
+            nums.append(v)
             i = j
             continue
         if c == "(":

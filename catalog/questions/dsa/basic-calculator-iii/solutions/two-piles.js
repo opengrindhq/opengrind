@@ -3,16 +3,18 @@
  * @return {number}
  */
 function calculate(s) {
-  const nums = [];
-  const ops = [];
+  const nums = []; // numbers waiting for an operator, the newest last
+  const ops = []; // operators and open brackets still waiting, the newest last
   const rank = (op) => (op === '+' || op === '-' ? 1 : 2);
   const applyOp = (op) => {
     const b = nums.pop();
     const a = nums.pop();
-    if (op === '+') nums.push(a + b);
-    else if (op === '-') nums.push(a - b);
-    else if (op === '*') nums.push(a * b);
-    else nums.push(Math.trunc(a / b));
+    let value;
+    if (op === '+') value = a + b;
+    else if (op === '-') value = a - b;
+    else if (op === '*') value = a * b;
+    else value = Math.trunc(a / b);
+    nums.push(value);
   };
   const n = s.length;
   let i = 0;
