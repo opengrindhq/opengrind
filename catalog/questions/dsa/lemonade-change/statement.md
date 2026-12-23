@@ -1,6 +1,12 @@
-A lemonade stand sells one cup for $5. Customers join a line, and each one pays with a single bill: a $5, a $10 or a $20. The stand serves them in the order they stand in line, one at a time. Each customer pays exactly $5 for their cup, so any bill above $5 means the stand must hand back change right away.
+A lemonade stand sells cups for $5 each. Customers stand in a line, and each one buys one cup and pays with a single bill: a $5, a $10 or a $20. You are given the bills in the order of the line, as the list `bills`.
 
-The till starts empty, with no change in it. Return `true` if the stand can give every customer the right change, and `false` if at some point it cannot.
+Serve the customers in that order. A $5 is the exact price. For a bigger bill, you must hand back the difference before you serve the next customer: $5 for a $10, and $15 for a $20.
+
+You start with no money. Change can only be made from the bills earlier customers paid with.
+
+<figure data-figure="question"></figure>
+
+Return `true` if every customer can be given the right change, and `false` if not.
 
 ## Constraints
 
