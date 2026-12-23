@@ -442,9 +442,9 @@ public sealed partial class ListDetailView : UserControl
         addButton?.Focus(FocusState.Programmatic);
     }
 
-    /// The rounds the list has questions of; on a tab, its own.
+    /// The rounds the list has questions of.
     private IEnumerable<string> RoundsHeld() =>
-        tabs.Visibility == Visibility.Visible && round is not null ? [round] : RoundTally.Of(app.List(id)?.Items.Select(i => i.Id) ?? [], q => app.RoundsOfCatalog.GetValueOrDefault(q), _ => false).Select(t => t.Round);
+        RoundTally.Of(app.List(id)?.Items.Select(i => i.Id) ?? [], q => app.RoundsOfCatalog.GetValueOrDefault(q), _ => false).Select(t => t.Round);
 
     // Rows
 
