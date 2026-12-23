@@ -4,7 +4,9 @@ A shopping company has sixty services: orders, the catalog, search, billing and 
 
 {{figure: question}}
 
-Here's one problem to keep in mind. At eight one evening, the catalog service hangs. Meera opens the page for an order she made last week, and it fails too. Nothing is wrong with the orders service. Why did her page fail? Step 8 answers it.
+Here's one problem to keep in mind. At eight one evening, the catalog service hangs. Meera opens the page for an order she made last week, and it fails too.
+
+Nothing is wrong with the orders service. So why did her page fail? Step 8 answers it.
 
 To get there, we follow her one request, GET /v1/orders/812, from her phone to the orders service. Each time it gets stuck, we add a part.
 
@@ -93,7 +95,7 @@ Order 812 is private. Before the gateway passes the request on, it must know it 
 
 It could ask the identity service about each token. But then that service must handle the full peak too. The round trip uses up much of our {{budget_ms}}. And when it's down, everyone is locked out.
 
-> Know first: a **signature** is made with a private key, which only its owner has. Anyone with the matching public key can check it. If one letter of the message changes, the check fails.
+> Know first: a signature is made with a private key, which only its owner has. Anyone with the matching public key can check it. If one letter of the message changes, the check fails.
 
 So when Meera signs in, the identity service gives her app a **signed token**, often in a format called a JWT. The token carries her user id, what she may do, and when it ends. The gateway checks the signature itself, with a public key it already holds.
 
@@ -157,15 +159,17 @@ Run many gateway machines, which we'll call nodes. Each holds the same routes, k
 
 Load balancers spread the requests over them. A load balancer checks each node every two seconds, and drops one that stops answering in {{drop_s}}.
 
-The peak needs {{nodes_peak}}. They go in three **availability zones**: separate data centers in one region, each with its own power and network. Now one zone loses power. If it was the fullest, ten nodes are left, each asked for {{node_16_down}}. That's far more than one takes, so they fail too.
+The peak needs {{nodes_peak}}. They go in three **availability zones**: separate data centers in one region, each with its own power and network.
 
-So any two zones must hold enough for the whole peak. That makes {{nodes}} in all, a third in each zone.
+Now one zone loses power. If it was the fullest, ten nodes are left, each asked for {{node_16_down}}. That's far more than one takes, so they fail too. So any two zones must hold enough for the whole peak. That makes {{nodes}} in all, a third in each zone.
 
 {{figure: zone-loss@evening}}
 
 {{figure: zone-loss@lost}}
 
-A lost zone takes its load balancer with it, and Meera's phone was connected to that one. How does it reach another? All three load balancers share one address. Each zone tells the network it can take traffic for that address. When a zone goes, it stops saying so, and the network sends new connections to the other two within {{move_s}}.
+A lost zone takes its load balancer with it, and Meera's phone was connected to that one. How does it reach another?
+
+All three load balancers share one address. Each zone tells the network it can take traffic for that address. When a zone goes, it stops saying so, and the network sends new connections to the other two within {{move_s}}.
 
 Meera's app sees its connection break. It waits a short random time, connects again, and repeats the read. The random wait matters: without it, a third of all phones would come back in the same instant.
 
@@ -193,7 +197,9 @@ Each node counts Kite's requests in its own memory. Once every second, it swaps 
 
 {{figure: swap-counts}}
 
-{{fig:swap-counts}} shows one second. Both nodes last heard 5,900. Node one lets 40 more through, and node two lets 30. Node one swaps first and hears 5,940. Node two swaps next and hears 5,970. Node one learns of the other 30 at its next swap.
+{{fig:swap-counts}} shows one second. Both nodes last heard 5,900. Node one lets 40 more through, and node two lets 30.
+
+Node one swaps first and hears 5,940. Node two swaps next and hears 5,970. Node one learns of the other 30 at its next swap.
 
 So no request waits for the store. Past the limit, Kite gets a 429, "too many requests", with the time to try again.
 
@@ -241,7 +247,9 @@ The cost: a cap set too low refuses honest requests, so it must rise as traffic 
 
 ## Step 9: Stop calling a service that keeps failing {#breaker}
 
-The cap protects everyone else. But the catalog can fail another way. Its database goes down, and every copy answers with an error in {{error_ms}}. Nothing waits, so the cap never fills. Every node keeps sending {{catalog_node}}, all failing, while the catalog tries to start again.
+The cap protects everyone else. But the catalog can fail another way: its database goes down, and every copy answers with an error in {{error_ms}}.
+
+Nothing waits, so the cap never fills. Every node keeps sending {{catalog_node}}, all failing, while the catalog tries to start again.
 
 > Think first: The catalog now fails every call in {{error_ms}}, so its cap never fills. Should we keep calling it?
 
@@ -249,23 +257,31 @@ No. Give it a rest, then try a few calls. This is a **circuit breaker**, named a
 
 {{figure: breaker-states}}
 
-Each node watches the answers it gets from each service. If half of the last ten seconds' calls failed or timed out, it stops calling. It wants at least twenty calls before it judges. For ten seconds, it refuses at once with a 503. Then it lets five trial calls through. If all five work, calls resume, a growing share at a time. If one fails, it waits again.
+Each node watches the answers it gets from each service. If half of the last ten seconds' calls failed or timed out, it stops calling. It wants at least twenty calls before it judges.
+
+For ten seconds, it refuses at once with a 503. Then it lets five trial calls through. If all five work, calls resume, a growing share at a time. If one fails, it waits again.
 
 {{fig:breaker-evening}} shows one evening on one node.
 
 {{figure: breaker-evening}}
 
-At 20:00:00, every answer turns into an error. By 20:00:05, half of the last ten seconds has failed, so the node stops. At 20:00:15 it tries five calls, and one fails. At 20:00:25, five more all work. It lets a tenth of the calls through, then more, and is back at the full rate half a minute later.
+At 20:00:00, every answer turns into an error. By 20:00:05, half of the last ten seconds has failed, so the node stops.
+
+At 20:00:15 it tries five calls, and one fails. At 20:00:25, five more all work. It lets a tenth of the calls through, then more, and is back at the full rate half a minute later.
 
 The breaker also helps when the catalog hangs. The calls the cap lets in each wait {{catalog_timeout}} for nothing, and the breaker ends that.
 
 Only the service's own failures count. If the refusals at the cap counted too, a service that was only busy would be cut off completely.
 
-The cost: while it's stopped, calls that would have worked are refused too. Nodes don't tell each other, so each finds out on its own. Each stretches its ten seconds by a small random amount, so they don't all come back together. And a service with fewer than twenty calls in ten seconds on a node never trips it. That one has only its cap.
+The cost: while it's stopped, calls that would have worked are refused too. Nodes don't tell each other, so each finds out on its own. Each stretches its ten seconds by a small random amount, so they don't all come back together.
+
+The breaker also needs enough calls to judge by. A service with fewer than twenty calls in ten seconds on a node never trips it, and has only its cap.
 
 ## Step 10: Let teams publish routes without a release {#publish}
 
-Nothing stands in Meera's way now. But every route, timeout and cap is still in a file on the nodes, and changing it takes a gateway release. Teams make {{publishes_day}} a day, and a careful release takes {{release_min}}. Even back to back, day and night, each would carry {{release_carries}}. One typo would hold up all of them.
+Nothing stands in Meera's way now. But every route, timeout and cap is still in a file on the nodes, and changing it takes a gateway release.
+
+Teams make {{publishes_day}} a day, and a careful release takes {{release_min}}. Even back to back, day and night, each would carry {{release_carries}}. One typo would hold up all of them.
 
 > Think first: Teams make {{publishes_day}} a day, and a gateway release takes {{release_min}}. How does the search team get a route live tonight?
 
@@ -428,7 +444,9 @@ These go past what most interviews reach. Read them once the core makes sense.
 
 Meera buys something. Orders makes the order, but its answer is lost, and the call times out. If the gateway sends it again, she buys it twice.
 
-So the gateway tries again only when that's safe. A read, such as a GET, can be repeated. So can any call whose connection was refused, because nothing was sent. A POST that timed out may have been done, so the gateway doesn't repeat it. It tells the app that no answer came.
+So the gateway tries again only when that's safe. A read, such as a GET, can be repeated. So can any call whose connection was refused, because nothing was sent.
+
+A POST that timed out may have been done, so the gateway doesn't repeat it. It tells the app that no answer came.
 
 The app may still try again. So it sends an **idempotency key** with the order: an id it makes once for each purchase. Orders saves the key and the order in one transaction. When the same key comes again, it returns the order it already made.
 
@@ -450,7 +468,9 @@ There's a bound: a node never sets aside more than a third of a service's copies
 
 Nodes swap counts with a shared store every second. No request waits for it, so for a second or two, nobody notices that it's down.
 
-After three missed swaps, a node stops trusting its old total. It allows each client an equal share of the limit: for Kite, {{limit_split}} a minute. Kite's connections aren't even, so it's refused early on some nodes. We accept that for a short time. The other choices are to let everyone send without a limit, or to turn everyone away.
+After three missed swaps, a node stops trusting its old total. It allows each client an equal share of the limit: for Kite, {{limit_split}} a minute. Kite's connections aren't even, so it's refused early on some nodes.
+
+We accept that for a short time. The other choices are to let everyone send without a limit, or to turn everyone away.
 
 {{figure: store-down}}
 
@@ -462,7 +482,9 @@ A flood of requests with bad tokens has no client to count. Those are counted by
 
 ### Cutting off a stolen token, and changing keys {#cut-off}
 
-A signed token is good for {{token_life}}. If one is stolen, that's a long time. So the identity service can cancel a token by its id. It sends a short list of cancelled ids to every node, and each node looks there after checking the signature. An id leaves the list when its token would have ended, so the list stays short. A token is cut off within seconds.
+A signed token is good for {{token_life}}. If one is stolen, that's a long time.
+
+So the identity service can cancel a token by its id. It sends a short list of cancelled ids to every node, and each node looks there after checking the signature. An id leaves the list when its token would have ended, so the list stays short. A token is cut off within seconds.
 
 The signing key changes too, every few months, or at once if it leaks. The next key is listed an hour before it signs anything, so every node has it in time. The old key stays on the list until the last token it signed has ended. {{fig:key-change}} shows both.
 
@@ -480,7 +502,7 @@ A node that's about to stop tells the load balancers first, and takes no new req
 
 Never release while a zone is down. The spare room that lets nodes restart is already in use.
 
-One failure gets past all of this: a single odd request that crashes the program. The client tries again, and takes down the next node, then the next. So the app waits longer after each failed try, and gives up after three. Each node writes down a request's path before working on it, so a restarted node can refuse the path it died on.
+One failure gets past this: an odd request that crashes the program. The client tries again, and takes down the next node, then the next. So the app waits longer after each failed try, and gives up after three. Each node writes down a request's path before working on it, so a restarted node can refuse the path it died on.
 
 ### Everything beside the gateway is down {#side-systems-down}
 
