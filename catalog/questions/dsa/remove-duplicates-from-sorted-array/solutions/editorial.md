@@ -19,7 +19,7 @@ Now take the next value from `nums`. It can't be smaller than the last value kep
 - **It is equal.** It is a repeat, so skip it.
 - **It is bigger.** Then it is bigger than everything kept, so it is new. Add it.
 
-So one comparison settles each value. The picture below runs this on the same list. Watch the grid: each column now has one coloured cell, and the cells above it are crossed out without being checked.
+So one comparison settles each value. The picture below runs this on the same list. Watch the grid: each column after the first now has one coloured cell, and the cells above it are crossed out without being checked.
 
 <figure data-figure="last-only"></figure>
 
