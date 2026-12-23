@@ -9,5 +9,6 @@ def longest_ones(nums: list[int], k: int) -> int:
             if nums[left] == 0:
                 zeros -= 1
             left += 1
-        best = max(best, right - left + 1)
+        length = right - left + 1
+        best = max(best, length)
     return best
