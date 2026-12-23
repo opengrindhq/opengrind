@@ -24,7 +24,7 @@ A ladder saves the most bricks on the biggest climb. So when there is one climb 
 - **Ladders on the first climbs.** Ask: "Which climb saves you the most bricks?" Let them run `ladder-on-largest-trap`.
 - **Bricks whenever they cover the climb.** Ask: "What if the first climb is big and the later ones are small?" Let them run `bricks-first-trap`.
 - **Counting a step down.** Ask: "What does going down cost, and what would your code do with a negative climb?" Let them run `fall-then-climb`.
-- **Always giving the new climb the ladder.** The new climb may be the smallest. Ask what happens to the climb of 2 in `example-4`.
+- **Always giving the new climb the ladder.** The new climb may be the smallest. Ask what happens to the climb of 2 in `example-4`, then let them run `bricks-first-trap`.
 - **Returning the wrong building.** When a climb can't be paid, the answer is the building it starts from. Let them run `example-2`.
 
 ## Prerequisites
