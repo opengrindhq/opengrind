@@ -1,10 +1,12 @@
-A row of cards lies on a table. Card `i` shows `card_points[i]` points.
+Some cards lie in a row. Card `i` is worth `card_points[i]` points.
 
-You must take exactly `k` cards. Each time you take one, it must be the card at the left end or the card at the right end of the cards still on the table.
+Take exactly `k` cards, one at a time. Each one must be at the left end or the right end of the cards still in the row.
 
-Your score is the total points on the cards you took.
+<figure data-figure="question"></figure>
 
-Return the largest score you can make.
+Your score is the total of the points on the cards you took. Return the largest score you can get.
+
+Different cards can be worth the same number of points.
 
 ## Constraints
 

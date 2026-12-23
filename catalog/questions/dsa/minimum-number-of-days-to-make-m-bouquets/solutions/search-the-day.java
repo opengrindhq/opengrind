@@ -11,16 +11,17 @@ class Solution {
         }
         while (low < high) {
             int mid = low + (high - low) / 2;
-            if (canMake(bloomDay, m, k, mid)) {
-                high = mid;
+            int bouquets = countBouquets(bloomDay, m, k, mid);
+            if (bouquets == m) {
+                high = mid;  // every later day has enough too; mid may still be the earliest
             } else {
-                low = mid + 1;
+                low = mid + 1;  // mid is too early, so every earlier day is too
             }
         }
         return low;
     }
 
-    private boolean canMake(int[] bloomDay, int m, int k, int day) {
+    private int countBouquets(int[] bloomDay, int m, int k, int day) {
         int bouquets = 0;
         int run = 0;
         for (int bloom : bloomDay) {
@@ -29,10 +30,10 @@ class Solution {
                 bouquets++;
                 run = 0;
                 if (bouquets == m) {
-                    return true;
+                    break;  // enough: no need to read the rest of the row
                 }
             }
         }
-        return false;
+        return bouquets;
     }
 }
