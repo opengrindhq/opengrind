@@ -19,14 +19,17 @@ public:
         }
         k = 0;
         for (int i = 0; i < (int)haystack.size(); i++) {
-            while (k > 0 && haystack[i] != needle[k]) {
+            char letter = haystack[i];
+            while (k > 0 && letter != needle[k]) {
                 k = fail[k - 1];
             }
-            if (haystack[i] == needle[k]) {
+            if (letter == needle[k]) {
                 k++;
             }
+            // The earliest start not ruled out yet.
+            int start = i - k + 1;
             if (k == m) {
-                return i - m + 1;
+                return start;
             }
         }
         return -1;

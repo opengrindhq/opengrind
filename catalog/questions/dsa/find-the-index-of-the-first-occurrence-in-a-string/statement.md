@@ -1,6 +1,8 @@
-You get two strings, a long one called `haystack` and a short one called `needle`. Find the smallest position in `haystack` where `needle` starts and matches exactly. Count positions from 0.
+You are given two strings, `haystack` and `needle`. Return the position in `haystack` where `needle` first appears: all its letters, side by side and in order. If it never appears, return `-1`.
 
-If `needle` does not appear anywhere in `haystack`, return -1.
+<figure data-figure="question"></figure>
+
+Positions count from 0. If `needle` appears more than once, return the smallest starting position. `needle` may be longer than `haystack`; then the answer is `-1`.
 
 ## Constraints
 

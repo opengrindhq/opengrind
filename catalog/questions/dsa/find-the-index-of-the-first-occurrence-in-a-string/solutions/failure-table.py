@@ -14,6 +14,7 @@ def str_str(haystack: str, needle: str) -> int:
             k = fail[k - 1]
         if letter == needle[k]:
             k += 1
+        start = i - k + 1  # the earliest start not ruled out yet
         if k == m:
-            return i - m + 1
+            return start
     return -1
