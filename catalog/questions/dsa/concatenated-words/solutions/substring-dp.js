@@ -11,7 +11,8 @@ function findAllConcatenatedWordsInADict(words) {
         for (let end = 1; end <= w.length; end++) {
             let found = false;
             for (let start = 0; start < end; start++) {
-                if (reach[start] && shorter.has(w.slice(start, end))) {
+                const piece = w.slice(start, end);
+                if (reach[start] && shorter.has(piece)) {
                     found = true;
                     break;
                 }

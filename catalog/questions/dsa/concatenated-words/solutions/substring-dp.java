@@ -10,7 +10,8 @@ class Solution {
             for (int end = 1; end <= w.length(); end++) {
                 boolean found = false;
                 for (int start = 0; start < end; start++) {
-                    if (reach[start] && shorter.contains(w.substring(start, end))) {
+                    String piece = w.substring(start, end);
+                    if (reach[start] && shorter.contains(piece)) {
                         found = true;
                         break;
                     }

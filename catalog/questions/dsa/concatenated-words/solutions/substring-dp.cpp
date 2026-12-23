@@ -17,7 +17,8 @@ public:
             for (size_t end = 1; end <= w.size(); end++) {
                 bool found = false;
                 for (size_t start = 0; start < end; start++) {
-                    if (reach[start] && shorter.count(w.substr(start, end - start))) {
+                    string piece = w.substr(start, end - start);
+                    if (reach[start] && shorter.count(piece)) {
                         found = true;
                         break;
                     }
