@@ -8,28 +8,28 @@ def find_articulation_points(n: int, edges: list[list[int]]) -> list[int]:
         adj[a].append((b, idx))
         adj[b].append((a, idx))
     tin = [-1] * n
-    low = [0] * n
+    low = [-1] * n
     is_cut = [False] * n
     timer = 0
 
     def visit(v: int, parent_edge: int, is_root: bool) -> None:
         nonlocal timer
-        tin[v] = low[v] = timer
+        tin[v] = low[v] = reach = timer  # reach: the smallest number this part can get back to
         timer += 1
         children = 0
         for to, idx in adj[v]:
             if idx == parent_edge:
                 continue
             if tin[to] != -1:
-                low[v] = min(low[v], tin[to])
+                low[v] = reach = min(reach, tin[to])
             else:
                 children += 1
                 visit(to, idx, False)
-                low[v] = min(low[v], low[to])
                 if not is_root and low[to] >= tin[v]:
                     is_cut[v] = True
-        if is_root and children >= 2:
-            is_cut[v] = True
+                low[v] = reach = min(reach, low[to])
+        if is_root:
+            is_cut[v] = splits = children >= 2
 
     for v in range(n):
         if tin[v] == -1:
