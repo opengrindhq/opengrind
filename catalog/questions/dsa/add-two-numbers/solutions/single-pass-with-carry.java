@@ -14,7 +14,8 @@ class Solution {
                 l2 = l2.next;
             }
             carry = total / 10;
-            tail.next = new ListNode(total % 10);
+            int digit = total % 10;
+            tail.next = new ListNode(digit);
             tail = tail.next;
         }
         return dummy.next;

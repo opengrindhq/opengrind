@@ -1,8 +1,13 @@
-Asteroids drift along a straight line of space. Each one is an integer. Its size is the absolute value of the number, and its sign gives its direction: a positive number moves right, and a negative number moves left. Every asteroid moves at the same speed.
+You get a list of integers, `asteroids`: a row of asteroids in space, from left to right.
 
-Two asteroids meet only when the left one moves right, the right one moves left, and nothing sits between them. Asteroids moving in the same direction never meet. When two asteroids meet, the smaller one is destroyed. If they are the same size, both are destroyed. An asteroid that survives a meeting carries on and may meet others.
+- The absolute value is the asteroid's size.
+- The sign is its direction: a positive one moves right, a negative one moves left. All move at the same speed.
 
-Given the asteroids in order from left to right, return the asteroids that remain after every meeting has happened. Keep them in their original left-to-right order.
+Two asteroids meet when the left one moves right, the right one moves left, and no asteroid is left between them. The smaller one is destroyed, and the bigger one carries on unchanged. If they are the same size, both are destroyed. Asteroids that move the same way never meet.
+
+Return the asteroids that are left after every meeting has happened, in their original order. If none are left, return an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

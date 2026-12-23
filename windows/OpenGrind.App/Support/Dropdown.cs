@@ -42,6 +42,20 @@ public static class DropdownMetrics
     public const double MinWidth = 150;
     /// Lists with more choices than this filter as you type.
     public const int FilterThreshold = 10;
+
+    private static TextBlock? measurer;
+
+    /// How wide a line of words is, in whole points.
+    public static double TextWidth(string text, double size, Windows.UI.Text.FontWeight? weight = null)
+    {
+        measurer ??= new TextBlock { TextWrapping = TextWrapping.NoWrap };
+        measurer.FontFamily = Typefaces.Ui(size);
+        measurer.FontSize = size;
+        measurer.FontWeight = Typefaces.Weight(weight ?? FontWeights.Normal);
+        measurer.Text = text;
+        measurer.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        return Math.Ceiling(measurer.DesiredSize.Width);
+    }
 }
 
 /// A dropdown: `face` on a raised button (value and chevron), and the list under it on click.

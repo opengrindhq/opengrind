@@ -4,23 +4,18 @@ using OpenGrind.Session;
 
 namespace OpenGrind.App;
 
-/// The sign-in, buy, plan and key sheets, the account's alerts, and the welcome and Add a voice. A window shows one sheet at a time and keeps a second
-/// waiting until the first closes, so they come up in turn: the welcome first, then sign-in, buying, the plan's, the key sheet and Add a voice (the Mac's
-/// `AccountSheets` modifier and its siblings on `RootView`). While the welcome sheet or the start sheet is up, the account's sheets open over it, inside its
-/// dialog (the Mac's `AccountSheetHost`), and Cancel leaves it as it was.
+/// The sign-in, buy, plan and key sheets, the account's alerts, and Add a voice. A window shows one sheet at a time and keeps a second waiting until
+/// the first closes, so they come up in turn: sign-in, buying, the plan's, the key sheet, then Add a voice (the Mac's `AccountSheets` modifier and its
+/// siblings on `RootView`). While the start sheet is up, the account's sheets open over it, inside its dialog (the Mac's `AccountSheetHost`), and
+/// Cancel leaves it as it was.
 public static class AccountSheets
 {
     private static bool running;
-    /// The welcome sheet's dialog while it is up.
-    private static SheetDialog? onboarding;
     /// The start sheet's dialog while it is up (`RootView`); Help's start sheet isn't one of these.
     internal static SheetDialog? StartSheet { get; set; }
 
-    /// The dialog the account's sheets open over now: the welcome sheet's while it is up, then the start sheet's; null for the window.
-    private static SheetDialog? Host(AppModel app) =>
-        onboarding is { IsOpen: true } ? onboarding
-        : StartSheet is { IsOpen: true } && app.Setup is { IsHelp: false } ? StartSheet
-        : null;
+    /// The dialog the account's sheets open over now: the start sheet's while it is up; null for the window.
+    private static SheetDialog? Host(AppModel app) => StartSheet is { IsOpen: true } && app.Setup is { IsHelp: false } ? StartSheet : null;
 
     /// The sheet on screen, for the tour's picture of it.
     public static UIElement? Showing { get; private set; }
@@ -43,12 +38,7 @@ public static class AccountSheets
         {
             while (true)
             {
-                if (app.IsOnboardingPresented) await Show(app, root, close => new OnboardingView(app, close), () =>
-                {
-                    app.IsOnboardingPresented = false;
-                    app.OnboardingDismissed();
-                }, onboardingSheet: true);
-                else if (Account(app) is var (make, closed)) await Show(app, root, make, closed);
+                if (Account(app) is var (make, closed)) await Show(app, root, make, closed);
                 else if (app.AddVoice is not null) await Show(app, root, close => new AddVoiceSheet(app, app.AddVoice!, close), () =>
                 {
                     _ = app.AddVoice?.Cancel();
@@ -75,7 +65,7 @@ public static class AccountSheets
         return null;
     }
 
-    /// The account's sheet over the welcome or the start sheet, one at a time: the next comes when it has gone. The alerts are dialogs of their own, and
+    /// The account's sheet over the start sheet, one at a time: the next comes when it has gone. The alerts are dialogs of their own, and
     /// wait for the window.
     private static void ShowOver(AppModel app, SheetDialog host, XamlRoot root)
     {
@@ -92,18 +82,16 @@ public static class AccountSheets
         });
     }
 
-    private static async Task Show(AppModel app, XamlRoot root, Func<Action, UIElement> make, Action closed, bool onboardingSheet = false)
+    private static async Task Show(AppModel app, XamlRoot root, Func<Action, UIElement> make, Action closed)
     {
         var dialog = new SheetDialog(root);
         var view = make(dialog.Hide);
         Showing = view;
         hide = dialog.Hide;
         dialog.Present(view);
-        if (onboardingSheet) onboarding = dialog;
         try { await dialog.ShowAsync(); }
         finally
         {
-            if (onboardingSheet) onboarding = null;
             Showing = null;
             hide = null;
             // Whatever way it closed, what asked for it is answered, so the next one can come.

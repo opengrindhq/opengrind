@@ -116,6 +116,8 @@ extension AppModel {
     /// Puts the page a link names on screen, or the nearest one there is, and says so when it isn't the one asked for.
     private func openLinkedPage(_ link: AppLink) {
         fullSolution = nil
+        // Someone who came by a link came for its page. The first screen is asked again at the next launch.
+        isOnboardingPresented = false
         let found = showLinkedPage(link.page)
         linkNote = link.isExact && found ? nil : "That link didn't match a page here, so this is the nearest one."
     }

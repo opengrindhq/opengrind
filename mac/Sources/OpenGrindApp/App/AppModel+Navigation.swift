@@ -1,5 +1,6 @@
 import Foundation
 import OpenGrindCore
+import OpenGrindSession
 
 /// Moving through the library. The sidebar starts a new trail when it changes
 /// section or opens something pinned there; every other move (a link, a card, a row, a pushed
@@ -8,7 +9,7 @@ import OpenGrindCore
 extension AppModel {
     /// What fills the window: the library, or something that covers it like a call would.
     enum WindowScreen {
-        case recovery, importing, requiredUpdate, library
+        case recovery, importing, requiredUpdate, firstLaunch, library
         case interview(InterviewModel)
         case practice(PracticeModel)
         case systemDesign(SystemDesignPractice)
@@ -19,6 +20,7 @@ extension AppModel {
             case .recovery: "recovery"
             case .importing: "importing"
             case .requiredUpdate: "required-update"
+            case .firstLaunch: "first-launch"
             case .library: "library"
             case .interview: "interview"
             case .practice: "practice"
@@ -45,6 +47,7 @@ extension AppModel {
         if isRecovery { return .recovery }
         if isImportingProgress { return .importing }
         if showsRequiredUpdate { return .requiredUpdate }
+        if isOnboardingPresented { return .firstLaunch }
         if let interview { return .interview(interview) }
         if let practice { return .practice(practice) }
         if let systemDesignPractice { return .systemDesign(systemDesignPractice) }
@@ -315,6 +318,43 @@ extension AppModel {
         arrive(at: there)
     }
 
+    // MARK: - A question picked at random
+
+    /// Home's Random question: any of the round's you haven't done. Its page offers another beside Back.
+    func openRandomQuestion(of round: HomeFile.Round) {
+        guard let id = randomQuestion(of: round) else { return }
+        openQuestion(id)
+        // A card opens in Explore's panel, which has no row for another.
+        if path.last?.answeredQuestion == id { setMemo(Self.randomMemoKey, round.id) }
+    }
+
+    static let randomMemoKey = "random"
+
+    /// The round the question on screen was picked from at random; nil for one opened any other way.
+    var randomRound: HomeFile.Round? { path.last?.isAnsweredPage == true ? memo(Self.randomMemoKey).flatMap(HomeFile.shared.round) : nil }
+
+    /// Another random question: it takes this one's place, so Back still goes to the tab the first was picked on.
+    func openAnotherRandomQuestion() {
+        guard let round = randomRound, let id = randomQuestion(of: round), let route = pageRoute(forQuestion: id), route != path.last else { return }
+        var there = place
+        there.path[there.path.count - 1] = route
+        there.memo = [Self.randomMemoKey: round.id]
+        arrive(at: there)
+    }
+
+    private func randomQuestion(of round: HomeFile.Round) -> String? {
+        guard let repo else { return nil }
+        return HomeFile.random(from: repo.randomPool(of: round), done: isDone, current: path.last?.answeredQuestion)
+    }
+
+    /// Everything of a round, in Explore: Home's See all and its last line.
+    func explore(_ round: HomeFile.Round) {
+        exploreScreenModel().show(round: round)
+        show(.explore)
+    }
+
+    // MARK: - Decks
+
     /// Keeps a deck and returns its token. The last few dozen are kept: enough for every page on
     /// the trail; an older one shows its question alone.
     func keepDeck(_ deck: QuestionDeck) -> String {
@@ -464,6 +504,14 @@ extension AppModel.Route {
         switch self {
         case .question, .systemDesignQuestion, .story: true
         default: false
+        }
+    }
+
+    /// The question an answered page is for.
+    var answeredQuestion: String? {
+        switch self {
+        case .question(let id), .systemDesignQuestion(let id), .story(let id): id
+        default: nil
         }
     }
 

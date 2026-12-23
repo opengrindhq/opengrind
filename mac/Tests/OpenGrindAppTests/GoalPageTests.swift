@@ -45,7 +45,7 @@ struct GoalPageMovesTests {
 
         app.clearGoal()
         #expect(app.showsHome && app.sidebarSections.first == .home)
-        #expect(app.section == .home && app.path.isEmpty, "cleared on its page, the goal leaves Home")
+        #expect(app.section == .lists && app.path == [.list(goal)], "cleared on its page, the list stays open")
     }
 
     @Test("A goal found at launch, with Home on screen, moves straight to the Goal page with nothing behind it")
@@ -92,7 +92,51 @@ struct GoalPageMovesTests {
         #expect(app.backTitle == "Amazon onsite")
     }
 
-    @Test("Clear goal on the Goal page goes to Home; from anywhere else it stays")
+    @Test("Make this my goal says the old goal's list stays, and it does; the page stays where it is",
+          .enabled(if: BundledPaths.available, "run mac/scripts/bundle-shards.sh first"))
+    func makeGoalFromAList() async throws {
+        let (app, temp) = app()
+        _ = temp
+        try await eventually { app.repo != nil }
+        let old = app.createList(named: "Old aim"), next = app.createList(named: "Next aim")
+        for id in [old, next] {
+            let index = app.progress.myLists.firstIndex { $0.id == id }!
+            app.progress.myLists[index].items = [.init(id: "two-sum")]
+        }
+        let plain = "It takes Home's place in the sidebar and comes first on Lists."
+        #expect(app.makeGoalWords(app.list(old)!) == plain)
+        app.go(.lists)
+        app.open(.list(old))
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        app.makeGoal(app.list(old)!, date: date)
+        #expect(app.progress.goal?.list == old && app.progress.goal?.date == date && app.goalName(app.progress.goal!) == "Old aim")
+        #expect(app.path == [.list(old)], "it was on screen already")
+
+        app.go(.lists)
+        app.open(.list(next))
+        #expect(app.makeGoalWords(app.list(next)!) == plain + " Old aim stays in your lists.")
+        let lists = app.progress.myLists
+        app.makeGoal(app.list(next)!, date: nil)
+        #expect(app.progress.goal?.list == next && app.progress.goal?.date == nil)
+        #expect(app.progress.myLists == lists, "no list goes or changes")
+        #expect(app.path.last == .list(next))
+    }
+
+    @Test("Your goal's card changes the date alone")
+    func goalDate() {
+        let (app, temp) = app()
+        _ = temp
+        let goal = app.createList(named: "Aim")
+        app.setGoal(title: "Amazon onsite", list: goal, company: "amazon", family: "swe", band: "mid")
+        let before = app.progress.goal!
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        app.setGoalDate(date)
+        #expect(app.progress.goal?.date == date)
+        app.setGoalDate(nil)
+        #expect(app.progress.goal == before, "name, list, company, role and level as they were")
+    }
+
+    @Test("Clear goal leaves you where you are, on the goal's list too")
     func clearGoal() {
         let (app, temp) = app()
         _ = temp
@@ -101,7 +145,7 @@ struct GoalPageMovesTests {
         app.goToGoal()
         app.clearGoal()
         #expect(app.progress.goal == nil)
-        #expect(app.section == .home && app.path.isEmpty)
+        #expect(app.path == [.list(goal)] && app.sidebarLit != .goal)
 
         app.setGoal(title: "Onsite", list: goal)
         app.go(.lists)

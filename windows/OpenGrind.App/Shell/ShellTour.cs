@@ -24,7 +24,7 @@ public static class ShellTour
             return;
         }
         Directory.CreateDirectory(directory);
-        HomeArtClock.Still = true;
+        Motion.Still = true;
         for (var i = 0; i < 120 && (app.Repo is null || app.IsCatalogOpening); i++) await Task.Delay(500);
         double width = Sizes[0].Width, height = Sizes[0].Height;
         async Task Snap(string name)

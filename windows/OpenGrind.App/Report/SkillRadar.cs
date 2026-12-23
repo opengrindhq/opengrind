@@ -421,7 +421,7 @@ public sealed partial class SkillRadar : UserControl
     private void Enter()
     {
         if (progress > 0) return;
-        if (!Motion.Enabled || HomeArtClock.Still) { progress = 1; Place(); return; }
+        if (!Motion.Enabled || Motion.Still) { progress = 1; Place(); return; }
         begun = DateTimeOffset.Now;
         Place();
         Rendering(true);

@@ -170,18 +170,14 @@ struct ExploreTableTests {
 
     @Test func aListRowNamesCompaniesAsExploreDoesAndAsManyAsFit() {
         let names = "Amazon, Google, Oracle"
-        let widest = (names as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11.5)]).width
-        // The smallest window's list row has 220 pt for them: all three fit.
-        #expect(TableColumns.listCompanies(rowWidth: 800) >= widest)
-        #expect(ListItemRow.companies(names, room: TableColumns.listCompanies(rowWidth: 800)) == names, "the room is used: three names")
-        #expect(ListItemRow.companies(names, room: widest - 4) == "Amazon, Google", "a narrower one keeps two, both whole")
+        #expect(HomeQuestionRow.companies(names, room: 180) == names, "a list's column holds three usual names")
+        #expect(HomeQuestionRow.companies(names, room: DropdownMetrics.textWidth(names, size: 13) - 4) == "Amazon, Google", "a narrower one keeps two, both whole")
     }
 
     @Test func aRowUnderASectionLeavesOutTheTopicItsHeadingSays() {
-        #expect(!ListItemRow.showsTopic("Conflict with a colleague", under: ["Conflict with a colleague"]))
-        #expect(!ListItemRow.showsTopic("Leadership", under: ["Behavioural", "leadership"]), "a heading above the section says it too")
-        #expect(ListItemRow.showsTopic("Memory and pointers", under: ["C and C++"]), "a heading that names something else leaves the topic its say")
-        #expect(ListItemRow.showsTopic("Memory and pointers", under: []), "a list with no sections keeps it: there it says something")
+        #expect(!ListItemRow.showsTopic("Leadership", under: "leadership"))
+        #expect(ListItemRow.showsTopic("Memory and pointers", under: "C and C++"), "a heading that names something else leaves the topic its say")
+        #expect(ListItemRow.showsTopic("Memory and pointers", under: nil), "a list with no sections keeps it: there it says something")
     }
 
     @Test func narrowWidthsDropTheLeastNeededColumnsFirst() {
