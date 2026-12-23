@@ -1,17 +1,19 @@
-There are `n` rooms, labelled 0 through `n - 1`. You are given a list of meetings. Meeting `i` is `[start_i, end_i]`: it needs a room from time `start_i`, included, up to time `end_i`, not included. Every start time is different, and the list is in no particular order.
+There are `n` rooms, numbered 0 to `n - 1`, and a list of meetings. Meeting `[start, end]` asks for a room from time `start` up to, but not including, time `end`. So a room whose meeting ends at 3 is free at 3. The list may be in any order.
 
-Meetings are placed in rooms like this:
+<figure data-figure="question"></figure>
 
-- A meeting goes to the free room with the smallest number.
-- If every room is busy when a meeting is ready, the meeting waits until some room frees up. It keeps the same length it was asked for.
-- When a room frees up, the waiting meeting with the earliest original start gets it.
+Each meeting is given a room like this:
 
-Return the number of the room that hosts the most meetings. If several rooms tie, return the smallest of their numbers.
+- It takes the free room with the smallest number.
+- If every room is busy, it waits until one is free. It still lasts as long as it asked for, so it ends later.
+- When a room becomes free, the waiting meeting with the earliest `start` goes first.
+
+Return the number of the room that hosts the most meetings. On a tie, return the smallest of the tied numbers.
 
 ## Constraints
 
 - `1 <= n <= 100`
 - `1 <= meetings.length <= 10^5`
 - `meetings[i].length == 2`
-- `0 <= start_i < end_i <= 5 * 10^5`
-- All the start times are different.
+- `0 <= start < end <= 5 * 10^5`
+- All the `start` times are different.

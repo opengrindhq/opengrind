@@ -21,3 +21,9 @@ def one_room(rng):
     # One room for every meeting: every meeting after the first waits.
     starts = rng.sample(range(LIMIT), N)
     return {"n": 1, "meetings": [[s, min(LIMIT, s + rng.int(1, 500))] for s in starts]}
+
+
+def long_meetings(rng):
+    # Every meeting runs to the last time unit, so meetings queue up and finish times pass 32 bits.
+    starts = rng.sample(range(N), N)
+    return {"n": 5, "meetings": [[s, LIMIT] for s in starts]}

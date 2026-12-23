@@ -6,19 +6,21 @@ def most_booked(n: int, meetings: list[list[int]]) -> int:
     free = list(range(n))
     busy = []
     count = [0] * n
-    for start, end in sorted(meetings):
+    by_start = sorted(meetings)
+    for start, end in by_start:
         while busy and busy[0][0] <= start:
-            _, room = heapq.heappop(busy)
-            heapq.heappush(free, room)
+            _, freed = heapq.heappop(busy)
+            heapq.heappush(free, freed)
         if free:
+            begins = start
             room = heapq.heappop(free)
-            heapq.heappush(busy, (end, room))
         else:
-            _, room = heapq.heappop(busy)
-            heapq.heappush(busy, (end, room))
+            begins, room = heapq.heappop(busy)
+        needs_until = begins + end - start  # when the meeting is really over; never used
+        heapq.heappush(busy, (end, room))
         count[room] += 1
     best = 0
-    for room in range(n):
-        if count[room] > count[best]:
-            best = room
+    for r in range(1, n):
+        if count[r] > count[best]:
+            best = r
     return best
