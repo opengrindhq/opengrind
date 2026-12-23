@@ -25,7 +25,7 @@ A value above a third has more copies than there can be trios of different value
 - **One candidate only.** Ask whether two different values could both pass. Let them run `two-heavy`.
 - **Skipping the second count.** Ask: "Is a candidate left at the end always an answer?" Let them run `no-answer`.
 - **Exactly a third.** Ask whether three copies out of nine are enough. Let them run `exactly-a-third`.
-- **Filling an empty place too early.** Ask what happens on `[1, 3, 2, 3]` if they check for an empty place before a match.
+- **Filling an empty place too early.** Ask what happens on `[1, 3, 2, 3]` if they check for an empty place before a match. Then let them run `example-2`.
 
 ## Prerequisites
 
