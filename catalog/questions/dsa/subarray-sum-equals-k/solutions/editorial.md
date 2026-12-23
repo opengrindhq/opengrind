@@ -41,7 +41,7 @@ The order matters too: look up first, then count the new total. If `k` is 0, the
 
 ### Why not a sliding window
 
-A sliding window grows to the right and drops numbers from the left when its sum is too big. That works when every number is positive. The picture below shows it on our list.
+A sliding window grows to the right and drops numbers from the left when its sum is too big. That works when every number is positive, and `k` too. The picture below shows it on our list.
 
 <figure data-figure="window"></figure>
 
