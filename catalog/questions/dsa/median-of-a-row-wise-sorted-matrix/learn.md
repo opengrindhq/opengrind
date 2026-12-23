@@ -24,7 +24,7 @@ The median is the smallest value with more than half the cells at most it. That 
 - **Counting only the cells below the guess.** Ask: "If the guess is the median, is its own cell counted?" Let them run `single-row-distinct`.
 - **Trusting the middle row alone.** Ask what the other rows could hold. Let them run `middle-row-is-small`, where the middle row holds the smallest values.
 - **Taking the median of the rows' medians.** Let them try the rows 1, 2, 9 and 1, 3, 9 and 4, 5, 6. The rows' middles give 3, but the median is 4. `random-grid` catches it too.
-- **Taking the range from the first row.** Ask which rows hold the smallest and the largest cell. Let them run `middle-row-is-small`, where neither is in the first row.
+- **Taking the range from the first row.** Ask which rows hold the smallest and the largest cell. Let them run `tall-column`, where the first row holds only 1.
 
 ## Prerequisites
 
