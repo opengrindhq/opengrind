@@ -82,9 +82,9 @@ Say the rule first: each visit day has one gap, to the member's next visit day, 
 
 Test it on small tables. Try a member with one visit, a member whose last gap is the longest, two visits on one day, a visit on 30 June itself, a visit in July, and an empty table. No date is `NULL` here, but `LEAD` makes one for every last visit, so say what you do with it.
 
-The query reads the table once. Its main cost is sorting the days by member and date. An index on `member_id` and `visited_on` gives the rows already in that order, so most of the sort goes away.
+The query reads the table once. Its main cost is sorting the days by member and date. An index on `member_id` and `visited_on` holds the rows already in that order, so `DISTINCT` needs no sort. Some databases, such as SQLite, still sort again for `LEAD` unless you leave `DISTINCT` out, which is safe here.
 
-A mid-level answer finds the next day and keeps the last gap. A senior answer also says why the date filter must come before `LEAD`, and what the index saves.
+A mid-level answer finds the next day and keeps the last gap. A senior answer also says why the date filter must come before `LEAD`, and which sorts the index saves.
 
 ### Check yourself
 
