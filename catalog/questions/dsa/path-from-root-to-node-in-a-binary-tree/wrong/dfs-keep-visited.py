@@ -15,9 +15,10 @@ def path_to_node(levels, x):
 
     def dfs(node):
         path.append(node)
+        children = kids[node]
         if node == x:
             return True
-        for c in kids[node]:
+        for c in children:
             if dfs(c):
                 return True
         return False
