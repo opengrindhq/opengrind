@@ -1,6 +1,8 @@
-Points are placed on a flat grid. Each point is a pair `[x, y]` of integers, and no two points are the same.
+You are given points on a flat grid. Each point is a pair `[x, y]` of integers, and no two points are the same.
 
-Return the largest number of points that all lie on one straight line.
+<figure data-figure="question"></figure>
+
+Return the largest number of points that lie on one straight line. The line may run in any direction. With a single point, the answer is 1.
 
 ## Constraints
 
