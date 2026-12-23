@@ -3,17 +3,10 @@ using OpenGrind.Session;
 
 namespace OpenGrind.App;
 
-/// What a list's page decides by rule, apart from drawing: which rows show, when Next is held, what an empty list says. Pure, so it is tested
+/// What a list's page decides by rule, apart from drawing: which rows show and what the page says about the list. Pure, so it is tested
 /// without a window.
 public sealed partial class ListDetailView
 {
-    /// The rows the filters leave, in the order the page shows them: those outside any section, then section by section.
-    public static List<ListPlacement> ShownRows(ListOutline.Node tree, Func<ListPlacement, bool> isVisible)
-    {
-        static List<ListPlacement> Ordered(ListOutline.Node node) => [.. node.Items, .. node.Children.SelectMany(Ordered)];
-        return [.. Ordered(tree).Where(isVisible)];
-    }
-
     /// Only a list with a row that shows a difficulty offers to narrow by one. A story or a card has none.
     public static bool ShowsDifficulty(IEnumerable<WorkKind?> kinds) => kinds.Any(RowShowsDifficulty);
 
@@ -22,11 +15,15 @@ public sealed partial class ListDetailView
     /// With a difficulty chosen, only rows that show it stay: a story or a card has none, and page after page of them would not be "Hard".
     public static bool Meets(Difficulty? wanted, WorkKind? kind, Func<Difficulty?> difficulty) => wanted is null || (RowShowsDifficulty(kind) && difficulty() == wanted);
 
-    /// More questions can mean a new next question to open around. Taking one out doesn't: the section under the pointer stays open.
-    public static bool HoldsNextAgain(int questionsWere, int questionsAre) => questionsAre > questionsWere;
+    /// The line under a curated list's name: what the home file says about it, else its card's words, else the catalog's.
+    public static string About(HomeFile.ListWords? words, string description)
+    {
+        var line = words?.About ?? words?.Card ?? description;
+        return line.Length == 0 || ".!?".Contains(line[^1]) ? line : line + ".";
+    }
 
-    /// With Hide done on, finishing a section's last question takes the section away. The next question is then somewhere else.
-    public static bool HoldIsStale(HashSet<string> held, IEnumerable<string> showing) => !held.IsSubsetOf(showing);
+    /// "4 of 10 done", or just how many there are while none is.
+    public static string SectionCount(int done, int total) => done == 0 ? $"{total:N0}" : $"{done:N0} of {total:N0} done";
 
     public const string EmptyCatalogListNote = "Pick another from Lists, or browse every question in Explore.";
 }

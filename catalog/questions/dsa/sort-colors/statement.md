@@ -1,8 +1,10 @@
-You get a list `nums` that holds only the values 0, 1 and 2. Think of the three values as three groups.
+You get a list `nums`. Every value in it is 0, 1 or 2.
 
-Rearrange the list in place so that all the 0s come first, then all the 1s, then all the 2s. Do not return a new list. The list you were given, once changed, is the answer.
+Rearrange the list so that all the 0s come first, then all the 1s, then all the 2s. The list may hold only one or two of the three values.
 
-Do not call a built-in sort function.
+<figure data-figure="question"></figure>
+
+Change `nums` in place and return nothing. Do not call a built-in sort function.
 
 ## Constraints
 

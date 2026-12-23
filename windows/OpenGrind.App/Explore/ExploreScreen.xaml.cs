@@ -100,7 +100,9 @@ public sealed partial class ExploreLibrary : Grid
     private readonly ExploreTabs tabs;
     private readonly SearchWell search;
     private readonly ExploreColumns columns;
-    private readonly RandomMenu random;
+    private readonly RandomButton random;
+    /// From the search to Random.
+    private const double Between = 12;
 
     public ExploreLibrary(AppModel app, ExploreModel model)
     {
@@ -110,8 +112,8 @@ public sealed partial class ExploreLibrary : Grid
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
         var title = new ScreenTitle("Explore") { VerticalAlignment = VerticalAlignment.Center };
-        search = new SearchWell(app, model.Search, text => { if (model.Search != text) model.Search = text; }) { Width = 260, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(16, 0, 6, 0) };
-        random = new RandomMenu(app, model);
+        search = new SearchWell(app, model.Search, text => { if (model.Search != text) model.Search = text; }) { Width = 260, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(16, 0, Between, 0) };
+        random = new RandomButton(model);
         var top = new Grid();
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -122,15 +124,15 @@ public sealed partial class ExploreLibrary : Grid
         top.Children.Add(search);
         top.Children.Add(random);
         tabs = new ExploreTabs(model);
-        var header = new StackPanel { Spacing = 14, Margin = new Thickness(Metrics.PageMargin, Metrics.PageTop, Metrics.PageMargin, 0) };
+        var header = new StackPanel { Spacing = 12, Margin = new Thickness(Metrics.PageMargin, Metrics.PageTop, Metrics.PageMargin, 0) };
         header.Children.Add(top);
         header.Children.Add(tabs);
         Children.Add(header);
         // 140 to 260 wide, as much as the title and Random leave.
         CaptionArea.KeepClear(top);
-        top.SizeChanged += (_, _) => search.Width = Math.Min(260, Math.Max(140, top.ActualWidth - title.ActualWidth - random.ActualWidth - 22));
+        top.SizeChanged += (_, _) => search.Width = Math.Min(260, Math.Max(140, top.ActualWidth - title.ActualWidth - random.ActualWidth - 16 - Between));
 
-        columns = new ExploreColumns(app, model) { Margin = new Thickness(0, 22, 0, 0) };
+        columns = new ExploreColumns(app, model) { Margin = new Thickness(0, 21, 0, 0) };
         SetRow(columns, 1);
         Children.Add(columns);
     }
@@ -160,7 +162,7 @@ public sealed partial class ExploreColumns : Grid
     private readonly ExploreModel model;
     private readonly SubjectColumn subjects;
     private readonly Grid main = new();
-    private readonly Grid bar = new() { Height = 28, Margin = new Thickness(ExploreLayout.Inset, 3, Metrics.PageMargin, 13) };
+    private readonly Grid bar = new() { Height = 28, Margin = new Thickness(ExploreLayout.Inset, 0, Metrics.PageMargin, 19) };
     private readonly ContentPresenter headingOrChips = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Center };
     private readonly TextBlock heading;
     private readonly TrackChips chips;
@@ -229,7 +231,7 @@ public sealed partial class ExploreColumns : Grid
         reviewWords.LineHeight = 14 * 1.19 + 3;
         reviewNote = new Border
         {
-            Background = Palette.Panel, Padding = new Thickness(ExploreLayout.Inset + 10, 44, Metrics.PageMargin + 10, 44), Child = reviewWords, VerticalAlignment = VerticalAlignment.Stretch,
+            Background = Palette.Panel, Padding = new Thickness(ExploreLayout.Inset, 44, Metrics.PageMargin, 44), Child = reviewWords, VerticalAlignment = VerticalAlignment.Stretch,
         };
 
         // The table is the controller's, which outlives this page.
@@ -544,7 +546,7 @@ public sealed partial class ExploreTabs : Grid
             foreach (var category in model.Categories)
             {
                 var id = category.Id;
-                var tab = new UnderlineTabButton(category.Name, category.Id == model.Category, () => model.Category = id, fontSize: 14, topPadding: 4);
+                var tab = new UnderlineTabButton(category.Name, category.Id == model.Category, () => model.Category = id, fontSize: 14, topPadding: 14);
                 buttons[id] = tab;
                 row.Children.Add(tab);
             }
@@ -636,7 +638,7 @@ public sealed partial class TrackChips : Grid
         HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Auto,
         VerticalScrollMode = ScrollMode.Disabled, IsTabStop = false,
     };
-    private readonly StackPanel row = new() { Orientation = Orientation.Horizontal, Spacing = 6, Padding = new Thickness(0, 1, 0, 1) };
+    private readonly StackPanel row = new() { Orientation = Orientation.Horizontal, Spacing = 7, Padding = new Thickness(0, 1, 0, 1) };
     private readonly Dictionary<string, PlainButton> chips = [];
     private readonly Border leading, trailing;
     private readonly Rectangle fadeLeft = new() { Width = 28, HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false };
@@ -894,7 +896,7 @@ public sealed record FilterFace(FrameworkElement View, Action<bool> Hover)
         if (quiet is not null)
         {
             var color = active ? Palette.AccentText : Palette.Label2;
-            var words = Ui.Text(active ? value : quiet, 13, color, FontWeights.Medium);
+            var words = Ui.Text(active ? value : quiet, 12.5, color, FontWeights.Medium);
             words.MaxWidth = 140;
             words.MaxLines = 1;
             words.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -903,7 +905,7 @@ public sealed record FilterFace(FrameworkElement View, Action<bool> Hover)
             chevron.FontWeight = FontWeights.SemiBold;
             // The chevron sits at the end of the face, which is as wide as the widest value the menu can show: a menu that holds a longer value
             // than its name (Includes) keeps the gap, as the Mac's does, and is a separate control beside Status.
-            var inner = new Grid { ColumnSpacing = 5 };
+            var inner = new Grid { ColumnSpacing = 8 };
             inner.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             inner.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             inner.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -915,15 +917,17 @@ public sealed record FilterFace(FrameworkElement View, Action<bool> Hover)
                 hovering => words.Foreground = chevron.Foreground = active ? Palette.AccentText : hovering ? Palette.Label : Palette.Label2);
         }
         var block = new TextBlock { MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-        Font.Ui(block, 12.5, FontWeights.Medium);
-        if (title is not null) block.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = title + ": ", Foreground = Palette.Label2 });
-        block.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = value, Foreground = active ? Palette.AccentText : Palette.Label });
-        var down = Ui.Image("chevron.down", 9, Palette.Label3);
+        Font.Ui(block, 13, FontWeights.Medium);
+        if (title is not null) block.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = title + ": ", Foreground = active ? Palette.Label : Palette.Label2 });
+        var chosen = new Microsoft.UI.Xaml.Documents.Run { Text = value, Foreground = active ? Palette.AccentText : Palette.Label };
+        if (active) chosen.FontWeight = Typefaces.Weight(FontWeights.SemiBold);
+        block.Inlines.Add(chosen);
+        var down = Ui.Image("chevron.down", 9, active ? Palette.AccentText : Palette.Label3);
         down.FontWeight = FontWeights.Bold;
         var face = new Border
         {
-            Height = Metrics.FilterHeight, Padding = new Thickness(11, 0, 11, 0), CornerRadius = new CornerRadius(8),
-            Background = active ? Palette.AccentTint : Palette.Raised, Child = Ui.Row(6, block, down),
+            Height = Metrics.FilterHeight, Padding = new Thickness(13, 0, 13, 0), CornerRadius = new CornerRadius(9),
+            Background = active ? Palette.AccentTint : Palette.Raised, Child = Ui.Row(7, block, down),
         };
         if (!active)
         {
@@ -1062,7 +1066,7 @@ public sealed partial class CompanyFilter : PlainButton
 public sealed partial class ExploreHeader : Canvas
 {
     /// To its rule.
-    private const double HeightOfTitles = 25;
+    private const double HeightOfTitles = 23;
     private readonly ExploreModel model;
     private string drawn = "";
 
@@ -1114,7 +1118,7 @@ public sealed partial class ExploreHeader : Canvas
 
     private void Label(string text, Span span)
     {
-        var block = Ui.Text(text, 12.5, Palette.Label3);
+        var block = Ui.Text(text, 12, Palette.Label3, FontWeights.Medium);
         block.TextTrimming = TextTrimming.CharacterEllipsis;
         block.Width = Math.Max(0, span.Width);
         SetLeft(block, span.Lower);
@@ -1127,7 +1131,7 @@ public sealed partial class ExploreHeader : Canvas
     {
         var arrow = model.Arrow(column);
         Brush color = arrow is null ? Palette.Label3 : Palette.Label;
-        var words = Ui.Row(3, Ui.Text(text, 12.5, color));
+        var words = Ui.Row(3, Ui.Text(text, 12, color, FontWeights.Medium));
         if (arrow is not null) words.Children.Add(Ui.Text(arrow, 10, color, FontWeights.SemiBold));
         foreach (var child in words.Children.OfType<FrameworkElement>()) child.VerticalAlignment = VerticalAlignment.Top;
         var button = new PlainButton { Content = words, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
@@ -1144,7 +1148,7 @@ public sealed partial class ExploreHeader : Canvas
 
     private UIElement OrderNote(string note)
     {
-        var words = Ui.Text(note, 12.5, Palette.Faded(Palette.Label3, 0.75));
+        var words = Ui.Text(note, 12, Palette.Label3);
         words.VerticalAlignment = VerticalAlignment.Top;
         if (!model.SortsByHiddenColumn) return words;
         var x = Ui.Image("xmark", 8.5, Palette.Label3);
@@ -1180,13 +1184,16 @@ public sealed partial class SearchWell : Grid
         clear.Help("Clear the search");
         clear.Click += (_, _) => { field.Box.Text = ""; };
         var inner = new Grid { ColumnSpacing = 8, Padding = new Thickness(13, 0, 8, 0), Height = 34 };
+        inner.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         inner.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         inner.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         field.VerticalAlignment = VerticalAlignment.Center;
-        SetColumn(clear, 1);
+        SetColumn(field, 1);
+        SetColumn(clear, 2);
+        inner.Children.Add(Ui.Image("magnifyingglass", 14, Palette.Prompt));
         inner.Children.Add(field);
         inner.Children.Add(clear);
-        var shape = new CornerRadius(8);
+        var shape = new CornerRadius(9);
         ring = new Border { CornerRadius = shape, BorderBrush = Palette.AccentColor, BorderThickness = new Thickness(1.5), Opacity = 0, IsHitTestVisible = false };
         Children.Add(new Border { CornerRadius = shape, Background = Palette.Raised, Child = inner });
         Children.Add(ring);
@@ -1253,86 +1260,54 @@ public sealed partial class SearchWell : Grid
     }
 }
 
-/// Random: start a session on a question picked at random from the list on screen.
-public sealed partial class RandomMenu : Grid
+/// Random: opens one you haven't done, picked from exactly what the filters show (`ExploreModel.OpenRandom`). The same control in every
+/// category, so the header doesn't change as you move between them.
+public sealed partial class RandomButton : PlainButton
 {
-    private readonly AppModel app;
     private readonly ExploreModel model;
-    private readonly Dropdown dropdown;
-    private readonly IconFace face = new("shuffle", size: 34, iconSize: 15);
+    private readonly RandomFace face = new();
 
-    public RandomMenu(AppModel app, ExploreModel model)
+    public RandomButton(ExploreModel model)
     {
-        this.app = app;
         this.model = model;
-        // The same control in every category, so the header doesn't change as you move between them.
-        dropdown = new Dropdown("Random from the list below", face, Items, Choose);
-        Hover.Track(dropdown, (hovering, _) => face.Lit = hovering && dropdown.IsEnabled);
-        Children.Add(dropdown);
-        this.Help("Random question");
+        Content = face;
+        HorizontalAlignment = HorizontalAlignment.Left;
         VerticalAlignment = VerticalAlignment.Center;
+        Click += (_, _) => model.OpenRandom();
+        Hover.Track(this, (hovering, pressed) =>
+        {
+            face.Lit = hovering && IsEnabled;
+            Motion.SpringScale(this, pressed && IsEnabled ? 0.97f : 1f);
+        });
+        this.Help("Random question");
+        AutomationProperties.SetName(this, "Random question");
+        TopRow.Register(this);
     }
 
     public void Update()
     {
-        dropdown.IsEnabled = model.Count > 0;
-        face.Opacity = model.Count > 0 ? 1 : 0.45;
+        IsEnabled = model.Count > 0;
+        face.Opacity = IsEnabled ? 1 : 0.45;
+    }
+}
+
+/// Random's face: named, as tall as the search beside it.
+public sealed partial class RandomFace : Grid
+{
+    private readonly Border surface = SecondarySurface.Make(9);
+
+    public RandomFace()
+    {
+        Height = 34;
+        var words = Ui.Text("Random", 13, Palette.Label, FontWeights.SemiBold);
+        words.VerticalAlignment = VerticalAlignment.Center;
+        var row = Ui.Row(7, Ui.Image("shuffle", 12, Palette.AccentText), words);
+        row.VerticalAlignment = VerticalAlignment.Center;
+        row.Margin = new Thickness(13, 0, 13, 0);
+        Children.Add(surface);
+        Children.Add(row);
     }
 
-    private void Choose(object? id)
-    {
-        if (model.Kind == ExploreLayout.KindType.Questions)
-        {
-            var kind = id switch { "learn" => SessionKind.Learn, "practice" => SessionKind.Practice, _ => SessionKind.Interview };
-            app.StartRandom(kind, model.ListedEntries());
-        }
-        else
-        {
-            app.OpenRandomListed(model.ListedIDs(), model.CategoryName);
-        }
-    }
-
-    private static string Noun(SessionKind kind) => kind switch
-    {
-        SessionKind.Interview => "an interview",
-        SessionKind.Practice => "a practice",
-        SessionKind.Learn => "a lesson",
-        _ => "help",
-    };
-
-    private static string Title(SessionKind kind) => kind switch
-    {
-        SessionKind.Learn => "Learn",
-        SessionKind.Interview => "Interview",
-        SessionKind.Practice => "Practice",
-        _ => "Help",
-    };
-
-    private static string Symbol(SessionKind kind) => kind switch
-    {
-        SessionKind.Learn => "graduationcap",
-        SessionKind.Interview => "person.wave.2",
-        SessionKind.Practice => "pencil.and.scribble",
-        _ => "sparkles",
-    };
-
-    /// A room no listed question has is shown and can't be chosen, with the reason.
-    private List<DropdownItem> Items()
-    {
-        if (model.Kind != ExploreLayout.KindType.Questions)
-        {
-            return [new DropdownItem("open", ExploreText.OpenOneAtRandom(model.Kind), Subtitle: "Picked at random from the list below", SystemImage: "arrow.up.forward.square")];
-        }
-        (SessionKind Kind, string Id, string Subtitle)[] rooms =
-        [
-            (SessionKind.Practice, "practice", "Leans to ones you tried and didn't solve alone"),
-            (SessionKind.Learn, "learn", "Leans to ones you haven't started"),
-            (SessionKind.Interview, "interview", "Its name stays hidden until the report"),
-        ];
-        return [.. rooms.Select(r =>
-        {
-            var has = model.ListedModes.Contains(r.Kind);
-            return new DropdownItem(r.Id, Title(r.Kind), IsEnabled: has, Subtitle: has ? r.Subtitle : $"None of these has {Noun(r.Kind)} yet", SystemImage: Symbol(r.Kind));
-        })];
-    }
+    /// Under the pointer.
+    public bool Lit { set => surface.Background = value ? Palette.Raised2 : Palette.Raised; }
 }

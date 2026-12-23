@@ -9,21 +9,21 @@ enum SampleAccount {
     static let account = CommunityClient.Account(
         session: "sample-session", login: "priyash", since: "2026-01-01", canPost: true, logins: [.github], githubName: "priyash")
 
-    /// Every state, in the order of the screens they picture: the welcome sheet (`welcome`, `welcome-key`), the sign-in sheet
+    /// Every state, in the order of the screens they picture: the sign-in sheet
     /// (`sign-in`, `sign-in-code`, `sign-in-done`), Account (`signed-out`, `no-plan`), the buy sheet (`buy`, `buy-paying`,
     /// `buy-done`), Account on the plan (`plan`) and its other states (`checking`, `ending`, `on-hold`, `used-up-pack`, `used-up`,
     /// `pack-only`, `daily-limit`, `couldnt-check`), the sidebar's popover (`popover`, `popover-low`), Models and Keys (`models`,
     /// `models-own`, `keys`, `keys-plan`), the start sheet (`start`, `start-key`, `start-signed-out`, `start-used-up`), the run-out
     /// sheet (`run-out`), Sign out (`sign-out`, `sign-out-busy`) and a sign-in that belongs to another account (`link-conflict`).
     static let states = [
-        "welcome", "welcome-key", "sign-in", "sign-in-code", "sign-in-done", "signed-out", "no-plan", "buy", "buy-paying", "buy-done",
+        "sign-in", "sign-in-code", "sign-in-done", "signed-out", "no-plan", "buy", "buy-paying", "buy-done",
         "plan", "checking", "ending", "on-hold", "used-up-pack", "used-up", "pack-only", "daily-limit", "couldnt-check", "popover",
         "popover-low", "models", "models-own", "keys", "keys-plan", "start", "start-key", "start-signed-out", "start-used-up",
         "run-out", "sign-out", "sign-out-busy", "link-conflict",
     ]
 
     /// Where each state's screen is.
-    private enum Place { case account, home, settings(SettingsPane), welcome, start }
+    private enum Place { case account, home, settings(SettingsPane), start }
 
     /// The stage a sheet opens on, taken once by the sheet (`takeStage`).
     private static var sheetStage: String?
@@ -45,11 +45,6 @@ enum SampleAccount {
         var usePlan: Bool? = keptChoice ?? app.settings.models.usePlan
         var place = Place.account
         switch state {
-        case "welcome", "welcome-key":
-            signedIn = false
-            plan = nil
-            usePlan = state == "welcome" ? true : false
-            place = .welcome
         case "sign-in", "signed-out":
             signedIn = false
             plan = nil
@@ -113,9 +108,6 @@ enum SampleAccount {
         case .home:
             app.go(.home)
             app.isAccountPopoverPresented = true
-        case .welcome:
-            app.go(.home)
-            app.isOnboardingPresented = true
         case .start:
             app.go(.explore)
             app.openQuestion("two-sum")

@@ -13,5 +13,7 @@ def trap(height: List[int]) -> int:
         right_max = 0
         for j in range(i, n):
             right_max = max(right_max, height[j])
-        total += min(left_max, right_max) - height[i]
+        level = min(left_max, right_max)
+        water = level - height[i]
+        total += water
     return total

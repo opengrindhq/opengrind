@@ -152,16 +152,6 @@ public sealed partial class AppModel
         else OpenQuestion(id);
     }
 
-    /// Random on a list of cards or stories: one you haven't done, if there is one.
-    public string? OpenRandomListed(List<string> ids, string? title, Func<List<string>, string?>? pick = null)
-    {
-        pick ??= list => list.Count == 0 ? null : list[Random.Shared.Next(list.Count)];
-        var notDone = ids.Where(id => !IsDone(id)).ToList();
-        if (pick(notDone.Count == 0 ? ids : notDone) is not { } id) return null;
-        OpenRow(id, ids, title, toggles: false);
-        return id;
-    }
-
     /// A row of a list's page. A question that isn't a card or a story keeps the list's order for a finished practice. `places` are the numbers a
     /// list with no sections shows on its rows.
     public void OpenListRow(string id, string listID, List<string> among, string? title, bool toggles = true, Dictionary<string, int>? places = null)

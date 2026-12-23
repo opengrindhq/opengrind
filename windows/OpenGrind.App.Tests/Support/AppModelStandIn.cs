@@ -1,10 +1,20 @@
 using OpenGrind.Data;
+using OpenGrind.Dossier;
 using OpenGrind.Session;
 
 namespace OpenGrind.App;
 
 /// A question's solution as the page hands it to the window, without its pages (they are WinUI's reader's).
 public sealed record PageSolution(string Title, SolutionPlace Place);
+
+/// A list as the Lists screens show it. The app's own is beside the model (`AppModel+Grind.cs`), which isn't compiled here.
+public sealed record ListView(CatalogLists.List List, bool IsMine)
+{
+    public string Id => List.Id;
+    public string Name => List.Name;
+    public CatalogLists.Kind Kind => IsMine ? CatalogLists.Kind.Mine : List.Kind;
+    public List<CatalogLists.Item> Items => List.AllItems;
+}
 
 /// What `AppModel+Flags.cs` and `SolutionOpener.cs` need of the rest of the app model, for the App tests, which compile that file with OG_PURE but can't build the
 /// model (it is WinUI's). The Mac's flag tests drive the demo app; these drive the real flag code against this and a stub server.

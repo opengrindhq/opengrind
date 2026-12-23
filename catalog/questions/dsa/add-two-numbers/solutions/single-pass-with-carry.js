@@ -18,7 +18,8 @@ function addTwoNumbers(l1, l2) {
             l2 = l2.next;
         }
         carry = Math.floor(total / 10);
-        tail.next = new ListNode(total % 10);
+        const digit = total % 10;
+        tail.next = new ListNode(digit);
         tail = tail.next;
     }
     return dummy.next;

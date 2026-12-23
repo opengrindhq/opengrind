@@ -2,14 +2,15 @@ class Solution {
     public int[] dailyTemperatures(int[] temperatures) {
         int n = temperatures.length;
         int[] answer = new int[n];
-        int[] waiting = new int[n];  // days still waiting for a warmer day; the coldest is on top
-        int top = 0;
+        Deque<Integer> stack = new ArrayDeque<>();  // days still waiting for a warmer day; the coldest is on top
         for (int i = 0; i < n; i++) {
-            while (top > 0 && temperatures[waiting[top - 1]] < temperatures[i]) {
-                int j = waiting[--top];
-                answer[j] = i - j;
+            int t = temperatures[i];
+            while (!stack.isEmpty() && temperatures[stack.peek()] < t) {
+                int j = stack.pop();
+                int wait = i - j;
+                answer[j] = wait;
             }
-            waiting[top++] = i;
+            stack.push(i);
         }
         return answer;
     }

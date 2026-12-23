@@ -342,6 +342,11 @@ struct PageHeader<Actions: View>: View {
             if app.canGoBack {
                 BackButton(app: app)
             }
+            if app.randomRound != nil {
+                Rectangle().fill(Palette.line2).frame(width: 1, height: 16).padding(.horizontal, 2)
+                Button { app.openAnotherRandomQuestion() } label: { RandomLabel(title: "Another random question") }
+                    .buttonStyle(.secondary)
+            }
             if let title {
                 // A plain title, as a real window's: a double-click on it goes to the row behind.
                 Text(title).font(.ui(13, .semibold)).foregroundStyle(Palette.label)

@@ -35,7 +35,8 @@ public static class NavigationCheck
         Check("its back button shows Home", app.CurrentSection == AppModel.Section.Home && app.Path.Count == 0);
 
         // With a goal Home goes: the goal's tile takes its row, Home's place is the Goal page, and Back from a page opened on Home
-        // finds the Goal page. Clearing the goal on its page brings Home back. The goal is put back as it was.
+        // finds the Goal page. Clearing the goal on its page brings Home back and leaves the list open.
+        // The goal is put back as it was.
         var goalList = app.CreateList("Navigation check goal");
         if (app.Repo?.QuestionIDs(app.Repo.ExploreIDs(new CatalogRepository.ExploreQuery { Limit = 1 })).FirstOrDefault() is { } first) app.AddToMyList(goalList, first);
         app.Go(AppModel.Section.Home);
@@ -60,7 +61,7 @@ public static class NavigationCheck
         catch (Exception error) { Log.Error($"Navigation check: clearing the goal threw {error}"); }
         Log.Notice("Navigation check: goal cleared");
         await Settle();
-        Check("clearing the goal on its page brings Home back and shows it", app.SidebarSections.FirstOrDefault() == AppModel.Section.Home && app.CurrentSection == AppModel.Section.Home && app.Path.Count == 0);
+        Check("clearing the goal on its page brings Home back and stays on the list", app.SidebarSections.FirstOrDefault() == AppModel.Section.Home && app.Path is [AppModel.Route.List shown] && shown.Id == goalList && !app.LitGoal);
         await snap("nav-goal-cleared");
         app.DeleteMyList(goalList);
         app.UpdateProgress(p => p with { Goal = goalBefore });

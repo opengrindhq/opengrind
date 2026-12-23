@@ -1,4 +1,7 @@
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using OpenGrind.Session;
 
@@ -17,9 +20,11 @@ public sealed partial class ListNameSheet : UserControl, ISheetView
     private readonly AppModel app;
     private readonly Purpose purpose;
     private string name;
-    private readonly PromptedField field = Sheet.Plain(new PromptedField("Name", "Name your list"));
-    private readonly TextBlock taken = Ui.Text(ListNameWords.Taken, 12, Palette.Label2);
+    private readonly PromptedField field;
+    private readonly TextBlock taken = Ui.Text(ListNameWords.Taken, 13, Palette.Label, FontWeights.SemiBold);
     private readonly OpenGrindButton confirmButton;
+
+    public bool IsCard => true;
 
     public ListNameSheet(AppModel app, Purpose purpose)
     {
@@ -28,30 +33,31 @@ public sealed partial class ListNameSheet : UserControl, ISheetView
         name = StartingName(app, purpose);
 
         var column = new StackPanel();
-        column.Children.Add(Sheet.Title(Title));
+        column.Children.Add(Sheet.CardTitle(Title));
         if (Line is { } line)
         {
             var words = Ui.Text(line, 13, Palette.Label2);
+            words.LineHeight = 17;
             words.Margin = new Thickness(0, 3, 0, 0);
             words.TextWrapping = TextWrapping.Wrap;
             column.Children.Add(words);
         }
-        field.Margin = new Thickness(0, 14, 0, 0);
+        (field, var chrome) = Sheet.NameField();
         field.Box.Text = name;
         field.Box.TextChanged += (_, _) =>
         {
             name = field.Box.Text;
             Show();
         };
-        column.Children.Add(field);
-        taken.Margin = new Thickness(0, 6, 0, 0);
+        column.Children.Add(chrome);
+        taken.LineHeight = 17;
+        taken.Margin = new Thickness(0, 9, 0, 0);
         column.Children.Add(taken);
 
-        var cancel = Sheet.Button("Cancel", OpenGrindButton.Kind.Secondary, Cancel);
-        var confirm = Sheet.Button(ConfirmTitle, OpenGrindButton.Kind.Primary, Confirm);
-        confirmButton = confirm.Button;
-        var buttons = Sheet.ButtonRow(null, cancel.Button, confirm.Button);
-        buttons.Margin = new Thickness(0, 10, 0, 0);
+        var (buttons, main) = Sheet.CardButtons(Cancel, ConfirmTitle, Confirm);
+        confirmButton = main;
+        // The held line above is most of the gap already.
+        buttons.Margin = new Thickness(0, 8, 0, 0);
         column.Children.Add(buttons);
 
         Content = Sheet.Frame(column, 420);
@@ -98,6 +104,8 @@ public sealed partial class ListNameSheet : UserControl, ISheetView
     private void Show()
     {
         taken.Opacity = IsTaken ? 1 : 0;
+        // Unseen, it isn't read out either.
+        AutomationProperties.SetAccessibilityView(taken, IsTaken ? AccessibilityView.Content : AccessibilityView.Raw);
         Sheet.Enable(confirmButton, CanConfirm);
     }
 
