@@ -23,7 +23,7 @@ Every walk that leaves the grid passes through land on the edge. So one flood th
 
 - **Counting all the land away from the edge.** Ask: "Can that inner cell use the land next to it?" Let them run `trap-interior-linked`.
 - **Stepping diagonally.** Ask whether a walk can cross a corner. Let them run `trap-diagonal`.
-- **Marking a cell only when it is taken off.** Ask what happens when two waiting cells touch the same new land. It joins the queue twice. The count stays right, but the queue grows for nothing.
+- **Marking a cell only when it is taken off.** Ask what happens when two waiting cells touch the same new land. It joins the queue twice. Without a second check as it comes off, the queue blows up on a large block of land.
 - **Starting from one edge cell only.** Ask: "Could another group of land touch the edge somewhere else?" Let them run `example-1`.
 
 ## Prerequisites
