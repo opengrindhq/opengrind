@@ -12,9 +12,10 @@ function updateMatrix(mat) {
   }
   for (let head = 0; head < queue.length; head++) {
     const [r, c] = queue[head];
+    const steps = dist[r][c] + 1;
     for (const [nr, nc] of [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]]) {
       if (nr >= 0 && nr < m && nc >= 0 && nc < n && dist[nr][nc] === -1) {
-        dist[nr][nc] = dist[r][c] + 1;
+        dist[nr][nc] = steps;
         queue.push([nr, nc]);
       }
     }
