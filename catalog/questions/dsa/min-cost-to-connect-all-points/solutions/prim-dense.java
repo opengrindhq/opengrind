@@ -3,7 +3,8 @@ class Solution {
         int n = points.length;
         long infinity = Long.MAX_VALUE / 4;
         boolean[] inTree = new boolean[n];
-        long[] cheapest = new long[n];
+        long[] cheapest = new long[n]; // cheapest link from the group to each point
+        int[] link = new int[n]; // the group point that cheapest link goes to
         Arrays.fill(cheapest, infinity);
         cheapest[0] = 0;
         long total = 0;
@@ -19,6 +20,7 @@ class Solution {
                             + Math.abs((long) points[v][1] - points[u][1]);
                     if (d < cheapest[v]) {
                         cheapest[v] = d;
+                        link[v] = u;
                     }
                     if (cheapest[v] < best) {
                         best = cheapest[v];
