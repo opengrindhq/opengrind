@@ -9,21 +9,21 @@ class Solution {
             if (first[c] < 0) first[c] = i;
             last[c] = i;
         }
-        // Each letter gives one candidate: the smallest good substring that starts at its first occurrence.
+        // Each letter gives at most one candidate: the smallest good substring that starts at its first occurrence.
         List<int[]> spans = new ArrayList<>();  // {right, left}
         for (int c = 0; c < 26; c++) {
             if (first[c] < 0) continue;
             int left = first[c], right = last[c];
-            boolean widened = true;
+            boolean closed = true;
             for (int j = left; j <= right; j++) {
                 int inner = s.charAt(j) - 'a';
                 if (first[inner] < left) {
-                    widened = false;
+                    closed = false;
                     break;
                 }
                 right = Math.max(right, last[inner]);
             }
-            if (widened) spans.add(new int[]{right, left});
+            if (closed) spans.add(new int[]{right, left});
         }
         spans.sort((a, b) -> a[0] != b[0] ? Integer.compare(a[0], b[0]) : Integer.compare(a[1], b[1]));
         int m = spans.size();
@@ -35,14 +35,16 @@ class Solution {
         List<List<Integer>> chosen = new ArrayList<>();
         for (int i = 0; i <= m; i++) chosen.add(new ArrayList<>());
         for (int i = 1; i <= m; i++) {
-            int r = spans.get(i - 1)[0], l = spans.get(i - 1)[1];
-            int p = lowerBound(rights, l);
-            int candCount = count[p] + 1;
-            long candTotal = total[p] + (r - l + 1);
+            int right = spans.get(i - 1)[0], left = spans.get(i - 1)[1];
+            // The number of spans that end before this one starts.
+            int fits = lowerBound(rights, left);
+            int length = right - left + 1;
+            int candCount = count[fits] + 1;
+            long candTotal = total[fits] + length;
             if (candCount > count[i - 1] || (candCount == count[i - 1] && candTotal < total[i - 1])) {
                 count[i] = candCount;
                 total[i] = candTotal;
-                List<Integer> next = new ArrayList<>(chosen.get(p));
+                List<Integer> next = new ArrayList<>(chosen.get(fits));
                 next.add(i - 1);
                 chosen.set(i, next);
             } else {
@@ -53,8 +55,8 @@ class Solution {
         }
         List<String> result = new ArrayList<>();
         for (int k : chosen.get(m)) {
-            int r = spans.get(k)[0], l = spans.get(k)[1];
-            result.add(s.substring(l, r + 1));
+            int right = spans.get(k)[0], left = spans.get(k)[1];
+            result.add(s.substring(left, right + 1));
         }
         return result;
     }

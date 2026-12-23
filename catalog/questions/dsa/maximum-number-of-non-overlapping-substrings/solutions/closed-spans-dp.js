@@ -11,22 +11,22 @@ function maxNumOfSubstrings(s) {
         if (first[c] < 0) first[c] = i;
         last[c] = i;
     }
-    // Each letter gives one candidate: the smallest good substring that starts at its first occurrence.
+    // Each letter gives at most one candidate: the smallest good substring that starts at its first occurrence.
     const spans = [];  // [right, left]
     for (let c = 0; c < 26; c++) {
         if (first[c] < 0) continue;
         const left = first[c];
         let right = last[c];
-        let widened = true;
+        let closed = true;
         for (let j = left; j <= right; j++) {
             const inner = s.charCodeAt(j) - 97;
             if (first[inner] < left) {
-                widened = false;
+                closed = false;
                 break;
             }
             right = Math.max(right, last[inner]);
         }
-        if (widened) spans.push([right, left]);
+        if (closed) spans.push([right, left]);
     }
     spans.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     const m = spans.length;
@@ -35,16 +35,17 @@ function maxNumOfSubstrings(s) {
     const total = new Array(m + 1).fill(0);
     const chosen = Array.from({length: m + 1}, () => []);
     for (let i = 1; i <= m; i++) {
-        const [r, l] = spans[i - 1];
+        const [right, left] = spans[i - 1];
         // The number of spans that end before this one starts.
-        let p = 0;
-        while (p < m && spans[p][0] < l) p++;
-        const candCount = count[p] + 1;
-        const candTotal = total[p] + (r - l + 1);
+        let fits = 0;
+        while (fits < m && spans[fits][0] < left) fits++;
+        const length = right - left + 1;
+        const candCount = count[fits] + 1;
+        const candTotal = total[fits] + length;
         if (candCount > count[i - 1] || (candCount === count[i - 1] && candTotal < total[i - 1])) {
             count[i] = candCount;
             total[i] = candTotal;
-            chosen[i] = [...chosen[p], i - 1];
+            chosen[i] = [...chosen[fits], i - 1];
         } else {
             count[i] = count[i - 1];
             total[i] = total[i - 1];

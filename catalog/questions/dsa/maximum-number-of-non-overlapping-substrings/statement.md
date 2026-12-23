@@ -1,10 +1,14 @@
 You are given a string `s` of lowercase letters.
 
-A substring is good when every letter that appears in it has all of its occurrences in `s` inside the substring.
+A substring is good when no letter in it also appears outside it. So if it holds one copy of a letter, it holds every copy of that letter in `s`.
 
-Choose good substrings so that no two chosen substrings share a position. Choose as many as you can. If more than one choice gives the same count, choose the one whose substrings have the smallest total length.
+<figure data-figure="question"></figure>
 
-Exactly one such choice exists. Return its substrings in any order.
+Choose good substrings so that no two of them share a position. Substrings that only touch are fine.
+
+Choose as many as you can. If several choices give the same count, take the one with the smallest total length. There is exactly one such choice.
+
+Return its substrings in any order.
 
 ## Constraints
 
