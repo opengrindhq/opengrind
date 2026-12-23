@@ -32,13 +32,13 @@ A longer row only moves equal letters further apart, so it is always allowed. Ev
 
 ### Why it's correct
 
-**No schedule is shorter.** Each tied letter needs `(most - 1) × (n + 1) + 1` intervals from its first job to its last. The tied letters can't all finish in the same interval, so each one after the first adds at least one more. And every job needs an interval of its own.
+**No schedule is shorter.** Each tied letter needs `(most - 1) × (n + 1) + 1` intervals from its first job to its last. No two tied letters can finish in the same interval, so each one after the first adds at least one more. And every job needs an interval of its own.
 
 **This length is always enough.** Place the tied letters first, one column each. Then place the others, busiest first, down one column of the full rows and then the next. A letter with fewer than `most` jobs never lands twice in one row, and its jobs stay far enough apart.
 
 Two near misses:
 
-- Adding 1 for the last row, not `tied`. On the jobs in the first picture that gives 7, but the answer is 8.
+- Adding 1 for the last row, not `tied`. On `A, A, A, B, B, B, C` with `n = 2` that gives 7, but the answer is 8.
 - Making a row `n` long, which forgets the job itself. On `A, A, B` with `n = 2` that gives 3, but the answer is 4.
 
 ### Cost
