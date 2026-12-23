@@ -26,7 +26,7 @@ Now match visits to tallies, on the member and on the day. The kind of join deci
 
 <figure data-figure="keep-visits"></figure>
 
-A `LEFT JOIN` keeps every row of its first table, so the visits go first. `COALESCE(s.n, 0)` returns `n`, or 0 when `n` is NULL. That gives us the first zero.
+A `LEFT JOIN` keeps every row of its first table, so the visits go first. In the query, `s` is the tallies. `COALESCE(s.n, 0)` returns `n`, or 0 when `n` is NULL. That gives us the first zero.
 
 Both columns belong in the match. See what happens if you drop the member.
 
@@ -107,7 +107,9 @@ Say the two zeros first: a visit with no purchases, and a count that no visit ha
 
 Test small tables by hand. Try a visit with no purchases, a gap between two counts, two check-ins on one day, and an empty check-in log. Add another member's purchase on the visit's day, to check that you match on both columns.
 
-The query reads the purchases once to tally them, and each visit then looks up one tally. An index on `shop_sales(member_code, sale_day)` hands the purchases over already grouped, so the database needn't sort them. The list has one row for each number up to the largest count, so it is short unless one visit has a huge count.
+The query reads the purchases once to tally them, and each visit then looks up one tally. An index on `shop_sales(member_code, sale_day)` hands the purchases over already grouped, so the database needn't sort them.
+
+The visits' counts are used twice, for the buckets and for the largest count, and SQLite works them out each time. Taking `MAX(n)` from `histogram` instead saves the second pass. The list has one row for each number up to the largest count, so it is short unless one visit has a huge count.
 
 At mid level, keep the visits with no purchases and fill the gaps. At senior level, also explain what stops the recursion, and why the tally comes before the join.
 
