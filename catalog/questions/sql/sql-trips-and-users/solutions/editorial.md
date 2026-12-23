@@ -1,4 +1,4 @@
-A ferry line keeps its crossings in one table and its people in another. For each February day, we want the share of crossings that were cancelled. A crossing counts only when its passenger and its skipper are both free to sail, not barred. Here are both tables, with the answer worked out by hand.
+A ferry line keeps its crossings in one table and its people in another. For each February day, we want the share of crossings that were cancelled. A crossing counts only when neither its passenger nor its skipper is barred. Here are both tables, with the answer worked out by hand.
 
 <figure data-figure="meet"></figure>
 
@@ -22,7 +22,7 @@ Now each crossing has both flags in its row. We add one test to each join, so a 
 
 ### Count for each day
 
-We want one row for each day, with two numbers in it: how many crossings were cancelled, and how many counted. First `WHERE` keeps the days from 1 to 28 February. `BETWEEN` includes both ends.
+We want one row for each day, with two numbers in it: how many crossings were cancelled, and how many counted. First `WHERE` keeps the days from 1 to 28 February. `BETWEEN` includes both ends. Then a `CASE` marks each cancelled crossing with 1 and every other with 0, so adding up the marks counts the cancelled ones.
 
 <figure data-figure="one-row-a-day"></figure>
 
@@ -46,7 +46,7 @@ Another tempting query keeps every crossing and puts the tests inside the sums. 
 
 <figure data-figure="empty-day"></figure>
 
-So the tests must drop rows before `GROUP BY` runs. Then we never divide by zero either, because a day with no counted crossing has no row.
+So we drop the rows before `GROUP BY` runs. Then a day with no counted crossing has no row, and we never divide by zero.
 
 ### The whole query
 
