@@ -22,7 +22,7 @@ So find the answer for every piece, and write each one down for the longer piece
 
 Every cell reads the row below it and the cell to its left. So the code fills the bottom row first, and each row from left to right.
 
-The picture below fills the table for the second example, one cell a step. Watch the purple cell, where each value comes from.
+The picture below fills the table for the second example, one cell a step. Watch the blue cell, where each value comes from.
 
 <figure data-figure="table"></figure>
 
