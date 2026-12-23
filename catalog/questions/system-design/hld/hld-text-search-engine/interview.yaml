@@ -1,0 +1,234 @@
+# The interviewer's notes for Text Search Engine, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: >-
+  Let's design the search behind a company's guides and manuals. People type a few words and get the ten best documents.
+  Others edit those documents all day, and expect to find their edits. How would you build it?
+clarifications:
+- ask: How big is the collection?
+  answer: About {{docs}}, with about {{doc_bytes}} of text each once it's out of the file.
+  shows: question
+- ask: How many searches do we get?
+  answer: '{{peak_searches}} at peak.'
+- ask: How fast must a page be?
+  answer: Most in under {{usual_page_ms}}, and 99 in 100 in under {{slow_page_ms}}. That's at our servers.
+- ask: How often do documents change?
+  answer: '{{peak_changes}} at peak, counting new ones and deletes.'
+- ask: How soon must a change show up?
+  answer: For everyone, within a couple of seconds. The person who saved it should see it in their next search.
+- ask: Do we hold the documents, or only search them?
+  answer: A document store already holds them. It gives each save of a document a version, one higher than the last.
+- ask: What counts as a match?
+  answer: Documents with every word typed, best first, ten to a page. Phrases in quotes can come later.
+- ask: Can everyone read every document?
+  answer: Assume so for now.
+- ask: Do we need spelling fixes, suggestions or matching by meaning?
+  answer: Not today. Match the words.
+- ask: How big is the index, and what does a machine hold?
+  answer: Take the index as half the size of the text. One machine keeps {{machine_memory}} of it in memory, and has {{machine_cores}}.
+- ask: How long does one search take on one part of the index?
+  answer: Plan {{shard_ms}} of processor time, on average.
+path:
+- phase: Scope, and how fresh results must be
+  minutes: 5
+  steps: []
+- phase: The numbers that matter
+  minutes: 4
+  steps: []
+- phase: 'A first design: finding, ranking and splitting'
+  minutes: 11
+  steps: [word-lists, best-first, split-documents]
+- phase: Taking in edits
+  minutes: 13
+  steps: [small-segments, merge-segments, copies-log, newest-wins, own-edit]
+- phase: Staying fast, and changing the index
+  minutes: 10
+  steps: [skip-blocks, slow-shard, second-index]
+- phase: Wrap up
+  minutes: 2
+  steps: []
+probes:
+- step: word-lists
+  first: Someone types two words. Walk me through what your system reads to answer.
+  push:
+  - How do you know a document holds both?
+  good: >-
+    Reads one list per word, made ahead of time, and walks them together for the documents on both. Never reads document
+    text to match. Knows reading {{text_bytes}} would take a machine {{scan_time}}.
+- step: best-first
+  first: A one-page guide and a long handbook both mention the words three times. Which comes first, and why?
+  push:
+  - Does a hundredth mention count as much as the first?
+  good: >-
+    The short one. Scores by how often the word appears, with repeats counting less and less, the document's length, and
+    how rare the word is. Naming the formula is a bonus, not needed.
+- step: skip-blocks
+  first: One word is in a fifth of all documents, and you show ten results. What does that search cost?
+  push:
+  - Is the page still right when you leave documents out?
+  - New documents keep arriving. Does anything you stored go out of date?
+  good: >-
+    That's {{broad_matches}} and {{score_all_time}} of one core if all are scored. Keeps a ceiling for each stretch of a
+    list and skips those that can't beat the tenth best, so the page is the same. Builds the ceiling from values that
+    don't change, such as the highest count and the shortest length.
+- step: split-documents
+  first: The index doesn't fit in one machine's memory. How do you cut it up?
+  push:
+  - Someone searches two very common words. What crosses the network?
+  - Each part sends back ten. How do you know that's enough?
+  good: >-
+    Splits by document into about {{shards}}, asks all of them, and merges their best tens. Sees that splitting by word
+    sends a whole list between machines, {{common_list_bytes}} for a word in a fifth of all documents, about {{list_move_time}}. Says a document in the overall best ten
+    is in its own shard's best ten, if all shards score the same way.
+- step: small-segments
+  first: An edit arrives with four hundred different words in it. What exactly changes on disk, and what is a search reading meanwhile?
+  push:
+  - How does a search avoid showing the old text and the new?
+  - A guide is deleted, but its text is still in a large file for days. Can anyone find it?
+  good: >-
+    Never changes written lists. Writes small new indexes every second or so, and marks the old copy deleted, both taking
+    effect together. A deleted guide is hidden at once by its mark, and its text leaves the disk later.
+- step: merge-segments
+  first: You write one of those every second. What does tomorrow look like?
+  push:
+  - What does that background work cost you?
+  - A document is deleted while that work is running on it. What happens?
+  good: >-
+    Merges those of about the same size, ten into one, up to a limit. A change is copied about {{merge_times}}, and a
+    shard holds a few dozen. Applies deletes that came during a merge before switching over.
+- step: copies-log
+  first: A machine dies. What do people searching see?
+  push:
+  - How do the copies stay the same?
+  - The part that carries a save to the index dies halfway. Where does that save go?
+  good: >-
+    Three copies of each shard in different zones, all reading one ordered log, each saving its place with its data. Works
+    out that {{search_cores}} need about a hundred machines, and that losing a zone leaves room. A worker moves its place
+    in the store's list only after the log has the change, so another can take over.
+- step: newest-wins
+  first: Two edits of one document reach the index in the wrong order. Then it's deleted, and one of those edits arrives again. What does a search find?
+  push:
+  - How long do you have to remember that it was deleted?
+  - Could you go by the time of the save instead?
+  good: >-
+    Nothing, because it's deleted. Keeps the newest version for each document and drops anything not higher. Keeps the
+    deleted document's row for days, and makes sure no change can come later than that. Trusts the store's version over
+    clocks.
+- step: own-edit
+  first: Someone saves, and searches for the new word within a second. What do they see?
+  push:
+  - What does your answer cost everyone else?
+  - What if their file takes a minute to read?
+  good: >-
+    Only that search waits, and only on the shard with that document, until it has the version just saved. The wait has a
+    limit, about {{own_wait_s}}, after which the page says the document is still being added.
+- step: slow-shard
+  first: One answer in a hundred is slow. How often is a whole search slow?
+  push:
+  - One copy is slow on every request, not now and then. How would you notice?
+  - Everything is slow today. Does your fix help or hurt?
+  good: >-
+    About {{slow_share}} of searches wait for a slow one. Asks another copy when one is late, caps those extra requests,
+    and sets a deadline after which the page says results may be missing. Watches each copy's own speed.
+- step: second-index
+  first: We want to change how words are cut up. How do you do that while people search?
+  push:
+  - Halfway through, edits and deletes keep arriving. How do you know none is missed?
+  - It goes live, and results are worse. How do you go back?
+  good: >-
+    Fills a second index from the document store, each text under the version it was taken from, then reads the log from a place noted before it began. Versions settle
+    the overlap. Switches searches and the way of cutting together. Keeps the old index reading the log, so going back
+    loses nothing.
+- step: more-shards
+  first: The collection doubles. What do you do, and what do people notice?
+  good: >-
+    Splits each shard in two by the same hash, or builds a new index with more shards. New shards read the old lanes and
+    keep only their own documents. People notice little, but it takes about twice the machines, and more searches meet a slow shard. Knows too many shards from the start slows every search.
+- step: permissions
+  first: Not everyone may read every document. Where does that check go?
+  push:
+  - What's wrong with removing them from the finished page?
+  good: >-
+    Inside every shard, before the best ten are picked, using the groups that may read each document stored like words.
+    Removing them later leaves short pages. Checks the final ten against the store when access is taken away.
+- step: popular-searches
+  first: The same search comes a thousand times a second. Do you do the work each time?
+  good: >-
+    Keeps a finished page for about a second rather than clearing it on every change, and skips that for someone who has
+    just saved. Turns searches away early when the machines are full.
+wrong_roads:
+- says: Read or scan the documents for each search
+  exposes: One search would read {{text_bytes}}, which takes a machine {{scan_time}}.
+- says: Split the index by word
+  exposes: Two common words sit on two machines, and one whole list, such as {{common_list_bytes}}, must cross the network for one search.
+  shows: two-splits@by-word
+- says: Change the lists in place for each edit
+  exposes: That's {{list_changes}} on each shard, in lists that searches are reading.
+- says: Apply changes in the order they arrive
+  exposes: A slow old edit lands on top of a newer one, or brings a deleted document back.
+  shows: late-edit@arrival
+- says: Make every save wait until everyone can find it
+  exposes: Every save takes a second or more, and far longer with a scan, for the few who search right after. It could work for a small system, at that cost.
+- says: Wait for every shard, since slow answers are rare
+  exposes: With {{shards}}, {{slow_share}} of searches meet at least one.
+  shows: slow-odds@single
+levels:
+  mid: >-
+    Builds a list for each word, and scores matches by more than a count. Splits the index by document, and merges each
+    shard's best ten. Gets edits in with small new indexes once pushed, and keeps copies for lost machines.
+  senior: >-
+    Finds the pile-up of small indexes, the late edit and the slow shard without being told, with the sums. Keeps copies the
+    same through one ordered log, lets the higher version win, and has only the saver's own search wait.
+  staff: >-
+    Sizes the machines for a lost zone, and follows a save through every crash. Plans a rebuild that misses no edit and can
+    be undone. Says how the collection grows, what each choice costs, and what to watch, such as one copy that is always slow.
+rubric:
+- dimension: requirements
+  strong: Asks how big, how fast, and how soon an edit must show, and separates everyone from the person who saved. Learns that a store holds the truth.
+  weak: Designs a search over documents that never change, or never asks how fresh results must be.
+  level:
+    mid: Asks for the size and the speed.
+    senior: Asks how soon edits show, and for whom.
+    staff: Also asks what may be missing when a machine is slow, and who may read what.
+- dimension: estimation
+  strong: Compares the index with one machine's memory, the search load with one copy's cores, and works out how often a search meets a slow shard.
+  weak: Lists sizes that decide nothing, or sizes the machines by storage alone.
+  level:
+    mid: Sizes the index, and finds the number of shards.
+    senior: Sees that searches, not storage, set the number of machines.
+    staff: Leaves room for a lost zone, and adds up a page's time against the promise.
+- dimension: architecture
+  strong: A query service over shards split by document, three copies each, fed by one ordered log from a document store.
+  weak: One database that is both written and searched, or an index split by word.
+  level:
+    mid: Reaches shards by document and copies, with some help.
+    senior: Puts a log between the store and the copies, and says what each copy saves.
+    staff: Covers how changes reach the log, and what happens when any part dies.
+- dimension: deepDive
+  strong: Explains edits as new small indexes and marks, merges and what they cost, and versions that settle late and repeated changes.
+  weak: Says the index is updated, without saying how a search reads it meanwhile.
+  level:
+    mid: Explains why lists aren't changed in place.
+    senior: Handles a late edit after a delete, and says how long to remember it.
+    staff: Shows why skipping blocks keeps the page right, or how a rebuild and live edits meet.
+- dimension: tradeoffs
+  strong: Names what each choice costs, such as extra copies, merge work, a second set of machines, or a longer wait for one person.
+  weak: Presents each part as free, or names a product in place of a reason.
+  level:
+    mid: Gives a cost when asked.
+    senior: Compares two ways to show the saver's edit, and picks one with a reason.
+    staff: Says when a simpler design would do, and what would change the choice.
+- dimension: communication
+  strong: Follows one search and one edit through the design, and says what breaks before adding a part.
+  weak: Draws every box at once, and can't say why each is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with the problem before each change.
+    staff: Keeps time, and steers to the hardest open question.
+notes: >-
+  Never hand over a fix. When a candidate is stuck, ask a smaller question about the case, such as what a search is reading
+  while an edit goes in. The good answers above are for judging, not for saying. If they name a search product, ask what it
+  does inside when a document changes. Changing lists in place and a nightly rebuild both fail here: the first for the
+  number of changes, the second for freshness. For the saver's own edit, several answers work at a cost, so ask what theirs
+  costs everyone else. A leader copy that passes changes on also works, if they say who replaces it. Push on slow shards only
+  once shards and copies are on the board. A step reached only after a nudge counts a level lower. Keep to the phase minutes,
+  so that edits and staying fast both get asked.
