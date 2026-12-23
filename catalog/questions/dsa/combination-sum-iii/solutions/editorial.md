@@ -1,15 +1,50 @@
 ## Check every set of k digits
 
-There are only nine digits, so every set of k of them can be listed. `combinations(1..9, k)` gives all of them. Keep the sets whose digits add up to n. There are at most 126 sets of any size, so this is quick: O(C(9, k) * k) time.
+Two rules must hold at once: the set has exactly `k` digits, and they add up to `n`. Until the last digit is picked, we can't be sure of either.
 
-It is correct, and it is fine to write in an interview. It just does more work than it needs to, because it builds sets that were never going to add up.
+The simplest plan is to list every set of `k` digits, add up each one, and keep the ones that match. To list each set once, write its digits in increasing order.
+
+The picture below picks 8 digits that add up to 40. Watch how each total is only known once all 8 digits are in place.
+
+<figure data-figure="every-set"></figure>
+
+Nothing is missed, because every set is checked. There are few of them, too. The most for any `k` is 126, when `k` is 4 or 5.
+
+The number of ways to pick `k` things from 9 is written C(9, k). Adding up one set takes `k` steps, so the time is O(C(9, k) · k). Besides the answer, only the current set is stored, which is O(k) space.
+
+This passes. But it can build many sets that were too big before their last digit was added.
 
 ## Pick digits in increasing order
 
-Build each set one digit at a time, and only allow a digit bigger than the one before it. That makes every set appear exactly once, in order, with no reshuffled copies.
+Build a set one digit at a time, and keep track of the sum still needed. Two rules then save most of the work.
 
-Keep the sum still needed. Before trying a digit, check it is not bigger than what remains. Since the digits increase, once one digit is too big, every later digit is too big too, so the loop can stop. When a set has k digits, record it if nothing remains.
+- **Only a bigger digit may come next.** After a 2 comes a 3 or more. So no digit repeats, and each set is built in one order only.
+- **Stop when the next digit is more than the sum still needed.** Every digit after it is bigger still, so none of them can fit.
 
-Walk through `k = 3, n = 6`. Start with 1, leaving 5. Then 2, leaving 3. Then 3, leaving 0 with three digits: record [1, 2, 3]. Going back, 4 is bigger than the 3 left, so that branch stops. Starting with 1 and then 3 leaves 2, and the next digit would have to be bigger than 3 yet no bigger than 2, so that branch ends too. The only set is [1, 2, 3].
+When the set has `k` digits, keep it if nothing more is needed. Either way, take the last digit back and try the next one. Building a set and undoing the last pick like this is called backtracking.
 
-Both methods do a constant amount of work, since nine digits give at most 2^9 partial sets. The cuts just stop most of them from being built.
+The picture below finds pairs that add up to 5. Each line down the tree takes one digit. The grid beside it has a cell for every pair, so you can see what each step rules out.
+
+<figure data-figure="increasing"></figure>
+
+There are 36 pairs, and only four are built. The other cells are crossed out without adding anything up. With a bigger `k`, the tree is deeper, and stopping early cuts off everything below that point.
+
+### Why nothing is missed
+
+Any set can be written in increasing order, and the search tries its digits in that order. It skips a digit only when that digit, or a smaller one before it, is already more than the sum still needed. No set that adds up to `n` can hold such a digit there.
+
+### Two slips to avoid
+
+The next pick must start at `digit + 1`. If it starts at `digit`, the same digit can be taken again. The picture below shows this with 2 digits and a sum of 2.
+
+<figure data-figure="repeated-digit"></figure>
+
+The other slip is to forget the size. In the pairs above, 5 alone adds up to 5, but it is only one digit. The test `triples-sum-twelve` catches this: 4 and 8 add up to 12, but the set needs three digits.
+
+Also save a copy of the set, not the set itself. The search keeps changing it.
+
+### Cost
+
+Every place in the tree stands for a different set of digits. Nine digits have 2^9 = 512 sets, counting the empty one, so the tree has at most 512 places. Copying an answer takes `k` steps. That gives O(2^9 · k) time, which is a small constant.
+
+Besides the answer, we store the current set and the open calls. Both go at most `k` deep, so that is O(k) space.
