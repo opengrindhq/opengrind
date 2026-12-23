@@ -1,15 +1,19 @@
-You get a list `data` of integers. Each integer is one byte, so its value is from 0 to 255. Decide whether the bytes split into characters that follow the UTF-8 encoding.
+You get a list `data` of integers, each one byte: a value from 0 to 255, read as eight bits. Decide whether the whole list splits, in order, into valid UTF-8 characters.
 
-A character takes one to four bytes. The first byte of a character tells you how long it is:
+A character takes one to four bytes. The leading bits of its first byte say how many:
 
-- A byte whose top bit is 0 is a complete one-byte character.
-- A byte that starts with `110` begins a two-byte character.
-- A byte that starts with `1110` begins a three-byte character.
-- A byte that starts with `11110` begins a four-byte character.
+- `0`: one byte
+- `110`: two bytes
+- `1110`: three bytes
+- `11110`: four bytes
 
-Every later byte of a multi-byte character must start with `10`. Any other pattern is not a valid character. A character cut off at the end of the list is also invalid.
+No other start is allowed. Every byte of a character after the first must start with `10`.
 
-Return `true` if the whole list splits into valid characters, and `false` otherwise.
+Return `true` if the list splits into complete characters with no byte left over, and `false` otherwise. Check only these patterns, not which character the bytes stand for.
+
+The picture below shows the bytes of the fourth example in binary.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

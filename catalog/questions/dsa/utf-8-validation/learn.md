@@ -1,25 +1,33 @@
 ## Pattern
 
-A small state machine over a stream of bytes: the state is how many bytes the current character still needs.
+One pass that keeps a single number, the bytes still owed. That number is the state: it says which test the next byte must pass.
 
 ## Key insight
 
-The leading bits of a byte say its role. A leader starts a character and sets how many bytes follow, and each following byte must start with `10` and lowers that count. One number is enough to track the whole list.
+The first byte of a character says how many more bytes follow. So one count tells you what every later byte must look like: `10` while bytes are owed, a new start when none are.
 
 ## Questions that lead there
 
-1. How many bits does a byte have, and which of them tell you its role?
-2. What are the allowed leading patterns, and what does each one promise about the bytes after it?
-3. A byte starting with `10` appears where a character should begin. Is that allowed?
-4. What is the state after the last byte, and what does a non-zero state mean?
-5. Which values could a leader take that are not a character start at all?
+1. Show `question`. Read the first row: which bit tells you that 65 is a character by itself?
+2. Look at 195, the second row. How does it start, and how many bytes does that promise?
+3. Is 169 a legal byte? What would you need to know before you could say?
+4. So what one number would you carry from byte to byte?
+5. When does that number go up, and when does it go down? Show `pay-off`, then step through it.
+6. A byte is owed and 65 arrives. What should happen? Show `too-soon`, then step through it.
+7. Nothing is owed and a byte starts with `10`. What then? Try 65, 128, 66 by hand.
+8. How would you get only the first three bits of a byte in code?
+9. Every byte passed its test. Is the list surely valid? Show `cut-off`, then step through it.
+10. A byte starts with five ones. Could you just take five as the length? Show `five-ones`, then step through it.
 
 ## Traps
 
-- **Accepting five or more leading ones.** Ask: "What does the statement say about a byte that starts with 11111?" Let them run `five-byte-leader`.
-- **Ending inside a character.** Ask whether a list that stops mid-character is valid. Let them run `truncated-tail`.
+- **Returning true when the loop ends.** Ask: "After the last byte, is any character still waiting?" Let them run `truncated-tail`.
+- **Using the count of leading ones as the length.** Ask: "What does the statement say about a byte that starts with five ones?" Let them run `five-byte-leader`.
+- **Letting a later byte start a character.** A byte that starts with a one and a zero is never a start. Let them run `stray-continuation`.
+- **Judging the character, not the pattern.** Only the leading bits count here. Let them run `overlong-pattern`, which is valid.
 
 ## Prerequisites
 
-- Bit shifts and masks on small integers.
-- Walking an array once while keeping one piece of state.
+- Binary: a byte is eight bits, highest first.
+- Shifting right to drop the low bits of a number.
+- Walking a list once while keeping one value.
