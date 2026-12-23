@@ -1,6 +1,6 @@
 A greenhouse logs one temperature reading a day, and some days get missed. We want the days that were warmer than the day before.
 
-The tables below are the example we follow to the end. The first is the table as stored. The second lays the same readings out day by day.
+The tables below are the example we follow to the end. The first is the table as stored. The second lays the same readings out day by day. The third is the answer we want.
 
 <figure data-figure="day-by-day"></figure>
 
@@ -16,7 +16,7 @@ The tempting way to pair them is `prev.reading_id = today.reading_id - 1`. That 
 
 <figure data-figure="row-above"></figure>
 
-A `reading_id` says when a row was stored, not which day it describes. The pairing has to use the dates.
+A `reading_id` only names a row. It says nothing about which day the row describes. The pairing has to use the dates.
 
 ### Pair the rows by date
 
@@ -76,7 +76,7 @@ A mid-level answer joins on the date and explains why gaps drop out. A senior an
 
 ## Compare with the previous date in order
 
-A window function reads other rows without a join. `LAG(read_on) OVER (ORDER BY read_on)` returns the `read_on` of the row before this one in date order. The same call on `degrees` brings that row's temperature.
+A window function reads other rows without a join. `LAG(read_on) OVER (ORDER BY read_on)` returns the `read_on` of the row before this one in date order. The same call on `degrees` brings that row's temperature. The first reading has no row before it, so it gets NULL, and a comparison with NULL never passes.
 
 Sorting by date fixes the stored order. It does not fix the gap, as the third table shows.
 
@@ -99,4 +99,4 @@ WHERE prev_day = date(read_on, '-1 day')
 ORDER BY warm_day;
 ```
 
-This reads the table once, in date order, with no lookup for each row. That helps on a large table when most rows are needed. It also fits when the question changes to "warmer than the previous reading, however old": drop the date test. For the question as asked, the join is shorter, and it handles gaps without a test you might forget.
+This reads the table once and puts it in date order, with no lookup for each row. That helps most when `read_on` has no index. It also fits when the question changes to "warmer than the previous reading, however old": drop the date test. For the question as asked, the join is shorter, and it handles gaps without a test you might forget.
