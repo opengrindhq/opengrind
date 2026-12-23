@@ -1,0 +1,336 @@
+format: 1
+tables:
+  dataset: starts-late-short-gap
+  queries:
+    tickets: SELECT ticket_no, passenger FROM ferry_tickets ORDER BY ticket_no
+    highest: {value: true, sql: "SELECT MAX(ticket_no) FROM ferry_tickets"}
+    lowest: {value: true, sql: "SELECT MIN(ticket_no) FROM ferry_tickets"}
+    first: {value: true, sql: "SELECT 1"}
+    n_tickets: {value: true, sql: "SELECT COUNT(*) FROM ferry_tickets"}
+    # the tempting query: one past each ticket
+    nextdoor: |
+      SELECT ticket_no, ticket_no + 1,
+        CASE WHEN ticket_no = (SELECT MAX(ticket_no) FROM ferry_tickets) THEN 'past the end'
+             WHEN ticket_no + 1 IN (SELECT ticket_no FROM ferry_tickets) THEN 'yes' ELSE 'no' END
+      FROM ferry_tickets ORDER BY ticket_no
+    beyond: {value: true, sql: "SELECT MAX(ticket_no) + 1 FROM ferry_tickets"}
+    near_found: |
+      SELECT t.ticket_no + 1 AS missing_no FROM ferry_tickets t
+      WHERE t.ticket_no + 1 NOT IN (SELECT ticket_no FROM ferry_tickets)
+        AND t.ticket_no < (SELECT MAX(ticket_no) FROM ferry_tickets)
+      ORDER BY missing_no
+    near_one:
+      value: true
+      sql: |
+        SELECT t.ticket_no + 1 FROM ferry_tickets t
+        WHERE t.ticket_no + 1 NOT IN (SELECT ticket_no FROM ferry_tickets)
+          AND t.ticket_no < (SELECT MAX(ticket_no) FROM ferry_tickets)
+    near_ticket:
+      value: true
+      sql: |
+        SELECT t.ticket_no FROM ferry_tickets t
+        WHERE t.ticket_no + 1 NOT IN (SELECT ticket_no FROM ferry_tickets)
+          AND t.ticket_no < (SELECT MAX(ticket_no) FROM ferry_tickets)
+    all_missing: |
+      WITH RECURSIVE seq(n) AS (
+        SELECT 1 WHERE EXISTS (SELECT 1 FROM ferry_tickets)
+        UNION ALL
+        SELECT n + 1 FROM seq WHERE n < (SELECT MAX(ticket_no) FROM ferry_tickets)
+      )
+      SELECT n, CASE WHEN n - 1 IN (SELECT ticket_no FROM ferry_tickets) THEN 'found' ELSE 'lost' END
+      FROM seq WHERE n NOT IN (SELECT ticket_no FROM ferry_tickets) ORDER BY n
+    inside_gap:
+      value: true
+      sql: |
+        WITH RECURSIVE seq(n) AS (
+          SELECT 1 UNION ALL
+          SELECT n + 1 FROM seq WHERE n < (SELECT MAX(ticket_no) FROM ferry_tickets)
+        )
+        SELECT MAX(n) FROM seq WHERE n NOT IN (SELECT ticket_no FROM ferry_tickets)
+    # the list, a round at a time
+    base: SELECT 1 WHERE EXISTS (SELECT 1 FROM ferry_tickets)
+    climb: |
+      WITH RECURSIVE seq(n) AS (
+        SELECT 1 WHERE EXISTS (SELECT 1 FROM ferry_tickets)
+        UNION ALL
+        SELECT n + 1 FROM seq WHERE n < (SELECT MAX(ticket_no) FROM ferry_tickets)
+      )
+      SELECT n,
+        CASE WHEN n < (SELECT MAX(ticket_no) FROM ferry_tickets) THEN 'yes' ELSE 'no' END,
+        CASE WHEN n < (SELECT MAX(ticket_no) FROM ferry_tickets) THEN n + 1 ELSE 'stop' END
+      FROM seq ORDER BY n
+    numbers: |
+      WITH RECURSIVE seq(n) AS (
+        SELECT 1 WHERE EXISTS (SELECT 1 FROM ferry_tickets)
+        UNION ALL
+        SELECT n + 1 FROM seq WHERE n < (SELECT MAX(ticket_no) FROM ferry_tickets)
+      )
+      SELECT n FROM seq ORDER BY n
+    have_names:
+      value: true
+      sql: "SELECT group_concat(ticket_no, ', ') FROM (SELECT ticket_no FROM ferry_tickets ORDER BY ticket_no)"
+    missing_names:
+      value: true
+      sql: |
+        WITH RECURSIVE seq(n) AS (
+          SELECT 1 UNION ALL
+          SELECT n + 1 FROM seq WHERE n < (SELECT MAX(ticket_no) FROM ferry_tickets)
+        )
+        SELECT group_concat(n, ', ') FROM (SELECT n FROM seq WHERE n NOT IN (SELECT ticket_no FROM ferry_tickets) ORDER BY n)
+    # two places to start
+    from_lowest: |
+      WITH RECURSIVE seq(n) AS (
+        SELECT MIN(ticket_no) FROM ferry_tickets
+        UNION ALL
+        SELECT n + 1 FROM seq WHERE n < (SELECT MAX(ticket_no) FROM ferry_tickets)
+      )
+      SELECT n, CASE WHEN n IN (SELECT ticket_no FROM ferry_tickets) THEN 'has a ticket' ELSE 'missing' END FROM seq ORDER BY n
+    from_lowest_names:
+      value: true
+      sql: |
+        WITH RECURSIVE seq(n) AS (
+          SELECT MIN(ticket_no) FROM ferry_tickets
+          UNION ALL
+          SELECT n + 1 FROM seq WHERE n < (SELECT MAX(ticket_no) FROM ferry_tickets)
+        )
+        SELECT group_concat(n, ' and ') FROM (SELECT n FROM seq WHERE n NOT IN (SELECT ticket_no FROM ferry_tickets) ORDER BY n)
+    from_first: |
+      WITH RECURSIVE seq(n) AS (
+        SELECT 1 WHERE EXISTS (SELECT 1 FROM ferry_tickets)
+        UNION ALL
+        SELECT n + 1 FROM seq WHERE n < (SELECT MAX(ticket_no) FROM ferry_tickets)
+      )
+      SELECT n, CASE WHEN n IN (SELECT ticket_no FROM ferry_tickets) THEN 'has a ticket' ELSE 'missing' END FROM seq ORDER BY n
+    # the empty table
+    plain_start:
+      dataset: empty-table
+      sql: |
+        WITH RECURSIVE seq(n) AS (
+          SELECT 1
+          UNION ALL
+          SELECT n + 1 FROM seq WHERE n < (SELECT MAX(ticket_no) FROM ferry_tickets)
+        )
+        SELECT 'highest ticket', (SELECT MAX(ticket_no) FROM ferry_tickets), 1
+        UNION ALL SELECT 'the list', (SELECT COALESCE(group_concat(n), 'empty') FROM seq), 2
+        UNION ALL SELECT 'the answer', (SELECT COALESCE(group_concat(n), 'no rows') FROM seq WHERE n NOT IN (SELECT ticket_no FROM ferry_tickets)), 3
+        ORDER BY 3
+    guarded_start:
+      dataset: empty-table
+      sql: |
+        WITH RECURSIVE seq(n) AS (
+          SELECT 1 WHERE EXISTS (SELECT 1 FROM ferry_tickets)
+          UNION ALL
+          SELECT n + 1 FROM seq WHERE n < (SELECT MAX(ticket_no) FROM ferry_tickets)
+        )
+        SELECT 'highest ticket', (SELECT MAX(ticket_no) FROM ferry_tickets), 1
+        UNION ALL SELECT 'the list', (SELECT COALESCE(group_concat(n), 'empty') FROM seq), 2
+        UNION ALL SELECT 'the answer', (SELECT COALESCE(group_concat(n), 'no rows') FROM seq WHERE n NOT IN (SELECT ticket_no FROM ferry_tickets)), 3
+        ORDER BY 3
+    answer: |
+      WITH RECURSIVE seq(n) AS (
+        SELECT 1 WHERE EXISTS (SELECT 1 FROM ferry_tickets)
+        UNION ALL
+        SELECT n + 1 FROM seq WHERE n < (SELECT MAX(ticket_no) FROM ferry_tickets)
+      )
+      SELECT n AS missing_no FROM seq
+      WHERE n NOT IN (SELECT ticket_no FROM ferry_tickets) ORDER BY n
+  answer: answer
+figures:
+  - id: the-table
+    title: The tickets that have a row
+    look: sketch
+    say:
+      stages:
+        rows: "Each row is one ticket. We want the ticket numbers that have no row here."
+        top: "The highest ticket is {{given.highest}}, so we check every number from {{given.first}} to {{given.highest}}. Only {{given.n_tickets}} of them have a row."
+    figures:
+      - id: tickets
+        form: grid
+        title: ferry_tickets
+        reveal: [{id: rows, role: setup, label: the tickets in the table}]
+        grid:
+          style: table
+          columns: [ticket_no, passenger]
+          from: {each: "{{given.tickets}}", pick: ["[0]", "[1]"]}
+      - id: range
+        form: grid
+        title: numbers to check
+        reveal: [{id: top, role: setup, label: the first and last number to check}]
+        grid:
+          style: table
+          columns: [from, up to]
+          cells: [["{{given.first}}", "{{given.highest}}"]]
+    rows: [[tickets, range]]
+    marks:
+      - {id: last-ticket, kind: highlight, at: ["tickets:2/0", "range:0/1"], tone: accent, reveal: top}
+
+  - id: next-door
+    title: Looking one past each ticket
+    look: sketch
+    say:
+      stages:
+        look: "A tempting query adds one to each ticket_no and asks if that number has a ticket. After {{given.near_ticket}} comes {{given.near_one}}, which has none."
+        returned: "So it returns {{given.near_one}} and nothing else. {{given.beyond}} has no ticket either, but it is above the highest ticket, so it doesn't count."
+        lost: "{{given.inside_gap}} is lost: it comes after {{given.near_one}}, which has no row to add one to. {{given.first}} is lost too, because no ticket comes before it."
+    figures:
+      - id: look
+        form: grid
+        title: one past each ticket
+        reveal: [{id: look, role: setup, label: the number after each ticket}]
+        grid:
+          style: table
+          columns: [ticket_no, plus one, "has a ticket?"]
+          from: {each: "{{given.nextdoor}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: returned
+        form: grid
+        title: it returns
+        reveal: [{id: returned, role: setup, label: what the tempting query returns}]
+        grid:
+          style: table
+          columns: [missing_no]
+          from: {each: "{{given.near_found}}", pick: ["[0]"]}
+      - id: wanted
+        form: grid
+        title: it should return
+        reveal: [{id: lost, role: answer, label: the numbers it loses}]
+        grid:
+          style: table
+          columns: [missing_no]
+          from: {each: "{{given.all_missing}}", pick: ["[0]"], tone: "{{.[1]}}", tones: [{is: lost, tone: bad}]}
+    rows: [[look], [returned, wanted]]
+    marks:
+      - {id: gap-start, kind: highlight, at: ["look:1/*"], tone: accent, reveal: look}
+
+  - id: counting
+    title: Making the list of numbers
+    look: sketch
+    say:
+      stages:
+        base: "The table can't give us numbers it doesn't hold, so we make them. The base case gives the first one, {{given.first}}."
+        climb: "The recursive step adds one to the last number, n, then does the same to the new one. It goes on while n is below MAX(ticket_no), which is {{given.highest}}."
+        stop: "{{given.highest}} is not below {{given.highest}}, so no new number is made and the count stops. UNION ALL puts all the numbers in one list, seq."
+    figures:
+      - id: base
+        form: grid
+        title: base case
+        reveal: [{id: base, role: setup, label: the first number}]
+        grid:
+          style: table
+          columns: [n]
+          from: {each: "{{given.base}}", pick: ["[0]"]}
+      - id: climb
+        form: grid
+        title: recursive step
+        reveal: [{id: climb, role: answer, label: each number makes the next}]
+        grid:
+          style: table
+          columns: [n, "below MAX?", makes]
+          from: {each: "{{given.climb}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: numbers
+        form: grid
+        title: seq
+        reveal: [{id: stop, role: answer, label: where the count stops and the whole list}]
+        grid:
+          style: table
+          columns: [n]
+          from: {each: "{{given.numbers}}", pick: ["[0]"]}
+    rows: [[base, climb, numbers]]
+    marks:
+      - {id: last-step, kind: highlight, at: ["climb:5/*"], tone: bad, reveal: stop}
+
+  - id: keep-missing
+    title: Keeping the numbers with no ticket
+    look: sketch
+    say:
+      stages:
+        list: "seq holds every number from {{given.first}} to {{given.highest}}, with or without a ticket."
+        matched: "NOT IN checks each n against the ticket numbers. {{given.have_names}} are among them, so WHERE drops those."
+        kept: "{{given.missing_names}} have no ticket, so they stay. ORDER BY n returns them from smallest to largest."
+    figures:
+      - id: list
+        form: grid
+        title: seq
+        reveal: [{id: list, role: setup, label: every number in the range}]
+        grid:
+          style: table
+          columns: [n]
+          from: {each: "{{given.numbers}}", pick: ["[0]"]}
+      - id: tickets
+        form: grid
+        title: ferry_tickets
+        reveal: [{id: matched, role: answer, label: the numbers that have a ticket}]
+        grid:
+          style: table
+          columns: [ticket_no]
+          from: {each: "{{given.tickets}}", pick: ["[0]"]}
+      - id: kept
+        form: grid
+        title: the answer
+        reveal: [{id: kept, role: answer, label: the numbers with no ticket}]
+        grid:
+          style: table
+          columns: [missing_no]
+          from: {each: "{{given.answer}}", pick: ["[0]"]}
+    joins:
+      - {from: tickets, to: list, "on": {from: ticket_no, to: n}}
+      - {from: list, to: kept, "on": {from: n, to: missing_no}}
+    rows: [[tickets, list, kept]]
+    marks:
+      - {id: dropped, kind: cross, at: ["list:1/*", "list:2/*", "list:5/*"], tone: bad, reveal: matched}
+
+  - id: where-to-start
+    title: Where the list starts
+    look: sketch
+    say:
+      stages:
+        low: "Here the base case is MIN(ticket_no), so the list starts at the lowest ticket, {{given.lowest}}. It finds only {{given.from_lowest_names}}."
+        one: "The task counts from {{given.first}}, so our base case is {{given.first}}. It has no ticket, and only this list finds that out."
+    figures:
+      - id: low
+        form: grid
+        title: from the lowest ticket
+        reveal: [{id: low, role: setup, label: a list from the lowest ticket}]
+        grid:
+          style: table
+          columns: [n, checked]
+          from: {each: "{{given.from_lowest}}", pick: ["[0]", "[1]"], tone: "{{.[1]}}", tones: [{is: missing, tone: accent}, {is: has a ticket, tone: muted}]}
+      - id: one
+        form: grid
+        title: from one
+        reveal: [{id: one, role: answer, label: a list from one}]
+        grid:
+          style: table
+          columns: [n, checked]
+          from: {each: "{{given.from_first}}", pick: ["[0]", "[1]"], tone: "{{.[1]}}", tones: [{is: missing, tone: accent}, {is: has a ticket, tone: muted}]}
+    rows: [[low, one]]
+    marks:
+      - {id: only-here, kind: highlight, at: ["one:0/*"], tone: good, reveal: one}
+
+  - id: no-tickets
+    title: A table with no tickets
+    look: sketch
+    say:
+      stages:
+        plain: "With no tickets there is no highest one, so nothing should come back. But a plain SELECT {{given.first}} puts {{given.first}} in the list anyway, and {{given.first}} has no ticket, so it is returned."
+        guarded: "WHERE EXISTS lets the base case run only if the table has a row. Now the list is empty, so the answer is too."
+    figures:
+      - id: plain
+        form: grid
+        title: always start
+        reveal: [{id: plain, role: setup, label: a base case that always runs}]
+        grid:
+          style: table
+          columns: [step, gives]
+          from: {each: "{{given.plain_start}}", pick: ["[0]", "[1]"]}
+      - id: guarded
+        form: grid
+        title: start only if a ticket exists
+        reveal: [{id: guarded, role: answer, label: a base case that needs a ticket}]
+        grid:
+          style: table
+          columns: [step, gives]
+          from: {each: "{{given.guarded_start}}", pick: ["[0]", "[1]"]}
+    rows: [[plain, guarded]]
+    marks:
+      - {id: wrong-row, kind: highlight, at: ["plain:2/*"], tone: bad, reveal: plain}
+      - {id: right-row, kind: highlight, at: ["guarded:2/*"], tone: good, reveal: guarded}

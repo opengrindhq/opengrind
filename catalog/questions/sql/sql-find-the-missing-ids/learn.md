@@ -1,29 +1,29 @@
 ## Pattern
 
-Finding the values that are absent from a run of whole numbers, where the table only holds the ones that are present.
+Finding the whole numbers that are absent from a table. The table holds only the numbers that are present, so the query makes the full list first and then removes the ones that have a row.
 
 ## Key insight
 
-The table lists only the numbers that exist. To find the missing ones, you must first make the full run of numbers, then drop the ones that have a row. A number inside a gap exists only in your list, never in the table.
+A missing number has no row, so no filter on the table can return it. Make every number from 1 to the highest ticket, then keep the ones that no ticket carries. The list starts at 1, not at the lowest ticket, and it starts only if there is a ticket at all.
 
 ## Questions that lead there
 
-1. Look at the example table. Which numbers from 1 to 8 are not in it?
-2. Where does your list of numbers start? Should it start at the lowest ticket, or somewhere else?
-3. Between tickets 2 and 4 there is one missing number. Between tickets 2 and 40 there are many. How would you get every one of them?
-4. If the table had no rows at all, what would the highest ticket be? What should come back then?
-5. Which list do you need before the table can tell you anything: the numbers you want, or the tickets you have?
-6. Once you have that list, how would you keep only the numbers that have no ticket?
+1. Look at the three tickets. Which numbers do we have to check, and what decides the last one? (picture: the-table)
+2. Suppose you add one to each ticket number and look for the result. Which missing numbers does that find, and which does it lose? (picture: next-door)
+3. The table can't show you 5. Where could a 5 come from? If you have one number, how do you make the next, and when do you stop? (picture: counting)
+4. Now you have every number from 1 to the highest ticket. How do you decide which ones to keep? (picture: keep-missing)
+5. Suppose the list starts at the lowest ticket. Which number is never checked? (picture: where-to-start)
+6. The table is empty. What is the highest ticket, and what is already in your list? (picture: no-tickets)
 
 ## Traps
 
-- **Starting at the lowest ticket.** The list begins where the table begins, so the number 1 is never checked. Ask: "What is the smallest ticket in your table, and where should the list begin?" Run `id-one-missing`.
-- **Listing one number per gap.** The query returns only the number just after each ticket. Ask: "After ticket 2 there is a gap up to 40. How many of those numbers should come back?" Run `long-gap`.
-- **Returning a number for an empty table.** The list gets a starting number even when there are no tickets. Ask: "What should come back when there are no tickets at all?" Run `empty-table`.
+- **Looking only one past each ticket.** It gives one number for each gap, and nothing below the first ticket. Ask: "How many numbers are missing between tickets 2 and 40, and how many do you return?" Let them run `long-gap`, or `starts-late-short-gap`, where 1 and 5 are lost.
+- **Starting the list at the lowest ticket.** Any number below it is never checked. Ask: "What is the first number in your list, and what does the task count from?" Let them run `id-one-missing`, or `starts-late-short-gap`, where 1 is lost.
+- **Starting the list even when there are no tickets.** The list holds 1 before any ticket is read, so an empty table returns 1. Ask: "What is in your list if the table has no rows?" Let them run `empty-table`.
 
 ## Prerequisites
 
-- Filtering rows with NOT IN or a similar test.
-- Making a list of numbers from a start value and a stop value.
-- Reading the largest value in a column.
-- Ordering results in ascending order.
+- Reading the largest value of a column with MAX.
+- Keeping rows whose value is not in another list, with NOT IN or NOT EXISTS.
+- Naming a query with WITH and reading from it.
+- What a comparison with NULL gives.
