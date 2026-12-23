@@ -1,31 +1,33 @@
 ## Pattern
 
-Filling gaps in a column by carrying the last known value forward, in a fixed order.
+Fill the gaps in a column by carrying the last known value forward, in a fixed order.
 
 ## Key insight
 
-A missing value takes the last value that was there before it. A run of missing values all take the same value, so each run has to know where its own reading starts.
+A missing check needs the last reading before it, which can be any number of rows back. Count the readings so far, and a missing check gets the same number as that reading, because it adds nothing to the count. Rows with one number form a group with only one reading in it, so the maximum of the group is the value to copy.
 
 ## Questions that lead there
 
-1. In the example, what should check 2 show, and which earlier check gives you that value?
-2. What about check 6? Is the check just before it missing, and what does that change?
-3. In the several-nulls dataset, what should checks 3 to 5 show? How far back did you have to look for each one?
-4. If you copy from the row directly above, what does check 3 show in that dataset, and why is that wrong?
-5. In the falling-levels dataset, is the highest reading so far always the one to copy? Which reading should check 5 show?
-6. How could you number the checks so that each reading starts a new group, and the missing checks after it share its number?
-7. Before the first reading, what should the answer show, and why?
+1. Look at the log (picture: log). What should check 5 show, and which check does that value come from? What about check 1?
+2. Suppose each missing check copies the row just above. Which check is still empty, and why? (picture: row-above)
+3. What does it say about the tank if you write 0 wherever nothing was found? (picture: row-above)
+4. For each check, list the readings from the top of the log down to it. Where does the list grow, and where does it stay the same? (picture: reading-count)
+5. Now count each list. Which checks have the same number as check 3, and whose reading do they need? (picture: reading-count)
+6. Put the rows with the same number together. How many readings can one group hold? (picture: one-each)
+7. How can you pick that one reading and write it on every row of its group? What happens in the group that has none? (picture: one-each)
+8. What goes wrong at check 5 if you take the highest of all the earlier readings, without groups? (picture: highest)
+9. How would you find the same reading by searching back from one missing check? Which test keeps the search from stopping too soon? (picture: look-back)
 
 ## Traps
 
-- **Copying from the row above.** The copy comes from the check just before, which can be empty too. Ask: "What does check 3 copy when check 2 is also empty?" Let them run `several-nulls-in-a-row`.
-- **Keeping the highest reading.** The query takes the highest reading so far. Ask: "Is the level higher or lower now than it was before?" Let them run `falling-levels`.
-- **Filling the start with zero.** Early checks get 0. Ask: "Is there any reading to copy before the first check?" Let them run `leading-nulls`.
-- **Assuming there is always a gap.** A log with no gaps should come back unchanged. Ask: "What should a log with no missing readings return?" Let them run `no-nulls`.
+- **Copying from the row above.** The candidate takes the value of the check just before, which can be empty too. Ask: "What does check 3 copy when check 2 is also empty?" Let them run `several-nulls-in-a-row`.
+- **Filling the start with zero.** The candidate writes 0 when there is nothing to copy. Ask: "Did anyone measure an empty tank before the first reading?" Let them run `leading-nulls`.
+- **Keeping the highest reading.** The candidate takes the maximum of all the earlier readings. Ask: "The level fell from 50 to 30. Which one should the next missing check show?" Let them run `falling-levels`.
+- **Treating a reading of zero as missing.** The candidate tests for 0, or for a level above 0, in place of `IS NULL`. Ask: "The gauge was read and the tank was empty. What should the next missing check show?" Let them run `empty-tank`.
 
 ## Prerequisites
 
-- Reading a column that can be NULL, and testing for it with IS NULL.
-- Ordering rows by a number.
-- Counting and taking a maximum over groups of rows.
-- The difference between a row's own value and the value above it.
+- What `NULL` means, and testing for it with `IS NULL`.
+- `COUNT` of a column skips `NULL`, and so does `MAX`.
+- Window functions, with `PARTITION BY` and `ORDER BY` inside `OVER`.
+- Naming a result with `WITH`.

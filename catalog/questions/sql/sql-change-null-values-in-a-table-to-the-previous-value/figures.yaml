@@ -1,0 +1,300 @@
+format: 1
+tables:
+  dataset: gap-after-a-fall
+  queries:
+    checks: |
+      SELECT check_no, oil_level FROM lamp_checks ORDER BY check_no
+    by_hand: |
+      SELECT c.check_no,
+             (SELECT p.oil_level FROM lamp_checks p WHERE p.check_no <= c.check_no AND p.oil_level IS NOT NULL ORDER BY p.check_no DESC LIMIT 1),
+             COALESCE((SELECT p.check_no FROM lamp_checks p WHERE p.check_no <= c.check_no AND p.oil_level IS NOT NULL ORDER BY p.check_no DESC LIMIT 1), 'none')
+      FROM lamp_checks c ORDER BY c.check_no
+    above: |
+      SELECT check_no,
+             LAG(oil_level) OVER (ORDER BY check_no),
+             COALESCE(oil_level, LAG(oil_level) OVER (ORDER BY check_no)),
+             COALESCE(oil_level, LAG(oil_level) OVER (ORDER BY check_no), 0)
+      FROM lamp_checks ORDER BY check_no
+    so_far: |
+      SELECT c.check_no,
+             COALESCE((SELECT group_concat(v, ', ') FROM (SELECT printf('%g', p.oil_level) AS v FROM lamp_checks p WHERE p.check_no <= c.check_no AND p.oil_level IS NOT NULL ORDER BY p.check_no)), 'none'),
+             (SELECT COUNT(p.oil_level) FROM lamp_checks p WHERE p.check_no <= c.check_no)
+      FROM lamp_checks c ORDER BY c.check_no
+    grouped: |
+      SELECT check_no, oil_level,
+             COUNT(oil_level) OVER (ORDER BY check_no ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
+      FROM lamp_checks ORDER BY check_no
+    groups: |
+      WITH g AS (
+        SELECT check_no, oil_level,
+               COUNT(oil_level) OVER (ORDER BY check_no ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS n
+        FROM lamp_checks
+      )
+      SELECT n,
+             (SELECT group_concat(v, ', ') FROM (SELECT CASE WHEN k.oil_level IS NULL THEN 'NULL' ELSE printf('%g', k.oil_level) END AS v FROM g AS k WHERE k.n = g.n ORDER BY k.check_no)),
+             MAX(oil_level)
+      FROM g GROUP BY n ORDER BY n
+    kept: |
+      WITH grouped AS (
+        SELECT check_no, oil_level,
+               COUNT(oil_level) OVER (ORDER BY check_no ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS reading_no
+        FROM lamp_checks
+      )
+      SELECT check_no, MAX(oil_level) OVER (PARTITION BY reading_no) AS filled_level
+      FROM grouped ORDER BY check_no
+    highest: |
+      SELECT c.check_no,
+             COALESCE((SELECT group_concat(v, ', ') FROM (SELECT printf('%g', p.oil_level) AS v FROM lamp_checks p WHERE p.check_no < c.check_no AND p.oil_level IS NOT NULL ORDER BY p.check_no)), 'none'),
+             COALESCE(c.oil_level, (SELECT MAX(p.oil_level) FROM lamp_checks p WHERE p.check_no < c.check_no))
+      FROM lamp_checks c ORDER BY c.check_no
+    back: |
+      SELECT check_no, oil_level,
+             CASE WHEN oil_level IS NULL THEN 'no' ELSE 'yes' END,
+             CASE WHEN check_no = (SELECT MAX(check_no) FROM lamp_checks WHERE check_no < 5 AND oil_level IS NOT NULL) THEN 'taken' ELSE '-' END
+      FROM lamp_checks WHERE check_no < 5 ORDER BY check_no DESC
+    each_missing: |
+      SELECT c.check_no,
+             COALESCE((SELECT p.check_no FROM lamp_checks p WHERE p.check_no < c.check_no AND p.oil_level IS NOT NULL ORDER BY p.check_no DESC LIMIT 1), 'none'),
+             (SELECT p.oil_level FROM lamp_checks p WHERE p.check_no < c.check_no AND p.oil_level IS NOT NULL ORDER BY p.check_no DESC LIMIT 1)
+      FROM lamp_checks c WHERE c.oil_level IS NULL ORDER BY c.check_no
+    first: {value: true, sql: "SELECT MIN(check_no) FROM lamp_checks"}
+    gap_a: {value: true, sql: "SELECT MIN(check_no) FROM lamp_checks WHERE oil_level IS NULL AND check_no > 1"}
+    gap_b: {value: true, sql: "SELECT check_no FROM lamp_checks WHERE oil_level IS NULL AND check_no > 1 ORDER BY check_no LIMIT 1 OFFSET 1"}
+    last: {value: true, sql: "SELECT MAX(check_no) FROM lamp_checks"}
+    source: {value: true, sql: "SELECT MAX(check_no) FROM lamp_checks WHERE oil_level IS NOT NULL AND check_no < 5"}
+    level: {value: true, sql: "SELECT oil_level FROM lamp_checks WHERE check_no = (SELECT MAX(check_no) FROM lamp_checks WHERE oil_level IS NOT NULL AND check_no < 5)"}
+    top: {value: true, sql: "SELECT MAX(oil_level) FROM lamp_checks"}
+    low: {value: true, sql: "SELECT oil_level FROM lamp_checks WHERE oil_level IS NOT NULL ORDER BY check_no DESC LIMIT 1"}
+    zero: {value: true, sql: "SELECT 0"}
+    group_n: {value: true, sql: "SELECT COUNT(oil_level) FROM lamp_checks WHERE check_no <= 5"}
+    group_none: {value: true, sql: "SELECT COUNT(oil_level) FROM lamp_checks WHERE check_no <= 1"}
+  answer: kept
+figures:
+  - id: log
+    title: The log, and the answer by hand
+    look: sketch
+    say:
+      stages:
+        stored: "Each row is one check of the oil. NULL means nobody read the gauge. Each reading has its own colour."
+        wanted: "Check {{given.gap_b}} has no reading, so it takes the nearest earlier one: {{given.level}}, from check {{given.source}}. Check {{given.first}} has nothing before it, so it stays NULL."
+    figures:
+      - id: checks
+        form: grid
+        title: lamp_checks
+        reveal: [{id: stored, role: setup, label: the checks as stored}]
+        grid: &checks
+          style: table
+          columns: [check_no, oil_level]
+          from: {each: "{{given.checks}}", pick: ["[0]", "[1]"], tones: &levels [{is: "{{given.top}}", tone: c1}, {is: "{{given.level}}", tone: c2}, {is: "{{given.low}}", tone: c3}, {is: "NULL", tone: muted}]}
+      - id: byhand
+        form: grid
+        title: what we want
+        reveal: [{id: wanted, role: answer, label: the filled levels and where each comes from}]
+        grid:
+          style: table
+          columns: [filled_level, from check]
+          from: {each: "{{given.by_hand}}", pick: ["[1]", "[2]"], tones: *levels}
+    rows: [[checks, byhand]]
+
+  - id: row-above
+    title: Copying from the row above
+    look: sketch
+    say:
+      stages:
+        looked: "LAG gives each row the level from the row just above. For check {{given.gap_b}} that row is check {{given.gap_a}}, which is empty too."
+        copied: "Keep a reading where there is one, and use the row above where there is none. Checks {{given.gap_a}} and {{given.last}} are right, but check {{given.gap_b}} stays NULL. It should be {{given.level}}."
+        zeroed: "Writing {{given.zero}} where that still gives NULL makes two wrong rows. Checks {{given.first}} and {{given.gap_b}} now say the tank was empty, and nobody measured that."
+    figures:
+      - id: checks
+        form: grid
+        title: lamp_checks
+        reveal: [{id: looked, role: setup, label: each check and the row above it}]
+        grid: *checks
+      - id: above
+        form: grid
+        title: LAG
+        reveal: [{id: looked, role: setup, label: each check and the row above it}]
+        grid:
+          style: table
+          columns: [row above]
+          from: {each: "{{given.above}}", pick: ["[1]"], tones: *levels}
+      - id: copied
+        form: grid
+        title: copied
+        reveal: [{id: copied, role: answer, label: gaps filled from the row above}]
+        grid:
+          style: table
+          columns: [filled]
+          from: {each: "{{given.above}}", pick: ["[2]"], tones: *levels}
+      - id: zeroed
+        form: grid
+        title: "or {{given.zero}}"
+        reveal: [{id: zeroed, role: answer, label: a zero where there is still nothing}]
+        grid:
+          style: table
+          columns: [filled]
+          from: {each: "{{given.above}}", pick: ["[3]"], tones: *levels}
+    rows: [[checks, above, copied, zeroed]]
+    marks:
+      - {id: still-empty, kind: highlight, at: ["copied:4/*"], tone: bad, reveal: copied}
+      - {id: made-up, kind: highlight, at: ["zeroed:0/*", "zeroed:4/*"], tone: bad, reveal: zeroed}
+
+  - id: reading-count
+    title: Counting the readings so far
+    look: sketch
+    say:
+      stages:
+        listed: "For each check, list every reading from the top of the log down to that check. Checks {{given.gap_a}} and {{given.gap_b}} have no reading, so the list doesn't grow there."
+        counted: "COUNT(oil_level) counts that list, because COUNT skips NULL. A new reading adds one. Checks {{given.gap_a}} and {{given.gap_b}} keep {{given.group_n}}, the number of check {{given.source}}, whose reading they need."
+    figures:
+      - id: checks
+        form: grid
+        title: lamp_checks
+        reveal: [{id: listed, role: setup, label: the readings up to each check}]
+        grid: *checks
+      - id: listed
+        form: grid
+        title: so far
+        reveal: [{id: listed, role: setup, label: the readings up to each check}]
+        grid:
+          style: table
+          columns: [readings]
+          tones: [{is: none, tone: muted}]
+          from: {each: "{{given.so_far}}", pick: ["[1]"]}
+      - id: counted
+        form: grid
+        title: COUNT
+        reveal: [{id: counted, role: answer, label: how many readings that is}]
+        grid:
+          style: table
+          columns: [reading_no]
+          from: {each: "{{given.grouped}}", pick: ["[2]"], tones: &groups [{is: "0", tone: muted}, {is: "1", tone: c1}, {is: "2", tone: c2}, {is: "3", tone: c3}]}
+    rows: [[checks, listed, counted]]
+    marks:
+      - {id: same-number, kind: highlight, at: ["checks:2/*", "checks:3/*", "checks:4/*"], tone: accent, reveal: counted}
+
+  - id: one-each
+    title: One reading in each group
+    look: sketch
+    say:
+      stages:
+        coloured: "PARTITION BY reading_no puts the rows with one number in one group, shown by colour. After group {{given.group_none}}, each group is one reading and the missing checks after it."
+        biggest: "MAX skips NULL. A group never has more than one reading, so MAX can only return that one. Group {{given.group_none}} has no reading, so its MAX is NULL."
+        filled: "The window writes each group's MAX on all its rows. Checks {{given.gap_a}} and {{given.gap_b}} get {{given.level}}, check {{given.last}} gets {{given.low}}, and check {{given.first}} stays NULL."
+    figures:
+      - id: coloured
+        form: grid
+        title: lamp_checks
+        reveal: [{id: coloured, role: setup, label: the checks in their groups}]
+        grid:
+          style: table
+          columns: [check_no, oil_level]
+          from: {each: "{{given.checks}}", pick: ["[0]", "[1]"], tones: *levels}
+      - id: numbers
+        form: grid
+        title: COUNT
+        reveal: [{id: coloured, role: setup, label: the checks in their groups}]
+        grid:
+          style: table
+          columns: [reading_no]
+          from: {each: "{{given.grouped}}", pick: ["[2]"], tones: *groups}
+      - id: biggest
+        form: grid
+        title: MAX of each group
+        reveal: [{id: biggest, role: answer, label: the one reading in each group}]
+        grid:
+          style: table
+          columns: [reading_no, levels in the group, MAX]
+          from: {each: "{{given.groups}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[0]}}", tones: *groups}
+      - id: filled
+        form: grid
+        title: the answer
+        reveal: [{id: filled, role: answer, label: the filled levels}]
+        grid:
+          style: table
+          columns: [check_no, filled_level]
+          from: {each: "{{given.kept}}", pick: ["[0]", "[1]"], tones: *levels}
+    rows: [[coloured, numbers, filled], [biggest]]
+    marks:
+      - {id: were-missing, kind: highlight, at: ["filled:3/*", "filled:4/*", "filled:6/*"], tone: good, reveal: filled}
+
+  - id: highest
+    title: MAX without the groups
+    look: sketch
+    say:
+      stages:
+        everything: "Without groups, MAX looks at every earlier reading. Check {{given.gap_b}} has two, and the highest is the older one, {{given.top}}."
+        compared: "The level has fallen since then, so checks {{given.gap_a}}, {{given.gap_b}} and {{given.last}} are too high. In a group there is one reading, so the highest is also the latest."
+    figures:
+      - id: checks
+        form: grid
+        title: lamp_checks
+        reveal: [{id: everything, role: setup, label: the highest of all earlier readings}]
+        grid: *checks
+      - id: earlier
+        form: grid
+        title: MAX of all earlier
+        reveal: [{id: everything, role: setup, label: the highest of all earlier readings}]
+        grid:
+          style: table
+          columns: [earlier readings, filled]
+          from: {each: "{{given.highest}}", pick: ["[1]", "[2]"], tones: [{is: none, tone: muted}]}
+      - id: right
+        form: grid
+        title: in groups
+        reveal: [{id: compared, role: answer, label: the right levels}]
+        grid:
+          style: table
+          columns: [filled]
+          from: {each: "{{given.kept}}", pick: ["[1]"], tones: *levels}
+    rows: [[checks, earlier, right]]
+    marks:
+      - {id: too-high, kind: highlight, at: ["earlier:3/1", "earlier:4/1", "earlier:6/1"], tone: bad, reveal: compared}
+      - {id: latest, kind: highlight, at: ["right:3/*", "right:4/*", "right:6/*"], tone: good, reveal: compared}
+
+  - id: look-back
+    title: "Looking back from check {{given.gap_b}}"
+    look: sketch
+    say:
+      stages:
+        backwards: "Take the checks before check {{given.gap_b}}, latest first. The nearest one, check {{given.gap_a}}, has nothing to copy."
+        tested: "IS NOT NULL drops the checks with no reading, in grey. Without this test the search would stop at check {{given.gap_a}} and copy NULL."
+        taken: "LIMIT keeps the first row that is left, check {{given.source}}. It is the nearest because the latest check comes first."
+        repeated: "The search runs again for each missing check. For check {{given.first}} no row is left, and a search that finds no row gives NULL."
+    figures:
+      - id: backwards
+        form: grid
+        title: earlier checks
+        reveal: [{id: backwards, role: setup, label: "the earlier checks, latest first"}]
+        grid:
+          style: table
+          columns: [check_no, oil_level]
+          from: {each: "{{given.back}}", pick: ["[0]", "[1]"], tones: *levels}
+      - id: tested
+        form: grid
+        title: IS NOT NULL
+        reveal: [{id: tested, role: answer, label: the checks that have a reading}]
+        grid:
+          style: table
+          columns: [has a reading]
+          from: {each: "{{given.back}}", pick: ["[2]"], tones: [{is: "no", tone: muted}]}
+      - id: taken
+        form: grid
+        title: LIMIT
+        reveal: [{id: taken, role: answer, label: the first one left}]
+        grid:
+          style: table
+          columns: [first left]
+          from: {each: "{{given.back}}", pick: ["[3]"], tones: [{is: "-", tone: muted}, {is: taken, tone: good}]}
+      - id: repeated
+        form: grid
+        title: every missing check
+        reveal: [{id: repeated, role: answer, label: the search for each missing check}]
+        grid:
+          style: table
+          columns: [missing check, nearest reading at, filled_level]
+          from: {each: "{{given.each_missing}}", pick: ["[0]", "[1]", "[2]"], tones: [{is: none, tone: muted}, {is: "NULL", tone: muted}]}
+    rows: [[backwards, tested, taken], [repeated]]
+    marks:
+      - {id: dropped, kind: highlight, at: ["backwards:0/*", "backwards:3/*"], tone: muted, reveal: tested}
+      - {id: nearest, kind: highlight, at: ["backwards:1/*"], tone: good, reveal: taken}
