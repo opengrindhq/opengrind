@@ -4,7 +4,7 @@ Subset sum, a form of 0/1 knapsack: dynamic programming over the sums a group ca
 
 ## Key insight
 
-Each group must make half the total. What comes next depends only on a group's sum, not on its numbers, so one mark for each sum covers every group that makes it.
+Each group must make half the total. Once the same numbers are decided, what comes next depends only on a group's sum, not on its numbers, so one mark for each sum covers every group that makes it.
 
 ## Questions that lead there
 

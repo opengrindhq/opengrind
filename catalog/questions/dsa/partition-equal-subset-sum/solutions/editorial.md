@@ -12,11 +12,11 @@ The picture below does this for `[1, 3, 3, 5]`, where half is 6. A line that say
 
 Both orange circles say 4, with only the 5 left to decide. One route put in the first 3, the other route the second 3. The rest of the search can't tell them apart, but its work is done twice.
 
-With `n` numbers there can be 2ⁿ groups. That is O(2ⁿ) time, and O(n) space for the calls in progress. For 200 numbers it would never finish.
+With `n` numbers there can be 2ⁿ groups. That is O(2ⁿ) time, and O(n) space for the calls in progress. In the worst case, 200 numbers would never finish.
 
 ## Table of reachable sums
 
-What comes next depends only on the group's sum, not on which numbers made it. So keep the sums, not the groups. The whole total is at most 20,000, so half is at most 10,000. That caps how many sums there are to keep.
+Once the same numbers are decided, what comes next depends only on the group's sum, not on which numbers made it. So keep the sums, not the groups. The whole total is at most 20,000, so half is at most 10,000. That caps how many sums there are to keep.
 
 The picture below builds one row for each number. A blue mark is copied down, because the new number can stay out. An arrow adds the new number to a mark above, because it can go in. A purple mark is a sum made for the first time.
 
