@@ -1,4 +1,4 @@
-A pottery studio keeps one row for each payment. We want each member's runs: at least three days in a row, with a higher total each day.
+A pottery studio keeps one row for each payment. A run is one member's days in a row, with a higher total each day. We want every run of at least three days.
 
 <figure data-figure="by-eye"></figure>
 
@@ -16,7 +16,7 @@ Every step from here on reads these day totals, not the payments.
 
 ### Why joining three days isn't enough
 
-A run needs at least three days. So a natural first idea is to look for three days in a row.
+We want runs of at least three days. So a natural first idea is to look for three days in a row.
 
 <figure data-figure="three-days"></figure>
 
@@ -68,6 +68,8 @@ The tests can be right and still look at the wrong row. That happens if we skip 
 
 <figure data-figure="wrong-rows"></figure>
 
+Adding `member_code` to the `GROUP BY` alone doesn't fix the second mistake. It gives the right answer on these rows, but not when two members pay on the same days. Then the row above can be the other member's, and a real run is cut. So `LAG` and `SUM` both need `PARTITION BY member_code`.
+
 Here is the whole query.
 
 ```sql
@@ -106,7 +108,7 @@ ORDER BY member_code, run_start;
 
 Say the rule first: a day continues a run if it is one calendar day after the day before and its total is higher. Every other day starts a new run. Then ask whether to add up payments on the same day, and whether an equal total counts as a rise.
 
-Test it on small tables. Try two payments on one day, an equal total, a missing day, a run of exactly three days, and a longer run. Then try two members whose days follow on from each other, and an empty table. No column is `NULL` here. If an amount could be, `SUM` would skip it, and a day with only `NULL` amounts would have a `NULL` total. That day and the day after it would both start a run.
+Test it on small tables. Try two payments on one day, an equal total, a missing day, a run of exactly three days, and a longer run. Then try two members whose days follow on from each other, two who pay on the same days, and an empty table. No column is `NULL` here. If an amount could be, `SUM` would skip it, and a day with only `NULL` amounts would have a `NULL` total. That day and the day after it would both start a run.
 
 The query reads the payments once. Its main cost is sorting them by member and day. An index on `member_code` and `paid_on` gives the rows already in that order, so most of the sorting goes away. After the first step there is only one row for each paid day.
 

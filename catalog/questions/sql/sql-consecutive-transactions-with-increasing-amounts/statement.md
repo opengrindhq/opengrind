@@ -5,7 +5,7 @@ A member's day total is the sum of their payments on that day.
 A run is a block of one member's paid days. For every day after the first:
 
 - it is exactly one calendar day after the day before it in the block;
-- its day total is higher than the total of that day. An equal total ends the run.
+- its day total is higher than that earlier day's total. An equal total ends the run.
 
 A run is as long as it can be: it takes in every day that fits.
 

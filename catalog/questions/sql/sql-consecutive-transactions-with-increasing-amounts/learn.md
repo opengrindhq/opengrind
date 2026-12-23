@@ -24,6 +24,7 @@ No column says which run a day belongs to, so we make one. A day continues a run
 - **Ignoring the missing day.** The candidate checks only that the total rises. Ask: "BR2 pays on 2 April and next on 4 April, and the total rises. Does the run go on?" Let them run `gap-breaks-run`.
 - **Letting an equal total through.** The candidate starts a new run only when the total falls. Ask: "EQ9 has the same total on 2 and 3 May. Is that higher?" Let them run `equal-amounts`.
 - **Mixing the members.** The candidate compares days in one line for everyone. Ask: "TW2's first day comes right after TW1's last day. What does your query compare it with?" Let them run `two-members-adjacent`.
+- **Keeping members apart too late.** The candidate groups by member at the end, but sorts everyone together when looking at the day before. Ask: "MA1 and MB1 both pay on 2 October. Whose day is on the row above?" Let them run `members-same-days`.
 - **Comparing payments, not days.** The candidate skips the day totals. Ask: "SD5 pays twice on 2 July. How many rows does that day have in your query?" Let them run `same-day-payments`.
 - **Joining three days.** The candidate joins each day to the next two. Ask: "EQ9 has a run of four days. How many rows does your query give for it?" Let them run `equal-amounts`.
 
