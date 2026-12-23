@@ -1,0 +1,371 @@
+format: 1
+tables:
+  dataset: middle-then-top
+  queries:
+    pupil_rows: SELECT pupil_id, pupil_name FROM pupils ORDER BY pupil_id
+    sitting_rows: SELECT exam_code, pupil_id, mark FROM sittings ORDER BY sitting_id
+    # the sittings in their exam's group, highest mark first
+    by_exam: |
+      SELECT s.exam_code, p.pupil_name, s.mark
+      FROM sittings s JOIN pupils p ON p.pupil_id = s.pupil_id
+      ORDER BY s.exam_code, s.mark DESC, s.sitting_id
+    bounds: |
+      SELECT exam_code, MAX(mark), MIN(mark)
+      FROM sittings GROUP BY exam_code ORDER BY exam_code
+    # each sitting beside its own exam's two marks, and what each comparison says
+    judged: |
+      WITH bounds AS (SELECT exam_code, MAX(mark) AS top_mark, MIN(mark) AS low_mark FROM sittings GROUP BY exam_code)
+      SELECT p.pupil_name, s.exam_code, s.mark, b.top_mark, b.low_mark,
+             CASE WHEN s.mark = b.top_mark THEN 'highest' WHEN s.mark = b.low_mark THEN 'lowest' ELSE 'between' END
+      FROM sittings s JOIN bounds b ON b.exam_code = s.exam_code JOIN pupils p ON p.pupil_id = s.pupil_id
+      ORDER BY s.exam_code, s.mark DESC, s.sitting_id
+    # one middle mark against every exam's two marks: the join without its match
+    unmatched: |
+      WITH bounds AS (SELECT exam_code, MAX(mark) AS top_mark, MIN(mark) AS low_mark FROM sittings GROUP BY exam_code)
+      SELECT p.pupil_name, s.mark, b.exam_code, b.top_mark, b.low_mark,
+             CASE WHEN s.mark = b.top_mark OR s.mark = b.low_mark THEN 'wrong flag' ELSE 'no flag' END
+      FROM sittings s JOIN pupils p ON p.pupil_id = s.pupil_id CROSS JOIN bounds b
+      WHERE p.pupil_name = 'Cleo' ORDER BY b.exam_code
+    # ART1 alone: one row from each end against a comparison with the marks
+    ends: |
+      WITH bounds AS (SELECT exam_code, MAX(mark) AS top_mark, MIN(mark) AS low_mark FROM sittings GROUP BY exam_code),
+      ranked AS (
+        SELECT s.*, ROW_NUMBER() OVER (PARTITION BY s.exam_code ORDER BY s.mark DESC, s.sitting_id) AS top_pos,
+               ROW_NUMBER() OVER (PARTITION BY s.exam_code ORDER BY s.mark ASC, s.sitting_id) AS low_pos
+        FROM sittings s
+      )
+      SELECT p.pupil_name, r.mark, r.top_pos,
+             CASE WHEN r.top_pos = 1 OR r.low_pos = 1 THEN 'flagged'
+                  WHEN r.mark = b.top_mark OR r.mark = b.low_mark THEN 'missed' ELSE 'no flag' END,
+             CASE WHEN r.mark = b.top_mark OR r.mark = b.low_mark THEN 'flagged' ELSE 'no flag' END
+      FROM ranked r JOIN bounds b ON b.exam_code = r.exam_code JOIN pupils p ON p.pupil_id = r.pupil_id
+      WHERE r.exam_code = 'ART1'
+      ORDER BY r.mark DESC, r.sitting_id
+    # the exam with two sittings, and what the query returns when small exams are skipped
+    pair: |
+      WITH bounds AS (SELECT exam_code, MAX(mark) AS top_mark, MIN(mark) AS low_mark, COUNT(*) AS n FROM sittings GROUP BY exam_code)
+      SELECT p.pupil_name, s.mark, b.top_mark, b.low_mark,
+             CASE WHEN s.mark = b.top_mark THEN 'highest' WHEN s.mark = b.low_mark THEN 'lowest' ELSE 'between' END
+      FROM sittings s JOIN bounds b ON b.exam_code = s.exam_code JOIN pupils p ON p.pupil_id = s.pupil_id
+      WHERE b.n = 2 ORDER BY s.mark DESC
+    small_skipped: |
+      WITH bounds AS (SELECT exam_code, MAX(mark) AS top_mark, MIN(mark) AS low_mark FROM sittings GROUP BY exam_code HAVING COUNT(*) >= 3),
+      flagged AS (
+        SELECT DISTINCT s.pupil_id FROM sittings s JOIN bounds b ON b.exam_code = s.exam_code
+        WHERE s.mark = b.top_mark OR s.mark = b.low_mark
+      )
+      SELECT p.pupil_name FROM pupils p
+      WHERE EXISTS (SELECT 1 FROM sittings s WHERE s.pupil_id = p.pupil_id)
+        AND NOT EXISTS (SELECT 1 FROM flagged f WHERE f.pupil_id = p.pupil_id)
+      ORDER BY p.pupil_id
+    lone:
+      dataset: single-sitting
+      sql: |
+        WITH bounds AS (SELECT exam_code, MAX(mark) AS top_mark, MIN(mark) AS low_mark FROM sittings GROUP BY exam_code)
+        SELECT p.pupil_name, s.mark, b.top_mark, b.low_mark,
+               CASE WHEN s.mark = b.top_mark AND s.mark = b.low_mark THEN 'both' ELSE 'one' END
+        FROM sittings s JOIN bounds b ON b.exam_code = s.exam_code JOIN pupils p ON p.pupil_id = s.pupil_id
+    # the same sittings, now sorted by pupil
+    by_pupil: |
+      WITH bounds AS (SELECT exam_code, MAX(mark) AS top_mark, MIN(mark) AS low_mark FROM sittings GROUP BY exam_code)
+      SELECT p.pupil_name, s.exam_code,
+             CASE WHEN s.mark = b.top_mark THEN 'highest' WHEN s.mark = b.low_mark THEN 'lowest' ELSE 'between' END
+      FROM sittings s JOIN bounds b ON b.exam_code = s.exam_code JOIN pupils p ON p.pupil_id = s.pupil_id
+      ORDER BY p.pupil_id, s.exam_code
+    middle_pupils: |
+      WITH bounds AS (SELECT exam_code, MAX(mark) AS top_mark, MIN(mark) AS low_mark FROM sittings GROUP BY exam_code)
+      SELECT p.pupil_name
+      FROM pupils p JOIN sittings s ON s.pupil_id = p.pupil_id JOIN bounds b ON b.exam_code = s.exam_code
+      WHERE s.mark < b.top_mark AND s.mark > b.low_mark
+      GROUP BY p.pupil_id, p.pupil_name ORDER BY p.pupil_id
+    flagged_pupils: |
+      WITH bounds AS (SELECT exam_code, MAX(mark) AS top_mark, MIN(mark) AS low_mark FROM sittings GROUP BY exam_code)
+      SELECT DISTINCT s.pupil_id, p.pupil_name
+      FROM sittings s JOIN bounds b ON b.exam_code = s.exam_code JOIN pupils p ON p.pupil_id = s.pupil_id
+      WHERE s.mark = b.top_mark OR s.mark = b.low_mark ORDER BY s.pupil_id
+    # every pupil, with the two tests of the last query
+    tested: |
+      WITH bounds AS (SELECT exam_code, MAX(mark) AS top_mark, MIN(mark) AS low_mark FROM sittings GROUP BY exam_code),
+      flagged AS (
+        SELECT DISTINCT s.pupil_id FROM sittings s JOIN bounds b ON b.exam_code = s.exam_code
+        WHERE s.mark = b.top_mark OR s.mark = b.low_mark
+      ),
+      t AS (
+        SELECT p.pupil_id, p.pupil_name,
+               EXISTS (SELECT 1 FROM flagged f WHERE f.pupil_id = p.pupil_id) AS hit,
+               EXISTS (SELECT 1 FROM sittings s WHERE s.pupil_id = p.pupil_id) AS sat
+        FROM pupils p
+      )
+      SELECT pupil_name, CASE hit WHEN 1 THEN 'flagged' ELSE 'not flagged' END, CASE sat WHEN 1 THEN 'sat one' ELSE 'sat none' END
+      FROM t ORDER BY pupil_id
+    quiet: |
+      WITH bounds AS (
+        SELECT exam_code, MAX(mark) AS top_mark, MIN(mark) AS low_mark
+        FROM sittings
+        GROUP BY exam_code
+      ),
+      flagged AS (
+        SELECT DISTINCT s.pupil_id
+        FROM sittings s
+        JOIN bounds b ON b.exam_code = s.exam_code
+        WHERE s.mark = b.top_mark OR s.mark = b.low_mark
+      )
+      SELECT p.pupil_name
+      FROM pupils p
+      WHERE EXISTS (SELECT 1 FROM sittings s WHERE s.pupil_id = p.pupil_id)
+        AND NOT EXISTS (SELECT 1 FROM flagged f WHERE f.pupil_id = p.pupil_id)
+    # the values the sentences quote
+    big: {value: true, sql: SELECT exam_code FROM sittings GROUP BY exam_code ORDER BY COUNT(*) DESC LIMIT 1}
+    small: {value: true, sql: SELECT exam_code FROM sittings GROUP BY exam_code ORDER BY COUNT(*) LIMIT 1}
+    small_n: {value: true, sql: SELECT COUNT(*) FROM sittings GROUP BY exam_code ORDER BY COUNT(*) LIMIT 1}
+    big_top: {value: true, sql: SELECT MAX(mark) FROM sittings WHERE exam_code = 'ART1'}
+    big_low: {value: true, sql: SELECT MIN(mark) FROM sittings WHERE exam_code = 'ART1'}
+    small_top: {value: true, sql: SELECT MAX(mark) FROM sittings WHERE exam_code = 'GEO1'}
+    idle: {value: true, sql: SELECT pupil_name FROM pupils WHERE pupil_id NOT IN (SELECT pupil_id FROM sittings)}
+    tie_a: {value: true, sql: "SELECT p.pupil_name FROM sittings s JOIN pupils p ON p.pupil_id = s.pupil_id WHERE s.exam_code = 'ART1' ORDER BY s.mark DESC, s.sitting_id LIMIT 1"}
+    tie_b: {value: true, sql: "SELECT p.pupil_name FROM sittings s JOIN pupils p ON p.pupil_id = s.pupil_id WHERE s.exam_code = 'ART1' ORDER BY s.mark DESC, s.sitting_id LIMIT 1 OFFSET 1"}
+    second: {value: true, sql: "SELECT MAX(n) FROM (SELECT mark, ROW_NUMBER() OVER (ORDER BY mark DESC, sitting_id) AS n FROM sittings WHERE exam_code = 'ART1') WHERE mark = (SELECT MAX(mark) FROM sittings WHERE exam_code = 'ART1')"}
+    calm: {value: true, sql: "SELECT p.pupil_name FROM sittings s JOIN pupils p ON p.pupil_id = s.pupil_id WHERE s.exam_code = 'ART1' ORDER BY s.mark DESC, s.sitting_id LIMIT 1 OFFSET 2"}
+    calm_mark: {value: true, sql: "SELECT mark FROM sittings WHERE exam_code = 'ART1' ORDER BY mark DESC, sitting_id LIMIT 1 OFFSET 2"}
+    mixed: {value: true, sql: "SELECT p.pupil_name FROM sittings s JOIN pupils p ON p.pupil_id = s.pupil_id WHERE s.exam_code = 'GEO1' ORDER BY s.mark DESC LIMIT 1"}
+    twice: {value: true, sql: "SELECT p.pupil_name FROM sittings s JOIN pupils p ON p.pupil_id = s.pupil_id WHERE s.exam_code = 'GEO1' ORDER BY s.mark LIMIT 1"}
+    solo: {dataset: single-sitting, value: true, sql: SELECT pupil_name FROM pupils}
+    solo_mark: {dataset: single-sitting, value: true, sql: SELECT mark FROM sittings}
+    solo_exam: {dataset: single-sitting, value: true, sql: SELECT exam_code FROM sittings}
+  answer: quiet
+figures:
+  - id: meet
+    title: The pupils and the exams they sat
+    look: sketch
+    say:
+      stages:
+        school: "We want each pupil who sat an exam and never had the highest or lowest mark in any exam they sat."
+        marks: "Each row is one pupil in one exam. Two pupils share {{given.big}}'s highest mark, {{given.small}} has only {{given.small_n}} sittings, and {{given.idle}} sat nothing."
+    figures:
+      - id: school-list
+        form: grid
+        title: pupils
+        reveal: [{id: school, role: setup, label: the pupils}]
+        grid:
+          style: table
+          columns: [pupil_id, pupil_name]
+          from: {each: "{{given.pupil_rows}}", pick: ["[0]", "[1]"]}
+      - id: mark-list
+        form: grid
+        title: sittings
+        reveal: [{id: marks, role: setup, label: the sittings}]
+        grid:
+          style: table
+          columns: [exam_code, pupil_id, mark]
+          from: {each: "{{given.sitting_rows}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[school-list, mark-list]]
+
+  - id: extremes
+    title: Two marks for each exam
+    look: sketch
+    say:
+      stages:
+        exam-groups: "GROUP BY exam_code puts the sittings of one exam together: one colour for each exam. Pupil names are added here to make the rows easy to read."
+        two-marks: "MAX and MIN turn each group into one row. {{given.big}} runs from {{given.big_low}} to {{given.big_top}}. A shared highest mark is still one value, so the tie does no harm here."
+    figures:
+      - id: grouped
+        form: grid
+        title: sittings, by exam
+        reveal: [{id: exam-groups, role: setup, label: the sittings of each exam}]
+        grid:
+          style: table
+          columns: [exam, pupil, mark]
+          from: {each: "{{given.by_exam}}", pick: ["[0]", "[1]", "[2]"], tones: &exam [{is: "{{given.big}}", tone: c1}, {is: "{{given.small}}", tone: c2}]}
+      - id: bound-rows
+        form: grid
+        title: bounds
+        reveal: [{id: two-marks, role: answer, label: the highest and lowest mark of each}]
+        grid:
+          style: table
+          columns: [exam_code, top_mark, low_mark]
+          from: {each: "{{given.bounds}}", pick: ["[0]", "[1]", "[2]"], tones: *exam}
+    rows: [[grouped], [bound-rows]]
+
+  - id: own-exam
+    title: Compare each mark with its own exam
+    look: sketch
+    say:
+      stages:
+        side-by-side: "The join on exam_code puts top_mark and low_mark of the same exam beside every sitting. Now one row holds all we need to judge it."
+        compared: "A mark equal to its exam's top or low mark is flagged, in colour. {{given.calm}}'s {{given.calm_mark}} is neither {{given.big_top}} nor {{given.big_low}}, so it is between them and gets no flag."
+        mixed-up: "Wrong: with no match on exam_code, {{given.calm}}'s {{given.big}} mark is also compared with {{given.small}}. It equals {{given.small_top}}, the highest mark there, so {{given.calm}} is flagged for an exam {{given.calm}} never sat."
+    figures:
+      - id: joined
+        form: grid
+        title: sittings joined to bounds
+        reveal: [{id: side-by-side, role: setup, label: each sitting beside its exam's two marks}]
+        grid:
+          style: table
+          columns: [pupil, exam, mark, top, low]
+          from: {each: "{{given.judged}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"], tones: *exam}
+      - id: own
+        form: grid
+        title: own exam
+        reveal: [{id: compared, role: answer, label: the comparison with its own exam}]
+        grid:
+          style: table
+          columns: [mark is]
+          from: {each: "{{given.judged}}", pick: ["[5]"], tones: &held [{is: highest, tone: accent}, {is: lowest, tone: accent}, {is: both, tone: accent}]}
+      - id: any
+        form: grid
+        title: "{{given.calm}}'s {{given.big}} mark, against every exam"
+        reveal: [{id: mixed-up, role: answer, label: one mark compared with every exam}]
+        grid:
+          style: table
+          columns: [mark, compared with, top, low, result]
+          from: {each: "{{given.unmatched}}", pick: ["[1]", "[2]", "[3]", "[4]", "[5]"], tones: &flags [{is: flagged, tone: accent}, {is: wrong flag, tone: bad}, {is: missed, tone: bad}]}
+    rows: [[joined, own], [any]]
+
+  - id: shared-top
+    title: Two pupils on the highest mark
+    look: sketch
+    say:
+      stages:
+        tied-rows: "Only {{given.big}}'s rows, highest first. {{given.tie_a}} and {{given.tie_b}} both have {{given.big_top}}, so both hold the highest mark."
+        one-row: "Wrong: number the rows and flag only the first and the last. {{given.tie_b}} has the same mark as {{given.tie_a}} but gets number {{given.second}}, so {{given.tie_b}} is missed."
+        by-mark: "Right: flag every row whose mark equals MAX, {{given.big_top}}, or MIN, {{given.big_low}}. {{given.tie_a}} and {{given.tie_b}} go together."
+    figures:
+      - id: art-rows
+        form: grid
+        title: one exam
+        reveal: [{id: tied-rows, role: setup, label: the rows of one exam}]
+        grid:
+          style: table
+          columns: [pupil, mark]
+          from: {each: "{{given.ends}}", pick: ["[0]", "[1]"]}
+      - id: by-row
+        form: grid
+        title: ROW_NUMBER
+        reveal: [{id: one-row, role: answer, label: one row from each end}]
+        grid:
+          style: table
+          columns: [number, result]
+          from: {each: "{{given.ends}}", pick: ["[2]", "[3]"], tones: *flags}
+      - id: by-value
+        form: grid
+        title: MAX, MIN
+        reveal: [{id: by-mark, role: answer, label: every row with that mark}]
+        grid:
+          style: table
+          columns: [result]
+          from: {each: "{{given.ends}}", pick: ["[4]"], tones: *flags}
+    rows: [[art-rows, by-row, by-value]]
+
+  - id: small-exams
+    title: Exams with one or two sittings
+    look: sketch
+    say:
+      stages:
+        two-rows: "{{given.small}} has {{given.small_n}} sittings. One is the highest and the other is the lowest, so nobody is between them."
+        skipped: "Wrong: skip exams this small, and {{given.mixed}} is never flagged here. In {{given.big}} {{given.mixed}} is between the two marks, so the query returns {{given.mixed}} too."
+        lone-row: "Another school: {{given.solo}} is alone in {{given.solo_exam}}. MAX and MIN are both {{given.solo_mark}}, so {{given.solo}} holds both. The same comparison works, with no special rule."
+    figures:
+      - id: pair-rows
+        form: grid
+        title: two sittings
+        reveal: [{id: two-rows, role: setup, label: an exam with two sittings}]
+        grid:
+          style: table
+          columns: [pupil, mark, top_mark, low_mark, mark is]
+          from: {each: "{{given.pair}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"], tones: *held}
+      - id: pair-skipped
+        form: grid
+        title: skipping small exams
+        reveal: [{id: skipped, role: answer, label: small exams left out}]
+        grid:
+          style: table
+          columns: [pupil_name]
+          from: {each: "{{given.small_skipped}}", pick: ["[0]"], tones: [{is: "{{given.mixed}}", tone: bad}]}
+      - id: lone-rows
+        form: grid
+        title: one sitting, another school
+        reveal: [{id: lone-row, role: answer, label: an exam with one sitting}]
+        grid:
+          style: table
+          columns: [pupil, mark, top_mark, low_mark, mark is]
+          from: {each: "{{given.lone}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"], tones: *held}
+    rows: [[pair-rows], [pair-skipped], [lone-rows]]
+
+  - id: whole-pupil
+    title: From sittings to pupils
+    look: sketch
+    say:
+      stages:
+        pupil-rows: "Back to the first school, now sorted by pupil. {{given.mixed}} has two rows: between in {{given.big}}, highest in {{given.small}}."
+        any-middle: "Wrong: keep the rows that say between and list their pupils. {{given.mixed}}'s {{given.big}} row is enough to get in, and the {{given.small}} row is never looked at."
+        any-extreme: "Turn it round: list the pupils with at least one flagged row, the coloured ones. One is enough to be out. DISTINCT lists {{given.twice}} once, though {{given.twice}} has two."
+    figures:
+      - id: pupil-sittings
+        form: grid
+        title: sittings, by pupil
+        reveal: [{id: pupil-rows, role: setup, label: each pupil's sittings}]
+        grid:
+          style: table
+          columns: [pupil, exam, mark is]
+          from: {each: "{{given.by_pupil}}", pick: ["[0]", "[1]", "[2]"], tones: *held}
+      - id: let-in
+        form: grid
+        title: any row between
+        reveal: [{id: any-middle, role: answer, label: pupils with one middle mark}]
+        grid:
+          style: table
+          columns: [pupil_name]
+          from: {each: "{{given.middle_pupils}}", pick: ["[0]"], tones: [{is: "{{given.mixed}}", tone: bad}]}
+      - id: put-out
+        form: grid
+        title: flagged
+        reveal: [{id: any-extreme, role: answer, label: pupils with one flagged mark}]
+        grid:
+          style: table
+          columns: [pupil_id, pupil]
+          from: {each: "{{given.flagged_pupils}}", pick: ["[0]", "[1]"]}
+    rows: [[pupil-sittings, let-in, put-out]]
+
+  - id: two-tests
+    title: Two tests for each pupil
+    look: sketch
+    say:
+      stages:
+        all-pupils: "Now start from pupils, so each pupil is one row, and test each one twice."
+        never-flagged: "NOT EXISTS keeps a pupil with no row in flagged. {{given.calm}} passes. So does {{given.idle}}: with no sittings, there was nothing to flag."
+        sat-some: "EXISTS asks for at least one sitting. {{given.idle}} has none, so {{given.idle}} is out. {{given.calm}} is the only pupil who passes both tests."
+        left-over: "{{given.calm}} sat an exam and never had the highest or lowest mark, so {{given.calm}} is the answer."
+    figures:
+      - id: everyone
+        form: grid
+        title: pupils
+        reveal: [{id: all-pupils, role: setup, label: every pupil}]
+        grid:
+          style: table
+          columns: [pupil_name]
+          from: {each: "{{given.tested}}", pick: ["[0]"]}
+      - id: test-flag
+        form: grid
+        title: NOT EXISTS
+        reveal: [{id: never-flagged, role: answer, label: the test for a flag}]
+        grid:
+          style: table
+          columns: ["in flagged?"]
+          from: {each: "{{given.tested}}", pick: ["[1]"], tones: &tests [{is: flagged, tone: muted}, {is: not flagged, tone: good}, {is: sat none, tone: muted}, {is: sat one, tone: good}]}
+      - id: test-sat
+        form: grid
+        title: EXISTS
+        reveal: [{id: sat-some, role: answer, label: the test for a sitting}]
+        grid:
+          style: table
+          columns: ["in sittings?"]
+          from: {each: "{{given.tested}}", pick: ["[2]"], tones: *tests}
+      - id: result
+        form: grid
+        title: the result
+        reveal: [{id: left-over, role: answer, label: the pupils that are left}]
+        grid:
+          style: table
+          columns: [pupil_name]
+          from: {each: "{{given.quiet}}", pick: ["[0]"]}
+    rows: [[everyone, test-flag, test-sat], [result]]
