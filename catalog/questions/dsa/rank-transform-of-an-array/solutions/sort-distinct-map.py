@@ -1,5 +1,11 @@
 def array_rank_transform(arr):
+    ordered = sorted(set(arr))  # each value once, smallest first
     ranks = {}
-    for value in sorted(set(arr)):
-        ranks[value] = len(ranks) + 1
-    return [ranks[value] for value in arr]
+    for value in ordered:
+        numbered = len(ranks)  # exactly the values smaller than this one
+        rank = 1 + numbered
+        ranks[value] = rank
+    result = []
+    for number in arr:
+        result.append(ranks[number])
+    return result

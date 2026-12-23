@@ -1,26 +1,31 @@
 ## Pattern
 
-Put the values in order, then replace each one with its place in that order.
+Sort the distinct values, then replace each number with its value's place in line.
 
 ## Key insight
 
-Equal values must share a rank, and no rank can be skipped. If you number the distinct values in sorted order, each one's number is its rank. You then only need to look up each element's number.
+A rank is one more than the count of distinct smaller values. Once the distinct values are sorted, all of those stand before a value, so its place in line is its rank.
 
 ## Questions that lead there
 
-1. Which number in the list gets rank 1?
-2. What rank does a number get if one other number is smaller than it?
-3. If the list holds `5, 5, 6`, what should the rank of 6 be, and why?
-4. Suppose you knew the rank of every distinct value. How would you build the answer?
-5. What order would you put the distinct values in so that the ranks come out right?
+1. Show `question`. Which number gets rank 1? Does it matter that it appears twice?
+2. What has to be counted to find the rank of 15?
+3. How would you find every rank with no cleverness at all? Show `count-below`, then step through it.
+4. In the first step, three numbers are smaller than 15. Why does the set hold only two? What if repeats counted too? Show `count-repeats`, then step through it.
+5. How many comparisons is that for 100,000 numbers?
+6. What did we search for again and again? How could the values be arranged so that no search is needed?
+7. Show `number-values`, then step through it. Where are all the values smaller than 15 now?
+8. The ranks are known. How do we answer in the order of the original list? Show `look-up`, then step through it.
 
 ## Traps
 
-- **Skipping after ties.** Ask: "How many numbers are smaller than 6 in that list? How many distinct numbers?" Let them run `tie-skips-rank`.
-- **An empty list.** Ask: "What should happen when there is nothing to rank?" Let them run `example-3`.
-- **Negative numbers.** Ask: "Where does -7 go compared with 0?" Let them run `negatives-repeat`.
+- **Counting repeats.** Ask: "How many numbers are smaller than 6 in `5, 5, 6`? How many distinct values?" Let them run `tie-skips-rank`.
+- **Numbering every element of the sorted list.** Ask: "What rank does the second 8 get?" Let them run `all-same`.
+- **Returning the ranks in sorted order.** Ask which list the answer has to line up with. Let them run `falling`.
+- **An empty list.** Ask what comes back when there is nothing to rank. Let them run `example-3`.
 
 ## Prerequisites
 
 - Sorting a list of numbers.
-- Looking up a value in a dictionary or map.
+- A set, which keeps each value once.
+- Looking up a value in a map.
