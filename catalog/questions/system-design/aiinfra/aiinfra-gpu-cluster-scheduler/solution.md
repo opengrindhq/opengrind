@@ -18,12 +18,12 @@ Ask before you design. These answers shape everything after.
 |---|---|
 | How big is the cluster, and how is it wired? | {{accelerators}}, in machines of eight. Every {{block_machines}} form a block, which shares its first layer of switches. Between blocks the network is shared and slower. A large run scattered over many blocks trains {{spread_slow}} slower than one on whole blocks. |
 | What do the jobs look like? | About {{jobs_per_day}}. Most are small: {{small_chips}} for {{small_hours}}, and two may share a machine. A hundred are medium: {{medium_chips}} on whole machines, for {{medium_hours}}. The rest are tests of a few minutes. And three large runs are always going. |
-| How is each team's share set? | An admin promises each team a number of chips. The promises add up to {{guaranteed_pct}} of the cluster. Large runs belong to teams whose promise covers them. Anything idle may be lent. |
-| How fast must a team get its share back? | Within {{callback_limit}} of asking, when its chips are out on loan. That is for chips on any machines. A large run that wants whole blocks may wait longer, and the team should see how long. |
+| How is each team's share set? | An admin promises each team a number of chips, its guarantee. The guarantees add up to {{guaranteed_pct}} of the cluster. Large runs belong to teams whose guarantee covers them. Anything idle may be lent. |
+| How fast must a team get its share back? | Within {{callback_limit}} of asking, when its chips are out on loan. That is for chips on any machines. A job that needs its machines close together, such as a large run, may wait longer. Its team should see how long. |
 | Can jobs be stopped and started again? | Almost all can save their state when told to. A few can't, and those must never be stopped for another team. |
-| Do people say how long a job will run? | Yes, with every job. Treat it as a limit: at that hour the job is stopped. |
+| Do people say how long a job will run? | Yes, with every job. Treat it as a limit: at that hour the job is stopped. Only a large run may ask for more than {{medium_hours}}. |
 | What must never happen? | A job on a chip it was not granted. And a run that is half started, holding chips for ever. |
-| What does an idle chip cost? | Call it {{price}}. Teams will also complain, so you need numbers to show who got what. |
+| What does an idle chip cost? | Call it {{price}}, meaning one chip for one hour. Teams will also complain, so you need numbers to show who got what. |
 
 Two words we'll use all the way. A team's **guarantee** is the number of chips it was promised. A **chip-hour** is one chip held for one hour, and it's what everything here is counted in.
 
@@ -105,7 +105,7 @@ It needs {{run_machines}} free at the same moment, and close together. Whether t
 
 ## Step 3: Put each job in the smallest space it fits {#fit}
 
-At any moment, {{small_running}} are running. Give each one a machine of its own, and only {{whole_left_spread}} are left whole. The medium jobs and large runs want {{whole_wanted}}.
+At any moment, {{small_running}} are running. Give each one a machine of its own, and only {{whole_left_spread}} are left whole, with nothing on them. The medium jobs and large runs want {{whole_wanted}}.
 
 > Think first: Hundreds of small jobs arrive. Which machine should each one go on?
 
@@ -123,7 +123,7 @@ So do the opposite. Use **best fit**: put each job in the smallest space that ho
 
 {{figure: small-jobs}}
 
-Small jobs finish off broken machines, and medium jobs finish off broken blocks. So whole machines and whole blocks survive. In the real cluster, this leaves at best {{whole_left_packed}} whole. That's still short, because teams want more than there is.
+Small jobs fill up half-used machines, and medium jobs fill up partly used blocks. So whole machines and whole blocks survive. In the real cluster, this leaves at best {{whole_left_packed}} whole. That's still short, because teams want more than there is.
 
 We could also set some blocks aside for small jobs only. That keeps the others clean, but the split is a guess. When the mix of jobs changes, one side sits idle.
 
@@ -149,7 +149,7 @@ So pick the four blocks that empty first. Mark them as a **reservation** for Noo
 
 The fourth of them empties in nine hours, so that's when Noor starts. Notice Block B. It has only one job left, which makes it look like a good pick. But that job runs longest, and what counts is when the last one ends.
 
-A medium job runs {{hold_wait}}, so that's the most she can wait. It's a small price against days of slower training. It's also a different promise from the {{callback_limit}} for lent chips, which could be on any machines. Noor sees her start time as soon as the blocks are marked.
+No job there may ask for more than {{hold_wait}}, so that's the most she can wait. It's a small price against days of slower training. It's also a different promise from the {{callback_limit}} for lent chips, which could be on any machines. Noor sees her start time as soon as the blocks are marked.
 
 | Option | Verdict |
 |---|---|
@@ -157,7 +157,7 @@ A medium job runs {{hold_wait}}, so that's the most she can wait. It's a small p
 | Let nobody pass Noor in the line until she starts | Breaks: machines empty across the whole cluster, when she needs only four blocks |
 | Reserve the four blocks that empty first | Our pick |
 
-The reservation is written like a grant: four whole blocks, or none. Two runs can't hold two blocks each. And at most two large reservations exist at a time, so waiting runs can't hold up most of the cluster.
+The reservation is written like a grant: four whole blocks, or none. Two runs can't hold two blocks each. Felix's run is next, so it gets a reservation too, on four other blocks. At most two of these exist at a time, so waiting runs can't hold up most of the cluster.
 
 The cost is idle machines. They empty one by one, and wait. If they empty evenly over {{hold_wait}}, one large start wastes {{hold_idle_cost}} of chips.
 
@@ -171,21 +171,21 @@ Noor's reserved machines sit empty for hours, while people with short jobs wait 
 
 Let a job pass Noor in the line if it will be gone before her start. This is **backfill**: running short jobs in the gap before a reservation.
 
-The scheduler checks one thing. Now, plus the job's stated hours, must come before Noor's start. A 12-hour job put there an hour before her time would hold up all her machines, so it's refused.
+The scheduler checks one thing. If the job starts now and runs for all its stated hours, it must be gone before Noor's start. A 12-hour job put there an hour before her time would hold up all her machines, so it's refused.
 
 {{figure: gaps}}
 
-In this small case, four machines empty at different hours. Three-hour jobs fill most of the gaps, and only the ends stay idle. On the real blocks, the waste falls from {{hold_idle_cost}} to about {{fill_left_cost}}.
+Here, three-hour jobs fill most of the gaps, and only the ends stay idle. On the real blocks, the waste falls from {{hold_idle_cost}} to about {{fill_left_cost}}.
 
 What makes this safe? The stated hours are a limit. A job that runs over is stopped at that hour. So Noor never starts later than the time she was given.
 
-She may start later than she could have, though. Most people state too many hours, so blocks often empty early. A short job in the gap can then hold her back, by up to its own three hours. We accept that, because the time she was promised still holds.
+She may start later than she could have, though. Most people state too many hours, so blocks often empty early. A short job in the gap can then hold her back, by up to the hours it stated. We accept that, because the time she was promised still holds.
 
 At last the blocks are empty, and Noor's {{run_machines}} are granted in one write. But a grant isn't yet a running job.
 
 ## Step 6: Give a run ten minutes to start, whole {#ready}
 
-About one machine in 200 fails to bring a job up. With {{run_machines}}, {{run_start_fail_pct}} of large starts have at least one that does.
+About one machine in 200 fails to bring a job up. With {{run_machines}}, {{run_start_fail_pct}} of large starts have at least one that fails.
 
 Noor's run is granted at 14:00 on Friday. By 14:03 every machine is ready but one. Machine 88 says nothing.
 
@@ -213,7 +213,7 @@ A failed start costs {{start_waste_cost}} of chips. The spares cost {{spare_hour
 
 A healthy run that starts slowly can also be cut off, for example while every machine loads the same large program. So we copy the program to the reserved machines ahead of time.
 
-And the spare, Machine 140, is in another block, so its traffic takes the slower network. When Noor's run next restarts, Machine 88 can take its place back.
+And the spare, Machine 140, is in another block, so its traffic takes the slower network. Her run may train a little slower for it, which still beats waiting. When the run next restarts, Machine 88 can take its place back.
 
 Noor's run is going. But why was she at the front of the line, and not one of a hundred other teams?
 
@@ -225,7 +225,7 @@ Suppose teams take turns, one job each. One turn of Noor's run uses as many chip
 
 > Think first: Robotics and Audio both have jobs waiting, and one machine frees. How do we decide whose turn it is?
 
-Count what is scarce: chips held, times the hours they are held. Then compare that with what the team was promised. The next free chips go to the team that has used the least for its guarantee. This is **weighted fair share**.
+Count what is scarce: chips held, times the hours they are held. Then compare that with what the team was promised. The next free chips go to the team that has used the least, compared with its guarantee. This is **weighted fair share**.
 
 {{figure: next-team}}
 
@@ -247,7 +247,7 @@ And a team that used a lot last week now waits behind others, even for chips it 
 
 ## Step 8: Lend idle chips, and call them back with notice {#lend}
 
-On Friday afternoon, while his own blocks are still emptying, Felix finds a fault in his data. He takes his run out of the line. Now Vision uses {{vision_used}} of its {{vision_share}}.
+On Friday afternoon, while his reserved blocks are still emptying, Felix finds a fault in his data. He takes his run out of the line, and the reservation ends. Now Vision uses {{vision_used}} of its {{vision_share}}.
 
 Kept for Vision, the rest waste {{weekend_idle_cost}} in one weekend. Given away, they may be busy for hours when Felix comes back.
 
@@ -267,11 +267,13 @@ The slowest save is a machine whose chips' memory is full. It takes {{worst_save
 
 One more minute goes to stopping the job and clearing the chips. So the chips are back after six, inside the {{callback_limit}} we promised.
 
-Who gives back first?
+The chips must come back in a shape Felix can use. Each of his jobs needs eight whole machines in one block, so the scheduler frees them in groups of that size. Robotics' borrowed jobs are that size too, so he has his chips at 9:06. If no such group were out on loan, his job would wait for one, as Go deeper shows.
+
+Which groups go first?
 
 1. Only borrowed chips are ever called back, and only for a job inside its own team's guarantee.
 2. The team furthest over its share goes first.
-3. Among its jobs, the ones that saved most recently go first, in case the last save fails.
+3. Among its jobs, the ones that saved most recently go first. If the last save fails, they lose the least.
 
 A job that can't save may never borrow. And borrowed jobs share machines only with borrowed jobs, so a call back empties whole machines, not halves.
 
@@ -299,7 +301,7 @@ It can't load the newest part from each machine. Seven parts from 9:00 and one f
 
 So make a save count only when it is complete. Each machine writes its part under a new name, and nothing old is overwritten.
 
-When all the parts are in, one machine writes a short list of them. With each part goes a checksum, a short code that changes if the file is damaged. The list also says how far the training had read.
+When all the parts are in, one machine writes a short list of them. With each part goes a checksum, a short code that changes if the file is damaged. The list also says how far through its training data the job had got.
 
 That list is the **checkpoint manifest**. Its name then goes into the job's row in the store. Only then does the save exist.
 
@@ -310,6 +312,8 @@ A job that resumes loads the newest manifest in its row. It never looks at parts
 A crash gives no notice at all. So jobs also save every {{save_every}} on their own. This matters most for Noor, whose run loses a machine about every {{run_failure_h}}.
 
 When that happens, her whole run stops, and starts again just as in step 6. The machine's agent has been silent for a minute, so one write ends the attempt and grants the next. It gets her other 127 machines and a spare. Her blocks stay hers all along.
+
+An agent can also be alive while the job is not. So it reports a failed chip, or a run that has stopped making steps, and that ends the attempt in the same way.
 
 A crash costs her {{crash_lost_min}} on average. That's half the time between saves, plus {{restart_min}} to notice, load the save and start. If no spare is left, her run waits at the front for one, as before.
 
@@ -337,7 +341,7 @@ So give every turn in charge a number that only goes up. The scheduler puts its 
 
 {{figure: asleep}}
 
-The first scheduler was number 7. It must renew its place every few seconds, and after 15 seconds without that, the standby becomes number 8. When number 7 wakes, the store has seen 8, and refuses it.
+The first scheduler was number 7. Its turn is a lease: it runs out unless it's renewed every few seconds. After 15 seconds without that, the standby becomes number 8. When number 7 wakes, the store has seen 8, and refuses it.
 
 The same rule covers the machines. Every grant carries its attempt number. A machine that was cut off may come back still running attempt 1. So its agent compares numbers with the store first.
 
@@ -367,11 +371,11 @@ From 9:00 to 10:00 on Monday, Vision asked for all of its {{vision_share}}. The 
 
 It is short {{vision_short}}. A call back of that size may cost up to {{vision_allowed}}. So this hour was as promised, and Felix can see why.
 
-A gap must have one of four causes, each with a limit: a call back, a run waiting for its reserved blocks, a failed start, or a broken machine. Any other gap is our fault, and so is one past its limit. It raises an alarm.
+A gap must have one of four causes, each with a limit: a call back, a job waiting for machines close together, a failed start, or a broken machine. The second covers a large run waiting for its blocks, and a medium job waiting for eight machines in one block. Any other gap is our fault, and so is one past its limit. It raises an alarm.
 
 {{figure: idle-causes}}
 
-Idle chips get a cause as well. The page lists them in order of size, because one point of idle time costs {{idle_point_cost}}.
+Idle chips get a cause as well. The page lists them in order of size, because each percent of the cluster left idle costs {{idle_point_cost}}.
 
 Two more things show up here. A chip that is granted but does little is listed for the team that holds it. And a chip that is busy with no matching grant raises an alarm at once. That check runs on the live cluster, so it would catch a job on chips it wasn't granted.
 
@@ -457,7 +461,7 @@ We can move Noor's reservation to the blocks that empty next, if that keeps the 
 
 A medium job needs eight whole machines in one block. When half a machine frees, the next small job takes it. So the medium job can wait and wait, even at the front of the line.
 
-After three hours at the front, give it a reservation of its own size: eight machines in one block. Small jobs there run out in at most {{small_hours}} more, and short tests fill the gaps. These reservations never sit on blocks promised to a large run.
+After three hours at the front, give it a reservation of its own size: eight machines in one block. It takes the eight that will empty first, usually in about {{small_hours}}, and short tests fill the gaps. The account allows it this wait, up to the start time it was given. These reservations never sit on blocks promised to a large run.
 
 ### When the stated hours are wrong {#wrong-hours}
 
@@ -467,15 +471,15 @@ Most people state too many, to be safe. That costs them their place in the gaps,
 
 So the scheduler learns how each team's real hours compare with its stated ones. It uses that to pick which blocks will likely empty first.
 
-But a short job in a gap is checked against its limit only, never against a guess. A promise needs a bound, not an average. When blocks do empty early, Noor's start moves up.
+But a short job in a gap is checked against its limit only, never against a guess. When blocks do empty early, Noor's start moves up.
 
 ### Who gets the idle chips {#lent-split}
 
-Guarantees cover {{guaranteed_pct}} of the cluster, and some of that is always unused. Those spare chips go by the same order as step 7. So over a week, borrowers get them in proportion to their guarantees, up to what they asked for.
+Guarantees cover {{guaranteed_pct}} of the cluster, and some of that is always unused. Those idle chips go by the same order as step 7. So over a week, borrowers get them on top of their guarantees, and in proportion to them, up to what they asked for.
 
 {{figure: spare-split}}
 
-That's how we check them in the account, since nobody is entitled to a spare chip. Say 48 are spare for a week, and Robotics and a small team called Maps both want them all. Robotics was promised twice as much as Maps, so it should get twice as many.
+That's how we check them in the account, since nobody is entitled to a lent chip. Say 48 are idle for a week, and Robotics and a small team called Maps both want them all. Robotics was promised twice as much as Maps, so it should get twice as many of them.
 
 Chips come in whole jobs, so a gap of about one job is normal. A larger gap that lasts is a fault, and we look for it.
 
@@ -497,7 +501,7 @@ A scheduler can also die in the middle of a grant. The write is one transaction,
 
 ### Two teams on one machine {#two-teams}
 
-Two small jobs from different teams may share a machine. Each is shown only its own four chips, and the fast link between the two halves is cut. Each has its own limit on memory, processor time and disk, so neither can starve the other.
+Two small jobs from different teams may share a machine. Each is shown only its own four chips, and the fast chip-to-chip link between the two halves is cut. Each has its own limit on memory, processor time and disk, so neither can starve the other.
 
 When a job ends, the agent clears its chips' memory and deletes its local files before it says they're free. Saved files in the shared storage open only for the team that wrote them.
 
@@ -511,6 +515,6 @@ A team with secret data can ask for whole machines. It pays for all eight chips,
 
 Saving often wastes time on pauses. Saving seldom loses more in a crash. A well-known rule balances the two: take the time of one save, times the time between crashes, double it, and take the square root.
 
-Noor's run writes {{run_state}}, spread over {{run_machines}}. That takes about two seconds. With a crash about every {{run_failure_h}}, the best gap comes out near {{best_save_min}}.
+Noor's run writes {{run_state}}, spread over {{run_machines}}. That takes about two seconds, if the storage takes all of them at once. With a crash about every {{run_failure_h}}, the best gap comes out near {{best_save_min}}. Slower storage makes each save longer, and so the best gap too.
 
 So {{save_every}} is too seldom for her. It's our default for any job, and a run this large sets its own. Her crashes then cost about ten minutes less each, for a few seconds more pausing an hour.
