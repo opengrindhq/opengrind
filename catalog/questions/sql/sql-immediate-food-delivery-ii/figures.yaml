@@ -1,0 +1,510 @@
+format: 1
+tables:
+  dataset: example-1
+  queries:
+    jobs: SELECT client_id, booked_on, returned_on FROM laundry_jobs ORDER BY client_id, booked_on, job_id
+    wanted: |
+      SELECT j.client_id,
+             CASE WHEN SUM(CASE WHEN j.returned_on <> j.booked_on THEN 1 ELSE 0 END) = 0 THEN 'yes' ELSE 'no' END
+      FROM laundry_jobs j
+      WHERE j.booked_on = (SELECT MIN(k.booked_on) FROM laundry_jobs k WHERE k.client_id = j.client_id)
+      GROUP BY j.client_id ORDER BY j.client_id
+    any_test: |
+      SELECT CASE WHEN returned_on = booked_on THEN 'yes' ELSE 'no' END
+      FROM laundry_jobs ORDER BY client_id, booked_on, job_id
+    any_rows: |
+      SELECT client_id, MAX(CASE WHEN returned_on = booked_on THEN 'yes' ELSE 'no' END)
+      FROM laundry_jobs GROUP BY client_id ORDER BY client_id
+    first_day: SELECT client_id, MIN(booked_on) FROM laundry_jobs GROUP BY client_id ORDER BY client_id
+    job_first: |
+      SELECT f.first_booked
+      FROM laundry_jobs j
+      JOIN (SELECT client_id, MIN(booked_on) AS first_booked FROM laundry_jobs GROUP BY client_id) f ON f.client_id = j.client_id
+      ORDER BY j.client_id, j.booked_on, j.job_id
+    id_jobs:
+      dataset: id-order-differs
+      sql: SELECT job_id, client_id, booked_on, returned_on FROM laundry_jobs ORDER BY client_id, job_id
+    id_lowest:
+      dataset: id-order-differs
+      sql: |
+        SELECT j.client_id, j.job_id, CASE WHEN j.returned_on = j.booked_on THEN 'yes' ELSE 'no' END
+        FROM laundry_jobs j
+        WHERE j.job_id = (SELECT MIN(k.job_id) FROM laundry_jobs k WHERE k.client_id = j.client_id)
+        ORDER BY j.client_id
+    id_earliest:
+      dataset: id-order-differs
+      sql: |
+        SELECT j.client_id, j.job_id, CASE WHEN j.returned_on = j.booked_on THEN 'yes' ELSE 'no' END
+        FROM laundry_jobs j
+        WHERE j.booked_on = (SELECT MIN(k.booked_on) FROM laundry_jobs k WHERE k.client_id = j.client_id)
+        ORDER BY j.client_id
+    first_jobs: |
+      SELECT j.client_id, j.booked_on, j.returned_on, CASE WHEN j.returned_on = j.booked_on THEN 1 ELSE 0 END
+      FROM laundry_jobs j
+      WHERE j.booked_on = (SELECT MIN(k.booked_on) FROM laundry_jobs k WHERE k.client_id = j.client_id)
+      ORDER BY j.client_id, j.job_id
+    one_job: |
+      SELECT j.client_id, CASE WHEN j.returned_on = j.booked_on THEN 1 ELSE 0 END
+      FROM laundry_jobs j
+      WHERE j.job_id = (
+        SELECT MAX(k.job_id) FROM laundry_jobs k
+        WHERE k.client_id = j.client_id
+          AND k.booked_on = (SELECT MIN(m.booked_on) FROM laundry_jobs m WHERE m.client_id = j.client_id))
+      ORDER BY j.client_id
+    per_client: |
+      SELECT j.client_id, MIN(CASE WHEN j.returned_on = j.booked_on THEN 1 ELSE 0 END)
+      FROM laundry_jobs j
+      WHERE j.booked_on = (SELECT MIN(k.booked_on) FROM laundry_jobs k WHERE k.client_id = j.client_id)
+      GROUP BY j.client_id ORDER BY j.client_id
+    by_job: |
+      SELECT SUM(ok), COUNT(*), ROUND(100.0 * SUM(ok) / COUNT(*), 2)
+      FROM (
+        SELECT CASE WHEN j.returned_on = j.booked_on THEN 1 ELSE 0 END AS ok
+        FROM laundry_jobs j
+        WHERE j.booked_on = (SELECT MIN(k.booked_on) FROM laundry_jobs k WHERE k.client_id = j.client_id))
+    by_client: |
+      SELECT SUM(ok), COUNT(*), ROUND(100.0 * SUM(ok) / COUNT(*), 2)
+      FROM (
+        SELECT MIN(CASE WHEN j.returned_on = j.booked_on THEN 1 ELSE 0 END) AS ok
+        FROM laundry_jobs j
+        WHERE j.booked_on = (SELECT MIN(k.booked_on) FROM laundry_jobs k WHERE k.client_id = j.client_id)
+        GROUP BY j.client_id)
+    result: |
+      WITH first_day AS (
+        SELECT client_id, MIN(booked_on) AS first_booked FROM laundry_jobs GROUP BY client_id
+      ),
+      per_client AS (
+        SELECT j.client_id, MIN(CASE WHEN j.returned_on = j.booked_on THEN 1 ELSE 0 END) AS all_same_day
+        FROM laundry_jobs j
+        JOIN first_day f ON f.client_id = j.client_id AND j.booked_on = f.first_booked
+        GROUP BY j.client_id
+      )
+      SELECT ROUND(100.0 * SUM(all_same_day) / COUNT(*), 2) AS immediate_percent FROM per_client
+    thirds_flags:
+      dataset: one-in-three-rounding
+      sql: |
+        SELECT client_id, MIN(CASE WHEN returned_on = booked_on THEN 1 ELSE 0 END)
+        FROM laundry_jobs GROUP BY client_id ORDER BY client_id
+    thirds_whole:
+      dataset: one-in-three-rounding
+      sql: |
+        SELECT SUM(ok), COUNT(*), 100 * SUM(ok) / COUNT(*) FROM (
+          SELECT MIN(CASE WHEN returned_on = booked_on THEN 1 ELSE 0 END) AS ok FROM laundry_jobs GROUP BY client_id)
+    thirds_round:
+      dataset: one-in-three-rounding
+      sql: |
+        SELECT SUM(ok), COUNT(*), ROUND(100.0 * SUM(ok) / COUNT(*), 2) FROM (
+          SELECT MIN(CASE WHEN returned_on = booked_on THEN 1 ELSE 0 END) AS ok FROM laundry_jobs GROUP BY client_id)
+    nobody:
+      dataset: empty-table
+      sql: |
+        SELECT SUM(ok), COUNT(*), ROUND(100.0 * SUM(ok) / COUNT(*), 2) FROM (
+          SELECT MIN(CASE WHEN returned_on = booked_on THEN 1 ELSE 0 END) AS ok FROM laundry_jobs GROUP BY client_id)
+    late_first: |
+      SELECT j.client_id, j.booked_on, j.returned_on
+      FROM laundry_jobs j
+      WHERE j.booked_on = (SELECT MIN(k.booked_on) FROM laundry_jobs k WHERE k.client_id = j.client_id)
+        AND j.returned_on <> j.booked_on
+      ORDER BY j.client_id
+    no_late: |
+      SELECT c.client_id, CASE WHEN NOT EXISTS (
+               SELECT 1 FROM laundry_jobs j
+               WHERE j.client_id = c.client_id
+                 AND j.booked_on = (SELECT MIN(k.booked_on) FROM laundry_jobs k WHERE k.client_id = c.client_id)
+                 AND j.returned_on <> j.booked_on) THEN 1 ELSE 0 END
+      FROM (SELECT DISTINCT client_id FROM laundry_jobs) c ORDER BY c.client_id
+    # One cell each, for the sentences.
+    n_clients: {value: true, sql: SELECT COUNT(DISTINCT client_id) FROM laundry_jobs}
+    n_jobs: {value: true, sql: SELECT COUNT(*) FROM laundry_jobs}
+    early:
+      value: true
+      sql: |
+        SELECT j.client_id FROM laundry_jobs j JOIN laundry_jobs k ON k.client_id = j.client_id AND k.booked_on > j.booked_on
+        WHERE j.returned_on = j.booked_on AND k.returned_on <> k.booked_on
+    late:
+      value: true
+      sql: |
+        SELECT j.client_id FROM laundry_jobs j JOIN laundry_jobs k ON k.client_id = j.client_id AND k.booked_on > j.booked_on
+        WHERE j.returned_on <> j.booked_on AND k.returned_on = k.booked_on
+    lone: {value: true, sql: SELECT client_id FROM laundry_jobs GROUP BY client_id HAVING COUNT(*) = 1}
+    tie: {value: true, sql: "SELECT client_id FROM laundry_jobs GROUP BY client_id, booked_on HAVING COUNT(*) > 1"}
+    tie_day: {value: true, sql: "SELECT booked_on FROM laundry_jobs GROUP BY client_id, booked_on HAVING COUNT(*) > 1"}
+    any_percent:
+      value: true
+      sql: |
+        SELECT CAST(100 * COUNT(DISTINCT CASE WHEN returned_on = booked_on THEN client_id END) / COUNT(DISTINCT client_id) AS INTEGER)
+        FROM laundry_jobs
+    n_ok:
+      value: true
+      sql: |
+        SELECT COUNT(DISTINCT c.client_id) FROM laundry_jobs c
+        WHERE NOT EXISTS (
+          SELECT 1 FROM laundry_jobs j
+          WHERE j.client_id = c.client_id AND j.returned_on <> j.booked_on
+            AND j.booked_on = (SELECT MIN(k.booked_on) FROM laundry_jobs k WHERE k.client_id = c.client_id))
+  answer: result
+figures:
+  - id: meet
+    title: The jobs, and which clients are immediate
+    look: sketch
+    say:
+      stages:
+        jobs: "Each row is one job, and each colour is one client. The {{given.n_jobs}} jobs belong to {{given.n_clients}} clients, and the answer will be a percentage of the clients, not of the jobs."
+        wanted: "The lit jobs are the ones booked on each client's first day. A client is immediate when all of its lit jobs came back that day: client {{given.late}}'s was late, and so was one of client {{given.tie}}'s two."
+        percent: "Of the {{given.n_clients}} clients, {{given.n_ok}} are immediate. That share, as a percentage, is the one number the query returns."
+    figures:
+      - id: jobs
+        form: grid
+        title: laundry_jobs
+        reveal: [{id: jobs, role: setup, label: the jobs}]
+        grid:
+          style: table
+          columns: [client_id, booked_on, returned_on]
+          tones: &client [{is: "1", tone: c1}, {is: "2", tone: c2}, {is: "3", tone: c3}, {is: "4", tone: c5}]
+          from: {each: "{{given.jobs}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: wanted
+        form: grid
+        title: what we want
+        reveal: [{id: wanted, role: setup, label: "the jobs that decide, and which clients are immediate"}]
+        grid:
+          style: table
+          columns: [client_id, immediate]
+          tones: &clientyes [{is: "1", tone: c1}, {is: "2", tone: c2}, {is: "3", tone: c3}, {is: "4", tone: c5}, {is: "yes", tone: good}, {is: "no", tone: bad}]
+          from: {each: "{{given.wanted}}", pick: ["[0]", "[1]"]}
+      - id: answer
+        form: grid
+        title: the answer
+        reveal: [{id: percent, role: setup, label: the percentage of clients}]
+        grid:
+          style: table
+          columns: [immediate_percent]
+          from: {each: "{{given.result}}", pick: ["[0]"]}
+    rows: [[jobs], [wanted, answer]]
+    marks:
+      - {id: lit-booked, kind: highlight, at: ["jobs:0/1", "jobs:2/1", "jobs:4/1", "jobs:5/1", "jobs:6/1"], tone: accent, reveal: wanted}
+      - {id: lit-returned, kind: highlight, at: ["jobs:0/2", "jobs:2/2", "jobs:4/2", "jobs:5/2", "jobs:6/2"], tone: accent, reveal: wanted}
+
+  - id: any-on-time
+    title: Counting a client for any job on time
+    look: sketch
+    say:
+      stages:
+        tested: "A tempting start: test every job. It is on time when returned_on equals booked_on."
+        counted: "Any yes counts a client, so all of them count: {{given.any_percent}} percent. The red ones are wrong: client {{given.late}}'s yes is from a later job, and client {{given.tie}} also had a late job on that first day."
+    figures:
+      - id: tested
+        form: grid
+        title: laundry_jobs
+        reveal: [{id: tested, role: setup, label: the on-time test on every job}]
+        grid:
+          style: table
+          columns: [client_id, booked_on, returned_on]
+          tones: *client
+          from: {each: "{{given.jobs}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: verdicts
+        form: grid
+        title: test
+        reveal: [{id: tested, role: setup, label: the on-time test on every job}]
+        grid:
+          style: table
+          columns: [on time]
+          tones: &yes [{is: "yes", tone: good}, {is: "no", tone: muted}]
+          from: {each: "{{given.any_test}}", pick: ["[0]"]}
+      - id: counted
+        form: grid
+        title: any yes counts
+        reveal: [{id: counted, role: answer, label: the clients this rule counts}]
+        grid:
+          style: table
+          columns: [client_id, counted]
+          tones: *client
+          from: {each: "{{given.any_rows}}", pick: ["[0]", "[1]"]}
+    rows: [[tested, verdicts], [counted]]
+    marks:
+      - {id: wrongly, kind: highlight, at: ["counted:1/1", "counted:3/1"], tone: bad, reveal: counted}
+
+  - id: first-day
+    title: Finding each client's first booking day
+    look: sketch
+    say:
+      stages:
+        grouped: "GROUP BY client_id puts each client's jobs in one group, shown here by colour. Client {{given.lone}} has a group of one."
+        earliest: "MIN(booked_on) takes the earliest day of each group, the lit dates. The dates are stored as text that starts with the year, then month, then day, so the smallest text is the earliest day."
+    figures:
+      - id: grouped
+        form: grid
+        title: laundry_jobs
+        reveal: [{id: grouped, role: setup, label: one group of jobs for each client}]
+        grid:
+          style: table
+          columns: [client_id, booked_on]
+          tones: *client
+          from: {each: "{{given.jobs}}", pick: ["[0]", "[1]"]}
+      - id: earliest
+        form: grid
+        title: first_day
+        reveal: [{id: earliest, role: answer, label: the earliest day of each group}]
+        grid:
+          style: table
+          columns: [client_id, first_booked]
+          tones: *client
+          from: {each: "{{given.first_day}}", pick: ["[0]", "[1]"]}
+    rows: [[grouped, earliest]]
+    marks:
+      - {id: lowest, kind: highlight, at: ["grouped:0/1", "grouped:2/1", "grouped:4/1", "grouped:5/1", "grouped:6/1"], tone: accent, reveal: earliest}
+
+  - id: keep-first
+    title: Keeping the jobs booked on that day
+    look: sketch
+    say:
+      stages:
+        beside: "The join matches rows on client_id, so each job stands next to its own client's first day. Now each row holds both dates to compare."
+        cut: "The join also needs booked_on to equal first_booked, so the red rows go. The rest are first_jobs, now shown with returned_on: client {{given.tie}} keeps both jobs from {{given.tie_day}}."
+    figures:
+      - id: beside
+        form: grid
+        title: laundry_jobs
+        reveal: [{id: beside, role: setup, label: each job next to its client's first day}]
+        grid:
+          style: table
+          columns: [client_id, booked_on]
+          tones: *client
+          from: {each: "{{given.jobs}}", pick: ["[0]", "[1]"]}
+      - id: day
+        form: grid
+        title: its first day
+        reveal: [{id: beside, role: setup, label: each job next to its client's first day}]
+        grid:
+          style: table
+          columns: [first_booked]
+          from: {each: "{{given.job_first}}", pick: ["[0]"]}
+      - id: kept
+        form: grid
+        title: first_jobs
+        reveal: [{id: cut, role: answer, label: the jobs booked on the first day}]
+        grid:
+          style: table
+          columns: [client_id, booked_on, returned_on]
+          tones: *client
+          from: {each: "{{given.first_jobs}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[beside, day], [kept]]
+    marks:
+      - {id: later, kind: highlight, at: ["beside:1/1", "day:1/*", "beside:3/1", "day:3/*"], tone: bad, reveal: cut}
+
+  - id: lowest-number
+    title: The lowest job number is not the first booking
+    look: sketch
+    say:
+      stages:
+        numbered: "Another small table, where the job numbers do not follow the dates. Which job did client {{given.id_jobs[0][1]}} book first?"
+        by-number: "MIN(job_id) picks job {{given.id_jobs[0][0]}}, booked on {{given.id_jobs[0][2]}}. It was on time, so client {{given.id_jobs[0][1]}} wrongly counts as immediate."
+        by-date: "MIN(booked_on) finds {{given.id_jobs[1][2]}}, the day of job {{given.id_jobs[1][0]}}. That job came back late, so client {{given.id_jobs[0][1]}} is not immediate."
+    figures:
+      - id: numbered
+        form: grid
+        title: laundry_jobs
+        reveal: [{id: numbered, role: setup, label: jobs whose numbers do not follow the dates}]
+        grid:
+          style: table
+          columns: [job_id, client_id, booked_on, returned_on]
+          from: {each: "{{given.id_jobs}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: by-number
+        form: grid
+        title: lowest job_id
+        reveal: [{id: by-number, role: answer, label: the job with the lowest number}]
+        grid:
+          style: table
+          columns: [client_id, job_id, on time]
+          from: {each: "{{given.id_lowest}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: by-date
+        form: grid
+        title: earliest booked_on
+        reveal: [{id: by-date, role: answer, label: the job with the earliest day}]
+        grid:
+          style: table
+          columns: [client_id, job_id, on time]
+          from: {each: "{{given.id_earliest}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[numbered], [by-number, by-date]]
+    marks:
+      - {id: wrong-pick, kind: highlight, at: ["numbered:0/*", "by-number:0/*"], tone: bad, reveal: by-number}
+      - {id: right-pick, kind: highlight, at: ["numbered:1/*", "by-date:0/*"], tone: good, reveal: by-date}
+
+  - id: all-of-them
+    title: One answer from all of a client's first jobs
+    look: sketch
+    say:
+      stages:
+        flagged: "These are the first-day jobs. A CASE gives each one a flag: one when it came back the day it was booked, zero when it came back late."
+        picked: "Keeping one job a client, here the last one listed, goes wrong for client {{given.tie}}. It picks the job that was on time and never sees the late one."
+        smallest: "Group by client and take the MIN of the flags instead, named all_same_day. It is one only when every flag is one, so client {{given.tie}}'s late job gives zero."
+    figures:
+      - id: firsts
+        form: grid
+        title: first_jobs
+        reveal: [{id: flagged, role: setup, label: a flag on each first-day job}]
+        grid:
+          style: table
+          columns: [client_id, booked_on, returned_on]
+          tones: *client
+          from: {each: "{{given.first_jobs}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: flags
+        form: grid
+        title: CASE
+        reveal: [{id: flagged, role: setup, label: a flag on each first-day job}]
+        grid:
+          style: table
+          columns: [flag]
+          tones: &flag [{is: "1", tone: good}, {is: "0", tone: bad}]
+          from: {each: "{{given.first_jobs}}", pick: ["[3]"]}
+      - id: picked
+        form: grid
+        title: one job a client
+        reveal: [{id: picked, role: answer, label: the flag of one job a client}]
+        grid:
+          style: table
+          columns: [client_id, its flag]
+          from: {each: "{{given.one_job}}", pick: ["[0]", "[1]"]}
+      - id: smallest
+        form: grid
+        title: per_client
+        reveal: [{id: smallest, role: answer, label: the smallest flag of each client}]
+        grid:
+          style: table
+          columns: [client_id, all_same_day]
+          from: {each: "{{given.per_client}}", pick: ["[0]", "[1]"]}
+    rows: [[firsts, flags], [picked, smallest]]
+    marks:
+      - {id: missed, kind: highlight, at: ["picked:3/*"], tone: bad, reveal: picked}
+      - {id: caught, kind: highlight, at: ["smallest:3/*"], tone: good, reveal: smallest}
+
+  - id: votes
+    title: A percentage of jobs, or of clients
+    look: sketch
+    say:
+      stages:
+        by-job: "SUM adds the CASE flags, COUNT counts the rows, and percent is a hundred times SUM over COUNT. These rows are jobs, so client {{given.tie}}, with two jobs, counts twice: that is wrong."
+        by-client: "With one row a client, each client counts once. SUM is now the immediate clients, {{given.n_ok}}, and COUNT is all the clients, {{given.n_clients}}, so the percentage is right."
+    figures:
+      - id: job-rows
+        form: grid
+        title: first_jobs with flags
+        reveal: [{id: by-job, role: setup, label: dividing over the jobs}]
+        grid:
+          style: table
+          columns: [client_id, flag]
+          from: {each: "{{given.first_jobs}}", pick: ["[0]", "[3]"]}
+      - id: job-total
+        form: grid
+        title: over jobs
+        reveal: [{id: by-job, role: setup, label: dividing over the jobs}]
+        grid:
+          style: table
+          columns: [SUM, COUNT, percent]
+          from: {each: "{{given.by_job}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: client-rows
+        form: grid
+        title: per_client
+        reveal: [{id: by-client, role: answer, label: dividing over the clients}]
+        grid:
+          style: table
+          columns: [client_id, all_same_day]
+          from: {each: "{{given.per_client}}", pick: ["[0]", "[1]"]}
+      - id: client-total
+        form: grid
+        title: over clients
+        reveal: [{id: by-client, role: answer, label: dividing over the clients}]
+        grid:
+          style: table
+          columns: [SUM, COUNT, immediate_percent]
+          from: {each: "{{given.by_client}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[job-rows, job-total], [client-rows, client-total]]
+    marks:
+      - {id: twice, kind: highlight, at: ["job-rows:3/*", "job-rows:4/*", "job-total:0/2"], tone: bad, reveal: by-job}
+      - {id: once, kind: highlight, at: ["client-rows:3/*", "client-total:0/2"], tone: good, reveal: by-client}
+
+  - id: division
+    title: The division on two harder tables
+    look: sketch
+    say:
+      stages:
+        thirds: "Another table: {{given.thirds_whole[0][0]}} client of {{given.thirds_whole[0][1]}} is immediate. Multiplying by a whole hundred keeps the division whole, so SQLite drops the part after the point."
+        decimal: "Multiplying by a decimal hundred keeps the fraction, and ROUND leaves two decimals."
+        nobody: "With no jobs there are no clients. SUM over no rows is NULL, not zero, so the percentage is NULL, as the question asks."
+    figures:
+      - id: flags
+        form: grid
+        title: per_client
+        reveal: [{id: thirds, role: setup, label: a whole-number division}]
+        grid:
+          style: table
+          columns: [client_id, all_same_day]
+          from: {each: "{{given.thirds_flags}}", pick: ["[0]", "[1]"]}
+      - id: whole
+        form: grid
+        title: whole-number percent
+        reveal: [{id: thirds, role: setup, label: a whole-number division}]
+        grid:
+          style: table
+          columns: [SUM, COUNT, percent]
+          from: {each: "{{given.thirds_whole}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: rounded
+        form: grid
+        title: decimal percent
+        reveal: [{id: decimal, role: answer, label: "a decimal division, rounded"}]
+        grid:
+          style: table
+          columns: [SUM, COUNT, percent]
+          from: {each: "{{given.thirds_round}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: nobody
+        form: grid
+        title: a table with no jobs
+        reveal: [{id: nobody, role: answer, label: the same division with no jobs}]
+        grid:
+          style: table
+          columns: [SUM, COUNT, percent]
+          tones: [{is: "NULL", tone: muted}]
+          from: {each: "{{given.nobody}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[flags, whole], [rounded, nobody]]
+    marks:
+      - {id: cut-short, kind: highlight, at: ["whole:0/2"], tone: bad, reveal: thirds}
+      - {id: kept, kind: highlight, at: ["rounded:0/2"], tone: good, reveal: decimal}
+
+  - id: search
+    title: Looking for one late first-day job
+    look: sketch
+    say:
+      stages:
+        clients: "Another way to get the same flags: list each client once, then search that client's jobs. Is there a late one booked on the first day, its MIN(booked_on)?"
+        found: "The search finds a late first-day job for client {{given.late}} and one for client {{given.tie}}. Clients {{given.early}} and {{given.lone}} have no arrow; client {{given.early}}'s late job was booked later, so it is not here."
+        verdict: "NOT EXISTS is true when the search finds nothing, so only the clients with no arrow get a one. The percentage is then the same division as before."
+    figures:
+      - id: people
+        form: grid
+        title: clients
+        reveal: [{id: clients, role: setup, label: each client once}]
+        grid:
+          style: table
+          columns: [client_id]
+          tones: *client
+          from: {each: "{{given.per_client}}", pick: ["[0]"]}
+      - id: found
+        form: grid
+        title: late first-day jobs
+        reveal: [{id: found, role: answer, label: the late first-day jobs}]
+        grid:
+          style: table
+          columns: [client_id, booked_on, returned_on]
+          tones: *client
+          from: {each: "{{given.late_first}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: verdict
+        form: grid
+        title: NOT EXISTS
+        reveal: [{id: verdict, role: answer, label: one where the search found nothing}]
+        grid:
+          style: table
+          columns: [client_id, immediate]
+          from: {each: "{{given.no_late}}", pick: ["[0]", "[1]"]}
+    joins: [{from: people, to: found, "on": {from: client_id, to: client_id}}]
+    rows: [[people, found], [verdict]]
+    marks:
+      - {id: clean, kind: highlight, at: ["verdict:0/*", "verdict:2/*"], tone: good, reveal: verdict}
