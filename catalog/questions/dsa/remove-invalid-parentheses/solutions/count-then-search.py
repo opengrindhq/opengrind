@@ -1,10 +1,10 @@
 def remove_invalid_parentheses(s: str) -> list[str]:
     extra_open = 0
     extra_close = 0
-    for c in s:
-        if c == "(":
+    for ch in s:
+        if ch == "(":
             extra_open += 1
-        elif c == ")":
+        elif ch == ")":
             if extra_open:
                 extra_open -= 1
             else:
@@ -15,8 +15,9 @@ def remove_invalid_parentheses(s: str) -> list[str]:
 
     def walk(i, drop_open, drop_close, depth):
         if i == len(s):
+            built = "".join(kept)
             if drop_open == 0 and drop_close == 0 and depth == 0:
-                found.add("".join(kept))
+                found.add(built)
             return
         c = s[i]
         if c not in "()":

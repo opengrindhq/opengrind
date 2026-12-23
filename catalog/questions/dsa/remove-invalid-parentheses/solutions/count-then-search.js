@@ -5,10 +5,10 @@
 function removeInvalidParentheses(s) {
   let extraOpen = 0;
   let extraClose = 0;
-  for (const c of s) {
-    if (c === "(") {
+  for (const ch of s) {
+    if (ch === "(") {
       extraOpen++;
-    } else if (c === ")") {
+    } else if (ch === ")") {
       if (extraOpen > 0) extraOpen--;
       else extraClose++;
     }
@@ -17,7 +17,8 @@ function removeInvalidParentheses(s) {
   const kept = [];
   const walk = (i, dropOpen, dropClose, depth) => {
     if (i === s.length) {
-      if (dropOpen === 0 && dropClose === 0 && depth === 0) found.add(kept.join(""));
+      const built = kept.join("");
+      if (dropOpen === 0 && dropClose === 0 && depth === 0) found.add(built);
       return;
     }
     const c = s[i];

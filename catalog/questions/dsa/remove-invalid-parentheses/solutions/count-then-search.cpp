@@ -7,10 +7,10 @@ class Solution {
 public:
     vector<string> removeInvalidParentheses(string s) {
         int extraOpen = 0, extraClose = 0;
-        for (char c : s) {
-            if (c == '(') {
+        for (char ch : s) {
+            if (ch == '(') {
                 extraOpen++;
-            } else if (c == ')') {
+            } else if (ch == ')') {
                 if (extraOpen > 0) extraOpen--;
                 else extraClose++;
             }
@@ -23,7 +23,8 @@ public:
 
     void walk(const string& s, size_t i, int dropOpen, int dropClose, int depth, string& kept, set<string>& found) {
         if (i == s.size()) {
-            if (dropOpen == 0 && dropClose == 0 && depth == 0) found.insert(kept);
+            string built = kept;
+            if (dropOpen == 0 && dropClose == 0 && depth == 0) found.insert(built);
             return;
         }
         char c = s[i];

@@ -1,10 +1,10 @@
 class Solution {
     public List<String> removeInvalidParentheses(String s) {
         int extraOpen = 0, extraClose = 0;
-        for (char c : s.toCharArray()) {
-            if (c == '(') {
+        for (char ch : s.toCharArray()) {
+            if (ch == '(') {
                 extraOpen++;
-            } else if (c == ')') {
+            } else if (ch == ')') {
                 if (extraOpen > 0) extraOpen--;
                 else extraClose++;
             }
@@ -16,7 +16,8 @@ class Solution {
 
     private void walk(String s, int i, int dropOpen, int dropClose, int depth, StringBuilder kept, Set<String> found) {
         if (i == s.length()) {
-            if (dropOpen == 0 && dropClose == 0 && depth == 0) found.add(kept.toString());
+            String built = kept.toString();
+            if (dropOpen == 0 && dropClose == 0 && depth == 0) found.add(built);
             return;
         }
         char c = s.charAt(i);
