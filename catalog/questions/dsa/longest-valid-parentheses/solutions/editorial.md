@@ -1,24 +1,45 @@
 ## Scan from every start
 
-Pick a starting position and walk right. Add one for each opening bracket and subtract one for each closing bracket. When the running count drops below zero, no balanced piece can start here or go past that point, so stop. When the count returns to zero, the piece from the start to here is balanced, so record its length.
+A balanced piece can start anywhere and end anywhere, and one bracket in the wrong place cuts it off. So first, how do we tell that a piece is balanced?
 
-Try every start, and keep the longest piece found. Each start takes up to n steps, so this is O(n²) time and O(1) space. It is correct, but on a string of 30,000 brackets it does hundreds of millions of steps and is too slow.
+Walk along it with a count. Add 1 for an opening bracket and take 1 away for a closing one. The piece is balanced when the count ends at 0 and never drops below 0 on the way. A count below 0 means a closing bracket came with nothing left to close.
+
+So try every start. Walk right, and note the piece each time the count is 0. Stop when the count goes below 0: every longer piece from this start holds that same closing bracket.
+
+The picture below runs this on the fourth example, `())(()()`. The grid has a cell for every piece, and each step walks one row.
+
+<figure data-figure="every-start"></figure>
+
+It is correct, because a piece is skipped only when it can't be balanced. But a start may walk to the end of the string. For 15,000 opening brackets and then 15,000 closing ones, that is over 300 million steps. This is O(n²) time and O(1) space.
 
 ## Track unmatched positions on a stack
 
-Walk the string once. Keep a stack of positions. Start it with -1, so the stack always has a base. An opening bracket pushes its position. A closing bracket pops the top. If the stack is now empty, this closing bracket has nothing to match, so push its position as the new base. Otherwise the balanced piece ending here starts just after the top of the stack, and its length is the current position minus that top.
+Can one walk be enough? It is tempting to count opening and closing brackets once from the left, and record a length when the two counts are equal. The picture below tries it on `((())`.
 
-Each character is pushed and popped at most once, so this is O(n) time. The stack can hold up to n positions, so the space is O(n).
+<figure data-figure="counts-only"></figure>
 
-Take `()(()` as an example. Each step shows the stack and the best length so far.
+One opening bracket never closes, and it hides the balanced piece behind it. So a count is not enough. We need to know **where** the brackets with no partner are.
 
-| Index | Character | Stack after | Best so far |
-|---|---|---|---|
-| start | | -1 | 0 |
-| 0 | ( | -1, 0 | 0 |
-| 1 | ) | -1 | 2, as 1 minus -1 |
-| 2 | ( | -1, 2 | 2 |
-| 3 | ( | -1, 2, 3 | 2 |
-| 4 | ) | -1, 2 | 2, as 4 minus 2 is also 2 |
+That is the key to the question. No balanced piece can hold a bracket whose partner is missing. So the longest piece ending here starts just after the last bracket that still has no partner.
 
-The answer is 2. The bracket at index 3 opens and never closes, so the pair at indexes 3 and 4 cannot join the first pair.
+Keep those positions, newest last:
+
+1. An opening bracket has no partner yet, so add its position.
+2. A closing bracket pairs with the newest opening bracket, so take that position off. The piece ending here has length `i` minus the position now on top.
+3. A closing bracket with nothing to close has no partner either. Its position becomes the new bottom.
+
+We add and take only at the top, so this is a stack. It starts with -1, the place just before the string, so that a piece starting at 0 can be measured too.
+
+The picture below runs it on the fourth example. Watch the last two pairs: the second one closes, and its piece reaches back over the first.
+
+<figure data-figure="no-partner"></figure>
+
+### Why it is correct
+
+Look at the step where a pair closes. Every bracket after the top position has a partner inside that stretch, so the stretch is balanced. The bracket at the top has none, so no balanced piece ending here can reach back to it. The length measured is the longest one that ends at this bracket. Every balanced piece ends at some closing bracket, so the best one is measured.
+
+The traps are the two kinds of bracket with no partner. In `())()(`, a closing bracket sits between the two pairs. Counting pairs and doubling gives 4, but the answer is 2. In `((())`, an opening bracket is left over, and the two counts miss the answer, 4.
+
+### Cost
+
+Each position goes on the stack at most once and comes off at most once, so this is O(n) time. If every bracket opens, the stack holds them all: O(n) space.
