@@ -1,0 +1,579 @@
+# Text Corpus Ingestion for Model Training: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in numbers.yaml; a picture
+# is an id in figures.yaml (map:<step> is the growing map's stage for that step; <figure>:<group> is
+# a staged figure shown up to that group).
+outline: 1
+question: aiinfra-text-corpus-ingestion-for-model-training
+
+hard: >-
+  It looks like read, clean, write. But there are billions of documents, so nothing may compare them in pairs or run
+  a large model over each one. The corpus is cut again every few days with new rules, and any old cut must come back
+  byte for byte, months later, with a reason for every document. And a bad batch that reaches a training run wastes
+  the most expensive machines the company has.
+
+way_in:
+  main: follow-one-thing
+  also: [grow-by-pressure, break-every-step]
+  why: >-
+    A pipeline is easiest to see by following one thing through it. We follow one news article, the Penhallow
+    lighthouse story, from the day Harbourline delivers it to the shard a training run reads it from. Wherever it
+    gets stuck, a number pushes us: a cut that would take two days, pairs that would take centuries, a large model
+    that would take weeks. The same article reaches us three times, which is what drives the copy steps. The last
+    steps break the path on purpose: a broken delivery, and a page that must come out after runs have read it.
+    Grow by requirement would list dedup, filtering and versioning as boxes; following one article shows why each
+    sits where it does.
+
+example:
+  story: >-
+    Harbourline is a news publisher, one of the sources that deliver a batch a day. On Monday its batch holds an
+    article: the old lighthouse at Penhallow opens again. The same article also arrives from Wirefold, a feed that
+    resells news, and from a mirror site, each with its own header, menu and footer. Ravi, on the data team, cuts a
+    new snapshot a few times a week with better rules. Kestrel, a training run on thousands of accelerators, reads one
+    snapshot for weeks and saves its position as it goes. Later Tinkerboard, a forum source, sends a delivery with its
+    text encoding broken, and a forum user asks for a post to be removed.
+  small: >-
+    Two sentences: "the old lighthouse at Penhallow opens again on Saturday" and the same ending "on Sunday". Each
+    has {{small_runs}} runs of five words; {{small_shared}} are shared, out of {{small_union}} different runs, so they
+    are {{small_sim}} alike. The real article is {{article_words}} long with a frame of {{frame_words}} on each copy,
+    so two copies are {{copy_sim}} alike.
+  values:
+    source: Harbourline, a news publisher
+    article: the old lighthouse at Penhallow opens again
+    copies: Harbourline's own, Wirefold's feed, a mirror site
+    data_person: Ravi, who cuts snapshots
+    run: Kestrel, a training run
+    bad_source: Tinkerboard, a forum
+
+scope:
+  asks:
+    - you: What are the sources, and how much is there?
+      them: 'Web crawl output, public code, licensed books and papers, forum dumps. The raw store holds {{raw_docs}}, about {{tokens_per_doc}} each. {{sources}} each deliver about one batch of {{batch_docs}} a day.'
+    - you: How often is the corpus cut?
+      them: 'A few times a week, more when the data team is trying new rules. A cut takes in everything delivered up to the day before.'
+    - you: Does rebuilding a snapshot mean the same documents, or the same bytes?
+      them: The same bytes. Two runs are compared on it, and an audit may ask for a snapshot from a year ago.
+    - you: Can a document have to come out after it is in?
+      them: Yes, when a licence ends or a person asks. It must leave future cuts, and every snapshot still being read, within a week.
+    - you: Who reads the output, and how?
+      them: Training runs on thousands of accelerators. They want token ids in a fixed shape, and must stop and resume at an exact place.
+    - you: How much of the text is copied?
+      them: 'About a quarter of documents are exact copies of another. Many more are the same page in a different frame, and some page templates repeat millions of times.'
+    - you: What do compute and storage cost?
+      them: 'A core-hour is {{core_price}}, and the batch pool has {{pool_cores}}. An accelerator-hour is {{accel_price}}. A terabyte kept a month is {{tb_month_price}}. All round figures.'
+  must:
+    - Take each delivery in once, keep it as it came, and record where every document came from.
+    - Remove exact copies and near copies, and filter for quality and safety.
+    - Cut snapshots as shards of token ids that any later build makes again, byte for byte.
+    - Catch a bad batch before any run reads it, and remove a document without breaking runs already reading.
+  well:
+    - 'A cut finishes in hours, so the data team can cut a few times a week.'
+    - Every document a run read can be traced to its source and to the rule that kept it.
+    - A removal reaches every snapshot still read within a week.
+  not_now:
+    - Crawling the web; its output is one more source.
+    - How a run weighs one source against another; a cut may carry weights the training team gives.
+    - How fast readers pull shards onto accelerators.
+    - Images, audio and video.
+
+numbers_that_matter:
+  - n: raw_docs
+    decides: 'Too many to compare in pairs, or to run a large model over each one.'
+  - n: annotate_core_h
+    decides: 'Reading every raw document is days of the pool, so it is done once and kept, never once per cut.'
+  - n: kept_tokens
+    decides: 'The size of one snapshot, which decides whether we keep copies of snapshots or rebuild them.'
+  - n: batch_docs
+    decides: 'A batch is so large that its statistics barely move by chance, so a shift is always real.'
+
+steps:
+  - id: raw
+    title: Keep every delivery as it came, once
+    reason:
+      kind: requirement
+      says: 'Harbourline delivers Monday''s batch, and its fetcher retries after a lost reply, so the same batch arrives twice. Any snapshot must be rebuilt a year from now, when the page itself may be gone.'
+    idea: >-
+      Store every object exactly as fetched in the raw store, an object store of files, under a hash of its bytes,
+      so the same object sent twice is stored once. Record the delivery in the catalog, a small database, as one
+      batch row, unique on the source's own delivery id, so a resend finds the row it already made. When the batch
+      commits, its documents get ingest numbers, handed out in that one transaction: unique, never reused, and larger
+      than every number before. The row also keeps the source, its licence and the fetch time. Raw is never changed
+      and never deleted, except by a removal.
+    moves: [numbered-flow, wrong-answer-failing]
+    worked: >-
+      Harbourline's delivery 2291 arrives at 06:00 and again at 06:04. The second finds batch row 2291 already
+      committed, and gets the same batch and the same ingest numbers. The lighthouse article is one object, stored
+      once.
+    cost: 'The raw store is kept for good: {{raw_store_bytes}}, {{raw_month_cost}} a month, the largest standing bill.'
+    leaves_open: 'The raw objects are web pages and files, not text. Every cut needs the text and facts about it.'
+    numbers: [raw_store_bytes, raw_month_cost]
+    term: content-hash
+    pictures: ['resend:twice', resend, map:raw]
+    ask: Harbourline's delivery arrives twice, and next year the page may be gone. What do we store, and how do we know it is the same delivery?
+    wrong:
+      - says: Keep only the cleaned text, and drop the raw
+        breaks: 'a better extractor next month has nothing to read, and the original page may no longer exist'
+      - says: Give each arrival a new batch
+        breaks: 'the resend becomes a second batch, and every document in it is counted twice'
+    exit: What makes the second arrival of a delivery the same batch, and why is raw kept for good?
+
+  - id: measure
+    title: Read each document once, and keep the facts
+    reason:
+      kind: number
+      n: pass_hours
+      against: annotate_core_h
+      says: 'The simplest cut reads the whole raw store and cleans it again. That is {{annotate_core_h}}, {{pass_hours}} on the whole pool, and Ravi cuts every two or three days.'
+    idea: >-
+      Annotate each raw document once per version of the code that reads it. An annotator pulls out the text,
+      hashes it, and works out facts about it: its language, its length, its share of symbols and repeated lines.
+      Facts are keyed by the text's hash, so a text that arrives a thousand times is measured once, and exact copies
+      fall out here. Facts are measures, never verdicts: "a third of its lines repeat", not "dropped". A verdict is a
+      rule applied to a measure, and rules change every cut. A cut then reads stored facts and decides, which is
+      cheap. A day of deliveries takes {{daily_minutes}} of the pool.
+    moves: [deciding-number, cost-split]
+    worked: >-
+      The lighthouse article from Harbourline is annotated on Monday: English, {{article_words}}, few repeated lines.
+      Ravi's rule on Wednesday drops texts with more than a third of lines repeated; Friday's rule says a quarter.
+      Both read the same stored measure, and neither reads the page again.
+    cost: 'The facts must be kept, and a new extractor version means a new pass, {{annotate_cost}}. A worker that stalls mid-batch must not leave half its files counted.'
+    leaves_open: 'Exact hashing finds exact copies only. Wirefold''s copy of the article has a different header, so its hash differs.'
+    numbers: [annotate_core_h, pass_hours, daily_minutes, annotate_cost]
+    term: measures-not-verdicts
+    pictures: [funnel, 'facts:row', map:measure]
+    ask: Reading the whole raw store takes days. What does a cut actually need from it, and what can it reuse?
+    wrong:
+      - says: Store each document's verdict, kept or dropped
+        breaks: 'Friday''s rule needs the measure behind Wednesday''s verdict, so every document is read again'
+      - says: Run the whole pipeline again for each cut, on more machines
+        breaks: 'it pays the whole pass every cut, and a cut started before the last ends'
+    exit: What does the annotator store for each text, and why measures rather than verdicts?
+
+  - id: signature
+    title: Give each text a short signature
+    reason:
+      kind: number
+      n: pairs_years
+      says: 'Three copies of the lighthouse article differ only in their frame, so their hashes differ. Comparing every text with every other is {{all_pairs}}, {{pairs_years}} on the pool even at ten million comparisons a second per core.'
+    idea: >-
+      Cut each text into runs of five words in a row, called shingles. Two texts are alike in the share of runs they
+      share out of all their runs. To estimate that share without the runs, give each text a MinHash signature: for
+      each of {{sig_hashes}} seeded hash functions, the smallest hash of any of its runs. For one function, two texts
+      get the same smallest value with a chance equal to their similarity, so the share of values that agree
+      estimates it. The annotator computes it in the same pass. The run length and the seeds are part of the
+      annotator version, so a text's signature never changes.
+    moves: [tiny-example, wrong-answer-failing]
+    worked: >-
+      The two lighthouse sentences share {{small_shared}} of {{small_union}} runs, so they are {{small_sim}} alike.
+      Harbourline's and Wirefold's copies of the whole article are {{copy_sim}} alike, and about that share of their
+      {{sig_hashes}} values agree.
+    cost: A signature is an estimate with an error. Paraphrases and translations share few runs, so they are missed.
+    leaves_open: 'A signature makes one comparison cheap, but there are still {{all_pairs}} of them.'
+    numbers: [all_pairs, pairs_years, sig_hashes, small_shared, small_union, small_sim, copy_sim]
+    term: minhash
+    pictures: ['runs:sentence', runs, signature, map:signature]
+    ask: Wirefold's copy has a different header. What could it share with Harbourline's that a whole-text hash can't see?
+    wrong:
+      - says: Hash each paragraph and match on those
+        breaks: 'a template page with one product name changed in each paragraph matches nothing, and short shared lines match everything'
+      - says: Compare embeddings from a model
+        breaks: 'it needs an accelerator per document and still compares in pairs; it is for paraphrases (Go deeper)'
+    exit: What is one value of a signature, and why does the share that agree estimate how alike two texts are?
+
+  - id: bands
+    title: Group texts by parts of the signature
+    reason:
+      kind: number
+      n: all_pairs
+      says: 'Signatures make one comparison cheap, but we still cannot make {{all_pairs}} of them.'
+    idea: >-
+      Split each signature into {{bands}} of {{rows}} values, and hash each band with its number into a key. Two texts
+      are candidates when any one key matches, which is locality-sensitive hashing. Grouping by key is one sort, so
+      no text is compared with every other. The chance a pair is found climbs steeply near {{threshold}}: a pair
+      {{sim_high}} alike is found {{p_high}} of the time, one {{sim_mid}} alike {{p_mid}}. More rows make the climb
+      steeper; more bands move it lower. A candidate is then confirmed on the whole signature, with a cut-off two
+      standard errors below the aim, so a pair right at the aim is not turned away half the time.
+    moves: [deciding-number, tiny-example]
+    worked: >-
+      Harbourline's and Wirefold's copies are {{copy_sim}} alike, so they share a band key almost surely. The sort
+      moves {{band_bytes}}, a key and an id for each band of each unique text, which a few dozen machines sort on
+      local disk.
+    cost: 'Pairs below the aim are found less often, and a few above it are missed. Changing bands or rows is a new annotator version, so every text is signed again.'
+    leaves_open: 'A shop''s product page template appears {{big_cluster}} times. All of them land in one bucket.'
+    numbers: [bands, rows, threshold, sim_high, p_high, sim_mid, p_mid, band_bytes]
+    term: locality-sensitive-hashing
+    pictures: ['buckets:keys', buckets, lsh-curve, map:bands]
+    ask: How do we find the texts that share most of their signatures without comparing every pair?
+    wrong:
+      - says: Match only when the whole signature matches
+        breaks: 'two copies {{copy_sim}} alike almost never agree on all {{sig_hashes}} values, so nothing is found'
+      - says: Make texts candidates when any single value matches
+        breaks: 'unrelated texts share one value often, so almost every pair is a candidate again'
+    exit: When do two texts become candidates, and where does the chance of that climb fastest?
+
+  - id: anchors
+    title: Link each copy to the earliest, not to every other
+    reason:
+      kind: number
+      n: naive_pairs
+      against: big_cluster
+      says: 'The {{big_cluster}} copies of one template share a bucket. Pairing every member makes {{naive_pairs}}, and storing them as links takes {{naive_link_bytes}}, more than the raw store.'
+    idea: >-
+      Inside a bucket, sort members by ingest number. The first is the bucket's anchor. Each later member is
+      confirmed against the anchor and linked to it. If it doesn't confirm, because the anchor shared a band by
+      chance, it becomes a second anchor, up to four. A bucket of n texts makes at most n links. Groups are then the
+      connected components of the links: rounds that point each text at the smallest id it can reach, with a cap on
+      rounds and the longest chain reported. Linking runs one batch at a time, in ingest order, so every link points
+      back to an older text. The groups as of any past point are just the links below it.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Harbourline's copy arrived first, ingest number 4,100,200. Wirefold's and the mirror's copies arrive later,
+      confirm against it, and link to it. All three are one group, named by its smallest id.
+    cost: 'Linking must go in ingest order, one batch after another, and a cut waits until linking has passed its reach.'
+    leaves_open: 'The group is found. Which of its three copies goes into the snapshot?'
+    numbers: [big_cluster, naive_pairs, naive_link_bytes]
+    term: connected-components
+    pictures: ['template:pairs', template, map:anchors]
+    ask: Ten million copies of one template share a bucket. How do we group them without pairing them?
+    wrong:
+      - says: Pair every member of a bucket, buckets are small
+        breaks: 'one template''s bucket alone makes {{naive_pairs}}'
+      - says: Link each new member to the most recent one
+        breaks: 'links then point at whatever arrived last, so chains grow with every batch and a past cut''s groups change'
+    exit: Why does every link point back, and what does that give a rebuild of an old cut?
+
+  - id: keeper
+    title: Keep the same copy in every build
+    reason:
+      kind: example
+      says: 'Ravi builds the same cut twice, once on more machines. If each keeps whichever copy a worker reached first, one build keeps Wirefold''s copy and the other the mirror''s.'
+    idea: >-
+      Choose the keeper by a fixed order, with nothing random: first the copy whose source ranks highest in the rule
+      version, among copies that pass the cut's rules; then the lowest ingest number. Source ranks are the data
+      team's, such as a publisher above a feed and a feed above a mirror. A copy that fails a rule never wins, so a
+      broken copy can't push out a good one. The keeper depends only on stored facts and the rule version, so every
+      build of one definition keeps the same copy.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Harbourline is a publisher, Wirefold a feed, the mirror unranked. All three pass the rules, so Harbourline's
+      copy is kept, in every build, on any number of machines.
+    cost: 'Ranks are a judgement the data team must keep up, and a group keeps only one copy, so a better later copy needs a new cut to win.'
+    leaves_open: 'Copies are gone, but nothing yet says whether the kept text is any good.'
+    numbers: []
+    term: null
+    pictures: ['keeper:copies', keeper, map:keeper]
+    ask: The lighthouse group has three copies. Which is kept, and does a second build keep the same one?
+    wrong:
+      - says: Keep whichever copy the job reaches first
+        breaks: 'that depends on how many machines ran and which finished first, so two builds differ'
+      - says: Keep the longest copy
+        breaks: 'the longest is often the one with the biggest menu and footer, the worst text of the three'
+    exit: What decides the keeper, and why is it the same on any number of machines?
+
+  - id: scorer
+    title: Score quality with a small model, last
+    reason:
+      kind: number
+      n: judge_cost
+      says: 'A large model can judge quality well. Reading each of the {{keepers}} whole, it costs {{judge_cost}}, {{judge_days}} on a hundred accelerators.'
+    idea: >-
+      Order the filters by cost, cheapest first, so the expensive one sees the fewest texts: the rules on stored
+      facts, then one copy per group, then a model. Have the large model label {{judge_sample}}, and train a small
+      scorer of {{clf_params}} on its labels, which is distillation. The small one reads up to three windows of a
+      text and costs {{clf_cost}} for all {{keepers}}. Scores are stored once per scorer version and never worked out
+      again, so a rule that changes a threshold costs nothing, and a cut only scores the texts that arrived since. Each
+      cut reports, per source, what each filter removed.
+    moves: [cost-split, options-with-verdicts]
+    options:
+      - try: The large model on every text
+        verdict: breaks
+        why: '{{judge_cost}}, weeks of accelerators, paid again for every change of prompt'
+      - try: Rules on facts only
+        verdict: works at a cost
+        why: 'cheap, but rules can''t tell a fluent article from fluent spam'
+      - try: A small scorer taught by the large one, run last
+        verdict: our pick
+    cost: 'The small scorer inherits the large model''s taste and blind spots. Its thresholds need a sample labelled by people, with a known error (Go deeper).'
+    leaves_open: 'Ravi now has every choice a cut makes. What exactly is a snapshot, so Kestrel''s can be built again in a year?'
+    numbers: [judge_cost, judge_days, keepers, judge_sample, clf_params, clf_cost]
+    term: distillation
+    pictures: [cascade, scorer-cost, map:scorer]
+    ask: Billions of texts need a quality score. Which model, on which texts, and how often?
+    wrong:
+      - says: Score every text before removing copies
+        breaks: 'it scores each template copy again, and the rules alone would have dropped half first'
+      - says: Score again on every cut, with the newest scorer
+        breaks: 'it pays the scorer each cut, and an old cut''s scores change'
+    exit: Why does the scorer run last, and what does a threshold change cost?
+
+  - id: snapshot
+    title: Write a snapshot down as a definition
+    reason:
+      kind: number
+      n: copies_month_cost
+      says: 'Ravi cuts {{cuts_per_year}} snapshots a year, each {{snapshot_bytes}}. Kept as copies, after a year they cost {{copies_month_cost}} a month, more than the raw store, and still say nothing about why a document is in one.'
+    idea: >-
+      A snapshot is one row written before the cut starts: how far into the arrivals it reaches, an ingest watermark;
+      the rule version, a frozen file named by the hash of its contents; a seed; and the removal list in force. Every
+      input below it never changes: raw is kept, facts and links are written once, scores are stored. So the row,
+      with those stores, decides every document's verdict. A rebuild runs the cut again from the row and proves it by
+      comparing every shard's checksum with the first build's. Asked why the lighthouse article is in Kestrel's
+      snapshot, we apply its rule version to its stored facts.
+    moves: [deciding-number, wrong-answer-failing]
+    worked: >-
+      Kestrel's snapshot is: arrivals up to ingest number 9,812,000,000, rules r-41, seed 7, removals v12. A rebuild
+      costs {{rebuild_cost}}, mostly turning text into token ids, against {{snap_month_cost}} a month to keep its
+      shards.
+    cost: 'Everything a rule might read must be kept for good, and a rebuild of an old extractor version must read its raw again.'
+    leaves_open: 'The definition fixes which documents. Parallel writers still put them in a different order on every build.'
+    numbers: [cuts_per_year, snapshot_bytes, copies_month_cost, rebuild_cost, snap_month_cost]
+    term: ingest-watermark
+    pictures: ['versions:row', versions, keep-or-rebuild, map:snapshot]
+    ask: In a year someone wants Kestrel's exact data back. What do we write down, and what must we keep?
+    wrong:
+      - says: Keep a copy of every snapshot
+        breaks: 'copies pile up past the raw store''s size and record no reason for any document'
+      - says: Say "everything up to last Friday"
+        breaks: 'a batch committed late with an older fetch time lands on the wrong side, so a rebuild reads different batches'
+    exit: What does the snapshot row hold, and why does it decide every verdict?
+
+  - id: shards
+    title: Lay the tokens into fixed-size shards
+    reason:
+      kind: requirement
+      says: 'Kestrel reads for weeks and must stop and resume at an exact place. Writers that finish in any order would put the lighthouse article somewhere else on every build.'
+    idea: >-
+      Order kept documents by a hash of the seed and the document id, so the order needs no writer to finish first.
+      Turn each into token ids, lay them end to end with an end marker, and cut the stream every {{shard_tokens}}.
+      A run's place is one number, the tokens read so far, and its shard and offset come by division. Each shard gets
+      an index of where its documents start. The record of the snapshot, every shard with its checksum, is written
+      last, so a snapshot without a record was never finished, and a loader refuses it.
+    moves: [tiny-example, numbered-flow]
+    worked: >-
+      The snapshot is {{shards}}. The lighthouse article lands at the same token number in every build. Kestrel
+      saves its place as one number and resumes from it after a restart.
+    cost: 'A document may straddle two shards, and every rebuild must use the same tokenizer version.'
+    leaves_open: 'Tinkerboard''s next delivery arrives with its text encoding broken. Nothing yet stops it reaching a cut.'
+    numbers: [shard_tokens, shards]
+    term: shard
+    pictures: ['pack:docs', pack, map:shards]
+    ask: Kestrel stops on day nine. What does it save, and how does it find its place again?
+    wrong:
+      - says: Let each writer write its own files as it finishes
+        breaks: 'the order then follows which writer finished first, so two builds differ'
+      - says: Save the place as a file name and line
+        breaks: 'a resume then depends on how files were split, which changes with the number of writers'
+    exit: Why is a run's place one number, and why is the record written last?
+
+  - id: hold
+    title: Hold a batch that doesn't look like its source
+    reason:
+      kind: example
+      says: 'Tinkerboard''s delivery has its encoding broken. Each text is still long and in no known language, so some rules pass it, and Kestrel''s next snapshot would train on it for days.'
+    idea: >-
+      Check each batch before any cut may use it. The checker compares its statistics, such as pass rates, language
+      mix, bytes per token and length, with its own source's last thirty accepted batches. Over {{batch_docs}}, chance
+      moves a pass rate by only {{batch_se}}, so we hold on the source's own spread, five times over, not on chance.
+      A held batch stays in the raw store and is linked, but no cut selects it, which is quarantine. The watermark
+      only passes checked batches. A fixed reference batch per source catches a slow drift, and each new snapshot is
+      compared with the last one approved.
+    moves: [deciding-number, wrong-answer-failing]
+    worked: >-
+      Tinkerboard's batches usually have {{forum_bytes_per_token}}; this one is far outside its spread. It is held,
+      a person reads samples, and the source sends it again.
+    cost: 'A good batch is sometimes held and waits for a person. A new source has no history, so its first batches wait for a person too.'
+    leaves_open: 'A forum user asks for a post to be removed. Kestrel has read past it already.'
+    numbers: [batch_docs, batch_se, forum_bytes_per_token]
+    term: quarantine
+    pictures: ['batch-check:history', batch-check, map:hold]
+    ask: Tinkerboard's delivery passes most rules. How do we know it is broken before a run reads it?
+    wrong:
+      - says: Compare each batch with the one before it
+        breaks: 'a slow drift makes each batch look like the last'
+      - says: Watch the training loss
+        breaks: 'the loss finds it after a day of accelerators have trained on it'
+    exit: What is a batch compared against, and what does a held batch still take part in?
+
+  - id: remove
+    title: Remove a document without moving any token
+    reason:
+      kind: example
+      says: 'A forum user asks for a post to be removed within a week. Kestrel has saved its place a third of the way into its snapshot, past the post. Cutting the post out would move every token after it.'
+    idea: >-
+      Put the document on the removal list, and expand it to its text hash and its whole group of near copies. Future
+      cuts never select it. For each snapshot still read, write a new version of only the shards that hold it, with
+      its tokens replaced by padding, ids a run skips. Its length stays, so no other token moves and Kestrel's place
+      still points at the same text. The new version is checked, and becomes current; runs switch at their next shard.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      The post sits in one shard. Only that shard gets a new version and checksum; the other {{shards}} keep theirs.
+      Kestrel reads the padded shard if it comes back to it.
+    cost: Old snapshots keep holes, and what a model already learned from the post is the owners' decision, not the pipeline's.
+    leaves_open: 'That is the core. How thresholds are set, and copies that are paraphrases, come after.'
+    numbers: [shards]
+    term: padding
+    pictures: ['pad:before', pad, map:remove]
+    ask: A post must go from a snapshot Kestrel has read past. What happens to Kestrel's saved place?
+    wrong:
+      - says: Cut its tokens out and rewrite the snapshot
+        breaks: 'every later token moves, every later shard changes, and Kestrel''s place points at different text'
+      - says: Remove it only from future cuts
+        breaks: 'runs still reading the old snapshot keep reading it past the week allowed'
+    exit: Why does padding keep every run's place, and which shards change?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-in
+      title: Harbourline's delivery comes in
+      lines:
+        - 'The fetcher stores each object in the raw store under the hash of its bytes.'
+        - 'It commits the batch in the catalog, unique on the delivery id, and the documents get ingest numbers.'
+        - 'An annotator reads the batch once and writes each text''s facts and band keys.'
+        - 'The checker compares the batch with Harbourline''s history, and accepts it.'
+        - 'The link step links each new text to the earliest it confirms against, in ingest order.'
+    - id: flow-cut
+      title: Ravi cuts a snapshot
+      lines:
+        - 'Ravi asks for a cut. The catalog writes its row: watermark, rule version, seed, removal list.'
+        - 'The cut waits until linking has passed the watermark.'
+        - 'It applies the rules to stored facts, keeps one copy per group by rank, and scores only new texts.'
+        - 'The shard writer orders kept documents by the seeded hash, turns them into ids and writes shards.'
+        - 'It writes the record last; the checker compares the snapshot with the last one, and approves it.'
+        - 'Kestrel''s loader reads only an approved record.'
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: thresholds
+    title: Setting thresholds on labels people made
+    covers: 'a few thousand hand labels across sources, more near the threshold; both the share of kept that is good and the share of good that is kept, each with its error; per language family, since one source''s sample is too small; labellers who disagree on one source'
+  - id: safety
+    title: Unsafe text and personal details
+    covers: 'personal details scrubbed by the annotator before text is stored; unsafe text scored by the same small model; labelling the riskiest texts until enough unsafe ones are found to bound what the scorer misses'
+  - id: late-worker
+    title: An annotator that stalls and wakes up
+    covers: 'a lease renewed every minute; a sweeper hands a lapsed batch on with the next try number; files named by batch and try; the finished mark counts only from the current try'
+  - id: late-better-copy
+    title: A better copy arrives months later
+    covers: 'the publisher''s licensed archive holds an article kept from a feed; it links back into the same group; the next cut ranks it first; an old snapshot rebuilt sees only what is below its watermark, so it keeps the old copy'
+  - id: paraphrases
+    title: Paraphrases, translations and test sets
+    covers: 'runs of words can''t see a paraphrase; embeddings from a model can, run only on what survives the other filters, inside each language pair; the same band keys drop text that matches an evaluation set'
+  - id: old-rebuild
+    title: Rebuilding a snapshot from fourteen months ago
+    covers: 'the rule version names the annotator version, which names the old extractor''s sealed image; only the documents its shard indexes list are read again; checksums match the newest record, and differ from the first only in padded shards'
+
+pictures:
+  - id: question
+    shows: 'Sources deliver raw pages; a pipeline turns them into shards a training run reads'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The pipeline, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: every step
+    stages: [raw, measure, signature, bands, anchors, keeper, scorer, snapshot, shards, hold, remove]
+  - id: resend
+    shows: 'Harbourline''s delivery arriving twice and landing on one batch row'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: raw
+    stages: [twice, one-row]
+  - id: funnel
+    shows: 'Documents left after each stage, from the raw store to one snapshot'
+    kind: 'bar chart'
+    look: clean
+    where: measure
+  - id: facts
+    shows: 'One text''s stored facts, and two rules reading the same measure'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: measure
+    stages: [row, rules]
+  - id: runs
+    shows: 'The two lighthouse sentences cut into runs of five words, shared runs marked'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: signature
+    stages: [sentence, shared]
+  - id: signature
+    shows: 'Two copies'' signatures side by side, the values that agree marked'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: signature
+  - id: buckets
+    shows: 'Signatures cut into bands; texts with one equal band land in one bucket'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: bands
+    stages: [keys, bucket]
+  - id: lsh-curve
+    shows: 'Chance a pair is found, by how alike it is'
+    kind: 'bar chart'
+    look: clean
+    where: bands
+  - id: template
+    shows: 'One bucket of template copies: every pair, then links to the anchor'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: anchors
+    stages: [pairs, anchor]
+  - id: keeper
+    shows: 'The lighthouse group''s three copies, ranked, and the one kept'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: keeper
+    stages: [copies, kept]
+  - id: cascade
+    shows: 'The filters in order of cost, and how many texts reach each'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: scorer
+  - id: scorer-cost
+    shows: 'Cost of scoring: the large model on every text, the small scorer'
+    kind: 'bar chart'
+    look: clean
+    where: scorer
+  - id: versions
+    shows: 'A snapshot''s row, and the stores it points into'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: snapshot
+    stages: [row, stores]
+  - id: keep-or-rebuild
+    shows: 'Keeping copies of a year''s snapshots, the raw store, one rebuild'
+    kind: 'bar chart'
+    look: clean
+    where: snapshot
+  - id: pack
+    shows: 'Documents in seeded order laid end to end, cut into shards; a run''s place'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: shards
+    stages: [docs, cut]
+  - id: batch-check
+    shows: 'Tinkerboard''s bytes per token over its last batches, and the broken one'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: hold
+    stages: [history, broken]
+  - id: pad
+    shows: 'A shard before and after the post is padded; Kestrel''s place unmoved'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: remove
+    stages: [before, after]
+  - id: flow-in
+    shows: 'Harbourline''s delivery coming in'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: flow-cut
+    shows: 'Ravi cutting a snapshot'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
