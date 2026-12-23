@@ -1,8 +1,10 @@
-The map has `n` cities, labelled `0` through `n - 1`. Some pairs of cities are joined by a two-way road. `edges[i] = [from, to, weight]` describes one road and its length. `distance_threshold` is the largest distance that still counts as close.
+There are `n` cities, labelled `0` to `n - 1`. Some pairs are joined by a two-way road: `edges[i] = [from, to, weight]` is a road between cities `from` and `to`, and `weight` is its length.
 
-Two cities are close when the shortest route between them, which may pass through other cities, has length at most `distance_threshold`. If there is no route at all, the cities are not close. A city is never close to itself.
+A trip follows one or more roads, and its length is the sum of theirs. Two different cities are close when the shortest trip between them is at most `distance_threshold` long. If no trip joins them, they are not close.
 
-Return the city with the fewest close cities. If several cities tie for the fewest, return the largest of their labels.
+<figure data-figure="question"></figure>
+
+Return the city with the fewest close cities. If several cities tie, return the one with the largest label.
 
 ## Constraints
 
@@ -11,4 +13,4 @@ Return the city with the fewest close cities. If several cities tie for the fewe
 - `edges[i].length == 3`
 - `0 <= from < to < n`
 - `1 <= weight, distance_threshold <= 10^4`
-- Every pair `(from, to)` appears at most once.
+- Each pair `(from, to)` appears at most once.
