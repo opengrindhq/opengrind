@@ -1,19 +1,36 @@
 ## Build words one group at a time
 
-Start with a single empty word. Read the string from left to right. A plain letter adds that letter to every word built so far. A group in braces adds one copy of each word for every option: each word is extended by `a`, then by `b`, and so on.
+For two groups, two nested loops would list every word. But the string can hold any number of groups, so we can't know how many loops to write.
 
-Because the groups do not affect one another, growing the list one group at a time produces every word the string stands for, and no word twice. When the string ends, sort the list once, since the build order follows the order the options were written and need not be sorted.
+Read the string one place at a time instead, and keep a list of all the words so far. Begin with one empty word.
 
-On the first example, `s = "{a,b}c{d,e}f"`:
+- **A plain letter** goes on the end of every word. The number of words stays the same.
+- **A group in braces** splits every word. Each word is copied once for each option, with that option on its end. So 2 words and a group of 2 options make 4 words.
 
-| Read | Words so far |
-|---|---|
-| start | `""` |
-| `{a,b}` | `a`, `b` |
-| `c` | `ac`, `bc` |
-| `{d,e}` | `acd`, `ace`, `bcd`, `bce` |
-| `f` | `acdf`, `acef`, `bcdf`, `bcef` |
+This works because the places don't affect each other. A group offers the same options whatever letters came before it, so every word so far must take every option.
 
-These four are already sorted, so the answer is `acdf`, `acef`, `bcdf`, `bcef`.
+The picture below runs this on `"{d,b}o{t,g}s"`. Watch each column fill from the one before it. Only the groups make a word split in two.
 
-The number of words is the product of the option counts, and each word has at most 50 letters. The build takes time proportional to the total size of the output. Sorting adds a log factor on the number of words. Space is the size of the output.
+<figure data-figure="grow"></figure>
+
+The full set of choices, one from each group, is called a cartesian product.
+
+### Why nothing is missed or repeated
+
+Take any word the string can stand for. Its first letter names one line from the empty word, its second letter names the next, and so on. So exactly one path ends at that word. The code builds every path once, so it finds the word once.
+
+### The traps
+
+**The order.** The words come out in the order the braces list the options. For `"{b,a}"` that is `b`, then `a`, but the answer is `a`, `b`. So sort the list at the end. The test `unsorted-options` catches a missing sort.
+
+Sorting the options inside each group before using them works too. Every word has the same length, so the list then stays in order as it grows.
+
+**The last letters.** Letters after the last closing brace still belong to every word. Code that only acts when it meets a group can drop them. The test `trailing-letter` catches this.
+
+### Cost
+
+Call the number of words `R` and the length of each word `L`. `R` is the product of the group sizes.
+
+There are `L` places, and each one writes out at most `R` words of at most `L` letters. That is O(R × L²) time. The sort compares words about R × log R times, and one comparison reads up to `L` letters. So the total is O(R × L² + R × L × log R).
+
+The lists hold at most `R` words of `L` letters each, so the space is O(R × L). The answer alone needs that much.

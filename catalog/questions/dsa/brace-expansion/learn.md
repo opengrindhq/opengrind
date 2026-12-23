@@ -1,26 +1,31 @@
 ## Pattern
 
-Expand a pattern of positions, each with a set of choices, into every combination of choices.
+Build every combination of choices by growing a list: one place at a time, every partial word takes every option.
 
 ## Key insight
 
-Each position multiplies the words built so far by its number of choices. Plain letters multiply by one. Growing the list position by position builds every combination once, and nothing else.
+A group offers the same options whatever came before it. So it multiplies the words so far by its number of options, and a plain letter multiplies them by one.
 
 ## Questions that lead there
 
-1. If a position has three options, how many words does it turn one word into?
-2. A plain letter has only one option. What does it do to the number of words?
-3. If you build the words in the order the string is read, are they in the order the question wants?
-4. What happens to a letter at the very end of the string?
-5. How would you check the number of words before you build them?
+1. Show `question`. How many letters does each word have, and which places give you a choice?
+2. How would you list the words for exactly two groups? Why does that plan fail when you don't know how many groups there are?
+3. Suppose you hold every word for the part you have read. The next character is a plain letter. What happens to each word, and to the number of words?
+4. Now the next thing is a group of two options. What does one word turn into? What do all of them turn into?
+5. Does it matter which letters a word already has when it takes an option?
+6. What list should you begin with, so that the first place needs no special case?
+7. Show `grow`, then step through it. Which steps make words split, and which don't?
+8. Pick any word in the last column. How many paths lead to it? What does that say about missing words and repeats?
+9. Before the last step, are the words in the order the question wants? What decides the order they are in?
+10. How would you work out the number of words before building any?
 
 ## Traps
 
-- **Not sorting.** Ask what order the options come out in, and whether the question asks for it. Let them run `unsorted-options`.
-- **Groups out of order.** Ask whether the words built from two groups are sorted just because each group is. Let them run `unsorted-two-groups`.
-- **The tail.** Ask what happens to letters after the last brace. Let them run `trailing-letter`.
+- **Not sorting.** Ask: "What order do the options come out in, and what order does the question ask for?" Let them run `unsorted-options`, then `unsorted-two-groups`.
+- **The tail.** Ask: "What happens to letters after the last closing brace?" Let them run `trailing-letter`, then step through the picture to the letter after the last group.
+- **Beginning with an empty list.** Ask: "If there are no words yet, what is there to add the first letter to?" Let them run `one-letter`: the list stays empty for ever.
 
 ## Prerequisites
 
-- Strings and indexing. Finding the closing brace after an opening one.
-- Building every combination of choices, one position at a time.
+- Strings and indexing, and finding the closing brace after an opening one.
+- Loops inside loops, and building a new list from an old one.

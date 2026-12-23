@@ -23,5 +23,6 @@ function braceExpansion(s) {
             i++;
         }
     }
-    return words.sort();
+    words.sort();
+    return words;
 }
