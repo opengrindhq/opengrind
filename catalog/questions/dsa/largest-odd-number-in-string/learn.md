@@ -1,27 +1,30 @@
 ## Pattern
 
-Read the string from one end and stop at the first place where the answer is settled.
+A greedy scan from the right, which stops at the first digit that settles the answer.
 
 ## Key insight
 
-A piece is odd when its last digit is odd. The string has no leading zero, so the longest piece that starts at the front and ends at an odd digit is the largest odd piece. The right end of that piece is the last odd digit in the string.
+The last digit alone makes a piece odd or even, so one digit settles every piece that ends there. The string has no zero in front, so the longest odd piece is the largest. It runs from the front to the last odd digit.
 
 ## Questions that lead there
 
-1. What decides whether a piece is odd? Which digit matters?
-2. Compare two odd pieces that end at the same digit. Which one is bigger?
-3. Which odd digit gives the longest piece that starts at the front?
-4. If you scan from the right, when can you stop?
-5. Why can a shorter piece never beat a longer one here?
-6. What do you return when there is no odd digit at all?
+1. Show `question`. Which pieces of this string are odd? What did you look at to decide?
+2. How would you find the largest odd piece with no cleverness at all? Show `every-piece`, then step through it.
+3. In the last rows of that grid, what was wasted?
+4. Now look down one column. What do all its pieces share? Show `scan` at its start.
+5. If that digit is even, how many pieces can you rule out at once? Step through `scan` until it meets an odd digit.
+6. In the column that ends at that odd digit, which piece is the largest, and why?
+7. Could a piece in a column further left still win? Now show the last step of `scan`.
+8. What do you return when the scan meets no odd digit?
 
 ## Traps
 
-- **Taking only the odd digit.** Ask: "Is 9 bigger than 13579?" Let them run `ascending-odds`.
-- **Cutting at the first odd digit.** Ask whether a later odd digit can end a longer piece. Let them run `best-inside`.
+- **Returning only the odd digit.** Ask: "Is 9 bigger than 13579?" Let them run `ascending-odds`.
+- **Cutting at the first odd digit from the left.** Ask whether a later odd digit can end a longer piece. Let them run `best-inside`.
 - **Forgetting the empty answer.** Ask what to return when every digit is even. Let them run `all-twos`.
+- **Turning the whole string into an integer.** Ask how many digits it can have. Only one digit at a time needs to be a number.
 
 ## Prerequisites
 
-- Indexing into strings and slicing them.
-- Comparing numbers by their digit count first, when there are no leading zeros.
+- Indexing into a string and slicing it.
+- With no leading zeros, the number with more digits is larger.
