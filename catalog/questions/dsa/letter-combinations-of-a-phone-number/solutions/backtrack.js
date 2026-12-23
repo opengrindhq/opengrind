@@ -3,18 +3,18 @@ const KEYPAD = ["", "", "abc", "def", "ghi", "jkl", "mno", "pqrs", "tuv", "wxyz"
 function letterCombinations(digits) {
   const words = [];
   if (digits.length === 0) return words;
-  const word = [];
-  function choose(position) {
+  function choose(position, word) {
     if (position === digits.length) {
       words.push(word.join(""));
       return;
     }
-    for (const letter of KEYPAD[Number(digits[position])]) {
+    const letters = KEYPAD[Number(digits[position])];
+    for (const letter of letters) {
       word.push(letter);
-      choose(position + 1);
+      choose(position + 1, word);
       word.pop();
     }
   }
-  choose(0);
+  choose(0, []);
   return words;
 }
