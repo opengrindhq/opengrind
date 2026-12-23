@@ -1,6 +1,8 @@
-You get a row of integers. Some of them may be negative. A subarray is a run of neighbouring numbers in the row, with at least one number in it.
+You get a list of integers `nums`, and some of them may be negative. A subarray is a run of neighbouring numbers in the list, with at least one number in it.
 
-Find the shortest subarray whose total is at least `k`, and return how many numbers it has. If no subarray reaches `k`, return -1.
+Find the shortest subarray whose total is `k` or more, and return how many numbers it has. If no subarray's total reaches `k`, return -1.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

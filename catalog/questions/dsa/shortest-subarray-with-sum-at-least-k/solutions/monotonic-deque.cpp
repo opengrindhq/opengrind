@@ -16,11 +16,15 @@ public:
         // Indexes into prefix, with increasing prefix values from front to back.
         deque<int> candidates;
         for (int j = 0; j <= n; j++) {
-            while (!candidates.empty() && prefix[j] - prefix[candidates.front()] >= k) {
-                best = min(best, j - candidates.front());
+            long long total = prefix[j];
+            // A run ending here reaches k when the total before it is at most this.
+            long long limit = total - k;
+            while (!candidates.empty() && prefix[candidates.front()] <= limit) {
+                int length = j - candidates.front();
+                best = min(best, length);
                 candidates.pop_front();
             }
-            while (!candidates.empty() && prefix[candidates.back()] >= prefix[j]) {
+            while (!candidates.empty() && prefix[candidates.back()] >= total) {
                 candidates.pop_back();
             }
             candidates.push_back(j);

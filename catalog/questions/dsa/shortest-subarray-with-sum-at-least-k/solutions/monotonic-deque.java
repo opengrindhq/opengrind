@@ -10,10 +10,15 @@ class Solution {
         // Indexes into prefix, with increasing prefix values from front to back.
         Deque<Integer> candidates = new ArrayDeque<>();
         for (int j = 0; j <= n; j++) {
-            while (!candidates.isEmpty() && prefix[j] - prefix[candidates.peekFirst()] >= k) {
-                best = Math.min(best, j - candidates.pollFirst());
+            long total = prefix[j];
+            // A run ending here reaches k when the total before it is at most this.
+            long limit = total - k;
+            while (!candidates.isEmpty() && prefix[candidates.peekFirst()] <= limit) {
+                int length = j - candidates.peekFirst();
+                best = Math.min(best, length);
+                candidates.pollFirst();
             }
-            while (!candidates.isEmpty() && prefix[candidates.peekLast()] >= prefix[j]) {
+            while (!candidates.isEmpty() && prefix[candidates.peekLast()] >= total) {
                 candidates.pollLast();
             }
             candidates.addLast(j);
