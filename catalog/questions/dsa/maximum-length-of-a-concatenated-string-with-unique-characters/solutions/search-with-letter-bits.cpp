@@ -1,12 +1,14 @@
+#include <algorithm>
 #include <string>
-#include <utility>
 #include <vector>
 using namespace std;
 
 class Solution {
 public:
     int maxLength(vector<string>& arr) {
-        vector<pair<int, int>> words;
+        // Keep the words that repeat no letter, each with its letters as one flag per bit.
+        words.clear();
+        flags.clear();
         for (const string& w : arr) {
             int bits = 0;
             bool ok = true;
@@ -18,22 +20,29 @@ public:
                 }
                 bits |= bit;
             }
-            if (ok) words.push_back({bits, (int)w.size()});
+            if (ok) {
+                words.push_back(w);
+                flags.push_back(bits);
+            }
         }
         best = 0;
-        search(words, 0, 0, 0);
+        search(0, 0, 0);
         return best;
     }
 
 private:
+    vector<string> words;
+    vector<int> flags;
     int best = 0;
 
-    void search(const vector<pair<int, int>>& words, int start, int used, int total) {
-        if (total > best) best = total;
+    void search(int start, int used, int total) {
+        best = max(best, total);
         for (int j = start; j < (int)words.size(); j++) {
-            if ((used & words[j].first) == 0) {
-                search(words, j + 1, used | words[j].first, total + words[j].second);
-            }
+            int bits = flags[j];
+            int length = words[j].size();
+            int joined = total + length;
+            int clash = used & bits;  // the letters this word shares with the words taken
+            if (clash == 0) search(j + 1, used | bits, joined);
         }
     }
 };

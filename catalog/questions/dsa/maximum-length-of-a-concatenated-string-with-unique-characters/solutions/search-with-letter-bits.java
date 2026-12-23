@@ -1,33 +1,41 @@
 class Solution {
+    private List<String> words;
+    private List<Integer> flags;
     private int best;
 
     public int maxLength(String[] arr) {
-        List<int[]> words = new ArrayList<>();
+        // Keep the words that repeat no letter, each with its letters as one flag per bit.
+        words = new ArrayList<>();
+        flags = new ArrayList<>();
         for (String w : arr) {
             int bits = 0;
             boolean ok = true;
-            for (char ch : w.toCharArray()) {
-                int bit = 1 << (ch - 'a');
+            for (int i = 0; i < w.length(); i++) {
+                int bit = 1 << (w.charAt(i) - 'a');
                 if ((bits & bit) != 0) {
                     ok = false;
                     break;
                 }
                 bits |= bit;
             }
-            if (ok) words.add(new int[] {bits, w.length()});
+            if (ok) {
+                words.add(w);
+                flags.add(bits);
+            }
         }
         best = 0;
-        search(words, 0, 0, 0);
+        search(0, 0, 0);
         return best;
     }
 
-    private void search(List<int[]> words, int start, int used, int total) {
+    private void search(int start, int used, int total) {
         best = Math.max(best, total);
         for (int j = start; j < words.size(); j++) {
-            int[] word = words.get(j);
-            if ((used & word[0]) == 0) {
-                search(words, j + 1, used | word[0], total + word[1]);
-            }
+            int bits = flags.get(j);
+            int length = words.get(j).length();
+            int joined = total + length;
+            int clash = used & bits; // the letters this word shares with the words taken
+            if (clash == 0) search(j + 1, used | bits, joined);
         }
     }
 }

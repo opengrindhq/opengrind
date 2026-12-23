@@ -1,27 +1,32 @@
-def max_length(arr):
-    # Each usable word becomes (its letters as flags, its length).
+def max_length(arr: list[str]) -> int:
+    # Keep the words that repeat no letter, each with its letters as one flag per bit.
     words = []
+    flags = []
     for w in arr:
         bits = 0
         ok = True
         for ch in w:
-            bit = 1 << (ord(ch) - 97)
+            bit = 1 << (ord(ch) - ord("a"))
             if bits & bit:
                 ok = False
                 break
             bits |= bit
         if ok:
-            words.append((bits, len(w)))
+            words.append(w)
+            flags.append(bits)
 
     best = 0
 
-    def search(start, used, total):
+    def search(start: int, used: int, total: int) -> None:
         nonlocal best
         best = max(best, total)
         for j in range(start, len(words)):
-            bits, length = words[j]
-            if used & bits == 0:
-                search(j + 1, used | bits, total + length)
+            bits = flags[j]
+            length = len(words[j])
+            joined = total + length
+            clash = used & bits  # the letters this word shares with the words taken
+            if clash == 0:
+                search(j + 1, used | bits, joined)
 
     search(0, 0, 0)
     return best
