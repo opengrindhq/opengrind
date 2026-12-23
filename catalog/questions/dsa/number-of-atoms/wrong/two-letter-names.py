@@ -25,7 +25,8 @@ def count_of_atoms(formula: str) -> str:
             start = i
             while i < n and formula[i].isdigit():
                 i += 1
-            frames[-1][name] = frames[-1].get(name, 0) + int(formula[start:i] or 1)
+            count = int(formula[start:i] or 1)
+            frames[-1][name] = frames[-1].get(name, 0) + count
     out = []
     for name in sorted(frames[0]):
         out.append(name)
