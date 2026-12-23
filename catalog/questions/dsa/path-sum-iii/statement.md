@@ -1,9 +1,15 @@
-A binary tree has a value in every node. Given its `root` and a number `target_sum`, count the downward paths whose node values add up to `target_sum`.
+You are given the `root` of a binary tree with an integer in each node, and an integer `target_sum`. The tree may be empty, and values may repeat.
 
-A downward path goes from a node to a node below it, following child links. It may start and end at any nodes, not only at the root or at leaves. Two paths count as different if they use different nodes.
+A downward path starts at any node and follows links from parent to child. It may stop at any node, so it need not begin at the root or end at a leaf. A single node is a path too.
+
+<figure data-figure="question"></figure>
+
+Return how many downward paths have node values that add up to `target_sum`. Two paths are different if they use different nodes, even when the values are the same.
+
+The tree is written as a list, one level at a time from the top, left to right, with `null` for a missing child. Trailing `null` entries are left out. So `[1, 2, 3, 4, 5, null, 6]` is the tree in the picture, where 3 has a right child 6 and no left child.
 
 ## Constraints
 
-- The number of nodes is in the range `[0, 1000]`.
+- `0 <= number of nodes <= 1000`
 - `-10^9 <= node value <= 10^9`
 - `-1000 <= target_sum <= 1000`

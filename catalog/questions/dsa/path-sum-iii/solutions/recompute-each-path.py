@@ -10,9 +10,10 @@ def path_sum(root, target_sum: int) -> int:
                 order.append(child)
     found = 0
     for end in order:
+        starts, sums = [], []  # every node a path ending here can start at, and that path's sum
         start = end
         while start is not None:
-            # Add the values from start down to end again each time, instead of reusing a total.
+            # Add the values from end up to start again each time, instead of reusing a total.
             total = 0
             node = end
             while True:
@@ -20,6 +21,8 @@ def path_sum(root, target_sum: int) -> int:
                 if node is start:
                     break
                 node = parent[node]
+            starts.append(start)
+            sums.append(total)
             if total == target_sum:
                 found += 1
             start = parent[start]
