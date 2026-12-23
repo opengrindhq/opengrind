@@ -1,11 +1,13 @@
-You are given a positive whole number as a binary string `s`, with its most significant digit first.
+You are given a positive integer as a binary string `s`, with its most significant digit first.
 
-Repeat the following step until the number is 1:
+Repeat this step until the number is 1:
 
 - If the number is even, divide it by 2.
 - If the number is odd, add 1 to it.
 
-Return how many steps it takes. The input always reaches 1.
+Return how many steps it takes. The number always reaches 1. If it is 1 at the start, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
