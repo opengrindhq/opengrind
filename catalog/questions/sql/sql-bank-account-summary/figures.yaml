@@ -1,0 +1,355 @@
+format: 1
+tables:
+  dataset: four-wallets
+  queries:
+    wallets: SELECT wallet_id, holder_name, opening_credit FROM wallets ORDER BY wallet_id
+    transfers: SELECT from_wallet, to_wallet, amount FROM transfers ORDER BY transfer_id
+    amir_sends: |
+      SELECT w.holder_name, t.amount FROM wallets w JOIN transfers t ON t.from_wallet = w.wallet_id
+      WHERE w.wallet_id = 1 ORDER BY t.transfer_id
+    amir_receives: |
+      SELECT w.holder_name, t.amount FROM wallets w JOIN transfers t ON t.to_wallet = w.wallet_id
+      WHERE w.wallet_id = 1 ORDER BY t.transfer_id
+    amir_joined: |
+      SELECT w.holder_name, s.amount, r.amount
+      FROM wallets w
+      LEFT JOIN transfers s ON s.from_wallet = w.wallet_id
+      LEFT JOIN transfers r ON r.to_wallet = w.wallet_id
+      WHERE w.wallet_id = 1
+      ORDER BY s.transfer_id, r.transfer_id
+    amir_sums: |
+      SELECT w.holder_name, SUM(s.amount), SUM(r.amount)
+      FROM wallets w
+      LEFT JOIN transfers s ON s.from_wallet = w.wallet_id
+      LEFT JOIN transfers r ON r.to_wallet = w.wallet_id
+      WHERE w.wallet_id = 1
+      GROUP BY w.wallet_id, w.holder_name ORDER BY w.wallet_id
+    by_sender: SELECT from_wallet, amount FROM transfers ORDER BY from_wallet, transfer_id
+    sent: SELECT from_wallet, SUM(amount) FROM transfers GROUP BY from_wallet ORDER BY from_wallet
+    by_receiver: SELECT to_wallet, amount FROM transfers ORDER BY to_wallet, transfer_id
+    received: SELECT to_wallet, SUM(amount) FROM transfers GROUP BY to_wallet ORDER BY to_wallet
+    plain_rows: |
+      WITH sent AS (SELECT from_wallet AS wallet_id, SUM(amount) AS total FROM transfers GROUP BY from_wallet),
+           received AS (SELECT to_wallet AS wallet_id, SUM(amount) AS total FROM transfers GROUP BY to_wallet)
+      SELECT w.holder_name, r.total, s.total
+      FROM wallets w JOIN sent s ON s.wallet_id = w.wallet_id JOIN received r ON r.wallet_id = w.wallet_id
+      ORDER BY w.wallet_id
+    lost: |
+      SELECT w.wallet_id, w.holder_name FROM wallets w
+      WHERE w.wallet_id NOT IN (SELECT from_wallet FROM transfers) OR w.wallet_id NOT IN (SELECT to_wallet FROM transfers)
+      ORDER BY w.wallet_id
+    left_rows: |
+      WITH sent AS (SELECT from_wallet AS wallet_id, SUM(amount) AS total FROM transfers GROUP BY from_wallet),
+           received AS (SELECT to_wallet AS wallet_id, SUM(amount) AS total FROM transfers GROUP BY to_wallet)
+      SELECT w.holder_name, r.total, s.total
+      FROM wallets w LEFT JOIN sent s ON s.wallet_id = w.wallet_id LEFT JOIN received r ON r.wallet_id = w.wallet_id
+      ORDER BY w.wallet_id
+    blank: |
+      WITH sent AS (SELECT from_wallet AS wallet_id, SUM(amount) AS total FROM transfers GROUP BY from_wallet),
+           received AS (SELECT to_wallet AS wallet_id, SUM(amount) AS total FROM transfers GROUP BY to_wallet)
+      SELECT w.holder_name, w.opening_credit, r.total, s.total, ROUND(w.opening_credit + r.total - s.total, 2)
+      FROM wallets w LEFT JOIN sent s ON s.wallet_id = w.wallet_id LEFT JOIN received r ON r.wallet_id = w.wallet_id
+      ORDER BY w.wallet_id
+    filled: |
+      WITH sent AS (SELECT from_wallet AS wallet_id, SUM(amount) AS total FROM transfers GROUP BY from_wallet),
+           received AS (SELECT to_wallet AS wallet_id, SUM(amount) AS total FROM transfers GROUP BY to_wallet)
+      SELECT w.holder_name, w.opening_credit, COALESCE(r.total, 0), COALESCE(s.total, 0),
+             ROUND(w.opening_credit + COALESCE(r.total, 0) - COALESCE(s.total, 0), 2)
+      FROM wallets w LEFT JOIN sent s ON s.wallet_id = w.wallet_id LEFT JOIN received r ON r.wallet_id = w.wallet_id
+      ORDER BY w.wallet_id
+    loose: |
+      WITH sent AS (SELECT from_wallet AS wallet_id, SUM(amount) AS total FROM transfers GROUP BY from_wallet),
+           received AS (SELECT to_wallet AS wallet_id, SUM(amount) AS total FROM transfers GROUP BY to_wallet),
+           balances AS (
+             SELECT w.holder_name AS holder_name,
+                    ROUND(w.opening_credit + COALESCE(r.total, 0) - COALESCE(s.total, 0), 2) AS closing_balance
+             FROM wallets w LEFT JOIN sent s ON s.wallet_id = w.wallet_id LEFT JOIN received r ON r.wallet_id = w.wallet_id)
+      SELECT holder_name, closing_balance, CASE WHEN closing_balance <= 0 THEN 'yes' ELSE 'no' END
+      FROM balances ORDER BY holder_name, closing_balance
+    result: |
+      WITH sent AS (SELECT from_wallet AS wallet_id, SUM(amount) AS total FROM transfers GROUP BY from_wallet),
+           received AS (SELECT to_wallet AS wallet_id, SUM(amount) AS total FROM transfers GROUP BY to_wallet),
+           balances AS (
+             SELECT w.holder_name AS holder_name,
+                    ROUND(w.opening_credit + COALESCE(r.total, 0) - COALESCE(s.total, 0), 2) AS closing_balance
+             FROM wallets w LEFT JOIN sent s ON s.wallet_id = w.wallet_id LEFT JOIN received r ON r.wallet_id = w.wallet_id)
+      SELECT holder_name, closing_balance, CASE WHEN closing_balance < 0 THEN 'yes' ELSE 'no' END AS limit_breached
+      FROM balances ORDER BY holder_name, closing_balance
+    signed: |
+      SELECT wallet_id, delta FROM (
+        SELECT to_wallet AS wallet_id, amount AS delta, transfer_id FROM transfers
+        UNION ALL
+        SELECT from_wallet, -amount, transfer_id FROM transfers)
+      ORDER BY wallet_id, transfer_id
+    net: |
+      SELECT wallet_id, SUM(delta) FROM (
+        SELECT to_wallet AS wallet_id, amount AS delta FROM transfers
+        UNION ALL
+        SELECT from_wallet, -amount FROM transfers)
+      GROUP BY wallet_id ORDER BY wallet_id
+    n_wallets: {value: true, sql: "SELECT COUNT(*) FROM wallets"}
+  answer: result
+figures:
+  - id: scheme
+    title: The wallets and the transfers
+    look: sketch
+    say:
+      stages:
+        holders: "The answer needs one row for each of these {{given.n_wallets}} wallets: what it holds after all the transfers, and whether that is below zero."
+        moves: "Each transfer names two wallets: it takes from one and adds to the other. {{given.wallets[0][1]}}, wallet {{given.wallets[0][0]}}, is on both sides; {{given.wallets[3][1]}}, wallet {{given.wallets[3][0]}}, is in no transfer."
+    figures:
+      - id: holders
+        form: grid
+        title: wallets
+        reveal: [{id: holders, role: setup, label: the wallets}]
+        grid:
+          style: table
+          columns: [wallet_id, holder_name, opening_credit]
+          tones: [{is: "1", tone: c1}, {is: "2", tone: c2}, {is: "3", tone: c3}, {is: "4", tone: c4}, {is: Amir, tone: c1}, {is: Bea, tone: c2}, {is: Cleo, tone: c3}, {is: Drew, tone: c4}]
+          from: {each: "{{given.wallets}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: moves
+        form: grid
+        title: transfers
+        reveal: [{id: moves, role: setup, label: "the transfers, each with a sender and a receiver"}]
+        grid:
+          style: table
+          columns: [from_wallet, to_wallet, amount]
+          tones: [{is: "1", tone: c1}, {is: "2", tone: c2}, {is: "3", tone: c3}]
+          from: {each: "{{given.transfers}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[holders], [moves]]
+
+  - id: counted-twice
+    title: Joining the transfers twice, for one wallet
+    look: sketch
+    say:
+      stages:
+        out: "Follow {{given.wallets[0][1]}} alone, who is on both sides. {{given.wallets[0][1]}} sent {{given.amir_sends[0][1]}} and {{given.amir_sends[1][1]}}, so {{given.sent[0][1]}} went out."
+        in: "{{given.wallets[0][1]}} also received {{given.amir_receives[0][1]}}, once. The right totals are {{given.sent[0][1]}} sent and {{given.received[0][1]}} received."
+        pairs: "Now join both lists to the wallet at once. Every sent row pairs with every received row, so the one received {{given.amir_receives[0][1]}} stands in two rows."
+        sums: "Adding up the joined rows gives {{given.amir_sums[0][2]}} received, but only {{given.amir_receives[0][1]}} came in. The two sides have to be added up apart."
+    figures:
+      - id: out
+        form: grid
+        title: Sent
+        reveal: [{id: out, role: setup, label: what the wallet sent}]
+        grid:
+          style: table
+          columns: [holder_name, amount]
+          from: {each: "{{given.amir_sends}}", pick: ["[0]", "[1]"]}
+      - id: in
+        form: grid
+        title: Received
+        reveal: [{id: in, role: setup, label: what the wallet received}]
+        grid:
+          style: table
+          columns: [holder_name, amount]
+          from: {each: "{{given.amir_receives}}", pick: ["[0]", "[1]"]}
+      - id: pairs
+        form: grid
+        title: Both joined to the wallet
+        reveal: [{id: pairs, role: answer, label: "the joined rows, with the received amount repeated"}]
+        grid:
+          style: table
+          columns: [holder_name, sent, received]
+          from: {each: "{{given.amir_joined}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: sums
+        form: grid
+        title: Added up
+        reveal: [{id: sums, role: answer, label: "the totals, with too much received"}]
+        grid:
+          style: table
+          columns: [holder_name, sent, received]
+          from: {each: "{{given.amir_sums}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[out, in], [pairs], [sums]]
+    marks:
+      - {id: once, kind: highlight, at: ["in:0/1"], tone: accent, reveal: in}
+      - {id: repeated, kind: highlight, at: ["pairs:0/2", "pairs:1/2"], tone: bad, reveal: pairs}
+      - {id: too-much, kind: highlight, at: ["sums:0/2"], tone: bad, reveal: sums}
+
+  - id: two-totals
+    title: One total for each side
+    look: sketch
+    say:
+      stages:
+        senders: "Take the senders alone, sorted by wallet. Each colour is one wallet."
+        sent: "Each sender's rows become one total. {{given.wallets[0][1]}}, wallet {{given.sent[0][0]}}, sent {{given.by_sender[0][1]}} and {{given.by_sender[1][1]}}, so {{given.sent[0][1]}}."
+        receivers: "Now the same transfers again, by who received them."
+        received: "{{given.wallets[0][1]}} received {{given.received[0][1]}}, counted once. {{given.wallets[3][1]}}, wallet {{given.wallets[3][0]}}, moved nothing and so is in neither total."
+    figures:
+      - id: senders
+        form: grid
+        title: Transfers by sender
+        reveal: [{id: senders, role: setup, label: the transfers sorted by sender}]
+        grid:
+          style: table
+          columns: [from_wallet, amount]
+          tones: [{is: "1", tone: c1}, {is: "2", tone: c2}, {is: "3", tone: c3}]
+          from: {each: "{{given.by_sender}}", pick: ["[0]", "[1]"]}
+      - id: sent
+        form: grid
+        title: Total sent
+        reveal: [{id: sent, role: answer, label: one sent total for each sender}]
+        grid:
+          style: table
+          columns: [from_wallet, total]
+          tones: [{is: "1", tone: c1}, {is: "2", tone: c2}, {is: "3", tone: c3}]
+          from: {each: "{{given.sent}}", pick: ["[0]", "[1]"]}
+      - id: receivers
+        form: grid
+        title: Transfers by receiver
+        reveal: [{id: receivers, role: answer, label: the transfers sorted by receiver}]
+        grid:
+          style: table
+          columns: [to_wallet, amount]
+          tones: [{is: "1", tone: c1}, {is: "2", tone: c2}, {is: "3", tone: c3}]
+          from: {each: "{{given.by_receiver}}", pick: ["[0]", "[1]"]}
+      - id: received
+        form: grid
+        title: Total received
+        reveal: [{id: received, role: answer, label: one received total for each receiver}]
+        grid:
+          style: table
+          columns: [to_wallet, total]
+          tones: [{is: "1", tone: c1}, {is: "2", tone: c2}, {is: "3", tone: c3}]
+          from: {each: "{{given.received}}", pick: ["[0]", "[1]"]}
+    rows: [[senders, sent], [receivers, received]]
+
+  - id: which-join
+    title: The totals beside the wallets, two joins
+    look: sketch
+    say:
+      stages:
+        plain: "A plain join keeps a wallet only if it has both totals. Only {{given.plain_rows[0][0]}} has both."
+        lost: "{{given.lost[0][1]}} has no sent total, {{given.lost[1][1]}} has no received total and {{given.lost[2][1]}} has neither. So the plain join drops all of them."
+        left: "A left join from wallets keeps every wallet. {{given.left_rows[1][0]}} sent nothing, so the sent total there is NULL, a missing value."
+    figures:
+      - id: plain
+        form: grid
+        title: Plain join
+        reveal: [{id: plain, role: setup, label: "a plain join: only the wallet with both totals"}]
+        grid:
+          style: table
+          columns: [holder_name, received, sent]
+          tones: [{is: Amir, tone: c1}]
+          from: {each: "{{given.plain_rows}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: lost
+        form: grid
+        title: Wallets it drops
+        reveal: [{id: lost, role: setup, label: the wallets the plain join drops}]
+        grid:
+          style: table
+          columns: [wallet_id, holder_name]
+          tones: [{is: Bea, tone: bad}, {is: Cleo, tone: bad}, {is: Drew, tone: bad}]
+          from: {each: "{{given.lost}}", pick: ["[0]", "[1]"]}
+      - id: left
+        form: grid
+        title: Left join from wallets
+        reveal: [{id: left, role: answer, label: "a left join: every wallet stays"}]
+        grid:
+          style: table
+          columns: [holder_name, received, sent]
+          tones: [{is: Amir, tone: c1}, {is: Bea, tone: c2}, {is: Cleo, tone: c3}, {is: Drew, tone: c4}, {is: "NULL", tone: muted}]
+          from: {each: "{{given.left_rows}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[plain, lost], [left]]
+
+  - id: missing-side
+    title: Opening credit, plus received, minus sent
+    look: sketch
+    say:
+      stages:
+        blank: "Any sum with a NULL in it is NULL. One missing total wipes out the whole balance, even for {{given.blank[1][0]}}, who received {{given.blank[1][2]}}."
+        filled: "COALESCE puts {{given.filled[1][3]}} where a total is missing. {{given.filled[1][0]}} gets {{given.filled[1][1]}} + {{given.filled[1][2]}} - {{given.filled[1][3]}} = {{given.filled[1][4]}}, and {{given.filled[3][0]}} keeps the opening {{given.filled[3][4]}}."
+    figures:
+      - id: blank
+        form: grid
+        title: Totals as they come
+        reveal: [{id: blank, role: setup, label: "the balance with missing totals left as NULL"}]
+        grid:
+          style: table
+          columns: [holder_name, opening, received, sent, balance]
+          tones: [{is: Amir, tone: c1}, {is: Bea, tone: c2}, {is: Cleo, tone: c3}, {is: Drew, tone: c4}, {is: "NULL", tone: muted}]
+          from: {each: "{{given.blank}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"]}
+      - id: filled
+        form: grid
+        title: Missing totals as zero
+        reveal: [{id: filled, role: answer, label: "the balance with a zero for each missing total"}]
+        grid:
+          style: table
+          columns: [holder_name, opening, received, sent, balance]
+          tones: [{is: Amir, tone: c1}, {is: Bea, tone: c2}, {is: Cleo, tone: c3}, {is: Drew, tone: c4}]
+          from: {each: "{{given.filled}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"]}
+    rows: [[blank], [filled]]
+    marks:
+      - {id: wiped, kind: highlight, at: ["blank:1/4", "blank:2/4", "blank:3/4"], tone: bad, reveal: blank}
+      - {id: zeroed, kind: highlight, at: ["filled:1/3", "filled:2/2", "filled:3/2", "filled:3/3"], tone: accent, reveal: filled}
+      - {id: whole, kind: highlight, at: ["filled:1/4", "filled:2/4", "filled:3/4"], tone: good, reveal: filled}
+
+  - id: below-zero
+    title: Which balances get a yes
+    look: sketch
+    say:
+      stages:
+        loose: "Testing for zero or less flags {{given.loose[0][0]}}, whose balance is exactly {{given.loose[0][1]}}. That wallet owes nothing, so this yes is wrong."
+        strict: "Testing for less than zero flags only {{given.result[2][0]}}, at {{given.result[2][1]}}. Every wallet has its row, balance and flag: this is the answer."
+    figures:
+      - id: loose
+        form: grid
+        title: Yes for zero or less
+        reveal: [{id: loose, role: setup, label: "the flag with zero counted as a breach"}]
+        grid:
+          style: table
+          columns: [holder_name, closing_balance, limit_breached]
+          tones: [{is: Amir, tone: c1}, {is: Bea, tone: c2}, {is: Cleo, tone: c3}, {is: Drew, tone: c4}]
+          from: {each: "{{given.loose}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: strict
+        form: grid
+        title: Yes only below zero
+        reveal: [{id: strict, role: answer, label: "the answer: only a balance below zero is flagged"}]
+        grid:
+          style: table
+          columns: [holder_name, closing_balance, limit_breached]
+          tones: [{is: Amir, tone: c1}, {is: Bea, tone: c2}, {is: Cleo, tone: c3}, {is: Drew, tone: c4}]
+          from: {each: "{{given.result}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[loose], [strict]]
+    marks:
+      - {id: false-alarm, kind: highlight, at: ["loose:0/1", "loose:0/2"], tone: bad, reveal: loose}
+      - {id: at-zero, kind: highlight, at: ["strict:0/1", "strict:0/2"], tone: good, reveal: strict}
+      - {id: breach, kind: highlight, at: ["strict:2/1", "strict:2/2"], tone: accent, reveal: strict}
+
+  - id: signed-list
+    title: Every transfer written twice, with a sign
+    look: sketch
+    say:
+      stages:
+        moves: "Another way to add up. Each transfer takes from one wallet and adds to another."
+        signed: "Write each transfer twice: plus for its receiver, minus for its sender. {{given.wallets[0][1]}}, wallet {{given.signed[0][0]}}, now has every movement in one list."
+        net: "One total for each wallet covers both sides: {{given.net[0][1]}} for {{given.wallets[0][1]}}. {{given.wallets[3][1]}} still has no row, so the left join and the zero stay."
+    figures:
+      - id: moves
+        form: grid
+        title: transfers
+        reveal: [{id: moves, role: setup, label: the transfers}]
+        grid:
+          style: table
+          columns: [from_wallet, to_wallet, amount]
+          tones: [{is: "1", tone: c1}, {is: "2", tone: c2}, {is: "3", tone: c3}]
+          from: {each: "{{given.transfers}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: signed
+        form: grid
+        title: Signed movements
+        reveal: [{id: signed, role: answer, label: "two signed rows for each transfer, sorted by wallet"}]
+        grid:
+          style: table
+          columns: [wallet_id, delta]
+          tones: [{is: "1", tone: c1}, {is: "2", tone: c2}, {is: "3", tone: c3}]
+          from: {each: "{{given.signed}}", pick: ["[0]", "[1]"]}
+      - id: net
+        form: grid
+        title: One total a wallet
+        reveal: [{id: net, role: answer, label: one net total for each wallet}]
+        grid:
+          style: table
+          columns: [wallet_id, net_total]
+          tones: [{is: "1", tone: c1}, {is: "2", tone: c2}, {is: "3", tone: c3}]
+          from: {each: "{{given.net}}", pick: ["[0]", "[1]"]}
+    rows: [[moves], [signed, net]]
