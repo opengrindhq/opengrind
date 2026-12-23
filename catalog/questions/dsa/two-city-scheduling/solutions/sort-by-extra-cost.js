@@ -1,15 +1,18 @@
 function twoCitySchedCost(costs) {
     const n = costs.length / 2;
-    // Start with everyone in city B, then move the n candidates whose move to city A costs the least extra.
-    let total = 0;
+    // Start with everyone in city B, and note what moving each candidate to city A would add.
+    let all_in_b = 0;
     const extra = [];
     for (const [a, b] of costs) {
-        total += b;
+        all_in_b += b;
         extra.push(a - b);
     }
-    extra.sort((x, y) => x - y);
+    // Then make the n cheapest moves.
+    const cheapest = [...extra].sort((x, y) => x - y);
+    let total = all_in_b;
     for (let i = 0; i < n; i++) {
-        total += extra[i];
+        const move = cheapest[i];
+        total += move;
     }
     return total;
 }
