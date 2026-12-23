@@ -23,13 +23,26 @@ struct ListOutlineTests {
     @Test func aListIsFlatLinesSoOnlyTheOnesInViewAreMade() {
         let tree = ListOutline.tree([Self.placed("t"), Self.placed("a", "A"), Self.placed("b", "A"), Self.placed("c", "A", "B"), Self.placed("d", "C"), Self.placed("e", "E")])
         let lines = ListOutline.lines(tree) { $0.item.id != "e" }
-        #expect(Self.described(lines) == ["first t", "# A", "first a", "b", "c in B", "# C", "first d"], "a section in a section is what its rows are about, and one with nothing to show has no heading")
+        #expect(Self.described(lines) == ["# A", "first a", "b", "c in B", "# C", "first d", "# Other questions", "first t"], "a section in a section is what its rows are about, and one with nothing to show has no heading")
         #expect(Set(lines.map(\.id)).count == lines.count)
     }
 
     @Test func oneQuestionInTwoSectionsIsTwoLines() {
         let lines = ListOutline.lines(ListOutline.tree([Self.placed("a", "A"), Self.placed("a", "B")])) { _ in true }
         #expect(Set(lines.map(\.id)).count == 4)
+    }
+
+    @Test func sectionsOfOneNameAreOneAndQuestionsWithNoneComeLast() {
+        func shown(_ placements: [ListPlacement], under names: [String] = []) -> [String] {
+            Self.described(ListOutline.lines(ListOutline.tree(placements, under: names)) { _ in true })
+        }
+        #expect(shown([Self.placed("a", "Graphs"), Self.placed("b", "Heaps"), Self.placed("c", "graphs", "Grids"), Self.placed("a", "graphs")])
+            == ["# Graphs", "first a", "c in Grids", "# Heaps", "first b"], "and a question is in it once")
+        #expect(shown([Self.placed("t"), Self.placed("a", "Other questions"), Self.placed("b", "Heaps")])
+            == ["# Other questions", "first a", "t", "# Heaps", "first b"], "a list's own section of that name takes them")
+        #expect(shown([Self.placed("t", "Coding"), Self.placed("a", "Coding", "Arrays")], under: ["Coding"])
+            == ["# Arrays", "first a", "# Other questions", "first t"], "under a tab too")
+        #expect(shown([Self.placed("t"), Self.placed("s")]) == ["first t", "s"], "a list with no sections has no heading")
     }
 
     @Test func aSoleSectionNamedLikeTheTabIsNotRepeated() {
@@ -44,7 +57,7 @@ struct ListOutlineTests {
     @Test func otherSectionsStayUnderATab() {
         #expect(ListOutline.tree([Self.placed("a", "Arrays")], under: ["Coding"]).children.map(\.name) == ["Arrays"], "another name")
         #expect(ListOutline.tree([Self.placed("a", "Coding"), Self.placed("b", "SQL")], under: ["Coding"]).children.count == 2, "not the only one")
-        #expect(ListOutline.tree([Self.placed("t"), Self.placed("a", "Coding")], under: ["Coding"]).children.count == 1, "rows outside it")
+        #expect(ListOutline.tree([Self.placed("t"), Self.placed("a", "Coding")], under: ["Coding"]).children.map(\.name) == ["Coding", "Other questions"], "rows outside it")
         #expect(ListOutline.tree([Self.placed("a", "Coding")]).children.count == 1, "nothing above it says so")
     }
 
@@ -85,8 +98,8 @@ struct ListOutlineTests {
 
     @Test func theTreeKeepsOrderAndTheIdsAreTheTrail() {
         let tree = ListOutline.tree([Self.placed("t"), Self.placed("a", "A"), Self.placed("b", "A", "B"), Self.placed("c", "C")])
-        #expect(tree.items.map(\.item.id) == ["t"])
-        #expect(tree.children.map(\.id) == ["/A", "/C"])
+        #expect(tree.items.isEmpty && tree.children.last?.items.map(\.item.id) == ["t"])
+        #expect(tree.children.map(\.id) == ["/A", "/C", "/Other questions"])
         #expect(tree.children[0].children.map(\.id) == ["/A/B"])
         #expect(tree.children[0].allItems.map(\.item.id) == ["a", "b"])
     }

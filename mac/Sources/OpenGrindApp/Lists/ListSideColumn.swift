@@ -46,12 +46,12 @@ struct ListSideColumn: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                ListDoneCount(app: app, list: list).padding(.bottom, 16)
+                ListDoneCount(app: app, list: list).padding(.bottom, 12)
                 if tree.children.isEmpty { squares } else { map }
                 SquareKey().padding(.top, 18)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 20)
+            .padding(.top, 26)
             .padding(.bottom, 26)
             // The map's rows reach past the column on both sides, and the scroll view would cut them.
             .padding(.horizontal, Self.reach)
