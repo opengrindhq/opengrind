@@ -18,7 +18,7 @@ A tempting shortcut lets each robot step to the richest cell it can reach. The p
 
 <figure data-figure="greedy"></figure>
 
-The robots must be chosen for together. The brute force did that, but it kept working out the same pair again. How the robots got to a pair of columns doesn't matter for what comes next. The picture below shows two teams that reach one pair in different ways.
+So the two walks must be chosen together. The brute force did that, but it kept working out the same pair again. How the robots got to a pair of columns doesn't matter for what comes next. The picture below shows two teams that reach one pair in different ways.
 
 <figure data-figure="same-pair"></figure>
 

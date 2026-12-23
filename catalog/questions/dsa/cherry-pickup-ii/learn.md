@@ -23,7 +23,7 @@ How the robots reached their two columns doesn't matter for what comes next. Of 
 
 - **Taking the richest cell each time.** Ask: "Where does that leave the other robot?" Let them run `greedy-trap`.
 - **Counting a shared cell twice.** Ask what both robots take when they stand in one cell. Let them run `shared-cell-trap`.
-- **Treating a pair no walk reaches as a total of 0.** Ask about `example-3`: can any robot start on the 5? Then ask what a 0 in the table would claim.
+- **Treating a pair no walk reaches as a total of 0.** Ask whether both robots can be in column 0 after the first move on a wide field. Then ask what a 0 in the table would claim about that pair.
 - **Stepping off the field.** Ask which cells a robot in the first or last column can reach. Let them run `small-pair`.
 
 ## Prerequisites
