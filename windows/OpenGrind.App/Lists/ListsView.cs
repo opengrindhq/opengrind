@@ -261,7 +261,8 @@ public sealed partial class ListCard : PlainButton
         title.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
         title.Margin = new Thickness(0, 3, 0, 0);
         var about = Ui.Text(line, 13, Palette.Label2);
-        about.LineHeight = 17.5;
+        about.LineHeight = 16;
+        about.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
         about.Margin = new Thickness(0, 2, 0, 0);
         foreach (var text in new[] { title, about })
         {
@@ -270,7 +271,7 @@ public sealed partial class ListCard : PlainButton
             text.TextTrimming = TextTrimming.CharacterEllipsis;
         }
         var squares = new ListSquares(marks, ListsView.CardGrid(marks.Count)) { Margin = new Thickness(0, 16, 0, 0), VerticalAlignment = VerticalAlignment.Bottom };
-        var foot = new Grid { Height = 17, Margin = new Thickness(0, 13, 0, 0) };
+        var foot = new Grid { Height = 15, Margin = new Thickness(0, 13, 0, 0) };
         var count = Ui.Text(Format.Count(tally.Total, "question"), 12.5, Palette.Label2);
         Typography.SetNumeralAlignment(count, FontNumeralAlignment.Tabular);
         foot.Children.Add(count);
