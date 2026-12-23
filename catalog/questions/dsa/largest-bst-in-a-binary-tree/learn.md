@@ -11,7 +11,7 @@ A node only has to beat the largest value on its left and stay below the smalles
 1. Show `question`. Which subtrees here are search trees, and which is the largest?
 2. How would you check one subtree on its own? What do its values do when you read them in order?
 3. Show `each-subtree`, then step through it. How many times is node 7 read, and why?
-4. What did node 5's walk already find out that node 10 could have used?
+4. What does node 5's walk find out that node 10's walk also had to work out?
 5. Suppose a child reports only "I passed" and its size. Show `children-only`, then step through it. Which value was never compared with the root?
 6. A side can hold thousands of values. Which single value on the left could break the rule first? Which one on the right?
 7. So what should each subtree report? Show `reports`, then step through it up to node 5.

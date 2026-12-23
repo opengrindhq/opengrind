@@ -14,7 +14,7 @@ On a chain of n nodes, the walks read n nodes, then n − 1, and so on. That is 
 
 ## Pass each subtree's smallest and largest value up
 
-A parent's walk reads again what its children's walks already read. We want each node to use what its children found out. So what must a child report?
+A parent's walk and its children's walks read the same nodes again. We want each node to use what its children found out. So what must a child report?
 
 ### Its verdict and its size are not enough
 
