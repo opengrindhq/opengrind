@@ -988,6 +988,9 @@ public static class RowClick
         return second;
     }
 
+    /// A page has just opened, by a row that may not have asked: a click on it now is the second one of the click that opened it.
+    public static void Note() => lastTicks = Environment.TickCount64;
+
     /// Runs a click's action unless the click is a second one. Anything a double-click can reach needs this: a row that picks would unpick, and on
     /// a page the first click just opened, the second lands on whatever sits under the pointer.
     public static void OnFirst(Action action)
