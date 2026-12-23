@@ -25,7 +25,7 @@ A use raises one key's count by exactly one. So the key moves from its column to
 - **Looking only at recency.** Ask what should happen to a key used three times, but not lately. Let them run `lru-only-trap`.
 - **Breaking ties by arrival.** Ask which of two keys with the same count was used longest ago. Let them run `fifo-tie-trap`.
 - **A put on a stored key that doesn't count as a use.** Ask what a write does to the key's count. Let them run `counts-after-rewrite`.
-- **The lowest count left behind.** Ask what it is after a use takes the last key out of the lowest column. Step the picture of the columns to the get of key 4.
+- **The lowest count left behind.** Ask what it is after a use takes the last key out of the lowest column. Step the picture of the columns to the get of key 4. Let them run `example-4`.
 - **A cache of one.** Ask what the single slot holds after each put. Let them run `capacity-one`.
 
 ## Prerequisites
