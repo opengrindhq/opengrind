@@ -32,7 +32,7 @@ The picture below runs this on the same number. Watch the thousands block.
 
 The remainder keeps every digit not yet spelled, so each digit lands in exactly one block. The blocks come off from left to right, which is the order we say them in.
 
-A block of zeros must add nothing, not even its scale word. If the code adds the scale word every time, `1000000` ends with a stray "Thousand". The loop checks for a zero block before it adds anything.
+A block of zeros must add nothing, not even its scale word. If the code adds the scale word every time, `1000000` starts with a stray "Billion" and ends with a stray "Thousand". The loop checks for a zero block before it adds anything.
 
 That rule has one gap. When `num` is 0, every block is silent and the string would be empty. So we return "Zero" before the loop starts.
 
