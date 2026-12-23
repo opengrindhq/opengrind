@@ -20,8 +20,10 @@ public:
             double left2 = j > 0 ? nums2[j - 1] : -inf;
             double right2 = j < n ? nums2[j] : inf;
             if (left1 <= right2 && left2 <= right1) {
-                if ((m + n) % 2 == 1) return max(left1, left2);
-                return (max(left1, left2) + min(right1, right2)) / 2.0;
+                double left_max = max(left1, left2);
+                if ((m + n) % 2 == 1) return left_max;
+                double right_min = min(right1, right2);
+                return (left_max + right_min) / 2.0;
             }
             if (left1 > right2) hi = i - 1;
             else lo = i + 1;

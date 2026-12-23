@@ -13,9 +13,11 @@ def find_median_sorted_arrays(nums1, nums2):
         left2 = nums2[j - 1] if j > 0 else float("-inf")
         right2 = nums2[j] if j < n else float("inf")
         if left1 <= right2 and left2 <= right1:
+            left_max = max(left1, left2)
             if (m + n) % 2 == 1:
-                return float(max(left1, left2))
-            return (max(left1, left2) + min(right1, right2)) / 2
+                return float(left_max)
+            right_min = min(right1, right2)
+            return (left_max + right_min) / 2
         if left1 > right2:
             hi = i - 1
         else:
