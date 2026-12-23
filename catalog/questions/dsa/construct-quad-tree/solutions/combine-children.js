@@ -6,11 +6,15 @@ function construct(grid) {
         const tr = build(r, c + h, h);
         const bl = build(r + h, c, h);
         const br = build(r + h, c + h, h);
-        const quarters = [tl, tr, bl, br];
-        if (quarters.every((q) => q.isLeaf) && quarters.every((q) => q.val === tl.val)) {
-            return new Node(tl.val, true, null, null, null, null);
+        const leaves = tl.isLeaf && tr.isLeaf && bl.isLeaf && br.isLeaf;
+        const uniform = leaves && tl.val === tr.val && tr.val === bl.val && bl.val === br.val;
+        let node;
+        if (uniform) {
+            node = new Node(tl.val, true, null, null, null, null);
+        } else {
+            node = new Node(false, false, tl, tr, bl, br);
         }
-        return new Node(false, false, tl, tr, bl, br);
+        return node;
     }
     return build(0, 0, grid.length);
 }
