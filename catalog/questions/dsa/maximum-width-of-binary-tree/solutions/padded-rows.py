@@ -3,7 +3,10 @@ def width_of_binary_tree(root):
     row = [root]
     while any(node is not None for node in row):
         filled = [i for i, node in enumerate(row) if node is not None]
-        best = max(best, filled[-1] - filled[0] + 1)
+        first = filled[0]
+        last = filled[-1]
+        width = last - first + 1
+        best = max(best, width)
         next_row = []
         for node in row:
             next_row.append(node.left if node is not None else None)

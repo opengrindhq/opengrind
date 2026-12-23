@@ -7,7 +7,9 @@ class Solution {
         positions.add(0L);
         while (!nodes.isEmpty()) {
             long first = positions.get(0);
-            best = Math.max(best, positions.get(positions.size() - 1) - first + 1);
+            long last = positions.get(positions.size() - 1);
+            long width = last - first + 1;
+            best = Math.max(best, width);
             List<TreeNode> nextNodes = new ArrayList<>();
             List<Long> nextPositions = new ArrayList<>();
             for (int i = 0; i < nodes.size(); i++) {
