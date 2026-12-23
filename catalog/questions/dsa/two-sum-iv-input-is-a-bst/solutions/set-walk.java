@@ -7,7 +7,8 @@ class Solution {
         }
         while (!pending.isEmpty()) {
             TreeNode node = pending.pop();
-            if (seen.contains(k - node.val)) {
+            int partner = k - node.val;
+            if (seen.contains(partner)) {
                 return true;
             }
             seen.add(node.val);
