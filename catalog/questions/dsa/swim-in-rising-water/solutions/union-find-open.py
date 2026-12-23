@@ -19,9 +19,12 @@ def swim_in_water(grid: list[list[int]]) -> int:
         cell = where[t]
         r, c = divmod(cell, n)
         opened[cell] = True
-        for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
-            if 0 <= nr < n and 0 <= nc < n and opened[nr * n + nc]:
-                parent[find(cell)] = find(nr * n + nc)
-        if find(0) == find(goal):
+        # Heights of the open neighbours. The new cell joins the group of each one.
+        joined = [grid[nr][nc] for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1))
+                  if 0 <= nr < n and 0 <= nc < n and opened[nr * n + nc]]
+        for height in joined:
+            parent[find(cell)] = find(where[height])
+        start_group, finish_group = find(0), find(goal)
+        if start_group == finish_group:
             return t
     return -1

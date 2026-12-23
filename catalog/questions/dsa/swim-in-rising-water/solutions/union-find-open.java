@@ -1,3 +1,6 @@
+import java.util.ArrayList;
+import java.util.List;
+
 class Solution {
     private int[] parent;
 
@@ -20,13 +23,16 @@ class Solution {
             int cell = where[t];
             int r = cell / n, c = cell % n;
             opened[cell] = true;
+            List<Integer> joined = new ArrayList<>(); // heights of the open neighbours this cell links to
             for (int[] s : steps) {
                 int nr = r + s[0], nc = c + s[1];
                 if (nr >= 0 && nr < n && nc >= 0 && nc < n && opened[nr * n + nc]) {
                     parent[find(cell)] = find(nr * n + nc);
+                    joined.add(grid[nr][nc]);
                 }
             }
-            if (find(0) == find(goal)) {
+            int startGroup = find(0), finishGroup = find(goal);
+            if (startGroup == finishGroup) {
                 return t;
             }
         }

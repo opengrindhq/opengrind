@@ -29,13 +29,16 @@ public:
             int cell = where[t];
             int r = cell / n, c = cell % n;
             opened[cell] = true;
+            vector<int> joined; // heights of the open neighbours this cell links to
             for (int k = 0; k < 4; k++) {
                 int nr = r + dr[k], nc = c + dc[k];
                 if (nr >= 0 && nr < n && nc >= 0 && nc < n && opened[nr * n + nc]) {
                     parent[find(cell)] = find(nr * n + nc);
+                    joined.push_back(grid[nr][nc]);
                 }
             }
-            if (find(0) == find(goal)) {
+            int startGroup = find(0), finishGroup = find(goal);
+            if (startGroup == finishGroup) {
                 return t;
             }
         }
