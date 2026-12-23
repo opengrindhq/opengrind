@@ -1,8 +1,8 @@
-Here is a list of whole numbers called `nums`, along with a divisor `k`. Decide whether the list has a run of neighbouring values that is long enough and whose sum is a multiple of `k`.
+You get a list of integers `nums`, each zero or more, and a positive integer `k`. A run is two or more numbers that sit next to each other in the list.
 
-A good run has at least two values, and its sum is a multiple of `k`. Zero is a multiple of every `k`.
+Return `true` if some run adds up to a multiple of `k`, and `false` if none does. Zero is a multiple of every `k`.
 
-Return `true` if such a run exists, and `false` otherwise.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
