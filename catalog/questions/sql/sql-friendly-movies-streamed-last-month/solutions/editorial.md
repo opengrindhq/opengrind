@@ -1,4 +1,4 @@
-A streaming service has a list of films and a log of showings. We want the titles that suit children and were shown in March 2026.
+A streaming service has a list of films and a log of showings. We want the titles of films that suit children and were shown in March 2026, each title once.
 
 <figure data-figure="wanted"></figure>
 
@@ -38,7 +38,7 @@ Including the end with `<=` would be wrong here. It would let in a showing store
 
 ### List each title once
 
-The right films are left, but we have a row for each showing.
+The right films are left, but we have a row for each showing. The answer needs a row for each title.
 
 <figure data-figure="once"></figure>
 

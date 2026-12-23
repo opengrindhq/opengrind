@@ -38,8 +38,7 @@ tables:
         UNION ALL SELECT 'the start', '2026-03-01', 0
         UNION ALL SELECT 'the end', '2026-04-01', 0)
       SELECT who, at,
-             CASE WHEN real = 0 THEN '-' WHEN at >= '2026-03-01' AND at < '2026-04-01' THEN 'kept'
-                  WHEN at >= '2026-03-01' AND at < '2026-04-01' THEN 'missed' ELSE 'out' END
+             CASE WHEN real = 0 THEN '-' WHEN at >= '2026-03-01' AND at < '2026-04-01' THEN 'kept' ELSE 'out' END
       FROM line ORDER BY at, real
     kept_rows: |
       SELECT c.film_id, c.film_title, p.played_at
@@ -83,6 +82,7 @@ tables:
     first_day: {value: true, sql: "SELECT '2026-03-01'"}
     last_day: {value: true, sql: "SELECT '2026-03-31'"}
     next_day: {value: true, sql: "SELECT '2026-04-01'"}
+    year: {value: true, sql: "SELECT DISTINCT substr(played_at, 1, 4) FROM play_log"}
     n_plays: {value: true, sql: "SELECT COUNT(*) FROM play_log"}
   answer: result
 figures:
@@ -93,7 +93,8 @@ figures:
       stages:
         catalog: "Each row is one film, and only a capital Y in family_flag means it suits children. Films {{given.twin_a}} and {{given.twin_b}} are different films with the same title."
         log: "Each row is one showing. The value is text: a day alone, or a day and a time."
-        by-hand: "We want films with a Y, shown in March. {{given.small}} and {{given.blank}} have no capital Y, and {{given.outside}} was shown only in February and April. {{given.twin}} and {{given.late}} are left."
+        by-hand: "A film is in if it has a capital Y and was shown in March {{given.year}}. {{given.small}} and {{given.blank}} have no capital Y, and {{given.outside}} was shown only in February and April."
+        goal: "The answer is a list of titles, each written once. Films {{given.twin_a}} and {{given.twin_b}} are both in, but they share a title, so {{given.twin}} is listed one time, not two."
     figures:
       - id: films
         form: grid
@@ -121,7 +122,15 @@ figures:
           columns: [result]
           tones: [{is: in, tone: good}, {is: out, tone: muted}]
           from: {each: "{{given.by_hand}}", pick: ["[0]"]}
-    rows: [[films, verdict], [plays]]
+      - id: goal-titles
+        form: grid
+        title: the answer
+        reveal: [{id: goal, role: answer, label: "the titles we want, each once"}]
+        grid:
+          style: table
+          columns: [film_title]
+          from: {each: "{{given.result}}", pick: ["[0]"]}
+    rows: [[films, verdict], [plays, goal-titles]]
 
   - id: paired
     title: Each showing meets its film
@@ -129,7 +138,7 @@ figures:
     say:
       stages:
         titles: "The title and the flag are in film_catalog, but the date of each showing is in play_log. We need them on one row."
-        lines: "play_id numbers the showings. JOIN pairs rows with the same film_id: film {{given.twin_a}} has {{given.twin_a_plays}} showings, so it gets {{given.twin_a_plays}} lines."
+        lines: "play_id numbers the showings; their dates come back in the joined rows. JOIN pairs rows with the same film_id: film {{given.twin_a}} has {{given.twin_a_plays}} showings, so it gets {{given.twin_a_plays}} lines."
         joined: "Each line becomes one row, so {{given.n_plays}} showings give {{given.n_plays}} rows. Each row now holds the title, the flag and the date together."
     figures:
       - id: left-films
@@ -138,8 +147,9 @@ figures:
         reveal: [{id: titles, role: setup, label: the films}]
         grid:
           style: table
-          columns: [film_id, film_title]
-          from: {each: "{{given.films}}", pick: ["[0]", "[1]"]}
+          columns: [film_id, film_title, family_flag]
+          tones: [{is: "NULL", tone: muted}]
+          from: {each: "{{given.films}}", pick: ["[0]", "[1]", "[2]"]}
       - id: right-plays
         form: grid
         title: play_log
@@ -204,7 +214,7 @@ figures:
     look: sketch
     say:
       stages:
-        sorted: "The rows with a Y, in text order. The start and the end are not showings: they mark the range. {{given.last_day}} sorts before {{given.late_at}}, because a text sorts before any longer text that begins with it."
+        sorted: "The rows with a Y, with the start and the end of the range put in their places. The year comes first, then the month, then the day, so text order is date order. But {{given.last_day}} sorts before {{given.late_at}}: a text comes before any longer text that begins with it."
         stops-early: "BETWEEN {{given.first_day}} AND {{given.last_day}} keeps only what lies from the start to the end. {{given.late}} was shown on the last day of March, but its text comes after the end, so it is missed."
     figures:
       - id: last-day-line
@@ -234,7 +244,7 @@ figures:
     say:
       stages:
         moved: "The same rows, with the end moved to {{given.next_day}}. Every text from March, with or without a time, now sorts before the end."
-        before-april: ">= {{given.first_day}} AND < {{given.next_day}} keeps {{given.late}}. {{given.outside}}'s second showing equals the end, and < keeps only what is smaller, so April stays out."
+        before-april: ">= {{given.first_day}} AND < {{given.next_day}} keeps {{given.late}}. The April showing of {{given.outside}} equals the end, and < keeps only what is smaller, so it stays out."
     figures:
       - id: next-month-line
         form: grid
@@ -263,7 +273,7 @@ figures:
     say:
       stages:
         passed: "These rows passed both tests: the flag Y and a showing in March. There is still one row for each showing."
-        titles: "SELECT film_title alone gives {{given.twin}} {{given.twin_rows}} times: film {{given.twin_a}} was shown {{given.twin_a_plays}} times, and film {{given.twin_b}} has the same title."
+        titles: "We want each title once, but SELECT film_title gives {{given.twin}} {{given.twin_rows}} times. Film {{given.twin_a}} was shown {{given.twin_a_plays}} times, and film {{given.twin_b}} has the same title."
         distinct: "DISTINCT keeps one of each set of equal rows. Each title is now listed once, whether it repeated because of showings or because of a second film."
     figures:
       - id: passed-rows
@@ -300,7 +310,7 @@ figures:
     say:
       stages:
         asked: "Another way, with no join: for each film with a Y, EXISTS asks if it has any showing in March. Film {{given.twin_a}} has {{given.twin_a_plays}}, and still gets a single true."
-        per-film: "Each film with true gives one row, so repeat showings add nothing. But films {{given.twin_a}} and {{given.twin_b}} are both called {{given.twin}}, so the title still comes twice."
+        per-film: "Each film with true gives one row, so repeat showings add nothing. But films {{given.twin_a}} and {{given.twin_b}} are both called {{given.twin}}, so the title still comes twice, and we want it once."
         distinct: "DISTINCT is needed here too. It leaves each title once, the same rows as before."
     figures:
       - id: films-asked

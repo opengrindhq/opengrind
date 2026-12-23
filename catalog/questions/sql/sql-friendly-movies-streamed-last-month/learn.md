@@ -8,7 +8,7 @@ A month ends just before the next one starts. As text, a showing on the evening 
 
 ## Questions that lead there
 
-1. Which two titles should come back, and why is each of the other films out? (picture: wanted)
+1. Which titles should come back, how many times each, and why is each of the other films out? (picture: wanted)
 2. The flag is in one table and the date in the other. What puts them on one row, and how many rows does a film with two showings get? (picture: paired)
 3. Mossy Path has a small y and Blank Card has no flag. What does an exact test say for each? What does LIKE do with the small y? (picture: flag)
 4. played_at is text. Which sorts first, 2026-03-31 or 2026-03-31 20:15:00, and why? (picture: last-day)
