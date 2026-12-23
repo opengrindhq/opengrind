@@ -103,13 +103,16 @@ public sealed partial class CompanyScreen : UserControl
         if (app.Repo is not { } repo) { Render(); return; }
         ladder = repo.Ladder(id);
         categories = repo.Categories();
+        // The role and level someone said they are preparing for, where this company has them.
+        var start = HomeFile.Shared.CompanyStart(app.Settings.Preparing);
         if (family is null || !ladder.Any(l => l.Family.Id == family))
         {
-            family = ladder.FirstOrDefault().Family?.Id;
+            family = start.Families.FirstOrDefault(f => ladder.Any(l => l.Family.Id == f)) ?? ladder.FirstOrDefault().Family?.Id;
             band = null;
         }
-        // Mid level when the ladder has it: the level most people ask about.
-        if (!Rungs.Any(r => r.Band == band)) band = Rungs.FirstOrDefault(r => r.Band == "mid")?.Band ?? Rungs.FirstOrDefault()?.Band;
+        // Else mid level when the ladder has it: the level most people ask about.
+        if (!Rungs.Any(r => r.Band == band))
+            band = new[] { start.Band, "mid" }.OfType<string>().FirstOrDefault(b => Rungs.Any(r => r.Band == b)) ?? Rungs.FirstOrDefault()?.Band;
         ReadPage();
         ReadQuestions();
         ReadPosts();
@@ -256,11 +259,11 @@ public sealed partial class CompanyScreen : UserControl
 
     private FrameworkElement Header()
     {
-        var name = Ui.Text(Name, 24, Palette.Label, FontWeights.SemiBold);
-        name.CharacterSpacing = Font.Tracking(-0.5, 24);
+        var name = Ui.Text(Name, 24, Palette.Label, FontWeights.Bold);
+        name.CharacterSpacing = Font.Tracking(-0.84, 24);
         name.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetHeadingLevel(name, AutomationHeadingLevel.Level1);
-        var row = new Grid { ColumnSpacing = 14, Margin = new Thickness(0, 4, 0, 14) };
+        var row = new Grid { ColumnSpacing = 14, Margin = new Thickness(0, 4, 0, 10) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -287,7 +290,7 @@ public sealed partial class CompanyScreen : UserControl
         // While the goal's notice for this company shows, it asks the same thing: the card waits.
         if (app.Progress.Goal is { } goal && goal.Company == id && !app.ShareNotices.Any(n => n.IsGoalAsk(id)))
             column.Children.Add(new ShareGoalCard(Name, () => app.ShareInterview(id, goal.Family, goal.Band)) { Margin = new Thickness(0, 0, 0, 14) });
-        var controls = new StackPanel { Spacing = 12 };
+        var controls = new StackPanel { Spacing = 14 };
         controls.Children.Add(Tabs());
         if (ladder.Count > 0 || HasQuestions) controls.Children.Add(ScopeRow());
         if (tab == Tab.Questions && sections.Count > 0) controls.Children.Add(KindTiles());
@@ -313,9 +316,9 @@ public sealed partial class CompanyScreen : UserControl
         {
             var on = item == tab;
             var words = Ui.Text(TabTitle(item), 13, on ? Palette.Label : Palette.Label3, on ? FontWeights.SemiBold : FontWeights.Medium);
-            words.Margin = new Thickness(0, 8, 0, 8);
-            var underline = new Microsoft.UI.Xaml.Shapes.Rectangle { Height = 2, Fill = on ? Palette.AccentColor : null, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, -1) };
-            var face = new Grid();
+            words.VerticalAlignment = VerticalAlignment.Center;
+            var underline = new Border { Height = 2, CornerRadius = new CornerRadius(1), Background = on ? Palette.AccentColor : null, VerticalAlignment = VerticalAlignment.Bottom };
+            var face = new Grid { Height = 44, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
             face.Children.Add(words);
             face.Children.Add(underline);
             var button = new PlainButton { Content = face, HorizontalAlignment = HorizontalAlignment.Left };
@@ -387,23 +390,24 @@ public sealed partial class CompanyScreen : UserControl
     /// Make a list or a goal of what's on screen; once this level is the goal, a way to it instead.
     private FrameworkElement ScopeActions()
     {
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
         if (app.IsGoal(id, family, band) && app.GoalList is { } list)
         {
-            var flag = Ui.Row(5, Ui.Image("flag", 12, Palette.AccentText), Ui.Text("Your goal", 12.5, Palette.AccentText, FontWeights.SemiBold));
-            actions.Children.Add(new Border { Height = 26, Padding = new Thickness(10, 0, 10, 0), CornerRadius = new CornerRadius(7), Background = Palette.AccentTint, Child = flag });
-            var open = new OpenGrindButton(OpenGrindButton.Words("Open goal"));
+            var flag = Ui.Row(7, Ui.Image("flag", 12, Palette.AccentText), Ui.Text("Your goal", 13, Palette.AccentText, FontWeights.SemiBold));
+            foreach (var part in flag.Children.OfType<FrameworkElement>()) part.VerticalAlignment = VerticalAlignment.Center;
+            actions.Children.Add(new Border { Height = 32, Padding = new Thickness(13, 0, 13, 0), CornerRadius = new CornerRadius(9), Background = Palette.AccentTint, Child = flag });
+            var open = new OpenGrindButton(OpenGrindButton.Words("Open goal", size: OpenGrindButton.Size.Page), size: OpenGrindButton.Size.Page);
             open.Click += (_, _) => app.Open(new AppModel.Route.List(list.Id));
             actions.Children.Add(open);
         }
         else if (HasQuestions)
         {
-            var create = new OpenGrindButton(OpenGrindButton.Label("plus", "Create a list"));
+            var create = new OpenGrindButton(Ui.Row(7, Ui.Image("plus", 12, Palette.AccentText), OpenGrindButton.Words("Create a list", size: OpenGrindButton.Size.Page)), size: OpenGrindButton.Size.Page);
             create.Click += (_, _) => OpenSheet(makeGoal: false);
             create.IsEnabled = !app.ProgressIsReadOnly;
             // With a goal for this company elsewhere, moving it here is an option, not the thing to do next.
             var kind = app.GoalForCompany(id) is null ? OpenGrindButton.Kind.Primary : OpenGrindButton.Kind.Secondary;
-            var make = new OpenGrindButton(OpenGrindButton.Label("flag", "Make this my goal", kind), kind);
+            var make = new OpenGrindButton(OpenGrindButton.Label("flag", "Make this my goal", kind, OpenGrindButton.Size.Page), kind, OpenGrindButton.Size.Page);
             make.Click += (_, _) => OpenSheet(makeGoal: true);
             make.IsEnabled = !app.ProgressIsReadOnly;
             actions.Children.Add(create);
@@ -474,7 +478,7 @@ public sealed partial class CompanyScreen : UserControl
     /// A tab's scroll viewer, with a hairline under the top once it has scrolled.
     private ScrollViewer Scroller(FrameworkElement content, string key)
     {
-        content.Margin = new Thickness(Metrics.PageMargin, 8, Metrics.PageMargin, 28);
+        content.Margin = new Thickness(Metrics.PageMargin, 4, Metrics.PageMargin, 28);
         var scroller = new ScrollViewer
         {
             Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Disabled,
@@ -496,16 +500,23 @@ public sealed partial class CompanyScreen : UserControl
             empty.Margin = new Thickness(0, 40, 0, 0);
             return empty;
         }
-        var column = new StackPanel { Spacing = 16 };
+        var column = new StackPanel();
         column.Children.Add(Provenance(p));
-        if (p.IsWider) column.Children.Add(new NoticeBar(NoticeBar.ToneKind.Warning, WiderText(p)));
-        var main = new StackPanel { Spacing = 18 };
-        main.Children.Add(Hero(p));
-        var stages = new StackPanel();
-        for (var index = 0; index < p.Stages.Count; index++) stages.Children.Add(StageView(p.Stages[index], index + 1, index == p.Stages.Count - 1));
-        main.Children.Add(stages);
-        column.Children.Add(main);
+        if (p.IsWider) column.Children.Add(WiderNote(p));
+        var hero = Hero(p);
+        hero.Margin = new Thickness(0, 14, 0, 0);
+        column.Children.Add(hero);
+        for (var index = 0; index < p.Stages.Count; index++) column.Children.Add(StageView(p.Stages[index], index + 1));
         return column;
+    }
+
+    /// The page shows more than the level picked: said once, over what it is about.
+    private FrameworkElement WiderNote(CatalogRepository.LoopPage page)
+    {
+        var words = Ui.Text(WiderText(page), 13, Palette.Warning, FontWeights.Medium);
+        words.TextWrapping = TextWrapping.Wrap;
+        words.LineHeight = 17.5;
+        return new Border { Background = Palette.WarningFill, CornerRadius = new CornerRadius(9), Padding = new Thickness(13, 9, 13, 9), Margin = new Thickness(0, 12, 0, 0), Child = words };
     }
 
     private static FrameworkElement Provenance(CatalogRepository.LoopPage page)
@@ -516,9 +527,9 @@ public sealed partial class CompanyScreen : UserControl
             var tag = Ui.Text("Contributed", 11.5, Palette.AccentText, FontWeights.SemiBold);
             tag.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(new Border { Height = 20, Padding = new Thickness(8, 0, 8, 0), CornerRadius = new CornerRadius(5), Background = Palette.AccentTint, Child = tag });
-            row.Children.Add(Ui.Text("Written by people who went through this loop.", 12.5, Palette.Label2));
+            row.Children.Add(Ui.Text("Written by people who went through this loop.", 13, Palette.Label2));
         }
-        else row.Children.Add(Ui.Text("Built from people's reports", 12.5, Palette.Label2));
+        else row.Children.Add(Ui.Text("Built from people's reports", 13, Palette.Label2));
         return row;
     }
 
@@ -526,7 +537,7 @@ public sealed partial class CompanyScreen : UserControl
     {
         var familyWords = FamilyName.Length == 0 ? "engineers" : FamilyName.ToLowerInvariant();
         var shows = page.Scope == CatalogRepository.LoopPage.ScopeType.Company || page.Family is null ? $"everyone who interviewed at {Name}" : $"every level of {familyWords} at {Name}";
-        return $"Not enough interviews at {LevelName} yet. This page shows {shows}.";
+        return $"Not enough interviews at this level yet. This page shows {shows}.";
     }
 
     /// The loop at a glance: what an average loop holds, in words, then each kind of round and how often it comes up.
@@ -545,8 +556,9 @@ public sealed partial class CompanyScreen : UserControl
             ?? StageLine(page.Stages);
         var detail = LoopWords.Detail(lead is null ? null : page.Rounds, mix, inside);
         var column = new StackPanel();
-        var big = Ui.Text(headline, 24, Palette.Label, FontWeights.SemiBold);
-        big.CharacterSpacing = Font.Tracking(-0.6, 24);
+        var big = Ui.Text(headline, 22, Palette.Label, FontWeights.Bold);
+        big.CharacterSpacing = Font.Tracking(-0.66, 22);
+        big.LineHeight = 30;
         big.TextWrapping = TextWrapping.Wrap;
         big.MaxWidth = Metrics.ReadingWidth;
         big.HorizontalAlignment = HorizontalAlignment.Left;
@@ -555,24 +567,26 @@ public sealed partial class CompanyScreen : UserControl
         {
             var small = Ui.Text(detail, 13, Palette.Label2);
             small.TextWrapping = TextWrapping.Wrap;
-            small.MaxWidth = Metrics.ReadingWidth;
-            small.HorizontalAlignment = HorizontalAlignment.Left;
-            small.Margin = new Thickness(0, 6, 0, 0);
+            small.LineHeight = 17.5;
+            small.Margin = new Thickness(0, 5, 0, 0);
             column.Children.Add(small);
         }
         if (mix.Count > 0)
         {
-            // A grid, so no entry is left alone on a line at any width.
-            var grid = new AdaptiveGrid(170, 16, 8) { Margin = new Thickness(0, 16, 0, 0) };
-            foreach (var part in mix)
-            {
-                var cell = Ui.Row(7, Ui.Text(part.Name, 12.5, Palette.Label, FontWeights.SemiBold), Ui.Text(LoopWords.Legend(part.PerLoop, insideFloor.TryGetValue(part.Name, out var floor) ? floor : null), 12.5, Palette.Label2));
-                grid.Children.Add(cell);
-            }
+            var cells = mix.Select(part => Ui.Row(7, Ui.Text(part.Name, 13, Palette.Label, FontWeights.SemiBold),
+                Ui.Text(LoopWords.Legend(part.PerLoop, insideFloor.TryGetValue(part.Name, out var floor) ? floor : null), 13, Palette.Label2))).ToList();
+            foreach (var cell in cells) cell.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            // Columns of one width from the left, and a grid, so no entry is left alone on a line at any width. A long entry may run a little
+            // into the gap after it: each is on a canvas, which cuts nothing off.
+            const double gap = 28;
+            var each = Math.Max(172, cells.Max(c => c.DesiredSize.Width) - gap + 10);
+            var grid = new AdaptiveGrid(each, gap, 8) { Margin = new Thickness(0, 16, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, MaxWidth = cells.Count * (each + gap) - gap };
+            foreach (var cell in cells) grid.Children.Add(new Canvas { Height = Math.Ceiling(cell.DesiredSize.Height), Children = { cell } });
             column.Children.Add(grid);
         }
-        var box = Card.Make(column, 0, 12);
-        box.Padding = new Thickness(20, 18, 20, 18);
+        var box = Card.Make(column, 0, 14);
+        // The card's hairline takes the last point of each.
+        box.Padding = new Thickness(20, 19, 20, 19);
         box.HorizontalAlignment = HorizontalAlignment.Stretch;
         return box;
     }
@@ -584,59 +598,40 @@ public sealed partial class CompanyScreen : UserControl
         return string.Join(", then ", new[] { stages[0].Name }.Concat(stages.Skip(1).Select(s => char.ToLowerInvariant(s.Name[0]) + s.Name[1..])));
     }
 
-    /// One stage of the loop: a numbered pin on a line, then its rounds.
-    private FrameworkElement StageView(CatalogRepository.LoopPage.Stage stage, int number, bool last)
+    /// One stage of the loop: a numbered pin, then its rounds.
+    private FrameworkElement StageView(CatalogRepository.LoopPage.Stage stage, int number)
     {
         // Only the kinds of round that have questions to open are rows.
         var linked = stage.Rounds.Where(r => r.Questions.Count > 0).ToList();
-        // Nothing to open under it: a short step on the line, not a section with nothing in it.
+        // Nothing to open under it: a short step beside its number, not a section with nothing in it.
         var isStep = linked.Count == 0;
-        var isLoop = stage.Id == "loop";
 
-        var digit = Ui.Text(number.ToString(), 11, isLoop ? Palette.AccentText : Palette.Label2, isLoop ? FontWeights.Bold : FontWeights.Medium, mono: true);
+        var digit = Ui.Text(number.ToString(), 11, Palette.Label2, FontWeights.SemiBold, mono: true);
         digit.HorizontalAlignment = HorizontalAlignment.Center;
         digit.VerticalAlignment = VerticalAlignment.Center;
-        var circle = new Border
+        var circle = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Background = Palette.Raised2, Child = digit, VerticalAlignment = VerticalAlignment.Top };
+        var heading = isStep ? Ui.Text(stage.Name, 13.5, Palette.Label2, FontWeights.Medium) : Ui.Text(stage.Name, 15, Palette.Label, FontWeights.SemiBold);
+        if (!isStep) heading.CharacterSpacing = Font.Tracking(-0.22, 15);
+        heading.VerticalAlignment = VerticalAlignment.Center;
+        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
+        var body = new StackPanel { Spacing = 8 };
+        // As tall as the pin beside it, and centred on it.
+        body.Children.Add(new Grid { MinHeight = 24, Children = { heading } });
+        if (!isStep)
         {
-            Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Background = isLoop ? Palette.AccentTint : Palette.Raised2, Child = digit, VerticalAlignment = VerticalAlignment.Top,
-            BorderBrush = isLoop ? null : Palette.Line2, BorderThickness = new Thickness(isLoop ? 0 : 1),
-        };
-        var rail = new Grid { Width = 26 };
-        rail.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        rail.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        rail.Children.Add(circle);
-        if (!last)
-        {
-            var line = new Microsoft.UI.Xaml.Shapes.Rectangle { Width = 1, Fill = Palette.Line2, HorizontalAlignment = HorizontalAlignment.Center };
-            Grid.SetRow(line, 1);
-            rail.Children.Add(line);
-        }
-        var body = new StackPanel { Spacing = 10, Margin = new Thickness(0, 0, 0, last ? 0 : isStep ? 10 : 20) };
-        if (isStep)
-        {
-            var step = Ui.Text(stage.Name, 13.5, Palette.Label2, FontWeights.Medium);
-            step.MinHeight = 24;
-            step.VerticalAlignment = VerticalAlignment.Center;
-            body.Children.Add(step);
-        }
-        else
-        {
-            var heading = Ui.Text(stage.Name, 15, Palette.Label, FontWeights.SemiBold);
-            heading.CharacterSpacing = Font.Tracking(-0.2, 15);
-            body.Children.Add(heading);
             var rows = new StackPanel();
             for (var index = 0; index < linked.Count; index++)
             {
                 if (index > 0) rows.Children.Add(Hairline.Make());
                 rows.Children.Add(RoundRow(stage, linked[index]));
             }
-            body.Children.Add(new Border { Background = Palette.Panel, BorderBrush = Palette.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Child = rows });
+            body.Children.Add(new Border { Background = Palette.Panel, BorderBrush = Palette.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Child = rows });
         }
-        var grid = new Grid { ColumnSpacing = 12 };
+        var grid = new Grid { ColumnSpacing = 14, Margin = new Thickness(0, 18, 0, 0) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         Grid.SetColumn(body, 1);
-        grid.Children.Add(rail);
+        grid.Children.Add(circle);
         grid.Children.Add(body);
         return grid;
     }
@@ -644,11 +639,14 @@ public sealed partial class CompanyScreen : UserControl
     /// A kind of round in a stage: its name, the questions it asked, and the way to the rest of them.
     private FrameworkElement RoundRow(CatalogRepository.LoopPage.Stage stage, CatalogRepository.LoopPage.Round round)
     {
-        var left = new StackPanel { Spacing = 3, Width = 184, Margin = new Thickness(0, 5, 0, 0) };
-        left.Children.Add(Ui.Text(round.KindName, 13, Palette.Label, FontWeights.SemiBold));
+        var left = new StackPanel { Width = 186 };
+        var kindName = Ui.Text(round.KindName, 13, Palette.Label, FontWeights.SemiBold);
+        kindName.VerticalAlignment = VerticalAlignment.Center;
+        // On the line of the first row of chips.
+        left.Children.Add(new Grid { MinHeight = 26, Children = { kindName } });
         if (LoopWords.AlsoAsks(round.Also) is { } also)
         {
-            var words = Ui.Text(also, 11.5, Palette.Label2);
+            var words = Ui.Text(also, 12, Palette.Label2);
             words.TextWrapping = TextWrapping.Wrap;
             left.Children.Add(words);
         }
@@ -666,7 +664,7 @@ public sealed partial class CompanyScreen : UserControl
             row.Children.Add(title);
             var face = new Border
             {
-                Height = 26, Padding = new Thickness(9, 0, 9, 0), CornerRadius = new CornerRadius(5), Background = Palette.Sunken, BorderBrush = Palette.Line2,
+                Height = 26, Padding = new Thickness(10, 0, 10, 0), CornerRadius = new CornerRadius(7), Background = Palette.Raised, BorderBrush = Palette.Line2,
                 BorderThickness = new Thickness(1), Child = row,
             };
             var button = new PlainButton { Content = face, HorizontalAlignment = HorizontalAlignment.Left };
@@ -677,7 +675,7 @@ public sealed partial class CompanyScreen : UserControl
             if (QuestionContextMenu.Make(app, question.Id, () => app.OpenCompanyQuestion(asked.Id, deck, deckTitle, inRound: true)) is { } menu) button.ContextFlyout = menu;
             chips.Children.Add(button);
         }
-        var grid = new Grid { ColumnSpacing = 16, Padding = new Thickness(14) };
+        var grid = new Grid { ColumnSpacing = 14, Padding = new Thickness(13) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

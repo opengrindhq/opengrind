@@ -44,7 +44,6 @@ public sealed partial class MainWindow : Window
         _ = ApplyIcon();
         Activated += (_, e) =>
         {
-            HomeArtClock.SetWindowActive(e.WindowActivationState != WindowActivationState.Deactivated);
             if (e.WindowActivationState != WindowActivationState.Deactivated) app.BecameActive();
         };
         Shortcuts();

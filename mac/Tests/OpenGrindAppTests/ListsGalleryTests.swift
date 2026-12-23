@@ -29,11 +29,12 @@ struct ListsGalleryTests {
     @Test func aListOfYoursShowsNoDescriptionAndACuratedOneShowsItsOwn() {
         let saved = "DSA 100 and SQL, combined into one list.\nA copy made when you created it."
         let mine = ListView(list: .init(id: "m", name: "Mine", kind: .mine, description: saved), members: nil, isMine: true)
-        #expect(ListDetailView.shownDescription(mine) == nil, "text saved on an older list stays saved and isn't shown")
+        #expect(ListAbout.words(mine, rounds: ["Coding", "System design"]) == "Your list · Coding and system design", "text saved on an older list stays saved and isn't shown")
+        #expect(ListAbout.words(mine, rounds: []) == "Your list")
         let curated = ListView(list: .init(id: "c", name: "Curated", kind: .path, description: "The core patterns."), members: nil, isMine: false)
-        #expect(ListDetailView.shownDescription(curated) == "The core patterns.")
+        #expect(ListAbout.words(curated, rounds: ["Coding"]) == "The core patterns.")
         let bare = ListView(list: .init(id: "b", name: "Bare", kind: .path, description: ""), members: nil, isMine: false)
-        #expect(ListDetailView.shownDescription(bare) == nil)
+        #expect(ListAbout.words(bare, rounds: ["Coding"]) == nil)
     }
 
     @Test func kindsOfWorkComeInTheGallerysOrder() {
@@ -159,50 +160,60 @@ struct ListsGalleryTests {
         #expect(ListsGallery.filtered(other, query: "system").isEmpty, "only the name and heading on screen count")
     }
 
-    @Test func aSuggestedNameFollowsThePicksUntilOneIsTyped() {
-        var draft = ListNameDraft()
-        draft.suggest("A copy")
-        #expect(draft.name == "A copy")
-        draft.nameChanged()
-        draft.suggest("A + B")
-        #expect(draft.name == "A + B", "the program's own name is not an edit")
-        draft.nameChanged()
-        draft.name = "Onsite"
-        draft.nameChanged()
-        draft.suggest("A + B + 1 more")
-        #expect(draft.name == "Onsite", "a typed name survives more picks")
-        draft.name = ""
-        draft.nameChanged()
-        draft.suggest("C copy")
-        #expect(draft.name == "C copy", "an emptied name goes back to following")
+    @Test func aSuggestedNameStandsUntilOneIsTyped() {
+        #expect(CombineListsSheet.name(typed: "", suggested: "A + B") == "A + B")
+        #expect(CombineListsSheet.name(typed: "  ", suggested: "A + B") == "A + B", "spaces aren't a name")
+        #expect(CombineListsSheet.name(typed: " Onsite ", suggested: "A + B + 1 more") == "Onsite", "a typed name survives more picks")
+        #expect(CombineListsSheet.name(typed: "", suggested: nil) == "", "nothing picked and nothing typed: Create is off")
     }
 
-    @Test func fundamentalsStartsFoldedAndAClickIsRemembered() throws {
-        #expect(!ListsGallery.startsOpen(.category("fundamentals")))
-        #expect(ListsGallery.startsOpen(.category("dsa")) && ListsGallery.startsOpen(.mine))
-        let name = "lists-gallery-" + UUID().uuidString
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-        let memory = ListFoldMemory.gallery(defaults: defaults)
-        var folds = memory.load()
-        let key = ListGroup.category("fundamentals").memo
-        #expect(!folds.isOpen(key, default: false))
-        folds.set(key, open: true, default: false)
-        memory.save(folds)
-        #expect(memory.load().isOpen(key, default: false), "remembered across a load")
-        #expect(memory.load().isOpen("mine", default: true), "others keep their default")
+    @Test func theNewListSheetGroupsListsAsTheListsPageDoes() throws {
+        func row(_ source: ListSource) -> ListPickRow { .init(source: source, name: "n", shownName: "n", count: 1) }
+        let groups = [
+            ListPickGroup(group: .mine, title: "Your lists", rows: [row(.list("my"))]),
+            ListPickGroup(group: .category("dsa"), title: "Coding", rows: [row(.list("blind-75"))]),
+            ListPickGroup(group: .category("system-design"), title: "System design",
+                          rows: [row(.list("system-design-hld-core")), row(.list("system-design-mobile")), row(.track("caching"))]),
+            ListPickGroup(group: .category("no-such-category"), title: "New kind", rows: [row(.list("later"))]),
+        ]
+        let shown = ListsGallery.byRound(groups, tabs: [try #require(HomeFile.shared.round("system-design"))])
+        #expect(shown.map(\.title) == ["Your lists", "System design", "Coding", "Frontend and mobile", "New kind"], "yours, then your rounds, and nothing lost")
+        #expect(shown[1].rows.map(\.source) == [.list("system-design-hld-core"), .track("caching")], "a track goes where its category does")
+        #expect(shown[3].rows.map(\.source) == [.list("system-design-mobile")])
+        #expect(Set(shown.map(\.id)).count == shown.count)
+    }
+
+    @Test func theLineUnderForYouSaysWhoseListsComeFirst() {
+        let pick = HomeFile.Card(id: "a", kind: .pick), mine = HomeFile.Card(id: "b", kind: .mine), goal = HomeFile.Card(id: "c", kind: .goal)
+        #expect(ListsView.line([pick]) == "One list for each of your rounds")
+        #expect(ListsView.line([mine, pick]) == "Your lists first, then our picks for your rounds")
+        #expect(ListsView.line([goal, mine, pick]) == "Your goal first, then pinned lists, then lists you made")
+        #expect(ListsView.cardColumns(width: 719) == 2 && ListsView.cardColumns(width: 720) == 3)
+    }
+
+    @Test func squaresRunOverSeveralLinesAndNeverPastFive() {
+        let grid = ListCard.grid(count: 75)
+        #expect(grid.perLine(width: 333) == 28 && grid.lines(count: 75, width: 333) == 3)
+        #expect(grid.height(count: 75, width: 333) == CGFloat(33), "three squares and the two gaps between them")
+        #expect(ListCard.grid(count: 50).size == 13 && ListCard.grid(count: 51).size == 9)
+        for count in [0, 1, 112, 113, 500, 1_000, 5_000] {
+            #expect(ListCard.grid(count: count).lines(count: count, width: 333) <= 5, "\(count) questions")
+        }
+        #expect(grid.height(count: 0, width: 333) == 0)
+        #expect(SquareGrid().questionsPerSquare(count: 1_000, width: 100) == 1, "only a card has a limit")
+    }
+
+    @Test func inAVeryLongListOneSquareStandsForSeveralQuestions() {
+        let grid = SquareGrid(size: 9, gap: 3, maxLines: 1)
+        let marks = [SquareMark(strength: .easy, isDone: true), .init(strength: .hard, isDone: false), .init(strength: .hard, isDone: true), .init(strength: .medium, isDone: false)]
+        #expect(grid.squares(marks, width: 21) == [ListSquare(strength: .hard, done: 0.5), ListSquare(strength: .hard, done: 0.5)],
+                "the harder on a tie, and green over the share that is done")
+        #expect(grid.squares(marks, width: 60).map(\.done) == [1, 0, 1, 0], "one each while they fit")
     }
 
     @Test func deletingAListSaysItIsTheGoalOnlyWhenItIs() {
         #expect(DeleteListWords.message(isGoal: true).contains("This list is your goal."))
         #expect(!DeleteListWords.message(isGoal: false).contains("goal"))
-    }
-
-    @Test func theFilterIsKeptAsWordsAndReadBack() {
-        for group in [ListGroup.mine, .category("system-design")] {
-            #expect(ListGroup(memo: group.memo) == group)
-        }
-        #expect(ListGroup(memo: "path") == nil, "an old filter name starts at All")
     }
 
     @Test func oneOfAThingIsNeverPlural() {
@@ -220,27 +231,23 @@ struct ListsGalleryTests {
     }
 
     @Test func oneListIsNeverCalledAFewAndAddingCountsOnlyWhatIsNew() {
-        #expect(CombineListsSheet.tallyWords(questions: 75, repeats: 0, picks: 1, adding: false) == nil, "one list's count is already on its row")
-        #expect(CombineListsSheet.tallyWords(questions: 75, repeats: 0, picks: 1, adding: true) == nil)
-        #expect(CombineListsSheet.tallyWords(questions: 80, repeats: 0, picks: 2, adding: false)?.rest == "None appear twice.")
-        #expect(CombineListsSheet.tallyWords(questions: 80, repeats: 3, picks: 2, adding: false)?.rest == "3 repeats, each kept once.")
-        #expect(CombineListsSheet.tallyWords(questions: 0, repeats: 75, picks: 1, adding: true)?.lead == "Nothing new to add.")
+        let one = CombineListsSheet.tallyWords(questions: 75, repeats: 0, picks: 1, adding: false)
+        #expect(one.lead == "75 questions." && one.rest == nil, "one list has nothing to appear twice in")
+        #expect(CombineListsSheet.tallyWords(questions: 75, repeats: 0, picks: 1, adding: true).lead == "75 to add.")
+        #expect(CombineListsSheet.tallyWords(questions: 95, repeats: 0, picks: 2, adding: false).rest == "None appear twice.")
+        #expect(CombineListsSheet.tallyWords(questions: 80, repeats: 3, picks: 2, adding: false).rest == "3 appear twice and are kept once.")
+        #expect(CombineListsSheet.tallyWords(questions: 80, repeats: 1, picks: 2, adding: false).rest == "1 appears twice and is kept once.")
+        #expect(CombineListsSheet.tallyWords(questions: 80, repeats: 3, picks: 3, adding: false).rest == "3 repeats, each kept once.", "some may be there three times")
+        #expect(CombineListsSheet.tallyWords(questions: 0, repeats: 75, picks: 1, adding: true).lead == "Nothing new to add.")
+        #expect(CombineListsSheet.tallyWords(questions: 0, repeats: 0, picks: 0, adding: false).lead == "Nothing picked. It starts empty.")
+        #expect(CombineListsSheet.tallyWords(questions: 0, repeats: 0, picks: 0, adding: true).lead == "Pick at least one list.")
     }
 
     @Test func addingNeverCallsWhatTheListAlreadyHasARepeat() {
-        let overlap = CombineListsSheet.tallyWords(questions: 40, repeats: 35, picks: 1, adding: true)
-        #expect(overlap?.lead == "40 questions to add." && overlap?.rest == nil)
+        let overlap = CombineListsSheet.tallyWords(questions: 40, repeats: 35, picks: 1, adding: true, held: 35)
+        #expect(overlap.lead == "40 to add." && overlap.rest == "35 are there already.")
         let two = CombineListsSheet.tallyWords(questions: 12, repeats: 3, picks: 2, adding: true)
-        #expect(two?.lead == "12 questions to add." && two?.rest == nil)
-    }
-
-    @Test func theCopyNoteIsAboutANewListOnly() {
-        #expect(CombineListsSheet.copyNote(picks: ["DSA Essential 150"], adding: false) == "Later changes to DSA Essential 150 won't change your copy.")
-        #expect(CombineListsSheet.copyNote(picks: ["A", "B"], adding: false) == "Later changes to these lists won't change your copy.")
-        #expect(CombineListsSheet.copyNote(picks: [], adding: false) == nil)
-        #expect(CombineListsSheet.copyNote(picks: ["A"], adding: true) == nil, "the list being added to is no copy")
-        #expect(CombineListsSheet.addSubtitle(into: "Mine", hasQuestions: true) == "Questions from these are copied into Mine. Ones already there stay as they are.")
-        #expect(CombineListsSheet.addSubtitle(into: "Mine", hasQuestions: false) == "Questions from these are copied into Mine.", "nothing is there yet")
+        #expect(two.lead == "12 to add." && two.rest == nil)
     }
 
     @Test func onlyATakenNameGetsANote() {
@@ -253,12 +260,6 @@ struct ListsGalleryTests {
         #expect(SheetKeys.confirm(searchHasFocus: true, query: "amazon", rowPicked: true) == .defaultAction, "a row was picked, which ended the search and left the box ready")
         #expect(SheetKeys.confirm(searchHasFocus: false, query: "amazon", rowPicked: false) == .defaultAction, "the focus is elsewhere in the sheet")
         #expect(SheetKeys.confirm(searchHasFocus: true, query: " ", rowPicked: false) == .defaultAction, "nothing to search for: Make this my goal opens here")
-    }
-
-    @Test func aListGettingMoreQuestionsOpensAroundItsNextOne() {
-        #expect(ListDetailView.holdsNextAgain(questionsWere: 0, questionsAre: 40), "an empty list that had a list added")
-        #expect(ListDetailView.holdsNextAgain(questionsWere: 40, questionsAre: 75), "a finished list that got more")
-        #expect(!ListDetailView.holdsNextAgain(questionsWere: 40, questionsAre: 39), "taking one out moves nothing")
     }
 
     @Test func noScreenSaysLearningPath() throws {

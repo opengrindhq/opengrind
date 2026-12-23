@@ -6,14 +6,18 @@ def trap(height: List[int]) -> int:
     left_max = right_max = 0
     total = 0
     while left < right:
-        # The shorter side's level is settled: the other side already has a wall
-        # at least as tall as everything seen from this side.
+        # The shorter side's level is settled: the column under the other
+        # pointer is at least as tall as everything seen from this side.
         if height[left] < height[right]:
-            left_max = max(left_max, height[left])
-            total += left_max - height[left]
+            h = height[left]
+            left_max = max(left_max, h)
+            water = left_max - h
+            total += water
             left += 1
         else:
-            right_max = max(right_max, height[right])
-            total += right_max - height[right]
+            h = height[right]
+            right_max = max(right_max, h)
+            water = right_max - h
+            total += water
             right -= 1
     return total

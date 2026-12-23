@@ -598,7 +598,7 @@ struct CardPanelTopRow: View {
             Spacer(minLength: 6)
             HStack(spacing: 6) {
                 if let subject { QuestionFlagButton(app: app, subject: subject, presented: flagSheet) }
-                AddToListMenu(app: app, id: id)
+                AddToListMenu(app: app, id: id, compact: true, opened: flagSheet)
                 Button { app.closeCard() } label: {
                     Image(systemName: "xmark").font(.ui(11, .bold)).frame(width: 14)
                 }

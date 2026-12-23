@@ -1,7 +1,9 @@
-A choir keeps a sign-up list in `choir_roster`. Each row is one sign-up. `roster_id` is a number unique to its row. `singer_name` is the singer's name. `email` is the address the singer gave, and it is never NULL. The same email can appear on more than one row. Two emails are the same only if they match exactly, letter for letter, including capitals. Two rows with the same `singer_name` but different emails are two different singers. The order in which rows were typed into the table means nothing.
+A choir keeps its sign-ups in `choir_roster`, one row for each. `roster_id` is different on every row. No column can be NULL.
 
-Return the rows that would remain if, for each `email`, only the row with the smallest `roster_id` were kept. Return all three columns of each row that remains. An email that appears on only one row keeps that row.
+The same `email` can be on several rows. Those rows are copies of each other, even when `singer_name` differs. Two emails are the same only if they match exactly, capitals included. Rows with the same `singer_name` and different emails are not copies.
+
+For each email, return only the row with the smallest `roster_id`. Rows can be stored in any order, so a smaller `roster_id` may come after a larger one.
 
 ## Output
 
-Three columns: `roster_id`, `singer_name`, `email`. One row for each remaining sign-up, sorted by `roster_id` in ascending order. Each email appears at most once.
+Three columns, in this order: `roster_id`, `singer_name` and `email`, exactly as they are in that row of the table. Sort by `roster_id`, smallest first.

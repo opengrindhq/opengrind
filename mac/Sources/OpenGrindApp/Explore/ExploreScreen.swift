@@ -42,14 +42,14 @@ struct ExploreScreen: View {
         CardPanelSplit(app: app, keysEnabled: !searching && !choosingCompany, ruleAboveCard: false, eyebrow: .subject,
                        cardSet: { model.cardSet() }, changed: { model.panelMoved(to: $0) }) {
             VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 22) {
                     HStack(spacing: 2) {
                         ScreenTitle(title: "Explore")
                             .fixedSize()
                         Spacer(minLength: 16)
                         search
                             .layoutPriority(1)
-                            .padding(.trailing, 4)
+                            .padding(.trailing, 10)
                         RandomMenu(app: app, model: model)
                     }
                     ExploreTabs(categories: model.categories, selection: $model.category)
@@ -57,7 +57,7 @@ struct ExploreScreen: View {
                 .pageMargins()
                 .padding(.top, Metrics.pageTop)
                 ExploreColumns(app: app, model: model, choosingCompany: $choosingCompany)
-                    .padding(.top, 22)
+                    .padding(.top, 18)
             }
         }
     }
@@ -126,7 +126,7 @@ private struct ExploreColumns: View {
         }
         .frame(height: 28)
         .padding(.top, 3)
-        .padding(.bottom, 13)
+        .padding(.bottom, 18)
     }
 
     private var filters: some View {
@@ -150,8 +150,7 @@ private struct ExploreColumns: View {
                 }
             }
             if model.offersLessonFilter {
-                FilterMenu(title: "Includes", value: model.withLessonsOnly ? ExploreText.withLessons : "Any", quiet: true,
-                           sizedFor: ["Any", ExploreText.withLessons]) {
+                FilterMenu(title: "Includes", value: model.withLessonsOnly ? ExploreText.withLessons : "Any", quiet: true) {
                     Button("Any") { model.withLessonsOnly = false }
                     Divider()
                     Button(ExploreText.withLessons) { model.withLessonsOnly = true }
@@ -357,6 +356,27 @@ struct ExploreTabs: View {
     static func reserve(cardOpen: Bool, pageWidth: CGFloat, cardWidth: CGFloat) -> CGFloat {
         guard !cardOpen, pageWidth > 0 else { return 0 }
         return SidePanelWidth.cardPanel.resolve(cardWidth, available: pageWidth) + 1
+    }
+}
+
+/// Random, as tall as the search beside it.
+private struct RandomFace: View {
+    @State private var hovering = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        RandomLabel(title: "Random")
+            .font(.ui(13, .semibold))
+            .foregroundStyle(Palette.label)
+            .fixedSize()
+            .padding(.horizontal, 13)
+            .frame(height: 34)
+            .background(SecondarySurface(shape: shape, hovering: hovering && isEnabled))
+            .contentShape(shape)
+            .opacity(isEnabled ? 1 : 0.45)
+            .onHover { hovering = $0 }
+            .animation(.easeOut(duration: 0.12), value: hovering)
     }
 }
 
@@ -928,6 +948,7 @@ struct SearchWell: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.ui(12)).foregroundStyle(Palette.label3).accessibilityHidden(true)
             PromptedField(prompt, text: $text, prompt: prompt, well: false)
                 .font(.ui(13))
                 .focused($focused)
@@ -1008,7 +1029,7 @@ struct RandomMenu: View {
         [DropdownItem(id: "open", kind: .action, title: ExploreText.openOneAtRandom(model.kind), subtitle: "Picked at random from the list below", systemImage: "arrow.up.forward.square")]
     }
 
-    private var face: some View { IconFace(systemImage: "shuffle", size: 34, iconSize: 15) }
+    private var face: some View { RandomFace() }
 
     // The same control in every category, so the header doesn't change as you move between them.
     var body: some View {

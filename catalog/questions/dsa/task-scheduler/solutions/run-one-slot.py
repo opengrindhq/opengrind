@@ -2,9 +2,11 @@ from collections import Counter
 
 
 def least_interval(tasks: list[str], n: int) -> int:
-    jobs_left = list(Counter(tasks).values())
+    counts = Counter(tasks)
+    letters = list(counts)
+    jobs_left = list(counts.values())
     # The first interval at which each letter may run again.
-    free_at = [1] * len(jobs_left)
+    free_at = [1] * len(letters)
     remaining = len(tasks)
     slot = 0
     while remaining:

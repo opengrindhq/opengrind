@@ -19,8 +19,9 @@ private:
             words.push_back(word);
             return;
         }
-        for (const char* letter = keypad[digits[position] - '0']; *letter; ++letter) {
-            word.push_back(*letter);
+        const string letters = keypad[digits[position] - '0'];
+        for (char letter : letters) {
+            word.push_back(letter);
             choose(digits, position + 1, word, words);
             word.pop_back();
         }

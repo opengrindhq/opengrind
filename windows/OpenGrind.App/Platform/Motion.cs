@@ -16,14 +16,13 @@ public static class Motion
 
     /// The app's own Reduce animations, as `AppModel` reads it from the settings and the machine. The Mac's root view puts it in the environment.
     public static bool Reduced { get; private set; }
-    /// `Reduced` changed: what moves on its own (Home's drawings) stops or starts. Anything else reads `Enabled` when it next draws.
-    public static event Action? Changed;
+    /// The shared tour draws the finished frame: nothing that moves by itself moves while it runs.
+    public static bool Still { get; set; }
 
     public static void SetReduced(bool reduced)
     {
         if (Reduced == reduced) return;
         Reduced = reduced;
-        Changed?.Invoke();
     }
 
     /// SwiftUI's `.spring(duration:bounce:)`: the period is the duration, the damping one less the bounce.

@@ -20,6 +20,8 @@ struct RootView: View {
                 ImportingView()
             case .requiredUpdate:
                 RequiredUpdateView(app: app)
+            case .firstLaunch:
+                FirstLaunchView(app: app)
             case .interview(let interview):
                 InterviewScreen(model: interview, app: app)
             case .practice(let practice):
@@ -46,9 +48,6 @@ struct RootView: View {
         .onAppear { app.reopenWindow = { [openWindow] in openWindow(id: "main") } }
         // Over the library and every room: a save that failed during a practice is said there.
         .overlay(alignment: .top) { ProblemBanners(app: app) }
-        .sheet(isPresented: $app.isOnboardingPresented, onDismiss: { app.onboardingDismissed() }) {
-            OnboardingView(app: app)
-        }
         .sheet(item: $app.listSheet) { sheet in
             ListSheetHost(app: app, start: sheet)
         }
@@ -83,9 +82,9 @@ extension EnvironmentValues {
 }
 
 /// Where the account's sheets open from. A window shows one sheet at a time and keeps a second waiting until the first closes, so while
-/// the welcome sheet or the start sheet is up they open over it, from inside it, and the window's own copies stay shut. Cancelling one
-/// leaves the sheet underneath as it was.
-enum AccountSheetHost: Equatable { case window, startSheet, onboarding }
+/// the start sheet is up they open over it, from inside it, and the window's own copies stay shut. Cancelling one leaves the sheet
+/// underneath as it was.
+enum AccountSheetHost: Equatable { case window, startSheet }
 
 extension View {
     /// The sign-in, buy, plan and key sheets, and the account's alerts.
@@ -98,12 +97,8 @@ private struct AccountSheets: ViewModifier {
     @Bindable var app: AppModel
     let host: AccountSheetHost
 
-    /// Whether these copies are the ones to show: the welcome sheet's while it is up, then the start sheet's, else the window's.
-    private var mine: Bool {
-        let current: AccountSheetHost = app.isOnboardingPresented ? .onboarding
-            : app.setup != nil && app.setup?.isHelp != true ? .startSheet : .window
-        return current == host
-    }
+    /// Whether these copies are the ones to show: the start sheet's while it is up, else the window's.
+    private var mine: Bool { host == (app.setup != nil && app.setup?.isHelp != true ? .startSheet : .window) }
 
     func body(content: Content) -> some View {
         content
@@ -228,6 +223,7 @@ struct LibraryScreen: View {
                 // The panel's part of the window's top row, behind the page: a page's header or scroll view in front keeps it.
                 .background(alignment: .top) { if showSidebar { Color.clear.titleBarRow(height: Metrics.toolbarHeight - Metrics.gutter) } }
                 .environment(\.panelTopIsTitleBar, showSidebar)
+                .cardPopoverHost()
                 .panel()
                 .padding(.leading, showSidebar ? 0 : Metrics.gutter)
                 .padding(.trailing, Metrics.gutter)
@@ -319,7 +315,8 @@ struct LibraryScreen: View {
         .animation(.easeOut(duration: 0.2), value: app.linkNote)
     }
 
-    /// The skeleton a page shows while the catalog opens, shaped like the page; nil for a page that doesn't read the catalog.
+    /// The skeleton a page shows while the catalog opens, shaped like the page; nil for a page that doesn't read the catalog, and for Home,
+    /// which stands as it will be with its rows still coming.
     private var waitingShape: LoadingSkeleton.Shape? {
         if let route = app.path.last {
             switch route {
@@ -328,10 +325,10 @@ struct LibraryScreen: View {
             }
         }
         switch app.section {
-        case .home, .lists: return .cards
+        case .lists: return .cards
         case .explore: return .table
         case .companies, .feed: return .rows
-        case .history, .share, .settings: return nil
+        case .home, .history, .share, .settings: return nil
         }
     }
 
@@ -377,9 +374,7 @@ struct LibraryScreen: View {
     @ViewBuilder private func routePage(_ route: AppModel.Route) -> some View {
         switch route {
         case .question(let id): QuestionView(app: app, id: id)
-        case .list(let id):
-            // The goal's list is the Goal page, wherever it is opened from.
-            if let goal = app.progress.goal, app.showsGoalPage(forList: id) { GoalPage(app: app, goal: goal) } else { ListDetailView(app: app, id: id) }
+        case .list(let id): ListDetailView(app: app, id: id)
         case .company(let id): CompanyScreen(app: app, id: id)
         case .experience(let id): ExperienceView(app: app, id: id)
         case .systemDesignQuestion(let id): SystemDesignQuestionView(app: app, id: id)
@@ -649,6 +644,24 @@ private struct PinnedCompanyRow: View {
     }
 }
 
+/// A pinned list's ring in the sidebar, filling in green as its questions are done.
+private struct MiniRing: View {
+    let value: Double
+
+    var body: some View {
+        ZStack {
+            Circle().inset(by: 2).stroke(Palette.glyph3.opacity(0.55), lineWidth: 2.4)
+            if value > 0 {
+                Circle().inset(by: 2).trim(from: 0, to: max(0.06, min(1, value)))
+                    .stroke(Palette.positive, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+        }
+        .frame(width: 18, height: 18)
+        .accessibilityHidden(true)
+    }
+}
+
 private struct PinnedListRow: View {
     let name: String
     let progress: (solved: Int, total: Int)
@@ -660,8 +673,7 @@ private struct PinnedListRow: View {
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         Button(action: action) {
             HStack(spacing: 9) {
-                ProgressRing(value: progress.total == 0 ? 0 : Double(progress.solved) / Double(progress.total))
-                    .frame(width: 20)
+                MiniRing(value: HomeProgress.fraction(progress.solved, of: progress.total)).frame(width: 20)
                 Text(name)
                     .font(.ui(12.5, .medium))
                     .foregroundStyle(selected || hovering ? Palette.label : Palette.label2)

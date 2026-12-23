@@ -209,25 +209,31 @@ public sealed partial class AppModel
     /// tests and launches with a data root of their own have none.
     public IUpdaterHook Updater { get; }
 
-    // The welcome
+    // The first screen
 
     private bool isOnboardingPresented;
-    /// The welcome sheet: shown at a person's first launch, and from Help.
+    /// The first screen is up, over the whole window: what you are preparing for (`FirstLaunchView`).
     public bool IsOnboardingPresented
     {
         get => isOnboardingPresented;
         set => Set(ref isOnboardingPresented, value);
     }
 
-    public void CompleteOnboarding()
+    /// The first screen is done with: what was chosen is kept, or with null ("Just looking around") whatever was there stays.
+    public void CompleteOnboarding(Preparing? chosen = null)
     {
+        if (chosen is not null) UpdateSettings(s => s.Preparing = chosen);
         Defaults.OnboardingDone = true;
         if (Defaults.Persist) Defaults.Save();
         IsOnboardingPresented = false;
     }
 
-    /// Help → Welcome to OpenGrind….
-    public void PresentWelcome() => IsOnboardingPresented = true;
+    /// Help → Welcome to OpenGrind…: the first screen again, with what was chosen. Never over a room or a sheet.
+    public void PresentWelcome()
+    {
+        if (!IsWindowFree) return;
+        IsOnboardingPresented = true;
+    }
 
     /// The window's XamlRoot, for the dialogs a pane opens (set by `RootView`).
     public Microsoft.UI.Xaml.XamlRoot? XamlRoot { get; set; }
