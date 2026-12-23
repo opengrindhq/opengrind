@@ -10,9 +10,12 @@ struct HomeScreen: View {
     @State private var data = HomeData()
     @State private var width: CGFloat = 1000
 
+    /// The tab that is open, in the page's memo. Drawn from `drawnMemo`, which sees a click.
+    nonisolated static let roundMemo = "round"
+
     var body: some View {
         let rounds = HomeFile.shared.tabs(for: app.settings.preparing)
-        let round = rounds.first { $0.id == app.memo("round") } ?? rounds[0]
+        let round = rounds.first { $0.id == app.drawnMemo[Self.roundMemo] } ?? rounds[0]
         let layout = HomeLayout(width: width)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -67,7 +70,7 @@ struct HomeScreen: View {
 
     private func read(_ round: HomeFile.Round) { data = HomeData.read(app, round: round) }
 
-    private func choose(_ id: String) { app.setMemo("round", id) }
+    private func choose(_ id: String) { app.setMemo(Self.roundMemo, id) }
 
     // MARK: Ten questions
 
@@ -194,6 +197,11 @@ struct HomeQuestionRow: View {
         .accessibilityLabel([row.title, status.title, ExploreText.level(row.level), row.companies.isEmpty ? "" : "asked at \(row.companies)"]
             .filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
+        .contextMenu {
+            if let entry = app.entry(row.id) {
+                QuestionContextMenu(app: app, id: row.id, entry: entry, open: { app.openQuestion(row.id) }, beforeSession: { app.openQuestion(row.id) })
+            }
+        }
     }
 }
 
