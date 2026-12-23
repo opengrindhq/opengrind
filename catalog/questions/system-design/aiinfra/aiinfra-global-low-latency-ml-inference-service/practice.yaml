@@ -1,0 +1,170 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a service that runs hundreds of machine learning models for shops all over the world. Each answer must be back at the shop's server within
+  {{target_ms}}, network included, for 99 requests in 100. Traffic peaks in each place's evening, sales double it, and a region can be lost. Models change every week, and no
+  checkout may see a mix of versions.
+plan:
+- part: 'Scope: the target, the regions, what a mix of versions means'
+  minutes: 5
+- part: The budget for one request, and how big each region is
+  minutes: 8
+- part: 'The whole design: edges, moving load, hardware for each model'
+  minutes: 12
+- part: 'Releases: one set of versions, live everywhere, and back'
+  minutes: 9
+- part: 'The slow end: company, second copies, refusing'
+  minutes: 9
+- part: Losing a region, isolation and cost
+  minutes: 7
+checkpoints:
+- id: one-home
+  case: Your service runs in one data centre in Virginia, and the model takes no time at all. Is Ines, in Nantes, answered in time?
+  passes: No. The round trip alone is {{far_rtt_ms}}. The service, inputs included, runs in a region near her, and her answer is back in {{near_ms}}.
+  steps:
+  - near
+  hints:
+  - Where is the time measured?
+  - How long is the trip there and back?
+  - Run everything the request touches in a region near the caller, and add up the parts.
+- id: dark-paris
+  case: Paris goes dark at 20:06. When does Loge's next payment reach a region that answers?
+  passes: About {{detect_s}} later. A nearby edge misses three checks and picks Amsterdam for every request from then on. Requests in those seconds get no answer, and Loge uses its own rule.
+  steps:
+  - edge
+  hints:
+  - Who still holds the address of Paris?
+  - Could something close to Loge choose afresh for each request?
+  - Put small sites behind one shared address, each checking the regions once a second.
+- id: lost-at-peak
+  case: Paris is lost at its evening peak. What load do Amsterdam and Frankfurt land on, and do their own callers notice?
+  passes: Each was {{own_load}} full and lands exactly full, with queues still short. Their own callers don't notice, and a moved request ends at {{moved_ms}}.
+  steps:
+  - room
+  hints:
+  - How do Paris's callers split?
+  - Could the room be started after Paris is lost?
+  - Build each region for its own evening plus half a neighbour's, and run it all the time.
+- id: far-help
+  case: It's night in another continent, and its regions are nearly idle. Can they take Paris's callers?
+  passes: No. An answer from there ends at {{cross_total_ms}}. The room has to be next door.
+  steps:
+  - room
+  hints:
+  - What does the longer trip cost?
+  - Compare that with the whole time allowed.
+  - Only regions on the same continent can stand in for each other.
+- id: sale-night
+  case: A sale doubles Paris's evening. What share of its requests moves, and what does the load look like a few seconds later?
+  passes: '{{spill_share}} moves, half to each neighbour. Paris is just full, and the neighbours are at {{after_spill_load}}. It stays there, since the loads count what Paris''s own callers ask for.'
+  steps:
+  - spill
+  hints:
+  - What if every edge sends everything next door at once?
+  - Move only the part above full.
+  - Let every edge do the same sum on the same table, and count requests at home even after they move.
+- id: moved-and-waiting
+  case: Ines's payment is moved to Amsterdam, and waits there for others to share a run on an accelerator. How long may it wait?
+  passes: 'Less than {{moved_spare_ms}}, which is all it has. With a wait of {{window_ms}} it ends at {{moved_window_ms}}.'
+  steps:
+  - window
+  hints:
+  - What does the move take from the time she had left?
+  - The request with the least time left sets the limit for all.
+  - Take the target, less everything a moved request already spends.
+- id: quiet-model
+  case: A neural network gets {{quiet_rps}} in one region's evening. Which hardware does it run on?
+  passes: Cores, shared with the other quiet ones. It would need {{breakeven_rps}} before two accelerators cost the same.
+  steps:
+  - place
+  hints:
+  - What does each kind of hardware charge for?
+  - Accelerators come whole, and one alone can fail.
+  - Find the rate at which the cores a model needs cost as much as two accelerators.
+- id: halfway
+  case: Ines's card check ran on the old versions. The new ones go live, and then she presses Pay and is moved to Amsterdam. Which versions score her?
+  passes: The old ones, both of them. The first answer carried a number that names the versions, Loge sent it back, and Amsterdam still holds them.
+  steps:
+  - stamp
+  hints:
+  - Who decides the versions, and when?
+  - What could the first answer carry that the second request brings back?
+  - Stamp one number that names every model's version, and let every server follow it.
+- id: slow-loader
+  case: Paris has the new versions at 19:57, and Frankfurt at 20:05. When does the first checkout get them?
+  passes: After 20:05, when every region has reported ready and one write makes them current. If Frankfurt misses the deadline, nobody switches.
+  steps:
+  - switch
+  hints:
+  - Where could a checkout on the new versions be moved to?
+  - Loading and switching can be two separate things.
+  - Load everywhere beside the old ones, then change the current number with one write.
+- id: bad-release
+  case: At 21:00 the new versions turn out bad. How long do they go on answering?
+  passes: About two seconds more. One write names the old versions, which are still loaded, and checkouts on the bad number are stamped again.
+  steps:
+  - switch
+  hints:
+  - What would you have to load to go back?
+  - Are the old versions still in memory?
+  - Keep them loaded for a day, and go back with the same kind of write.
+- id: frozen-server
+  case: Ines's request lands on a server that stops for {{stall_ms}}. When does Loge have the answer?
+  passes: After about {{rescued_ms}}. The gateway sends a copy to another server after {{hedge_delay_ms}} and takes the first answer.
+  steps:
+  - second-copy
+  hints:
+  - When could you first tell that something is wrong?
+  - Nearly every request is quicker than {{hedge_delay_ms}} inside a region.
+  - Send a second copy then, to another server, and take whichever comes first.
+- id: all-slow
+  case: Every server in Paris is slow for ten seconds. What does your rule for slow requests add to the load?
+  passes: No more than 5 copies for every 100 requests, whatever happens. Copies don't help here, and the limit keeps them from making it worse.
+  steps:
+  - second-copy
+  hints:
+  - How many requests are slow when the whole region is?
+  - What if each of them were sent twice?
+  - Put a hard limit on copies, as a share of requests.
+- id: worst-evening
+  case: Frankfurt is lost, and then Loge's sale starts. What does Loge hear for a payment, and for its "people also booked" list?
+  passes: The payment is scored in time, and the list hears "busy" at once. Paris refuses about {{refused_share}}, best-effort first.
+  steps:
+  - refuse
+  hints:
+  - What happens to the queue if everyone joins it?
+  - What use is an answer that comes too late?
+  - Compare the wait with the time each request has left, and refuse best-effort requests first.
+- id: row-off
+  case: A bug hands out the scores of a shared run one row off. All the ids are right. How do you find out, and what do you take back?
+  passes: A test payment with a known score comes back wrong, and an alarm rings. You take out those servers and undo their code release. Going back to older models wouldn't fix it.
+  steps:
+  - isolation
+  hints:
+  - What could check a score, not just an id?
+  - Plant payments whose scores you already know.
+  - Run them in every region all day, and ask whether the fault is in the model or in the server's code.
+self_check:
+  mid:
+  - I counted the network in the budget.
+  - I ran the whole service in several regions, inputs included.
+  - I put something near the caller that picks a healthy region.
+  - I ran several requests together on an accelerator.
+  senior:
+  - I worked out what a request has left after a move next door.
+  - I built each region with room for half a neighbour.
+  - I moved only the part above full, without a swing.
+  - I pinned a whole checkout to one release, loaded everywhere first.
+  staff:
+  - I let the moved request set how long others may wait.
+  - I limited second copies, and refused by the time left.
+  - I priced the spare room, and chose hardware for each model by its traffic.
+  - I said how a bad release and a swapped score would be found, and what would be taken back.
+variants:
+- id: two-regions
+  title: Only two regions on a continent
+  change: The company can afford only two regions on one continent. What does each keep spare, and what happens in a sale?
+- id: long-model
+  title: A model that takes most of the budget
+  change: One new model takes 25 ms on an accelerator. Which of its requests can still be moved, waited for or sent twice?
+- id: one-country
+  title: Payments that may not leave a country
+  change: Some shops' data must stay in one country with one region. What do those shops get when it is full, or lost?
