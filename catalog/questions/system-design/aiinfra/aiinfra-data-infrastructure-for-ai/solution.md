@@ -6,7 +6,9 @@ A research lab trains models on photos, text and logs. Build the system that tak
 
 We'll follow one training run. Maren starts it on {{accelerators}}, and it lasts {{run_days}}. On day four one of her machines dies. In the first week, two more teams want to start runs as large as hers.
 
-We'll follow one source of data too. Harrowgate is a large picture agency. It sends numbered batches of photos with captions, each batch from one place. On day ten Teo, Maren's colleague, opens a few of them. Under a red tram he reads "a heron on the pier". Every photo carries the caption of the next one, and Maren's run has been reading them since its first step.
+We'll follow one source of data too. Harrowgate is a large picture agency. It sends numbered batches of photos with captions, each batch from one place.
+
+On day ten Teo, Maren's colleague, opens a few of them. Under a red tram he reads "a heron on the pier". Every photo carries the caption of the next one, and Maren's run has been reading them since its first step.
 
 ## What we're building {#scope}
 
@@ -54,7 +56,9 @@ The simplest plan copies the data to the machines before training starts. It doe
 
 So we leave the data where it is and read it as training goes. It lives in an **object store**, a service that keeps files and hands them out over the network. Each machine runs a **data loader**, a program that fetches samples, opens them and hands them to the accelerators.
 
-How fast must it be? Training moves in steps. In one step, each accelerator takes a small set of samples and learns from it. Then all of them share what they learned, and only then does the next step begin. So one accelerator that waits for samples makes every other one wait.
+How fast must it be? Training moves in steps, all accelerators together. In one step, each accelerator takes a small set of samples and learns from it. Then all of them share what they learned, and only then does the next step begin.
+
+So one accelerator that waits for samples makes every other one wait.
 
 {{figure: one-waits}}
 
@@ -127,7 +131,7 @@ Fetch far ahead. The order is known in advance, so the loader knows which shards
 
 When the store slows, training goes on from the disk. The store still sends a quarter of what training uses, so the lead shrinks by about three quarters of a minute every minute. After {{slow_min}} more than half of it is left. Once the store is quick again, the lead is full after {{refill_min}}.
 
-Why an hour? It takes {{lead_bytes}}, about {{lead_pct}} of the disk. It lasts {{lead_lasts_min}} of a slow store, well past the {{slow_min}} we were told about. It even covers an hour in which the store gives nothing.
+Why an hour? It takes {{lead_bytes}}, about {{lead_pct}} of the disk. It lasts {{lead_lasts_min}} of a slow store, well past the {{slow_min}} we were told about.
 
 | Option | Verdict |
 |---|---|
@@ -185,9 +189,11 @@ An accelerator serves {{parts_per_acc}}, with the same {{open_shards}} open amon
 
 {{figure: restart}}
 
-Every partition gives the same number of samples to every step. So its place follows from the seed and the step number, and there's nothing else to save. A new loader counts forward through the partition's shards, by the number of samples in each. It doesn't read them. Then it fills that one window again.
+Every partition gives the same number of samples to every step. So its place follows from the seed and the step number, and there's nothing else to save.
 
-The model is saved every {{save_steps}}, always where a window starts. A window lasts {{window_steps}}, so step 400,000 is the start of window 12,500 in every partition. Each of the {{half_machines}} takes {{parts_half}}, fills window 12,500, and goes on.
+A new loader counts forward through the partition's shards, by the number of samples in each. It doesn't read them. Then it fills that one window again.
+
+The model is saved every {{save_steps}}, always where a window starts. A window lasts {{window_steps}}, so a save never falls inside one. Each of the {{half_machines}} takes {{parts_half}}, fills the window that starts at step 400,000, and goes on.
 
 Each step holds exactly the samples it would have held on {{machines}}. The hundred steps after the save are read a second time, but the model that learned from them is gone. So for the model, nothing repeats.
 
@@ -213,7 +219,9 @@ A **catalog**, a small database, keeps the versions. It also keeps a record for 
 
 {{figure: run-record}}
 
-The version alone doesn't fix the order. The seed matters too, and so does everything the loader works the order out with. So the record holds the seed, the loader's code version, the number of partitions, the length of a window, and which shards a partition keeps open. It also holds how many photos, texts and logs go into each window. Change one of these settings and the order changes, so a rerun reads them from the record, never from today's defaults.
+The version alone doesn't fix the order. The seed matters too, and so does everything the loader works the order out with.
+
+So the record holds the seed, the loader's code version, the number of partitions, the length of a window, and which shards a partition keeps open. It also holds how many photos, texts and logs go into each window. Change one of these settings and the order changes, so a rerun reads them from the record, never from today's defaults.
 
 | Option | Verdict |
 |---|---|
@@ -244,7 +252,9 @@ Put a check in front of the packing job. First, keep every raw batch as it arriv
 
 A few bad records are dropped and counted. A batch far from its feed's usual is put in **quarantine**: held whole, out of the data, until a person has looked. The other batches go on.
 
-Batch 731 has 1,000,000 photos. Usually about 1 in 1,000 of Harrowgate's don't open. This time it is 200,000. Dropping those and packing the rest would be a mistake. When one in five fails, something happened to the batch, and the photos that still open can't be trusted either. So it's held. The feed sends it again, and the second copy passes with 900 dropped.
+Batch 731 has 1,000,000 photos. Usually about 1 in 1,000 of Harrowgate's don't open. This time it is 200,000.
+
+Dropping those and packing the rest would be a mistake. When one in five fails, something happened to the batch, and the photos that still open can't be trusted either. So it's held. The feed sends it again, and the second copy passes with 900 dropped.
 
 Is checking every photo too slow? Opening one takes a processor core {{decode_ms}}. Taking in the first {{raw_bytes}} within {{load_days}} keeps about {{ingest_cores}} busy, a handful of machines. More machines make it faster.
 
@@ -319,7 +329,7 @@ If a machine dies later and the run goes back to a save, the loaders find the li
 | Go back to a save from before the feed | Breaks: the feed was in version 12 from the first step, so no save is free of it |
 | Same version, without the feed from an agreed step | Our pick |
 
-Maren's run reads {{bad_now}} more of the wrong samples before the agreed step. That can reach {{bad_more}} when a report comes just after a save. Either is small beside what is left.
+Maren's run reads {{bad_now}} more of the wrong samples before the agreed step. That can reach {{bad_more}} when a report comes just after a save.
 
 What the model has already learned stays, and that is the real cost. When Harrowgate sends the right captions, they are new shards in a later version. This run ends without them. Whether to keep the model at all is Maren's call, and now she can see exactly what it read.
 
@@ -343,7 +353,9 @@ That isn't enough on its own. The shards still lie in a shared store, where a wr
 - **The local disk.** What a loader keeps there is encrypted with the run's own key. The key is gone when the run ends, so the next team on that machine can't read what is left.
 - **The index of hashes.** A private feed has an index of its own. Otherwise another team could learn that a text was seen before, just by sending the same one. And a public record could be dropped because a private one came first.
 
-Then show that it holds. Every day, an audit compares what the store handed out with what each run was allowed. A test run with no permission also tries every private feed, and each try has to be refused. The audit finds a crossing within a day. It's the checks that prevent one.
+Then show that it holds. Every day, an audit compares what the store handed out with what each run was allowed. A test run with no permission also tries every private feed, and each try has to be refused.
+
+The audit finds a crossing within a day. It's the checks that prevent one.
 
 | Option | Verdict |
 |---|---|
@@ -385,7 +397,7 @@ Start from the accelerators, not from ingest. The bytes a second they take decid
 
 Work out the pace early, on the board. Most of the first half follows from it.
 
-Expect pushes on near copies, on a loader that is slow when the store is fine, on deleting data for good, on proving that a rerun read the same samples, and on a job four times the size. Go deeper answers each.
+Expect pushes on near copies, on a loader that is slow when the store is fine, and on deleting data for good. You may also be asked to prove that a rerun read the same samples, or to serve a job four times the size. Go deeper answers each.
 
 What each level should show:
 
@@ -429,7 +441,7 @@ What if short video joins as a fourth kind? One clip may weigh as much as a hund
 
 ### When the store is fine and accelerators still wait {#decode}
 
-Measure, on every machine, how long each step waits for data. That one number tells you whether data is the problem at all.
+Measure, on every machine, how long each step waits for data.
 
 When it is, the store isn't always to blame. A photo is stored compressed, and opening it takes a core {{decode_ms}}. At this job's pace, one machine needs {{decode_cores}} for that alone. A loader short of cores looks just like a slow store, with one difference: its disk lead is full.
 
@@ -493,4 +505,4 @@ So step 1's first idea works after all. Fill every disk first, in about {{big_fi
 
 {{figure: fill-first}}
 
-What about a store that is gone for hours? The lead covers about one. When it runs low, save the model, give the accelerators back, and go on from that step when the store returns. Waiting costs the same as training, so don't hold {{accelerators}} for nothing.
+What about a store that is gone for hours? The lead covers about one. When it runs low, save the model, give the accelerators back, and go on from that step when the store returns.
