@@ -32,4 +32,5 @@ def get_directions(root, start_value: int, dest_value: int) -> str:
     while value != lca:
         value = parent[value][0]
         ups += 1
-    return "U" * ups + "".join(reversed(down))
+    walk = "U" * ups + "".join(reversed(down))
+    return walk

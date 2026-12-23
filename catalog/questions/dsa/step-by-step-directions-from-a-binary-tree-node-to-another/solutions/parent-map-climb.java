@@ -36,11 +36,11 @@ class Solution {
             value = parentOf.get(value);
             ups++;
         }
-        StringBuilder answer = new StringBuilder();
+        StringBuilder walk = new StringBuilder();
         for (int i = 0; i < ups; i++) {
-            answer.append('U');
+            walk.append('U');
         }
-        answer.append(down.reverse());
-        return answer.toString();
+        walk.append(down.reverse());
+        return walk.toString();
     }
 }

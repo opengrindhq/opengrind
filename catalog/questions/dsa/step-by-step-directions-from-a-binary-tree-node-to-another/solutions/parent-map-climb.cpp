@@ -1,15 +1,15 @@
 #include <algorithm>
 #include <deque>
-#include <map>
-#include <set>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 using namespace std;
 
 class Solution {
 public:
     string getDirections(TreeNode* root, int startValue, int destValue) {
-        map<int, int> parentOf;
-        map<int, char> sideOf;
+        unordered_map<int, int> parentOf;
+        unordered_map<int, char> sideOf;
         deque<TreeNode*> queue = {root};
         while (!queue.empty()) {
             TreeNode* node = queue.front();
@@ -25,7 +25,7 @@ public:
                 queue.push_back(node->right);
             }
         }
-        set<int> aboveStart = {startValue};
+        unordered_set<int> aboveStart = {startValue};
         int value = startValue;
         while (parentOf.count(value)) {
             value = parentOf[value];
@@ -44,6 +44,7 @@ public:
             ups++;
         }
         reverse(down.begin(), down.end());
-        return string(ups, 'U') + down;
+        string walk = string(ups, 'U') + down;
+        return walk;
     }
 };
