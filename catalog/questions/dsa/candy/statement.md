@@ -1,11 +1,15 @@
-A row of children stands in a line, and each child has a rating, given as an integer array `ratings`. You want to hand out candies under two rules:
+Some children stand in a row. `ratings[i]` is the rating of child `i`. Hand out candies so that both rules hold:
 
 - Every child gets at least one candy.
-- A child with a higher rating than a neighbor, the child directly on its left or right, gets more candies than that neighbor.
+- A child with a higher rating than a neighbor gets more candies than that neighbor. A neighbor is the child directly to the left or right.
 
-Children with equal ratings have no rule between them. Return the fewest candies you need to hand out in total.
+Neighbors with equal ratings have no rule between them: they may get the same number or different numbers.
+
+Return the smallest total number of candies.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - The row has between 1 and 2 * 10^4 children.
-- Each rating is between 0 and 2 * 10^4, inclusive.
+- Each rating is an integer between 0 and 2 * 10^4, inclusive.
