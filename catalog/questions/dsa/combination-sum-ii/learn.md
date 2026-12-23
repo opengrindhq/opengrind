@@ -21,7 +21,7 @@ Two equal candidates clash only when they compete for the same place in a set. T
 
 - **Skipping every repeat.** Ask: "The first 1 is already in the set. Is taking the second one a repeat?" Let them run `pairs-trap`.
 - **Reusing a candidate.** Ask: "After you pick a candidate, where should the next search start?" Let them run `reuse-trap`.
-- **Many equal candidates.** Ask how many different sets of three 1s there are, and how often the first approach builds that set. Let them run `all-ones-small`.
+- **Many equal candidates.** Ask how many different sets of three 1s there are, and how often the first approach builds that set. `all-ones-small` shows it: one set, built many times.
 - **Forgetting to sort.** Ask: "How does the skip find an equal value that isn't next door?" Let them run `example-4`.
 
 ## Prerequisites
