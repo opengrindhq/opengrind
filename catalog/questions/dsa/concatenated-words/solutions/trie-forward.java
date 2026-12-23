@@ -1,7 +1,7 @@
 class Solution {
     public List<String> findAllConcatenatedWordsInADict(String[] words) {
-        String[] ordered = words.clone();
-        Arrays.sort(ordered, (a, b) -> a.length() - b.length());
+        String[] byLength = words.clone();
+        Arrays.sort(byLength, (a, b) -> a.length() - b.length());
         List<int[]> child = new ArrayList<>();
         List<Boolean> isEnd = new ArrayList<>();
         int[] root = new int[26];
@@ -9,14 +9,14 @@ class Solution {
         child.add(root);
         isEnd.add(false);
         List<String> result = new ArrayList<>();
-        for (String w : ordered) {
+        for (String w : byLength) {
             int n = w.length();
-            boolean[] reach = new boolean[n + 1];  // reach[i]: the letters before position i split into listed words
+            boolean[] reach = new boolean[n + 1];  // reach[i]: the first i letters split into words already in the tree
             reach[0] = true;
-            for (int i = 0; i < n; i++) {
-                if (!reach[i]) continue;
+            for (int start = 0; start < n; start++) {
+                if (!reach[start]) continue;
                 int at = 0;
-                for (int j = i; j < n; j++) {
+                for (int j = start; j < n; j++) {
                     at = child.get(at)[w.charAt(j) - 'a'];
                     if (at == -1) break;
                     if (isEnd.get(at)) reach[j + 1] = true;

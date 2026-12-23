@@ -1,22 +1,24 @@
-END = "#"
+END = "#"  # words are lowercase, so this key can't clash with a letter
 
 
 def find_all_concatenated_words_in_a_dict(words):
+    by_length = sorted(words, key=len)
     trie = {}
     result = []
-    for w in sorted(words, key=len):
+    for w in by_length:
         n = len(w)
-        reach = [False] * (n + 1)  # reach[i]: the letters before position i split into listed words
+        reach = [False] * (n + 1)  # reach[i]: the first i letters split into words already in the tree
         reach[0] = True
-        for i in range(n):
-            if not reach[i]:
+        for start in range(n):
+            if not reach[start]:
                 continue
-            node = trie
-            for j in range(i, n):
-                node = node.get(w[j])
-                if node is None:
+            at = trie
+            for j in range(start, n):
+                child = at.get(w[j])
+                if child is None:
                     break
-                if END in node:
+                at = child
+                if END in at:
                     reach[j + 1] = True
         if reach[n]:
             result.append(w)
