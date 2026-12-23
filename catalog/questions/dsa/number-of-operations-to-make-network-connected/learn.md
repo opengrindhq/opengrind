@@ -9,7 +9,7 @@ A cable whose two ends are already in one piece is spare, so it can move without
 ## Questions that lead there
 
 1. Show `question`. Which cables could you unplug without cutting anyone off?
-2. Show `spare` up to the spare cables. What makes those two different from the others? Then show the moves.
+2. Show `spare` up to the spare cables. Unplug both orange cables. Are computers 0 to 3 still linked? Could you have picked another two? Then show the moves.
 3. How many pieces can one move join together? So how many moves do three pieces need?
 4. Before any cable is read, how many pieces are there?
 5. A cable arrives. When does the count of pieces drop, and when does it stay the same?

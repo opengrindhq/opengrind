@@ -8,7 +8,7 @@ The direct way is to try every move, then every second move, and stop when all c
 
 Call a group of computers that can reach each other a piece. A move can join at most two pieces into one. So `c` pieces need at least `c - 1` moves.
 
-That many moves is enough if each one uses a spare cable: one we can unplug without splitting its piece. The picture below shows two spare cables in the fourth example. One end of each moves to a new piece. Computers 0 to 3 stay linked, and each move brings in one more piece.
+That many moves is enough if each one uses a spare cable. Three cables are enough to hold four computers together, so in the fourth example two of the five can be unplugged together. Which two depends on the three you keep. The picture below takes out the orange ones. One end of each moves to a new piece. Computers 0 to 3 stay linked, and each move brings in one more piece.
 
 <figure data-figure="spare"></figure>
 
