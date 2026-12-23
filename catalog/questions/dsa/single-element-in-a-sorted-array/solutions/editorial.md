@@ -37,7 +37,7 @@ Going along the even positions, the two are equal up to the single value and dif
 
 Keep two positions, `lo` and `hi`, around the cells that can still hold the single value. Take the middle, `mid`. If it is odd, step back one to the even position. Compare there. If the two are equal, move `lo` past both. If they differ, move `hi` onto the even position, which may be the single value itself.
 
-The picture below runs this on the fourth example. Watch the first look: it crosses out four cells and reads only one of them. On the second look, the even position is the single value itself, and `hi` stays on it.
+The picture below runs this on the fourth example. Watch the first look: it crosses out four cells and reads only one of them. On the second look, the even position is the single value itself, and `hi` moves onto it, then stays there.
 
 <figure data-figure="halve"></figure>
 
