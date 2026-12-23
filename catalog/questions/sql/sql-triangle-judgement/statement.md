@@ -1,9 +1,12 @@
-A toy shop sells stick kits. Each row of `stick_kits` is one kit, and its three columns hold the lengths in centimetres of the three sticks in that kit. `side_a`, `side_b` and `side_c` are whole numbers. None of them is ever NULL, and none is ever negative. A side can be zero.
+A toy shop sells kits of three sticks. The table `stick_kits` has one row for each kit. `side_a`, `side_b` and `side_c` are the lengths of its sticks in whole centimetres. A length is never NULL or negative, but it can be 0.
 
-Three lengths can form a triangle only when every length is greater than zero and each length is shorter than the other two added together. A length that is equal to the other two added together does not count as shorter. Lengths that are all equal do form a triangle.
+Three sticks can form a triangle when both of these are true:
 
-For each kit, say whether its three sides can form a triangle. Use the text Yes when they can and No when they cannot.
+- every length is greater than 0;
+- each length is less than the other two added together. A length equal to the other two added together does not pass.
+
+For each kit, say `Yes` if its sticks can form a triangle and `No` if they can't. If the table is empty, return no rows.
 
 ## Output
 
-Two columns: `kit_id` and `can_form_triangle`. `can_form_triangle` holds the text Yes or No. One row for each kit, in ascending order of `kit_id`. Each `kit_id` appears once.
+Two columns: `kit_id` and `can_form_triangle`, which holds `Yes` or `No`. Return one row for every kit, sorted by `kit_id`, smallest first. No two kits share a `kit_id`.
