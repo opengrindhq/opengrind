@@ -43,6 +43,6 @@ The limit is one, not two. On `step-two-trap`, the root has a chain of two nodes
 
 ### Cost
 
-**Time** is O(n), because each node is checked once with constant work.
+**Time** is O(n), because each node is checked at most once, with constant work.
 
 **Space** is O(n). The Python code keeps a list of the nodes and their heights. The recursive code keeps one open call for each level of the current branch. That is O(h), where h is the tree's height, and on a chain h is n.
