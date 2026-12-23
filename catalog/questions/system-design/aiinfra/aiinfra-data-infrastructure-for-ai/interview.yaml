@@ -1,0 +1,246 @@
+# The interviewer's notes for Data Infrastructure for AI, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Our research lab trains models on photos, text and logs, petabytes of them. Take Maren, who starts a run on {{accelerators}}
+  that lasts {{run_days}}. Raw data keeps arriving every day, and some of it is broken. Design the system that takes the data in, cleans it, and
+  feeds her run without making those accelerators wait. She must be able to repeat the run in spring.
+clarifications:
+- ask: How big is a training job, and how fast does it take data?
+  answer: '{{accelerators}}, {{acc_per_machine}} to a machine. Each takes {{samples_per_acc}} a step, and a step takes {{step_s}}. All of them finish
+    a step together. A run lasts {{run_days}}. The model is saved every {{save_steps}}.'
+  shows: question
+- ask: What is the data, and how big is a sample?
+  answer: By count, {{image_pct}} are photos with captions of about {{image_bytes}}, {{text_pct}} are texts of {{text_bytes}}, and the rest are service
+    logs of {{log_bytes}}. After cleaning there are {{version_samples}}.
+- ask: Where does the data live, and how fast can we read it?
+  answer: In a store many teams share. Training may take {{store_bw}} of it, and {{read_limit}}. Each machine has {{disk_bytes}} of local disk you may use.
+- ask: Is the store always that fast?
+  answer: No. About {{slow_per_day}} a day it drops to {{slow_bw}} for {{slow_min}}, while other teams load it.
+- ask: How long may the accelerators wait for data?
+  answer: Less than {{wait_goal_pct}} of the run, slow store included. An accelerator costs {{acc_price}}.
+- ask: How does new data arrive, and what goes wrong with it?
+  answer: In numbered batches, every day, from web crawls, photo feeds, text dumps and service logs. The first {{raw_bytes}} should be in within {{load_days}}.
+    Some batches are broken. Some are fine as files and wrong as data, and that can be found days later.
+- ask: What does reproducible have to mean?
+  answer: Given a run's record, the same samples can be read again in the same order, months later. A restart may not repeat or skip any.
+- ask: How many runs are there at once?
+  answer: Maren's to begin with. Two more teams want to start runs of the same size in the first week, on the same data.
+- ask: May every team read everything?
+  answer: No. Some feeds hold customers' words, and only some teams may read them.
+- ask: What is left out?
+  answer: How the store keeps its bytes, saving the model itself, and judging how good a text or a photo is.
+path:
+- phase: Scope, the job's pace, and what must be repeatable
+  minutes: 5
+  steps: []
+- phase: Getting samples to the accelerators, mixed
+  minutes: 10
+  steps:
+  - stream
+  - pack
+  - shuffle
+- phase: A slow store, more runs, a lost machine
+  minutes: 10
+  steps:
+  - ahead
+  - pin
+  - resume
+- phase: Versions, broken batches and copies
+  minutes: 12
+  steps:
+  - version
+  - check
+  - copies
+- phase: A feed found wrong, and who may read what
+  minutes: 8
+  steps:
+  - exclude
+  - permission
+probes:
+- step: stream
+  first: How do samples get to the accelerators, and how many bytes a second is that?
+  push:
+  - One machine's samples come late. Who notices?
+  good: 'Streams during training, since one machine''s part is {{machine_share}} against {{disk_bytes}} of disk. Works out the pace: {{samples_per_acc}} of
+    {{avg_sample}} every {{step_s}} is {{acc_bw}} for one accelerator and {{job_bw}} for the job, inside the store''s {{store_bw}}. Knows a step ends
+    for all together, so one late machine holds up every other.'
+- step: pack
+  first: Say each photo is a file of its own. What does the store see?
+  push:
+  - Why not one file for everything?
+  - How do you read one sample from the middle of a big file?
+  good: '{{job_samples}}, one read each, against {{read_limit}} allowed. Joins thousands of samples into files, say {{shard_samples}} and about
+    {{shard_bytes}} for photos, from one batch, with an index at the end. Reads long ranges, so about {{range_reads}}. Files stay small enough to replace
+    and to deal out.'
+- step: shuffle
+  first: One of your files holds nothing but photos of one harbour. What does the model see?
+  push:
+  - Could you just read random samples?
+  - How good is your mix, compared with a perfect one?
+  good: 'Read end to end, one accelerator sees a harbour for {{window_steps}}. Shuffles twice: whole files dealt out and ordered by a seed, then samples in
+    memory, drawn from many open files, here {{open_shards}}. Reads stay long. Says the mix is not perfect, and that a fresh shuffled copy every
+    pass would cost {{version_bytes}} of writing.'
+- step: ahead
+  first: It's afternoon, and the store gives {{slow_bw}} for the next half hour. What happens to the run?
+  push:
+  - How far ahead do you read, and why that far?
+  - The run started five minutes ago. Does your answer still hold?
+  good: What is in memory runs dry in {{window_lasts_s}}, and waiting costs {{stall_pct}} of the run. Since the order is known, reads about an hour
+    ahead onto local disk, {{lead_bytes}}, about {{lead_pct}} of it. That lasts {{lead_lasts_min}} of a slow store and is full again after {{refill_min}}.
+    Admits a run's first hour isn't covered.
+- step: pin
+  first: Two more teams start runs as big as Maren's on the same data. What does the store see?
+  push:
+  - Which files do you keep, and which do you drop?
+  - All three want to start this morning. Do you let them?
+  good: '{{three_cold}} against {{store_bw}}, so it falls behind all day. Each run reads the data {{passes}}, so a machine keeps a fixed set, about
+    {{pin_pct}} of its files, and never drops them. A run then takes {{warm_bw}}, three take {{three_warm}}. Dropping the oldest finds only about
+    {{lru_pct}}, since each file comes back a pass later. The first pass still reads all, so runs start a pass apart, {{pass_days}}.'
+- step: resume
+  first: At step 400,100 a machine dies. The last save is step 400,000. There is no spare, and a step doesn't split evenly over what is left, so she goes on with half the machines. Which sample comes next?
+  push:
+  - What do you save with the model?
+  - Are the steps between the save and the crash read twice?
+  good: 'Deals the files to a fixed number of parts, say {{partitions}}, not to accelerators, each part with its own order and window, giving the same
+    number to every step. The place follows from the seed and the step, so only the step is saved. {{half_machines}} take {{parts_half}} each and refill
+    one window. Steps after the save are read again, but the model that learned from them is gone. The number of accelerators must divide the parts. A part that
+    moves leaves its files on disk behind, so a slow store just after a restart can stall the run.'
+- step: version
+  first: It's spring, and Maren wants to repeat her run exactly. What did you write down?
+  push:
+  - New photos landed during the run. Why didn't that break it?
+  - You changed the loader's defaults since then. Does the rerun still match?
+  good: 'A version is a list of files that never change, each named by a hash of its bytes, and the list by its own hash. {{shards}} make a list of only
+    {{list_bytes}}. A new version is a new list that names the old files again. The run''s record adds the seed, the loader''s code version and every setting
+    the order depends on: parts, window length, open files, counts of each kind.'
+- step: check
+  first: Batch 731 from Harrowgate, a picture agency, arrives with two of every ten photos broken. What happens to it?
+  push:
+  - Why not drop the broken ones and keep the rest?
+  - How many machines does checking everything take?
+  good: 'Finds it before packing: file checksums, each record''s own rules, and the batch against its feed''s past. About 1 in 1,000 usually fail; this
+    time 200,000 of 1,000,000. Holds the whole batch for a person, and other batches go on. Keeps the raw files. Sizes it: {{raw_bytes}} in
+    {{load_days}} at {{decode_ms}} a photo is about {{ingest_cores}}.'
+- step: copies
+  first: The same photo and caption come back in every web crawl. How do you keep one?
+  push:
+  - Your worker marks 600,000 records as seen and dies before writing them. What does the next worker do?
+  - Two batches with the same photo arrive at the same moment. Who keeps it?
+  good: 'Hashes the whole record and claims the hash in an index in one step, writing the batch beside it. Only the owner packs it. A second try finds its
+    own batch''s number and keeps its records; the same order gives the same files. Drops repeats inside a batch first. The index is about
+    {{index_bytes}}, on disk, split by hash. Exact copies only.'
+- step: exclude
+  first: On day ten Teo finds that every Harrowgate photo carries the next one's caption. Maren's run has been reading them since step one. What now?
+  push:
+  - How do all the machines change at the same step?
+  - Why not just move her run to a clean version?
+  - A machine dies an hour after the change. What does the restarted run read?
+  good: '{{bad_seen}} read, {{bad_left}} to come. Finds the files through the batch on each line. Later runs get a new version. This run keeps its version and
+    leaves the feed out from one step still ahead, asked for at a save and written once in its record, so a restart does the same. {{bad_now}} more are read
+    here, {{bad_more}} at worst. Moving versions would repeat about {{repeat_samples}}. Says what was learned stays.'
+- step: permission
+  first: Some logs hold customers' words, and the next team on these machines may not read them. Where could they leak?
+  push:
+  - How would you prove to an auditor that nobody read them?
+  - Your index says "already have it" to another team's text. Is that a problem?
+  good: 'That team trains on a version without those logs, but shares the machinery. Names the store, what is left on local disks, and the index of hashes. Rights live on the feed and are checked when a run starts. Each run gets a short-lived
+    key for its own feeds'' paths. Disks are encrypted with a key of the run. Private feeds have their own index. Every day compares what the store handed out
+    with what was allowed, and a test run without rights has to be refused.'
+- step: decode
+  first: Accelerators are waiting, and the store looks healthy. What do you check?
+  good: Measures the wait for data on each step, on every machine. If the hour on disk is full, the store isn't the cause. Opening photos takes
+    {{decode_cores}} a machine at this pace, so a loader may be short of cores. Gives it more, or shrinks photos once at ingest.
+- step: near-copies
+  first: The same page arrives with a different date. Do you keep both?
+  good: Hashes differ, so exact matching keeps both. Uses short signatures that agree in most places for similar records, groups by pieces of them, and
+    compares only within a group. Does it in bulk when a version is built, since the threshold is a choice that changes.
+- step: remove
+  first: The law asks you to delete one person's photos for good. What happens to old versions?
+  good: Writes the raw batches and the packed files again without that person's records, under new names, and marks the old versions unreadable, so a rerun fails at
+    once with a reason. A run now reading the old files leaves them out from an agreed step, and the copies on local disks are wiped. Keeps the hashes of the deleted
+    records, marked deleted, so the next crawl can't bring them back.
+- step: bigger
+  first: Next year's job is four times the size. What breaks first?
+  good: It takes {{big_bw}}, more than the store ever gives. But each machine's part falls to {{big_share}}, which fits its disk. So fill the disks first,
+    about {{big_fill_h}}, and train without the store.
+wrong_roads:
+- says: Lists storage products before asking what the accelerators take
+  exposes: Nothing says how fast the data must come, so no choice can be checked against a number.
+  shows: pace
+- says: Reads random samples straight from the store
+  exposes: One read for each sample is far more than the store answers.
+  shows: reads@one-each
+- says: Shuffles only the order of the files
+  exposes: One accelerator still sees a whole file of the same harbour.
+  shows: mix@end-to-end
+- says: Drops whatever was used longest ago from the local disk
+  exposes: Each file is needed again only a pass later, when newer ones have pushed it out.
+  shows: five-shards@oldest
+- says: Saves each loader's position with the model
+  exposes: The positions of the old machines don't say what half as many should read.
+  shows: restart@sixty-four
+- says: Marks records as seen in one shared set
+  exposes: A worker that dies after marking takes its whole batch with it.
+  shows: retry@seen
+- says: Deletes the bad feed's files at once
+  exposes: Every running job fails on a missing file, and none can be repeated.
+levels:
+  mid: Streams from the store at a pace worked out from the step, packs samples into large files, and shuffles. Checks batches on the way in, drops exact
+    copies, and gives a dataset a version that doesn't change.
+  senior: Shuffles twice so reads stay long, reads an hour ahead for a slow store, and keeps a fixed part of the data on each machine. Makes a version a list
+    named by its hash. Handles a worker that dies between claiming and packing. Restarts at the right sample.
+  staff: Fixes the order before anything is read, and shows that reading ahead, restarting on fewer machines and repeating a run all follow. Leaves a feed out of a
+    running job from one recorded step. Closes each place private data rests, and shows it every day.
+rubric:
+- dimension: requirements
+  strong: Asks what a step takes, how slow the store gets, what "reproducible" must mean, how bad data is found, and who may read what.
+  weak: Treats it as a place to put petabytes.
+  level:
+    mid: Asks for the size of the data and the job.
+    senior: Asks how the store behaves on a bad day, and what a restart may repeat.
+    staff: Asks what happens when data turns out wrong after a run has read it.
+- dimension: estimation
+  strong: Works out the job's bytes a second, its reads a second, one machine's part of the data and the number of passes, and uses each to decide something.
+  weak: Quotes petabytes and stops there.
+  level:
+    mid: Gets the bytes a second from one step.
+    senior: Counts reads as well as bytes, and sizes the hour ahead.
+    staff: Works out what several runs ask of the store, with and without data kept on disk.
+- dimension: architecture
+  strong: Loaders on every machine, large files in a store, a catalog of versions and runs, and checks, an index and a packing job in front.
+  weak: One pipeline of named products, with no word on what a loader does.
+  level:
+    mid: Draws ingest, store and loaders.
+    senior: Adds the catalog, and keeps ingest from touching a running job.
+    staff: Puts the order in the seed and the list, so no central part has to answer at every step.
+- dimension: deepDive
+  strong: Goes deep on the two shuffles, on the exact restart, or on claiming hashes safely, with a worked example.
+  weak: Says "shuffle" and "deduplicate" without saying how.
+  level:
+    mid: Explains why one shuffle isn't enough.
+    senior: Walks a crash through the claim, or a restart through the order.
+    staff: Handles a change of machines and a change of data in the same run.
+- dimension: tradeoffs
+  strong: Says what each choice costs, an imperfect mix, a first hour with no cover, a cold first pass, changes in whole files.
+  weak: Presents each choice as free.
+  level:
+    mid: Names one cost per choice.
+    senior: Weighs files kept on disk against a longer lead, with numbers.
+    staff: Weighs an exact record against moving at once when a feed is bad.
+- dimension: communication
+  strong: Starts at the accelerators and follows one feed from its batch to the day it is pulled.
+  weak: Lists parts in the order the data flows, with no reason for any.
+  level:
+    mid: Explains each part clearly.
+    senior: Uses Maren's run and Harrowgate's batches to show each problem.
+    staff: Says which decision everything else rests on, and what stays unproven.
+notes: 'Let them work out the pace before you mention the slow store. If they start with ingest, ask what the accelerators take, and wait.
+
+
+  Reading further ahead doesn''t help three runs at once, and keeping recently read files helps little. If a candidate offers either, ask what the store still
+  has to send.
+
+
+  Bring Harrowgate''s captions in only after versions and checks are on the board. Every check they drew should have passed that feed; that is the point.
+
+
+  Deleting the feed and moving the run to a new version both fail the "repeat or skip none" rule for this run. If they pick one, ask what the record would say.'
