@@ -20,7 +20,7 @@ The simplest way to find them is to sort the pile each round. Take the first two
 
 <figure data-figure="sort-again"></figure>
 
-This gives the right answer, 58. But each round changes only one stick and sorts them all. There are `n - 1` rounds and a sort costs up to O(n log n), so the total is O(n² log n) time. The sorted copy takes O(n) space.
+This gives the right answer, 58. But each round adds only one new stick, yet sorts them all. There are `n - 1` rounds and a sort costs up to O(n log n), so the total is O(n² log n) time. The sorted copy takes O(n) space.
 
 ## Keep the sticks in a min-heap
 
