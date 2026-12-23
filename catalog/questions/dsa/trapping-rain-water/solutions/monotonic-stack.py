@@ -10,8 +10,11 @@ def trap(height: List[int]) -> int:
             if not stack:
                 break  # no wall on the left: this layer runs off the left end
             left = stack[-1]
+            level = min(height[left], h)
             width = i - left - 1
-            depth = min(height[left], h) - height[floor]
-            total += width * depth
+            base = height[floor]
+            depth = level - base
+            water = width * depth
+            total += water
         stack.append(i)
     return total

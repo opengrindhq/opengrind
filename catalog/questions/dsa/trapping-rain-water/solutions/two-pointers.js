@@ -7,15 +7,19 @@ function trap(height) {
     let leftMax = 0, rightMax = 0;
     let total = 0;
     while (left < right) {
-        // The shorter side's level is settled: the other side already has a wall
-        // at least as tall as everything seen from this side.
+        // The shorter side's level is settled: the column under the other
+        // pointer is at least as tall as everything seen from this side.
         if (height[left] < height[right]) {
-            leftMax = Math.max(leftMax, height[left]);
-            total += leftMax - height[left];
+            const h = height[left];
+            leftMax = Math.max(leftMax, h);
+            const water = leftMax - h;
+            total += water;
             left++;
         } else {
-            rightMax = Math.max(rightMax, height[right]);
-            total += rightMax - height[right];
+            const h = height[right];
+            rightMax = Math.max(rightMax, h);
+            const water = rightMax - h;
+            total += water;
             right--;
         }
     }

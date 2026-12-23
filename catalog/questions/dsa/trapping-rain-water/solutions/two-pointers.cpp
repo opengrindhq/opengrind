@@ -9,15 +9,19 @@ public:
         int leftMax = 0, rightMax = 0;
         int total = 0;
         while (left < right) {
-            // The shorter side's level is settled: the other side already has a wall
-            // at least as tall as everything seen from this side.
+            // The shorter side's level is settled: the column under the other
+            // pointer is at least as tall as everything seen from this side.
             if (height[left] < height[right]) {
-                leftMax = max(leftMax, height[left]);
-                total += leftMax - height[left];
+                int h = height[left];
+                leftMax = max(leftMax, h);
+                int water = leftMax - h;
+                total += water;
                 left++;
             } else {
-                rightMax = max(rightMax, height[right]);
-                total += rightMax - height[right];
+                int h = height[right];
+                rightMax = max(rightMax, h);
+                int water = rightMax - h;
+                total += water;
                 right--;
             }
         }
