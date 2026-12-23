@@ -14,10 +14,13 @@ class StreamChecker:
     def query(self, letter):
         self.stream.append(letter)
         node = self.trie
-        for ch in reversed(self.stream):
-            node = node.get(ch)
-            if node is None:
-                return False
+        for length in range(1, len(self.stream) + 1):
+            start = len(self.stream) - length
+            ch = self.stream[start]  # the newest letter first, then older ones
+            child = node.get(ch)
+            if child is None:
+                return False  # no word ends with these letters, so no longer ending can match
+            node = child
             if self.END in node:
                 return True
         return False
