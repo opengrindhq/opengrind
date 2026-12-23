@@ -21,9 +21,10 @@ class Solution {
             if (d > dist[u]) continue;
             for (int[] edge : graph.get(u)) {
                 int v = edge[0], w = edge[1];
-                if (d + w < dist[v]) {
-                    dist[v] = d + w;
-                    heap.add(new int[]{dist[v], v});
+                int arrival = d + w;
+                if (arrival < dist[v]) {
+                    dist[v] = arrival;
+                    heap.add(new int[]{arrival, v});
                 }
             }
         }
