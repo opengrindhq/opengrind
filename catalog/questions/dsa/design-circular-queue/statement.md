@@ -12,7 +12,7 @@ Implement the `MyCircularQueue` class:
 - `is_empty()` returns `true` if the queue holds no items, and `false` otherwise.
 - `is_full()` returns `true` if the queue holds `k` items, and `false` otherwise.
 
-The picture shows the calls of the first example, with the capacity or the added value under each.
+The picture shows the calls of the first example, with the capacity or the added value under each call that takes one.
 
 <figure data-figure="question"></figure>
 
