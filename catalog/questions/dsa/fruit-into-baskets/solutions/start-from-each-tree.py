@@ -7,5 +7,6 @@ def total_fruit(fruits: list[int]) -> int:
             kinds.add(fruits[right])
             if len(kinds) > 2:
                 break
-            best = max(best, right - start + 1)
+            length = right - start + 1
+            best = max(best, length)
     return best
