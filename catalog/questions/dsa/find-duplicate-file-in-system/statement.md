@@ -1,10 +1,17 @@
-You are given `paths`, a list of strings. Each string describes one directory and the files that sit directly in it.
+You are given `paths`, a list of strings. Each string describes one directory and the files directly inside it.
 
-The first word of a string is the directory, such as `root/lib`, or just `root` for the top directory. After it come one or more files, separated by single spaces. Each file is written as `name(content)`, where the content is the text inside the brackets.
+A string starts with the directory, such as `docs/x`. After it come one or more files, separated by single spaces. Each file is written as `name(content)`: its name, then the text it holds in brackets.
 
-A file's full path is its directory, then `/`, then its name. For example, the file `1.txt(abc)` listed under `root/lib` has the full path `root/lib/1.txt`.
+A file's full path is its directory, then `/`, then its name. So `1.txt(hello)` listed under `docs/x` has the full path `docs/x/1.txt`.
 
-Return every group of files that hold the same content, where a group has at least two files. Two files in the same directory can be duplicates too. If no content repeats, return an empty list. The groups can come in any order, and so can the paths inside each group.
+Files are duplicates when they hold the same content. Return every group of duplicates as a list of full paths.
+
+<figure data-figure="question"></figure>
+
+- A group holds all the files with one content, and at least two of them. A file with no duplicate is left out.
+- Two files in the same directory can be duplicates too.
+- If no content repeats, return an empty list.
+- The groups can come in any order, and so can the paths inside a group.
 
 ## Constraints
 

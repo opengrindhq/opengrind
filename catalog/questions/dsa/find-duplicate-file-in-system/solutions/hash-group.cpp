@@ -6,7 +6,7 @@ using namespace std;
 class Solution {
 public:
     vector<vector<string>> findDuplicate(vector<string>& paths) {
-        unordered_map<string, vector<string>> byContent;
+        unordered_map<string, vector<string>> piles;
         vector<string> order;
         for (const string& line : paths) {
             size_t space = line.find(' ');
@@ -18,15 +18,17 @@ public:
                 string item = line.substr(start, next == string::npos ? string::npos : next - start);
                 size_t open = item.find('(');
                 string name = item.substr(0, open);
+                // drop the closing bracket
                 string content = item.substr(open + 1, item.size() - open - 2);
-                if (!byContent.count(content)) order.push_back(content);
-                byContent[content].push_back(directory + "/" + name);
+                string path = directory + "/" + name;
+                if (!piles.count(content)) order.push_back(content);
+                piles[content].push_back(path);
                 pos = next;
             }
         }
         vector<vector<string>> result;
         for (const string& content : order) {
-            if (byContent[content].size() > 1) result.push_back(byContent[content]);
+            if (piles[content].size() > 1) result.push_back(piles[content]);
         }
         return result;
     }
