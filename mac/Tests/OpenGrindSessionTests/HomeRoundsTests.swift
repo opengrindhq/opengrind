@@ -67,6 +67,11 @@ struct HomeRoundsTests {
         let start = Self.file.companyStart(for: Self.preparing(["genai", "ml", "frontend"], "6-9"))
         #expect(start.families == ["frontend", "ml"] && start.band == "senior")
         #expect(Self.file.companyStart(for: Preparing()).families.isEmpty)
+        // A company without the level opens at the nearest it has, and with no years chosen at mid.
+        #expect(HomeFile.level(near: "staff", of: ["intern", "entry", "senior"]) == "senior")
+        #expect(HomeFile.level(near: "entry", of: ["mid", "senior"]) == "mid")
+        #expect(HomeFile.level(near: nil, of: ["entry", "mid", "senior"]) == "mid")
+        #expect(HomeFile.level(near: "staff", of: []) == nil)
     }
 
     @Test("Home's last line leads to the rounds with no tab")

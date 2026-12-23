@@ -205,6 +205,7 @@ public sealed partial class AppModel
         Open(route);
         if (deck is not null && deck.Contains(id) && Path.LastOrDefault() == route)
             SetMemo(QuestionDeck.MemoKey, KeepDeck(new QuestionDeck(deck.Where(d => !IsCard(d)), id, deckTitle, showsBar, places)));
+        RowClick.Note();
     }
 
     /// A question opened from a list's row. A goal's list has no order, so nothing steps on from it. The list is the one you are
@@ -367,6 +368,8 @@ public sealed partial class AppModel
         there = WithoutHome(there);
         here ??= Place;
         if (here.IsSame(there)) return;
+        // A link that opens the app with a goal set comes before Home has given way to the goal's page: Back goes there, and says so.
+        if (WithoutHome(here) is var left && !left.IsSame(there)) here = left;
         // A move of the person's own: a room started from now on was started from where they are.
         RoomStartedFrom = null;
         trail.Move(here, there);

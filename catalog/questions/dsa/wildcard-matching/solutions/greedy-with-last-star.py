@@ -3,10 +3,13 @@ def is_match(s: str, p: str) -> bool:
     star_j = -1
     star_i = 0
     while i < len(s):
-        if j < len(p) and (p[j] == "?" or p[j] == s[i]):
+        letter = s[i]
+        # Nothing is wanted once the pattern has run out, so the text left over counts as a mismatch.
+        want = p[j] if j < len(p) else ""
+        if want == "?" or want == letter:
             i += 1
             j += 1
-        elif j < len(p) and p[j] == "*":
+        elif want == "*":
             star_j = j
             star_i = i
             j += 1

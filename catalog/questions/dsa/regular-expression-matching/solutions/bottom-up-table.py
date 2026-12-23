@@ -7,7 +7,10 @@ def is_match(s: str, p: str) -> bool:
         for j in range(n - 1, -1, -1):
             first = i < m and p[j] in (s[i], '.')
             if j + 1 < n and p[j + 1] == '*':
-                ok[i][j] = ok[i][j + 2] or (first and ok[i + 1][j])
+                skip = ok[i][j + 2]  # zero copies
+                take = not skip and first and ok[i + 1][j]  # one more copy, same star
+                matches = skip or take
             else:
-                ok[i][j] = first and ok[i + 1][j + 1]
+                matches = first and ok[i + 1][j + 1]
+            ok[i][j] = matches
     return ok[0][0]

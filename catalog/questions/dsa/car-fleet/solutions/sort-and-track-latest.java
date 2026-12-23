@@ -9,6 +9,7 @@ class Solution {
         for (int i : order) {
             long dist = target - position[i];
             long spd = speed[i];
+            // Does it arrive later than the latest so far? Compare the two fractions without dividing.
             if (dist * latestSpeed > latestDist * spd) {
                 fleets++;
                 latestDist = dist;

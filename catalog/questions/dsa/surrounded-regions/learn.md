@@ -1,26 +1,31 @@
 ## Pattern
 
-Start a search from the places where a region can escape, and treat everything the search cannot reach as trapped.
+Flood a grid from its edge. Mark everything the flood reaches, and treat everything it misses as surrounded.
 
 ## Key insight
 
-Whether a region is captured depends on one fact: can it reach the edge of the grid? A search that starts from every O cell on the border marks all the regions that can escape, in one pass. Whatever stays unmarked is enclosed.
+A region escapes only through a cell on the edge. So one flood that starts from every O on the edge marks every region that can escape. Any O with no mark is surrounded.
 
 ## Questions that lead there
 
-1. Which O cells could never be surrounded? Where are they?
-2. If a region touches the edge, what happens to it no matter what surrounds the rest?
-3. How many searches would you need if you searched each region on its own? Is there a cheaper way to cover them all?
-4. Where does a search have to start so that it reaches every region that can escape?
-5. After the search, how do you tell a marked cell from one that was never reached?
+1. Put up `question`. Why does the pair in column 3 change, when the O at row 1, column 2 touches it at a corner?
+2. Can you tell whether an O is surrounded by looking only at its four neighbours?
+3. What one fact about a region decides whether it is captured?
+4. How would you check that for one O? Put up `each-cell` and step through it.
+5. Look at the three searches in the top region. What work do they repeat? What would a long snake of O cells do to this?
+6. Which O cells do you know are safe before any search?
+7. If an O is safe, what can you say about an O beside it? Put up `flood`. Before each step, ask which cells will join.
+8. The stack is empty. What do you know about each O with no mark?
+9. How do you get from the marks to the answer? Put up `settle` and step through it.
+10. How many times can one cell go on the stack?
 
 ## Traps
 
-- **Checking the four sides of each O.** Ask: "Does an O with an O neighbour count as surrounded?" Let them run `pair-trap`.
-- **Forgetting the bottom edge.** Ask: "Is the bottom row an edge too?" Let them run `bottom-edge-trap`.
-- **Losing the edge regions.** When the search marks cells, they have to go back to O at the end. Ask what happens to a marked cell at the end. Let them run `ring-touching-edge`.
+- **Checking the four sides of each O.** Ask: "Does an O with an O neighbour always escape?" Let them run `pair-trap`.
+- **Forgetting an edge.** Ask: "Is the bottom row an edge too?" Let them run `bottom-edge-trap`.
+- **Leaving the marks in the grid.** Ask what each marked cell should be at the end. Let them run `ring-touching-edge`.
 
 ## Prerequisites
 
-- Grid neighbours: up, down, left and right.
-- Searching a grid with a stack or a queue.
+- The four side neighbours of a grid cell, and checking that a cell is inside the grid.
+- A search with a stack or a queue that never adds a cell twice.
