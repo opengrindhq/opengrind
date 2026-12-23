@@ -811,7 +811,8 @@ public sealed partial class CardPanelTopRow : UserControl
             TopRow.Register(flag);
             actions.Children.Add(flag);
         }
-        var add = new AddToListMenu(app, id);
+        // The card's bare keys are off while the lists are up, as they are under Flag's sheet: Space ticks a list there and Esc closes them.
+        var add = new AddToListMenu(app, id, compact: true, opened: flagSheet);
         TopRow.Register(add);
         actions.Children.Add(add);
         var close = IconStep("xmark", "Close", "Close (Esc)", app.CloseCard);
