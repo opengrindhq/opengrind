@@ -65,7 +65,7 @@ FROM (SELECT shopper, variant, MIN(at) AS first_at
 GROUP BY f.variant;
 ```
 
-Exposures matter as much as orders. If we recorded only orders, we couldn't say how many people had the chance to order. And every time here is when something happened, not when its row arrived.
+Exposures matter as much as orders. If we recorded only orders, we couldn't say how many people had the chance to order. And every time here is when something happened. Rui's first order counts at 9:20, even if its row arrives later.
 
 The query runs each time the page opens, over all the experiment's events. That's fine for a small shop. The first real problem is somewhere else: the app writes each row itself, and waits for the table to answer.
 
@@ -93,7 +93,7 @@ The app keeps a batch until a collector says it's in the log. If no collector an
 
 We also copy the log to files in object storage, which is cheap storage for big files. Anything we need to count again later can come from there.
 
-The cost is small. An event reaches us up to {{send_s}} late, and an app that crashes loses its last batch. But the page still goes through every event on every refresh.
+The cost is small. An event reaches us up to {{send_s}} late, and an app that crashes loses its last batch. One problem is left: Dana's results page still goes through every event on every refresh.
 
 ## Step 3: Stop reading everything again {#running-counts}
 
@@ -117,7 +117,7 @@ At peak, {{event_peak}} arrive, and one worker takes about {{worker_rate}}. We k
 
 For now, the sums are rough: exposures and orders, per variant. The app writes the variant on every event, so any worker can take any event and know which sum to raise. Nobody checks each shopper's own hour, as the query in step 1 did. The next step brings that back.
 
-The table goes. The price is that a sum answers only the question it was built for. A new metric has to be counted again from the files.
+Nothing queries the events table now, so it goes. The price is that a sum answers only the question it was built for. A new metric has to be counted again from the files.
 
 ## Step 4: Count people, not orders {#per-user}
 
@@ -129,7 +129,7 @@ Take four shoppers with the new button. Mei spends 20 euros, Rui spends 20 and t
 
 {{figure: two-orders@orders}}
 
-Three orders for four shoppers reads as 75%. But only two of the four ordered, so the true share is 50%. With more orders per person, new could win without one more person ordering.
+Three orders for four shoppers would make the share 75%. But only two of the four ordered, so the true share is 50%. With more orders per person, new could win without one more person ordering.
 
 So a worker keeps a record for each shopper in each experiment: the variant, the first exposure, and the total so far. What a worker remembers between events is its **state**.
 
@@ -206,9 +206,9 @@ The cost is a pause. The spare first loads {{state_per_worker}}, which takes abo
 
 ## Step 7: Give every shopper the same hour {#full-hour}
 
-The new button makes people order sooner: after {{new_delay}} on average, not {{old_delay}}. Suppose that's all it does. Three hours in, new still looks {{early_gap}} ahead. The rise we look for is only {{min_lift}}.
+The new button makes people order sooner: after {{new_delay}} on average, not {{old_delay}}. Suppose that's all it does. Three hours in, new looks {{early_gap}} ahead. The rise we look for is only {{min_lift}}.
 
-> Think first: New's shoppers order after {{new_delay}}, old's after {{old_delay}}, and the same share order in the end. What does the page say three hours in?
+> Think first: New's shoppers order after {{new_delay}}, old's after {{old_delay}}, and the same share order in the end. What does Dana's page say three hours in?
 
 Say 100 shoppers join each variant at 9:00. In both, 8 will order within the hour. {{fig:sooner}} shows how those orders come in.
 
@@ -216,11 +216,11 @@ Say 100 shoppers join each variant at 9:00. In both, 8 will order within the hou
 
 At 9:20 the page says new 7%, old 2%. At 10:00 it says 8% and 8%. Only the second is a result.
 
-New shoppers keep joining all day, so there are always some in this unfair stretch. Waiting a few days shrinks the gap, but on day two it's still about half of the rise we look for.
+New shoppers keep joining all day, so there are always some in this unfair stretch. New's orders run 20 minutes ahead of old's. Three hours in, that's a ninth of the time so far, and a ninth of {{base_conv}} is the {{early_gap}}. Waiting a few days shrinks the gap, but on day two it's still about half of the rise we look for.
 
 A shopper who joined five minutes ago and hasn't ordered isn't a "no". They aren't finished. So nobody enters the sums until their hour is over.
 
-The worker keeps Rui's total to itself until 10:12. Then it adds him once: one person who ordered, 50 euros.
+The worker keeps Rui's total to itself until 10:12. If both his orders are in by then, it adds him once: one person who ordered, 50 euros.
 
 {{figure: rui-hour@full-hour}}
 
@@ -228,11 +228,11 @@ The fixed time each shopper gets is the **conversion window**. The team sets it 
 
 Now the sums hold only finished shoppers, and each of them had the same time to order. The cost is delay, since the result trails by the length of the window. The page can say how many shoppers are still inside their hour, but not how they're doing.
 
-One thing is left. It's 10:12, Rui's hour is over, and his second order hasn't reached us yet.
+One thing is left. What if it's 10:12, Rui's hour is over, and his second order hasn't reached us yet?
 
 ## Step 8: Wait for events still on their way {#late-orders}
 
-Rui paid at 10:02, inside his hour. Then his train entered a tunnel, before the app had sent the event. It arrives at 10:13.
+That's what happened. Rui paid at 10:02, inside his hour. Then his train entered a tunnel, before the app had sent the event. It arrives at 10:13.
 
 If his hour closed at 10:12, 30 euros are missing. Had it been his only order, he would count as someone who didn't order.
 
@@ -268,11 +268,11 @@ It's Tuesday, 16:00. Every number on Dana's page is correct, and it's green. The
 
 > Know first: the usual test asks how often luck alone would give a lead this big, if the two pages were really the same. Less than one time in twenty, and it says "winner".
 
-The lead always wanders, even when nothing changed. Each look is one more chance to catch it on a lucky high. We simulated it: read every hour for two weeks, the usual test names a winner in {{peek_hourly}} of experiments that changed nothing.
+The lead always wanders, even when nothing changed. Each look is one more chance to catch it on a lucky high. We simulated it: read every hour for two weeks, the usual test names a winner in {{peek_hourly}} of experiments that changed nothing. The winner is as often the old page as the new.
 
 {{figure: looks@usual}}
 
-Tuesday at 16:00 is the 39th hourly look. By then, {{peek_day_two}} of do-nothing changes have already shown a winner at least once. So Dana's green badge says very little.
+The first hour's shoppers have all finished by 02:00 on Monday, so Tuesday at 16:00 is the 39th hourly look. By then, {{peek_day_two}} of do-nothing changes have already named a winner, one page or the other. So Dana's green badge says very little.
 
 | Option | Verdict |
 |---|---|
@@ -295,7 +295,7 @@ The same sums give a range for the true lead that holds at every look. It's wide
 
 {{figure: day-two}}
 
-So the answer to the first page is no. Don't ship yet: keep running.
+So the answer to the opening question is no. Don't ship yet: keep running.
 
 The cost is more shoppers. The usual test needs {{needed_per_variant}} in each variant, or {{days_needed}} of traffic.
 
@@ -309,7 +309,7 @@ Suppose another change really gains twice the planned size. In our simulation, i
 
 No. They get different rules, and both are fixed in the plan before the start.
 
-- Harm stops the experiment at the first look that shows it.
+- Harm stops the experiment at the first look that shows it. The score climbs for a lead either way, so harm is a score past the line with new behind.
 - A win counts only after {{min_days}}, once every weekday is in. Then a person decides whether to ship.
 - With neither, the experiment ends after {{max_days}}, and the page gives the range.
 
@@ -329,7 +329,7 @@ To stop it, the analyser tells the flag platform to put everyone back on the old
 
 And Dana's button? On day 14, old has 8.02% and new 8.03%. The score is under 1.
 
-The range runs from 0.12 points behind to 0.14 ahead, so a rise of {{min_lift}} is ruled out, at the same one-in-twenty risk. The button made people order sooner, but no more of them ordered. That's a result too.
+The range runs from 0.12 points behind to 0.14 ahead, so a rise of {{min_lift}} is ruled out, at the same one-in-twenty risk. The button makes people order sooner. If it also makes more of them order, the rise is too small for Dana to want. That's a result too.
 
 A true win now waits up to a week. And each guardrail is one more test that can raise a false alarm. So the guardrails share one allowance of one in twenty, and each gets a stricter line than 20.
 
@@ -339,7 +339,7 @@ At the evening peak, a bad deploy stops every worker from 20:05 to 20:35. {{back
 
 > Think first: The workers stop at 20:05 and come back at 20:35. What do the shop, the page and the verdicts do in between?
 
-The shop does nothing different. Its apps only ever wait for the log, in the background.
+The shop does nothing different. Its apps still send in the background, and the log still takes every batch.
 
 The page says how old it is. The watermark from step 8 already knows, because it stopped at 20:03. So the page says "complete up to 20:03, 27 minutes behind". And the analyser makes no new verdict until the watermark moves.
 
@@ -353,7 +353,7 @@ When the workers return, they read on from their saved place. Hours close by the
 | Slow the shop until we catch up | Breaks: the shop must never notice us |
 | Say how far behind, hold verdicts, catch up from the log | Our pick |
 
-How fast do they catch up? The {{workers}} are only {{target_load}} busy at peak, so {{spare}} are spare. That clears the pile in {{catchup}} at most, even if the peak goes on.
+How fast do they catch up? The {{workers}} are at most {{target_load}} busy at peak, so they can take another {{spare}}. That clears the pile in {{catchup}} at most, even if the peak goes on.
 
 {{figure: catch-up}}
 
@@ -453,7 +453,7 @@ Checkpoints need the same care. Each is written under its owner's number, and a 
 
 A guardrail built on sums since day one is slow to see harm that starts today. After four good days, an hour of broken payments is about 2,500 shoppers among 240,000. It takes hours to show.
 
-And if the workers are down, it doesn't show at all. So errors get a path of their own: partitions and a few small workers that count only errors, per variant, over the last few minutes.
+And if the workers are down, it doesn't show at all. So errors get a path of their own: partitions and a few small workers that count only errors, per variant, over the last few minutes. These workers have no shopper records. So the flag library still writes the shopper's variants on every error, failed payments included.
 
 {{figure: error-path}}
 
@@ -501,12 +501,12 @@ The score behaves like money in a fair game. It starts at 1, and if nothing chan
 
 For a share, two counts give the variance. For money spent, the database keeps a third sum: each person's total, squared. Squares are added per person, never per order.
 
-For our four shoppers, that's 2,500 for Rui and 400 for Mei. By order it would be 400, 900 and 400, and people would seem to differ by 11 euros, not 20. A lucky lead would look real.
+For our four shoppers, that's 2,500 for Rui and 400 for Mei. By order it would be 400, 900 and 400, which adds up to 1,700, not 2,900. People would seem to differ less than they do, and a lucky lead would look real.
 
 Some practical points:
 
 - One cart of 50,000 euros can swamp a day, so the plan caps each person's total.
-- The formula needs a fair number of orders, so there's no score before a hundred in each variant.
+- The formula can't be trusted on a handful of cases. So there's no score before the two variants have ten orders between them, or ten failed payments for that guardrail.
 - A planned size that's far off costs time, never the promise.
 - Five guardrails that share one in twenty get one in a hundred each, so their line is 100.
 
