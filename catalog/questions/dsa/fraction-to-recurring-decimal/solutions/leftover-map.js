@@ -15,9 +15,10 @@ function fractionToDecimal(numerator, denominator) {
   const position = new Map();
   while (leftover !== 0 && !position.has(leftover)) {
     position.set(leftover, digits.length);
-    const next = leftover * 10;
-    digits.push(Math.floor(next / den));
-    leftover = next % den;
+    const amount = leftover * 10;
+    const digit = Math.floor(amount / den);
+    digits.push(digit);
+    leftover = amount % den;
   }
   let decimal = digits.join("");
   if (leftover !== 0) {
