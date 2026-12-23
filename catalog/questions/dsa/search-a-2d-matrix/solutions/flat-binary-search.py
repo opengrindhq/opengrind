@@ -3,7 +3,8 @@ def search_matrix(matrix, target):
     lo, hi = 0, m * n - 1
     while lo <= hi:
         mid = (lo + hi) // 2
-        value = matrix[mid // n][mid % n]
+        row, col = mid // n, mid % n
+        value = matrix[row][col]
         if value == target:
             return True
         if value < target:

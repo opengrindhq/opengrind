@@ -18,8 +18,9 @@ public:
             parent[i] = i;
         }
         for (auto& edge : edges) {
-            int rootA = findRoot(parent, edge[0]);
-            int rootB = findRoot(parent, edge[1]);
+            int a = edge[0], b = edge[1];
+            int rootA = findRoot(parent, a);
+            int rootB = findRoot(parent, b);
             if (rootA == rootB) {
                 return edge;
             }
