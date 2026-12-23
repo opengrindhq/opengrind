@@ -37,4 +37,4 @@ Two near-misses are worth running:
 
 ### Cost
 
-A cell is marked when it goes on the stack, so it goes on at most once. Each cell taken off checks four sides. The two passes over the grid visit each cell once. The time is O(mn). The space is O(mn), because the stack can hold a large share of the cells. A grid of all `O` cells starts with its whole border on the stack.
+A cell is marked when it goes on the stack, so it goes on at most once. Each cell taken off checks four sides. The two passes over the grid visit each cell once. The time is O(mn). The space is O(mn), because the stack can hold a large share of the cells.
