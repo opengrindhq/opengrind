@@ -1,6 +1,10 @@
-A shop tracks one stock. `prices[i]` is its price on day `i`. Find the most profit you can make from it.
+You are given the daily prices of one stock as a list, `prices`. Entry `i` is the price on day `i`.
 
-You may make at most two trades. A trade buys on one day and sells on that day or a later one. A second trade can start only after the first one has been sold, so the two never overlap. It may buy on the same day the first one sells. Making no trade at all is allowed.
+You may make at most two trades. A trade buys one share on one day and sells it on the same day or a later one. The two trades can't overlap: you must sell the first share before you buy the second. You may do both on the same day.
+
+<figure data-figure="question"></figure>
+
+Return the largest total profit you can make. If no trade makes money, return 0.
 
 ## Constraints
 
