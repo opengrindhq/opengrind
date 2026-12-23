@@ -1,8 +1,12 @@
-You get a list of candidate numbers and a target number. Find every set of candidates whose values add up to exactly the target.
+You get a list `candidates` of positive integers and a positive integer `target`. Find every set of candidates that adds up to exactly `target`.
 
-Each candidate can be used at most once in a set. Two candidates with the same value are still two different candidates, so they can both be used. But the answer must not contain the same set of values twice.
+Use each candidate at most once in a set. The same value may appear more than once in the list. Each copy is its own candidate, so a set may use several copies.
 
-Return every distinct set as a list of values in non-decreasing order. The sets can come back in any order. If no set reaches the target, return an empty list.
+Two sets are the same when they hold the same values, each the same number of times. Return each different set once.
+
+Write each set as a list in non-decreasing order. The sets may come back in any order. If no set adds up to `target`, return an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

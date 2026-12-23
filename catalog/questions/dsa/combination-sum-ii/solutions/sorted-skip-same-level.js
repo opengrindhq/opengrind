@@ -4,7 +4,7 @@
  * @return {number[][]}
  */
 function combinationSum2(candidates, target) {
-    const sorted = [...candidates].sort((a, b) => a - b);
+    candidates = [...candidates].sort((a, b) => a - b);
     const result = [];
     const chosen = [];
     const walk = (start, remaining) => {
@@ -12,15 +12,15 @@ function combinationSum2(candidates, target) {
             result.push([...chosen]);
             return;
         }
-        for (let i = start; i < sorted.length; i++) {
-            if (i > start && sorted[i] === sorted[i - 1]) {
+        for (let i = start; i < candidates.length; i++) {
+            if (i > start && candidates[i] === candidates[i - 1]) {
                 continue;
             }
-            if (sorted[i] > remaining) {
+            if (candidates[i] > remaining) {
                 break;
             }
-            chosen.push(sorted[i]);
-            walk(i + 1, remaining - sorted[i]);
+            chosen.push(candidates[i]);
+            walk(i + 1, remaining - candidates[i]);
             chosen.pop();
         }
     };
