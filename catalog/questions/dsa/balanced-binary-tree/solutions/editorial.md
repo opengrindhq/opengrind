@@ -1,19 +1,48 @@
 ## Bottom-up heights
 
-Checking every node means knowing, for each node, the heights of its two subtrees. The cheapest way is to compute each height once, from the bottom up, and reuse it at the parent.
+A tree can look even at the top and still lean badly further down. So the rule has to be checked at every node, not only at the root.
 
-Visit the nodes so that every child comes before its parent. A simple way is to list the nodes top-down, then walk that list in reverse. For each node, look up the heights its children reported, with an empty child counting as zero. If the two heights differ by more than one, the tree is unbalanced, so return `false`. Otherwise store this node's height, which is one more than the taller child. If every node passes, return `true`.
+The picture below runs the root-only check on `root-only-trap`. Watch the last step: both sides of the root are equally high, but the two nodes under it each lean to the left.
 
-Take the tree `4, 2, 7, 1, 3` (4 at the root, 2 and 7 under it, 1 and 3 under 2). Walking the nodes from the bottom:
+<figure data-figure="root-only"></figure>
 
-| Node | Left height | Right height | Difference | Balanced? | Height reported |
-|---|---|---|---|---|---|
-| 1 | 0 | 0 | 0 | yes | 1 |
-| 3 | 0 | 0 | 0 | yes | 1 |
-| 2 | 1 | 1 | 0 | yes | 2 |
-| 7 | 0 | 0 | 0 | yes | 1 |
-| 4 | 2 | 1 | 1 | yes | 3 |
+It returns `true`, but the answer is `false`.
 
-Every node passes, so the answer is `true`.
+### Measuring again and again
 
-Each node is visited once and does constant work, so the time is O(n). The space is O(n) for the list of nodes and the stored heights.
+We could repeat that check at every node: measure both sides, compare, then move down to the children. It gives the right answer, but it repeats work. Measuring the root's sides walks the whole tree. Measuring its children's sides walks most of it again. A node deep in the tree is counted again for every node above it.
+
+### Let each node pass up its height
+
+Take one node. The longest chain down from it goes through its taller side, or either side when they tie. So its height is one more than the taller side's height, and an empty side counts as 0. If the children already know their heights, no counting is left to do.
+
+So visit children before their parent. Each node does two things:
+
+1. Compare the heights of its two sides. If the gap is more than one, the answer is `false`.
+2. Otherwise, keep its own height for its parent to use.
+
+The picture below runs this on the first example. The blue nodes are the children whose heights are being used. Watch node 2: it uses the two heights under it and never looks further down.
+
+<figure data-figure="heights"></figure>
+
+Visiting children before their parent is called post-order. The Python code gets this order with a loop. It lists each node before its children, then goes through that list backwards.
+
+The C++, Java and JavaScript code uses recursion. Each call returns its node's height, or `-1` when something below is out of balance. No real height is negative, so `-1` is a safe signal.
+
+### Why it is correct
+
+Each height is right because the heights under it were worked out first. Every node's gap is checked, so a `true` means the rule holds everywhere.
+
+A `false` can come early. The picture below runs the same code on the tree that fooled the root-only check. Watch node 5, where the walk stops.
+
+<figure data-figure="first-failure"></figure>
+
+### The trap
+
+The limit is one, not two. On `step-two-trap`, the root has a chain of two nodes on one side and nothing on the other. The gap is 2, so the answer is `false`. Code that allows a gap of two returns `true`.
+
+### Cost
+
+**Time** is O(n), because each node is checked once with constant work.
+
+**Space** is O(n). The Python code keeps a list of the nodes and their heights. The recursive code keeps one open call for each level of the current branch. That is O(h), where h is the tree's height, and on a chain h is n.
