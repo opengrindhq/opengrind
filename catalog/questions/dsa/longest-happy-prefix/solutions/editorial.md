@@ -16,7 +16,7 @@ The cost is the trouble. There are `n - 1` lengths, and comparing one can read a
 
 Look at a row just before it fails. Some of its letters already matched. Those letters of the string are now known: they are the first letters of `s` itself. So `s` can tell us which lower row still fits, without reading them again.
 
-That is what the table `best` holds. `best[i]` is the length of the longest happy prefix of the part of `s` that ends at position `i`.
+That is what the table `best` holds. `best[i]` is the length of the longest happy prefix of the first `i + 1` letters of `s`.
 
 Walk along the string once and keep `k`, the number of letters matched so far. If the next letter agrees, `k` grows by one. If it differs, `k` falls to `best[k - 1]`, the next shorter match. That one may fail on the same letter too, so keep falling until one agrees or none is left.
 
