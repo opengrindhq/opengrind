@@ -1,18 +1,18 @@
-A bakery's website has a search box. Each row of `result_ratings` is one search result that a customer saw and rated.
+A bakery's website has a search box, and customers can rate the results it shows. Each row of `result_ratings` is one customer's rating of one search result.
 
-- `phrase` is the word or words the customer typed, always in lowercase.
-- `slot` is the place where the result was shown on the page, a whole number from 1 upwards. 1 is the top.
-- `stars` is the rating the customer gave that result, a whole number from 1 to 5.
+- `phrase` is what the customer typed, in lowercase.
+- `slot` is the result's place on the page, a whole number from 1 upwards. 1 is the top.
+- `stars` is the rating, a whole number from 1 to 5.
 
-No column is ever NULL. The same phrase and slot can appear in several rows, because several customers can see the same result.
+No column is ever NULL. `hit_id` is unique, but several rows can have the same phrase, slot and stars. Each of them is a separate rating and counts.
 
-For each phrase, return two numbers.
+For each phrase, return two numbers, both rounded to 2 decimal places:
 
-- `slot_score`: for each row, divide its stars by its slot, using exact decimals (so a rating of 3 in slot 2 counts as 1.5). Average those values over all rows of the phrase, and round the average to 2 decimal places.
-- `poor_percent`: the share of the phrase's rows whose stars are under 3, as a percentage of all the phrase's rows, rounded to 2 decimal places. A value of 100 means every row for the phrase is under 3.
+- `slot_score`: divide each row's stars by its slot, keeping the fraction, so 3 stars in slot 2 count as 1.5. The score is the average of these values over all the phrase's rows.
+- `poor_percent`: a rating is poor when its stars are under 3. This is the percentage of the phrase's rows that are poor, from 0 to 100.
 
-Include every phrase that has at least one row, even when none of its ratings is under 3.
+A phrase with no poor rating still gets a row, with a `poor_percent` of 0.
 
 ## Output
 
-Three columns, in this order: `phrase`, `slot_score`, `poor_percent`. One row per phrase, sorted by `phrase` in ascending order, from A to Z.
+Three columns, in this order: `phrase`, `slot_score`, `poor_percent`. One row for each phrase, sorted by `phrase` from A to Z.
