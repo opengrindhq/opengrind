@@ -22,7 +22,7 @@ A new land cell adds one island, then takes one away for every separate island i
 
 - **Taking one away for every land neighbour.** Ask whether two neighbours can be in the same island. Let them run `ring-closes`.
 - **Counting a repeat as new land.** Ask what should happen when a cell is already land, and whether the list still gets a number. Let them run `repeated-land`.
-- **Pointing the cell at the neighbour's root, but not joining the roots.** When the new cell links two islands, the first one's root must move too. Let them run `bridge-cell`.
+- **Pointing the cell at the neighbour's root, but not joining the roots.** When the new cell links two islands, the first one's root must move too. The count goes wrong on a later operation. Let them run `example-2`.
 - **Recounting the whole map.** Ask how long that takes on the largest map. Let them run `snake-path`.
 
 ## Prerequisites
