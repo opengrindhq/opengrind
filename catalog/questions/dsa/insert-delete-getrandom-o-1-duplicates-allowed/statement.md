@@ -1,17 +1,20 @@
-Build a multiset of 32-bit signed integers. Unlike a set, it can hold the same value more than once. It supports three operations, each in average O(1) time:
+Write a class `RandomizedCollection`, a collection of integers that can hold the same value more than once. Each time a value is held is one copy of it.
 
-- `insert(val)` adds one copy of `val`. It returns `true` if no copy of `val` was in the multiset before this call, and `false` if at least one was. Either way, the copy is added.
-- `remove(val)` takes out one copy of `val`. It returns `true` if a copy was there and was removed, and `false` if `val` was not in the multiset. Only one copy goes, even when `val` has several.
-- `get_random()` returns one value that is in the multiset. Each copy is equally likely to be picked, so a value with two copies comes back twice as often as a value with one.
+- `RandomizedCollection()` makes an empty collection.
+- `insert(val)` adds one copy of `val`. It returns `true` if the collection held no copy of `val` before the call, and `false` if it did. The copy is added either way.
+- `remove(val)` takes out one copy of `val` and returns `true`. If there is no copy, it changes nothing and returns `false`.
+- `get_random()` returns the value of one copy, picked at random. Every copy is equally likely, so a value with two copies is twice as likely as a value with one.
 
-Implement the class `RandomizedCollection`. Its constructor takes no arguments, and it has the three methods above.
+Each method must take O(1) time on average.
 
-`get_random()` is only called when the multiset holds at least one value.
+A test's first call makes the `RandomizedCollection`. Then it calls its methods in order and checks what each call returns. `get_random` may return any value the collection holds. Over long runs of draws, a test also checks that values come up in proportion to their copies.
 
-Tests check that every answer from `get_random()` is a value in the multiset. Over long runs of draws from a small multiset, they also check that each value comes up in proportion to its number of copies.
+The picture below shows the calls of the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `-2^31 <= val <= 2^31 - 1`
-- At most `2 * 10^5` calls are made to `insert`, `remove` and `get_random` in total.
-- Each operation takes average O(1) time.
+- At most `2 * 10^5` calls in total to `insert`, `remove` and `get_random`.
+- The collection holds at least one copy whenever `get_random` is called.
