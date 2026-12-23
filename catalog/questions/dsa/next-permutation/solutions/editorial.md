@@ -34,7 +34,7 @@ The sort does more work than we need, because the tail already has an order.
 
 It never rises before the swap. The value swapped in is the rightmost one larger than the pivot. So everything before it in the tail is at least as large, and everything after it is no larger than the pivot. The old pivot fits exactly there, and the tail still never rises. Reversing it gives its smallest order.
 
-The picture below starts once `i` and `j` are found. Watch the bracket over the tail.
+The picture below starts once `i` and `j` are found. Watch the bracket under the tail.
 
 <figure data-figure="turn-round"></figure>
 

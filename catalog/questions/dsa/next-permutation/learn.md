@@ -26,7 +26,7 @@ Read from the right, the list ends in a tail that never rises. That tail is in i
 - **Leaving the tail in its old order.** Ask whether a smaller tail would still give a larger list. Let them run `tail-not-reversed`.
 - **Swapping with the leftmost of two equal values.** Ask whether the tail still falls after the swap. Let them run `equal-swap-targets`.
 - **Forgetting the list that is already the largest.** Ask where the search for a value to raise ends up. Let them run `wrap-around-descending`.
-- **Treating equal values as larger.** Ask what swapping two equal values changes. Let them run `all-same`.
+- **Treating equal values as larger.** Ask what swapping two equal values changes. Let them run `all-same`, then `equal-in-tail`.
 
 ## Prerequisites
 
