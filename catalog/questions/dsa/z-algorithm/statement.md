@@ -1,6 +1,10 @@
-Given two lowercase strings, `text` and `pattern`, count how many positions in `text` start an occurrence of `pattern`. Occurrences may overlap, so one stretch of letters can contain several of them.
+You are given two strings, `text` and `pattern`. Count the positions in `text` where `pattern` starts.
 
-Return the count. Your solution should run in time linear in the combined length of the two strings. The tests check only the output, not the running time.
+Occurrences may overlap, and each one counts. If `pattern` never appears, or is longer than `text`, return `0`.
+
+<figure data-figure="question"></figure>
+
+Aim for time linear in the combined length of the two strings. The tests check only the count.
 
 ## Constraints
 
