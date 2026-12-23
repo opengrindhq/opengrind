@@ -24,7 +24,7 @@ So the plain `JOIN`, also called an inner join, already does what the question a
 
 ### Make one group for each shoot
 
-`GROUP BY` collects the rows that share a value and turns each group into one output row. We group by `shoot_id`, and add `shoot_title` because we want to show it.
+We still have one row for each person, and we want one for each shoot. `GROUP BY` collects the rows that share a value and turns each group into one output row. We group by `shoot_id`, because the id is what tells one shoot from another. We add `shoot_title` because we want to show it.
 
 <figure data-figure="piles"></figure>
 
@@ -101,4 +101,4 @@ JOIN (
 ) x ON x.shoot_id = s.shoot_id;
 ```
 
-It gives the same rows, with more to write. It helps when you want many columns of `shoots`, since none of them has to go into `GROUP BY`. It also helps when you join a second table with many rows for each shoot, such as shooting days. Joined in one query, those rows would repeat each person's years. For this question, prefer the single join.
+It gives the same rows, with more to write. It helps when you want many columns of `shoots`, since none of them has to go into `GROUP BY`. It also helps when you join a second table with many rows for each shoot, such as shooting days. Joined in one query, those rows would repeat each person's years, and a total or a head count would come out too high. For this question, prefer the single join.

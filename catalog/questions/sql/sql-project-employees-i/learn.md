@@ -12,7 +12,7 @@ One joined row is one person on one shoot. A shoot with no crew makes no such ro
 2. The title is in one table and the years are in another. Which table connects them, and on which columns? (picture: matched)
 3. Caro is on two shoots. How many joined rows does Caro get, and is that a mistake? (picture: matched)
 4. If the join keeps every shoot, what does Glass House's average come to? Do we want that row? (picture: no-crew)
-5. We have one row for each person on a shoot. How do we get one row for each shoot, and what is Night Ferry's total and head count? (picture: piles)
+5. We have one row for each person on a shoot. Which column tells the shoots apart, so that we get one row for each? What is Night Ferry's total and head count? (picture: piles)
 6. Ada and Ben both have three years. Should both count? What happens if each number of years is counted once? (picture: same-years)
 7. Night Ferry has eleven years over three people. What does SQLite give when you divide the sum by the count, and what keeps the fraction? (picture: fraction)
 8. Read the final rows aloud. Which shoots are there, and how many decimal places does each average need? (picture: fraction)
