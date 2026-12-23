@@ -104,19 +104,28 @@ public sealed partial class CatalogRepository
     }
 
     /// Lists named by the words, as questions are: the exact name, then whole words, then the starts of words; within each, paths, the
-    /// biggest first. A match inside a word is no match. A company has no list of its own.
+    /// biggest first. A match inside a word is no match. A list the app names itself is found by the catalog's name too, after the
+    /// others. A company has no list of its own.
     private List<QuickSearch.ListHit> QuickLists(string text, int limit)
     {
         var words = SearchWords(text);
         if (words.Count == 0 || Db() is not { } db || !db.TableExists("list")) return [];
-        var filter = string.Join(" AND ", words.Select(_ => "name LIKE ?"));
-        var sql = $"""
-            SELECT id, name, n FROM list WHERE n > 0 AND kind NOT IN ('company', 'loop-plan') AND {filter}
+        const string sql = """
+            SELECT id, name, n FROM list WHERE n > 0 AND kind NOT IN ('company', 'loop-plan')
             ORDER BY CASE kind WHEN 'path' THEN 0 WHEN 'category' THEN 1 ELSE 2 END, n DESC, name COLLATE NOCASE
             """;
         var found = new List<QuickSearch.ListHit>();
-        try { db.ForEachRow(sql, [.. words.Select(w => SQLValue.T($"%{w}%"))], row => found.Add(new QuickSearch.ListHit(row.Text(0), row.Text(1), row.Int(2)))); } catch { }
-        return [.. ClosestNamesFirst(found, words, l => l.Name).Take(limit)];
+        try
+        {
+            db.ForEachRow(sql, row =>
+            {
+                var name = HomeFile.Shared.NameOfList(row.Text(0), row.Text(1));
+                if (NameMatchOf(name, words) is null && NameMatchOf(row.Text(1), words) is null) return;
+                found.Add(new QuickSearch.ListHit(row.Text(0), name, row.Int(2)));
+            });
+        }
+        catch { }
+        return [.. ClosestNamesFirst(found, words, l => l.Name, keepingOthers: true).Take(limit)];
     }
 
     /// Whether what was typed asks for the AI-assisted rounds: the word "AI" on its own or in "with AI", "AI rounds" and so on.

@@ -78,6 +78,20 @@ struct UserProgressTests {
         #expect(post.clientID == "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
     }
 
+    @Test func aListFromBeforeTheCategoriesGotTheirNamesKeepsItsSectionsUnderTheNamesOfToday() throws {
+        let temp = TemporaryDirectory()
+        let store = UserProgressStore(user: try Self.store(temp.url))
+        var saved = LocalProgress()
+        saved.myLists = [CatalogLists.List(id: "my-mix", name: "Mix", kind: .mine, description: "", groups: [
+            .init(name: "DSA", groups: [.init(name: "Arrays", items: [.init(id: "a")])]), .init(name: "Build", items: [.init(id: "l")]),
+            .init(name: "Mine", items: [.init(id: "m")]),
+        ])]
+        try store.save(saved, replacing: LocalProgress())
+        let list = try #require(store.load().myLists.first)
+        #expect(list.groups?.map(\.name) == ["Coding", "Low-level design", "Mine"])
+        #expect(list.allItems.map(\.id) == ["a", "l", "m"] && list.groups?[0].groups?[0].name == "Arrays", "nothing in it moved")
+    }
+
     @Test func aSaveWritesOnlyWhatChangedAndDeletesWhatWasRemoved() throws {
         let temp = TemporaryDirectory()
         let user = try Self.store(temp.url)

@@ -88,6 +88,9 @@ public sealed partial record OpenGrindSettings
     public HearingSettings Hearing { get; set; } = new();
     /// What the setup screen starts with.
     public InterviewDefaults Interview { get; set; } = new();
+    /// What you are preparing for, from the first screen or Home's Change: which tabs Home has, which lists come first, and the role and
+    /// level a company's page opens at.
+    public Preparing Preparing { get; set; } = new();
     /// Whether the report is written when an interview ends (Settings → Interview).
     public ReportPolicy ReportAfterInterview { get; set; } = ReportPolicy.Ask;
     /// Light, dark, or the system's, for the whole app (the editor follows unless pinned).

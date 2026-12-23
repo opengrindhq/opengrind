@@ -300,7 +300,7 @@ public sealed partial class PracticeSolutionWindow : UserControl
         if (model.Build is { } build)
         {
             // A Build room's story or chapter, in the room's format and code language.
-            Content = new FullSolutionWindow(app, new PageSolution(model.Problem.Title, "Build",
+            Content = new FullSolutionWindow(app, new PageSolution(model.Problem.Title, HomeFile.Shared.NameOfCategory("build"),
                 new PageSolution.Kind.BuildRoom(build, model.Language, question?.BuildStory), build.SolutionPlace) { Back = "Back to your code" }, model.HideSolution);
             return;
         }
@@ -308,7 +308,7 @@ public sealed partial class PracticeSolutionWindow : UserControl
         var title = problem.IsIdentityHidden ? "Today's problem" : problem.Title;
         var statement = new StatementContent(title, problem.Statement, problem.Examples, problem.Figures, problem.Constraints, problem.Sql);
         var kind = new PageSolution.Kind.Approaches(new ApproachSolution(question, model.Problem), statement, [.. model.Hints.Select(h => h.Text)]);
-        var solution = new PageSolution(title, model.Problem.Sql is null ? "DSA" : "SQL", kind, model.SolutionPlace) { Back = "Back to your code" };
+        var solution = new PageSolution(title, HomeFile.Shared.NameOfCategory(model.Problem.Sql is null ? "dsa" : "sql"), kind, model.SolutionPlace) { Back = "Back to your code" };
         Content = new FullSolutionWindow(app, solution, model.HideSolution);
     }
 }

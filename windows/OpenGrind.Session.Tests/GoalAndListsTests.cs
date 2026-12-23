@@ -99,7 +99,7 @@ public class GoalAndListsTests
         Assert.Equal(1, tally[WorkKind.Behavioural].Done);
         Assert.True(tally[WorkKind.Fundamentals].Done == 0 && tally[WorkKind.Fundamentals].Total == 2);
         Assert.Equal(1, tally[WorkKind.LowLevelDesign].Total);
-        Assert.Equal(["DSA", "System Design", "Build", "SQL", "Behavioural", "Fundamentals"], tally.Kinds.Select(k => k.Kind.Title()).ToArray());
+        Assert.Equal(["Coding", "System design", "Low-level design", "SQL", "Behavioural", "CS basics"], tally.Kinds.Select(k => k.Kind.Title()).ToArray());
         Assert.Single(WorkTally.Of(["a"], KindOf, facts).Kinds);
         Assert.Equal(3.0 / 8, tally.Fraction);
         Assert.Equal(QuestionStatus.Attempted, facts.Status("b"));
@@ -128,7 +128,7 @@ public class GoalAndListsTests
 
     private static readonly Dictionary<string, string> Categories = new()
     {
-        ["x"] = "DSA", ["y"] = "DSA", ["z"] = "DSA", ["w"] = "DSA", ["d1"] = "System Design", ["d2"] = "System Design", ["s"] = "SQL",
+        ["x"] = "Coding", ["y"] = "Coding", ["z"] = "Coding", ["w"] = "Coding", ["d1"] = "System design", ["d2"] = "System design", ["s"] = "SQL",
     };
     private static string? Category(string id) => Categories.GetValueOrDefault(id);
 
@@ -159,16 +159,16 @@ public class GoalAndListsTests
         var design = new ListMaking.Source("D", [Item("d1")]);
         var sql = new ListMaking.Source("S", [Item("s")]);
         var made = ListMaking.Adding([sql, design, dsa], Empty, Category);
-        Assert.Equal(S("DSA", "System Design", "SQL"), GroupNames(made.Groups));
+        Assert.Equal(S("Coding", "System design", "SQL"), GroupNames(made.Groups));
         Assert.Equal([S("x"), S("d1"), S("s")], Runs(made.Groups));
 
         var two = ListMaking.Adding([dsa, sql], Empty, Category);
-        Assert.Equal(S("DSA", "System Design", "SQL"), GroupNames(ListMaking.Adding([design], two, Category).Groups));
+        Assert.Equal(S("Coding", "System design", "SQL"), GroupNames(ListMaking.Adding([design], two, Category).Groups));
 
         var older = Empty;
-        older.Groups = [Group("SQL", [Item("s")]), Group("DSA", [Item("x")])];
+        older.Groups = [Group("SQL", [Item("s")]), Group("Coding", [Item("x")])];
         var kept = ListMaking.Adding([new ListMaking.Source("More", [Item("y")])], older, Category);
-        Assert.Equal(S("SQL", "DSA"), GroupNames(kept.Groups));
+        Assert.Equal(S("SQL", "Coding"), GroupNames(kept.Groups));
     }
 
     [Fact]
@@ -177,7 +177,7 @@ public class GoalAndListsTests
         var dsa = new ListMaking.Source("DSA 100", groups: [Group("A", null, [Group("A1", [Item("x"), Item("y")]), Group("A2", [Item("z")])])]);
         var design = new ListMaking.Source("Design", [Item("x"), Item("d1")], [Group("Caching", [Item("d2")])]);
         var made = ListMaking.Adding([dsa, design], Empty, Category);
-        Assert.Equal(S("DSA", "System Design"), GroupNames(made.Groups));
+        Assert.Equal(S("Coding", "System design"), GroupNames(made.Groups));
         Assert.Equal(S("A"), GroupNames(made.Groups![0].Groups));
         Assert.Equal(S("x", "y", "z"), Ids(made.Groups[0].Groups![0].Items));
         Assert.Equal(S("d1"), Ids(made.Groups[1].Items));
@@ -207,7 +207,7 @@ public class GoalAndListsTests
         var source = new ListMaking.Source("Again", placed: placed);
         var more = new ListMaking.Source("SQL", groups: [Group("Joins", [Item("s")])]);
         var made = ListMaking.Adding([source, more], Empty, Category);
-        Assert.Equal(S("DSA", "System Design", "SQL"), GroupNames(made.Groups));
+        Assert.Equal(S("Coding", "System design", "SQL"), GroupNames(made.Groups));
         Assert.Equal(S("A"), GroupNames(made.Groups![0].Groups));
     }
 
@@ -222,11 +222,11 @@ public class GoalAndListsTests
         Assert.Equal(S("x", "y"), Ids(mine.Groups![0].Items));
 
         mine = ListMaking.Adding([new ListMaking.Source("Design", groups: [Group("Caching", [Item("d1")])])], mine, Category);
-        Assert.Equal(S("A", "System Design"), GroupNames(mine.Groups));
+        Assert.Equal(S("A", "System design"), GroupNames(mine.Groups));
         Assert.Equal(S("Caching"), GroupNames(mine.Groups![1].Groups));
 
         mine = ListMaking.Adding([new ListMaking.Source("More", groups: [Group("B", [Item("z")])])], mine, Category);
-        Assert.Equal(S("A", "DSA", "System Design"), GroupNames(mine.Groups));
+        Assert.Equal(S("A", "Coding", "System design"), GroupNames(mine.Groups));
     }
 
     [Fact]
@@ -238,7 +238,7 @@ public class GoalAndListsTests
         Assert.Equal("Grouped by category.", ListMaking.CombineNote([sql], copy, Category));
         var made = ListMaking.Adding([sql], copy, Category);
         Assert.Null(made.Items);
-        Assert.Equal(S("System Design", "SQL"), GroupNames(made.Groups));
+        Assert.Equal(S("System design", "SQL"), GroupNames(made.Groups));
         Assert.Equal([S("d2", "d1"), S("s")], Runs(made.Groups));
         Assert.All(made.Groups!, g => Assert.Null(g.Groups));
 
@@ -295,9 +295,9 @@ public class GoalAndListsTests
         var sql = ListMaking.Adding([ListMaking.Question("s")], copy, Category);
         AssertSame(ListMaking.Adding([new ListMaking.Source("SQL", [Item("s")])], copy, Category), sql);
         Assert.Null(sql.Items);
-        Assert.Equal(S("System Design", "SQL"), GroupNames(sql.Groups));
+        Assert.Equal(S("System design", "SQL"), GroupNames(sql.Groups));
         // Its own category: the end of the run.
-        var more = ListMaking.Adding([ListMaking.Question("d3")], copy, id => id == "d3" ? "System Design" : Category(id));
+        var more = ListMaking.Adding([ListMaking.Question("d3")], copy, id => id == "d3" ? "System design" : Category(id));
         Assert.Null(more.Groups);
         Assert.Equal(S("d1", "d2", "d3"), Ids(more.Items));
         // A list of its category with sections: a section of its own, never a loose row above them.
@@ -308,7 +308,7 @@ public class GoalAndListsTests
         Assert.Equal(S("y", "z"), Ids(ListMaking.Adding([ListMaking.Question("z")], one, Category).Groups![^1].Items));
         // A company's list: the section named for its category.
         var company = Empty;
-        company.Groups = [Group("DSA", [Item("x")])];
+        company.Groups = [Group("Coding", [Item("x")])];
         Assert.Equal([S("x", "y")], Runs(ListMaking.Adding([ListMaking.Question("y")], company, Category).Groups));
         // An empty list starts a run.
         Assert.Equal(S("s"), Ids(ListMaking.Adding([ListMaking.Question("s")], Empty, Category).Items));
@@ -465,7 +465,7 @@ public class CompanySectionsTests
         {
             ["dsa"] = 10, ["debug-review"] = 2, ["build"] = 3, ["system-design"] = 4, ["sql"] = 5, ["behavioural"] = 1, ["fundamentals"] = 0,
         });
-        Assert.Equal(["DSA", "System Design", "Build", "SQL", "Behavioural"], sections.Select(s => s.Name).ToArray());
+        Assert.Equal(["Coding", "System design", "Low-level design", "SQL", "Behavioural"], sections.Select(s => s.Name).ToArray());
         Assert.Equal(["dsa", "debug-review"], sections[0].Categories);
         Assert.Equal(12, sections[0].Count);
     }

@@ -246,18 +246,7 @@ enum ShareFlow {
     static let signInWords = "You can edit or delete your post later. It's anonymous unless you choose to show a name."
 
     /// A category as a question's tag says it.
-    static func categoryName(_ id: String?) -> String? {
-        switch id {
-        case "dsa": "Coding"
-        case "system-design": "System design"
-        case "behavioural": "Behavioural"
-        case "build": "Build"
-        case "sql": "SQL"
-        case "fundamentals": "Fundamentals"
-        case "debug-review": "Codebase"
-        default: nil
-        }
-    }
+    static func categoryName(_ id: String?) -> String? { RoundWords.name(ofCategory: id) }
 
     /// What the done screen says the post adds: questions asked there that count once it's live, and new ones that go for review.
     struct Adds: Equatable {

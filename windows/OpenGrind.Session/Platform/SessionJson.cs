@@ -16,6 +16,7 @@ namespace OpenGrind.Session;
     NumberHandling = JsonNumberHandling.Strict,
     AllowTrailingCommas = true)]
 [JsonSerializable(typeof(OpenGrindSettings))]
+[JsonSerializable(typeof(HomeFile))]
 [JsonSerializable(typeof(PlanRoles))]
 [JsonSerializable(typeof(Card))]
 [JsonSerializable(typeof(StoryQuestion))]

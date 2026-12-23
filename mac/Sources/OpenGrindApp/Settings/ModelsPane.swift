@@ -201,7 +201,7 @@ private struct RoleSection: View {
         case .thinker: "Follows the interview in the background: what you understand, your approach, bugs, when to hint or step in."
         case .report: "Writes the report after the interview, and Learn's summary."
         case .teacher: "Speaks in Learn: every line the mentor says."
-        case .assistant: "Answers in a Codebase room's With AI formats. Strong on request uses the thinker's model."
+        case .assistant: "Answers in AI-assisted rounds' With AI formats. Strong on request uses the thinker's model."
         }
     }
 }

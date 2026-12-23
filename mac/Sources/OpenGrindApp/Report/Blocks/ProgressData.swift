@@ -12,8 +12,8 @@ enum ProgressTrack: String, CaseIterable, Hashable {
         case .sql: "SQL"
         case .systemDesign: "System design"
         case .mlDesign: "ML design"
-        case .build: "Build"
-        case .codebase: "Codebase"
+        case .build: HomeFile.shared.name(ofCategory: "build")
+        case .codebase: HomeFile.shared.name(ofCategory: "debug-review")
         }
     }
 

@@ -2,7 +2,7 @@
 // `WorkFacts` read from History, which the Windows app has not got yet: it is read from your marks, stories and cards.
 namespace OpenGrind.Session;
 
-/// The six kinds of work a list or a goal is counted by, named as Explore names its categories. Debug & Review counts as DSA.
+/// The six kinds of work a list or a goal is counted by, named as Explore names its categories. AI-assisted rounds count as Coding.
 /// The cases are in the order every page shows categories.
 public enum WorkKind { Coding, SystemDesign, LowLevelDesign, Sql, Behavioural, Fundamentals }
 
@@ -19,19 +19,22 @@ public static class WorkKindWords
         _ => "fundamentals",
     };
 
-    public static string Title(this WorkKind kind) => kind switch
+    public static string Title(this WorkKind kind) => HomeFile.Shared.NameOfCategory(kind.Category());
+
+    /// The category it is named after.
+    internal static string Category(this WorkKind kind) => kind switch
     {
-        WorkKind.Coding => "DSA",
-        WorkKind.Sql => "SQL",
-        WorkKind.SystemDesign => "System Design",
-        WorkKind.LowLevelDesign => "Build",
-        WorkKind.Behavioural => "Behavioural",
-        _ => "Fundamentals",
+        WorkKind.Coding => "dsa",
+        WorkKind.Sql => "sql",
+        WorkKind.SystemDesign => "system-design",
+        WorkKind.LowLevelDesign => "build",
+        WorkKind.Behavioural => "behavioural",
+        _ => "fundamentals",
     };
 
     public static readonly WorkKind[] All = [WorkKind.Coding, WorkKind.SystemDesign, WorkKind.LowLevelDesign, WorkKind.Sql, WorkKind.Behavioural, WorkKind.Fundamentals];
 
-    /// Build comes first: its questions are answered as a design, and `domain` would call them System Design.
+    /// `build` comes first: its questions are answered as a design, and `domain` would call them system design.
     public static WorkKind Of(string category, string answer)
     {
         if (category == "build") return WorkKind.LowLevelDesign;

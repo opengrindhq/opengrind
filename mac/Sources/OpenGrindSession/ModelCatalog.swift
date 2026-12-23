@@ -316,8 +316,8 @@ public enum ModelCatalog {
             // The talker's pick: a fast model, as the real rounds give; strong on request uses the thinker's.
             let (model, effort, _) = pick(.talker, provider)
             return (model, effort, provider.usesConfiguredServer
-                ? "Type the model the server runs. The Codebase assistant answers questions about the project; a fast model is what the real rounds give."
-                : "The Codebase room's assistant: the talker's fast model, as the real rounds give. Strong on request uses the thinker's model.")
+                ? "Type the model the server runs. The assistant answers questions about the project; a fast model is what the real rounds give."
+                : "The assistant in AI-assisted rounds: the talker's fast model, as the real rounds give. Strong on request uses the thinker's model.")
         }
         return switch (provider, role) {
         case (.anthropic, .talker):

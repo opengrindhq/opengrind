@@ -306,8 +306,8 @@ public static class RoundKindWords
 {
     private static readonly (RoundKind Kind, string Raw, string Title)[] all =
     [
-        (RoundKind.OnlineAssessment, "online-assessment", "Online assessment"), (RoundKind.Phone, "phone", "Phone screen"), (RoundKind.Coding, "coding", "DSA"),
-        (RoundKind.SystemDesign, "system-design", "System Design"),
+        (RoundKind.OnlineAssessment, "online-assessment", "Online assessment"), (RoundKind.Phone, "phone", "Phone screen"), (RoundKind.Coding, "coding", WorkKind.Coding.Title()),
+        (RoundKind.SystemDesign, "system-design", WorkKind.SystemDesign.Title()),
         // The app's spelling; the stored word stays the API's.
         (RoundKind.Behavioral, "behavioral", "Behavioural"), (RoundKind.Other, "other", "Other"),
     ];

@@ -340,8 +340,8 @@ public static partial class ModelCatalog
             // The talker's pick: a fast model, as the real rounds give; strong on request uses the thinker's.
             var (model, effort, _) = Pick(ModelRole.Talker, provider);
             return (model, effort, provider.UsesConfiguredServer
-                ? "Type the model the server runs. The Codebase assistant answers questions about the project; a fast model is what the real rounds give."
-                : "The Codebase room's assistant: the talker's fast model, as the real rounds give. Strong on request uses the thinker's model.");
+                ? "Type the model the server runs. The assistant answers questions about the project; a fast model is what the real rounds give."
+                : "The assistant in AI-assisted rounds: the talker's fast model, as the real rounds give. Strong on request uses the thinker's model.");
         }
         return (provider, role) switch
         {

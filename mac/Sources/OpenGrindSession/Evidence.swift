@@ -279,8 +279,8 @@ public enum RoundKind: String, CaseIterable, Sendable, Hashable, Codable, Identi
         switch self {
         case .onlineAssessment: "Online assessment"
         case .phone: "Phone screen"
-        case .coding: "DSA"
-        case .systemDesign: "System Design"
+        case .coding: WorkKind.coding.title
+        case .systemDesign: WorkKind.systemDesign.title
         case .behavioral: "Behavioural"  // the app's spelling; the stored word stays the API's
         case .other: "Other"
         }

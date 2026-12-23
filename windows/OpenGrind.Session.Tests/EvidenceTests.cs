@@ -118,7 +118,7 @@ public class EvidenceTests
     public void RoundKindsReadTheirTitles()
     {
         Assert.Equal("Online assessment", RoundKindWords.Title("online-assessment"));
-        Assert.Equal("System Design", RoundKindWords.Title("system-design"));
+        Assert.Equal("System design", RoundKindWords.Title("system-design"));
         Assert.Equal("Behavioural", RoundKindWords.Title("behavioral"));  // the app's spelling; the API's word stays
         Assert.Equal("tea", RoundKindWords.Title("tea"));  // an unknown kind shows as written
         Assert.True(!RoundKind.Behavioral.TakesQuestions() && RoundKind.Coding.TakesQuestions());

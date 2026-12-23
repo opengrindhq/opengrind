@@ -276,7 +276,9 @@ public sealed class UserProgressStore(UserStore user)
             db.ForEachRow("SELECT question_id, group_name, subgroup_name FROM my_list_item WHERE list_id = ? ORDER BY pos", [new SQLValue.Text(list.Id)], row =>
             {
                 var item = new CatalogLists.Item(row.Text(0));
-                if (row.OptionalText(1) is not { } group) { top.Add(item); return; }
+                if (row.OptionalText(1) is not { } saved) { top.Add(item); return; }
+                // A section named for a category goes by the category's name of today.
+                var group = HomeFile.Shared.PresentName(saved);
                 var g = groups.FindIndex(x => x.Name == group);
                 if (g < 0) { groups.Add((group, [], [])); g = groups.Count - 1; }
                 if (row.OptionalText(2) is { } sub)

@@ -235,8 +235,11 @@ public sealed partial class CatalogRepository(CatalogFile file, string? userData
         if (Db() is not { } db) return [];
         try
         {
-            return [.. db.Query("SELECT id, name, answer, n FROM category ORDER BY sort, name")
-                .Select(r => new Category(r[0].TextValue ?? "", r[1].TextValue ?? "", r[2].TextValue ?? "", (int)(r[3].IntValue ?? 0)))];
+            var found = db.Query("SELECT id, name, answer, n FROM category ORDER BY sort, name")
+                .Select(r => new Category(r[0].TextValue ?? "", HomeFile.Shared.NameOfCategory(r[0].TextValue ?? "", r[1].TextValue ?? ""), r[2].TextValue ?? "",
+                    (int)(r[3].IntValue ?? 0))).ToList();
+            // One the file doesn't name goes last, in the catalog's order (OrderBy is stable).
+            return [.. found.OrderBy(c => HomeFile.Shared.Names.FindIndex(n => n.Category == c.Id) is var i && i < 0 ? int.MaxValue : i)];
         }
         catch { return []; }
     }

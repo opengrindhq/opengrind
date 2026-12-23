@@ -186,7 +186,7 @@ struct CatalogRepositoryTests {
         #expect(try #require(repo.facts(for: "a-quiet-story")).companies.isEmpty, "no company has it, so there is nothing to show")
 
         let sections = WorkKind.sections(of: repo.categories(), counts: repo.companyQuestionCounts(company: "asks-test"))
-        #expect(sections.map(\.name) == ["Behavioural", "Fundamentals"])
+        #expect(sections.map(\.name) == ["Behavioural", "CS basics"])
         #expect(sections.map(\.count) == [1, 1])
         #expect(repo.companyQuestions(company: "asks-test", category: "behavioural").rows.map(\.domain) == ["behavioural"])
         #expect(repo.companyQuestions(company: "asks-test", category: "fundamentals").rows.map(\.domain) == ["fundamentals"])

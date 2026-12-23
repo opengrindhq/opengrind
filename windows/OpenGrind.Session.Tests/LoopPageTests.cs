@@ -36,7 +36,7 @@ public class LoopPageTests
         Assert.True(page.Basis == CatalogRepository.LoopPage.BasisType.Reports && !page.IsWider && page.Reports == 120 && page.Rounds == 4);
         Assert.Equal(["oa", "loop"], page.Stages.Select(s => s.Id));
         var loop = page.Stages[^1];
-        Assert.Equal(["DSA", "Behavioural"], loop.Rounds.Select(r => r.KindName)); // the category's name, whatever the catalog calls the kind
+        Assert.Equal(["Coding", "Behavioural"], loop.Rounds.Select(r => r.KindName)); // the category's name, whatever the catalog calls the kind
         Assert.Equal(["q-7", "q-8"], loop.Rounds[0].Questions.Select(q => q.Id)); // most reported first
         Assert.True(loop.Rounds[^1].Named.FirstOrDefault().Name == "Bar raiser" && loop.Rounds[^1].Named.FirstOrDefault().N == 7);
     }

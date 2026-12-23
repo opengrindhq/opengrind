@@ -217,7 +217,7 @@ struct ListsCompaniesQuestionTests {
         #expect(RoundWords.title(ofStage: "oa") == "Online assessment")
         #expect(RoundWords.title(ofStage: "phone") == "Phone screen")
         #expect(RoundWords.title(ofStage: "loop") == "The loop")
-        #expect(RoundWords.title(ofStage: "coding") == "DSA", "an older word reads as the category")
+        #expect(RoundWords.title(ofStage: "coding") == "Coding", "an older word reads as the category")
         #expect(RoundWords.title(ofStage: "onsite") == "Onsite", "an unknown word is capitalised")
         let bands = ["mid": "Mid level", "entry": "Entry level"]
         #expect(RoundWords.title(ofLevel: "mid", names: bands) == "Mid level")
@@ -259,33 +259,33 @@ struct LoopWordsTests {
         #expect(LoopWords.count(1.5) == "one or two" && LoopWords.count(1.3) == "one or two")
         #expect(LoopWords.count(2) == "two" && LoopWords.count(2.6) == "two or three")
         #expect(LoopWords.count(0.6) == nil, "under three quarters of one the band says it")
-        let kinds: [(name: String, perLoop: Double)] = [("DSA", 1.5), ("System Design", 0.91), ("Build", 0.62), ("Behavioural", 0.3), ("Machine learning", 0.4), ("Other", 0.05)]
-        #expect(LoopWords.headline(kinds: kinds) == "Usually one or two DSA rounds, then System Design")
-        #expect(LoopWords.detail(rounds: 4, kinds: kinds) == "Usually 4 rounds in all. Build comes up in most loops, Behavioural sometimes, machine learning in about half.")
+        let kinds: [(name: String, perLoop: Double)] = [("Coding", 1.5), ("System design", 0.91), ("Low-level design", 0.62), ("Behavioural", 0.3), ("Machine learning", 0.4), ("Other", 0.05)]
+        #expect(LoopWords.headline(kinds: kinds) == "Usually one or two coding rounds, then system design")
+        #expect(LoopWords.detail(rounds: 4, kinds: kinds) == "Usually 4 rounds in all. Low-level design comes up in most loops, behavioural sometimes, machine learning in about half.")
         #expect(LoopWords.detail(rounds: nil, kinds: [("Other", 0.05)]) == nil, "a kind that comes up rarely is in the legend only")
         #expect(LoopWords.headline(kinds: [("Behavioural", 0.3)]) == nil)
         #expect(LoopWords.legend(1.5) == "one or two" && LoopWords.legend(0.91) == "most loops" && LoopWords.legend(0.3) == "sometimes")
-        #expect(LoopWords.headline(kinds: [("DSA", 1), ("SQL", 0.9)]) == "Usually one DSA round and one SQL round", "no kind counted, so none leads")
+        #expect(LoopWords.headline(kinds: [("Coding", 1), ("SQL", 0.9)]) == "Usually one coding round and one SQL round", "no kind counted, so none leads")
     }
 
-    /// Amazon SDE II as the catalog describes it: each coding, design and Build round carries behavioural questions (`also`), and
+    /// Amazon SDE II as the catalog describes it: each coding, design and low-level design round carries behavioural questions (`also`), and
     /// a round of only behavioural questions is in about three loops in ten. Figures are a fixture; `also` is set the way the
     /// catalog sets it.
     private static let amazonRounds: [(name: String, perLoop: Double, also: [String])] = [
-        ("DSA", 1.65, ["Behavioural"]), ("System Design", 0.89, ["Behavioural"]), ("Build", 0.58, ["Behavioural"]), ("Behavioural", 0.31, []),
+        ("Coding", 1.65, ["Behavioural"]), ("System design", 0.89, ["Behavioural"]), ("Low-level design", 0.58, ["Behavioural"]), ("Behavioural", 0.31, []),
     ]
 
     @Test func amazonsBehaviouralQuestionsAreCountedInsideTheOtherRounds() {
         let inside = LoopWords.inside(kinds: Self.amazonRounds)
         #expect(inside.count == 1 && inside[0].name == "Behavioural")
-        #expect(inside[0].hosts == ["DSA", "System Design", "Build"])
+        #expect(inside[0].hosts == ["Coding", "System design", "Low-level design"])
         #expect(abs(inside[0].perLoop - 0.934) < 0.001, "its own rounds plus a fifth of each round that carries it")
         #expect(LoopWords.band(inside[0].perLoop) == .most)
         #expect(LoopWords.band(0.31) == .sometimes, "the own-round figure alone was the old reading")
         let mix = Self.amazonRounds.map { (name: $0.name, perLoop: $0.perLoop) }
-        #expect(LoopWords.headline(kinds: mix) == "Usually one or two DSA rounds, then System Design")
+        #expect(LoopWords.headline(kinds: mix) == "Usually one or two coding rounds, then system design")
         #expect(LoopWords.detail(rounds: 4, kinds: mix, inside: inside)
-            == "Usually 4 rounds in all. Build comes up in about half. Behavioural questions come up in most loops, inside the DSA, System Design and Build rounds.")
+            == "Usually 4 rounds in all. Low-level design comes up in about half. Behavioural questions come up in most loops, inside the coding, system design and low-level design rounds.")
         #expect(LoopWords.legend(0.31, inside: inside[0].perLoop) == "most loops")
         #expect(LoopWords.legend(1.65, inside: nil) == "one or two")
     }
@@ -299,20 +299,20 @@ struct LoopWordsTests {
 
     @Test func otherCompaniesReadAsBefore() {
         // Google L4, Meta E5 and Microsoft SWE II: rounds with no `also` change nothing.
-        let google: [(name: String, perLoop: Double, also: [String])] = [("DSA", 2.12, []), ("Behavioural", 0.93, []), ("System Design", 0.1, [])]
+        let google: [(name: String, perLoop: Double, also: [String])] = [("Coding", 2.12, []), ("Behavioural", 0.93, []), ("System design", 0.1, [])]
         #expect(LoopWords.inside(kinds: google).isEmpty)
         let googleMix = google.map { (name: $0.name, perLoop: $0.perLoop) }
-        #expect(LoopWords.headline(kinds: googleMix) == "Usually two DSA rounds, then Behavioural")
+        #expect(LoopWords.headline(kinds: googleMix) == "Usually two coding rounds, then behavioural")
         #expect(LoopWords.detail(rounds: 4, kinds: googleMix, inside: []) == LoopWords.detail(rounds: 4, kinds: googleMix))
-        let meta: [(name: String, perLoop: Double)] = [("DSA", 1.5), ("System Design", 1.0), ("Behavioural", 1.0)]
-        #expect(LoopWords.headline(kinds: meta) == "Usually one or two DSA rounds, then System Design and Behavioural")
-        let microsoft: [(name: String, perLoop: Double)] = [("DSA", 1.55), ("System Design", 1.28), ("Build", 0.38), ("Behavioural", 0.28)]
-        #expect(LoopWords.detail(rounds: 4, kinds: microsoft)?.contains("Behavioural sometimes") == true)
-        // The same Microsoft figures where System Design carries behavioural questions: said once, inside that round.
-        let carrying: [(name: String, perLoop: Double, also: [String])] = [("DSA", 1.55, []), ("System Design", 1.28, ["Behavioural"]), ("Build", 0.38, []), ("Behavioural", 0.28, [])]
+        let meta: [(name: String, perLoop: Double)] = [("Coding", 1.5), ("System design", 1.0), ("Behavioural", 1.0)]
+        #expect(LoopWords.headline(kinds: meta) == "Usually one or two coding rounds, then system design and behavioural")
+        let microsoft: [(name: String, perLoop: Double)] = [("Coding", 1.55), ("System design", 1.28), ("Low-level design", 0.38), ("Behavioural", 0.28)]
+        #expect(LoopWords.detail(rounds: 4, kinds: microsoft)?.contains("behavioural sometimes") == true)
+        // The same Microsoft figures where system design carries behavioural questions: said once, inside that round.
+        let carrying: [(name: String, perLoop: Double, also: [String])] = [("Coding", 1.55, []), ("System design", 1.28, ["Behavioural"]), ("Low-level design", 0.38, []), ("Behavioural", 0.28, [])]
         let inside = LoopWords.inside(kinds: carrying)
         let detail = LoopWords.detail(rounds: 4, kinds: microsoft, inside: inside)
-        #expect(detail?.hasSuffix("Behavioural questions come up in about half, inside the System Design round.") == true)
-        #expect(detail?.contains("Behavioural sometimes") == false)
+        #expect(detail?.hasSuffix("Behavioural questions come up in about half, inside the system design round.") == true)
+        #expect(detail?.contains("behavioural sometimes") == false)
     }
 }

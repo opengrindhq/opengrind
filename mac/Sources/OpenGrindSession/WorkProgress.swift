@@ -1,25 +1,30 @@
 import Foundation
 import OpenGrindData
 
-/// The six kinds of work a list or a goal is counted by, named as Explore names its categories. Debug & Review counts
-/// as DSA. The raw values are stored, so they keep their older words. The cases are in the order every page shows categories.
+/// The six kinds of work a list or a goal is counted by, named as Explore names its categories. AI-assisted rounds count
+/// as Coding. The raw values are stored, so they keep their older words. The cases are in the order every page shows categories.
 public enum WorkKind: String, CaseIterable, Sendable, Hashable, Identifiable {
     case coding, systemDesign, lowLevelDesign, sql, behavioural, fundamentals
 
     public var id: String { rawValue }
 
     public var title: String {
+        HomeFile.shared.name(ofCategory: category)
+    }
+
+    /// The category it is named after.
+    var category: String {
         switch self {
-        case .coding: "DSA"
-        case .sql: "SQL"
-        case .systemDesign: "System Design"
-        case .lowLevelDesign: "Build"
-        case .behavioural: "Behavioural"
-        case .fundamentals: "Fundamentals"
+        case .coding: "dsa"
+        case .sql: "sql"
+        case .systemDesign: "system-design"
+        case .lowLevelDesign: "build"
+        case .behavioural: "behavioural"
+        case .fundamentals: "fundamentals"
         }
     }
 
-    /// Build comes first: its questions are answered as a design, and `domain` would call them System Design.
+    /// `build` comes first: its questions are answered as a design, and `domain` would call them system design.
     public static func of(category: String, answer: String) -> WorkKind {
         if category == "build" { return .lowLevelDesign }
         switch CatalogRepository.domain(category: category, answer: answer) {
@@ -35,7 +40,7 @@ public enum WorkKind: String, CaseIterable, Sendable, Hashable, Identifiable {
 /// A kind of work's share of a company's questions: the categories that are that kind, and how many questions they hold.
 public struct WorkKindSection: Sendable, Hashable, Identifiable {
     public var kind: WorkKind
-    /// In the order the catalog sorts them. Debug & Review and DSA are one kind.
+    /// In the order the catalog sorts them. AI-assisted rounds and Coding are one kind.
     public var categories: [String]
     public var count: Int
 

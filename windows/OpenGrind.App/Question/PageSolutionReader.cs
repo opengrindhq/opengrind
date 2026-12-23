@@ -15,6 +15,7 @@ namespace OpenGrind.App;
 
 #if !OG_PURE
 /// A question's solution, read a step at a time across the whole window: opened from its page's Solution tile, or from a practice room.
+/// `Category` is what it is the solution of: "Coding", "SQL", "System design", "Low-level design", "AI-assisted rounds".
 public sealed record PageSolution(string Title, string Category, PageSolution.Kind KindValue, SolutionPlace Place)
 {
     public abstract record Kind

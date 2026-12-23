@@ -150,13 +150,13 @@ struct PracticeSolutionWindow: View {
             } else if let build = model.build {
                 // A Build room's story or chapter, in the room's format and code language.
                 FullSolutionWindow(app: app, solution: PageSolution(
-                    title: model.problem.title, category: "Build", kind: .buildRoom(build, language: model.language, story: question?.buildStory),
+                    title: model.problem.title, category: HomeFile.shared.name(ofCategory: "build"), kind: .buildRoom(build, language: model.language, story: question?.buildStory),
                     place: build.solutionPlace, back: "Back to your code")) { model.hideSolution() }
             } else {
                 let problem = model.statementProblem
                 let title = problem.isIdentityHidden ? "Today's problem" : problem.title
                 FullSolutionWindow(app: app, solution: PageSolution(
-                    title: title, category: model.problem.sql == nil ? "DSA" : "SQL",
+                    title: title, category: HomeFile.shared.name(ofCategory: model.problem.sql == nil ? "dsa" : "sql"),
                     kind: .approaches(ApproachSolution(question: question, dossier: model.problem),
                                       question: StatementContent(title: title, markdown: problem.statement, examples: problem.examples,
                                                                  figures: problem.figures, constraints: problem.constraints, sql: problem.sql),

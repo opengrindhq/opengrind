@@ -21,7 +21,7 @@ struct PageSolution {
 
     /// The question's title: Back names it, and the list of steps is headed by it.
     let title: String
-    /// What it is the solution of: "DSA", "SQL", "System design", "Build", "Codebase".
+    /// What it is the solution of: "Coding", "SQL", "System design", "Low-level design", "AI-assisted rounds".
     let category: String
     let kind: Kind
     /// The place in it, which the page keeps.

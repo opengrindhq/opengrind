@@ -1,4 +1,5 @@
 using System.Globalization;
+using OpenGrind.Session;
 
 namespace OpenGrind.App;
 
@@ -106,13 +107,10 @@ public static class LoopWords
     {
         var named = names.Where(n => n != "Other").ToList();
         if (named.Count == 0) return null;
-        return "Also asks " + List(named.Select(Plain).ToList()) + " questions";
+        return "Also asks " + List(named.Select(Lowered).ToList()) + " questions";
     }
 
-    /// A kind's name as a plain word before "questions": "behavioural", "system design"; a name in capitals stays ("SQL").
-    private static string Plain(string name) => name.Length > 1 && char.IsUpper(name[1]) ? name : name.ToLowerInvariant();
-
-    /// "Usually one or two DSA rounds, then System Design and Build": the kinds that come up about every loop, or more. Null when none do.
+    /// "Usually one or two coding rounds, then system design and low-level design": the kinds that come up about every loop, or more. Null when none do.
     public static string? Headline(IReadOnlyList<(string Name, double PerLoop)> kinds)
     {
         string? Rounds((string Name, double PerLoop) kind) => Count(kind.PerLoop) is { } count ? $"{count} {Lowered(kind.Name)} {(count == "one" ? "round" : "rounds")}" : null;
@@ -122,9 +120,9 @@ public static class LoopWords
         return "Usually " + List(many) + (once.Count == 0 ? "" : ", then " + List(once.Select(k => Lowered(k.Name)).ToList()));
     }
 
-    /// "Usually 4 rounds in all. Build comes up in most loops, Behavioural sometimes.": the rest of the loop, which the headline leaves out. Kinds
+    /// "Usually 4 rounds in all. Low-level design comes up in most loops, behavioural sometimes.": the rest of the loop, which the headline leaves out. Kinds
     /// that come up rarely are in the legend only. A kind asked inside other rounds is said once, as questions ("Behavioural questions come up in
-    /// most loops, inside the DSA and System Design rounds"), not also as a round of its own.
+    /// most loops, inside the coding and system design rounds"), not also as a round of its own.
     public static string? Detail(double? rounds, IReadOnlyList<(string Name, double PerLoop)> kinds, IReadOnlyList<Inside>? inside = null)
     {
         inside ??= [];
@@ -161,13 +159,8 @@ public static class LoopWords
         return string.Join(", ", parts.Take(parts.Count - 1)) + " and " + parts[^1];
     }
 
-    /// A kind's name inside a sentence: "Machine learning" is "machine learning"; a category's name keeps its case.
-    public static string Lowered(string name)
-    {
-        if (new[] { "DSA", "Build", "System Design", "SQL", "Behavioural", "Fundamentals" }.Contains(name)) return name;
-        var lowerSecond = name.Length < 2 || char.IsLower(name[1]);
-        return lowerSecond ? char.ToLowerInvariant(name[0]) + name[1..] : name;
-    }
+    /// A kind's name inside a sentence: "Machine learning" is "machine learning"; "SQL" stays.
+    public static string Lowered(string name) => HomeFile.InSentence(name);
 
     private static string Cap(string name) => name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..];
 }

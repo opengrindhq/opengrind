@@ -35,7 +35,7 @@ struct LoopPageTests {
         #expect(page.basis == .reports && !page.isWider && page.reports == 120 && page.rounds == 4)
         #expect(page.stages.map(\.id) == ["oa", "loop"])
         let loop = try #require(page.stages.last)
-        #expect(loop.rounds.map(\.kindName) == ["DSA", "Behavioural"], "the category's name, whatever the catalog calls the kind")
+        #expect(loop.rounds.map(\.kindName) == ["Coding", "Behavioural"], "the category's name, whatever the catalog calls the kind")
         #expect(loop.rounds.first?.questions.map(\.id) == ["q-7", "q-8"], "most reported first")
         #expect(loop.rounds.last?.named.first?.name == "Bar raiser" && loop.rounds.last?.named.first?.n == 7)
     }

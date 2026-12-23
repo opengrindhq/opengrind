@@ -11,17 +11,15 @@ public enum RoundWords {
         ("oa", "Online assessment"), ("phone", "Phone screen"), ("take-home", "Take-home project"), ("loop", "The loop"), ("team-match", "Team match"),
     ]
 
-    /// The seven categories as the catalog names them (`categories` in catalog/taxonomy.yaml; `RoundWordsTests` keeps the two equal).
-    public static let categories: [(id: String, name: String)] = [
-        ("dsa", "DSA"), ("build", "Build"), ("system-design", "System Design"), ("sql", "SQL"), ("behavioural", "Behavioural"),
-        ("fundamentals", "Fundamentals"), ("debug-review", "Codebase"),
-    ]
+    /// The seven categories (`categories` in catalog/taxonomy.yaml; `RoundWordsTests` keeps the ids equal) as every screen names
+    /// and orders them.
+    public static let categories: [(id: String, name: String)] = HomeFile.shared.names.map { ($0.category, $0.name) }
 
     public static func name(ofCategory id: String?) -> String? {
         categories.first { $0.id == id }?.name
     }
 
-    /// What a round is, as its card says it: "The loop · SQL", "Online assessment · DSA", or only the stage when it was about none
+    /// What a round is, as its card says it: "The loop · SQL", "Online assessment · Coding", or only the stage when it was about none
     /// of the seven.
     public static func title(of round: Experience.Round) -> String {
         [title(ofStage: round.roundStage), name(ofCategory: round.roundCategory)].compactMap { $0 }.joined(separator: " · ")
