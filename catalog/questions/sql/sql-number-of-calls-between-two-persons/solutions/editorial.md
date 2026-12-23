@@ -92,7 +92,7 @@ At mid level, get one key for both directions and keep every call. At senior lev
 
 ## Stack both directions, then group
 
-We can also put the names in order without `MIN` and `MAX`. Split the calls into two halves by which name comes first, swap the columns in one half, and stack the halves.
+We can also put the names in order without `MIN` and `MAX`. Split the calls into two halves by which name comes first, swap the columns in one half, and stack the halves. Stack them with `UNION ALL`, because `UNION` would lose one of Hal and Kit's equal calls.
 
 <figure data-figure="stack"></figure>
 
