@@ -1,6 +1,8 @@
-Given two whole numbers `n` and `m`, find the `n`th root of `m`: the whole number `x` such that `x` raised to the power `n` equals `m`.
+You are given two whole numbers, `n` and `m`. Find the `n`th root of `m`: the whole number `x` that gives `m` when `n` copies of it are multiplied together.
 
-Return `x` if such a whole number exists. If the root is not a whole number, return -1.
+<figure data-figure="question"></figure>
+
+Return `x`. If no whole number works, return -1.
 
 ## Constraints
 
