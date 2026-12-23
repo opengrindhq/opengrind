@@ -5,12 +5,18 @@ class Solution {
         long total = 0;
         int left = 0, best = 0;
         for (int right = 0; right < values.length; right++) {
-            total += values[right];
-            while ((long) values[right] * (right - left + 1) - total > k) {
+            long target = values[right];
+            total += target;
+            int size = right - left + 1;
+            // The steps to raise every value in the window to the target, its largest value.
+            long cost = target * size - total;
+            while (cost > k) {
                 total -= values[left];
                 left++;
+                size--;
+                cost = target * size - total;
             }
-            best = Math.max(best, right - left + 1);
+            best = Math.max(best, size);
         }
         return best;
     }

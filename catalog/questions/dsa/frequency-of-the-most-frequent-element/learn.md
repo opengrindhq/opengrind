@@ -1,26 +1,32 @@
 ## Pattern
 
-A window over sorted values, where the window's cost to become equal grows as it widens and the left end only moves forward.
+Sort, then slide a window: keep the largest group that the budget can make equal as the target moves right.
 
 ## Key insight
 
-After sorting, the cheapest way to make a group equal is to raise every value in it to the largest one. So the cost of a window is its size times its largest value, minus its sum. Growing the window to the right only makes this cost go up, so the left end can only move one way.
+The cheapest values to raise to a target are the ones just below it, so after sorting the best group is a window ending at the target. Its cost is `target × size − total`. A window that costs too much never fits a later target, so the left end only moves forward.
 
 ## Questions that lead there
 
-1. If you pick one target value, which other values are cheapest to raise to it?
-2. Why would raising values that are far from the target be a bad choice?
-3. Once the values are in order, which elements sit near one another?
-4. As you add a larger value to a group, does the cost go up or down?
-5. So when the cost is too high, which end of the group should you give up?
-6. Does the group ever need to get smaller from the right?
+1. Show `question`. You may only add. Which columns could end up at the height of a 5?
+2. Would it ever help to aim for a height that no column has?
+3. For one target, which values are the cheapest to raise? What would put them side by side?
+4. How would you find the best group with no cleverness? Show `every-target`, then step through it.
+5. The walk from place 3 can't afford place 0. Could the target at place 4 afford a group that reaches place 0?
+6. So what can you carry from one target to the next?
+7. The window holds some values that add up to `total`. If all of them became the target, what would they add up to? So how many steps is that?
+8. When the cost is over the budget, which end do you drop? Show `window`, then step through it.
+9. Could the left end ever need to go back?
+10. What does the cost sum say if the list isn't sorted? Show `not-sorted`, then step through it.
+11. There is a loop inside a loop. How many moves does each end make in total?
 
 ## Traps
 
-- **Forgetting to sort.** Ask what the window thinks of a small value next to a large one that is far away. Let them run `unsorted-run`.
-- **Stopping one short of the budget.** Ask whether the whole budget can be spent. Let them run `exact-budget`.
+- **Forgetting to sort.** Ask: "Is the last value in the window always the tallest?" Let them run `unsorted-run`.
+- **Stopping one short of the budget.** Ask: "Can you spend every step you are allowed?" Let them run `exact-budget`.
+- **A product too big for 32 bits.** Ask: "How large can target times size get?" Let them run `half-and-half`.
 
 ## Prerequisites
 
-- Sorting and a single pass with two indices.
-- Running sums, and the cost of raising a group to a common value.
+- Sorting, and a pass over a list with two indices.
+- Keeping a running sum as values join and leave.
