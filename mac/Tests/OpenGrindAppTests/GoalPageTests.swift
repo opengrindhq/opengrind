@@ -45,7 +45,7 @@ struct GoalPageMovesTests {
 
         app.clearGoal()
         #expect(app.showsHome && app.sidebarSections.first == .home)
-        #expect(app.section == .home && app.path.isEmpty, "cleared on its page, the goal leaves Home")
+        #expect(app.section == .lists && app.path == [.list(goal)], "cleared on its page, the list stays open")
     }
 
     @Test("A goal found at launch, with Home on screen, moves straight to the Goal page with nothing behind it")
@@ -136,7 +136,7 @@ struct GoalPageMovesTests {
         #expect(app.progress.goal == before, "name, list, company, role and level as they were")
     }
 
-    @Test("Clear goal on the Goal page goes to Home; from anywhere else it stays")
+    @Test("Clear goal leaves you where you are, on the goal's list too")
     func clearGoal() {
         let (app, temp) = app()
         _ = temp
@@ -145,7 +145,7 @@ struct GoalPageMovesTests {
         app.goToGoal()
         app.clearGoal()
         #expect(app.progress.goal == nil)
-        #expect(app.section == .home && app.path.isEmpty)
+        #expect(app.path == [.list(goal)] && app.sidebarLit != .goal)
 
         app.setGoal(title: "Onsite", list: goal)
         app.go(.lists)

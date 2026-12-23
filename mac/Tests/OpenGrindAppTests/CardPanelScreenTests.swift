@@ -728,7 +728,7 @@ struct CardPanelScreenTests {
         #expect(app.windowScreen.key == "library")
     }
 
-    @Test("Clearing the goal on the Goal page closes its card, so the next goal doesn't bring it back")
+    @Test("Clearing the goal on its list leaves the list and its card open")
     func clearingTheGoal() async throws {
         let (app, temp) = try await app()
         _ = temp
@@ -740,10 +740,7 @@ struct CardPanelScreenTests {
         app.openRow(cards[0], among: cards, title: "Onsite")
         #expect(app.openCardID == cards[0])
         app.clearGoal()
-        #expect(app.openCardID == nil && app.section == .home)
-        app.setGoal(title: "Again", list: list)
-        app.goToGoal()
-        #expect(app.openCardID == nil)
+        #expect(app.openCardID == cards[0] && app.path == [.list(list)])
     }
 
     @Test("Cmd-K shows no difficulty on a card or a story, in results or in recents, as lists don't", .enabled(if: BundledPaths.available, "run mac/scripts/bundle-shards.sh first"))

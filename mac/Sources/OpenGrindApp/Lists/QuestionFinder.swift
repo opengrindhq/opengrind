@@ -27,8 +27,12 @@ final class QuestionFinder {
         asked = Asked(words: words, catalog: app.catalogRevision)
         isLately = words.isEmpty
         guard !isLately else {
-            let held = Set(app.list(list)?.items.map(\.id) ?? [])
-            rows = repo.rows(ids: Self.lately(in: HomeFile.shared.tabs(for: app.settings.preparing), without: held, count: count, of: repo))
+            let items = app.list(list)?.items.map(\.id) ?? []
+            let held = Set(items)
+            func offers(_ rounds: [HomeFile.Round]) -> [String] { Self.lately(in: rounds, without: held, count: count, of: repo) }
+            // Of the list's own rounds, or of yours while it has none.
+            let own = offers(RoundTally.of(items, roundOf: app.round(of:), isDone: { _ in false }).compactMap { HomeFile.shared.round($0.round) })
+            rows = repo.rows(ids: own.isEmpty ? offers(HomeFile.shared.tabs(for: app.settings.preparing)) : own)
             return
         }
         var query = CatalogRepository.ExploreQuery()

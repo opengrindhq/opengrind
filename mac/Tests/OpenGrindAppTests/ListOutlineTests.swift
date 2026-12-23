@@ -290,6 +290,8 @@ struct OpenListScreenTests {
         let later = QuestionFinder()
         later.read(app, list: list, count: 5)
         #expect(later.rows.count == 5 && !later.rows.contains { $0.id == first })
+        let round = try #require(app.round(of: first))
+        #expect(later.rows.allSatisfy { app.round(of: $0.id) == round }, "more of what the list is about")
 
         finder.text = "  two sum "
         finder.read(app, list: list, count: 5)
