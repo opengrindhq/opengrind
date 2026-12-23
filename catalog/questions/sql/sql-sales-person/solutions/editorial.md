@@ -1,6 +1,6 @@
 A bakery wants to know which of its bakers have never supplied Riverside Cafe.
 
-We follow three bakers and four runs to the end.
+We follow three bakers, Ada, Ben and Dev, and four runs.
 
 <figure data-figure="meet"></figure>
 
@@ -10,7 +10,7 @@ The word "never" makes this hard. It is about all of a baker's runs at once, whi
 
 ### Step 1: why filtering the runs fails
 
-Most people start by joining the bakers to their runs. Then they keep the runs that did not go to Riverside Cafe: `WHERE r.cafe_name <> 'Riverside Cafe'`.
+A common first try joins the bakers to their runs. Then it keeps the runs that did not go to Riverside Cafe: `WHERE r.cafe_name <> 'Riverside Cafe'`.
 
 <figure data-figure="other-cafe"></figure>
 
@@ -45,7 +45,7 @@ A baker with five Riverside runs is left out just like a baker with one. The che
 
 ### Step 4: be careful with a list of ids
 
-Many people write the same idea as a list: keep a baker whose id is `NOT IN` the ids of the Riverside runs. It works until one of those runs has no baker recorded.
+The same idea can be written as a list: keep a baker whose id is `NOT IN` the ids of the Riverside runs. It works until one of those runs has no baker recorded.
 
 <figure data-figure="list-check"></figure>
 
@@ -53,7 +53,7 @@ This bug is easy to miss, because the query is right on every table without such
 
 ### Step 5: one row for each baker
 
-People who start from a join often add `DISTINCT` to remove repeated names. Here nothing repeats, because each row of `bakers` is checked once. Adding it does harm.
+People who start from a join often add `DISTINCT` to remove repeated names. Here no baker repeats, because each row of `bakers` is checked once. Two different bakers can still share a name, and `DISTINCT` would merge them.
 
 <figure data-figure="two-bens"></figure>
 

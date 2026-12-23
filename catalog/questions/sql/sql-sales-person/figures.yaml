@@ -12,10 +12,14 @@ tables:
                   THEN 'leave out' ELSE 'keep' END
       FROM bakers b ORDER BY b.baker_id
     filtered: |
-      SELECT b.baker_name, COALESCE(r.cafe_name, 'no row'),
-             CASE WHEN r.run_id IS NULL THEN 'no row' WHEN r.cafe_name <> 'Riverside Cafe' THEN 'true' ELSE 'false' END
-      FROM bakers b LEFT JOIN supply_runs r ON r.baker_id = b.baker_id
+      SELECT b.baker_name, r.cafe_name,
+             CASE WHEN r.cafe_name <> 'Riverside Cafe' THEN 'true' ELSE 'false' END
+      FROM bakers b JOIN supply_runs r ON r.baker_id = b.baker_id
       ORDER BY b.baker_id, r.run_id
+    unjoined: |
+      SELECT b.baker_name FROM bakers b
+      WHERE b.baker_id NOT IN (SELECT j.baker_id FROM bakers j JOIN supply_runs r ON r.baker_id = j.baker_id)
+      ORDER BY b.baker_id
     got: |
       WITH wrong AS (
         SELECT DISTINCT b.baker_id AS id FROM bakers b JOIN supply_runs r ON r.baker_id = b.baker_id
@@ -117,7 +121,7 @@ figures:
     say:
       stages:
         people: "We want every baker who never made a run to {{given.cafe}}."
-        log: "An arrow joins each run to its baker. {{given.idle}} has no run, and the last run has no baker recorded, so neither gets an arrow."
+        log: "An arrow goes from each baker to each run they made. {{given.idle}} has no run, and the last run has no baker recorded, so neither gets an arrow."
         by-hand: "One {{given.cafe}} run is enough to leave {{given.both}} out. {{given.elsewhere}} supplied only {{given.other}} and {{given.idle}} supplied no cafe, so both are kept."
     figures:
       - id: people
@@ -127,7 +131,7 @@ figures:
         grid:
           style: table
           columns: [baker_name, baker_id]
-          tones: &tones [{is: "NULL", tone: muted}, {is: keep, tone: good}, {is: leave out, tone: bad}, {is: no row, tone: bad}, {is: missing, tone: bad}, {is: ignore, tone: muted}, {is: Mill Street Deli, tone: muted}]
+          tones: &tones [{is: "NULL", tone: muted}, {is: keep, tone: good}, {is: leave out, tone: bad}, {is: missing, tone: bad}]
           from: {each: "{{given.bakers}}", pick: ["[1]", "[0]"]}
       - id: log
         form: grid
@@ -156,7 +160,8 @@ figures:
     look: sketch
     say:
       stages:
-        joined: "A plain join makes a row for each run with a known baker. {{given.idle}} has no run, so {{given.idle}} gets no row."
+        joined: "A plain join makes one row for each run with a known baker."
+        unjoined: "{{given.idle}} has no run, so the join makes no row for {{given.idle}}. No later test can bring {{given.idle}} back."
         tested: "WHERE tests one row at a time. {{given.both}}'s {{given.cafe}} row is removed, but {{given.both}}'s {{given.other}} row passes."
         got: "So {{given.both}} is returned and should not be, and {{given.idle}} is missing. One row can't show that a baker never did something: we must look at all of a baker's runs."
     figures:
@@ -169,6 +174,15 @@ figures:
           columns: [baker, cafe_name]
           tones: *tones
           from: {each: "{{given.filtered}}", pick: ["[0]", "[1]"]}
+      - id: unjoined
+        form: grid
+        title: In no row
+        reveal: [{id: unjoined, role: setup, label: the baker the join loses}]
+        grid:
+          style: table
+          columns: [baker]
+          tones: *tones
+          from: {each: "{{given.unjoined}}", pick: ["[0]"]}
       - id: tested
         form: grid
         title: Not Riverside?
@@ -187,8 +201,10 @@ figures:
           columns: [baker, this query, should be]
           tones: *tones
           from: {each: "{{given.got}}", pick: ["[0]", "[1]", "[2]"]}
-    rows: [[joined, tested], [got]]
+    rows: [[joined, tested], [unjoined, got]]
     marks:
+      - {id: lost, kind: highlight, at: ["unjoined:0/*"], tone: bad, reveal: unjoined}
+      - {id: cut, kind: highlight, at: ["joined:0/*", "tested:0/*"], tone: muted, reveal: tested}
       - {id: slips, kind: highlight, at: ["joined:1/*", "tested:1/*"], tone: warn, reveal: tested}
       - {id: wrong-in, kind: highlight, at: ["got:0/*"], tone: bad, reveal: got}
       - {id: wrong-out, kind: highlight, at: ["got:2/*"], tone: bad, reveal: got}
@@ -198,8 +214,8 @@ figures:
     look: sketch
     say:
       stages:
-        sifted: "Only a run to {{given.cafe}} can leave a baker out. So the check ignores the runs to {{given.other}}."
-        tries: "Each baker's id is compared with the baker_id of each run that is left. Only {{given.both}} finds an equal one. A comparison with NULL gives NULL, not true, so the run with no baker matches nobody."
+        sifted: "We check each baker for a run to {{given.cafe}}. A run to {{given.other}} can't leave anyone out, so the check ignores it."
+        tries: "Each baker's id is compared with the baker_id of each run that is left, and only {{given.both}} finds an equal one. A comparison with NULL gives NULL, not true, so the run with no baker matches nobody."
     figures:
       - id: sifted
         form: grid
@@ -208,7 +224,7 @@ figures:
         grid:
           style: table
           columns: [baker_id, cafe_name, the check]
-          tones: *tones
+          tones: [{is: "NULL", tone: muted}, {is: ignore, tone: muted}, {is: Mill Street Deli, tone: muted}]
           from: {each: "{{given.sifted}}", pick: ["[0]", "[1]", "[2]"]}
       - id: tries
         form: grid
@@ -228,7 +244,7 @@ figures:
     look: sketch
     say:
       stages:
-        verdicts: "NOT EXISTS is true when the check finds no run. {{given.both}} has a match, so it is false. {{given.elsewhere}} and {{given.idle}} have none, so it is true."
+        verdicts: "NOT EXISTS is true when the check finds no run. So it is false for {{given.both}}, who has a match, and true for {{given.elsewhere}} and {{given.idle}}, who have none."
         outcome: "WHERE keeps the bakers with true. {{given.idle}} stays without any special rule: with no runs, there is nothing to find."
     figures:
       - id: verdicts
@@ -261,7 +277,7 @@ figures:
     say:
       stages:
         ids: "NOT IN is another way to write the check. It lists the baker_id of every {{given.cafe}} run, and the run with no baker puts a NULL in the list."
-        asked: "One true makes NOT IN false, as for {{given.both}}. It is true only if every comparison is false, so the NULL leaves {{given.elsewhere}} and {{given.idle}} with NULL. WHERE drops both, and {{given.n_not_in}} rows come back."
+        asked: "One true makes NOT IN false, as for {{given.both}}. {{given.elsewhere}} and {{given.idle}} get NULL, since the unknown id might be theirs, so WHERE drops both and {{given.n_not_in}} rows come back."
         ids-mended: "Leave the NULL out with WHERE baker_id IS NOT NULL inside the subquery. Now the list holds only {{given.left_id}}."
         mended: "Every comparison is now true or false, so {{given.elsewhere}} and {{given.idle}} get true and are kept. NOT EXISTS needs no such repair."
     figures:
@@ -354,9 +370,9 @@ figures:
     look: sketch
     say:
       stages:
-        attached: "LEFT JOIN keeps every baker, and ON lets only {{given.cafe}} runs attach. {{given.elsewhere}} and {{given.idle}} have none, so their run columns are NULL."
+        attached: "LEFT JOIN keeps every baker, and ON attaches only {{given.cafe}} runs, each with its own run_id. {{given.elsewhere}} and {{given.idle}} have none, so both run columns are NULL."
         empties: "WHERE run_id IS NULL keeps those empty rows. A real run always has a run_id, so NULL here can only mean that no run attached."
-        moved: "With the cafe test in WHERE instead, any run of a baker attaches, and a row must pass both tests. {{given.idle}}'s empty row has no cafe name to match, so no row passes and nobody is returned."
+        moved: "With the cafe test in WHERE instead, a row must pass both tests. A row with a run fails run_id IS NULL, and {{given.idle}}'s empty row has no cafe name to match, so nobody is returned."
     figures:
       - id: attached
         form: grid
