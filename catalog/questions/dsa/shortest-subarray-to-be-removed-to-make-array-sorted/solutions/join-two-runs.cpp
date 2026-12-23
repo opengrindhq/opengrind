@@ -11,8 +11,10 @@ public:
         while (r > 0 && arr[r - 1] <= arr[r]) r--;
         int best = r;  // removing everything before r always works
         for (int left = 0; left < r && (left == 0 || arr[left - 1] <= arr[left]); left++) {
-            while (r < n && arr[r] < arr[left]) r++;
-            best = min(best, r - left - 1);
+            int last = arr[left];  // the last value kept on the left
+            while (r < n && arr[r] < last) r++;
+            int removed = r - left - 1;  // the values between left and r
+            best = min(best, removed);
         }
         return best;
     }
