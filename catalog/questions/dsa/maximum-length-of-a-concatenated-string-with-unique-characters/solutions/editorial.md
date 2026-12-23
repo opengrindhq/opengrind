@@ -1,20 +1,48 @@
 ## Check every group
 
-There are at most 16 words, so there are at most 2 to the power 16 groups. For each group, join its words and check whether any letter repeats. If none does, the group's length is a candidate. The total work is the number of groups times the length of the joined text, so O(2ⁿ · L) time, where L is the total number of letters, and O(L) space.
+A long word looks tempting, but it may block two shorter words that are longer together. We can't tell which words to take by looking at one of them.
+
+So try every group. Each word is either in or out, so `n` words make 2ⁿ groups. Join each group and collect its different letters. If there are as many different letters as letters, nothing repeats, and the length is a candidate.
+
+The picture below does this for `["abc", "ad", "be"]`. Watch the boxes that hold both `abc` and `ad`.
+
+<figure data-figure="every-group"></figure>
+
+This is correct, because no group is skipped. With 16 words there are 65,536 groups. Each may hold every letter of the list, `L` in all, so the time is O(2ⁿ · L). The joined text takes O(L) space.
+
+The waste is easy to see. `abc` and `ad` share an `a`, and we still joined all three words to find out that a letter repeats.
 
 ## Search with letter flags
 
-Throw away every word that repeats a letter inside itself. Those can never be used. For each remaining word, record its letters as a set of flags, one per letter of the alphabet, and its length.
+A repeated letter never goes away when more words are added. So once two words clash, every group that holds both can be thrown out at once.
 
-Now search the words in order. At each word, either take it or skip it. Taking it is allowed only when its flags share nothing with the flags already taken. When it is taken, add its flags to the taken set and its length to the total. Every total reached this way is a candidate, and the best one wins.
+### Drop the words that can't be used
 
-Two words that share a letter can never be taken together, so a clash cuts off every group that contains both. The worst case is still about 2 to the power n, but the cuts make it much smaller in practice, and the memory is O(n) for the recursion.
+The same is true inside one word. `ee` repeats a letter by itself, so no group can use it. Drop such words first.
 
-Walkthrough on `arr = ["pot", "tip", "lamp"]`:
+To spot a repeat, give each letter a flag, up or down. A letter that finds its own flag up is a repeat. The flags fit in one whole number, one bit for each letter, which is called a bitmask. The picture below reads the fourth example.
 
-- Take `pot` (3). Then `tip` clashes on t and p, and `lamp` clashes on p. The best here is 3.
-- Skip `pot` and take `tip` (3). Then `lamp` clashes on p. The best here is 3.
-- Skip both and take `lamp` (4). No word is left, so the best here is 4.
-- Skip everything: 0.
+<figure data-figure="letter-flags"></figure>
 
-The answer is 4.
+### Cut on a clash
+
+Now build groups one word at a time, always adding a word from later in the list. Keep the flags of the letters taken in `used`. Before adding a word, compute `used & bits`: the flags that are up in both. If any is up, pass over the word.
+
+The picture below runs this on the words that were kept. Watch the crosses. The box with all three words is ruled out without being joined.
+
+<figure data-figure="cut-search"></figure>
+
+Building a choice step by step, and backing out to try the next one, is called backtracking.
+
+### Why nothing is missed
+
+Every group has one path from the top, adding its words in list order. A path is cut only when two of its words share a letter, and no group below that point can be good. So every good group is reached and measured.
+
+Both checks matter:
+
+- Taking each word that fits, in list order, returns 3 on `["abc", "ad", "be"]`. It never tries leaving out `abc`. The answer is 4.
+- Without the check inside a word, `["aa", "bb"]` returns 4. Both words repeat a letter, so the answer is 0.
+
+### Cost
+
+If no words clash, nothing is cut, so the worst case is still O(2ⁿ) groups. Trying a word is now one `&` and one addition, however long the text is. The first pass reads each letter at most once. The flags, the kept words and the calls in progress take O(n) space.
