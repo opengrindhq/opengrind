@@ -5,8 +5,9 @@ def circular_array_loop(nums: list[int]) -> bool:
     for start in range(n):
         if owner[start] != -1:
             continue
-        cur = start
+        nxt = start
         while True:
+            cur = nxt
             if owner[cur] == start:
                 return True
             if owner[cur] != -1:
@@ -15,5 +16,4 @@ def circular_array_loop(nums: list[int]) -> bool:
             nxt = (cur + nums[cur]) % n
             if nxt == cur:
                 break
-            cur = nxt
     return False
