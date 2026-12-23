@@ -22,7 +22,7 @@ Scanning left and right from every bar would fix that, but it can still cost O(n
 
 Walk the row once and keep the rectangles that are still open, each as its start and its height. When a bar arrives, close every open rectangle at least as tall as it. Each one runs from its start to the bar before the arrival.
 
-Then the new bar opens its own rectangle. The bars it just closed were at least as tall, so its height fits under them too. It takes over the start of the last one closed. In the picture below, watch bar 3 open a rectangle that starts at 1.
+Then the new bar opens its own rectangle. The bars it just closed were at least as tall, so its height fits under them too. It takes over the start of the last one closed. If it closed none, it starts at its own position. In the picture below, watch bar 3 open a rectangle that starts at 1.
 
 <figure data-figure="open-rectangles"></figure>
 
@@ -41,4 +41,4 @@ Two slips break this:
 
 ### Cost
 
-Each bar opens one rectangle and closes at most one. One bar may close many, but over the whole row there are at most n closings. So this is O(n) time. When the bars only rise, all of them wait on the stack, so it is O(n) space.
+Each bar opens one rectangle, and that rectangle is closed at most once. One arriving bar may close many, but over the whole row there are at most n closings. So this is O(n) time. When the bars only rise, all of them wait on the stack, so it is O(n) space.
