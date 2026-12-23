@@ -20,8 +20,8 @@ A place counts an amount, not a person. So keep each different rate once before 
 ## Traps
 
 - **Skipping a person instead of a place.** The query sorts the deckhands and skips one row, so a shared top rate comes back as second. Ask: "What does the second row hold when two deckhands share the top rate?" Let them run `tie-at-top`.
-- **Returning no row when there is no second place.** The query is right on every table with two different rates, but gives an empty result otherwise. Ask: "How many rows come back when there is only one deckhand?" Let them run `one-distinct-rate`.
-- **Numbering places with a gap.** `RANK` skips a number after a tie, so no deckhand is in second place and the result is NULL. Ask: "After two deckhands share first place, which place does the next rate get?" Let them run `shared-top-and-second`.
+- **Returning no row when there is no second place.** The query is right on every table with at least two different rates, but gives an empty result otherwise. Ask: "How many rows come back when there is only one deckhand?" Let them run `one-distinct-rate`.
+- **Numbering places with a gap.** `RANK` skips numbers after a tie, so when the top rate is shared, no deckhand is in second place and the result is NULL. Ask: "After two deckhands share first place, which place does the next rate get?" Let them run `shared-top-and-second`.
 
 ## Prerequisites
 

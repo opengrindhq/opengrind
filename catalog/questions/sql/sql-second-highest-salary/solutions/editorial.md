@@ -14,11 +14,11 @@ The short way to a second value is to sort, skip one row and take the next. `ORD
 
 <figure data-figure="skip-person"></figure>
 
-It returns 22, the top rate. Each row is a person, so skipping one row skips one person. We want to skip everyone on the top rate.
+It returns the top rate again. Each row is a person, so skipping one row skips one person. We want to skip everyone on the top rate.
 
 ### Step 2: keep each amount once
 
-`DISTINCT` removes repeated rows from a result. We select only `hourly_rate`, so it leaves one row for each different amount. The database does this before it skips any row.
+`DISTINCT` removes repeated rows from a result. We select only `hourly_rate`, so it leaves one row for each different amount. The database does this before it skips any row, and the amounts are still sorted from high to low.
 
 <figure data-figure="skip-amount"></figure>
 
@@ -30,7 +30,7 @@ The list may hold only one amount. That happens with a single deckhand, or when 
 
 <figure data-figure="nothing-left"></figure>
 
-A query in brackets that stands for one value is called a scalar subquery. When it finds a rate, its value is that rate, so our earlier answer stays 17. When it finds no row, its value is `NULL`. The outer `SELECT` has no `FROM`, so it always makes exactly one row. An empty table works the same way: the list has no rows, and the answer is `NULL`.
+A query in brackets that stands for one value is called a scalar subquery. When it finds a rate, its value is that rate, so our earlier answer does not change. When it finds no row, its value is `NULL`. The outer `SELECT` has no `FROM`, so it always makes exactly one row. An empty table works the same way: the list has no rows, and the answer is `NULL`.
 
 ### The whole query
 
