@@ -52,7 +52,7 @@ steps:
   - say: The word appears often, though repeats count for less and less. The document is short. And the word is rare in the whole collection.
     note: often, short, rare
   - say: Rare matters because a rare word tells documents apart. Here "password" is ten times rarer than "reset", so it counts for more.
-  - say: Look at four guides that say the two words six times in all. Password help scores 14.6. The handbook says the same words as often, but it's a book, so it gets 2.6.
+  - say: Look at four guides that say the two words six times in all. Password help scores 14.4. The handbook says the same words as often, but it's a book, so it gets 2.5.
     board: score-bars
   - say: The usual formula with these three parts is BM25. For it, each list also keeps how often the word appears in each document.
     note: 'BM25: the usual score'
@@ -100,7 +100,7 @@ steps:
     - By document, so words that are searched together are always on the same machine.
     wrong:
     - says: By word, so a search asks only one or two machines
-      breaks: To find guides with both words, a list of up to {{common_list_bytes}} must cross the network. That takes {{list_move_time}}, longer than a page may.
+      breaks: To find guides with both words, a whole list must cross the network. For a word like "setup" that's {{common_list_bytes}}, and it takes {{list_move_time}}, longer than a page may.
       shows: two-splits@by-word
     - says: Buy a bigger machine
       breaks: A few hold that much memory, at a high price. And the index must still be cut in parts for the cores to share one search.
@@ -111,7 +111,7 @@ steps:
   - say: So split by document, into {{shards}}. A shard is a small, complete index of its own documents. A hash turns the document's id into a number, and that picks the shard.
     board: two-splits@by-document
     note: 'shard: a full index of some documents'
-  - say: A new part, the query service, asks every shard at once. Each sends its best ten, and it keeps the best ten of those.
+  - say: A query service asks every shard at once. Each sends its best ten, and it keeps the best ten of those.
     board: map@split-documents
   - say: Is ten from each enough? Each guide is whole on one shard. If ten others there beat it, it isn't in the overall best ten either.
   - say: The query service is several machines behind a load balancer, which spreads the searches. They keep nothing, so losing one is no trouble.
@@ -175,8 +175,7 @@ steps:
   term: segment-merge
 - step: copies-log
   frame: >-
-    Now the load. We plan {{shard_ms}} for one search on one shard, and that keeps {{search_cores}} busy. One copy of the
-    index fills machines with only {{one_copy_cores}}. And when one stops, its guides vanish from results.
+    Now the load. We plan {{shard_ms}} for one search on one shard, and that keeps {{search_cores}} busy. The machines that hold one copy of the index have only {{one_copy_cores}} between them. And when one stops, its guides vanish from results.
   ask: So each shard needs several copies. How do they all end up with the same documents?
   answers:
     right:
@@ -201,14 +200,14 @@ steps:
     board: same-log@readers
   - say: A copy saves its segments, its deleted marks and its place in the lane together. After a crash it reads on from there, so what it held in memory comes back.
     board: same-log@behind
-  - say: Who fills the log? The document store lists every save, in order. Ingest workers read that list, take the text out of each file, and add it to the right lane.
+  - say: Who fills the log? The document store lists every save, in order. Ingest workers read that list and take the text out of each file. They save the text with its version, then add it to the right lane.
     board: map@copies-log
   - say: A worker moves its place in the store's list only once the log has the change. If it dies, another carries on from there. So nothing is lost, though a change may be sent twice.
   - say: Two copies write their segments at different moments. So the query service sends one person's searches to the same copies while they're up.
   term: change-log
 - step: newest-wins
   frame: >-
-    The log keeps changes in the order they reached it. Vera saves version 9 with a long scan, and ten seconds later
+    The log keeps changes in the order they reached it. Vera saves version 9 with a long scan, a file of photographed pages, and ten seconds later
     version 10 without it. Reading the scan takes 40 seconds, so version 9 reaches the log last.
   ask: Version 10 reaches the shard, and version 9 half a minute later. What should the shard do?
   answers:
@@ -237,7 +236,7 @@ steps:
     note: 'tombstone: the row of a deleted guide'
   - say: It stays for {{tombstone_days}}. No change may come later than that, so a worker holding one for over {{retry_limit}} asks the store for the guide as it is now, and sends that.
     board: map@newest-wins
-  - say: A file nobody can read goes to a side queue that people watch. Its guide goes in with just the title, so it can still be found.
+  - say: A file nobody can read goes to a side queue that people watch. Its guide goes in with just the title, so it can still be found. Once the file can be read, the same version is let in again.
   term: tombstone
 - step: own-edit
   frame: >-
@@ -291,7 +290,7 @@ steps:
   beats:
   - say: One shard is quick 99 times in 100. For a quick search, all hundred have to be. Multiply 0.99 by itself a hundred times, and only about a third are left.
     board: slow-odds@single
-  - say: So when an answer is later than 95 in 100 of them are, send the same request to another copy. Take the first answer, and cancel the other. That's a hedged request.
+  - say: So when a copy takes longer than 95 of every 100 answers do, send the same request to another copy. Take the first answer, and cancel the other. That's a hedged request.
     board: late-shard
     note: 'hedged request: ask a second copy'
   - say: Now both copies must be slow at once. That leaves {{hedged_slow_share}} of searches, as long as the two aren't slow for the same reason.
@@ -299,7 +298,7 @@ steps:
   - say: Behind it sits a deadline of {{deadline_ms}}. Past that, the page shows what came back, and says some results may be missing.
   - say: Add it up. A usual page takes {{usual_total}}, and one that waits for the deadline {{slow_total}}. We promised {{slow_page_ms}}.
     board: page-time
-  - say: Vera's search is an exception. Her shard isn't late, it's waiting as she asked. So that one request keeps its own limit, and gets no second copy.
+  - say: Vera's search is an exception. Her shard isn't late, it's waiting as she asked. So that one request gets no second copy, and a longer deadline.
     board: map@slow-shard
   - say: Two cautions. Cap the second requests, or a slow day gets worse. And watch each copy's own speed, because a copy that's always slow is now hidden.
   term: hedged-request
@@ -321,7 +320,7 @@ steps:
       breaks: We promised to rebuild without stopping searches.
   hint: The document store has every guide, and the log has every recent change. What could you build from those two?
   beats:
-  - say: Build a second index on its own machines. First note the current end of every lane in the log. Then rebuild workers read every document from the store, and it's cut the new way.
+  - say: Build a second index on its own machines. First note the current end of every lane in the log. Then rebuild workers read every document's saved text from the store, with its version, and it's cut the new way.
     board: switch-over@fill
   - say: We read {{rebuild_rate}}, so it takes {{rebuild_time}}. The log keeps {{log_days}}, so every change made meanwhile is still in it.
   - say: Then the second index reads the log from the noted places. A guide edited meanwhile comes in twice, and the version rule keeps the newer.

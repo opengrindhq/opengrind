@@ -16,7 +16,7 @@ Ask before you design. These answers shape everything after.
 | How many searches, and how fast? | {{peak_searches}} at peak. Most pages in under {{usual_page_ms}}, and 99 in 100 in under {{slow_page_ms}}. |
 | How often do documents change? | {{peak_changes}} at peak, counting new ones and deletes. |
 | How soon must a change show? | For everyone, within a couple of seconds. For the person who saved it, in their next search. |
-| Is the index the only copy of a document? | No. A document store holds the truth. Each save of a document gets a version, one higher than the last. |
+| Do we hold the only copy of a document? | No. A document store holds the truth. Each save of a document gets a version, one higher than the last. |
 | What does a search match? | Documents that hold every word typed, best first, ten to a page. |
 | Can everyone read every document? | Assume so for now, then say how you would add permissions. |
 
@@ -52,7 +52,7 @@ Do the reading ahead of time. Cut each document into words, in lower case. For e
 
 A search is cut into words the same way, and reads one list per word. Then it walks the lists together from the left: guide 1 is only on the first, guide 2 only on the second, and guide 3 is on both. That's the answer, and no guide's text was read. The lists are in number order, so one pass finds every match.
 
-An ordinary database index on the text won't do this. It sorts whole texts by how they start, so it can't find a word in the middle.
+An ordinary database index sorts whole texts by how they start, so it can't find a word in the middle.
 
 The document store still holds the documents, and the index only points at them. The cost is one more thing to store and keep right.
 
@@ -76,7 +76,7 @@ The usual formula with these three parts is **BM25**. To work it out, each list 
 
 {{fig:score-bars}} adds up the scores of four guides. Each says the two words six times in all. In this collection "password" is ten times rarer than "reset", so it counts for more.
 
-Password help and the Office handbook say the same words equally often. Yet Password help scores 14.6, and the book only 2.6, because the book is so long.
+Password help and the Office handbook say the same words equally often. Yet Password help scores 14.4, and the book only 2.5, because the book is so long.
 
 Reset checklist says "reset" five times and "password" once. It comes third, since most of its mentions are of the commoner word.
 
@@ -90,7 +90,7 @@ Say one document in five holds the word "setup". A search for it matches {{broad
 
 Cut each list into blocks of about a hundred documents. For each block, work out a ceiling: a score that no document in it can beat.
 
-The ceiling comes from two small numbers stored with the block. One is the most times the word appears in any of its documents, and the other is the length of the shortest one. No document in the block can do better than both together.
+The ceiling comes from how rare the word is, and two small numbers stored with the block. One is the most times the word appears in any of its documents, and the other is the length of the shortest one. No document in the block can do better than both together.
 
 Now the search keeps its best ten so far. When a block's ceiling can't beat the tenth, skip the whole block. Nothing in it is scored.
 
@@ -110,7 +110,7 @@ With two words, blocks of the two lists don't start and end together. So take a 
 
 Why not store the finished ceiling? How rare a word is changes as documents come and go, and a stored score would slowly go wrong. A count and a length stay true, so we work out the ceiling during the search.
 
-The cost is two more numbers for every block. The saving also depends on the search. When every block has about the same ceiling, there's little to skip.
+The cost is two more numbers for every block. And when every block has about the same ceiling, there's little to skip.
 
 We plan on 3% of the work being left. For "setup" that's {{pruned_time}} of one core, still too long for a usual page.
 
@@ -126,13 +126,13 @@ The index is {{index_bytes}}, and one machine keeps {{machine_memory}} of it in 
 
 | Option | Verdict |
 |---|---|
-| Split by word | Breaks: a common word's list is up to {{common_list_bytes}}, and moving it takes {{list_move_time}} |
+| Split by word | Breaks: a list such as the one for "setup" is {{common_list_bytes}}, and moving it takes {{list_move_time}} |
 | Split by document | Our pick |
 | One very large machine | Works at a cost: a few hold this much memory, at a high price, and the index must still be cut up for the cores to share one search |
 
 So split the documents into {{shards}}. A **shard** is a small, complete index of its own documents. A hash turns the document's id into a number, and that number picks the shard. Each shard is {{shard_bytes}}, so three fit in one machine's memory.
 
-A new part, the query service, sends each search to every shard at the same time. Each shard sends back its best ten, with their scores. The query service keeps the best ten of those.
+A query service sends each search to every shard at the same time. Each shard sends back its best ten, with their scores. The query service keeps the best ten of those.
 
 That's safe because each document is whole on one shard. If ten documents on its own shard beat it, it isn't in the overall best ten either. The scores must be comparable, so every shard uses the same figures for how rare a word is. Go deeper says where those come from.
 
@@ -168,7 +168,7 @@ Now "reset password" finds guide 3 in the first segment, and 4 in the new one. B
 | Build the whole index again each night | Breaks: Vera's edit shows up to a day late |
 | Write small new segments, and mark old numbers deleted | Our pick |
 
-The cost is a short wait, up to {{refresh_s}}. Marked documents also still take up space. And changes held in memory are gone if the machine stops, which step 7 comes back to.
+The cost is a short wait, up to {{refresh_s}} once the change reaches the shard. Marked documents also still take up space. And changes held in memory are gone if the machine stops, which step 7 comes back to.
 
 There's a slower problem too. Every segment we write is one more for each search to read.
 
@@ -184,13 +184,11 @@ Merge them in the background. When a shard has ten segments of about the same si
 
 Ten of those merge again into a bigger one, as {{fig:merge-steps}} shows. We stop at {{max_segment}}, so no merge ever rewrites a whole shard.
 
-A merge is cheap to do. The numbers in one segment all come after the numbers in the one before, so each list is joined end to end. It also copies only live documents. That's when the old Printer guide finally leaves the disk.
+A merge is cheap to do. The document numbers in one segment all come after those in the one before, so each list is joined end to end. It also copies only live documents. That's when the old Printer guide finally leaves the disk.
 
 {{figure: one-edit@merged}}
 
 At our rate, a change is copied {{merge_times}} on its way to a largest segment. A shard then holds {{live_segments}} at most, instead of thousands.
-
-Writing a segment only once an hour would also keep the number down. But then an edit takes up to an hour to show.
 
 The cost is disk and processor time that searches also want, so merges run at low priority. Two cases need care:
 
@@ -203,7 +201,7 @@ Edits are in hand on one machine. But that machine has all of its shard's search
 
 We plan on {{shard_ms}} of processor time for one search on one shard. Every search asks every shard, which makes {{shard_asks}}. Together they keep {{search_cores}} busy.
 
-One copy of the index fills machines with only {{one_copy_cores}}. And when one of those machines stops, its documents vanish from every search.
+The machines that hold one copy of the index have only {{one_copy_cores}} between them. And when one of those machines stops, its documents vanish from every search.
 
 > Think first: One copy of every shard can't carry the searches, so each needs several. How do the copies all end up with the same documents?
 
@@ -223,27 +221,29 @@ Now, how to keep the copies the same.
 | One copy takes the changes and passes them on | Works at a cost: when it stops, someone must notice, pick a new one, and work out what the others missed |
 | Every copy reads the same list of changes | Our pick |
 
-That list is a **change log**, such as Kafka. It's a list on disk that is only added to, itself kept on several machines. It has one lane for each shard, picked by the same hash of the document's id.
+That list is a **change log**, such as Kafka. It's a list on disk that is only added to, itself kept on several machines. It has one lane, a separate list, for each shard, picked by the same hash of the document's id.
 
 {{figure: same-log}}
 
 In {{fig:same-log}}, each copy reads its shard's lane from the front, at its own pace, and builds its own segments. No copy leads, and none waits for another.
 
-Every so often, a copy saves to disk. It saves its segments, its deleted marks and its place in the lane together. After a crash it reads on from that place, so the changes it held in memory come back.
+Every so often, a copy saves its segments, its deleted marks and its place in the lane to disk together. After a crash it reads on from that place, so the changes it held in memory come back.
 
-Something has to fill the log. In the same write as each save, the document store adds the change to a list of its own. Ingest workers read that list, take the text out of each changed file, and add it to the right lane.
+Something has to fill the log. In the same write as each save, the document store adds the change to a list of its own.
+
+Ingest workers read that list, and take the text out of each changed file. They save the text in the store with its version, never over a newer one. Then they add it to the right lane.
 
 A worker handles many files at once. It saves its place in that list, always before the oldest file it hasn't finished. If a worker stops reporting in for ten seconds, another carries on from that place.
 
 So no change is lost, though one may be sent twice. Step 8 makes that harmless.
 
-There are two costs. Every document is cut into words three times, once on each copy. And copies write their segments at different moments, so two searches in a row could disagree. The query service sends one person's searches to the same copies while they're up.
+There are two costs. Every document is cut into words three times, once on each copy. And copies write their segments at different moments, so two searches in a row could disagree. So the query service sends one person's searches to the same copies while they're up.
 
 The log keeps changes in the order they reached it. That isn't always the order people made them.
 
 ## Step 8: Keep a late edit from winning {#newest-wins}
 
-At 10:10:00 Vera saves version 9 of her guide, with a long scan attached. Ten seconds later she takes the scan out, which makes version 10. Reading a scan takes 40 seconds. So version 10 reaches the log first, and version 9 half a minute after it.
+At 10:10:00 Vera saves version 9 of her guide, with a long scan attached, a file of photographed pages. Ten seconds later she takes the scan out, which makes version 10. Reading a scan takes 40 seconds. So version 10 reaches the log first, and version 9 half a minute after it.
 
 > Think first: Version 10 of the Printer guide reaches the shard, and version 9 half a minute later. What should the shard do?
 
@@ -268,11 +268,11 @@ A delete is a change with a version too. Suppose version 10 had been a delete, a
 
 So the row stays, marked deleted. That row is a **tombstone**.
 
-The cost is one small row for every document. We drop a tombstone after {{tombstone_days}}. That's safe only if no change comes later than that.
+The cost is one small row for every document. We drop a tombstone after {{tombstone_days}}. If version 9 came after that, the guide would be back.
 
 So a worker never sends a change it has held for more than {{retry_limit}}. It asks the document store for the document as it is now, and sends that instead, or its delete.
 
-A file nobody can read goes to a side queue that people watch. Its document goes in with only its title, so it can still be found.
+A file nobody can read goes to a side queue that people watch. Its document goes in with only its title, so it can still be found. Once the file can be read, the same version is sent again. A row marked "title only" takes it, though the version is no higher.
 
 A usual change now shows for everyone within {{visible_s}}. Vera doesn't wait that long.
 
@@ -304,11 +304,11 @@ So yes, her guide is there. Finding what you just wrote is called **read your wr
 
 The wait has a limit of {{own_wait_s}}. That's longer than a usual change takes to show, so she'll rarely reach it. A file with a long scan can. Then the page comes without her guide, and says it's still being added.
 
-The cost is that her one search can take a second or so longer. This wait is on purpose. With {{shards}} to ask, most searches also wait for a slow machine that nobody chose.
+The cost is that her one search can take a second or so longer. She chose that wait, and only she has it. But with {{shards}} to ask, most searches also wait, for a slow machine that nobody chose.
 
 ## Step 10: Answer fast when one machine is slow {#slow-shard}
 
-Say one answer in a hundred is slow, from a pause or a busy disk. That sounds rare. But a search asks {{shards}} and waits for them all, so {{slow_share}} of searches wait for at least one slow answer.
+Say one answer in a hundred takes far longer than the rest, from a pause or a busy disk. But a search asks {{shards}} and waits for them all, so {{slow_share}} of searches wait for at least one slow answer.
 
 > Think first: Each shard is slow one time in a hundred, and a search waits for {{shards}}. How many searches are slow, and what can we do?
 
@@ -316,7 +316,7 @@ Here's that sum. One shard is quick 99 times in 100. For a quick search, all hun
 
 We could answer without the late shards. But then more than half of all pages would miss some documents, and the best one may be among them.
 
-Every shard has other copies, so ask one of those. When an answer is later than 95 in 100 of them are, the query service sends the same request to another copy. It takes the first answer, and cancels the other. This is a **hedged request**.
+Every shard has other copies, so ask one of those. When a copy takes longer than 95 of every 100 answers do, the query service sends the same request to another copy. It takes the first answer, and cancels the other. This is a **hedged request**.
 
 {{figure: late-shard}}
 
@@ -324,20 +324,24 @@ Now a shard is slow only when two copies are. If their pauses have nothing to do
 
 {{figure: slow-odds}}
 
-We promised 99 pages in 100, so that's only just enough. Behind it sits a deadline of {{deadline_ms}}. Past that, the page shows what came back, and says some results may be missing.
+Those need an end too, so behind it sits a deadline of {{deadline_ms}}. Past that, the page shows what came back, and says some results may be missing.
 
 {{figure: page-time}}
 
-{{fig:page-time}} adds up a whole page. First comes finding the best ten, which is cutting the words, waiting for the shards and merging. Then it fetches the titles. A usual page takes {{usual_total}}. One that waits until the deadline takes {{slow_total}}, still inside {{slow_page_ms}}.
+{{fig:page-time}} adds up a whole page. First comes finding the best ten, which is cutting the words, waiting for the shards and merging. Then it fetches the titles.
 
-Vera's search is an exception. The shard that waits for her edit isn't late, it's doing what she asked. So that one request gets no second copy and no deadline, only its own limit from step 9. The other shards keep theirs, and the page waits for hers.
+A usual page takes {{usual_total}}. One that waits until the deadline takes {{slow_total}}, still inside {{slow_page_ms}}.
 
-The cost is about {{hedge_pct}} more requests. Two things can still go wrong:
+Vera's search is an exception. The shard that waits for her edit isn't late, it's doing what she asked. So that one request gets no second copy, and a longer deadline: the limit from step 9, with the usual {{deadline_ms}} on top.
+
+If even that passes, the copy has failed. Then the page comes without that shard, and says some results may be missing.
+
+The cost is about {{hedge_pct}} more requests, since we ask again before we know an answer is one of the really slow ones. Two things can still go wrong:
 
 - When every machine is slow, asking twice makes it worse. So cap second requests at a small share of all requests.
 - A copy that is always slow gets hidden, since the other answers for it. So watch each copy's own speed, and stop asking one that stays slow.
 
-Edits, crashes and slow machines are handled. One change still can't go in as an edit.
+Edits, crashes and slow machines are handled. One change still can't go in as an edit: a new way to cut text into words.
 
 ## Step 11: Rebuild the index while people search {#second-index}
 
@@ -347,7 +351,7 @@ Omar types "resetting", and Password help isn't there, because it says "reset". 
 
 Cutting only the searches the new way makes it worse. A guide that says only "resetting" is listed under that word, so a search for "reset" now misses it.
 
-Writing the documents again in the same index, a few at a time, mixes the two. For hours, any search would miss the documents cut the other way.
+Writing the documents again in the same index mixes the two. For hours, any search would miss those cut the other way.
 
 So build a second index beside the first, on its own machines.
 
@@ -363,9 +367,13 @@ Searches don't name an index directly. They use an **alias**, a name that points
 
 What about a document edited during the rebuild? It comes in twice, from the store and from the log. The version rule from step 8 keeps the newer one, whichever comes first.
 
+For that, a text must go in under the version it was taken from. That's why the ingest workers saved the two together. If Vera's newest text isn't out of its file yet, the rebuild takes the older pair. The newer one reaches the log later, so the second index reads it there.
+
+The store also keeps the version of each deleted document for {{tombstone_days}}. The rebuild copies those as tombstones, or a late edit could bring a guide back.
+
 We read {{rebuild_rate}}, slow enough not to trouble the document store. That takes {{rebuild_time}}. The log keeps every change for {{log_days}}, far longer, so nothing saved meanwhile is missed.
 
-This read opens no scans, because the ingest workers saved each file's text beside it. Changing how we read the files themselves would take much longer. Check that it still fits well inside the log's {{log_days}}.
+This read uses the saved text, so it opens no files. Changing how we read the files themselves would take much longer. Before starting that, work out that it still ends well inside the log's {{log_days}}.
 
 Keep the old index for a day after the switch, and keep it reading the log. Then we can point the name back without losing an edit or bringing back a deleted guide.
 
@@ -385,7 +393,7 @@ The second is Omar's search a minute later.
 
 {{figure: flow-search}}
 
-If the document store is slow with a title, the page doesn't wait. It shows that result without its matching line. Here's what each part stores.
+Under each title is a matching line, the piece of text that holds the words. If the document store is slow to send one, the page shows that title without it. Here's what each part stores.
 
 {{figure: stores}}
 
@@ -400,8 +408,6 @@ Spend your time where the interviewer will push: getting edits in, late changes,
 | 11 | Steps 1, 2 and 4: lists, scores, shards by document |
 | 13 | Steps 5 to 9: segments, merging, the log, versions, your own edit |
 | 12 | Steps 3, 10 and 11: skipping blocks, the slow shard, the rebuild |
-
-Do each sum when it decides something: the index against one machine's memory, the cores, and the share of searches that wait.
 
 Expect a push on one of these. Each is answered in a step or under Go deeper.
 
@@ -449,7 +455,7 @@ In {{fig:phrase}}, "your" is at place 2 and "password" at place 3, so the phrase
 
 Places are a large part of the index, often more than the lists themselves. Store them apart from the lists, so a search without quotes never reads them.
 
-They're also why we keep little words such as "the". Dropping them would save space, but then "reset the printer" couldn't be found as a phrase.
+They're also why we keep little words such as "the". Without them, "reset the printer" couldn't be found as a phrase.
 
 ### From a file to a list of words {#file-to-words}
 
@@ -465,9 +471,7 @@ Then the text is cut:
 
 Stemming makes mistakes. Many stemmers turn both "universe" and "university" into "univers". So keep the original word in the index as well, and give a match on it a higher score.
 
-Some languages, such as Japanese, put no spaces between words. They need a dictionary to find where words end, or lists for every pair of characters.
-
-Whatever the rules, searches and documents are cut the same way. That's why the alias in step 11 carries the way of cutting.
+Some languages, such as Japanese, put no spaces between words. They need a dictionary, or lists for every pair of characters.
 
 ### The same score on every shard {#same-score}
 
@@ -477,13 +481,11 @@ For common words it hardly matters, since a hash spreads the documents evenly. F
 
 So count over the whole collection. Once a minute, each shard reports how many of its documents hold each word, and its average document length. A small job adds them up, and gives the sums to the query service. The query service then sends the figures for the words searched along with each search.
 
-The sums can be a minute old. How rare a word is moves slowly, and what matters is that every shard uses the same figures for one search.
+The sums can be a minute old, since how rare a word is moves slowly.
 
 ### Beyond matching words {#better-order}
 
-A match in the title means more than one in the text. A guide people open often is probably better, and an old one may be out of date.
-
-Give the title its own lists, and count a match there for more. For how recent and how often opened, keep a small table beside the segments, from document number to value. Segments never change, but this table can. So a guide that gets popular doesn't have to be written again.
+A match in the title means more than one in the text. So give the title its own lists, and count a match there for more. For how recent and how often opened, keep a small table beside the segments, from document number to value. Segments never change, but this table can.
 
 The best signals cost too much for every match, such as a trained model that reads the search and the title together. So score in two rounds, as {{fig:two-rounds}} shows. Doing the second round over the best few is called **re-ranking**.
 
@@ -497,7 +499,7 @@ Page fifty is a different problem. To show results 491 to 500, every shard must 
 
 ### Replacing a lost copy {#new-copy}
 
-A machine dies and takes three shard copies with it. The other two copies of each keep answering, but another loss would hurt. So replace them soon.
+A machine dies and takes three shard copies with it. The others keep answering, but another loss would hurt.
 
 A new copy doesn't read the documents again. It copies the files of a live copy, along with that copy's place in the log. Segments never change, so files can be copied while the live copy works.
 
@@ -527,28 +529,26 @@ Splitting works because of the hash. With twice as many shards, the documents of
 
 The log still has the old lanes. So each new shard reads the old lane, and keeps only its own documents, as {{fig:double}} shows. Later the log can get more lanes. While both sets are in use, the version rule sorts out any change that comes in the wrong order.
 
-People notice nothing. Searches move with the alias once the new shards have caught up.
+Searches move with the alias once the new shards have caught up, so people notice little. But it takes about twice the machines. Each search asks twice as many shards, so about twice as many still meet a slow one.
 
 ### Popular searches, and too many searches {#popular-searches}
 
 Some searches come again and again, such as "holiday calendar". Keep a finished page in a cache, a fast store of ready answers, for about a second.
 
-It's tempting to keep it longer, and clear it when a document changes. But thousands change every second, and any of them may belong on any page. A short life is simpler, and a page is only a second older.
+Keeping it longer means clearing it when a document changes. But thousands change every second, and any may belong on any page.
 
 A search that carries a version, such as Vera's, skips the cache. Otherwise she could get a page made before her edit.
 
-Sometimes more searches come than the machines can take. If we accept them all, they all wait in line and pass the deadline. So past a limit of open searches, the query service turns new ones away at once, with a message to try again. This is **load shedding**.
+Sometimes more searches come than the machines can take. If we accept them all, they all pass the deadline. So past a limit of open searches, the query service turns new ones away at once, with a message to try again. This is **load shedding**.
 
-The apps wait a little longer before each retry, or the retries keep the machines busy.
+The apps wait longer before each retry.
 
 ### Who may see what {#permissions}
 
 Not everyone may read every document. A search must not show a title that the person can't open, or even count it.
 
-It's tempting to remove those from the finished page. But if Omar may not read eight of the ten, his page has two results, and we never looked for others.
+Suppose we remove those from the finished page. If Omar may not read eight of the ten, he gets two results, and we never looked for others.
 
 So check inside every shard, before the best ten are picked. Store who may read a document as words of its own, such as "group:helpdesk". The query service looks up Omar's groups, and adds them to his search. A match must now also be on the list of at least one of his groups.
 
 A permission change is an edit. It gets a version, goes through the log, and shows in the same {{visible_s}}. For taking access away, that may be too long. So the query service also checks the ten it's about to show against the document store, which has the truth.
-
-When someone joins a group, only the lookup changes, and no document does.
