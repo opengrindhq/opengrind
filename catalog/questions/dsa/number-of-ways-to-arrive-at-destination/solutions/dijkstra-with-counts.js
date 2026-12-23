@@ -52,12 +52,12 @@ function countPaths(n, roads) {
         const [d, u] = pop();
         if (d > dist[u]) continue;
         for (const [v, t] of adj[u]) {
-            const nd = d + t;
-            if (nd < dist[v]) {
-                dist[v] = nd;
+            const arrival = d + t;
+            if (arrival < dist[v]) {
+                dist[v] = arrival;
                 ways[v] = ways[u];
-                push([nd, v]);
-            } else if (nd === dist[v]) {
+                push([arrival, v]);
+            } else if (arrival === dist[v]) {
                 ways[v] = (ways[v] + ways[u]) % MOD;
             }
         }

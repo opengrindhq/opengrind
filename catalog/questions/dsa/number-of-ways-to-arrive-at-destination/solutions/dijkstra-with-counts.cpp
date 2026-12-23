@@ -28,12 +28,13 @@ public:
             if (d > dist[u]) continue;
             for (auto &edge : adj[u]) {
                 int v = edge.first;
-                long long nd = d + edge.second;
-                if (nd < dist[v]) {
-                    dist[v] = nd;
+                long long t = edge.second;
+                long long arrival = d + t;
+                if (arrival < dist[v]) {
+                    dist[v] = arrival;
                     ways[v] = ways[u];
-                    heap.push({nd, v});
-                } else if (nd == dist[v]) {
+                    heap.push({arrival, v});
+                } else if (arrival == dist[v]) {
                     ways[v] = (ways[v] + ways[u]) % MOD;
                 }
             }

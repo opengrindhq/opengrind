@@ -23,12 +23,13 @@ class Solution {
             if (d > dist[u]) continue;
             for (int[] edge : adj[u]) {
                 int v = edge[0];
-                long nd = d + edge[1];
-                if (nd < dist[v]) {
-                    dist[v] = nd;
+                int t = edge[1];
+                long arrival = d + t;
+                if (arrival < dist[v]) {
+                    dist[v] = arrival;
                     ways[v] = ways[u];
-                    heap.add(new long[] {nd, v});
-                } else if (nd == dist[v]) {
+                    heap.add(new long[] {arrival, v});
+                } else if (arrival == dist[v]) {
                     ways[v] = (ways[v] + ways[u]) % MOD;
                 }
             }

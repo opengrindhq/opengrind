@@ -2,21 +2,23 @@ MOD = 10**9 + 7
 
 
 def count_paths(n: int, roads: list[list[int]]) -> int:
+    INF = float("inf")
     adj: list[list[tuple[int, int]]] = [[] for _ in range(n)]
     for u, v, t in roads:
         adj[u].append((v, t))
         adj[v].append((u, t))
 
-    best = None
+    best = INF
     ways = 0
     visited = [False] * n
 
     def walk(node: int, time: int) -> None:
         nonlocal best, ways
         if node == n - 1:
-            if best is None or time < best:
-                best, ways = time, 1
-            elif time == best:
+            total = time  # the minutes this whole route takes
+            if total < best:
+                best, ways = total, 1
+            elif total == best:
                 ways += 1
             return
         for nxt, t in adj[node]:
