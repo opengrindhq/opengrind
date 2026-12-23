@@ -8,8 +8,10 @@ function isPalindrome(x) {
     }
     let half = 0;
     while (x > half) {
-        half = half * 10 + (x % 10);
+        const digit = x % 10;
+        half = half * 10 + digit;
         x = Math.floor(x / 10);
     }
-    return x === half || x === Math.floor(half / 10);
+    const trimmed = Math.floor(half / 10);
+    return x === half || x === trimmed;
 }
