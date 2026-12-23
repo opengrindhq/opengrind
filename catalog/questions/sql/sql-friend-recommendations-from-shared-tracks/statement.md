@@ -1,15 +1,13 @@
-A music app logs plays. Each row of `track_plays` is one play: `member_id` is the member who played `track_id` on the day `played_on`. `played_on` is text such as '2026-02-01'. The same member can play the same track many times, on one day or on several days. Neither column is ever NULL.
+A music app wants to suggest new friends to its members.
 
-`buddy_links` holds the friendships. Each friendship is one row, with the two members in `member_a` and `member_b`. The row can list the two members in either order, and a friendship is never stored twice. Neither column is ever NULL.
+Each row of `track_plays` is one play: member `member_id` played track `track_id` on the day `played_on`, a text date such as '2026-02-01'. A member can play the same track many times, on one day or on several.
 
-Recommend member y to member x when all of these hold:
+Each row of `buddy_links` is one friendship, between `member_a` and `member_b`. It is stored once, and either member can come first. No column in either table is ever NULL.
 
-- x and y are different members.
-- x and y are not friends. A friendship counts whichever order its row lists them in.
-- At least three different tracks each have a day on which both x and y played that track. A track counts once, however many plays it has and however many days it was played on. The three tracks may come from different days, but on each of them the two members must have played it on the same calendar day.
+Two members share a track when both played it on the same day. A shared track counts once, however many times or on however many days they both played it. Different shared tracks can come from different days.
 
-Return one row for each recommendation. If y is recommended to x, then x is also recommended to y, so both rows appear. A pair that qualifies on several days still appears only once.
+Recommend two different members to each other when they share at least three tracks and are not friends.
 
 ## Output
 
-Two columns: `member_id` (the member who receives the recommendation) and `suggested_member_id` (the member recommended to them). One row for each recommendation, in any order.
+Two columns: `member_id`, the member who gets the recommendation, and `suggested_member_id`, the member recommended to them. Each pair gives two rows, one for each member, and no row appears twice. The rows can be in any order.
