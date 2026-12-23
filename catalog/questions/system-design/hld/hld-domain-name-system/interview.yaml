@@ -1,0 +1,187 @@
+# The interviewer's notes for Domain Name System, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Every app on your phone starts by turning a name, like a shop's web address, into the number it connects to. Let's design the system that does that, for everyone on the internet. Where would you start?
+clarifications:
+- ask: Do we build the service phones ask, the servers that hold owners' names, or both?
+  answer: Both. Run a public lookup service for anyone, and hold names for owners who want us to. The top of the naming system exists already, and we work with it.
+  shows: question
+- ask: How many lookups should we plan for?
+  answer: '{{day_lookups}}, after each phone''s own small memory of recent names. The busiest hour is {{peak_factor}} the average.'
+- ask: When an owner changes an address, how soon must people see it?
+  answer: The servers of ours that hold names should give the new one within seconds. Copies elsewhere may last as long as the owner allowed, and no longer.
+- ask: How sure must a phone be that an answer is real?
+  answer: A forged answer could send people to a fake bank. Where an owner signs their names, never pass on a forgery. For the rest, make it as hard as you can.
+- ask: Is "no such name" an answer?
+  answer: Yes. And it's different from "we couldn't find out". A typo isn't an outage.
+- ask: What kind of attack should it survive?
+  answer: A flood of made-up names, {{flood_rate}}, all under one owner's name.
+- ask: How much can one server do?
+  answer: About {{server_lookups}}, with room to spare, and it gives its memory of answers {{server_memory}}.
+- ask: How many places do we run in?
+  answer: '{{sites}} around the world. How many servers each one needs is yours to work out.'
+- ask: How many different names does one site see?
+  answer: About {{site_names}} in a day, at about {{entry_bytes}} each. About {{hit_rate}} of lookups repeat one already seen.
+- ask: Do we need to hide what a phone looks up?
+  answer: Not now. Mention it if you like, but don't design it.
+path:
+- phase: 'Scope: which half, how fresh, how trusted, which attack'
+  minutes: 5
+  steps: []
+- phase: 'A first design: one table, owners, one resolver'
+  minutes: 6
+  steps:
+  - one-table
+  - owners
+  - resolver
+- phase: How long an answer lives, and names that don't exist
+  minutes: 8
+  steps:
+  - ttl
+  - no-such-name
+- phase: 'The whole world asks: sites, and a site''s memory'
+  minutes: 9
+  steps:
+  - sites
+  - one-fetch
+- phase: How an owner's change spreads
+  minutes: 5
+  steps:
+  - publish
+- phase: Forged answers and floods
+  minutes: 12
+  steps:
+  - forgery
+  - signatures
+  - flood
+probes:
+- step: owners
+  first: Millions of owners change their names every day. Who holds them all?
+  push:
+  - What does the very top of your design know about one shop's address?
+  good: Splits the names at the dots by owner, each level pointing to the servers one level down. The root holds only pointers, so it never needs an owner's edits.
+- step: resolver
+  first: Walk me through the first lookup of a name, and then the second one from another phone.
+  push:
+  - Now someone asks for a different name of the same shop. Which servers hear about it?
+  good: A shared server walks root, test, owner, about {{walk_ms}} for the first lookup, and keeps the answer and the pointers. A new name under the same owner asks only that owner's servers.
+- step: ttl
+  first: The shop moves to a new server at noon. When does the last phone stop getting the old address?
+  push:
+  - The owner says that's too slow. What could they have done, and by when?
+  - Can we reach out and fix the copies instead?
+  good: Every record carries how long copies may live, set by the owner. With an hour, it must be cut at least an hour before the move. With five minutes set at 10:30 for a noon move, the last old copy goes at about 12:05. Nobody can call copies back.
+- step: no-such-name
+  first: An old app keeps asking for a name that was removed. What happens?
+  push:
+  - The owner's servers stop replying for thirty seconds. What do you keep?
+  good: Keeps the "no" for minutes, as set by the owner, under the name, and "no record of that type" under name and type. Keeps nothing about the name on a failure, tells the phone it failed, and leaves the silent servers alone for a few seconds.
+- step: sites
+  first: How many servers do you need, and where do they go?
+  push:
+  - A whole site loses power. What do its phones do?
+  - Who notices that one server is sick?
+  good: Works out {{peak_lookups}}, about {{fleet_servers}}, then adds spares per site, such as {{site_servers}} at each of {{sites}}. All sites announce one address, so phones move by themselves, usually within a minute. Servers test themselves and drop out, with a limit on how many sites may stop at once.
+- step: one-fetch
+  first: Look inside one site. Each server keeps what it learned. What's wrong with that?
+  push:
+  - A very popular name runs out in the middle of a sale. What do the owner's servers see?
+  - What happens when the server that holds a name dies?
+  good: Sees that each server fills with the same {{site_names_bytes}}, and gives each name one home per site by hashing it, {{keeper_bytes}} each. One question goes out while the others wait, {{wait_max}} at most. A dead server's names move to the others and start cold.
+- step: publish
+  first: An owner saves a change with us. How does it reach every server that holds names?
+  push:
+  - One of those servers was off for ten minutes. How does it find out what it missed?
+  - Two people edit the same zone at once. What happens?
+  good: One store saves the change with a version, only if the version is still the one the editor saw, and adds it to an ordered feed in the same step. Each server reads on from its own place, or takes a full copy first if it was away for longer than the feed goes back. Each zone has two addresses, announced separately. A site too far behind stops announcing, a few at a time.
+- step: forgery
+  first: A stranger sends us a packet that claims to be the owner's reply. Why don't we believe it?
+  push:
+  - How long would a patient stranger need?
+  good: A reply must match a random id, a random port, the server and the question, and hold only names of the zone asked. The id alone falls in about {{id_guess_ms}}, id and port in about {{pair_guess_min}} on average, at {{forge_rate}}. Moves to a connection when mismatches pile up.
+- step: signatures
+  first: Now the attacker sits on the network and reads every question. What still protects us?
+  push:
+  - The answer comes with a key. Why trust that key?
+  - What if they just remove the proof?
+  good: The owner signs records, and each zone above vouches for the key below, down from one key built into the resolver. A missing or failed signature gives "failed", never the address, and "no such name" is signed too. Whatever signs our hosted zones reads the store's saved changes in order, so a crash there loses none. Knows it helps only owners who sign, and says what a key mistake costs.
+- step: flood
+  first: We get {{flood_rate}} for made-up names under one shop, and no name comes twice. What breaks first?
+  push:
+  - What happens to the shop's real customers during this?
+  - Does your fix still hold if a site also loses a server?
+  good: Sees that every lookup is a miss at {{miss_cost}} the cost, so a site gets {{flood_site_load}} against {{site_takes}}. Caps open questions per zone and fails fast past it, down to {{capped_site_load}}, which three servers can take. Kept names go on working, and some places are held for names known today.
+- step: zone-down
+  first: All of a zone's servers stop answering for an hour. What do people get?
+  good: Kept answers work until they run out. After that, for a day at most, and only while every server of the zone is silent, gives out the old answer with a short life. Never after a "no such name" or a failed check. Says this bends the owner's limit on purpose.
+- step: signed-gaps
+  first: Could you answer the made-up names without asking the owner's servers at all?
+  good: A signed "no such name" proves that a whole gap between two names is empty, so later names in the gap are answered from it. Shares the proofs between a site's servers. Falls back to the cap for zones that don't sign.
+- step: wrong-address
+  first: An owner publishes a wrong address by mistake. How fast can they take it back?
+  good: Publishes the last good records under a new, higher version, which reaches our servers in seconds. Copies elsewhere keep the wrong one until they run out, so the wrong address must be made harmless too.
+- step: losing-servers
+  first: You add a server to a site. Which names move?
+  good: With names and servers on a ring, only the names that now belong to the new server move, about its fair share. Dividing the hash by the number of servers would move nearly all of them, and start the whole site cold.
+wrong_roads:
+- says: Keep every name in one global database that every phone asks
+  exposes: One company would run every owner's edits, and a bad day there stops everyone.
+- says: Push a changed address to every cache in the world
+  exposes: Nobody has a list of the caches, and other people run most of them.
+- says: Cut the lifetime of copies at the moment of the move
+  exposes: A copy taken a minute earlier still lives for the old lifetime.
+  shows: move@late
+- says: Keep "no such name" when the owner's servers don't reply
+  exposes: A thirty-second silence turns into minutes of a missing shop.
+- says: Encrypt the link to the phone, so answers can be trusted
+  exposes: The forgery comes in on the other link, from the owner's servers to the service phones ask. It's then passed safely on to the phone.
+- says: Add more memory or more cache against the flood
+  exposes: No name comes twice, so nothing kept is ever asked for again.
+  shows: flood-load@uncapped
+levels:
+  mid: Splits names by owner, with a shared resolver that walks the tree and remembers. Uses a lifetime on each record, and keeps "no such name" once asked. Spreads servers over sites, and sees that a flood of new names goes past the cache.
+  senior: Plans a move one old lifetime ahead without a push, and never keeps a failure as a "no". Sizes sites with spares, gives each name one home per site, and sends one question when a popular name runs out. Matches replies by id and port, and caps what one zone can cost.
+  staff: Explains who vouches for a key, and what happens when a signature is missing or a key is changed. Keeps saving and spreading a change in one step, and handles a server that fell behind. Names what isn't covered, such as a lost site during the flood, and when they'd hand out an answer that has run out.
+rubric:
+- dimension: requirements
+  strong: Asks which half to build, how fresh a change must be, how sure an answer must be, which attack to survive, and how "no such name" differs from a failure.
+  weak: Treats it as one lookup table, and never asks about changes, forgery or floods.
+  level:
+    mid: Asks about the load and how soon a change must show.
+    senior: Separates our own servers, which change in seconds, from copies elsewhere, which can't.
+    staff: Also asks what should happen for owners who don't sign, and what an attack may cost its target.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: the peak against one server, a site with spares, the memory of a site''s names, a miss against a hit in the flood.'
+  weak: Works out numbers and never uses them, or sizes for the average with no spare.
+  level:
+    mid: Turns lookups a day into a peak, and into a count of servers.
+    senior: Adds spares for a crash and a restart, and sees that every server holds the same names.
+    staff: Counts the flood in misses, and checks the fix with a server down.
+- dimension: architecture
+  strong: A tree of owners, resolver sites behind one address with one home for each name, and a store that feeds every zone server. Walks a first lookup and a change through every part.
+  weak: One database, or resolvers with no story for how they find an owner's servers.
+  level:
+    mid: Reaches the tree and a shared resolver, with help on the sites.
+    senior: Puts sites behind one address, and splits a site's names between its servers.
+    staff: Adds the feed with versions and the signer, and ties each to a need.
+- dimension: deepDive
+  strong: Works a planned move to the minute, tells the four kinds of reply apart, says why a random port matters, checks keys down from the root, and turns a flood into a capped cost.
+  weak: Names caching or signatures without saying how they work or where they stop.
+  level:
+    mid: Works out when the last old copy goes, once asked.
+    senior: Finds the trap in cutting the lifetime too late, and the rush when a popular name runs out.
+    staff: Explains stripped signatures, signed "no such name", and what a budget does to the target's own names.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: old answers until copies run out, idle spares, an extra hop, a zone that fails on a key mistake, new names that fail during a flood.'
+  weak: Promises instant changes everywhere, or presents every choice as free.
+  level:
+    mid: Says a short lifetime means more questions.
+    senior: Weighs a long lifetime against a short one, and one home for a name against the extra hop.
+    staff: Names what the design doesn't cover, and what they'd watch.
+- dimension: communication
+  strong: Follows one name through the system, and says what breaks before each fix.
+  weak: Draws the final system first, and can't say why each part is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time across phases, and steers toward trust and floods, where the hard choices are.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question, such as who holds the old address right now. The good answers above are for judging, not for saying. The richest places are the move at noon and the flood. Many promise instant changes, so ask when the last phone stops getting the old address. Many say more cache stops the flood, so ask how often a made-up name comes back. A separate shared cache per site is fine if they also hold back the extra questions, and say what it costs to run. One data centre can carry the load, so if they pick it, ask about far phones and a power cut. If they encrypt the resolver''s own questions, agree that it helps where both ends support it, and ask about the rest. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep to the phase minutes, and move on when a phase runs out.'
