@@ -1,0 +1,156 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: >-
+  Design the search behind a company's guides and manuals. There are {{docs}}. At peak there are {{peak_searches}} and
+  {{peak_changes}}. Most pages take under {{usual_page_ms}}. A change shows for everyone within a couple of seconds, and
+  for the person who saved it in their next search.
+plan:
+- part: 'Scope: how big, how fast, how fresh'
+  minutes: 5
+- part: Finding and ranking for a few documents
+  minutes: 8
+- part: Splitting the index, and its copies
+  minutes: 10
+- part: Edits, deletes and late changes
+  minutes: 13
+- part: Slow machines and a rebuild
+  minutes: 9
+checkpoints:
+- id: two-words
+  case: 'Guide 1 says "reset the printer", guide 2 "password rules" and guide 3 "reset your password". Someone searches "reset password". What does your design read?'
+  passes: Two lists, one for each word. Only guide 3 is on both, and no guide's text is read.
+  steps: [word-lists]
+  hints:
+  - What could you prepare before anyone searches?
+  - For each word, you want to know which guides hold it.
+  - Keep a list of guides for every word, in number order, and walk the two lists together.
+- id: page-or-book
+  case: A one-page guide and a 24,000-word handbook each say both words three times. Which comes first?
+  passes: The one-page guide. The score counts the document's length, as well as how often a word appears and how rare it is.
+  steps: [best-first]
+  hints:
+  - Which one is more likely to be about those words?
+  - Three mentions mean more in a short document.
+  - Score by how often, how short and how rare, with repeats counting less and less.
+- id: common-word
+  case: One document in five holds the word searched. How many do you score to show ten?
+  passes: A few of them. Stretches of the list that can't beat the tenth best are skipped, and the page is the same.
+  steps: [skip-blocks]
+  hints:
+  - Once you have ten good ones, what must the next one beat?
+  - Could you know the best score a hundred documents can reach, without scoring them?
+  - Keep the highest count and the shortest length for each block, and skip blocks that can't beat the tenth.
+- id: too-big
+  case: The index is {{index_bytes}}, and one machine holds {{machine_memory}} in memory. For a two-word search, how much crosses the network?
+  passes: Only each shard's best ten. The index is split by document, so both words' lists are on the same machine.
+  steps: [split-documents]
+  hints:
+  - Where are the two lists, if you split by word?
+  - A common word's list is {{common_list_bytes}}.
+  - Split by document, ask every shard, and merge their best tens.
+- id: edit-under-readers
+  case: An edit adds one word to a guide while a search is reading its lists. Can the search find both the old text and the new?
+  passes: No. The new text comes in a new segment, and the old copy is marked deleted at the same moment.
+  steps: [small-segments]
+  hints:
+  - What if a written list could never be changed?
+  - The new text can go somewhere new. What about the old one?
+  - Write a small new index every second, and keep a list of deleted numbers that searches leave out.
+- id: pile-up
+  case: Your design has run for a day of edits. How many pieces does one search open on each shard?
+  passes: A few dozen. Small segments are merged ten at a time, up to a largest size.
+  steps: [merge-segments]
+  hints:
+  - How many do you write in an hour?
+  - Ten small ones can be replaced by one.
+  - Merge segments of about the same size in the background, and leave deleted documents out.
+- id: lost-zone
+  case: A zone with a third of your machines goes dark at peak. What do people searching see?
+  passes: Full results. Every shard has a copy in the other two zones, and those have cores to spare.
+  steps: [copies-log]
+  hints:
+  - Where are the copies of each shard?
+  - The machines left must carry all the searches.
+  - Put three copies in three zones, and plan the cores at half busy.
+- id: crashed-copy
+  case: A copy crashes with a second of changes in memory. Are they lost?
+  passes: No. It reads the log again from the place it saved with its segments.
+  steps: [copies-log]
+  hints:
+  - Where were those changes before they reached the copy?
+  - The copy has to know how far it had read.
+  - Save the place in the log together with the segments, and read on from there.
+- id: late-scan
+  case: Version 10 of a guide is in the index. Version 9 arrives half a minute later. What does a search find?
+  passes: Version 10. The shard keeps the newest version of each document, and drops anything that isn't higher.
+  steps: [newest-wins]
+  hints:
+  - Is the order of arrival the order they were saved in?
+  - The store numbers each save of a document.
+  - Keep the newest version for each document, and take in only a higher one.
+- id: back-from-dead
+  case: A guide is deleted, and an older edit of it arrives a minute later. Does the guide come back?
+  passes: No. Its row stays, marked deleted, with the delete's version, and the older edit doesn't beat it.
+  steps: [newest-wins]
+  hints:
+  - What does the shard still know about a deleted guide?
+  - If it knows nothing, the old edit looks like a new guide.
+  - Keep the deleted guide's version for days, longer than any change may be late.
+- id: own-save
+  case: Vera saves, and searches for her new word 0.8 seconds later. Is her guide there? Who else waits?
+  passes: It is, and nobody else waits. Her search carries the version, and only the shard with her guide waits for it.
+  steps: [own-edit]
+  hints:
+  - What does her app know after the save?
+  - Only one shard holds her guide.
+  - Send the guide's id and version with her search, and let that shard answer once it has them.
+- id: one-slow
+  case: One answer in a hundred takes a whole second. What happens to a search that asks {{shards}}?
+  passes: A second copy is asked when one is late. Past the deadline, the page shows what it has and says so.
+  steps: [slow-shard]
+  hints:
+  - How often are all of them quick?
+  - Another copy has the same documents.
+  - Ask a second copy after a short wait, take the first answer, and set a deadline.
+- id: edit-in-rebuild
+  case: You're filling a new index, and a guide is edited, then another deleted. Are both right when searches switch over?
+  passes: Yes. The new index reads the log from a place noted before the fill began, and the higher version wins.
+  steps: [second-index]
+  hints:
+  - Where are the changes made since you started?
+  - A guide may come in from the store and from the log.
+  - Note the end of the log first, fill from the store, then read the log from there with the version rule.
+- id: private-guides
+  case: Omar may not read eight of the ten best matches. How many results does his page show?
+  passes: Ten, if he may read that many matches. The check runs inside each shard, before the best ten are picked.
+  steps: [permissions]
+  hints:
+  - What happens if you remove them at the end?
+  - Each shard has to know who may read each document.
+  - Store the groups that may read a document like words, and match them along with the search.
+self_check:
+  mid:
+  - I kept a list for each word, and didn't read text to match.
+  - I scored by more than how often a word appears.
+  - I split the index by document, and merged each shard's best ten.
+  - I kept more than one copy of each shard.
+  senior:
+  - I got edits in without changing a list that searches read.
+  - I merged small segments, and said what that costs.
+  - I kept copies the same with one log, and let the higher version win.
+  - I showed the saver their edit without slowing anyone else.
+  - I worked out how often a search meets a slow shard, and fixed it.
+  staff:
+  - I sized the machines for a lost zone, with room to spare.
+  - I followed a save through every part that can crash.
+  - I planned a rebuild that misses no edit and can be undone.
+  - I said what I would watch, and how the collection can double.
+variants:
+- id: chat-messages
+  title: Search over chat messages
+  change: The documents are now short messages, almost never edited, and people want the newest first. What gets simpler, and how would you split the index?
+- id: public-catalog
+  title: A shop's product search
+  change: There are only a few million products, but prices and stock change every second. Which changes should go through the index, and which shouldn't?
+- id: alerts
+  title: Tell me when a guide appears
+  change: People save a search, and want a message when a new document matches it. What do you look up now, and in what?
