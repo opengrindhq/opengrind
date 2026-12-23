@@ -32,6 +32,8 @@ In the last three steps of the picture below, all six totals are in play. Watch 
 
 <figure data-figure="windows"></figure>
 
+Sorting a half moves its totals to new places. So a cell in the triangle stands for two totals as they lie now, not for the stretch that had those places at the start. Each pair is still counted exactly once.
+
 ### Why it is correct
 
 The left half is sorted, so everything before `first` is too small and everything from `past` on is too big. The count for one right total is exact.
