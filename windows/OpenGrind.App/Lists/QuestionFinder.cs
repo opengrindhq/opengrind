@@ -21,17 +21,28 @@ public static class QuestionFinder
                 if (place < list.Count && !ids.Contains(list[place])) ids.Add(list[place]);
         return [.. ids.Take(count)];
     }
+
+    public const string Lately = "Asked lately";
+
+    /// One round's own: what its tab on Home opens with (`lead`), then any other of its questions (`all`).
+    public static (string Heading, List<string> Ids) More(HomeFile.Round round, IReadOnlySet<string> held, int count, Func<IEnumerable<string>> lead, Func<IEnumerable<string>> all)
+    {
+        List<string> Open(IEnumerable<string> ids) => [.. ids.Where(id => !held.Contains(id)).Take(count)];
+        var first = round.Shows == HomeFile.ShowsType.None ? [] : Open(lead());
+        return first.Count == 0 ? ($"More in {HomeFile.InSentence(round.Name)}", Open(all())) : (round.Heading, first);
+    }
 }
 
 #if !OG_PURE
-/// Finds questions and adds them to a list of yours without leaving it. With nothing typed it offers what was asked lately in the list's
-/// own rounds. Alone on an empty list's page it is larger and has no box around it.
+/// Finds questions and adds them to a list of yours without leaving it. With nothing typed it offers more of the tab the page is on, or
+/// what was asked lately in the list's own rounds. Alone on an empty list's page it is larger and has no box around it.
 public sealed partial class QuestionFinderView : UserControl
 {
     private readonly AppModel app;
     private readonly string listID;
     private readonly bool isAlone;
-    private readonly Func<IEnumerable<string>> rounds;
+    private readonly Func<string?> round;
+    private readonly Action<string> add, show;
     private readonly PromptedField prompt = new("Find a question to add", "Find a question to add", well: false);
     private readonly TextBlock heading = Ui.Text("", 11, Palette.Label3, FontWeights.SemiBold);
     private readonly StackPanel rows = new();
@@ -39,14 +50,16 @@ public sealed partial class QuestionFinderView : UserControl
     private List<CatalogRepository.ExploreRow> found = [];
     private readonly DispatcherTimer typed = new() { Interval = TimeSpan.FromMilliseconds(120) };
 
-    /// `rounds` are the ids of the rounds the list has questions of. `before` is the finder on the empty page the list had a moment ago: what
-    /// was typed and found there stays. `close` is what Esc does.
-    public QuestionFinderView(AppModel app, string listID, bool isAlone, Func<IEnumerable<string>> rounds, Action close, QuestionFinderView? before = null)
+    /// `round` is the tab the page is on; null on a list with none. `show` goes to the row of a question that is in the list. `before` is the
+    /// finder on the page the list had a moment ago: what was typed and found there stays. `close` is what Esc does.
+    public QuestionFinderView(AppModel app, string listID, bool isAlone, Func<string?> round, Action<string> add, Action<string> show, Action close, QuestionFinderView? before = null)
     {
         this.app = app;
         this.listID = listID;
         this.isAlone = isAlone;
-        this.rounds = rounds;
+        this.round = round;
+        this.add = add;
+        this.show = show;
         IsTabStop = false;
         var inner = new Grid { ColumnSpacing = 8 };
         inner.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -62,7 +75,7 @@ public sealed partial class QuestionFinderView : UserControl
         if (before is not null) prompt.Box.Text = before.prompt.Box.Text;
         // A fast typist asks once for a word, not once for each letter.
         typed.Tick += (_, _) => { typed.Stop(); Find(); };
-        prompt.Box.TextChanged += (_, _) => { typed.Stop(); if (prompt.Box.Text.Trim() != asked) typed.Start(); };
+        prompt.Box.TextChanged += (_, _) => { typed.Stop(); if (Words != asked.Words) typed.Start(); };
         Unloaded += (_, _) => typed.Stop();
         prompt.Box.KeyDown += (_, e) =>
         {
@@ -82,12 +95,18 @@ public sealed partial class QuestionFinderView : UserControl
         };
         SizeChanged += (_, e) => { foreach (var line in lines) line.Fit(e.NewSize.Width); };
         if (before is null) { Find(); return; }
-        (asked, found) = (before.asked, before.found);
+        (asked, found, title) = (before.asked, before.found, before.title);
         ShowFound();
     }
 
-    /// The words the rows are for.
-    private string asked = "";
+    /// What the rows are for: the words, and with none the tab. What the words find is from every round.
+    private (string Words, string? Round, int Catalog) asked = ("", null, -1);
+    /// What the rows are while nothing is typed, such as "Asked lately"; null for what the words found.
+    private string? title;
+
+    private string Words => prompt.Box.Text.Trim();
+    public bool HasWords => Words.Length > 0;
+    private (string Words, string? Round, int Catalog) Wanted => (Words, HasWords ? null : round(), app.CatalogRevision);
 
     public void Clear() => prompt.Box.Text = "";
 
@@ -95,25 +114,38 @@ public sealed partial class QuestionFinderView : UserControl
 
     private HashSet<string> Held => [.. app.List(listID)?.Items.Select(i => i.Id) ?? []];
 
-    /// Read when the words change, never when a question is added: its row stays and says so.
+    /// Read when the words, the tab or the catalog change, never when a question is added: its row stays and says so.
     private void Find()
     {
-        var search = asked = prompt.Box.Text.Trim();
+        asked = Wanted;
         var count = isAlone ? 8 : 5;
-        found = [];
-        if (app.Repo is { } repo)
-            found = search.Length > 0
-                ? repo.Explore(new CatalogRepository.ExploreQuery { Search = search, EveryCategory = true, Sort = CatalogRepository.ExploreQuery.SortType.Relevance, Limit = count })
-                : Lately(repo, count);
+        (title, found) = app.Repo is not { } repo ? (null, [])
+            : HasWords ? (null, repo.Explore(new CatalogRepository.ExploreQuery { Search = asked.Words, EveryCategory = true, Sort = CatalogRepository.ExploreQuery.SortType.Relevance, Limit = count }))
+            : Offers(repo, count);
         ShowFound();
+    }
+
+    /// The page went to another tab, or the catalog changed.
+    public void Follow()
+    {
+        // Words still being typed ask for themselves.
+        if (Words == asked.Words && asked != Wanted) Find(); else ShowAdded();
+    }
+
+    /// A question added took the page to its tab: the rows stay, the one just added among them.
+    public void Stands()
+    {
+        if (asked.Words.Length == 0) asked.Round = round();
+        ShowAdded();
     }
 
     private void ShowFound()
     {
-        heading.Text = (asked.Length == 0 ? "Asked lately" : found.Count == 0 ? "No question matches" : "").ToUpperInvariant();
-        heading.Visibility = heading.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        var says = title is null == (found.Count == 0) ? title ?? "No question matches" : "";
+        heading.Text = says.ToUpperInvariant();
+        heading.Visibility = says.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         rows.Children.Clear();
-        lines = [.. found.Select((row, i) => new Line(app, row, i == 0, () => { TakeKeyboard(); app.AddToMyList(listID, row.Id); }))];
+        lines = [.. found.Select((row, i) => new Line(app, row, i == 0, () => { TakeKeyboard(); add(row.Id); }, () => show(row.Id)))];
         foreach (var line in lines)
         {
             line.Fit(ActualWidth);
@@ -122,20 +154,26 @@ public sealed partial class QuestionFinderView : UserControl
         ShowAdded();
     }
 
-    /// Of the list's own rounds, or of yours while it has none.
-    private List<CatalogRepository.ExploreRow> Lately(CatalogRepository repo, int count)
+    /// Of the tab on screen, or of the list's own rounds, or of yours while it has none.
+    private (string? Title, List<CatalogRepository.ExploreRow> Rows) Offers(CatalogRepository repo, int count)
     {
         var file = HomeFile.Shared;
         var held = Held;
-        var own = rounds().Select(file.RoundOf).OfType<HomeFile.Round>().ToList();
-        List<string> Offers(IEnumerable<HomeFile.Round> of) => QuestionFinder.Taking(count,
-            [.. of.Where(r => r.Shows == HomeFile.ShowsType.Lately).Select(r => repo.LeadIDs(r).Where(id => !held.Contains(id)).Take(count).ToList())]);
-        var ids = Offers(own);
-        return repo.RowsOf(ids.Count > 0 ? ids : Offers(file.TabsFor(app.Settings.Preparing)));
+        var of = round() is { } tab ? [tab] : RoundTally.Of(app.List(listID)?.Items.Select(i => i.Id) ?? [], q => app.RoundsOfCatalog.GetValueOrDefault(q), _ => false).Select(t => t.Round);
+        var own = of.Select(file.RoundOf).OfType<HomeFile.Round>().ToList();
+        if (own.Count == 1)
+        {
+            var (name, more) = QuestionFinder.More(own[0], held, count, () => repo.LeadIDs(own[0]), () => repo.AllIDs(own[0]));
+            return (name, repo.RowsOf(more));
+        }
+        List<string> Lately(IEnumerable<HomeFile.Round> rounds) => QuestionFinder.Taking(count,
+            [.. rounds.Where(r => r.Shows == HomeFile.ShowsType.Lately).Select(r => repo.LeadIDs(r).Where(id => !held.Contains(id)).Take(count).ToList())]);
+        var ids = Lately(own);
+        return (QuestionFinder.Lately, repo.RowsOf(ids.Count > 0 ? ids : Lately(file.TabsFor(app.Settings.Preparing))));
     }
 
     /// The questions already in the list say so.
-    public void ShowAdded()
+    private void ShowAdded()
     {
         var held = Held;
         foreach (var line in lines) line.IsAdded = held.Contains(line.Id);
@@ -152,7 +190,7 @@ public sealed partial class QuestionFinderView : UserControl
 
         public string Id { get; }
 
-        public Line(AppModel app, CatalogRepository.ExploreRow row, bool isFirst, Action put)
+        public Line(AppModel app, CatalogRepository.ExploreRow row, bool isFirst, Action put, Action show)
         {
             Id = row.Id;
             Height = 48;
@@ -180,13 +218,20 @@ public sealed partial class QuestionFinderView : UserControl
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, IsEnabled = !app.ProgressIsReadOnly,
             };
             AutomationProperties.SetName(add, $"Add {row.Title}");
-            add.Click += (_, _) => put();
+            // Added comes up under the pointer, so the second click of a double one is noted here and does nothing there.
+            add.Click += (_, _) => { RowClick.IsSecond(); put(); };
             var tick = Ui.Image("checkmark", 11, Palette.Positive);
             tick.FontWeight = FontWeights.Bold;
-            added = Ui.Row(6, tick, Words("Added", 13, Palette.Positive, FontWeights.SemiBold));
-            added.HorizontalAlignment = HorizontalAlignment.Right;
-            added.VerticalAlignment = VerticalAlignment.Center;
-            added.Margin = new Thickness(0, 0, 4, 0);
+            var saysAdded = Ui.Row(6, tick, Words("Added", 13, Palette.Positive, FontWeights.SemiBold));
+            var toRow = new PlainButton
+            {
+                Content = saysAdded, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0),
+            };
+            toRow.Click += (_, _) => RowClick.OnFirst(show);
+            toRow.Help("Show it in the list");
+            Hover.Track(toRow, (hovering, pressed) => saysAdded.Opacity = pressed ? 0.6 : hovering ? 0.85 : 1);
+            AutomationProperties.SetName(toRow, $"{row.Title} added");
+            added = toRow;
             FrameworkElement[] cells = [title, Words(row.TopicName, 13, Palette.Label2), names, pill, add];
             for (var i = 0; i < cells.Length; i++)
             {
@@ -231,7 +276,8 @@ public sealed partial class EmptyOwnList : UserControl
 
     public QuestionFinderView Finder { get; }
 
-    public EmptyOwnList(AppModel app, string id)
+    /// `before` is the finder the list had while it held questions.
+    public EmptyOwnList(AppModel app, string id, QuestionFinderView? before = null)
     {
         IsTabStop = false;
         MaxWidth = 860;
@@ -240,7 +286,7 @@ public sealed partial class EmptyOwnList : UserControl
         line.LineHeight = 19;
         line.Margin = new Thickness(0, 4, 0, 0);
         QuestionFinderView? find = null;
-        Finder = find = new QuestionFinderView(app, id, isAlone: true, () => [], () => find!.Clear()) { Margin = new Thickness(0, 22, 0, 0) };
+        Finder = find = new QuestionFinderView(app, id, isAlone: true, () => null, q => app.AddToMyList(id, q), _ => { }, () => find!.Clear(), before) { Margin = new Thickness(0, 22, 0, 0) };
         find.Loaded += (_, _) => find.TakeKeyboard();
         var bring = new HomeLink("bring in a whole list", () => app.ListSheet = new ListSheet.AddTo(id)) { IsEnabled = !app.ProgressIsReadOnly };
         var also = Ui.Row(12, Ui.Text("Or", 13, Palette.Label3), bring);
@@ -255,7 +301,7 @@ public sealed partial class EmptyOwnList : UserControl
         name.Text = title;
         about.Content = goal;
         about.Visibility = goal is null ? Visibility.Collapsed : Visibility.Visible;
-        Finder.ShowAdded();
+        Finder.Follow();
     }
 }
 #endif
