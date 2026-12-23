@@ -1,0 +1,674 @@
+# Feature Store: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in numbers.yaml; a picture
+# is an id in figures.yaml (map:<step> is the growing map's stage for that step; <figure>:<group> is
+# a staged figure shown up to that group).
+outline: 1
+question: aiinfra-feature-store
+
+hard: >-
+  One value has two readers. A live request wants the latest value in a few milliseconds. A training job, weeks later,
+  wants the value that request saw, although later clicks, a later nightly run and a changed definition have all
+  arrived since. When the two differ nothing crashes. The model just does worse, and nobody can say why.
+
+way_in:
+  main: compare-on-one-input
+  also: [grow-by-pressure]
+  why: >-
+    The question asks for one thing above all: training and serving must agree about the same moment. So we fix one
+    moment, Mira on the home page of a shop app at 1:00 in the night, and put it through every design. Each step asks the same two
+    things: what did the live request read, and what does the training row say? A newcomer can check both by counting
+    clicks on their fingers. The two numbers disagree in the first step, and each later step removes one more way for
+    them to differ. Sizes push the middle of the story, where memory and slow reads decide the online half. Growing by
+    pressure alone would make this a cache question and hide the hard part, which is time. Following one click through
+    would reach training only at the end, with the live answer long forgotten.
+
+example:
+  story: >-
+    Mira is browsing a shop app in the night. At 1:00, early on Tuesday, she goes back to its home page. Omar's
+    team, Home, runs a model that scores twenty or so items for her, one at a time, and shows the best. The kettle
+    is one of them, and we follow that one score. Among the values it reads are two about Mira: orders_90d, her
+    orders in the last 90 days, worked out every night, and clicks_30m, her clicks in the last half hour. At 1:06
+    she buys the kettle. Weeks later Omar trains the next ranker, and one row of his training set is Mira and the
+    kettle at 1:00. We follow that moment on both sides. Lena, who runs the Fraud model, reads clicks_30m too.
+  small: >-
+    At 1:00 the live request should read 3 clicks and 5 orders. Clicks: a lamp at 12:41, a kettle in an advert at
+    12:52, the kettle again at 12:58. A fourth, a rug at 12:59:40, reached us only at 1:00:20, since her phone had
+    to send it again. Orders: 7 placed, 2 of them cancelled, so the run ready at 3:00 on Monday says 5. She placed
+    one more on Monday afternoon, so the run ready at 3:00 on Tuesday says 6.
+  values:
+    user: Mira
+    moment: '1:00 in the night, early on Tuesday, when the ranker scored the kettle for her'
+    label: 'she bought the kettle at 1:06'
+    ranker: 'the Home ranker, looked after by Omar'
+    other_model: 'the Fraud model, looked after by Lena'
+    clicks: '12:41 lamp; 12:52 kettle, in an advert; 12:58 kettle; 12:59:40 rug, reached us at 1:00:20'
+    orders: '7 placed, 2 cancelled, so 5 from the run ready at 3:00 on Monday; 6 from the run ready at 3:00 on Tuesday'
+    new_feature: 'cart_adds_30m, thought of weeks later; Mira added the kettle at 12:59:57, and it reached us at 12:59:59'
+    changed_feature: 'clicks_30m without clicks in adverts, which makes Mira''s 3 a 2'
+    private_feature: 'failed_payments_7d, owned by the Payments team, granted to Fraud only'
+
+scope:
+  asks:
+    - you: How many things have features, and how many models read them?
+      them: 'About {{entities}}: users, items and merchants. Each keeps about {{values_each}} at hand for live requests. Hundreds of models read them.'
+    - you: How many live predictions, and how long may a lookup take?
+      them: '{{peak_predictions}} at the peak. One prediction scores one item for one user, and a home page scores twenty or so. Each reads {{rows_each}}: four for the user, four for the item and four for its merchant. All of it within {{budget_ms}}, for 99 lookups in 100.'
+    - you: How fresh must a value be?
+      them: 'Nightly features change once a day. Features from the event stream must be readable within {{fresh_target}} of the event reaching us.'
+    - you: Can the event stream repeat an event, or bring it late?
+      them: 'Both. Every event has its own id, the time it happened and the time it reached us. A phone in a lift can be minutes late.'
+    - you: What does a training job bring?
+      them: 'A table of labels. Each names a user and an item, the moment the model was asked, and what happened after. It may reach back two years.'
+    - you: Can we go back to the source data?
+      them: 'Raw events are kept for {{raw_days}}. Each night''s tables are kept for two years, as they were, with the time they arrived.'
+    - you: Who decides when a model starts using a changed feature?
+      them: The model's team, never the feature's author.
+    - you: May every team read every feature?
+      them: 'No. Most are open to all, but some are private, and you must be able to show who read them.'
+  must:
+    - 'Let a team define a feature once, and serve it to live requests and to training.'
+    - 'Answer a live lookup in time, even when a machine is slow or lost.'
+    - Keep counts from the event stream fresh, with no event counted twice.
+    - 'Build a training row with what a live request could have read at that moment, and nothing later.'
+    - 'Change a definition without changing what any live model reads.'
+  well:
+    - 'A lookup within {{budget_ms}} for 99 in 100, at {{peak_predictions}}.'
+    - 'A streamed value readable within {{fresh_target}} of its event reaching us.'
+    - 'If live and training values drift apart, we find out before a model''s team does.'
+    - A price for each feature, so a team can see what keeping it costs.
+  not_now:
+    - Training the models, and running them.
+    - 'The pipelines that make labels.'
+    - A search page for finding features.
+    - 'Large embeddings, thousands of numbers for each item.'
+
+numbers_that_matter:
+  - n: budget_ms
+    decides: 'Where live values may be kept, and how long we may wait for one slow machine.'
+  - n: values_bytes
+    decides: 'How many machines the live values need. It says more than the number of requests does.'
+  - n: peak_reads
+    decides: 'The other way to count those machines. We need whichever count is larger.'
+  - n: fresh_target
+    decides: 'That a nightly job is not enough, and that counts must be kept as events arrive.'
+
+steps:
+  - id: define
+    title: Write each feature once
+    reason:
+      kind: example
+      says: 'Today each feature is written twice. Give both programs Mira''s same seven orders. The live service counts 7. The training query leaves out the 2 she cancelled, and says 5. The ranker learned from 5 and is handed 7.'
+    idea: >-
+      Write the feature down once, as data and not as a program: where the rows come from, whose feature it is, what to count,
+      over how long, and what a missing value becomes. A registry, a small database of these definitions, holds it. It turns
+      the definition into one job. For now that job runs every night over the shop's tables, and writes one row for each
+      user into a feature table. The live service and the training job both read that row, and nobody writes the count again.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'Two programs, and tests that compare them'
+        verdict: breaks
+        why: 'tests cover what somebody thought of; nobody thought of cancelled orders'
+      - try: One library that both sides call
+        verdict: works at a cost
+        why: 'the same code, still run on two different sources of orders, at two different times'
+      - try: 'One definition, turned into one job'
+        verdict: our pick
+    worked: >-
+      orders_90d says: from the orders table, for each user, count the orders of the last 90 days that were not
+      cancelled, and 0 if there are none. The run ready at 3:00 on Monday wrote 5 for Mira. The live request at 1:00
+      on Tuesday reads that 5. So does a training job that takes the row of the same run.
+    cost: 'A definition can say only what the registry knows how to turn into a job: counts, sums, averages, the latest value. An odd feature needs a new kind of step added for everyone.'
+    leaves_open: 'The job leaves its table as files, and a table keeps every night. The ranker needs one row, now.'
+    numbers: []
+    term: feature-definition
+    pictures: ['two-programs:apart', 'two-programs:one', map:define]
+    ask: The live service says 7 orders and the training query says 5. How do we stop that happening again?
+    wrong:
+      - says: 'Fix the live service, and add a test'
+        breaks: 'the next feature has two programs again, and the test knows only about cancelled orders'
+      - says: Have the live service run the training query
+        breaks: 'the query reads through a table of orders for each request, and the request can''t wait for that'
+    exit: What does a definition say, and what is made from it?
+
+  - id: stores
+    title: 'Keep the latest in memory, the history in files'
+    reason:
+      kind: number
+      n: file_read_ms
+      against: budget_ms
+      says: 'The table is files on cheap storage. One small read there takes about {{file_read_ms}}, and the whole lookup has {{budget_ms}}.'
+    idea: >-
+      Let the one job write each value to two places. The online store is a key-value store in memory: give it a
+      key, such as "Mira, order counts", and it hands back the latest row. Features worked out together share a row,
+      called a feature group. A new night replaces the old row. The offline store is files, sorted for reading in
+      bulk: every night's row is added and none is ever changed. Live requests read only the first. Training reads
+      only the second. A night's values are loaded beside the old ones, one feature group at a time, and readers are
+      switched over once all are in. We write down the time of that switch.
+    moves: [deciding-number, tiny-example]
+    worked: >-
+      Before 3:00 on Tuesday the online store holds one row for Mira: 5 orders. Offline she has a row for every night. At
+      3:00 the online row becomes 6. Offline, a new row says 6, readable from 3:00 on Tuesday, and the row with 5 stays.
+    cost: 'Every value is kept twice, and the two stores can differ if one write fails. The job counts a night as done only when both have it.'
+    leaves_open: 'The latest row for everyone has to fit in memory. How much is that?'
+    numbers: [file_read_ms, budget_ms]
+    term: online-store
+    pictures: ['two-shelves:before', 'two-shelves:after', map:stores]
+    ask: 'One reader wants one row in milliseconds. The other wants two years of rows. What do we keep, and where?'
+    wrong:
+      - says: Put everything in the fast store
+        breaks: 'two years of nights would sit in memory for a job that runs now and then and reads them in bulk'
+      - says: Train from the online store
+        breaks: 'it holds only the latest value; weeks later Mira''s 5 is long gone'
+    exit: What does each store keep about Mira, and who reads it?
+
+  - id: shards
+    title: Size the online store by what it holds
+    reason:
+      kind: number
+      n: values_bytes
+      against: machine_room
+      says: 'The latest values for everyone come to {{values_bytes}}. One machine has room for {{machine_room}} of them, once we leave space to load a new night and to grow.'
+    idea: >-
+      Cut the store into shards, parts that each hold some of the users, items and merchants. All of one user's rows
+      sit on one shard. Every shard has three copies on three machines, so losing one machine loses no values, and
+      the other two take over its reads. Count shards two ways and take the larger: by what they hold, and by how
+      many rows a second they must read with one copy lost. Here memory needs {{shards_memory}} and reads need only
+      {{shards_reads}}. Since memory sets the bill, each feature has a price: the space it takes, times three, at
+      the price of the machines.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: Count machines by reads a second
+        verdict: breaks
+        why: 'that many shards would hold little more than half of the values'
+      - try: Keep the values on fast local disks
+        verdict: works at a cost
+        why: 'far more room, and quick enough; but each machine reads fewer rows a second, so reads set the count and much of the saving goes (Go deeper)'
+      - try: 'In memory, counted by what it holds'
+        verdict: our pick
+    worked: >-
+      One nightly value such as orders_90d, kept for everyone in three copies, costs {{feature_cost}}, whether one
+      model reads it or fifty do. Kept only in files, two years of it costs {{feature_cost_files}}.
+    cost: 'We pay for memory that is mostly not being read. A feature that no live model reads should stay offline only.'
+    leaves_open: 'Mira is on one shard, the kettle on another, its merchant on a third. The ranker needs all three.'
+    numbers: [values_bytes, machine_room, shards_memory, shards_reads, feature_cost, feature_cost_files]
+    term: shard
+    pictures: [two-counts, map:shards]
+    ask: How many machines does the online store need, and what decides it?
+    wrong:
+      - says: 'Divide the reads a second by what a machine can do'
+        breaks: 'the machines would run out of memory long before they ran out of speed'
+      - says: Keep only the busiest users in memory
+        breaks: 'anyone else who opens the app waits for a file, and that one read is already past the budget'
+    exit: 'Memory or reads: which decides the number of shards here, and what does one more feature cost?'
+
+  - id: lookup
+    title: 'Ask all at once, and ask again if one is late'
+    reason:
+      kind: number
+      n: any_late
+      says: 'Now and then a machine pauses. Say 1 read in 100 takes {{slow_read_ms}} or more. A lookup waits for three shards, so {{any_late}} meet a slow read. We promised 99 in 100 on time.'
+    idea: >-
+      Put a feature server in front of the store. The ranker sends it Mira, the kettle and its merchant, and gets
+      back one list of values. The server asks the three shards at the same moment, one call each. 99 reads in 100
+      are back within {{ask_again_ms}}. If one isn't, the server asks another copy of that shard, and takes
+      whichever answers first. If neither has answered by {{give_up_ms}}, it fills in the default from the
+      definition and marks it as missing, so a slow shard no longer makes the lookup late.
+    moves: [deciding-number, numbered-flow]
+    worked: >-
+      Read one after another, {{rows_each}} at a millisecond a round trip would already pass {{budget_ms}}. All at once, the
+      three calls take about as long as the slowest. A second copy has usually answered by {{again_done_ms}}, well
+      before we give up. So values go missing only if both copies are slow: {{both_late}}, if the copies pause
+      independently.
+    cost: 'About 1 read in 100 is sent twice, which the store has room for. A shard whose copies are all slow is not helped, and its values go out as missing.'
+    leaves_open: 'Every value is now quick to read, and up to a day old. Mira''s three clicks came in the last half hour.'
+    numbers: [slow_read_ms, any_late, ask_again_ms, give_up_ms, rows_each, budget_ms, again_done_ms, both_late]
+    term: hedged-read
+    pictures: ['three-calls:slow', 'three-calls:again', map:lookup]
+    ask: 'One read in a hundred is slow. How many lookups does that slow, and what do we do about it?'
+    wrong:
+      - says: Give up on a slow read at once and send the default
+        breaks: '{{any_late}} would be scored with values missing, when another copy has them ready'
+      - says: Always ask two copies
+        works_at_a_cost: 'it hides slow machines well, but doubles the reads to help 1 in 100'
+    exit: 'When does the feature server ask a second copy, and what does the ranker get if both are late?'
+
+  - id: slices
+    title: Count clicks in one-minute slices
+    reason:
+      kind: number
+      n: fresh_target
+      says: 'clicks_30m must include a click within {{fresh_target}} of it reaching us. The nightly job is up to a day behind, and a half-hour window moves all the time: clicks must also drop out.'
+    idea: >-
+      Read the event stream, a log of clicks in order of arrival, with a job that never stops. Many workers,
+      processes that each run a part of the job, share it. Each feature's clicks are split by whose feature it is:
+      all of Mira's go to one worker for her count, and all of the kettle's go to one worker for the kettle's. A
+      worker keeps a count for each minute, called a slice. Every {{flush_s}} it writes the slices that changed to
+      both stores. The window is the last {{slices_kept}}, this minute included. The feature server adds them up
+      when it is asked. Old slices are simply not added any more, and are dropped later. The registry makes this job
+      from the same kind of definition, and gives the adding-up to both readers as one small library.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: Run the nightly job every few minutes
+        verdict: breaks
+        why: 'a click still waits minutes, and each run reads the whole half hour again'
+      - try: 'One total: add 1 for a click, take 1 away half an hour later'
+        verdict: works at a cost
+        why: 'every click must be remembered until it leaves, and one lost "take away" is wrong for good'
+      - try: Keep every click and count them when asked
+        verdict: works at a cost
+        why: 'fine for Mira; an item on the front page gets {{busy_item_clicks}} in half an hour'
+      - try: One count a minute, added up when asked
+        verdict: our pick
+    worked: >-
+      At 1:00 the window runs from the 12:31 slice to the 1:00 slice. Mira has a 1 in 12:41, in 12:52 and in 12:58. The rest are
+      empty. The sum is 3. At 1:11 the 12:41 slice is out, and nobody had to take anything away.
+    cost: 'The window''s edge moves a whole minute at a time. The slices add {{slices_bytes}} to the store, so it is now {{shards_all}}. In files, each write would be a tiny file, so a worker adds a minute''s records at once, and a nightly job merges them.'
+    leaves_open: 'The stream sometimes hands over the same click twice, and workers crash. Would Mira still have 3?'
+    numbers: [fresh_target, flush_s, slices_kept, busy_item_clicks, slices_bytes, shards_all]
+    term: time-bucket
+    pictures: ['minutes:clicks', 'minutes:later', map:slices]
+    ask: How do we keep a count of the last half hour, when every second something leaves it?
+    wrong:
+      - says: 'Add 1 to a counter, and clear it every half hour'
+        breaks: 'just after it is cleared Mira has 0 clicks, though she clicked a minute ago'
+      - says: 'Keep one-second slices, to be exact'
+        works_at_a_cost: 'sixty times as many counts for each busy user; a model can''t tell 29 minutes from 30'
+    exit: 'Which slices make up Mira''s count at 1:00, and who adds them?'
+
+  - id: once
+    title: Make every repeat harmless
+    reason:
+      kind: example
+      says: 'A connection drops, and the stream sends Mira''s 12:41 click again. The worker adds 1 to that slice, and it says 2. At 1:00 her count would be 4, and nothing looks wrong.'
+    idea: >-
+      Make anything that can happen twice give the same result the second time. The worker remembers the ids of the
+      clicks it has counted, and skips one it knows. When it writes a slice, it writes the whole count, "12:41 is
+      1", never "add 1". Every {{save_s}} it saves its place in the stream, its counts and its remembered ids
+      together, only after both stores have the writes. If it dies, another worker loads that save, reads the same
+      clicks again, and gets the same counts. It writes nothing until it has caught up, so no count steps back.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      The 12:41 click comes twice with one id, so the slice stays 1. The two clicks on the kettle have two ids, so
+      both count. A worker writes "12:58 is 1" and dies before it saves. The next one reads that click again and
+      writes "12:58 is 1". Mira still has 3.
+    cost: 'While the next worker catches up, its users'' counts stand still: up to {{stale_s}} at the peak, past our {{fresh_target}}. Saving more often shortens that, and writes more. Ids can''t be kept for ever: a minute closes once the stream has moved {{late_allow}} past it, and a click for a closed minute is dropped in both stores and counted as late. A replaced worker that wakes up can still write an old count; Go deeper stops it.'
+    leaves_open: 'The live side now gives 3 clicks and 5 orders at 1:00. Weeks later, Omar builds the training row for the same moment.'
+    numbers: [save_s, stale_s, fresh_target, late_allow]
+    term: idempotent-write
+    pictures: ['twice:add', 'twice:whole', map:once]
+    ask: 'The same click arrives twice, and a worker dies halfway. How does Mira''s count stay at 3?'
+    wrong:
+      - says: 'Write "add 1" and trust the stream to send each click once'
+        breaks: 'the stream resends when it isn''t sure a click arrived, so some clicks do come twice'
+      - says: Save the place in the stream first, then write
+        breaks: 'a crash between the two skips those clicks for good, and the count is too low'
+    exit: What does a worker save together, when, and why is reading a click again harmless?
+
+  - id: as-of
+    title: Join on when a value became readable
+    reason:
+      kind: example
+      says: 'Omar''s row is Mira at 1:00. By now the history also holds the rug click, made at 12:59:40, and the run ready at 3:00 on Tuesday, which says 6 orders. Take every click made before 1:00 and the order count for Monday''s orders, and the row says 4 clicks and 6 orders. The live request read 3 and 5.'
+    idea: >-
+      Store one more time with every offline record: when it became readable. For a slice, that is when the online store confirmed the write. For a
+      nightly value, it is the switch. For each label, take the latest record that was readable at the label's moment. For
+      clicks_30m, take each minute's latest such record, and add them with the same library the feature server uses. The label's moment is when the ranker was asked, not when Mira bought. Sort the labels and the records by
+      user and by time, and one pass through both fills in every user's
+      values. Items and merchants each get such a pass, sorted by their own key.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: Join on when things happened
+        verdict: breaks
+        why: 'the rug click happened before 1:00 and reached us after it'
+      - try: Join on the date of the nightly run
+        verdict: breaks
+        why: 'the run that counts Monday''s orders was ready at 3:00 on Tuesday, two hours after the request'
+      - try: Train only on values saved from live requests
+        verdict: works at a cost
+        why: 'right by design, but a new feature has no past until it has been served for months'
+      - try: Join on when each value became readable
+        verdict: our pick
+    worked: >-
+      The rug click reached us at 1:00:20, and its slice became readable at 1:00:22. That is after 1:00, so it is
+      left out: 3 clicks. The run that says 6 became readable at 3:00 on Tuesday, so the row takes the run ready at
+      3:00 on Monday, which says 5. Both match what the live request read.
+    cost: 'Every record carries an extra time, and a correction must be added as a new record, never written over the old one.'
+    leaves_open: 'This works for values that were live at the time. Omar has thought of a new feature, which nobody served that night.'
+    numbers: []
+    term: point-in-time-join
+    pictures: ['one-in-the-morning:happened', 'one-in-the-morning:readable', map:as-of]
+    ask: 'Which clicks and which order count belong in the training row for Mira at 1:00?'
+    wrong:
+      - says: Everything that happened before 1:00
+        breaks: 'the rug click had not reached us, so the model learns from something it will never have'
+      - says: 'Everything up to 1:06, when she bought'
+        breaks: 'the ranker chose at 1:00; what she clicked because of its choice gives the answer away'
+    exit: 'Why is the rug click left out of the row, and which time decides it?'
+
+  - id: rebuild
+    title: Give a rebuilt value the time live would have had
+    reason:
+      kind: example
+      says: 'Omar defines cart_adds_30m today, and wants it for the past {{raw_days}}. We can count it again from the raw events. But no such value was readable that night, so what time should it carry?'
+    idea: >-
+      Replay the raw events through the very same job, in the order they reached us, so it drops the same late
+      events live would drop. This is a backfill. The replay writes a slice as often as live does, every {{flush_s}}
+      of the old stream, so one minute has several records, each holding the count so far. Stamp each record with
+      the time live would have had it: when the latest click in it reached us, plus {{freshness}}. That is
+      {{ingest_s}} for the job to read it, which is enough 99 times in 100, and up to {{flush_s}} for the next
+      write. For a nightly value, take the run's usual start or the time its table really arrived, whichever is
+      later, and add the longest a run has taken.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: The time it happened
+        verdict: breaks
+        why: 'fresher than live could ever be'
+      - try: The time we rebuilt it
+        verdict: breaks
+        why: 'later than every label, so no training row ever sees it'
+      - try: 'The time it reached us, plus live''s own delay'
+        verdict: our pick
+    worked: >-
+      Mira put the kettle in her cart at 12:59:57, and it reached us at 12:59:59. Stamped with the time it happened,
+      the row for 1:00 says 1. Live would have had it by 1:00:04, 99 times in 100, so we stamp 1:00:04, and the row
+      says 0.
+    cost: 'A rebuilt value is usually a few seconds staler than live was, and 1 time in 100 it is early, because live was slower still. Raw events go back only {{raw_days}}, so an older label gets the default, marked missing, or is left out of the set.'
+    leaves_open: 'By design, the two sides now agree. Copies fall behind and code changes, so how would we know if they stopped agreeing?'
+    numbers: [raw_days, freshness, ingest_s, flush_s]
+    term: backfill
+    pictures: ['cart:choices', 'cart:stamped', map:rebuild]
+    ask: 'We count a new feature for a night long past. From what time may a training row use it?'
+    wrong:
+      - says: From when the event happened
+        breaks: 'the model learns from a value that would still have been on its way at 1:00'
+      - says: 'Skip the past, and start collecting today'
+        works_at_a_cost: 'honest values, but Omar waits months before he can train'
+    exit: 'What time does a rebuilt record carry, and why is a little late better than early?'
+
+  - id: compare
+    title: Work out a sample of live answers again
+    reason:
+      kind: requirement
+      says: 'At 12:35 one copy of a shard gets stuck, and keeps answering with old counts. Nothing errors. Training reads the files, and sees the right ones. We must notice before a model''s team does.'
+    idea: >-
+      Keep a small sample of what live requests were really given: the model, the keys, the moment, the values, and
+      which copies answered. An hour later, when the offline files are complete, a checker builds the same row with
+      the training join, for that same moment, and compares each value. They match if the live value equals the
+      offline one at some time within a few seconds of the request, since a write takes a moment to reach every
+      copy. Values marked missing are counted apart. Take the sample per model, {{check_rows}} a day from each, or
+      all if it makes fewer, so a small model is watched as closely as a big one.
+    moves: [tiny-example, deciding-number]
+    worked: >-
+      Mira's own values in the 1:00 request were 3 and 5; worked out again, 3 and 5. The kettle's click count in
+      that same request was 40, where the files say 310. All such misses came from one copy of one shard, so that
+      copy is taken out and filled again. A day with no miss in {{check_rows}} says, with 95% confidence, that fewer
+      than 1 in {{check_bound}} is wrong for that model.
+    cost: 'It bounds the difference and never proves zero. And a definition that is wrong is wrong on both sides, so they agree. Its author must compare a few users with the raw events.'
+    leaves_open: 'Both sides agree on what clicks_30m means. Now somebody wants it to mean something else.'
+    numbers: [check_rows, check_bound]
+    term: training-serving-skew
+    pictures: ['same-moment:kept', 'same-moment:again', map:compare]
+    ask: 'A month from now, how do you know that live and training values still agree?'
+    wrong:
+      - says: 'They come from one job, so they must'
+        breaks: 'the job writes the same values, but a stuck copy still hands out old ones'
+      - says: Compare the average of each feature on the two sides
+        breaks: 'one stuck copy out of dozens barely moves an average, and the average can''t say where to look'
+      - says: Watch how far each copy lags behind
+        works_at_a_cost: 'worth doing, and it catches a copy that knows it is behind; it misses one that reports itself healthy, and every fault that isn''t lag'
+    exit: 'What is compared with what, and what does a day with no miss tell you?'
+
+  - id: versions
+    title: Give every change its own version
+    reason:
+      kind: example
+      says: 'The author of clicks_30m decides that clicks in adverts shouldn''t count. Mira''s 3 becomes 2. The Home ranker and Lena''s Fraud model both learned from the old count. Edit the definition, and both are handed the new one tonight.'
+    idea: >-
+      Never edit a definition. A change is a new version, with its own rows in both stores, so versions 1 and 2 sit side by side. Version 2 is
+      rebuilt for the past, then written live for some days while no model uses it. On the sampled requests the feature server reads it too, for the checker only.
+      Every version of a model lists the exact feature versions it was trained on, and the feature server reads that list. So a
+      model gets version 2 only when its team trains on it and releases it, and going back to the old model brings back the old
+      features. A feature version is retired when no model version we might still run lists it.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Edit it, so every model gets the fix'
+        verdict: breaks
+        why: 'models trained on 3 are handed 2, with no way back but another edit'
+      - try: A new name for each change
+        verdict: works at a cost
+        why: 'old models are safe, but nothing says which name replaces which, or when one can go'
+      - try: 'Versions side by side, listed by each model'
+        verdict: our pick
+    worked: >-
+      Home ranker 8 lists clicks_30m version 1 and reads 3 for Mira. Omar trains ranker 9 on version 2, which reads 2. If ranker 9
+      does badly, ranker 8 goes back, and still finds its 3. Fraud never moved.
+    cost: 'Both versions are paid for while either is listed. One more click count, in slices, costs {{slice_feature_cost}} online. We show that price to the team that still holds the old one.'
+    leaves_open: 'A model now reads whatever its list names. Anybody could write failed_payments_7d on a list.'
+    numbers: [slice_feature_cost]
+    term: version-pin
+    pictures: ['side-by-side:start', 'side-by-side:moved', map:versions]
+    ask: 'clicks_30m should stop counting adverts. What do the models that already use it read tomorrow?'
+    wrong:
+      - says: 'The new count, it is more correct'
+        breaks: 'they learned what 3 means from the old count; a sudden 2 is simply wrong to them'
+      - says: 'Edit it, and retrain every model the same night'
+        breaks: 'hundreds of teams would release at once, and one that does badly has no old features to go back to'
+    exit: 'Who decides when a model reads version 2, and when can version 1 go?'
+
+  - id: grants
+    title: Let a model read only what its team was granted
+    reason:
+      kind: requirement
+      says: 'The Payments team keeps failed_payments_7d for Fraud alone. The store holds every team''s features on the same machines. Home must not be able to read this one, live or in a training set, and we must be able to show it.'
+    idea: >-
+      Each feature has an owner, who grants it to teams. The registry checks the grant when a model version's list
+      is saved, and refuses a list that names a feature the team was not granted. A live request names a model version, never a feature.
+      The caller proves who it is with its credentials, a signed proof, and the feature server checks that this
+      caller may use that version, then reads that version's list only. The training side checks the same grants
+      before it builds a set, and records which features went in. The jobs write the stores; only the feature
+      server, the builder and the checker may read them, and the kept answers are guarded the same way. To show it
+      works, the stores' own access log names every reader, and each day the lookups counted by model and feature
+      are compared with the grants.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Omar adds failed_payments_7d to ranker 10's list, and the registry refuses to save it. A test service with no
+      grants tries every minute: to save such a list, to use Fraud's model version, and to build a training set with
+      the feature. Any answer but "no" pages us. The day's counts show Fraud as its only reader.
+    cost: 'A grant taken back takes a moment to reach every feature server. A model that still lists the feature then gets its default, marked missing, and its team is told. Training sets already built still hold the values, so the record of what went into each says which to delete.'
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: access-grant
+    pictures: ['private:asked', 'private:refused', map:grants]
+    ask: 'Every team''s features sit in one store. How do you keep Home from reading Payments'' private one, and show that you do?'
+    wrong:
+      - says: Hide private features from the list people browse
+        breaks: 'anyone who knows or guesses the name can still write it on a model''s list'
+      - says: Trust the model name in the request
+        breaks: 'any service could call itself Fraud and be given Fraud''s features'
+    exit: 'Where is a grant checked, and what shows that nobody got around it?'
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-click
+      title: A click on its way to both stores
+      lines:
+        - 'Mira taps the lamp at 12:41. The app sends the click with its own id, and it joins the stream.'
+        - The worker that has Mira's clicks sees an id it doesn't know, and adds 1 to her 12:41 slice.
+        - 'At its next write, seconds later, it puts "12:41 is 1" in the online store.'
+        - 'About once a minute it adds the same records to the offline store, each with the time the online store confirmed it.'
+        - 'Then it saves its place, its counts and its ids together.'
+    - id: flow-lookup
+      title: 'The kettle, scored for Mira at 1:00'
+      lines:
+        - 'The ranker asks the feature server about Mira, the kettle and its merchant.'
+        - 'The server checks that the caller may use Home ranker 8, and has its list of feature versions at hand.'
+        - 'It asks three shards at once, and asks another copy if one is late.'
+        - 'It adds up Mira''s slices, and hands back 3 clicks and 5 orders with the rest.'
+        - A small sample of these answers is kept for the checker.
+    - id: flow-training
+      title: The same moment, weeks later
+      lines:
+        - 'Omar sends a table of labels, and the feature versions he wants. The builder checks Home''s grants.'
+        - 'For Mira at 1:00 it takes the records that were readable by 1:00.'
+        - 'It adds up the slices with the same library: 3 clicks, and 5 orders from the run ready at 3:00 on Monday.'
+        - 'The set is saved with its feature versions, and the new ranker lists the same ones.'
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: late-worker
+    title: A replaced worker that wakes up
+    covers: 'a worker pauses, another takes its users, then the first finishes an old write; every write carries a number that goes up each time that part of the stream changes hands; the online store refuses a lower one in the same step as the write; a refused write gets no offline record; records a dead worker had not yet put in files come again, a little later'
+    pictures: [old-write]
+  - id: busy-item
+    title: 'One item in every request, or a page in one call'
+    covers: 'one item in every prediction asks each copy for all a machine can read; keep nightly rows in the feature server until the next switch, slices for a second or two; check grants first, cached or not, and hand over only listed features; a page in one call reads Mira once and waits for nearly every shard, so {{wide_late}} meet a slow read, and asking again matters more'
+    pictures: [busy-shard]
+  - id: surge
+    title: 'One model''s traffic runs away'
+    covers: 'each model has a limit on rows a second, not lookups, since one lookup may read many more rows than another; the feature server refuses past it before reading, and that model falls back to defaults; others don''t notice; big training jobs and backfills run on their own machines, and a backfill that also fills the online store does so slowly'
+    pictures: [row-limits]
+  - id: lost-parts
+    title: 'All copies of a shard lost, or the stream job stops'
+    covers: 'lookups return defaults while the shard is filled from offline records; when the stream job stops, counts sink towards zero, so it writes the time it has read up to for each part of the stream, and counts are marked stale when that falls behind; in a registry outage servers use the lists they hold, revoked grants wait, and private features stop once the lists are an hour old'
+  - id: longer-windows
+    title: Seven days, and other windows
+    covers: 'a week in one-minute slices is far too many counts; keep minutes for the last hour, hours for the last days, days beyond, and let the far edge move a day at a time, the same for training; distinct counts and medians can''t be added up from plain counts, so keep a small sketch in each slice and accept an error'
+    pictures: [wider-slices]
+  - id: from-the-request
+    title: Features only the request knows
+    covers: 'the distance to the shop or the time since her last click can''t be stored ahead; the definition says how to work it out from the request and stored values; the feature server does it live, and the builder does it from the label''s row with the same code, so labels must carry those request fields'
+  - id: tables-late
+    title: 'A source table that arrives late, or is corrected'
+    covers: 'live keeps yesterday''s values until the switch, so the join gives training yesterday''s too; a rebuilt night uses the table''s real arrival time; a correction is a new table with its own arrival time, and the old one stays, so a past row still shows what live believed'
+  - id: whole-cost
+    title: 'What it all costs, and what to drop'
+    covers: 'the online store is most of the bill, the stream job and two years of files a small part; keep unread features offline only, retire old versions; on fast local disks the values fit in few machines, but reads and stream writes then need nearly as many as memory does, so move only rarely read features'
+    pictures: [bill]
+
+pictures:
+  - id: question
+    shows: 'Mira''s request at 1:00 and the training row for 1:00, asking for the same values'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: her-evening
+    shows: 'Mira''s clicks and nightly runs on a clock around 1:00, up to the buy at 1:06; no arrival times yet'
+    kind: 'hand-made drawing, a time line'
+    look: sketch
+    where: numbers
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: every step
+    stages: [define, stores, shards, lookup, slices, once, as-of, rebuild, compare, versions, grants]
+  - id: two-programs
+    shows: 'Mira''s seven orders counted by two programs, then by one definition'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: define
+    stages: [apart, one]
+  - id: two-shelves
+    shows: 'Mira''s row online and her rows offline, before and after 3:00 on Tuesday'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: stores
+    stages: [before, after]
+  - id: two-counts
+    shows: 'Shards needed to hold the values, and to serve the reads'
+    kind: 'bar chart'
+    look: clean
+    where: shards
+  - id: three-calls
+    shows: 'Three calls on a time axis: one is late, then a second copy is asked'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: lookup
+    stages: [slow, again]
+  - id: minutes
+    shows: 'Mira''s one-minute counts and the window over them, at 1:00 and at 1:11'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: slices
+    stages: [clicks, later]
+    note: 'At 1:11 the rug''s slice is there too, so the later count is 3 again: the lamp has left and the rug has come in. The text names only the lamp until the rug is told in as-of; draw the 1:11 stage without a total, and say that her clicks after 1:00 are left out.'
+  - id: twice
+    shows: 'The 12:41 click sent twice, with "add 1" and with whole counts and ids'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: once
+    stages: [add, whole]
+  - id: one-in-the-morning
+    shows: 'The rug click and the two order counts, placed by when they happened, then by when they were readable'
+    kind: 'hand-made drawing, a time line in two stages'
+    look: sketch
+    where: as-of
+    stages: [happened, readable]
+  - id: cart
+    shows: 'The kettle going in the cart, and three times the rebuilt value could carry'
+    kind: 'hand-made drawing, a time line in two stages'
+    look: sketch
+    where: rebuild
+    stages: [choices, stamped]
+  - id: same-moment
+    shows: 'Live answers kept, then the same rows built from the files beside them'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: compare
+    stages: [kept, again]
+  - id: side-by-side
+    shows: 'Two versions of clicks_30m, and which model lists which, before and after ranker 9'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: versions
+    stages: [start, moved]
+  - id: private
+    shows: 'Home and Fraud asking for failed_payments_7d, and where Home is told no'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: grants
+    stages: [asked, refused]
+  - id: flow-click
+    shows: 'A click on its way to both stores'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: flow-lookup
+    shows: 'The kettle, scored for Mira at 1:00'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: flow-training
+    shows: 'The same moment, weeks later'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: old-write
+    shows: 'Two workers, one slice, and a write that comes too late'
+    kind: 'sequence'
+    look: sketch
+    where: late-worker
+  - id: busy-shard
+    shows: 'Rows a second asked of one copy when every request reads one item'
+    kind: 'bar chart'
+    look: clean
+    where: busy-item
+  - id: row-limits
+    shows: 'Two models at the feature server, one past its limit'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: surge
+  - id: wider-slices
+    shows: 'A week kept as minutes, then hours, then days'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: longer-windows
+  - id: bill
+    shows: 'Dollars a month: the online store, the stream job, the files'
+    kind: 'bar chart'
+    look: clean
+    where: whole-cost
