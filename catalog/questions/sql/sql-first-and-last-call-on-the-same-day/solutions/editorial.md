@@ -1,4 +1,4 @@
-A phone company logs its calls. We want the users who, on some day, spoke to the same person on their first call and on their last.
+A phone company logs its calls. We want the users who, on some day, spoke to the same person on their first call and on their last. One matching day is enough.
 
 Take five calls over two days. The two small tables pick out one user's day that matches and one that doesn't.
 
@@ -106,13 +106,13 @@ A mid-level answer sees both ends of each call, splits by day and keeps one-call
 
 ## First and last value over the whole day
 
-We can skip the counting. `FIRST_VALUE` and `LAST_VALUE` read a column from the first and last row that the window can see. The stacked list and the partition stay the same.
+This is another way to do steps 3 and 4. It gets both values without the two counts, the `CASE` or the `GROUP BY`. `FIRST_VALUE` and `LAST_VALUE` read a column from the first and last rows they can see. The stacked list and the partition stay the same.
 
-There is one trap: how far the window can see. That range is called the frame.
+There is one trap: how far they can see. The rows a window function can see from the current row are called its frame. With an `ORDER BY`, the default frame starts at the day's first row and ends at the current one. So `LAST_VALUE` returns the current row's own value.
 
 <figure data-figure="whole-frame"></figure>
 
-So we write the frame out in full, from the first row of the day to the last.
+So we write the frame out in full. `UNBOUNDED PRECEDING` means back to the first row of the day, and `UNBOUNDED FOLLOWING` means on to the last.
 
 ```sql
 WITH sides AS (
@@ -133,4 +133,4 @@ FROM picks
 WHERE first_other = last_other;
 ```
 
-Both values are already on every row, so there is no `CASE` and no `GROUP BY`. It is shorter, and it needs one sort order instead of two. The first approach is safer if you can't recall the frame, because forgetting it here gives a wrong answer and no error.
+Both values are now on every row, so each match shows up once per call and `DISTINCT` must stay. This query is shorter, and it needs one sort order instead of two. The first approach is safer if you can't recall the frame, because forgetting it here gives a wrong answer and no error.

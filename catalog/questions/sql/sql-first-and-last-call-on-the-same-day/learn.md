@@ -24,7 +24,7 @@ A call belongs to both users, so give it two rows, one from each end. Then make 
 - **One list for the whole log.** They compare a user's first and last call ever, and lose a user who matches on one day. Ask: "What date is the first call on, and what date is the last?" Run `different-days`.
 - **Ordering by id.** They take the lowest `call_id` as the first call. Ask: "Which column says when a call happened?" Run `time-not-id-order`.
 - **Refusing one-call days.** They ask for two different calls. Ask: "On a day with one call, which call is the first and which is the last?" Run `single-call-day`.
-- **A window that stops too soon.** They read the last value with the default frame, so every row sees itself as the last. Ask: "On the first row of the day, how far ahead can the window see?" Run `no-qualifiers`. (picture: whole-frame)
+- **A window that stops too soon.** They read the last value with the default frame, so every row sees itself as the last. Ask: "On the first row of the day, how far ahead can `LAST_VALUE` see?" Run `no-qualifiers`. (picture: whole-frame)
 
 ## Prerequisites
 

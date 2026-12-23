@@ -42,6 +42,25 @@ tables:
         FROM ranked GROUP BY user_id, call_day, day
       )
       SELECT user_id, time, other_id FROM ranked WHERE user_id = (SELECT user_id FROM ends GROUP BY user_id HAVING SUM(first_other = last_other) = 0) ORDER BY call_day, time
+    never_days: |
+      WITH sides AS (
+        SELECT call_id, caller_id AS user_id, callee_id AS other_id, placed_at FROM call_log
+        UNION ALL
+        SELECT call_id, callee_id, caller_id, placed_at FROM call_log
+      ),
+      ranked AS (
+        SELECT user_id, other_id, date(placed_at) AS call_day, CAST(strftime('%d', placed_at) AS INTEGER) || ' July' AS day, substr(placed_at, 12, 5) AS time,
+               ROW_NUMBER() OVER (PARTITION BY user_id, date(placed_at) ORDER BY placed_at ASC) AS rn_first,
+               ROW_NUMBER() OVER (PARTITION BY user_id, date(placed_at) ORDER BY placed_at DESC) AS rn_last
+        FROM sides
+      ),
+      ends AS (
+        SELECT user_id, call_day, day, COUNT(*) AS calls,
+               MAX(CASE WHEN rn_first = 1 THEN other_id END) AS first_other,
+               MAX(CASE WHEN rn_last = 1 THEN other_id END) AS last_other
+        FROM ranked GROUP BY user_id, call_day, day
+      )
+      SELECT day FROM ends WHERE user_id = (SELECT user_id FROM ends GROUP BY user_id HAVING SUM(first_other = last_other) = 0) ORDER BY call_day
     dialled: |
       SELECT call_id, caller_id AS user_id, callee_id AS other_id FROM call_log ORDER BY call_id
     rung: |
@@ -299,7 +318,7 @@ tables:
                MAX(CASE WHEN rn_last = 1 THEN other_id END) AS last_other
         FROM ranked GROUP BY user_id, call_day, day
       )
-      SELECT f, l FROM (SELECT user_id, date(placed_at) AS call_day, placed_at, FIRST_VALUE(other_id) OVER (PARTITION BY user_id, date(placed_at) ORDER BY placed_at) AS f, LAST_VALUE(other_id) OVER (PARTITION BY user_id, date(placed_at) ORDER BY placed_at) AS l FROM sides) WHERE ((user_id = (SELECT user_id FROM ends WHERE calls > 2) AND call_day = (SELECT call_day FROM ends WHERE calls > 2)) OR user_id = (SELECT user_id FROM ends GROUP BY user_id HAVING SUM(first_other = last_other) = 0)) ORDER BY user_id, placed_at
+      SELECT '[' || seen || ']', f, l, user_id FROM (SELECT user_id, date(placed_at) AS call_day, placed_at, FIRST_VALUE(other_id) OVER (PARTITION BY user_id, date(placed_at) ORDER BY placed_at) AS f, LAST_VALUE(other_id) OVER (PARTITION BY user_id, date(placed_at) ORDER BY placed_at) AS l, GROUP_CONCAT(other_id, ', ') OVER (PARTITION BY user_id, date(placed_at) ORDER BY placed_at) AS seen FROM sides) WHERE ((user_id = (SELECT user_id FROM ends WHERE calls > 2) AND call_day = (SELECT call_day FROM ends WHERE calls > 2)) OR user_id = (SELECT user_id FROM ends GROUP BY user_id HAVING SUM(first_other = last_other) = 0)) ORDER BY user_id, placed_at
     frame_whole: |
       WITH sides AS (
         SELECT call_id, caller_id AS user_id, callee_id AS other_id, placed_at FROM call_log
@@ -318,7 +337,7 @@ tables:
                MAX(CASE WHEN rn_last = 1 THEN other_id END) AS last_other
         FROM ranked GROUP BY user_id, call_day, day
       )
-      SELECT f, l FROM (SELECT user_id, date(placed_at) AS call_day, placed_at, FIRST_VALUE(other_id) OVER (PARTITION BY user_id, date(placed_at) ORDER BY placed_at ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS f, LAST_VALUE(other_id) OVER (PARTITION BY user_id, date(placed_at) ORDER BY placed_at ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS l FROM sides) WHERE ((user_id = (SELECT user_id FROM ends WHERE calls > 2) AND call_day = (SELECT call_day FROM ends WHERE calls > 2)) OR user_id = (SELECT user_id FROM ends GROUP BY user_id HAVING SUM(first_other = last_other) = 0)) ORDER BY user_id, placed_at
+      SELECT '[' || seen || ']', f, l, user_id FROM (SELECT user_id, date(placed_at) AS call_day, placed_at, FIRST_VALUE(other_id) OVER (PARTITION BY user_id, date(placed_at) ORDER BY placed_at ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS f, LAST_VALUE(other_id) OVER (PARTITION BY user_id, date(placed_at) ORDER BY placed_at ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS l, GROUP_CONCAT(other_id, ', ') OVER (PARTITION BY user_id, date(placed_at) ORDER BY placed_at ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS seen FROM sides) WHERE ((user_id = (SELECT user_id FROM ends WHERE calls > 2) AND call_day = (SELECT call_day FROM ends WHERE calls > 2)) OR user_id = (SELECT user_id FROM ends GROUP BY user_id HAVING SUM(first_other = last_other) = 0)) ORDER BY user_id, placed_at
     never_n:
       value: true
       sql: |
@@ -390,8 +409,8 @@ figures:
     say:
       stages:
         log: "Each row is one call: caller_id dialled callee_id. The rows are not in time order: call {{given.calls[0][0]}} was at {{given.star_day[1][1]}}, but call {{given.calls[1][0]}} was at {{given.star_day[0][1]}}."
-        same: "On {{given.star_calls[0][0]}}, user {{given.star_day[0][0]}} had {{given.kept_days[0][2]}} calls. The first and the last were both with user {{given.star_day[0][2]}}, so {{given.star_day[0][0]}} belongs in the answer. The call in between doesn't matter."
-        differ: "On {{given.star_calls[3][0]}}, user {{given.never_day[0][0]}} spoke to {{given.never_day[0][2]}} first and to {{given.never_day[1][2]}} last. They differ, and {{given.never_day[0][0]}} has no other day, so {{given.never_day[0][0]}} stays out."
+        same: "A user is in the answer if, on any one day, the first and last calls are with the same user. On {{given.star_calls[0][0]}}, {{given.star_day[0][0]}}'s were both with {{given.star_day[0][2]}}, so {{given.star_day[0][0]}} is in. The call in between doesn't matter."
+        differ: "On {{given.never_days[0][0]}}, user {{given.never_day[0][0]}} spoke to {{given.never_day[0][2]}} first and to {{given.never_day[1][2]}} last. They differ, and {{given.never_day[0][0]}} has no other day, so {{given.never_day[0][0]}} stays out."
     figures:
       - id: log
         form: grid
@@ -429,8 +448,8 @@ figures:
     look: sketch
     say:
       stages:
-        dialled: "Take each call from the caller's end: the caller is user_id, and the user they rang is other_id. User {{given.star_day[0][2]}} never dialled, so {{given.star_day[0][2]}} has no row here."
-        one-sided: "Judge the days from these rows alone and the answer is wrong. {{given.star_day[0][2]}} is missing. {{given.never_day[0][0]}} gets in: only {{given.never_dialled}} of its {{given.never_n}} calls is here, and a lone call is both first and last."
+        dialled: "Take each call from the caller's end: the caller is user_id, and the user they rang is other_id. {{given.star_day[0][2]}} never dialled, so {{given.star_day[0][2]}} has no row. Each row also keeps placed_at, not drawn here."
+        one-sided: "Judge the days from these rows alone and the answer is wrong. {{given.star_day[0][2]}} is missing. {{given.never_day[0][0]}} gets in: only {{given.never_dialled}} of {{given.never_day[0][0]}}'s {{given.never_n}} calls is here, and a lone call is both first and last."
         rung: "So take each call from the other end too, and stack both lists with UNION ALL. Now {{given.star_day[0][2]}} has {{given.kept_days[2][2]}} rows, and {{given.never_day[0][0]}}'s other call is here too."
     figures:
       - id: dialled
@@ -470,9 +489,9 @@ figures:
     look: sketch
     say:
       stages:
-        calls: "These are all of user {{given.star_day[0][0]}}'s calls, from both ends, in time order. They fall on two days."
+        calls: "These are all of user {{given.star_day[0][0]}}'s calls, from both ends, in time order. The day is the date part of placed_at, and these fall on two days."
         whole: "Treated as one list, the first call is with {{given.star_day[0][2]}} and the last with {{given.star_whole[0][1]}}. They differ, so {{given.star_day[0][0]}} would be lost."
-        split: "Each day needs its own first and last. On {{given.star_calls[0][0]}} both are {{given.star_day[0][2]}}, and one matching day is enough, so {{given.star_day[0][0]}} stays."
+        split: "Each day needs its own first and last. On {{given.star_calls[0][0]}} both are {{given.star_day[0][2]}}, and on {{given.star_calls[3][0]}} both are {{given.star_whole[0][1]}}. One matching day would be enough, so {{given.star_day[0][0]}} stays."
     figures:
       - id: calls
         form: grid
@@ -504,7 +523,7 @@ figures:
     rows: [[calls], [whole, split]]
     marks:
       - {id: whole-bad, kind: highlight, at: ["whole:0/*"], tone: bad, reveal: whole}
-      - {id: split-good, kind: highlight, at: ["split:0/1", "split:0/2"], tone: good, reveal: split}
+      - {id: split-good, kind: highlight, at: ["split:0/1", "split:0/2", "split:1/1", "split:1/2"], tone: good, reveal: split}
   - id: both-counts
     title: "Number each day's calls from both ends"
     look: sketch
@@ -547,7 +566,7 @@ figures:
     look: sketch
     say:
       stages:
-        counted: "Take one day each of users {{given.star_day[0][0]}} and {{given.never_day[0][0]}}. The two values we must compare sit on different rows, so WHERE can't compare them yet."
+        counted: "Take {{given.star_day[0][0]}}'s {{given.star_calls[0][0]}} and {{given.never_day[0][0]}}'s {{given.never_days[0][0]}}, each in time order. The two values we must compare sit on different rows, so WHERE can't compare them yet."
         cases: "CASE copies other_id only where the count is {{given.numbered[0][4]}}, and leaves NULL elsewhere. One column does it for the first call, one for the last."
         folded: "GROUP BY user and day folds each list into one row. MAX skips NULL, so it returns the one value each column holds. Both ends now share a row."
     figures:
@@ -647,13 +666,13 @@ figures:
       - {id: lone, kind: highlight, at: ["days:1/2", "days:3/2", "days:4/2"], tone: bad, reveal: two-calls}
       - {id: back, kind: highlight, at: ["users:2/0"], tone: good, reveal: users}
   - id: whole-frame
-    title: "How far LAST_VALUE can see"
+    title: "Another way: FIRST_VALUE and LAST_VALUE"
     look: sketch
     say:
       stages:
-        rows: "The same two days again, in time order. This time each row asks the window for its day's first and last other user."
-        short: "By default the window stops at the current row, so the last value is the row's own. On {{given.never_day[0][0]}}'s first row both are {{given.never_day[0][2]}}, and {{given.never_day[0][0]}} wrongly gets in."
-        full: "A frame over the whole day lets every row see the real last call. Both of {{given.never_day[0][0]}}'s rows now say {{given.never_day[0][2]}} and {{given.never_day[1][2]}}, so {{given.never_day[0][0]}} stays out."
+        rows: "This is a second way to get first_other and last_other, in place of the two counts and the fold. FIRST_VALUE and LAST_VALUE read other_id from the first and last rows they can see."
+        short: "The rows LAST_VALUE can see are its frame. By default the frame ends at the current row, so on {{given.never_day[0][0]}}'s first row both values are {{given.never_day[0][2]}}, and {{given.never_day[0][0]}} wrongly gets in."
+        full: "These words stretch the frame from the day's first row to its last. Both of {{given.never_day[0][0]}}'s rows now give {{given.never_day[0][2]}} and {{given.never_day[1][2]}}, which differ, so {{given.never_day[0][0]}} stays out."
     figures:
       - id: rows
         form: grid
@@ -661,28 +680,37 @@ figures:
         reveal: [{id: rows, role: setup, label: "two lists in time order"}]
         grid:
           style: table
-          columns: [user_id, other_id]
+          columns: [user_id, time, other_id]
           tones: [{is: "11", tone: c1}, {is: "12", tone: c2}, {is: "13", tone: c3}, {is: "14", tone: c4}]
-          from: {each: "{{given.frame_rows}}", pick: ["[0]", "[2]"]}
+          from: {each: "{{given.frame_rows}}", pick: ["[0]", "[1]", "[2]"]}
       - id: short
         form: grid
-        title: "Default: wrong"
+        title: "Default frame: wrong"
         reveal: [{id: short, role: answer, label: "first and last with the default frame"}]
         grid:
           style: table
-          columns: [first, last]
+          columns: [frame, first, last]
           tones: [{is: "11", tone: c1}, {is: "12", tone: c2}, {is: "13", tone: c3}, {is: "14", tone: c4}]
-          from: {each: "{{given.frame_default}}", pick: ["[0]", "[1]"]}
+          from: {each: "{{given.frame_default}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: clause
+        form: card
+        title: the frame, written out
+        reveal: [{id: full, role: answer, label: "first and last over the whole day"}]
+        card:
+          lines:
+            - {text: "ROWS BETWEEN"}
+            - {text: "UNBOUNDED PRECEDING"}
+            - {text: "AND UNBOUNDED FOLLOWING"}
       - id: full
         form: grid
-        title: "Whole day"
+        title: "Whole-day frame"
         reveal: [{id: full, role: answer, label: "first and last over the whole day"}]
         grid:
           style: table
-          columns: [first, last]
+          columns: [user_id, frame, first, last]
           tones: [{is: "11", tone: c1}, {is: "12", tone: c2}, {is: "13", tone: c3}, {is: "14", tone: c4}]
-          from: {each: "{{given.frame_whole}}", pick: ["[0]", "[1]"]}
-    rows: [[rows, short, full]]
+          from: {each: "{{given.frame_whole}}", pick: ["[3]", "[0]", "[1]", "[2]"]}
+    rows: [[rows, short], [clause, full]]
     marks:
-      - {id: fooled, kind: highlight, at: ["short:3/*"], tone: bad, reveal: short}
-      - {id: fixed, kind: highlight, at: ["full:3/*", "full:4/*"], tone: good, reveal: full}
+      - {id: fooled, kind: highlight, at: ["short:3/1", "short:3/2"], tone: bad, reveal: short}
+      - {id: fixed, kind: highlight, at: ["full:3/2", "full:3/3", "full:4/2", "full:4/3"], tone: good, reveal: full}
