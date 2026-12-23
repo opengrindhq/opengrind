@@ -1,0 +1,525 @@
+format: 1
+tables:
+  dataset: every-kind-of-gap
+  queries:
+    jobs: |
+      SELECT job_code, step_count FROM workshop_jobs ORDER BY job_code
+    entries: |
+      SELECT entry_id, job_code, step_number FROM step_entries ORDER BY entry_id
+    nexts: |
+      WITH after_record AS (
+        SELECT e.entry_id, e.job_code, e.step_number, e.step_number + 1 AS next_step,
+          CASE WHEN e.step_number + 1 > j.step_count THEN 'past the end'
+               WHEN EXISTS (SELECT 1 FROM step_entries f WHERE f.job_code = e.job_code AND f.step_number = e.step_number + 1) THEN 'it ran'
+               ELSE 'report it' END AS verdict
+        FROM step_entries e JOIN workshop_jobs j ON j.job_code = e.job_code
+      )
+      SELECT job_code, step_number, next_step, verdict FROM after_record ORDER BY job_code, step_number, entry_id
+    found: |
+      WITH RECURSIVE after_record AS (
+        SELECT e.entry_id, e.job_code, e.step_number, e.step_number + 1 AS next_step,
+          CASE WHEN e.step_number + 1 > j.step_count THEN 'past the end'
+               WHEN EXISTS (SELECT 1 FROM step_entries f WHERE f.job_code = e.job_code AND f.step_number = e.step_number + 1) THEN 'it ran'
+               ELSE 'report it' END AS verdict
+        FROM step_entries e JOIN workshop_jobs j ON j.job_code = e.job_code
+      )
+      , slots(job_code, step_number) AS (
+        SELECT job_code, 1 FROM workshop_jobs WHERE step_count >= 1
+        UNION ALL
+        SELECT s.job_code, s.step_number + 1
+        FROM slots s JOIN workshop_jobs j ON j.job_code = s.job_code
+        WHERE s.step_number < j.step_count
+      )
+      SELECT s.job_code, s.step_number, (SELECT COUNT(*) FROM after_record a WHERE a.verdict = 'report it' AND a.job_code = s.job_code AND a.next_step = s.step_number)
+      FROM slots s WHERE NOT EXISTS (
+        SELECT 1 FROM step_entries e
+        WHERE e.job_code = s.job_code AND e.step_number = s.step_number
+      )
+      ORDER BY s.job_code, s.step_number
+    round_one: |
+      WITH RECURSIVE slots(job_code, step_number) AS (
+        SELECT job_code, 1 FROM workshop_jobs WHERE step_count >= 1
+        UNION ALL
+        SELECT s.job_code, s.step_number + 1
+        FROM slots s JOIN workshop_jobs j ON j.job_code = s.job_code
+        WHERE s.step_number < j.step_count
+      )
+      SELECT j.job_code, j.step_count, COALESCE(s.step_number, 'no row'), CASE WHEN s.step_number < j.step_count THEN 'yes' ELSE 'no' END
+      FROM workshop_jobs j LEFT JOIN slots s ON s.job_code = j.job_code AND s.step_number = 1
+      ORDER BY j.job_code
+    round_two: |
+      WITH RECURSIVE slots(job_code, step_number) AS (
+        SELECT job_code, 1 FROM workshop_jobs WHERE step_count >= 1
+        UNION ALL
+        SELECT s.job_code, s.step_number + 1
+        FROM slots s JOIN workshop_jobs j ON j.job_code = s.job_code
+        WHERE s.step_number < j.step_count
+      )
+      SELECT s.job_code, j.step_count, s.step_number, CASE WHEN s.step_number < j.step_count THEN 'yes' ELSE 'no' END
+      FROM slots s JOIN workshop_jobs j ON j.job_code = s.job_code
+      WHERE s.step_number = 2 ORDER BY s.job_code
+    round_three: |
+      WITH RECURSIVE slots(job_code, step_number) AS (
+        SELECT job_code, 1 FROM workshop_jobs WHERE step_count >= 1
+        UNION ALL
+        SELECT s.job_code, s.step_number + 1
+        FROM slots s JOIN workshop_jobs j ON j.job_code = s.job_code
+        WHERE s.step_number < j.step_count
+      )
+      SELECT s.job_code, j.step_count, s.step_number, CASE WHEN s.step_number < j.step_count THEN 'yes' ELSE 'no' END
+      FROM slots s JOIN workshop_jobs j ON j.job_code = s.job_code
+      WHERE s.step_number = 3 ORDER BY s.job_code
+    starts: |
+      SELECT job_code, step_count, 1, CASE WHEN step_count >= 1 THEN 'yes' ELSE 'no' END FROM workshop_jobs ORDER BY job_code
+    zero_answer: |
+      WITH RECURSIVE slots(job_code, step_number) AS (
+        SELECT job_code, 1 FROM workshop_jobs
+        UNION ALL
+        SELECT s.job_code, s.step_number + 1
+        FROM slots s JOIN workshop_jobs j ON j.job_code = s.job_code
+        WHERE s.step_number < j.step_count
+      )
+      SELECT s.job_code, s.step_number FROM slots s WHERE NOT EXISTS (
+        SELECT 1 FROM step_entries e
+        WHERE e.job_code = s.job_code AND e.step_number = s.step_number
+      )
+      ORDER BY s.job_code, s.step_number
+    long_jobs:
+      dataset: long-sequence
+      sql: |
+        WITH RECURSIVE slots(job_code, step_number) AS (
+          SELECT job_code, 1 FROM workshop_jobs WHERE step_count >= 1
+          UNION ALL
+          SELECT s.job_code, s.step_number + 1
+          FROM slots s JOIN workshop_jobs j ON j.job_code = s.job_code
+          WHERE s.step_number < j.step_count
+        )
+        SELECT j.job_code, j.step_count, s.step_number
+        FROM workshop_jobs j JOIN slots s ON s.job_code = j.job_code
+        WHERE NOT EXISTS (
+          SELECT 1 FROM step_entries e
+          WHERE e.job_code = s.job_code AND e.step_number = s.step_number
+        )
+        ORDER BY j.job_code
+    short_list:
+      dataset: long-sequence
+      sql: |
+        WITH RECURSIVE slots(job_code, step_number) AS (
+          SELECT job_code, 1 FROM workshop_jobs
+          UNION ALL
+          SELECT s.job_code, s.step_number + 1 FROM slots s WHERE s.step_number < 5
+        )
+        SELECT j.job_code, (SELECT MAX(step_number) FROM slots s WHERE s.job_code = j.job_code AND s.step_number <= j.step_count),
+          COALESCE((SELECT group_concat(s.step_number) FROM slots s WHERE s.job_code = j.job_code AND s.step_number <= j.step_count AND NOT EXISTS (
+          SELECT 1 FROM step_entries e
+          WHERE e.job_code = s.job_code AND e.step_number = s.step_number
+        )), 'nothing')
+        FROM workshop_jobs j ORDER BY j.job_code
+    own_list:
+      dataset: long-sequence
+      sql: |
+        WITH RECURSIVE slots(job_code, step_number) AS (
+          SELECT job_code, 1 FROM workshop_jobs WHERE step_count >= 1
+          UNION ALL
+          SELECT s.job_code, s.step_number + 1
+          FROM slots s JOIN workshop_jobs j ON j.job_code = s.job_code
+          WHERE s.step_number < j.step_count
+        )
+        SELECT j.job_code, (SELECT MAX(step_number) FROM slots s WHERE s.job_code = j.job_code AND s.step_number <= j.step_count),
+          COALESCE((SELECT group_concat(s.step_number) FROM slots s WHERE s.job_code = j.job_code AND s.step_number <= j.step_count AND NOT EXISTS (
+          SELECT 1 FROM step_entries e
+          WHERE e.job_code = s.job_code AND e.step_number = s.step_number
+        )), 'nothing')
+        FROM workshop_jobs j ORDER BY j.job_code
+    numbers_seen: |
+      SELECT step_number, group_concat(job_code, ', ')
+      FROM (SELECT DISTINCT step_number, job_code FROM step_entries ORDER BY step_number, job_code)
+      GROUP BY step_number ORDER BY step_number
+    hidden_by: |
+      WITH RECURSIVE slots(job_code, step_number) AS (
+        SELECT job_code, 1 FROM workshop_jobs WHERE step_count >= 1
+        UNION ALL
+        SELECT s.job_code, s.step_number + 1
+        FROM slots s JOIN workshop_jobs j ON j.job_code = s.job_code
+        WHERE s.step_number < j.step_count
+      )
+      SELECT s.job_code, s.step_number,
+        (SELECT group_concat(job_code, ', ') FROM (SELECT DISTINCT e.job_code FROM step_entries e WHERE e.step_number = s.step_number ORDER BY e.job_code))
+      FROM slots s WHERE NOT EXISTS (
+        SELECT 1 FROM step_entries e
+        WHERE e.job_code = s.job_code AND e.step_number = s.step_number
+      )
+      ORDER BY s.job_code, s.step_number
+    matched: |
+      WITH RECURSIVE slots(job_code, step_number) AS (
+        SELECT job_code, 1 FROM workshop_jobs WHERE step_count >= 1
+        UNION ALL
+        SELECT s.job_code, s.step_number + 1
+        FROM slots s JOIN workshop_jobs j ON j.job_code = s.job_code
+        WHERE s.step_number < j.step_count
+      )
+      SELECT s.job_code, s.step_number,
+        COALESCE((SELECT group_concat(entry_id, ', ') FROM (SELECT e.entry_id FROM step_entries e WHERE e.job_code = s.job_code AND e.step_number = s.step_number ORDER BY e.entry_id)), 'none')
+      FROM slots s ORDER BY s.job_code, s.step_number
+    answer: |
+      WITH RECURSIVE slots(job_code, step_number) AS (
+        SELECT job_code, 1 FROM workshop_jobs WHERE step_count >= 1
+        UNION ALL
+        SELECT s.job_code, s.step_number + 1
+        FROM slots s JOIN workshop_jobs j ON j.job_code = s.job_code
+        WHERE s.step_number < j.step_count
+      )
+      SELECT s.job_code AS job_code, s.step_number AS step_number
+      FROM slots s
+      WHERE NOT EXISTS (
+        SELECT 1 FROM step_entries e
+        WHERE e.job_code = s.job_code AND e.step_number = s.step_number
+      )
+      ORDER BY s.job_code, s.step_number
+    one_list: |
+      WITH RECURSIVE numbers(n) AS (
+        SELECT 1
+        UNION ALL
+        SELECT n + 1 FROM numbers WHERE n < (SELECT MAX(step_count) FROM workshop_jobs)
+      )
+      SELECT n FROM numbers ORDER BY n
+    fits: |
+      WITH RECURSIVE numbers(n) AS (
+        SELECT 1
+        UNION ALL
+        SELECT n + 1 FROM numbers WHERE n < (SELECT MAX(step_count) FROM workshop_jobs)
+      )
+      SELECT j.job_code, j.step_count,
+        COALESCE((SELECT group_concat(n, ', ') FROM (SELECT n FROM numbers WHERE n <= j.step_count ORDER BY n)), 'none'),
+        COALESCE((SELECT group_concat(n, ', ') FROM (SELECT n FROM numbers WHERE n > j.step_count ORDER BY n)), 'none')
+      FROM workshop_jobs j ORDER BY j.job_code
+    left_joined: |
+      WITH RECURSIVE numbers(n) AS (
+        SELECT 1
+        UNION ALL
+        SELECT n + 1 FROM numbers WHERE n < (SELECT MAX(step_count) FROM workshop_jobs)
+      )
+      SELECT j.job_code, numbers.n, e.entry_id
+      FROM workshop_jobs j JOIN numbers ON numbers.n <= j.step_count
+      LEFT JOIN step_entries e ON e.job_code = j.job_code AND e.step_number = numbers.n
+      ORDER BY j.job_code, numbers.n, e.entry_id
+    list_answer: |
+      WITH RECURSIVE numbers(n) AS (
+        SELECT 1
+        UNION ALL
+        SELECT n + 1 FROM numbers WHERE n < (SELECT MAX(step_count) FROM workshop_jobs)
+      )
+      SELECT j.job_code, numbers.n AS step_number
+      FROM workshop_jobs j JOIN numbers ON numbers.n <= j.step_count
+      LEFT JOIN step_entries e ON e.job_code = j.job_code AND e.step_number = numbers.n
+      WHERE e.entry_id IS NULL
+      ORDER BY j.job_code, numbers.n
+    box_repeats:
+      value: true
+      sql: |
+        SELECT COUNT(*) FROM step_entries WHERE job_code = 'BOX' AND step_number = 1
+    hidden_count:
+      value: true
+      sql: |
+        WITH RECURSIVE slots(job_code, step_number) AS (
+          SELECT job_code, 1 FROM workshop_jobs WHERE step_count >= 1
+          UNION ALL
+          SELECT s.job_code, s.step_number + 1
+          FROM slots s JOIN workshop_jobs j ON j.job_code = s.job_code
+          WHERE s.step_number < j.step_count
+        )
+        SELECT COUNT(*) FROM slots s WHERE s.step_number NOT IN (SELECT e.step_number FROM step_entries e)
+    missing_count:
+      value: true
+      sql: |
+        WITH RECURSIVE slots(job_code, step_number) AS (
+          SELECT job_code, 1 FROM workshop_jobs WHERE step_count >= 1
+          UNION ALL
+          SELECT s.job_code, s.step_number + 1
+          FROM slots s JOIN workshop_jobs j ON j.job_code = s.job_code
+          WHERE s.step_number < j.step_count
+        )
+        SELECT COUNT(*) FROM slots s WHERE NOT EXISTS (
+          SELECT 1 FROM step_entries e
+          WHERE e.job_code = s.job_code AND e.step_number = s.step_number
+        )
+  answer: answer
+figures:
+  - id: tables
+    title: The jobs and the records of their steps
+    look: sketch
+    say:
+      stages:
+        jobs: "A job's steps are numbered from {{given.answer[1][1]}} up to its step_count. {{given.jobs[0][0]}} should have steps {{given.fits[0][2]}}. {{given.jobs[3][0]}} has {{given.jobs[3][1]}} steps, so nothing of it can be missing."
+        entries: "Each row here says a step ran once. {{given.jobs[0][0]}} ran steps {{given.nexts[0][1]}} and {{given.nexts[2][1]}} but never {{given.answer[0][1]}}. We want every step like that: it should exist, but its job has no record of it."
+    figures:
+      - id: jobs
+        form: grid
+        title: workshop_jobs
+        reveal: [{id: jobs, role: setup, label: the jobs and how many steps each has}]
+        grid:
+          style: table
+          columns: [job_code, step_count]
+          from: {each: "{{given.jobs}}", pick: ["[0]", "[1]"]}
+      - id: entries
+        form: grid
+        title: step_entries
+        reveal: [{id: entries, role: setup, label: the records of steps that ran}]
+        grid:
+          style: table
+          columns: [entry_id, job_code, step_number]
+          from: {each: "{{given.entries}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[jobs, entries]]
+    marks:
+      - {id: box, kind: highlight, at: ["jobs:0/*"], tone: accent, reveal: jobs}
+      - {id: ran, kind: highlight, at: ["entries:0/*", "entries:2/*", "entries:4/*"], tone: accent, reveal: entries}
+
+  - id: after-record
+    title: Looking one step past each record
+    look: sketch
+    say:
+      stages:
+        nexts: "A tempting idea: from each record, look at the next step. Report it if the job has that step and it never ran. {{given.nexts[0][0]}} has {{given.box_repeats}} records of step {{given.nexts[0][1]}}, so its step {{given.nexts[0][2]}} is reported {{given.found[0][2]}} times."
+        found: "{{given.found[1][0]}} has no records, so no row leads to its steps {{given.found[1][1]}} and {{given.found[2][1]}}. Records can't show every missing step. We must start from the steps each job should have."
+    figures:
+      - id: nexts
+        form: grid
+        title: "The step after each record"
+        reveal: [{id: nexts, role: setup, label: "each record with the step after it"}]
+        grid:
+          style: table
+          columns: [job_code, step_number, next_step, verdict]
+          from: {each: "{{given.nexts}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: found
+        form: grid
+        title: "The steps that are really missing"
+        reveal: [{id: found, role: answer, label: "how often this idea reports each missing step"}]
+        grid:
+          style: table
+          columns: [job_code, step_number, times_reported]
+          from: {each: "{{given.found}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[nexts], [found]]
+    marks:
+      - {id: twice, kind: highlight, at: ["nexts:0/*", "nexts:1/*"], tone: bad, reveal: nexts}
+      - {id: wrong, kind: highlight, at: ["found:0/2", "found:1/*", "found:2/*"], tone: bad, reveal: found}
+
+  - id: build
+    title: Every step a job should have
+    look: sketch
+    say:
+      stages:
+        first: "So we write the steps down ourselves. Round one gives step {{given.round_one[0][2]}} to every job with at least one step, so {{given.jobs[3][0]}} gets no row. goes_on says yes when the job has a step after this one."
+        second: "Each row that says yes gives round two one row, for the step after it. {{given.round_two[1][0]}} and {{given.round_two[2][0]}} have now reached their step_count, so they say no. {{given.round_two[0][0]}} is still below its own."
+        third: "Only {{given.round_three[0][0]}} said yes in round two, so only {{given.round_three[0][0]}} gets a row here. Now no row says yes, so the rounds stop. Together the rounds hold every step that should exist, once each."
+    figures:
+      - id: one
+        form: grid
+        title: "Round one, job by job"
+        reveal: [{id: first, role: setup, label: "the first step of each job that has steps"}]
+        grid:
+          style: table
+          columns: [job_code, step_count, step_number, goes_on]
+          from: {each: "{{given.round_one}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: two
+        form: grid
+        title: "Round two"
+        reveal: [{id: second, role: answer, label: "one more step where the count allows it"}]
+        grid:
+          style: table
+          columns: [job_code, step_count, step_number, goes_on]
+          from: {each: "{{given.round_two}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: three
+        form: grid
+        title: "Round three"
+        reveal: [{id: third, role: answer, label: "the last step, after which nothing goes on"}]
+        grid:
+          style: table
+          columns: [job_code, step_count, step_number, goes_on]
+          from: {each: "{{given.round_three}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[one], [two], [three]]
+    marks:
+      - {id: skipped, kind: highlight, at: ["one:3/*"], tone: muted, reveal: first}
+      - {id: ended, kind: highlight, at: ["two:1/*", "two:2/*"], tone: muted, reveal: third}
+      - {id: grows, kind: highlight, at: ["two:0/*", "three:0/*"], tone: accent, reveal: third}
+
+  - id: no-steps
+    title: A first step for every job, with no test
+    look: sketch
+    say:
+      stages:
+        starts: "Suppose round one leaves out the test step_count >= {{given.starts[3][2]}} and gives every job a step {{given.starts[0][2]}}. {{given.starts[3][0]}} gets one too, though its step_count is {{given.starts[3][1]}}."
+        reported: "{{given.zero_answer[3][0]}}'s step {{given.zero_answer[3][1]}} has no record, because it doesn't exist. So it is wrongly reported as missing. With the test in round one, {{given.zero_answer[3][0]}} never enters the list."
+    figures:
+      - id: starts
+        form: grid
+        title: "Round one without the test"
+        reveal: [{id: starts, role: setup, label: "every job starts at its first step"}]
+        grid:
+          style: table
+          columns: [job_code, step_count, step_number, step_exists]
+          from: {each: "{{given.starts}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: reported
+        form: grid
+        title: "Reported"
+        reveal: [{id: reported, role: answer, label: "the steps reported as missing"}]
+        grid:
+          style: table
+          columns: [job_code, step_number]
+          from: {each: "{{given.zero_answer}}", pick: ["[0]", "[1]"]}
+    rows: [[starts, reported]]
+    marks:
+      - {id: extra, kind: highlight, at: ["starts:3/*"], tone: bad, reveal: starts}
+      - {id: ghost, kind: highlight, at: ["reported:3/*"], tone: bad, reveal: reported}
+
+  - id: fixed-top
+    title: Where each job's list of steps ends
+    look: sketch
+    say:
+      stages:
+        longjobs: "Two other jobs, from another set of rows. Each has one step missing. How far must a job's list of steps go to reach it?"
+        short: "Suppose we stop every job's list at step {{given.short_list[0][1]}}. Steps {{given.long_jobs[0][2]}} and {{given.long_jobs[1][2]}} are never built, so nothing is reported."
+        own: "Stop each list at the job's own step_count instead: {{given.own_list[0][1]}} for {{given.own_list[0][0]}}, {{given.own_list[1][1]}} for {{given.own_list[1][0]}}. Now both missing steps are found, however long a job is."
+    figures:
+      - id: longjobs
+        form: grid
+        title: "Two long jobs"
+        reveal: [{id: longjobs, role: setup, label: "two long jobs and the step each one missed"}]
+        grid:
+          style: table
+          columns: [job_code, step_count, missing_step]
+          from: {each: "{{given.long_jobs}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: short
+        form: grid
+        title: "One fixed end for all"
+        reveal: [{id: short, role: answer, label: "what a list with one fixed end finds"}]
+        grid:
+          style: table
+          columns: [job_code, last_built, found]
+          from: {each: "{{given.short_list}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: own
+        form: grid
+        title: "Each job's own step_count"
+        reveal: [{id: own, role: answer, label: "what a list with each job's own end finds"}]
+        grid:
+          style: table
+          columns: [job_code, last_built, found]
+          from: {each: "{{given.own_list}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[longjobs], [short, own]]
+    marks:
+      - {id: lost, kind: highlight, at: ["short:0/*", "short:1/*"], tone: bad, reveal: short}
+      - {id: caught, kind: highlight, at: ["own:0/*", "own:1/*"], tone: good, reveal: own}
+
+  - id: number-only
+    title: Asking only if a step number was recorded
+    look: sketch
+    say:
+      stages:
+        seen: "Now drop the steps that ran. Suppose we look only at step_number and ignore the job. Every number up to {{given.numbers_seen[2][0]}} was recorded by some job."
+        covered: "So each missing step looks as if it ran. {{given.hidden_by[0][0]}} never ran step {{given.hidden_by[0][1]}}, but {{given.hidden_by[0][2]}} did, and that hides it. This query returns {{given.hidden_count}} rows, not {{given.missing_count}}. The job must match too."
+    figures:
+      - id: seen
+        form: grid
+        title: "Step numbers in the records"
+        reveal: [{id: seen, role: setup, label: "each recorded step number and the jobs that ran it"}]
+        grid:
+          style: table
+          columns: [step_number, jobs_that_ran_it]
+          from: {each: "{{given.numbers_seen}}", pick: ["[0]", "[1]"]}
+      - id: covered
+        form: grid
+        title: "Missing steps"
+        reveal: [{id: covered, role: answer, label: "each missing step and the other jobs that hide it"}]
+        grid:
+          style: table
+          columns: [job_code, step_number, hidden_by]
+          from: {each: "{{given.hidden_by}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[seen, covered]]
+    marks:
+      - {id: masked, kind: highlight, at: ["covered:0/*", "covered:1/*", "covered:2/*"], tone: bad, reveal: covered}
+
+  - id: match
+    title: Each step against its own job's records
+    look: sketch
+    say:
+      stages:
+        records: "The records again. A record counts for a step only if both its job_code and its step_number are the same."
+        steps: "Beside each step stand the records that match it. {{given.matched[0][0]}} step {{given.matched[0][1]}} has {{given.box_repeats}}, but it is still one row. The grey steps ran, so they are dropped."
+        kept: "NOT EXISTS keeps a step only when no record matches it. Each step is in the list once, so it comes back once. ORDER BY sorts by job_code, then step_number."
+    figures:
+      - id: records
+        form: grid
+        title: "step_entries"
+        reveal: [{id: records, role: setup, label: "the records"}]
+        grid:
+          style: table
+          columns: [entry_id, job_code, step_number]
+          from: {each: "{{given.entries}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: steps
+        form: grid
+        title: "Every step that should exist"
+        reveal: [{id: steps, role: answer, label: "each step with the records that match it"}]
+        grid:
+          style: table
+          columns: [job_code, step_number, entry_ids]
+          from: {each: "{{given.matched}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: kept
+        form: grid
+        title: "The answer"
+        reveal: [{id: kept, role: answer, label: "the steps with no matching record"}]
+        grid:
+          style: table
+          columns: [job_code, step_number]
+          from: {each: "{{given.answer}}", pick: ["[0]", "[1]"]}
+    rows: [[records, steps], [kept]]
+    marks:
+      - {id: ran, kind: highlight, at: ["steps:0/*", "steps:2/*", "steps:5/*", "steps:6/*"], tone: muted, reveal: steps}
+      - {id: gaps, kind: highlight, at: ["steps:1/*", "steps:3/*", "steps:4/*"], tone: good, reveal: steps}
+      - {id: result, kind: highlight, at: ["kept:0/*", "kept:1/*", "kept:2/*"], tone: good, reveal: kept}
+
+  - id: one-list
+    title: One list of numbers shared by all jobs
+    look: sketch
+    say:
+      stages:
+        numbers: "Another way to get the steps: make one list of numbers, up to the largest step_count of any job."
+        fits: "Each job takes the numbers up to its own step_count and leaves the rest. {{given.fits[3][0]}} takes none, so it needs no special test."
+        joined: "LEFT JOIN puts each step beside its own job's records, or NULL if there are none. {{given.left_joined[0][0]}} has {{given.box_repeats}} records of step {{given.left_joined[0][1]}}, so that step comes {{given.box_repeats}} times."
+        listed: "WHERE keeps only the NULL rows, the steps with no record. {{given.left_joined[0][0]}}'s repeated rows are dropped, so each missing step comes back once."
+    figures:
+      - id: numbers
+        form: grid
+        title: "numbers"
+        reveal: [{id: numbers, role: setup, label: "one list of numbers"}]
+        grid:
+          style: table
+          columns: [n]
+          from: {each: "{{given.one_list}}", pick: ["[0]"]}
+      - id: fits
+        form: grid
+        title: "What each job takes"
+        reveal: [{id: fits, role: answer, label: "the numbers each job takes and leaves"}]
+        grid:
+          style: table
+          columns: [job_code, step_count, takes, leaves]
+          from: {each: "{{given.fits}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: joined
+        form: grid
+        title: "Steps with their records"
+        reveal: [{id: joined, role: answer, label: "each step beside its records, or NULL"}]
+        grid:
+          style: table
+          columns: [job_code, n, entry_id]
+          from: {each: "{{given.left_joined}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: listed
+        form: grid
+        title: "The answer"
+        reveal: [{id: listed, role: answer, label: "the steps whose record is NULL"}]
+        grid:
+          style: table
+          columns: [job_code, step_number]
+          from: {each: "{{given.list_answer}}", pick: ["[0]", "[1]"]}
+    rows: [[numbers, fits], [joined, listed]]
+    marks:
+      - {id: ran, kind: highlight, at: ["joined:0/*", "joined:1/*", "joined:3/*", "joined:6/*", "joined:7/*"], tone: muted, reveal: listed}
+      - {id: gaps, kind: highlight, at: ["joined:2/*", "joined:4/*", "joined:5/*"], tone: good, reveal: joined}
+      - {id: result, kind: highlight, at: ["listed:0/*", "listed:1/*", "listed:2/*"], tone: good, reveal: listed}
