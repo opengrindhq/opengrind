@@ -13,8 +13,9 @@ function findCheapestPrice(n, flights, src, dst, k) {
     for (let round = 0; round <= k; round++) {
         const before = cost.slice();
         for (const [a, b, price] of flights) {
-            if (before[a] + price < cost[b]) {
-                cost[b] = before[a] + price;
+            const total = before[a] + price;
+            if (total < cost[b]) {
+                cost[b] = total;
             }
         }
     }

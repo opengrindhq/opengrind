@@ -7,8 +7,12 @@ function diameterOfBinaryTree(root) {
         }
         const left = depth(node.left);
         const right = depth(node.right);
-        best = Math.max(best, left + right);
-        return 1 + Math.max(left, right);
+        // bend: the longest path whose highest node is this one.
+        const bend = left + right;
+        best = Math.max(best, bend);
+        // up: what this node hands its parent, its taller side plus the edge to the parent.
+        const up = 1 + Math.max(left, right);
+        return up;
     }
 
     depth(root);

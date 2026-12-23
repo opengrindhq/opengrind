@@ -13,7 +13,8 @@ public:
         for (int x : nums) {
             // Go down from the target so each number is used at most once.
             for (int s = target; s >= x; s--) {
-                if (reach[s - x]) reach[s] = true;
+                int rest = s - x;
+                if (reach[rest]) reach[s] = true;
             }
         }
         return reach[target];

@@ -3,9 +3,10 @@ def search(nums: list[int], target: int) -> int:
     low, high = 0, len(nums) - 1
     while low < high:
         mid = (low + high) // 2
-        if nums[mid] == target:
+        middle = nums[mid]
+        if middle == target:
             return mid
-        if nums[mid] < target:
+        if middle < target:
             low = mid + 1
         else:
             high = mid - 1
