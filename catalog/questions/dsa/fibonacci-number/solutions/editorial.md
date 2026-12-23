@@ -1,28 +1,37 @@
 ## Recurse from the definition
 
-The definition is already a recursion: the value at `n` is the sum of the values at `n - 1` and `n - 2`, and positions 0 and 1 stop it. The code writes that down directly.
+The rule for each value is given, but it doesn't give the value directly. To know the value at position `n`, we first need the two values before it.
 
-It is correct, and with `n` at most 30 it finishes quickly enough to be a fair first attempt. Every call makes two more calls, and the same small positions are worked out again and again. Asking for position 30 makes well over a million calls. The cost roughly doubles with each step up in `n`: O(2^n) time, and O(n) space for the call stack. The limit keeps it workable here, but the growth is the lesson.
+The simplest way is to ask for them. A function that finds the value at `n` can call itself for `n - 1` and `n - 2`, then add what comes back. It stops at positions 0 and 1, whose values are given.
+
+The picture below finds the value at position 4. The purple box is the sum being made, and the blue boxes are the two values it adds. Watch position 2: it turns orange when it is worked out a second time.
+
+<figure data-figure="calls"></figure>
+
+This is correct, because every sum follows the rule itself. But no answer is kept, so the same position is worked out each time it is needed. That happens more and more as `n` grows. Position 4 takes 9 calls, and position 30 takes 2,692,537.
+
+Each call makes at most two more, and the tree is `n` levels deep. That is O(2^n) time. The calls waiting on each other take O(n) space.
 
 ## Keep the last two values
 
-Each value depends only on the two before it. So keep just those two. Start with the pair (0, 1). Each step turns the pair (a, b) into (b, a + b). After `n` steps the first value of the pair is the answer.
+Start from the other end. The first two values are known, and adding them gives the third. Each value is then worked out once, on the way up to `n`.
 
-Take `n = 9`:
+Each sum needs only the two values just before it. So keep two numbers, `older` and `newer`, standing on neighbouring positions. Their sum is the next value. Then both move up one position, and the value `older` stood on is never needed again.
 
-| Step | Pair (a, b) |
-|---|---|
-| 0 | (0, 1) |
-| 1 | (1, 1) |
-| 2 | (1, 2) |
-| 3 | (2, 3) |
-| 4 | (3, 5) |
-| 5 | (5, 8) |
-| 6 | (8, 13) |
-| 7 | (13, 21) |
-| 8 | (21, 34) |
-| 9 | (34, 55) |
+The picture below does this for the same `n = 4`. Each step adds the two blue boxes, then moves both names up. Watch the crossed-out boxes: they are the values we no longer hold.
 
-The first value after nine steps is 34, which is the value at position nine.
+<figure data-figure="keep-two"></figure>
 
-The loop runs `n` times with constant work each time: O(n) time and O(1) space. For `n` up to 30 the answer is at most 832040, so it fits in an ordinary integer.
+Building each answer from smaller answers already known is called dynamic programming. Here only the last two answers are ever stored.
+
+### Why it's correct
+
+`older` starts on position 0 and `newer` on position 1. Each pass moves both up by exactly one, and the sum it makes is the rule of the sequence. So after `n` passes, `older` stands on position `n`.
+
+That is why we return `older`. Returning `newer` goes one position too far: on `n = 6` it gives 13, but the answer is 8. It also gives 1 on `n = 0`, where no pass runs and the answer is 0.
+
+The order inside the loop matters too. Make the sum first, then move `older`, then `newer`. If `older` moves first, the sum adds `newer` to itself, and `n = 5` returns 16, not 5.
+
+### Cost
+
+The loop runs `n` times and makes one addition each time, so it takes O(n) time. It keeps the same few numbers however large `n` is, so it uses O(1) space. The largest answer, at position 30, is 832,040, which fits in a 32-bit integer.
