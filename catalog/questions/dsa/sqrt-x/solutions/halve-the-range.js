@@ -2,7 +2,8 @@ function mySqrt(x) {
     let low = 0, high = x, answer = 0;
     while (low <= high) {
         const mid = Math.floor((low + high) / 2);
-        if (mid * mid <= x) {
+        const square = mid * mid;
+        if (square <= x) {
             answer = mid;
             low = mid + 1;
         } else {

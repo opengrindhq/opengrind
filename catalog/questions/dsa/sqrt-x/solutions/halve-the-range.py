@@ -3,7 +3,8 @@ def my_sqrt(x):
     answer = 0
     while low <= high:
         mid = (low + high) // 2
-        if mid * mid <= x:
+        square = mid * mid
+        if square <= x:
             answer = mid
             low = mid + 1
         else:

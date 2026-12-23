@@ -1,6 +1,10 @@
-Given a whole number `x` that is zero or more, find its integer square root: the largest whole number whose square is at most `x`. Round any fraction down.
+Given an integer `x` that is zero or more, return its integer square root. That is the largest whole number whose square is at most `x`. The square of a number is the number times itself.
 
-Do not use a power function, an exponent operator, or a fractional exponent such as one half. Work out the answer from the comparisons you make.
+When the exact root has a fraction, round it down.
+
+<figure data-figure="question"></figure>
+
+Do not use a square root function, a power function or an exponent operator, such as `x ** 0.5`.
 
 ## Constraints
 

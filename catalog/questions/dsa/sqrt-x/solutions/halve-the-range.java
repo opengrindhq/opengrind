@@ -3,7 +3,8 @@ class Solution {
         long low = 0, high = x, answer = 0;
         while (low <= high) {
             long mid = (low + high) / 2;
-            if (mid * mid <= x) {
+            long square = mid * mid;
+            if (square <= x) {
                 answer = mid;
                 low = mid + 1;
             } else {
