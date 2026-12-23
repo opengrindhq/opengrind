@@ -1,10 +1,16 @@
-A binary tree is given by its root. Each node holds an integer, and it has at most one left child and at most one right child.
+You are given the root of a binary tree. Each node holds an integer.
 
-Rearrange the tree in place so that it becomes one long chain. Each node's right child must be the next node in the chain, and every left child must be empty. The chain lists the nodes in the order a pre-order walk visits them: a node first, then everything in its left subtree, then everything in its right subtree.
+Rearrange the tree in place into one chain that uses only right links. Every node's left child must be empty, and its right child must be the next node in the chain. The last node has no right child.
 
-The tree is given as a list in level order: the root first, then the two child slots of each node in turn, with `null` for a missing child. Trailing `null` entries are left out. Change the tree you are given. The function returns nothing, and the tree is read back afterwards in the same form. An empty tree stays empty.
+The chain lists the nodes in pre-order: a node first, then everything in its left subtree, then everything in its right subtree. The picture shows the first example, before the change.
 
-Once you have a working answer, see whether you can do it with only a fixed amount of extra memory beyond the tree itself.
+<figure data-figure="question"></figure>
+
+Change the tree you are given and return nothing. An empty tree stays empty. Values may repeat; keep every node.
+
+In the examples, a tree is written as a list in level order: the root, then the left and right child of each node in turn. `null` marks a missing child, and `null`s at the end are left out. The changed tree is shown the same way.
+
+Once you have a working answer, try to use only a fixed amount of extra memory.
 
 ## Constraints
 
