@@ -1,28 +1,33 @@
 ## Pattern
 
-Choose greedily among spans. Take the choice that keeps the most room for the spans that come after it.
+Greedy on sorted intervals. Sort by right end, then decide each balloon once, comparing its start with the last arrow.
 
 ## Key insight
 
-Shoot at the earliest right end among the balloons still unburst. That shot bursts every balloon that is still reachable from that point. No other point can reach more of the balloons that start later, because a later shot misses any balloon that ends before it. Sort by right end and one pass finishes the job.
+Shoot the balloon that ends first at its right end. No arrow that bursts it can stand further right, and sliding one there never loses a balloon, because all the others end there or later.
 
 ## Questions that lead there
 
-1. How many balloons can one arrow burst? Describe the shot that bursts the most.
-2. Pick a balloon that is still unburst. Where could you shoot to burst it? Is one spot better than another?
-3. Think about where the other balloons start. Which spot reaches the most of the balloons that come later?
-4. If you shoot at a balloon's right end, which other balloons does the shot also burst?
-5. After that shot, which balloon is the first one still unburst?
-6. In what order would you need to look at the balloons to find that balloon quickly?
+1. Show `question`. Where could one arrow stand to burst two of these balloons? Does an arrow at the very end of a balloon burst it?
+2. Look at the balloon that ends first. Some arrow must burst it. How far right can that arrow stand?
+3. Show `slide` up to the arrow at the balloon's start. Which balloons does it burst, and which does it just miss?
+4. Slide that arrow to the balloon's end. Can it lose a balloon it burst before? Why not? Show the last stage.
+5. That arrow is placed. What do you do with the balloons left? Show `rounds`, then step through it.
+6. How much does each round read? What does that come to for 100,000 balloons that need an arrow each?
+7. In which order did the rounds need the balloons? How could you get that order once?
+8. Now you walk in that order. What is the one thing to remember about the arrows so far? Show `walk`, then step through it.
+9. The next balloon starts before the last arrow. Why must that arrow have burst it?
+10. Look at the green balloons at the end of `walk`. Do any two share a point? What does that say about the fewest arrows?
+11. What if you joined overlapping balloons into one stretch and shot once for each? Show `merged`, then step through it.
 
 ## Traps
 
-- **Treating touching balloons as separate.** Ask: "If one balloon ends at 2 and the next starts at 2, can one arrow burst both?" Let them run `touching-pair`.
-- **Merging spans into one.** Ask: "Can one arrow burst three balloons whose spans overlap in a chain, when no single point is shared by all three?" Let them run `chain-of-overlaps`.
-
-- **Sorting with a subtraction.** Ask: "What is the difference between the largest and the smallest possible end, and does it fit in 32 bits?" Let them run `extreme-ends-overlap`.
+- **Merging overlapping balloons into one.** Ask whether one arrow can burst three balloons that overlap only in a chain. Let them run `chain-of-overlaps`.
+- **Counting a touch as a miss.** Ask whether an arrow at 2 bursts a balloon that starts at 2. Let them run `touching-pair`.
+- **Sorting with a subtraction in Java or C++.** Ask how far apart two ends can be, and whether that fits in 32 bits. Let them run `extreme-ends-overlap`.
 
 ## Prerequisites
 
-- Sorting by a key, and comparing the keys.
-- Closed intervals, and checking whether a point lies inside one.
+- Sorting a list of pairs by one of the two numbers.
+- Telling whether a point lies inside an interval whose ends count.
+- Saying why a greedy step is safe, at least informally.
