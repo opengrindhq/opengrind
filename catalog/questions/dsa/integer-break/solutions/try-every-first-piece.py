@@ -1,9 +1,17 @@
 def integer_break(n):
     def best(m):
-        # The best product for m, where m may stay whole as a single piece.
-        result = m
+        # The most a rest of m can give, kept whole or cut again.
+        most = m
         for first in range(1, m):
-            result = max(result, first * best(m - first))
-        return result
+            rest = m - first
+            most = max(most, first * best(rest))
+        return most
 
-    return max(first * best(n - first) for first in range(1, n))
+    answer = 0
+    # n itself can't stay whole, so its first piece is always smaller than n.
+    for first in range(1, n):
+        rest = n - first
+        rest_most = best(rest)
+        product = first * rest_most
+        answer = max(answer, product)
+    return answer

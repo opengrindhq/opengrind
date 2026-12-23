@@ -1,4 +1,8 @@
-Take a whole number `n` and write it as a sum of two or more positive whole numbers. Multiply those numbers together. Return the largest product that any such sum can give.
+You are given a positive integer `n`. Cut it into two or more positive integers that add up to `n`, then multiply those pieces together.
+
+Return the largest product you can get. Pieces may repeat. Keeping `n` whole doesn't count, because there must be at least two pieces.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
