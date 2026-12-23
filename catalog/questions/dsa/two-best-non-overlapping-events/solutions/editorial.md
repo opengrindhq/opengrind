@@ -1,6 +1,6 @@
 ## Check every pair of events
 
-Any two events might be the best pair, but only if they don't clash. The most valuable ones often do.
+Any two events might be the best pair, but only if they don't clash. The two most valuable ones may share a moment.
 
 The simplest way is to try every pair. Take one event as the first of the pair. Any event that starts after it ends can go second, and we add their values. The total to beat is the best single event, because attending just one is allowed.
 
