@@ -609,12 +609,15 @@ struct MakeGoalRow: View {
 /// A date that may be left out: "Optional" until one is asked for.
 struct OptionalDateField: View {
     @Binding var date: Date?
+    /// In a card over a page the field is taller and the panel's colour.
+    var onPage = false
     /// The first day on offer. Set when the field opens and lowered only for an earlier date from outside (Set a goal bringing back the
     /// goal's passed date), so a date that has passed stays and can still be changed, and stepping can't walk further back.
     @State private var earliest: Date
 
-    init(date: Binding<Date?>) {
+    init(date: Binding<Date?>, onPage: Bool = false) {
         _date = date
+        self.onPage = onPage
         _earliest = State(initialValue: Self.earliest(current: date.wrappedValue, today: Date()))
     }
 
@@ -630,22 +633,25 @@ struct OptionalDateField: View {
     }
 
     var body: some View {
+        let height = onPage ? 34 : Metrics.fieldHeight
         Group {
             if let current = date {
-                HStack(spacing: 6) {
-                    DatePicker("Interview date", selection: Binding(get: { current }, set: { date = $0 }), in: Self.floor(earliest, holding: current)..., displayedComponents: .date)
-                        .labelsHidden()
-                        .datePickerStyle(.field)
-                    Button { date = nil } label: {
-                        Image(systemName: "xmark.circle.fill").font(.ui(13)).foregroundStyle(Palette.label3)
+                FieldChrome(height: height, onPage: onPage) {
+                    HStack(spacing: 6) {
+                        PlainDateField(date: Binding(get: { current }, set: { date = $0 }), earliest: Self.floor(earliest, holding: current))
+                            .fixedSize()
+                        Spacer(minLength: 0)
+                        Button { date = nil } label: {
+                            Image(systemName: "xmark.circle.fill").font(.ui(13)).foregroundStyle(Palette.label3)
+                        }
+                        .buttonStyle(.plain)
+                        .help("No interview date")
+                        .accessibilityLabel("No interview date")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("No interview date")
                 }
-                .frame(minHeight: Metrics.fieldHeight)
             } else {
                 Button { date = Calendar.current.date(byAdding: .day, value: 21, to: Date()) } label: {
-                    FieldChrome {
+                    FieldChrome(height: height, onPage: onPage) {
                         Text("Optional").foregroundStyle(Palette.label3).frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
@@ -655,5 +661,40 @@ struct OptionalDateField: View {
             }
         }
         .onChange(of: date) { _, date in earliest = Self.floor(earliest, holding: date) }
+    }
+}
+
+/// AppKit's date field with no box of its own, for inside `FieldChrome`: SwiftUI's always draws one.
+private struct PlainDateField: NSViewRepresentable {
+    @Binding var date: Date
+    let earliest: Date
+
+    func makeNSView(context: Context) -> NSDatePicker {
+        let picker = NSDatePicker()
+        picker.datePickerStyle = .textField
+        picker.datePickerElements = .yearMonthDay
+        picker.isBordered = false
+        picker.isBezeled = false
+        picker.drawsBackground = false
+        picker.focusRingType = .none
+        picker.target = context.coordinator
+        picker.action = #selector(Coordinator.changed(_:))
+        picker.setAccessibilityLabel("Interview date")
+        return picker
+    }
+
+    func updateNSView(_ picker: NSDatePicker, context: Context) {
+        context.coordinator.date = $date
+        picker.isEnabled = context.environment.isEnabled
+        picker.minDate = earliest
+        if picker.dateValue != date { picker.dateValue = date }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(date: $date) }
+
+    @MainActor final class Coordinator: NSObject {
+        var date: Binding<Date>
+        init(date: Binding<Date>) { self.date = date }
+        @objc func changed(_ picker: NSDatePicker) { date.wrappedValue = picker.dateValue }
     }
 }
