@@ -1,27 +1,33 @@
 ## Pattern
 
-Turn the problem into a running total, then count how many earlier positions had a total that makes the piece right.
+A running count of odd numbers from the front of the list, and a table of how many times each count has come up.
 
 ## Key insight
 
-The number of odd values between two positions is the difference of two running totals. So a piece is nice when its right end's total is k more than its left end's total. Keep a count of how often each total has appeared so far, and each position becomes a single lookup.
+The number of odd numbers in a piece is the running count at its end minus the running count just before its start. So the nice pieces that end here are counted by one question: how many times did the current count minus `k` come up before?
 
 ## Questions that lead there
 
-1. Only the odd values matter. How could you turn the list into something easier to count?
-2. If you know the running total at two positions, how many odd values lie between them?
-3. For a fixed right end, which left ends give exactly k odd values?
-4. Do you need to look at each left end one by one, or could you remember how many have each total?
-5. What total should the table hold before the first value is read?
-6. So at each position, what do you add to the answer and what do you record?
+1. Show `question`. Can you find a piece that holds exactly 2 odd numbers? Is there another with the same end?
+2. How would you count them all with no cleverness? Show `every-piece`, then step through it.
+3. Why is it safe to stop a row once its count goes above `k`?
+4. When does stopping early not help, and how many pieces is that for 50,000 numbers?
+5. Keep one odd count from the front of 8, 5, 7, 6. What is it after each number?
+6. The count at the end is 2, and before the 7 it was 1. How many odd numbers does the piece 7, 6 hold?
+7. So if the count now is 1 and `k` is 1, what must the count have been before a nice piece?
+8. How could you know how many times that count came up, without looking back? Show `running-odds`, then step through it.
+9. At the 5, one look finds two pieces. Which two, and what do they have in common?
+10. Why does the table start with count 0 seen once?
 
 ## Traps
 
-- **Counting at least k.** Ask whether a piece with more odd values than k should count. Let them run `one-odd-trap`.
-- **Leaving out the empty start.** Ask which pieces start at the first value and what they match. Let them run `prefix-trap`.
+- **Counting pieces with too many odd numbers.** Ask: "Is a piece with two odd numbers nice when k is 1?" Let them run `one-odd-trap`.
+- **Leaving out the empty start.** Ask: "What was the count before the first number, and where is it recorded?" Let them run `prefix-trap`.
+- **Finding only one start for each end.** Ask what happens to the odd count when an even number at the front of a piece is dropped. Then show the running count picture at the 5, and let them run `example-4`.
+- **Looking up a count below 0.** Ask what the table should answer when fewer than k odd numbers have been read. Let them run `one-even`.
 
 ## Prerequisites
 
-- Running totals over an array.
-- Counting with a map or a table.
-- Odd and even values, and the remainder after dividing by two.
+- Arrays and a single pass over them.
+- Telling odd from even with the remainder after dividing by two.
+- Counting how often each value comes up, in an array or a hash map.

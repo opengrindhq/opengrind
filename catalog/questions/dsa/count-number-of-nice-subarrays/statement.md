@@ -1,8 +1,8 @@
-A contiguous piece of `nums` is nice when it contains exactly `k` odd values. Count the nice pieces.
+You get a list of positive integers `nums` and an integer `k`. A piece is one or more numbers that sit next to each other in the list. A piece is nice when it holds exactly `k` odd numbers. Return how many nice pieces there are.
 
-Two pieces count as different when they start or end at different positions, even if they hold the same values.
+Pieces at different positions count separately, even when they hold the same numbers. If no piece is nice, return 0.
 
-Return that count.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
