@@ -30,7 +30,7 @@ This is a topological sort of the reversed graph, the same graph with every arro
 
 A node is settled only when all its arrows lead to safe nodes. Whichever arrow a route takes first, it goes on from a safe node, so it must end.
 
-A node that is never settled keeps an arrow to another node that is never settled. Follow those arrows and you never reach a dead end. So a route can go on for ever, and the node is not safe. Nodes 0, 1 and 2 are stuck this way, and so is node 3, which only leads into the loop.
+A node that is never settled keeps an arrow to a node that is never settled, maybe itself. Follow those arrows and you never reach a dead end. So a route can go on for ever, and the node is not safe. Nodes 0, 1 and 2 are stuck this way, and so is node 3, which only leads into the loop.
 
 ### The traps
 
