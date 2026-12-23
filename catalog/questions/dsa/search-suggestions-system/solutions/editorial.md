@@ -20,7 +20,7 @@ From there, read down. Stop after three names, at the first name that doesn't ma
 
 ### Find the start by halving
 
-Reading from the top to find the start would be slow. Binary search does it by halving. Compare the prefix with the middle name. If the middle name is smaller, so is everything before it. If it isn't, nothing after it is smaller either. Either way, about half of the names are settled by one look.
+Reading from the top to find the start would be slow. Binary search does it by halving. Compare the prefix with the middle name. If the middle name is smaller, so is everything before it. If it isn't, nothing after it is smaller either. Either way, one look settles about half of the names still open.
 
 The picture below runs one search for each letter typed. Orange names are smaller than the prefix, and blue names are not. The first blue name is the start.
 
