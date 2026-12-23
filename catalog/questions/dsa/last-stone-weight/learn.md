@@ -1,26 +1,31 @@
 ## Pattern
 
-Repeatedly remove the largest item from a set that changes after each removal.
+Take the largest item again and again from a pile that changes after each take. Use a max-heap.
 
 ## Key insight
 
-Each turn needs only the two heaviest stones, and a smash puts back at most one stone. A structure that hands back the largest item quickly means you never sort the whole pile again.
+Each turn needs only the two heaviest stones, and at most one stone goes back. A max-heap always has its heaviest stone on top, so the rest never have to be sorted.
 
 ## Questions that lead there
 
-1. Which two stones does each turn use? Does the rule ever care about the others?
-2. How would you find the two heaviest stones in a pile you sort once?
-3. After a smash, how much of the pile has changed?
-4. What if the pile changes a lot? Would you want to sort it again every turn?
-5. What should happen to the heavier stone when the two differ?
-6. How many turns can there be for a pile of n stones?
+1. Show `question`. Which two stones meet first, and what is left of them?
+2. That leftover goes back on the pile. Which two stones meet next?
+3. How would you find the pair every turn with no cleverness at all? Show `sort-again`, then step through it.
+4. Compare one row with the next. How many stones left, and how many are new?
+5. So how much of each new sort is work we had already done?
+6. What does a turn need to know about the stones it doesn't take?
+7. What would you want a pile to do for you, then? Show `heaviest-on-top` at its start. Is that heap sorted?
+8. Step through it. Before each step, ask which two stones come out and whether the leftover goes to the front.
+9. How many turns can `n` stones take, and what does each turn cost?
 
 ## Traps
 
 - **Smashing the two lightest stones.** Ask: "Which two stones does the rule name?" Let them run `small-pair-trap`.
-- **Discarding both stones after an unequal smash.** Ask: "What is left after the two stones meet?" Let them run `unequal-pair`.
+- **Losing the leftover after an unequal smash.** Ask: "What is still on the pile now?" Let them run `unequal-pair`.
+- **Reading the top of an empty heap.** Ask what is left of two equal stones. Let them run `equal-pair`.
+- **A heap with the lightest on top.** Ask which end their language's heap gives back first.
 
 ## Prerequisites
 
 - Sorting a list and reading its ends.
-- Priority queues, or a heap, and what the top element is.
+- What a heap does: it gives back its top item, and takes in a new one, in O(log n) time.

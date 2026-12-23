@@ -7,8 +7,9 @@ class Solution {
         while (heap.size() > 1) {
             int heavier = heap.poll();
             int lighter = heap.poll();
-            if (heavier != lighter) {
-                heap.add(heavier - lighter);
+            int leftover = heavier - lighter;
+            if (leftover > 0) {
+                heap.add(leftover);
             }
         }
         return heap.isEmpty() ? 0 : heap.peek();
