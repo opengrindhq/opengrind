@@ -23,7 +23,7 @@ Every path has one highest node, and the longest path there is the left height p
 
 - **Measuring only the root.** Ask: "Does the longest path have to touch the root?" Let them run `bend-below-root`, then `off-root-trap`.
 - **Taking the deepest leaf.** Ask whether a path can climb first and then go down. Let them run `bend-below-root`.
-- **Handing up the bend.** Ask: "When a path goes on to the parent, how many sides of this node can it use?" Point at node 50 in the heights-up picture.
+- **Handing up the bend.** Ask: "When a path goes on to the parent, how many sides of this node can it use?" Point at node 50 in the heights-up picture. Then let them run `bend-below-root`: it gives 5, not 4.
 - **Counting nodes instead of edges.** Let them run `single-node` and see that one node gives 0.
 
 ## Prerequisites

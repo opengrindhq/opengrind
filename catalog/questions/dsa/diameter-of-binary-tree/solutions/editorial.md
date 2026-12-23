@@ -34,7 +34,7 @@ Each node then does three things:
 
 A node needs both children's heights first, so children finish before their parent. This order is called post-order, and recursion gives it to us: the two calls come before the sum.
 
-The picture below runs it. The number under a node is what it handed up. Watch node 50: it adds the 2 and the 2 from its children.
+The picture below runs it. The number beside a node is what it handed up. Watch node 50: it adds the 2 and the 2 from its children.
 
 <figure data-figure="heights-up"></figure>
 
