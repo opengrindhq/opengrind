@@ -1,8 +1,10 @@
-You are given two strings, `str1` and `str2`. Return a string that is as short as possible and that holds both `str1` and `str2` inside it, each one in order.
+You are given two strings, `str1` and `str2`. Return a shortest string that holds both of them.
 
-A string `s` counts as inside `t` when `s` can be made by crossing out some letters of `t` and keeping the rest in their original order. Crossing out no letters at all is allowed.
+<figure data-figure="question"></figure>
 
-If more than one string has the shortest length, return any of them.
+A string `t` holds `s` when you can cross out some letters of `t`, or none, and be left with exactly `s`. The letters you keep stay in their order, and they don't have to be next to each other.
+
+If several shortest strings hold both, return any one of them.
 
 ## Constraints
 

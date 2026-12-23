@@ -1,28 +1,34 @@
 ## Pattern
 
-Two words, and an answer that must hold both of them in order. The shortest answer comes from sharing as many letters as possible, so the question is about the longest shared run.
+Dynamic programming over two strings: a table with a cell for every pair of endings, filled from the ends back to the start. Then a walk from the front that reads the answer out of the table.
 
 ## Key insight
 
-The shortest answer has the length of both words minus the longest run they can share in order. A table of shared runs for every pair of tails tells you which letter to write at each step.
+One copy of a letter can serve both words, so the shortest answer is the one that shares the most letters in order. When the next letters match, write one for both. When they differ, write the one that leaves more to share. The table says how much that is for every pair of endings.
 
 ## Questions that lead there
 
-1. If the two words share no letters at all, how long is the shortest answer?
-2. A letter shared by both words can be written once. What has to be true for two letters to be shared?
-3. Pick the first letter of each word. If they match, what can you say about the shortest answer?
-4. If they don't match, which one should you write first, and how can you tell?
-5. Once you know the answer for every pair of tails, how do you build the answer from the front?
-6. How many pairs of tails are there, and how long does each one take to fill in?
+1. Show `question`. What is an easy string that holds both words, even if it is too long?
+2. Two words of 3 and 4 letters share nothing. How long is the shortest answer? What if two letters can be shared, in order?
+3. Read both words from the front. If the next letters match, why is it safe to write that letter once?
+4. If they differ, what happens if we write both? Show `write-both`, then step through it. Before the last step, ask which letter was wasted and why.
+5. So we write only one of them. What would we need to know to pick the right one?
+6. What should one cell of a table hold, if it is about what is left of each word?
+7. Which cells does it read when the letters match? When they differ? What if a word has run out?
+8. In what order must the cells be filled, so each one is ready when it is needed?
+9. Show `table`, then step through it. Before each step, ask which case it is and what the cell will be.
+10. Now the table is full. Show `walk` at its start. Which letter do we write first, and how does the table tell us?
+11. Step through `walk`. Before each step, ask which letter comes next. At the end, ask why no shorter answer exists.
 
 ## Traps
 
-- **Writing both letters on a mismatch.** Ask: "Could one of those letters match a later letter in the other word?" Let them run `trap-cat-act`.
-- **Joining at the largest overlap.** Ask: "Must the shared letters sit at the place where the words meet?" Let them run `trap-abc-xbc`.
-- **Missing the leftovers.** A word can run out first, and the rest of the other word must still be added. Let them run `short-inside-long`.
+- **Writing both letters on a mismatch.** Ask: "Could one of these letters match a later one in the other word?" Let them run `trap-cat-act`.
+- **Joining the words where they overlap.** Ask: "Must the shared letters sit where the words meet?" Let them run `trap-abc-xbc`.
+- **Missing the leftover letters.** Ask what is still unwritten when one word runs out. Let them run `short-inside-long`.
+- **Filling the table from the front.** Ask which cells must be ready before this one can be worked out. Let them run `abcd-bdca`.
 
 ## Prerequisites
 
-- Two-dimensional tables filled in a fixed order.
-- Subsequences: letters kept in their original order.
-- Building an answer by making one choice at a time.
+- Strings, and reading a letter by its position.
+- Two-dimensional arrays and two nested loops.
+- Subsequences: letters kept in their order, not always next to each other.
