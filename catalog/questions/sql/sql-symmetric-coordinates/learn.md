@@ -18,7 +18,7 @@ A spot with x equal to y is its own mirror, so finding a mirror proves nothing t
 ## Traps
 
 - **Matching raw stakes.** Repeated stakes multiply the matches. Ask: "How many rows does one pair give when one spot holds two stakes and its mirror holds three?" Let them run `duplicate-stakes`.
-- **Listing a lone diagonal stake.** They remove repeats and keep every row with x at most y. Ask: "One stake stands on (2,2). What is it paired with?" Let them run `lone-diagonal-only`.
+- **Listing a lone diagonal stake.** They remove repeats and keep every match with x at most y, without asking for a second stake. Ask: "One stake stands on (2,2). What is it paired with?" Let them run `lone-diagonal-only`.
 - **Listing a pair in both orders.** They keep every match. Ask: "Does the pair (1,9) and (9,1) appear once or twice in your result?" Let them run `one-way-only`.
 
 ## Prerequisites

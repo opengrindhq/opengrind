@@ -1,6 +1,6 @@
 A town plot is marked with stakes. We want every pair of spots that mirror each other, listed once.
 
-This is the example we follow to the end. Rows of one colour belong together: a spot and its mirror, or a spot on its own.
+This is the example we follow to the end. Rows of one colour stand on one spot or on its mirror.
 
 <figure data-figure="stakes"></figure>
 
@@ -20,13 +20,13 @@ Both rules need the stakes on a spot, and the second needs their number.
 
 ### Matching raw stakes loses the count
 
-A mirror is another row of the same table. So we join `plot_stakes` to itself, which is called a self-join. The condition swaps the columns: `b.grid_x = a.grid_y AND b.grid_y = a.grid_x`.
+The stakes on the mirror are rows of the same table. So we join `plot_stakes` to itself, which is called a self-join. The condition swaps the columns: `b.grid_x = a.grid_y AND b.grid_y = a.grid_x`.
 
 The first try joins the stakes as they are, and removes the repeats with `DISTINCT`.
 
 <figure data-figure="raw-match"></figure>
 
-The repeats came from joining stakes when the question is about spots. By the time `DISTINCT` tidies them up, a spot with two stakes and a spot with one are the same row.
+The repeats came from joining stakes when the question is about spots. Once `DISTINCT` has removed them, a spot with two stakes looks the same as a spot with one.
 
 ### Count the stakes on each spot first
 
@@ -85,7 +85,9 @@ Neither column is ever NULL here. If one could be, the join would drop those sta
 
 The grouping reads every stake once. An index on `(grid_x, grid_y)` lets it read the stakes already in order, with no sort. The join then works on spots, which may be far fewer than stakes.
 
-A mid-level answer gets the swapped join and handles the diagonal. A senior answer also says why `DISTINCT` comes too late, and what the raw join costs. A thousand stakes on one spot and a thousand on its mirror make a million rows in each order.
+The raw join can be repaired. Add `a.stake_id <> b.stake_id`, so that no stake matches itself, then keep `a.grid_x <= a.grid_y` and `DISTINCT`. The rows are right, since a diagonal spot then needs a second stake to match. But the join still builds every repeat before it removes them.
+
+A mid-level answer gets the swapped join and handles the diagonal. A senior answer also says why `DISTINCT` alone comes too late, and what the raw join costs. A thousand stakes on one spot and a thousand on its mirror make a million rows in each order.
 
 ### Check yourself
 
@@ -97,7 +99,7 @@ A mid-level answer gets the swapped join and handles the diagonal. A senior answ
 
 ## Keep the smaller spot of each pair, check the mirror with a subquery
 
-The two rules can also be two queries. The first takes each stake with x less than y and asks whether any stake sits on its mirror. `EXISTS` answers yes or no, so it never multiplies rows. The second takes the stakes on the diagonal and counts how many share the spot.
+The two rules can also be two queries. The first takes each stake with x less than y and asks whether any stake sits on its mirror. `EXISTS` answers yes or no, so each stake gives at most one row. The second takes the stakes on the diagonal and counts how many share the spot.
 
 ```sql
 SELECT grid_x AS first_x, grid_y AS first_y, grid_y AS second_x, grid_x AS second_y
@@ -114,4 +116,4 @@ ORDER BY first_x, first_y;
 
 Two stakes on (1,2) still give two equal rows. `UNION` removes repeats, and `UNION ALL` would not. Here removing them is safe, because each rule was tested before the rows were merged.
 
-This version reads close to the statement, one rule to a query. It wins when the two rules may change apart. It searches the table again for each stake it tests, so on a big table it needs the index on `(grid_x, grid_y)`. Without that index, prefer the counted version, which reads the stakes once and joins only spots.
+This version reads close to the statement, one rule to a query. It wins when one rule may change without the other. It searches the table again for each stake it tests, so on a big table it needs the index on `(grid_x, grid_y)`. Without that index, prefer the counted version, which reads the stakes once and joins only spots.
