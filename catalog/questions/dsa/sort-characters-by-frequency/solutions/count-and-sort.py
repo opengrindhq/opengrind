@@ -1,7 +1,10 @@
-from collections import Counter
-
-
 def frequency_sort(s: str) -> str:
-    counts = Counter(s)
+    counts = {}
+    for ch in s:
+        counts[ch] = counts.get(ch, 0) + 1
     # Most copies first; each character is written out as one block.
-    return "".join(ch * k for ch, k in sorted(counts.items(), key=lambda item: -item[1]))
+    blocks = sorted(counts.items(), key=lambda block: -block[1])
+    out = []
+    for ch, copies in blocks:
+        out.append(ch * copies)
+    return "".join(out)
