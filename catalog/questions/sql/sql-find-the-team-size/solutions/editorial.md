@@ -35,6 +35,10 @@ SELECT member_id,
 FROM crew_members;
 ```
 
+It returns what we wanted at the start.
+
+<figure data-figure="returned"></figure>
+
 ### Leave the order out
 
 Many window functions need an `ORDER BY` inside `OVER`, such as the ones that rank rows. It is easy to add one here out of habit.
@@ -77,6 +81,8 @@ FROM crew_members m;
 
 The table appears twice, so each copy gets a short name: `m` is the member we count for, and `o` is the row being tested.
 
+This approach works in old databases that have no window functions. It costs more: without an index on `crew_code`, it reads the whole table again for every member. With the index, each count still walks through the member's whole crew, so big crews stay slow. The window function counts each crew once.
+
 ### Don't join to the others
 
 A join can also bring a crew's members together. It is tempting to leave the member out of their own matches, then add one at the end.
@@ -90,5 +96,3 @@ A `LEFT JOIN` would keep Tess. It is simpler to let each member match their own 
 A member is a row, not a name. So count the rows.
 
 <figure data-figure="names"></figure>
-
-This approach works in old databases that have no window functions. It costs more: without an index on `crew_code`, it reads the whole table again for every member. With the index, each count still walks through the member's whole crew, so big crews stay slow. The window function counts each crew once.

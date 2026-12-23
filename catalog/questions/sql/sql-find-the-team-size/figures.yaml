@@ -9,20 +9,20 @@ tables:
     crews: |
       SELECT member_id, member_name, crew_code,
              CASE crew_code WHEN 'HARBOR' THEN 'c1' WHEN 'HILL' THEN 'c2' ELSE 'c3' END,
-             COUNT(*) OVER (PARTITION BY crew_code),
-             COUNT(*) OVER (PARTITION BY crew_code ORDER BY member_id)
+             COUNT(*) OVER (PARTITION BY crew_code)
       FROM crew_members ORDER BY crew_code, member_id
     crewmates: |
       SELECT (SELECT group_concat(member_id, ', ')
               FROM (SELECT o.member_id FROM crew_members o WHERE o.crew_code = m.crew_code ORDER BY o.member_id)),
-             CASE crew_code WHEN 'HARBOR' THEN 'c1' WHEN 'HILL' THEN 'c2' ELSE 'c3' END
+             CASE crew_code WHEN 'HARBOR' THEN 'c1' WHEN 'HILL' THEN 'c2' ELSE 'c3' END,
+             COUNT(*) OVER (PARTITION BY crew_code)
       FROM crew_members m ORDER BY m.crew_code, m.member_id
     so_far: |
-      SELECT m.member_id, m.crew_code,
+      SELECT m.member_id,
              (SELECT group_concat(member_id, ', ')
               FROM (SELECT o.member_id FROM crew_members o
                     WHERE o.crew_code = m.crew_code AND o.member_id <= m.member_id ORDER BY o.member_id)),
-             CASE crew_code WHEN 'HARBOR' THEN 'c1' WHEN 'HILL' THEN 'c2' ELSE 'c3' END
+             COUNT(*) OVER (PARTITION BY crew_code ORDER BY member_id)
       FROM crew_members m ORDER BY m.crew_code, m.member_id
     grouped: |
       SELECT crew_code, COUNT(*),
@@ -46,6 +46,7 @@ tables:
              COALESCE((SELECT group_concat(member_id, ', ')
                        FROM (SELECT o.member_id FROM crew_members o
                              WHERE o.crew_code = m.crew_code AND o.member_id <> m.member_id ORDER BY o.member_id)), 'nobody'),
+             (SELECT COUNT(*) FROM crew_members o WHERE o.crew_code = m.crew_code AND o.member_id <> m.member_id),
              CASE m.crew_code WHEN 'HARBOR' THEN 'c1' WHEN 'HILL' THEN 'c2' ELSE 'c3' END
       FROM crew_members m ORDER BY m.member_id
     paired: |
@@ -59,7 +60,7 @@ tables:
       SELECT 'rows', group_concat(member_id, ', '), COUNT(*) FROM
         (SELECT member_id FROM crew_members WHERE crew_code = 'HARBOR' ORDER BY member_id)
       UNION ALL
-      SELECT 'different names', group_concat(member_name, ', '), COUNT(*) FROM
+      SELECT 'names', group_concat(member_name, ', '), COUNT(*) FROM
         (SELECT DISTINCT member_name FROM crew_members WHERE crew_code = 'HARBOR' ORDER BY member_name)
     kept: SELECT member_id, member_name, COUNT(*) OVER (PARTITION BY crew_code) FROM crew_members ORDER BY member_id
     big: {value: true, sql: "SELECT crew_code FROM crew_members GROUP BY crew_code ORDER BY COUNT(*) DESC LIMIT 1"}
@@ -87,7 +88,7 @@ figures:
     say:
       stages:
         staff: "Each row is one member, and each colour is one crew. Members {{given.twin_a}} and {{given.twin_b}} are two people who are both called {{given.twin}}."
-        wanted: "We want every member's id and name, and beside them the number of members in the crew. {{given.big}} has {{given.big_size}}, so each of its members shows {{given.big_size}}. {{given.lone}} is alone in {{given.lone_crew}} and shows {{given.lone_size}}."
+        wanted: "Beside every member we want the number of members in the crew. {{given.big}} has {{given.big_size}}, so each of its members shows {{given.big_size}}, and {{given.lone}}, alone in {{given.lone_crew}}, shows {{given.lone_size}}."
     figures:
       - id: staff
         form: grid
@@ -113,7 +114,7 @@ figures:
     say:
       stages:
         gathered: "To count a crew, first bring its rows together. These are the same {{given.everyone}} members, with each crew's rows next to each other."
-        squashed: "GROUP BY crew_code turns each crew into one row, and COUNT(*) counts the rows that went in. The sizes are right, but {{given.everyone}} members became {{given.crew_total}} rows. We need a row for each member."
+        squashed: "GROUP BY crew_code turns each crew into one row, and COUNT(*) counts the rows that went in. The sizes are right, but {{given.everyone}} members became {{given.crew_total}} rows, and we need one for each member."
     figures:
       - id: gathered
         form: grid
@@ -139,8 +140,8 @@ figures:
     say:
       stages:
         lists: "PARTITION BY crew_code, inside OVER, splits the rows into one list for each crew. Unlike GROUP BY, it merges nothing: all {{given.everyone}} rows are still here."
-        looked-at: "The window is the set of rows that one row's count will read: every row in the same list, its own row too. {{given.solo}} is member {{given.solo_id}}, and {{given.solo_id}} is in the window. {{given.lone}} has only member {{given.lone_id}}, which is {{given.lone}}."
-        written: "COUNT(*) counts the rows in the window and writes the number on the row. Members of one crew have the same window, so they get the same size: {{given.big_size}} for all of {{given.big}}, {{given.lone_size}} for {{given.lone}}."
+        looked-at: "A row's window is the set of rows its count will read: its whole list. Its own row is in there too, so {{given.lone}}, member {{given.lone_id}}, still has one row to count."
+        written: "COUNT(*) counts the rows in the window and writes the number on the row. A crew shares one window, so every member of {{given.big}} gets {{given.big_size}}, and {{given.lone}} gets {{given.lone_size}}."
     figures:
       - id: lists
         form: grid
@@ -168,13 +169,26 @@ figures:
           from: {each: "{{given.crews}}", pick: ["[4]"], tone: "{{.[3]}}", tones: *crew}
     rows: [[lists, looked, written]]
 
+  - id: returned
+    title: The rows the query returns
+    look: sketch
+    say:
+      stages:
+        back: "The query returns one row for each of the {{given.everyone}} members, with that member's crew size. It counts by crew_code but doesn't have to return it."
+    reveal: [{id: back, role: answer}]
+    form: grid
+    grid:
+      style: table
+      columns: [member_id, member_name, crew_size]
+      from: {each: "{{given.kept}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[2]}}", tones: [{is: "3", tone: c1}, {is: "1", tone: c2}, {is: "2", tone: c3}]}
+
   - id: running
     title: The same count with ORDER BY inside OVER
     look: sketch
     say:
       stages:
-        stops-early: "ORDER BY member_id inside OVER changes the window. Now it starts at the crew's first member and stops at the current row, so member {{given.twin_a}}'s window holds only member {{given.twin_a}}."
-        too-small: "With ORDER BY the count runs up, and the red numbers are too small: member {{given.solo_id}} gets {{given.second_run}}, but {{given.big}} has {{given.big_size}} members. Without it, every window is the whole crew and every number is right."
+        stops-early: "ORDER BY member_id inside OVER changes the window: it starts at the crew's first member and stops at the current row. So member {{given.twin_a}}, the first in {{given.big}}, counts only member {{given.twin_a}}."
+        too-small: "Without the order, every window is the whole crew, and every count is right. The red counts are too small: member {{given.solo_id}} gets {{given.second_run}}, but {{given.big}} has {{given.big_size}} members."
     figures:
       - id: ordered
         form: grid
@@ -182,33 +196,36 @@ figures:
         reveal: [{id: stops-early, role: setup, label: the window that stops at the current row}]
         grid:
           style: table
-          columns: [member_id, crew_code, window]
-          from: {each: "{{given.so_far}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}", tones: *crew}
-      - id: compared
+          columns: [member_id, window, count]
+          from: {each: "{{given.so_far}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: whole
         form: grid
-        title: the count
-        reveal: [{id: too-small, role: answer, label: the count with the order and without it}]
+        title: without ORDER BY
+        reveal: [{id: too-small, role: answer, label: the window that holds the whole crew}]
         grid:
           style: table
-          columns: [with, without]
-          from: {each: "{{given.crews}}", pick: ["[5]", "[4]"]}
-    rows: [[ordered, compared]]
+          columns: [window, count]
+          from: {each: "{{given.crewmates}}", pick: ["[0]", "[2]"], tone: "{{.[1]}}", tones: *crew}
+    rows: [[ordered, whole]]
     marks:
-      - {id: low, kind: highlight, at: ["compared:0/0", "compared:1/0", "compared:4/0"], tone: bad, reveal: too-small}
+      - {id: crew-one, kind: highlight, at: ["ordered:0/0", "ordered:0/1", "ordered:1/0", "ordered:1/1", "ordered:2/0", "ordered:2/1"], tone: c1, reveal: stops-early}
+      - {id: crew-two, kind: highlight, at: ["ordered:3/0", "ordered:3/1"], tone: c2, reveal: stops-early}
+      - {id: crew-three, kind: highlight, at: ["ordered:4/0", "ordered:4/1", "ordered:5/0", "ordered:5/1"], tone: c3, reveal: stops-early}
+      - {id: low, kind: highlight, at: ["ordered:0/2", "ordered:1/2", "ordered:4/2"], tone: bad, reveal: too-small}
 
   - id: one-at-a-time
     title: One count for each member
     look: sketch
     say:
       stages:
-        ask: "Take two members, {{given.solo}} and {{given.lone}}. For each one, a small query inside the SELECT reads crew_members again."
-        test: "It asks every row one question: is your crew_code the same as this member's? {{given.solo}} gets a yes from each {{given.big}} row. {{given.lone}} gets one yes, from {{given.lone}}'s own row."
+        ask: "Another way that works: for each member, a small query inside the SELECT reads crew_members again. Take two members, {{given.solo}} and {{given.lone}}."
+        test: "The small query asks every row: is your crew_code the same as this member's? {{given.solo}} gets a yes from each {{given.big}} row, and {{given.lone}} gets one, from {{given.lone}}'s own row."
         add-up: "COUNT(*) counts the rows that said yes, so {{given.solo}} gets {{given.big_size}} and {{given.lone}} gets {{given.lone_size}}. The query does this for all {{given.everyone}} members, so every member keeps a row."
     figures:
       - id: outer
         form: grid
         title: two of the members
-        reveal: [{id: ask, role: setup, label: two members to count for}]
+        reveal: [{id: ask, role: setup, label: "two members, and the table to read"}]
         grid:
           style: table
           columns: [member_name, crew_code]
@@ -216,7 +233,7 @@ figures:
       - id: read
         form: grid
         title: crew_members
-        reveal: [{id: test, role: setup, label: each row tested against the member}]
+        reveal: [{id: ask, role: setup, label: "two members, and the table to read"}]
         grid:
           style: table
           columns: [member_id, member_name, crew_code]
@@ -245,8 +262,8 @@ figures:
     look: sketch
     say:
       stages:
-        others: "Another try: join each member to the other members of the same crew. {{given.solo}} has {{given.solo_others}} partners. {{given.lone}} has nobody to join."
-        add-one: "Count the partners and add one for the member. {{given.solo}} is right, with {{given.big_size}}. But a plain JOIN keeps only rows that found a match, so {{given.lone}} is gone: {{given.paired_rows}} rows come back, not {{given.everyone}}."
+        others: "A try that fails: join each member to the other members of the same crew, and count these partners. {{given.solo}} has {{given.solo_others}}, and {{given.lone}} has nobody to join."
+        add-one: "Add one for the member: {{given.solo}}'s {{given.solo_others}} partners make {{given.big_size}}, which is right. But a plain JOIN keeps only rows that found a match, so {{given.lone}} is gone, and {{given.paired_rows}} rows come back, not {{given.everyone}}."
     figures:
       - id: others
         form: grid
@@ -254,8 +271,8 @@ figures:
         reveal: [{id: others, role: setup, label: the other members of each crew}]
         grid:
           style: table
-          columns: [member_id, member_name, partners]
-          from: {each: "{{given.others}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}", tones: *crew}
+          columns: [member_id, member_name, partners, count]
+          from: {each: "{{given.others}}", pick: ["[0]", "[1]", "[2]", "[3]"], tone: "{{.[4]}}", tones: *crew}
       - id: plus-one
         form: grid
         title: partners plus one
@@ -286,11 +303,11 @@ figures:
           from: {each: "{{given.harbor}}", pick: ["[0]", "[1]"]}
       - id: tallies
         form: grid
-        title: two ways to count it
+        title: two ways to count
         reveal: [{id: two-tallies, role: answer, label: rows counted against names counted}]
         grid:
           style: table
-          columns: [what we count, which ones, count]
+          columns: [we count, which, count]
           from: {each: "{{given.tallies}}", pick: ["[0]", "[1]", "[2]"]}
     rows: [[one-crew, tallies]]
     marks:

@@ -14,10 +14,11 @@ The size belongs to the whole crew, but every member needs it on their own row. 
 4. Suppose no row is merged. For Ravi's row, which rows would you have to count? Is Ravi's own row one of them? (picture: side-by-side)
 5. Which rows would you count for Tess, who is alone in HILL? (picture: side-by-side)
 6. Why do all the members of one crew get the same number? (picture: side-by-side)
-7. Now the count is told to go in order of member_id and stop at the current row. What does the first member of HARBOR get? (picture: running)
-8. Without a window function, what one question could you ask of every row to count Ravi's crew? (picture: one-at-a-time)
-9. If you join each member only to the other members of the crew, what does Tess join to? (picture: partners)
-10. Two members of HARBOR are called Lena. What do you get if you count the different names? (picture: names)
+7. How many rows come back now, and what does each one hold? (picture: returned)
+8. Now the count is told to go in order of member_id and stop at the current row. What does the first member of HARBOR get? (picture: running)
+9. Without a window function, what one question could you ask of every row to count Ravi's crew? (picture: one-at-a-time)
+10. If you join each member only to the other members of the crew, what does Tess join to? (picture: partners)
+11. Two members of HARBOR are called Lena. What do you get if you count the different names? (picture: names)
 
 ## Traps
 
