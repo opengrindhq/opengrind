@@ -104,8 +104,8 @@ steps:
       about 6 threads. Silent, with the timeout: 140 x 0.3, which is 42 of the 80. Past orders
       still load.
     cost: >-
-      A timed-out call may still have done its work, so a lamp may be held for nobody. A hold that
-      nobody pays for runs out after a few minutes.
+      A timed-out call may still have done its work, so a lamp may be held for nobody. A reserved lamp that
+      nobody pays for is freed after a few minutes.
     leaves_open: At a normal peak, over half the server's threads still wait on a silent Inventory. The sale doubles that.
     numbers: [server_rps, server_threads, threads_gone_s, attempt_timeout, held_normal]
     term: timeout
@@ -135,7 +135,7 @@ steps:
       after the walls that keep one leak from flooding a ship. At most {{call_cap}} on a Checkout
       server may be waiting on Inventory. When all are taken, the guard refuses the next one at
       once. Checkout's other calls, such as the one to the payment provider, get caps of their own.
-      The caps add up to less than {{server_threads}}, so some threads are left that no cap can take.
+      Checkout calls only a few services, so the caps add up to less than {{server_threads}}, and some threads are left that no cap can take.
     moves: [breaking-number, know-first, deciding-number]
     why_enough: >-
       In the sale a healthy Inventory needs about 11 at once (280 x 0.04). Even on a day when
@@ -233,7 +233,7 @@ steps:
         why: 'one dropped connection stops every call to a healthy service'
       - try: 'Open after five bad calls in a row'
         verdict: 'works at a cost'
-        why: 'if six in ten fail, a good one keeps breaking the run, so it opens late'
+        why: 'it opens too easily: with two in ten bad, a run of five comes about twice a minute, and we stop calling a service that mostly works'
       - try: 'Open when half of a window is bad'
         verdict: 'our pick'
     cost: >-
@@ -308,10 +308,10 @@ steps:
       one share, it goes back to the one before. If half are bad, it opens again.
     moves: [breaking-number, options-with-verdicts]
     worked: >-
-      If all return at once, 7,000 calls a second meet 5,000. In about a second every caller is
-      at its cap: 50 servers with 40 each is 2,000 calls in hand. That's 0.4 seconds of work, past the
+      If all return at once, 7,000 calls a second meet 5,000. In about a second every calling server is
+      at its cap: 50 of them, over the three services, with 40 each is 2,000 calls in hand. That's 0.4 seconds of work, past the
       timeout, so they fail and every breaker opens again. In shares, Inventory sees 700, then 1,750, then
-      3,500, and its cache fills on the way. If it isn't full yet at 7,000, calls turn slow and the
+      3,500, and its cache fills on the way. If the cache hasn't filled by 7,000, calls turn slow and the
       breakers step back to half.
     options:
       - try: 'Wait, then send everything'
@@ -356,7 +356,8 @@ steps:
       any work is done. Refusing calls to keep the rest fast is called load shedding. A guard
       doesn't count "overloaded" as bad, and doesn't retry it. A trial call that gets it settles
       nothing, so the guard sends another in its place. The calls that get in stay fast,
-      so the breakers stay closed.
+      so the breakers stay closed. If its slots are full and almost nothing has finished for a second,
+      Inventory is hung and not full: the shedder answers "failing" instead, which guards count as bad.
     moves: [breaking-number, tiny-example, options-with-verdicts]
     worked: >-
       Without it: 50 calling servers with 40 calls each is 2,000 calls in hand, and at 10,000 a second
@@ -375,7 +376,7 @@ steps:
       - try: 'A limit on calls at work, and a short wait'
         verdict: 'our pick'
     cost: >-
-      {{sale_excess}} are refused in the sale, some of which a longer wait would have served. The
+      {{sale_excess}} are refused in the sale. In a rush of only a moment, a longer wait would have served some. The
       limit has to match what the server can do. And saying no takes some work too, so when most
       answers are "overloaded", a guard sends less (Go deeper).
     leaves_open: The shedder refuses whoever comes when it's full. That may be Meera.
@@ -405,7 +406,8 @@ steps:
     idea: >-
       Give each kind of call a priority: Checkout critical, Pages normal, Sync background. The
       shedder keeps a short line for each kind, and a freed slot goes to the most important line
-      first. Background calls are turned away sooner, once three quarters of the slots are busy.
+      first. Background calls get no line: they take a free slot or are turned away, so even at a normal
+      peak nearly one in ten of Sync's calls goes later from its queue.
       The shedder looks the kind up by which service is calling, which the connection proves,
       and which call it makes. So a stock count that Checkout reads for a banner is still normal. A
       caller never sets its own.
@@ -483,7 +485,8 @@ steps:
       service: calls sent, refused by kind and by reason, timings, and whether the breaker is
       open. Over {{platform_servers}}, that's {{summaries_bytes}}. The dashboard starts with one line, whether Checkout is
       being served. If three of fifty breakers for Inventory are open, look at those three
-      callers. If all are, look at Inventory. If "overloaded" is rising while breakers stay closed, it's full.
+      servers. If all are, look at Inventory, where the timings tell broken (no answers) from slow. If
+      "overloaded" is rising for Pages while breakers stay closed and calls still finish, it's full.
     moves: [breaking-number]
     cost: A dashboard is up to ten seconds behind. A single call can't be looked up, except from a small sample kept in full.
     leaves_open: They can see it's full. Now they want to change something, without a new release.
@@ -512,7 +515,7 @@ steps:
       service keeps them as numbered versions and pushes each one to every guard and shedder,
       which hold a copy in memory. No call ever waits for it. If it's down, they carry on with the last
       copy, which they also keep on disk for a restart. A change made in an outage is an override: it
-      has a reason and an end time (here: slow line at 250 ms, only Checkout's calls let in, for fifteen
+      has a reason and an end time (here: slow line at 250 ms, only reservations let in, for fifteen
       minutes), goes to a few servers first, and ends by itself even if the
       policy service is down.
     moves: [options-with-verdicts, numbered-flow]
@@ -531,11 +534,12 @@ steps:
     leaves_open: Nothing. This is the final design.
     worked: >-
       A call that waits 50 ms and takes 160 is back in 210, under the raised line of 250 and the
-      timeout of 300. Checkout's 1,400 a second fit in 2,500.
+      timeout of 300. Checkout's 1,400 a second fit in 2,500, and
+      already go first, so refusing the rest mostly takes load off the database.
     numbers: [platform_rps, quarter_capacity, checkout_peak]
     term: null
     pictures: [map:steer, override]
-    ask: Inventory is slow but still working, and every breaker is open. You want a higher slow line, and only Checkout's calls, for fifteen minutes. How does that reach every server, and what if you forget to undo it?
+    ask: Inventory is slow but still working, and every breaker is open. You want a higher slow line, and only reservations, for fifteen minutes. How does that reach every server, and what if you forget to undo it?
     wrong:
       - says: 'Every guard asks a central service before each call'
         breaks: 'it adds a network call to {{platform_rps}}, and takes them all down when it fails'
@@ -574,7 +578,7 @@ recap:
 go_deeper:
   - id: order-key
     title: 'Why a repeated reservation is safe'
-    covers: 'Inventory writes the order key, a fingerprint of the request and the answer in the same transaction as the reservation, so a repeat gets the stored answer; two at once meet at the unique key; the same key with another item is refused; how long keys are kept; a reservation nobody pays for runs out'
+    covers: 'Inventory writes the order key, a fingerprint of the request and the answer in the same transaction as the reservation, so a repeat gets the stored answer; two at once meet at the unique key; the same key with another item is refused; the app makes the key once for each order and sends it again on "Try again"; how long keys are kept; a reservation nobody pays for runs out'
     pictures: [repeat]
   - id: moving-limit
     title: 'A limit that follows the service'
@@ -671,7 +675,7 @@ pictures:
     look: sketch
     where: time-left
   - id: dashboard
-    shows: 'Breakers and refusals for Inventory: three callers open, all open, and none open with refusals rising'
+    shows: 'Breakers and refusals for Inventory: three servers'' breakers open, all open, and none open with refusals rising'
     kind: 'three small dashboards, side by side'
     look: sketch
     where: watch

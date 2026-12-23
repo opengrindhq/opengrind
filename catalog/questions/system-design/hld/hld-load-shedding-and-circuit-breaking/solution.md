@@ -66,7 +66,7 @@ Now work out what a silent Inventory holds. Each second brings 140 calls, and ea
 
 {{figure: threads@timeout}}
 
-The cost is doubt. A call that timed out may still have done its work, so a lamp may be held for nobody. That's why a hold that nobody pays for runs out after a few minutes.
+The cost is doubt. A call that timed out may still have done its work, so a lamp may be reserved for nobody. That's why a reserved lamp that nobody pays for is freed after a few minutes.
 
 And over half the server's threads still wait on a dead service. {{fig:threads}} is a normal peak. The sale brings twice as many calls.
 
@@ -88,7 +88,7 @@ At most {{call_cap}} from one Checkout server may be waiting on Inventory. When 
 
 {{figure: threads@cap}}
 
-Checkout's other calls, such as the one to the payment provider, get caps of their own. Together the caps add up to less than {{server_threads}}. So even if every called service goes silent, some threads are left that no cap can take.
+Checkout's other calls, such as the one to the payment provider, get caps of their own. It calls only a few services, so together the caps add up to less than {{server_threads}}. So even if every called service goes silent, some threads are left that no cap can take.
 
 Is {{call_cap}} enough on a good day? Compare it with what healthy calls need. In the sale, 280 calls a second at {{call_ms}} each keep about 11 waiting, or 22 if calls take twice as long. So the cap is well above what working calls use, and is reached only when calls pile up.
 
@@ -139,12 +139,12 @@ When should it open?
 | Option | Verdict |
 |---|---|
 | On the first error | Breaks: one dropped connection stops every call to a healthy service |
-| After five bad calls in a row | Works at a cost: if six in ten fail, a good one keeps breaking the run, so it opens late |
+| After five bad calls in a row | Works at a cost: it opens too easily. With two in ten bad, a run of five comes about twice a minute, and we stop calling a service that mostly works |
 | When half of a window is bad | Our pick |
 
 We also ask for at least 20 calls in the window. Two bad calls out of three prove nothing.
 
-{{fig:window}} follows one Checkout server. Inventory goes silent, and each second a bad bucket pushes out a good one. After about {{opens_after}}, half are bad, and the breaker opens. Until then, the cap limits the damage.
+{{fig:window}} follows one Checkout server. Inventory goes silent, and each new second of bad calls pushes out an old second of good ones. After about {{opens_after}}, half are bad, and the breaker opens. Until then, the cap limits the damage.
 
 {{figure: window}}
 
@@ -186,9 +186,11 @@ Inventory restarts with an empty cache, the fast memory where it keeps what it r
 
 If every breaker simply waits ten seconds and closes, {{inv_peak}} arrive together.
 
+Inventory is called from {{caller_servers}}, across the three services. Each server has its own breaker and its own cap.
+
 > Think first: Fifty breakers opened within a few seconds of each other. When Inventory comes back at half strength, how should they start calling again?
 
-Say they all return at once. More arrives than Inventory can finish, so in about a second every caller is at its cap. That's {{calls_in_hand}} in Inventory's hands. At {{cold_capacity}}, each one takes {{cold_wait}}, past the timeout. So they fail, and the outage repeats.
+Say they all return at once. More arrives than Inventory can finish, so in about a second every calling server is at its cap. That's {{calls_in_hand}} in Inventory's hands. At {{cold_capacity}}, each one takes {{cold_wait}}, past the timeout. So they fail, and the outage repeats.
 
 Letting a few trial calls through, and then everything, isn't enough either. Five calls passing doesn't show that Inventory can take thousands.
 
@@ -204,7 +206,7 @@ If calls turn slow at one share, the breaker goes back to the share before. If h
 
 {{figure: comeback}}
 
-Now Inventory sees about 700 calls a second, then 1,750, then 3,500. All of these fit, and its cache fills on the way. If it isn't full when the last share comes, calls turn slow, and the breakers step back to half for a while.
+Now Inventory sees about 700 calls a second, then 1,750, then 3,500. All of these fit, and its cache fills on the way. If the cache hasn't filled by the last share, calls turn slow, and the breakers step back to half for a while.
 
 The cost is time. Every call gets through again only 30 to 45 seconds after Inventory is back. And the trial calls are real shoppers' calls, so some will fail.
 
@@ -212,7 +214,7 @@ That's the day Inventory broke. On Friday nothing is broken, and there are too m
 
 ## Step 7: Tell a full service from a broken one {#limit}
 
-In the sale, Inventory gets {{sale_rps}} and finishes {{inv_capacity}}. The rest pile up inside it, until every caller is at its cap. Each call then takes {{sale_wait}}, past the breakers' slow line of {{slow_line}}. So every breaker opens on a service that was working at full speed.
+In the sale, Inventory gets {{sale_rps}} and finishes {{inv_capacity}}. The rest pile up inside it, until all {{caller_servers}} that call it are at their caps. Each call then takes {{sale_wait}}, past the breakers' slow line of {{slow_line}}. So every breaker opens on a service that was working at full speed.
 
 > Think first: In the sale every call to Inventory works, but takes {{sale_wait}}. What do our breakers do, and is that right?
 
@@ -232,13 +234,17 @@ A few more calls may wait for a slot, for at most {{line_wait}}. The rest are re
 
 {{figure: line@limit}}
 
-A call that gets in now takes {{admitted_ms}} at most, waiting included. Even on a day when the work itself takes {{slow_call_ms}}, that's about 130 ms, still under the slow line. So the breakers stay closed.
+A call that gets in now takes about {{admitted_ms}}, even after the longest wait. Even on a day when the work itself takes {{slow_call_ms}}, that's about 130 ms, still under the slow line. So the breakers stay closed.
 
 The guard has to treat "overloaded" as its own kind of answer. It isn't a bad call, so it doesn't count toward opening. It isn't retried, since that would add to the load. And a trial call that gets it settles nothing, so the guard sends another in its place.
 
 {{figure: full-or-broken}}
 
-The cost: {{sale_excess}} are refused in the sale, and a longer wait would have served some of them. The limit has to match what the server can really do. And saying no takes a little work too, so when most answers are "overloaded", a guard should send less. Go deeper covers both.
+"Overloaded" must stay true, though. On Tuesday the whole server went silent, shedder included. But Inventory can also hang while its shedder still answers: every slot is stuck, and everyone else hears "overloaded".
+
+So the shedder watches calls finish, and takes a slot back after {{attempt_timeout}}. If its slots are full and almost nothing has finished for a second, it answers "failing" instead. Guards count that as a bad call, and the breakers open.
+
+The cost: {{sale_excess}} are refused in the sale. In a rush of only a moment, a longer wait would have served some of them. The limit has to match what the server can really do. And saying no takes a little work too, so when most answers are "overloaded", a guard should send less. Go deeper covers both.
 
 One problem is left. The shedder refuses whoever comes when it's full, and that may be Meera.
 
@@ -252,13 +258,13 @@ Give each kind of call a **priority**, which says how important it is. A reserva
 
 {{figure: line@priority}}
 
-The shedder keeps a short line for each kind, and a freed slot goes to the most important line first. Background calls are turned away sooner, once three quarters of the slots are busy. That keeps room for the others before the server is full.
+The shedder keeps a short line for each kind, and a freed slot goes to the most important line first. Background calls get no line: they take a free slot, or they're turned away. Even at a normal peak, nearly one in ten of Sync's calls finds no slot free, and goes later from its queue.
 
 In the sale, Checkout gets all {{checkout_sale}} it asks for. Pages gets {{pages_served}}. Its other 1,200 a second show the last count, or none. Sync gets next to nothing until the sale ends, and its queue holds the work.
 
 {{figure: who}}
 
-The caller doesn't decide. If each team marked its own calls, every call would soon be critical, and the mark would mean nothing. The shedder looks the kind up in its rules, by which service is calling and which call it makes. The connection itself proves the service, with a certificate.
+The caller doesn't decide. If each team marked its own calls, every call would soon be critical, and the mark would mean nothing. The shedder looks the kind up in its rules, by which service is calling and which call it makes. The connection itself proves which service is calling.
 
 Both parts matter. Checkout also reads stock counts, for a banner of other lamps. Those are normal, though they come from Checkout.
 
@@ -283,7 +289,7 @@ The guard waits for its timeout or the time left, whichever is smaller. The shed
 1. When the call arrives. Meera's has 50 ms left, and a reservation takes about 40, so it may still make it.
 2. When its turn comes. It waited 20 ms for a slot, so 30 are left. That's too little, and the shedder drops it.
 
-The slot goes to someone who's still there. Meera's app has already told her that the order didn't go through, and it's true.
+The slot goes to someone who's still there. Meera's app is about to tell her that the order didn't go through, and that will be true.
 
 Send a length of time, not a clock time such as "until 10:05:01". Two servers' clocks can differ by more than the time left.
 
@@ -305,9 +311,9 @@ The first line on the dashboard is the one that matters most: is Checkout being 
 
 {{figure: dashboard}}
 
-- Breakers open in a few callers only. Look at those callers.
-- Breakers open in every caller. Inventory is broken, so look there.
-- "Overloaded" rising while breakers stay closed. Inventory is full, and the shedder is handling it.
+- Breakers open on a few calling servers only. Look at those servers.
+- Breakers open on all of them. The trouble is at Inventory, so look there. The timings say more: no answers mean it's broken, and slow ones mean it still works.
+- "Overloaded" rising for Pages while breakers stay closed and calls still finish. Inventory is full, and the shedder is handling it.
 
 An error rate alone can't show this. A refusal and a crash both look like errors, and they need opposite fixes.
 
@@ -319,9 +325,9 @@ They can see what's wrong now. Next, they want to change something, without a ne
 
 One evening, Inventory's database slows to a quarter of its speed. A call takes {{evening_call_ms}}, past the slow line, so every breaker opens. But Inventory still finishes {{quarter_capacity}}, and Checkout needs only {{checkout_peak}}. Our own rules got this one wrong.
 
-The person on call wants two changes. Raise the slow line to a quarter of a second, and let in only Checkout's calls. Then every reservation fits. But the rules are in each service's code, and a release takes half an hour.
+The person on call wants two changes. Raise the slow line to a quarter of a second, and let in only reservations. The first closes the breakers. Reservations already go first, so the second mostly takes load off the struggling database. But the rules are in each service's code, and a release takes half an hour.
 
-> Think first: Inventory is slow but still working, and every breaker is open. You want a higher slow line, and only Checkout's calls, for fifteen minutes. How does that reach every server, and what if you forget to undo it?
+> Think first: Inventory is slow but still working, and every breaker is open. You want a higher slow line, and only reservations, for fifteen minutes. How does that reach every server, and what if you forget to undo it?
 
 | Option | Verdict |
 |---|---|
@@ -422,7 +428,7 @@ So each order carries an **idempotency key**, an id that makes doing something t
 
 A repeat finds the key and gets the saved answer. If two copies arrive at the same moment, the key's column allows each value only once, so one of them loses, and then reads the winner's answer. Inventory also saves a fingerprint of the request. The same key with a different item is a bug in the caller, and is refused.
 
-Keys are kept for a day, far longer than any retry.
+Who makes the key? Meera's app, once for each order. If she taps "Try again", it sends the same key, so her second tap can't reserve a second lamp. Keys are kept for a day, far longer than any retry.
 
 ### A limit that follows the service {#moving-limit}
 

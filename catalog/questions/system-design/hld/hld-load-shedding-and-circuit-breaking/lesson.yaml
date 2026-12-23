@@ -41,7 +41,8 @@ steps:
       past orders still load.
     board: threads@timeout
   - say: The cost is doubt. A call that timed out may still have reserved the lamp. No payment was taken, and
-      a hold that nobody pays for runs out after a few minutes.
+      a reserved lamp
+      that nobody pays for is freed after a few minutes.
   term: timeout
 - step: cap
   frame: With the timeout, over half of a server's threads still wait on a dead service. That was a normal
@@ -69,8 +70,8 @@ steps:
   - say: At most {{call_cap}} from one Checkout server may wait on Inventory. When all are taken, the guard
       refuses the next call at once.
     board: threads@cap
-  - say: The payment provider gets a cap of its own. Together the caps add up to less than all the threads,
-      so some are left that no cap can take.
+  - say: The payment provider gets a cap of its own. Checkout calls only a few services, so together
+      the caps add up to less than all the threads, and some are left that no cap can take.
   - say: Is that enough on a good day? In the sale, 280 calls a second at {{call_ms}} each keep about 11
       waiting. So the cap is only reached when calls pile up.
     board: map@cap
@@ -208,8 +209,9 @@ steps:
         shouldn't need one.
   hint: What happens if all fifty decide at the same moment that Inventory is fine?
   beats:
-  - say: If all return at once, more arrives than Inventory can finish. In about a second, every caller is at
-      its cap. That's {{calls_in_hand}} in its hands.
+  - say: Fifty servers call Inventory, over the three services, each with its own breaker and cap. If all return at
+      once, more arrives than Inventory can finish. In about a second, all fifty are at their caps. That's
+      {{calls_in_hand}} in its hands.
     board: comeback@together
   - say: Each of those takes {{cold_wait}}, past our timeout. They fail, every breaker opens, and the outage
       repeats.
@@ -228,7 +230,8 @@ steps:
   term: half-open
 - step: limit
   frame: That was the day Inventory broke. On Friday nothing is broken. The sale brings {{sale_rps}}, and
-    Inventory finishes {{inv_capacity}}. The rest pile up inside it, until every caller is at its cap.
+    Inventory finishes {{inv_capacity}}. The rest pile up inside it, until all fifty servers that call it are
+    at their caps.
   ask: In the sale every call to Inventory works, but takes {{sale_wait}}. What do our breakers do, and is that
     right?
   answers:
@@ -242,7 +245,7 @@ steps:
     - says: Move the slow line higher
       breaks: Every call still waits in the line, and a stuck service is noticed later. This one sale gets by.
     - says: Let the extra calls wait longer
-      breaks: More arrive each second than are finished, so the line never gets shorter.
+      breaks: More arrive each second than are finished, all through the sale, so the line never gets shorter.
     - says: Cache the counts for longer, so fewer calls come
       breaks: Counts are then most wrong while lamps sell fastest. This sale may fit, but at the next bigger
         rush every breaker opens again.
@@ -258,11 +261,13 @@ steps:
       any work is done. That's load shedding.
     board: line@limit
     note: 'load shedding: refuse some, keep the rest fast'
-  - say: A call that gets in takes {{admitted_ms}} at most. That's well under the slow line of {{slow_line}}, so
-      the breakers stay closed.
+  - say: A call that gets in takes about {{admitted_ms}}, even after the longest wait. That's well
+      under the slow line of {{slow_line}}, so the breakers stay closed.
   - say: The guard doesn't count "overloaded" as bad, and doesn't retry it. A service that says no quickly is a
       service that works.
     board: full-or-broken@refusing
+  - say: But "overloaded" has to be true. Inventory can hang while its shedder still answers. So if every slot is
+      full and almost nothing finishes for a second, the shedder says "failing" instead. That one counts as bad.
   - say: A fixed number of calls a second would be simpler. But on a day when each call takes twice as long, it
       lets in twice too many. A limit on calls at work follows the day.
   - say: The cost is {{sale_excess}} refused. And the limit has to match what the server can really do.
@@ -288,7 +293,8 @@ steps:
       count for a page is normal. A stock list for Sync is background.
     note: critical, normal, background
   - say: The shedder keeps a short line for each kind, and a freed slot goes to the most important line first.
-      Background calls are turned away once three quarters of the slots are busy.
+      Background calls get no line.
+      They take a free slot, or they're turned away.
     board: line@priority
   - say: In the sale, Checkout gets all {{checkout_sale}} it asks for. Pages gets {{pages_served}}, and shows
       the last count, or none, for the rest. Sync waits.
@@ -357,15 +363,16 @@ steps:
   - say: The first line on the dashboard is whether Checkout is being served. Then look at two signs for each
       service.
     board: dashboard@evenings
-  - say: A few callers' breakers are open, so look at those callers. All are open, so Inventory is broken. None
-      are open while "overloaded" rises, so it's full, and handling it.
+  - say: Breakers are open on a few servers, so look at those servers. All are open, so look at Inventory. No
+      answers mean it's broken, and slow ones mean it still works. None are open while "overloaded" rises and
+      calls still finish, so it's full, and handling it.
     board: dashboard@means
   - say: The cost is that the dashboard runs up to {{summary_every}} behind.
 - step: steer
   frame: One evening Inventory's database slows, and a call takes {{evening_call_ms}}. That's past the slow line,
     so every breaker opens. But Inventory still finishes {{quarter_capacity}}, and Checkout needs only
     {{checkout_peak}}. Our own rules got this one wrong.
-  ask: You want a higher slow line, and only Checkout's calls, for fifteen minutes. How does that reach every
+  ask: You want a higher slow line, and only reservations, for fifteen minutes. How does that reach every
     server, and what if you forget to undo it?
   answers:
     right:
@@ -391,6 +398,7 @@ steps:
     board: override
   - say: Would the new line work? A call waits {{line_wait}} at most and takes {{evening_call_ms}}, so about 210
       ms. That's under a line of a quarter of a second, and under the timeout.
+  - say: Reservations already go first. So letting in nothing else mostly takes load off the database.
   - say: If you forget it, each server ends it by its own clock.
   - say: The cost is that for some seconds servers hold different versions. And a bad rule can now travel fast,
       which is why it starts on a few.
