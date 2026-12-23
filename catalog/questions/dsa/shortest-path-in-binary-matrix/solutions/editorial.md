@@ -4,7 +4,7 @@ A route can turn in eight directions at every square, and the first one that rea
 
 The simplest way is to try them all. From the top-left corner, step to an open neighbour, then to one of its neighbours, and so on. Mark each square of the current route as used, so a route never crosses itself. On the way back, free the square, because another route may need it. Keep the smallest count that reaches the corner.
 
-The picture below does this on the fourth example. Each way down the tree is one route, and each green box is the corner reached again.
+The picture below does this on the fourth example. Each way down the tree is one route, and each green circle is the corner reached again.
 
 <figure data-figure="every-route"></figure>
 
