@@ -36,6 +36,6 @@ The walk visits each of the n nodes once. Each climb goes up at most n nodes. Th
 
 You will often see this solved with recursion, and it is worth knowing. Each call answers for one subtree. If its root is empty, `p` or `q`, it returns that root at once. Otherwise it asks both children. If both sides return a node, `p` and `q` are on different sides, so this node is the answer. If only one side does, it passes that node up.
 
-It also takes O(n) time, with no parent records. But its calls nest as deep as the tree. A chain of 100,000 nodes, as in `large-chain`, can run out of call stack. The walk above keeps its own stack, so depth is no problem.
+It also takes O(n) time, with no parent records. But its calls can nest as deep as the tree. With `p` and `q` near the bottom of a chain of 100,000 nodes, it can run out of call stack. The walk above keeps its own stack, so depth is no problem.
 
 Two mistakes are common in it. `forgets-self` checks the children before the node itself, so on `ancestor-trap` it returns 1 instead of 2. `left-first` returns whatever the left side finds without asking the right. On `left-first-trap`, it returns the left child instead of the root.

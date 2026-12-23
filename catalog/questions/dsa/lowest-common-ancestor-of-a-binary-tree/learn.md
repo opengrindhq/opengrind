@@ -25,7 +25,7 @@ Every node has exactly one path up to the root, and that path holds all of its a
 - **Forgetting that a node counts as its own ancestor.** Ask: "If p is above q, which node is the answer?" Let them run `ancestor-trap`.
 - **Taking what the left side finds.** Ask: "If the left side finds one node, where could the other be?" Let them run `left-first-trap`.
 - **Using the order of the values.** Ask: "Does this tree keep smaller values on the left?" Let them run `not-a-search-tree`.
-- **Recursing on a very deep tree.** Ask how deep the calls go when the tree is one chain. Let them run `large-chain`.
+- **Recursing on a very deep tree.** Ask how deep the calls go when the tree is one long chain and both targets are at the bottom.
 
 ## Prerequisites
 
