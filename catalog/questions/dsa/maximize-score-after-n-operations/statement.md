@@ -1,8 +1,10 @@
-You are given `nums`, a list of positive integers with an even length. You will pair the numbers up over several turns, one pair per turn. Turn 1 is the first turn, turn 2 the second, and so on.
+You are given `nums`, a list of positive integers with an even length. Numbers may repeat.
 
-On turn `i`, pick two numbers that are still left, `x` and `y`. You earn `i` times the greatest common divisor of `x` and `y`, and both numbers are removed. Every number is removed on exactly one turn.
+You play turns, starting with turn 1, until no numbers are left. On turn `i`, pick any two numbers still left, `x` and `y`. You score `i × gcd(x, y)`, where the gcd is the greatest common divisor, the largest number that divides both. Then both numbers are removed.
 
 Return the largest total score you can earn.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

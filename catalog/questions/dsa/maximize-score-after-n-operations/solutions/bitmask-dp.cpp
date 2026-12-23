@@ -18,8 +18,11 @@ public:
                 for (int j = i + 1; j < size; j++) {
                     if ((mask >> j) & 1) continue;
                     int next = mask | (1 << i) | (1 << j);
-                    int score = dp[mask] + turn * gcd(nums[i], nums[j]);
-                    dp[next] = max(dp[next], score);
+                    int common = gcd(nums[i], nums[j]);
+                    int gain = turn * common;
+                    int score = dp[mask] + gain;
+                    int kept = max(dp[next], score);
+                    dp[next] = kept;
                 }
             }
         }

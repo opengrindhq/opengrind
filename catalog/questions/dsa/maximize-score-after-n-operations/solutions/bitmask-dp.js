@@ -15,7 +15,11 @@ function maxScore(nums) {
             for (let j = i + 1; j < size; j++) {
                 if ((mask >> j) & 1) continue;
                 const next = mask | (1 << i) | (1 << j);
-                dp[next] = Math.max(dp[next], dp[mask] + turn * gcd(nums[i], nums[j]));
+                const common = gcd(nums[i], nums[j]);
+                const gain = turn * common;
+                const score = dp[mask] + gain;
+                const kept = Math.max(dp[next], score);
+                dp[next] = kept;
             }
         }
     }
