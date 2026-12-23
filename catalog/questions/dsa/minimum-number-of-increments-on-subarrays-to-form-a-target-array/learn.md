@@ -1,28 +1,32 @@
 ## Pattern
 
-Counting the fewest range updates that build a target array from zeros, where each update adds one to a contiguous stretch.
+Range updates counted by where they start: add up the positive differences between neighbours (a difference array).
 
 ## Key insight
 
-Go from left to right and remember the previous value. Only a value taller than the one before it needs new work, and that work is exactly the extra height. A value that drops is already covered by an operation that started earlier, so it costs nothing. The answer is the total of all the climbs, where the first value climbs from zero.
+An operation that reaches a column from the left also covers the column before it. So at most `previous` operations can carry on, and every square above that height needs an operation that starts right here. A drop only stops operations, which is free.
 
 ## Questions that lead there
 
-1. If you had to build one position up to 4, how many operations would it take, and what would each one cover?
-2. Now two neighbours, both 4. Can one operation serve both of them? What about 4 and 6?
-3. Take 3 followed by 8. Could some of the operations that build the 8 also cover the 3? How many would be left over for the 8 alone?
-4. When the next value is smaller, does it need operations of its own, or is it already covered by something that started earlier?
-5. Compare each value with the one before it. What does the extra height over the previous value cost?
-6. Add those costs over the whole array, starting from zero. What should a drop contribute?
+1. Show `question`. What does one operation look like on these columns of squares?
+2. Show `strips` up to height 2. How many operations has it taken so far?
+3. Look at height 3. Columns 1 and 4 both need a square there. Can one operation add both? Then step through the rest of `strips`.
+4. How many squares could this method look at, with 100,000 columns and values up to 100,000?
+5. Every strip has one left end. What could we count instead of strips?
+6. Column 0 is 1 tall and column 1 is 3 tall. How many operations can come into column 1 from the left? How many must start there?
+7. Column 2 is lower than column 1. Does it need anything new? What happens to the extra operation?
+8. What will column 4 cost? Show `climbs`, then step through it.
+9. Could a cleverer plan use fewer operations? Can one operation start at two columns?
 
 ## Traps
 
-- **Counting climbs, not heights.** The candidate counts one operation per climb. Ask: if the 8 sits right after the 3, how many separate operations does the 8 need beyond the 3? Let them run `tall-jump`.
-- **Keeping the drops.** The candidate adds every difference, drops included. Ask: what should a drop from 4 to 1 do to the total? Let them run `drop-then-rise`.
-- **Forgetting the zero before the first value.** The candidate starts the previous value at the first element. Ask: where does the first position start before any operation? Let them run `one-unit`.
+- **Counting climbs, not heights.** One operation per climb looks right until a climb is tall. Ask: "The 8 comes after a 3. How many operations must start at the 8?" Let them run `tall-jump`.
+- **Adding the drops.** Every difference goes into the total, the negative ones too. Ask: "Does stopping an operation give one back?" Let them run `drop-then-rise`.
+- **Forgetting the first climb.** The walk starts from the first value instead of 0. Ask: "How tall is the first column before any operation?" Let them run `one-unit`.
+- **Answering with the largest value.** It works only when the target never climbs again after a drop. Let them run `example-2`, where the largest is 6 and the answer is 7.
 
 ## Prerequisites
 
-- Scanning an array once while keeping one saved value.
-- Telling a count of events apart from a total of amounts.
-- Why a range operation can end early, at an informal level.
+- Scanning an array once while keeping the value before.
+- What a contiguous range is.
+- Saying why a count can't be any smaller, at least informally.

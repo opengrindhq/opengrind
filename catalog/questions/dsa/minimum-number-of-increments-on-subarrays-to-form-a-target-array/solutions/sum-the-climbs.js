@@ -1,8 +1,12 @@
 function minNumberOperations(target) {
-    let total = 0, previous = 0;
-    for (const value of target) {
-        if (value > previous) {
-            total += value - previous;
+    let total = 0;
+    let previous = 0; // nothing stands before the first column
+    for (let i = 0; i < target.length; i++) {
+        const value = target[i];
+        const rise = value - previous;
+        // At most `previous` operations can carry on from the left, so the rest must start here.
+        if (rise > 0) {
+            total += rise;
         }
         previous = value;
     }
