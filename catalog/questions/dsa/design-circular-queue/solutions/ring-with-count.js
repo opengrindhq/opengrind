@@ -8,7 +8,8 @@ class MyCircularQueue {
 
   enQueue(value) {
     if (this.isFull()) return false;
-    this.items[(this.head + this.count) % this.size] = value;
+    const slot = (this.head + this.count) % this.size; // the first free slot, wrapped past the end
+    this.items[slot] = value;
     this.count++;
     return true;
   }
@@ -25,7 +26,9 @@ class MyCircularQueue {
   }
 
   rear() {
-    return this.isEmpty() ? -1 : this.items[(this.head + this.count - 1) % this.size];
+    if (this.isEmpty()) return -1;
+    const back = (this.head + this.count - 1) % this.size;
+    return this.items[back];
   }
 
   isEmpty() {
