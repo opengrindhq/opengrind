@@ -1,27 +1,33 @@
 ## Pattern
 
-Reuse what a shorter check already found. Each new position builds on the matches found for the positions before it.
+Match a string against its own start in one walk, with a prefix table (the prefix function of KMP).
 
 ## Key insight
 
-The longest happy prefix of a longer text is either the previous match extended by the new letter, or a shorter match that the previous steps already found. So one pass, with a fallback step, covers every length.
+When the next letter breaks a match, the letters just matched are the start of the string itself. So the table, already filled for the start, says how many of them can be kept.
 
 ## Questions that lead there
 
-1. Which length would you try first? Which one next?
-2. For one length, how many letters do you compare? Do the lengths share any work?
-3. Suppose the text so far ends in a match of length k. What happens when the next letter is different?
-4. Is the shorter match you fall back to already known from earlier steps?
-5. So how many times can the match length grow, and how often can it shrink?
-6. What does that say about the total work for the whole string?
+1. Show `question`. Which runs of letters both start and end this string?
+2. Can the two copies overlap? Ask for the answer on "aaaa".
+3. How would you find the longest with no cleverness at all? Show `every-length`, then step through it.
+4. What does it mean when a row agrees with the top row in every column?
+5. For 100,000 letters, how much is read again and again?
+6. Suppose three letters of a row matched and the fourth differs. What do you already know about those three letters of the string?
+7. Which lower row could still fit, and how many of the matched letters would it keep? Where could you look that up?
+8. Show `one-walk`, then step through it. Stop when the first letter turns blue and ask why it isn't read again.
+9. Why is it safe to jump over a row there?
+10. What does the last number in the table tell you?
+11. How often can the match length fall, if it grows by at most one per letter?
 
 ## Traps
 
 - **Looking for a repeat in the middle.** Ask whether the match has to reach the end of the string. Let them run `inner-repeat-trap`.
-- **Comparing only the outer letters.** Ask whether a longer match needs the first and last letters to agree. Let them run `first-letter-trap`.
-- **Restarting from zero after a miss.** Ask whether a shorter match could still be alive. Let them run `fallback-trap`.
+- **Comparing only the outer letters.** Ask whether a longer match needs the first and last letters to be the same. Let them run `first-letter-trap`.
+- **Starting over after a mismatch.** Ask which of the matched letters can still start a match. Let them run `fallback-trap`.
+- **Counting the whole string.** Ask what the longest allowed length is. Let them run `one-letter`.
 
 ## Prerequisites
 
-- Comparing strings letter by letter, with indexes.
-- Knowing that a loop with a fallback step can still run in linear time when each step moves the state one way.
+- Prefixes and suffixes of a string, and comparing them letter by letter.
+- Reading a value from an array that the same loop is filling.
