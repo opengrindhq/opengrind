@@ -1,8 +1,10 @@
-A row of `n` rose bushes stands in a garden. Bush `i` comes into bloom on day `bloom_day[i]` and stays in bloom from then on.
+Some rose bushes stand in a row. Bush `i` blooms on day `bloom_day[i]` and stays in bloom from then on. Several bushes may bloom on the same day.
 
-A bouquet is made from `k` bushes that stand next to each other in the row, and all of them must be in bloom. Each bush can go into at most one bouquet.
+A bouquet needs `k` bushes that stand next to each other, all in bloom. Each bush can go into at most one bouquet.
 
-Return the earliest day on which `m` bouquets can be made. If no set of `m` bouquets can ever be made, return `-1`.
+<figure data-figure="question"></figure>
+
+Return the earliest day on which you can make `m` bouquets. If the row can never give `m` bouquets, return `-1`.
 
 ## Constraints
 
