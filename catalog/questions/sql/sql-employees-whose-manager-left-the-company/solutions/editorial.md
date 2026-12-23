@@ -98,7 +98,7 @@ A mid-level answer writes the three tests and explains why Kit needs the third. 
 
 ## Compare the lead against the list of ids
 
-The same question can be asked with a list. Collect every `baker_id`, then keep the baker whose lead is not in it. The first two tables below do that. The last two show what happens when the list is built from the wrong column.
+The same question can be asked with a list. Collect every `baker_id`, then keep each low-paid baker whose lead is not in it. The first two tables below do that. The last two show what happens when the list is built from the wrong column.
 
 <figure data-figure="two-lists"></figure>
 
