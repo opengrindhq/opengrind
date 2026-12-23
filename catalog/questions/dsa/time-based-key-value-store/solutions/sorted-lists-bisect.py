@@ -1,6 +1,3 @@
-import bisect
-
-
 class TimeMap:
     def __init__(self):
         self.times = {}   # key -> timestamps, in the order they were set (always increasing)
@@ -13,5 +10,14 @@ class TimeMap:
     def get(self, key, timestamp):
         if key not in self.times:
             return ""
-        i = bisect.bisect_right(self.times[key], timestamp)  # how many timestamps are at or before the query
-        return self.values[key][i - 1] if i else ""
+        times, values = self.times[key], self.values[key]
+        # Every time before lo is at or before the query. Every time from hi on is after it.
+        lo, hi = 0, len(times)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            stamp = times[mid]
+            if stamp <= timestamp:
+                lo = mid + 1
+            else:
+                hi = mid
+        return values[lo - 1] if lo > 0 else ""
