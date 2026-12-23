@@ -1,4 +1,6 @@
-You are given a grid of 0s and 1s. For each cell, find how many steps it takes to reach the nearest 0. A step moves up, down, left or right to a neighbouring cell. A cell that is 0 is zero steps from a zero.
+You are given a grid of 0s and 1s. For each cell, find how many steps it takes to reach the nearest 0. A step moves one cell up, down, left or right, never diagonally, and may pass through any cell. A cell that is itself 0 needs 0 steps.
+
+<figure data-figure="question"></figure>
 
 Return a new grid of the same size, holding that number for each cell.
 
