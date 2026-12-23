@@ -20,7 +20,7 @@ The spots under spot `p` are `2p` and `2p + 1`. So each node can carry its spot 
 
 - **Counting nodes.** Ask: "Does an empty spot between two nodes count toward the width?" Let them run `gap-between-children`.
 - **Assuming the bottom row is the widest.** Ask: "Could a row in the middle be wider than the bottom one?" Let them run `narrow-bottom`.
-- **Letting the numbers grow with depth.** Ask: "What is the number of a right child 60 rows down a chain of right children, if you never subtract anything?" Let them run `right-spine-pairs`.
+- **Letting the numbers grow with depth.** Ask: "What is the number of a right child 60 rows down a chain of right children, if you never subtract anything?" Let them run `right-spine-pairs`. JavaScript gets a wrong answer there. Java and C++ overflow, though the test may still pass, and Python's numbers only grow.
 - **Drawing every spot of a deep tree.** Ask how long the last row is when the tree has 40 rows. Let them run `deep-comb`.
 
 ## Prerequisites
