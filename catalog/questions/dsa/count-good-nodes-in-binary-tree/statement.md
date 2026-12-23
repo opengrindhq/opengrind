@@ -1,10 +1,14 @@
-A binary tree stores one integer in each node. Every node has at most a left child and a right child.
+You are given the `root` of a binary tree with an integer in each node. The tree has at least one node, and values may repeat.
 
-Call a node good when no node on the path from the root down to it, including the node itself, holds a bigger value than the node. The root is always good, since nothing sits above it.
+A node is good when no node on the path from the root down to it holds a bigger value. An equal value above it is fine. The root is always good, since nothing sits above it.
 
-Given the root of the tree, return how many of its nodes are good.
+<figure data-figure="question"></figure>
+
+Return how many nodes are good.
+
+The tree is written as a list, one level at a time from the top, left to right, with `null` for a missing child. Trailing `null` entries are left out. So `[4, 2, 6, 3, null, 5]` is the tree in the picture, where 6 has a left child 5 and no right child.
 
 ## Constraints
 
-- The number of nodes is between 1 and 10^5.
-- Each node's value is between -10^4 and 10^4.
+- `1 <= number of nodes <= 10^5`
+- `-10^4 <= node value <= 10^4`
