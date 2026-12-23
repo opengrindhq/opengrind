@@ -1,21 +1,50 @@
 ## Simulate the queue
 
-Keep the array as a queue. Look at the front. If it is the smallest value still left, remove it. Otherwise move it to the back. Count every move and every removal.
+Only the smallest number left may leave, and it is rarely at the front. Everything before it has to move to the back first.
 
-This is correct because it follows the rules one step at a time, with nothing skipped. It is slow, though. In the worst case the front has to travel past almost everything before each removal, so the time is `O(n^2)`. The queue itself takes `O(n)` space. It is too slow for the largest inputs, such as a descending array or a random array with 100,000 values.
+The simplest way is to follow the rules. Keep the array as a queue, a line that loses numbers at the front and gains them at the back. Move the front number to the back until the smallest one left arrives. Then remove it. Count every move and every removal.
+
+The picture below plays example 4, `nums = [5, 2, 1, 8, 3]`. Each step ends with one removal.
+
+<figure data-figure="play-queue"></figure>
+
+It is correct, because it does exactly what the rules say. But a descending array of 100,000 numbers takes about 5 billion operations. That is O(n²) time in the worst case, and O(n) space for the queue. We need to count many moves at once.
 
 ## Walk the values in order with a Fenwick tree
 
-The values leave in sorted order, so visit them from smallest to largest. Keep a counting structure over the original positions that marks which spots still hold an element.
+Leave the numbers where they are, and let the front move instead. Picture the array as a circle. Moving a number to the back is the same as the front stepping past it.
 
-For the next value, the front has to pass only the elements still present between it and that value's spot. Emptied spots cost nothing. If the spot is behind the front, count from the front to the end and from the start up to the spot. Add one for the removal, then clear that spot from the structure. Each count takes a few steps, so the whole walk is `O(n log n)` time and `O(n)` space.
+The order of removal is known before we start: smallest to largest. So we know every stop of the front. The only question is how many numbers it passes on the way to each one.
 
-Walkthrough on Example 1, `nums = [5, 1, 4]`, which should give 4. The values in sorted order are 1 (position 1), 4 (position 2) and 5 (position 0). The front starts at position 0.
+The picture below makes the same five removals. Watch the crossed-out spots. A removed number is no longer in the array, so stepping over its spot costs nothing.
 
-| Value | Position | Front before | Moves | Operations so far |
-|---|---|---|---|---|
-| 1 | 1 | 0 | 1 (the 5 is passed) | 2 |
-| 4 | 2 | 2 | 0 | 3 |
-| 5 | 0 | 3 | 0 | 4 |
+<figure data-figure="walk"></figure>
 
-For the value 1, only the 5 remains between the front and position 1, so it costs one move, plus the removal. The front then sits at position 2. For the value 4, nothing remains between the front and position 2, so it costs only its removal. The front moves past position 2 to position 3, which is past the end. The value 5 is behind the front, so the count wraps round to the start. Nothing lies between the front and the end, and nothing lies before position 0, so it costs only its removal. The total is 4.
+So the moves for one removal are the numbers **still there** between the front and the next spot. Two counts give that number. Let `before(p)` be how many numbers are left in the first `p` spots.
+
+- **Next spot at or after the front:** the moves are `before(pos) - before(front)`.
+- **Next spot behind the front:** the walk runs to the end and starts again. The moves are `before(n) - before(front) + before(pos)`.
+
+### Counting what is left
+
+Scanning the spots for every count would be O(n²) again. Instead, keep a count for each of `n` blocks of spots. Block `i` covers the last few of the first `i` spots. How many is the lowest set bit of `i`, the value of the last 1 in its binary form.
+
+<figure data-figure="blocks"></figure>
+
+To get `before(p)`, read block `p`. Then subtract its size from `p` and read the block there, until `p` is 0. For the first 3 spots, that is block 3 and then block 2. Removing a number lowers only the blocks that cover its spot. These block counts are called a Fenwick tree, or binary indexed tree.
+
+The last picture runs the same five removals on the tree.
+
+<figure data-figure="block-counts"></figure>
+
+### Why nothing is missed
+
+Between two removals, the front passes each number left at most once, so no number is counted twice. Every number it passes is larger than the next one to leave, so each costs exactly one move.
+
+The trap is counting spots instead of numbers. On `nums = [2, 1, 3]`, the front goes from spot 2 round to spot 0, and later from spot 1 to spot 2. The second walk crosses the empty spot of the 1. Counting it gives 6, but the answer is 5.
+
+The total can pass 2 billion, so it needs a 64-bit integer.
+
+### Cost
+
+Sorting takes O(n log n) time. Each removal makes at most three counts and one update, and each of those touches at most about log n blocks. So the whole walk is O(n log n) time. The order and the tree take O(n) space.

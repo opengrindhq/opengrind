@@ -1,7 +1,9 @@
-An array `nums` holds distinct integers. Work through it one operation at a time until it is empty. Each operation looks at the front element:
+An array `nums` holds distinct integers. Empty it one operation at a time. Each operation looks at the front element:
 
-- If the front element is the smallest value still in the array, remove it.
-- Otherwise, move the front element to the back of the array.
+- If it is the smallest value still in the array, remove it.
+- Otherwise, move it to the back of the array.
+
+<figure data-figure="question"></figure>
 
 Each removal and each move counts as one operation. Return how many operations it takes to empty the array.
 
