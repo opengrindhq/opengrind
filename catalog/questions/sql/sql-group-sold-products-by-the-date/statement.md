@@ -1,9 +1,14 @@
-A farm stall logs every sale in the table `stall_sales`. Each row is one sale. `sold_on` is the day of the sale, as text such as '2026-04-04'. `product` is the name of the item that was sold. Neither column is ever NULL. The same product can sell many times on one day, and a day can have one product or several. The rows are not kept in any particular order.
+A farm stall logs its sales in the table `stall_sales`. Each row is one sale: `sold_on` is the day, as text such as '2026-04-04', and `product` is the name of the item. The same product can sell many times on one day. Neither column is ever NULL, the rows are stored in no particular order, and the table can be empty.
 
-For each day that has at least one sale, work out two things. `product_count` is the number of different products sold that day. A product that sold five times counts once. Names that differ only in capital letters are different products, and capital letters sort before small ones. `products` is the list of those different product names, sorted alphabetically (plain text order, comparing letter by letter), with a comma and one space, ', ', between neighbouring names. There is no comma before the first name or after the last one, so a day with one product has a list with no comma at all.
+For each day with at least one sale, report:
 
-Days with no sales are not reported. An empty table reports nothing.
+- `product_count`: the number of different products sold that day. A product that sold five times counts once.
+- `products`: the names of those products, each once, in alphabetical order. Put a comma and one space, ', ', between names, and nothing before the first or after the last.
+
+Compare names as plain text. Names that differ only in capital letters are different products, and capital letters sort before small ones.
+
+A day with no sales is not reported.
 
 ## Output
 
-Three columns: `sold_on`, `product_count`, `products`. One row for each day with at least one sale, in ascending order of `sold_on`. Each day appears once.
+Three columns: `sold_on`, `product_count`, `products`. One row for each reported day, in ascending order of `sold_on`.
