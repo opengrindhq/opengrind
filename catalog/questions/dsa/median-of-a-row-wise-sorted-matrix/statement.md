@@ -1,6 +1,10 @@
-Given a matrix with `N` rows and `M` columns. Each row is sorted in non-decreasing order. Put every cell's value into one list and sort it. Return the middle value of that sorted list, the median.
+You are given a grid of integers, `matrix`, with `N` rows and `M` columns. Each row is sorted from smallest to largest. The columns can be in any order, and values can repeat.
 
-The number of cells is always odd, so the median is a single cell's value.
+<figure data-figure="question"></figure>
+
+Return the median of all the cells: the value in the middle when every cell is put into one sorted list. A value that repeats is listed once for each cell that holds it.
+
+The number of cells is always odd, so there is exactly one middle value.
 
 ## Constraints
 
@@ -8,4 +12,4 @@ The number of cells is always odd, so the median is a single cell's value.
 - `1 <= N * M <= 10^6`
 - `N * M` is odd
 - `1 <= matrix[i][j] <= 10^9`
-- Each row is sorted in non-decreasing order
+- Each row is sorted from smallest to largest, and equal values can sit side by side
