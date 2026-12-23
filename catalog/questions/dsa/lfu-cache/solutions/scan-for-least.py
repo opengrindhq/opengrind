@@ -14,15 +14,18 @@ class LFUCache:
         if key not in self.entries:
             return -1
         self._use(key)
-        return self.entries[key][0]
+        entry = self.entries[key]
+        return entry[0]
 
     def put(self, key, value):
         if key in self.entries:
-            self.entries[key][0] = value
+            entry = self.entries[key]
+            entry[0] = value
             self._use(key)
             return
         if len(self.entries) >= self.capacity:
             victim = min(self.entries, key=lambda k: (self.entries[k][1], self.entries[k][2]))
-            del self.entries[victim]
+            removed = self.entries.pop(victim)
         self.tick += 1
-        self.entries[key] = [value, 1, self.tick]
+        entry = [value, 1, self.tick]
+        self.entries[key] = entry
