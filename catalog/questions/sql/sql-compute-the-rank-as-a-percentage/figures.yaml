@@ -1,0 +1,297 @@
+format: 1
+tables:
+  dataset: three-parts
+  queries:
+    auditions: |
+      SELECT audition_id, voice_part, singer, score,
+             CASE voice_part WHEN 'alto' THEN 'c1' WHEN 'bass' THEN 'c2' ELSE 'c3' END
+      FROM choir_auditions ORDER BY audition_id
+    others_of_ada: |
+      SELECT o.singer, o.score, CASE WHEN o.score < a.score THEN 'yes' ELSE 'no' END
+      FROM choir_auditions a
+      JOIN choir_auditions o ON o.voice_part = a.voice_part AND o.audition_id <> a.audition_id
+      WHERE a.audition_id = 1 ORDER BY o.audition_id
+    by_hand: |
+      SELECT singer, below, others, ROUND(CASE WHEN others = 0 THEN 0.0 ELSE 1.0 * below / others END, 2)
+      FROM (
+        SELECT a.audition_id, a.singer, COUNT(o.audition_id) AS others, COUNT(CASE WHEN o.score < a.score THEN 1 END) AS below
+        FROM choir_auditions a
+        LEFT JOIN choir_auditions o ON o.voice_part = a.voice_part AND o.audition_id <> a.audition_id
+        GROUP BY a.audition_id
+      ) WHERE audition_id IN (1, 2) ORDER BY audition_id
+    ranked: |
+      SELECT voice_part, singer, score,
+             CASE voice_part WHEN 'alto' THEN 'c1' WHEN 'bass' THEN 'c2' ELSE 'c3' END,
+             RANK() OVER part_by_score,
+             RANK() OVER part_by_score - 1,
+             COUNT(*) OVER (PARTITION BY voice_part),
+             COUNT(*) OVER (PARTITION BY voice_part) - 1,
+             ROUND(1.0 * (RANK() OVER part_by_score - 1) / (COUNT(*) OVER (PARTITION BY voice_part) - 1), 2),
+             ROUND(PERCENT_RANK() OVER part_by_score, 2),
+             audition_id,
+             PERCENT_RANK() OVER part_by_score
+      FROM choir_auditions
+      WINDOW part_by_score AS (PARTITION BY voice_part ORDER BY score)
+      ORDER BY voice_part, score, audition_id
+    alto: |
+      SELECT singer, score,
+             RANK() OVER (ORDER BY score), RANK() OVER (ORDER BY score) - 1,
+             ROW_NUMBER() OVER (ORDER BY score, audition_id), ROW_NUMBER() OVER (ORDER BY score, audition_id) - 1,
+             DENSE_RANK() OVER (ORDER BY score), DENSE_RANK() OVER (ORDER BY score) - 1,
+             COUNT(*) OVER () - 1,
+             ROUND(1.0 * (RANK() OVER (ORDER BY score) - 1) / (COUNT(*) OVER () - 1), 2),
+             (RANK() OVER (ORDER BY score) - 1) / (COUNT(*) OVER () - 1),
+             ROUND(1.0 * (RANK() OVER (ORDER BY score) - 1) / COUNT(*) OVER (), 2),
+             COUNT(*) OVER ()
+      FROM choir_auditions WHERE voice_part = 'alto' ORDER BY score, audition_id
+    kept: |
+      SELECT audition_id, voice_part,
+             ROUND(PERCENT_RANK() OVER (PARTITION BY voice_part ORDER BY score), 2) AS percentile
+      FROM choir_auditions ORDER BY voice_part, audition_id
+    ada: {value: true, sql: "SELECT singer FROM choir_auditions WHERE audition_id = 1"}
+    ada_others: {value: true, sql: "SELECT COUNT(*) - 1 FROM choir_auditions WHERE voice_part = 'alto'"}
+    ada_lower: {value: true, sql: "SELECT COUNT(*) FROM choir_auditions WHERE voice_part = 'alto' AND score < (SELECT score FROM choir_auditions WHERE audition_id = 1)"}
+    ada_rank: {value: true, sql: "SELECT COUNT(*) + 1 FROM choir_auditions WHERE voice_part = 'alto' AND score < (SELECT score FROM choir_auditions WHERE audition_id = 1)"}
+    ada_share: {value: true, sql: "SELECT percentile FROM (SELECT audition_id, ROUND(PERCENT_RANK() OVER (PARTITION BY voice_part ORDER BY score), 2) AS percentile FROM choir_auditions) WHERE audition_id = 1"}
+    lowest: {value: true, sql: "SELECT singer FROM choir_auditions WHERE voice_part = 'alto' ORDER BY score LIMIT 1"}
+    tied: {value: true, sql: "SELECT singer FROM choir_auditions WHERE voice_part = 'alto' AND audition_id <> 1 AND score = (SELECT score FROM choir_auditions WHERE audition_id = 1)"}
+    tied_number: {value: true, sql: "SELECT n FROM (SELECT audition_id, ROW_NUMBER() OVER (ORDER BY score, audition_id) AS n FROM choir_auditions WHERE voice_part = 'alto') WHERE audition_id = 5"}
+    tied_less: {value: true, sql: "SELECT n - 1 FROM (SELECT audition_id, ROW_NUMBER() OVER (ORDER BY score, audition_id) AS n FROM choir_auditions WHERE voice_part = 'alto') WHERE audition_id = 5"}
+    best: {value: true, sql: "SELECT singer FROM choir_auditions WHERE voice_part = 'alto' ORDER BY score DESC LIMIT 1"}
+    best_rank: {value: true, sql: "SELECT MAX(n) FROM (SELECT RANK() OVER (ORDER BY score) AS n FROM choir_auditions WHERE voice_part = 'alto')"}
+    best_lower: {value: true, sql: "SELECT MAX(n) - 1 FROM (SELECT RANK() OVER (ORDER BY score) AS n FROM choir_auditions WHERE voice_part = 'alto')"}
+    best_level: {value: true, sql: "SELECT MAX(n) FROM (SELECT DENSE_RANK() OVER (ORDER BY score) AS n FROM choir_auditions WHERE voice_part = 'alto')"}
+    best_level_less: {value: true, sql: "SELECT MAX(n) - 1 FROM (SELECT DENSE_RANK() OVER (ORDER BY score) AS n FROM choir_auditions WHERE voice_part = 'alto')"}
+    best_share: {value: true, sql: "SELECT ROUND(MAX(n), 2) FROM (SELECT PERCENT_RANK() OVER (ORDER BY score) AS n FROM choir_auditions WHERE voice_part = 'alto')"}
+    best_all: {value: true, sql: "SELECT ROUND(MAX(n), 2) FROM (SELECT 1.0 * (RANK() OVER (ORDER BY score) - 1) / COUNT(*) OVER () AS n FROM choir_auditions WHERE voice_part = 'alto')"}
+    whole: {value: true, sql: "SELECT n FROM (SELECT audition_id, (RANK() OVER (ORDER BY score) - 1) / (COUNT(*) OVER () - 1) AS n FROM choir_auditions WHERE voice_part = 'alto') WHERE audition_id = 1"}
+    one: {value: true, sql: "SELECT 1"}
+    alto_rows: {value: true, sql: "SELECT COUNT(*) FROM choir_auditions WHERE voice_part = 'alto'"}
+    lone: {value: true, sql: "SELECT singer FROM choir_auditions GROUP BY voice_part HAVING COUNT(*) = 1"}
+    lone_part: {value: true, sql: "SELECT voice_part FROM choir_auditions GROUP BY voice_part HAVING COUNT(*) = 1"}
+    lone_others: {value: true, sql: "SELECT COUNT(*) - 1 FROM choir_auditions GROUP BY voice_part HAVING COUNT(*) = 1"}
+    lone_share: {value: true, sql: "SELECT PERCENT_RANK() OVER (ORDER BY score) FROM choir_auditions WHERE voice_part = 'tenor'"}
+    places: {value: true, sql: "SELECT 2"}
+  answer: kept
+figures:
+  - id: auditions
+    title: The auditions, and one percentile by hand
+    look: sketch
+    say:
+      stages:
+        by-part: "One colour is one voice part. A singer's percentile is how many others in their part scored lower, divided by how many others there are."
+        by-hand: "{{given.ada}} has {{given.ada_others}} others in alto. Only {{given.lowest}} is lower: {{given.tied}} has the same score, and equal is not lower. So {{given.ada}} gets {{given.ada_lower}} / {{given.ada_others}}, which rounds to {{given.ada_share}}."
+        alone: "{{given.lone}} is the only {{given.lone_part}}, with {{given.lone_others}} others to divide by. The task's rule for a singer alone in a part is a percentile of {{given.lone_share}}."
+    figures:
+      - id: rows
+        form: grid
+        title: choir_auditions
+        reveal: [{id: by-part, role: setup, label: "the auditions, coloured by part"}]
+        grid:
+          style: table
+          columns: [audition_id, voice_part, singer, score]
+          from: {each: "{{given.auditions}}", pick: ["[0]", "[1]", "[2]", "[3]"], tone: "{{.[4]}}", tones: &part [{is: c1, tone: c1}, {is: c2, tone: c2}, {is: c3, tone: c3}]}
+      - id: hand
+        form: grid
+        title: the others in alto
+        reveal: [{id: by-hand, role: setup, label: "one singer's others, checked by hand"}]
+        grid:
+          style: table
+          columns: [singer, score, "lower?"]
+          tones: [{is: "yes", tone: good}]
+          from: {each: "{{given.others_of_ada}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: lonely
+        form: grid
+        title: both by hand
+        reveal: [{id: alone, role: setup, label: a singer with no others}]
+        grid:
+          style: table
+          columns: [singer, lower, others, percentile]
+          from: {each: "{{given.by_hand}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[rows], [hand, lonely]]
+
+  - id: ranked
+    title: A rank counts the lower scores
+    look: sketch
+    say:
+      stages:
+        lists: "PARTITION BY voice_part makes one list for each part. ORDER BY score puts the lowest score first in each."
+        places: "RANK is {{given.one}} more than the number of lower scores in the list. {{given.ada}} and {{given.tied}} tie, so both are {{given.ada_rank}}. {{given.best}} has {{given.best_lower}} singers below, so {{given.best}} is {{given.best_rank}}."
+        below: "Take that {{given.one}} away and we have the number we wanted: how many others in the part scored lower. For {{given.best}}, {{given.best_rank}} - {{given.one}} = {{given.best_lower}}: everyone else in alto."
+    figures:
+      - id: lists
+        form: grid
+        title: "each part's list"
+        reveal: [{id: lists, role: setup, label: "each part's list, lowest score first"}]
+        grid:
+          style: table
+          columns: [voice_part, singer, score]
+          from: {each: "{{given.ranked}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}", tones: *part}
+      - id: ranks
+        form: grid
+        title: RANK
+        reveal: [{id: places, role: answer, label: the rank in each list}]
+        grid:
+          style: table
+          columns: [rank]
+          from: {each: "{{given.ranked}}", pick: ["[4]"]}
+      - id: lowers
+        form: grid
+        title: "RANK - {{given.one}}"
+        reveal: [{id: below, role: answer, label: the lower singers}]
+        grid:
+          style: table
+          columns: [lower]
+          from: {each: "{{given.ranked}}", pick: ["[5]"]}
+    rows: [[lists, ranks, lowers]]
+
+  - id: ties
+    title: Alto, numbered three ways
+    look: sketch
+    say:
+      stages:
+        shared: "Here a colour is one score, and lower is the number beside it minus {{given.one}}. RANK repeats for the tie, then skips one, so {{given.best}} still has {{given.best_lower}} lower."
+        split: "ROW_NUMBER never repeats a number, so it splits the tie. {{given.tied}} gets {{given.tied_number}} - {{given.one}} = {{given.tied_less}} lower, but only {{given.lowest}} is lower. {{given.ada}}, on the same score, gets {{given.ada_lower}}."
+        packed: "DENSE_RANK skips nothing after the tie, so it counts different scores, not singers. {{given.best}} gets {{given.best_level}} - {{given.one}} = {{given.best_level_less}} lower, but {{given.best_lower}} singers are."
+    figures:
+      - id: people
+        form: grid
+        title: alto
+        reveal: [{id: shared, role: setup, label: the tie under RANK}]
+        grid:
+          style: table
+          columns: [singer, score]
+          from: {each: "{{given.alto}}", pick: ["[0]", "[1]"], tone: "{{.[1]}}"}
+      - id: by-rank
+        form: grid
+        title: RANK
+        reveal: [{id: shared, role: setup, label: the tie under RANK}]
+        grid:
+          style: table
+          columns: [rank, lower]
+          from: {each: "{{given.alto}}", pick: ["[2]", "[3]"]}
+      - id: by-number
+        form: grid
+        title: ROW_NUMBER
+        reveal: [{id: split, role: answer, label: the tie split by ROW_NUMBER}]
+        grid:
+          style: table
+          columns: [singer, number, lower]
+          from: {each: "{{given.alto}}", pick: ["[0]", "[4]", "[5]"]}
+      - id: by-level
+        form: grid
+        title: DENSE_RANK
+        reveal: [{id: packed, role: answer, label: no gap under DENSE_RANK}]
+        grid:
+          style: table
+          columns: [singer, level, lower]
+          from: {each: "{{given.alto}}", pick: ["[0]", "[6]", "[7]"]}
+    rows: [[people, by-rank], [by-number, by-level]]
+    marks:
+      - {id: split-row, kind: highlight, at: ["by-number:2/*"], tone: bad, reveal: split}
+      - {id: packed-row, kind: highlight, at: ["by-level:3/*"], tone: bad, reveal: packed}
+
+  - id: divided
+    title: From a count to a percentile
+    look: sketch
+    say:
+      stages:
+        divisor: "COUNT(*) over the part gives its size. Take {{given.one}} away for the singer, and {{given.ada}} has {{given.alto_rows}} - {{given.one}} = {{given.ada_others}} others."
+        share: "Divide lower (rank - {{given.one}}) by others and round to {{given.places}} decimals. {{given.lone}} has {{given.lone_others}} / {{given.lone_others}}, and dividing by zero gives NULL in SQLite, not {{given.lone_share}}."
+        ready-made: "PERCENT_RANK does this whole sum: rank - {{given.one}}, divided by rows - {{given.one}}. It gives {{given.lone_share}} for a list of one, so {{given.lone}} is right too. These are rounded as well."
+    figures:
+      - id: counts
+        form: grid
+        title: the other singers in each part
+        reveal: [{id: divisor, role: setup, label: "each part's size, less the singer"}]
+        grid:
+          style: table
+          columns: [voice_part, singer, part_size, others]
+          tones: [{is: alto, tone: c1}, {is: bass, tone: c2}, {is: tenor, tone: c3}]
+          from: {each: "{{given.ranked}}", pick: ["[0]", "[1]", "[6]", "[7]"]}
+      - id: shares
+        form: grid
+        title: "lower / others"
+        reveal: [{id: share, role: answer, label: the division by hand}]
+        grid:
+          style: table
+          columns: [singer, lower, others, by hand]
+          tones: [{is: "NULL", tone: bad}]
+          from: {each: "{{given.ranked}}", pick: ["[1]", "[5]", "[7]", "[8]"]}
+      - id: built
+        form: grid
+        title: PERCENT_RANK
+        reveal: [{id: ready-made, role: answer, label: the same sum from one function}]
+        grid:
+          style: table
+          columns: [percentile]
+          from: {each: "{{given.ranked}}", pick: ["[9]"]}
+    rows: [[counts], [shares, built]]
+    marks:
+      - {id: fixed-row, kind: highlight, at: ["built:6/*"], tone: good, reveal: ready-made}
+
+  - id: slips
+    title: Two ways the division goes wrong
+    look: sketch
+    say:
+      stages:
+        true-share: "A division by hand can slip in two ways that PERCENT_RANK avoids. First, here is alto done right: lower / others, as real numbers."
+        whole-numbers: "Both counts are whole numbers, so a plain / drops the fraction: {{given.ada_lower}} / {{given.ada_others}} gives {{given.whole}}. {{given.ada}} and {{given.tied}} lose their share. Multiply by 1.0 first."
+        too-many: "Dividing by part_size counts the singer among the others. {{given.best}} beat everyone else, yet gets {{given.best_lower}} / {{given.alto_rows}} = {{given.best_all}}, not {{given.best_share}}."
+    figures:
+      - id: right
+        form: grid
+        title: "lower / others"
+        reveal: [{id: true-share, role: setup, label: the right division}]
+        grid:
+          style: table
+          columns: [singer, lower, others, percentile]
+          from: {each: "{{given.alto}}", pick: ["[0]", "[3]", "[8]", "[9]"]}
+      - id: cut
+        form: grid
+        title: whole numbers
+        reveal: [{id: whole-numbers, role: answer, label: the fraction dropped}]
+        grid:
+          style: table
+          columns: [result]
+          from: {each: "{{given.alto}}", pick: ["[10]"]}
+      - id: by-all
+        form: grid
+        title: "lower / part_size"
+        reveal: [{id: too-many, role: answer, label: the singer counted too}]
+        grid:
+          style: table
+          columns: [singer, lower, part_size, result]
+          from: {each: "{{given.alto}}", pick: ["[0]", "[3]", "[12]", "[11]"]}
+    rows: [[right, cut], [by-all]]
+    marks:
+      - {id: cut-rows, kind: highlight, at: ["cut:1/*", "cut:2/*"], tone: bad, reveal: whole-numbers}
+      - {id: all-rows, kind: highlight, at: ["by-all:1/*", "by-all:2/*", "by-all:3/*"], tone: bad, reveal: too-many}
+
+  - id: answer
+    title: Rounded, and put in order
+    look: sketch
+    say:
+      stages:
+        raw: "PERCENT_RANK keeps every decimal. The rows stand as they were ranked: each part from its lowest score up."
+        in-order: "ROUND keeps {{given.places}} decimals. ORDER BY voice_part, audition_id sorts the finished rows, so {{given.ada}}, audition {{given.one}}, now leads alto. Every audition keeps its row."
+    figures:
+      - id: unrounded
+        form: grid
+        title: from the window
+        reveal: [{id: raw, role: setup, label: the percentiles before rounding}]
+        grid:
+          style: table
+          columns: [audition_id, voice_part, percent_rank]
+          tones: [{is: alto, tone: c1}, {is: bass, tone: c2}, {is: tenor, tone: c3}]
+          from: {each: "{{given.ranked}}", pick: ["[10]", "[0]", "[11]"]}
+      - id: final
+        form: grid
+        title: the answer
+        reveal: [{id: in-order, role: answer, label: the answer in its order}]
+        grid:
+          style: table
+          columns: [audition_id, voice_part, percentile]
+          tones: [{is: alto, tone: c1}, {is: bass, tone: c2}, {is: tenor, tone: c3}]
+          from: {each: "{{given.kept}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[unrounded], [final]]
