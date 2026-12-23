@@ -12,5 +12,6 @@ function maxValue(values, weights, capacity) {
     }
     return most;
   }
-  return fill(capacity);
+  const result = fill(capacity);
+  return result;
 }

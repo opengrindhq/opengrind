@@ -5,7 +5,8 @@ using namespace std;
 class Solution {
 public:
     int maxValue(vector<int>& values, vector<int>& weights, int capacity) {
-        return fill(values, weights, capacity);
+        int result = fill(values, weights, capacity);
+        return result;
     }
 
 private:

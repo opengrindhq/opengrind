@@ -1,6 +1,7 @@
 class Solution {
     public int maxValue(int[] values, int[] weights, int capacity) {
-        return fill(values, weights, capacity);
+        int result = fill(values, weights, capacity);
+        return result;
     }
 
     // The most value that fits in `room`. Putting nothing in is allowed, and worth 0.

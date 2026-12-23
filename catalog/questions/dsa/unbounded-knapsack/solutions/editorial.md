@@ -8,7 +8,7 @@ The picture below runs that tempting plan. The items weigh 2 and 3, and are wort
 
 So we try every item that fits as the first pick. After one pick, the same question remains for a smaller bag. The total is this item's value plus the most the room left can hold. We keep the largest total, and a bag that fits nothing is worth 0.
 
-Step through the picture. Each step puts one item in the purple room and adds it to what the blue room can hold. Watch for the two orange boxes. Both ask what 2 units can hold, and the second is worked out from scratch.
+Step through the picture. Each step puts one item in a room, and adds its value to what the room left can hold. Watch for the two orange boxes. Both ask what 2 units can hold, and the second is worked out from scratch.
 
 <figure data-figure="tries"></figure>
 
@@ -28,7 +28,7 @@ Filling a table from smaller answers like this is called dynamic programming. Th
 
 ### Why nothing is missed
 
-Take the best packing for some size, and lift out any one item. What remains must be the best packing for the room left. If a better one existed, swapping it in would beat the packing we started with. We try every item as the one lifted out, so the best packing is always among them.
+Take the best packing for some size, and lift out any one item. What remains must be a best packing for the room left. If a better one existed, swapping it in would beat the packing we started with. We try every item as the one lifted out, so the best packing is always among them.
 
 Each box starts from the box before it, because a bigger bag can hold anything a smaller one can. That is why a bag with a gap still counts.
 
