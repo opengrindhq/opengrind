@@ -10,7 +10,7 @@ That gives one rule for every column. The digit to write is `total % 2`, and the
 
 The code keeps one position in each string, `i` and `j`, both starting at the last digit. Each pass reads the digit at `i` as `x` and the digit at `j` as `y`. A string that has run out gives 0. Then `total` is `x + y + carry`.
 
-The picture below adds 1110 and 110. Watch the last two columns. In the eights column `b` has already ended. In the sixteens column both strings have, and only the carry is left.
+The picture below adds 1110 and 110. Watch the two columns on the left. In the eights column `b` has already ended. In the sixteens column both strings have, and only the carry is left.
 
 <figure data-figure="columns"></figure>
 
