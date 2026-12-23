@@ -1,8 +1,12 @@
-You get two strings of lowercase letters, `s` and `p`. A string is an anagram of `p` when it uses exactly the same letters as `p`, with the same count of each letter, in any order.
+You are given two strings, `s` and `p`. An anagram of `p` has the same letters as `p`, each as many times, in any order. `p` is an anagram of itself.
 
-Find every starting index in `s` where the stretch of `s` that is `len(p)` letters long is an anagram of `p`. Return the starting indices in any order. If no stretch matches, or `p` is longer than `s` so there is no such stretch, return an empty list.
+A stretch of `s` is a run of letters next to each other. Return every index of `s` where a stretch that is an anagram of `p` starts. The indices may be in any order.
+
+<figure data-figure="question"></figure>
+
+Letters may repeat, and matching stretches may overlap. If no stretch matches, return an empty list. `p` may be longer than `s`; then the list is empty too.
 
 ## Constraints
 
 - `1 <= s.length, p.length <= 3 * 10^4`
-- `s` and `p` consist of lowercase English letters.
+- `s` and `p` consist only of lowercase English letters.

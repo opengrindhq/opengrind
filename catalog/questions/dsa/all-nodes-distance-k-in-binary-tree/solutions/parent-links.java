@@ -5,10 +5,10 @@ class Solution {
         Deque<TreeNode> stack = new ArrayDeque<>();
         stack.push(root);
         while (!stack.isEmpty()) {
-            TreeNode node = stack.pop();
-            for (TreeNode child : new TreeNode[]{node.left, node.right}) {
+            TreeNode current = stack.pop();
+            for (TreeNode child : new TreeNode[]{current.left, current.right}) {
                 if (child != null) {
-                    parent.put(child, node);
+                    parent.put(child, current);
                     stack.push(child);
                 }
             }
@@ -18,10 +18,11 @@ class Solution {
         seen.add(target);
         List<TreeNode> layer = new ArrayList<>();
         layer.add(target);
-        for (int step = 0; step < k; step++) {
+        for (int steps = 1; steps <= k; steps++) {
             List<TreeNode> next = new ArrayList<>();
             for (TreeNode node : layer) {
-                for (TreeNode near : new TreeNode[]{node.left, node.right, parent.get(node)}) {
+                TreeNode above = parent.get(node);
+                for (TreeNode near : new TreeNode[]{node.left, node.right, above}) {
                     if (near != null && seen.add(near)) next.add(near);
                 }
             }

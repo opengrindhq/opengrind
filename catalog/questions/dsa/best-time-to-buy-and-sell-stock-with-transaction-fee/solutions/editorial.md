@@ -1,24 +1,52 @@
 ## Table of the two states for every day
 
-On each day you are either holding a share or not. Keep a table with the best cash you can have with no share, and the best value you can have with one share. Each day's entries come from the day before.
+Selling early pays a fee, and waiting risks a fall. On the day itself, you can't tell which mistake you are making.
 
-With no share, you either had none yesterday, or you sold today and paid the fee. With a share, you either had one yesterday, or you bought today using yesterday's cash. The answer is the no-share value on the last day.
+Without a fee, you could take every rise. The picture below tries that rule with a fee, on prices `3, 7, 6, 9, 4, 8`. Watch what the small dip on day 2 costs it.
 
-This is correct, because every trade plan is one path through these two states. It costs O(n) time and O(n) space for the two tables.
+<figure data-figure="every-rise"></figure>
+
+The rule makes 5, but 6 is possible. Holding through a dip is right when the dip costs less than another fee. So no rule about one day and the next is enough.
+
+We could try every plan instead. On each day a plan can act or wait, so every extra day doubles the number of plans. With 50,000 days, that never finishes.
+
+Most of those plans don't matter. At the end of a day you are in one of two states: you have no share, or you have one. Take two plans that end the day in the same state. From tomorrow on, they have exactly the same choices. So the richer plan stays ahead, and the other can be dropped.
+
+That leaves two totals for each day. We call them **cash**, the best total with no share, and **holding**, the best total with one share. Holding starts below zero, because the share has been paid for and not yet sold.
+
+Each new total has only two ways to come about:
+
+- **Cash:** wait with no share, or sell today. Selling gives yesterday's holding, plus the price, minus the fee.
+- **Holding:** keep the share, or buy today. Buying gives yesterday's cash, minus the price.
+
+The picture below fills one box in each row for every day. Watch the kept share. Day 1 records a sale, but day 3 builds on the share that was never sold.
+
+<figure data-figure="fill"></figure>
+
+Moving between a few named situations like this is called a state machine. Filling the best total for each one, day by day, is dynamic programming.
+
+### Why it is correct
+
+Every plan is in one of the two states each evening. Every way to reach that state is weighed, starting from totals that are already the best. So the last day's cash is the best of all plans. A share still held at the end was paid for and never sold, so it can't beat cash.
+
+The fee belongs in one place only. Charge it at the buy as well, and `prices = [1, 5]` with `fee = 1` gives 2, not 3.
+
+### Cost
+
+Each day does the same small amount of work, so this is O(n) time. The two rows hold a number for each day, so it is O(n) space.
 
 ## Two running totals
 
-The tables only ever look one day back, so two numbers are enough. Keep the current best cash and the current best value with a share. Each new day, compute both new values from the old ones, then replace the two numbers. Pay the fee in the sale step, once per sale.
+Each day reads only the boxes of the day before. Everything older can be forgotten, so the two rows shrink to two numbers.
 
-On the example `prices = [4, 8, 3, 9]` with `fee = 2`, the two totals move like this:
+The picture below makes the same walk with one pair of totals. Under the prices are the two states and the four moves between them. Watch which two moves win each day.
 
-| Day | Price | Cash (no share) | Holding (one share) |
-|---|---|---|---|
-| start | 4 | 0 | −4 |
-| 1 | 8 | max(0, −4 + 8 − 2) = 2 | max(−4, 0 − 8) = −4 |
-| 2 | 3 | max(2, −4 + 3 − 2) = 2 | max(−4, 2 − 3) = −1 |
-| 3 | 9 | max(2, −1 + 9 − 2) = 6 | max(−1, 2 − 9) = −1 |
+<figure data-figure="totals"></figure>
 
-The last cash value is 6. That is buying at 4 and selling at 8 for 2, then buying at 3 and selling at 9 for 4.
+Work out `sell` and `buy` first, both from yesterday's totals, then update. That way each day makes one move from one clear pair.
 
-This takes O(n) time, since each day does a fixed amount of work, and O(1) extra space.
+Start holding at minus the first price, not at zero. Zero would mean the first share was free. On `prices = [5, 4, 3, 2, 1]` with `fee = 1`, that mistake sells it at once and returns 3, but the answer is 0.
+
+### Cost
+
+There is one pass over the prices, so this is O(n) time. Only a few numbers are stored, so it is O(1) extra space.
