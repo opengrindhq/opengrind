@@ -1,52 +1,59 @@
 # What the Interview room needs beyond the statement.
 clarifications:
-  - question: Can lead_baker_id point at a baker who is not in the table?
-    answer: Yes. That lead has left and their row is gone. Only a NULL lead means there is no lead at all.
+  - question: Can lead_baker_id hold an id that no baker has?
+    answer: Yes. That lead has left, and their row is gone. Those are the bakers we want, if their pay is under 30000.
+    volunteer: true
+  - question: What does a NULL lead_baker_id mean?
+    answer: The baker has no lead at all, so nobody has left. Leave that baker out.
     volunteer: true
   - question: Is a baker paid exactly 30000 included?
-    answer: No. The pay must be under 30000, so exactly 30000 is left out.
-    volunteer: true
+    answer: No. The pay must be under 30000.
+    volunteer: false
+  - question: Does the pay limit apply to the lead as well?
+    answer: No. It is only about the baker. A lead who is still in the table is still at the bakery, whatever they are paid.
+    volunteer: false
   - question: Can annual_pay be NULL?
     answer: No. annual_pay is never NULL.
     volunteer: false
   - question: Do the rows have to come out in a set order?
-    answer: Yes. They come in ascending order of baker_id, and baker_id is unique, so the order is fixed.
+    answer: Yes, in ascending order of baker_id. baker_id is unique, so the order is fixed.
     volunteer: false
   - question: Can the table be empty?
     answer: Yes. Then the result has no rows.
     volunteer: false
-  - question: How big is the table?
-    answer: The statement does not give a size. Plan for a large table, so the lead check should stay cheap.
-    volunteer: false
 
 followUps:
-  - question: Now the pay limit becomes at most 30000, so a baker paid exactly 30000 comes in. What changes?
-    goodAnswer: Only the pay test changes, from under to at most. The lead test stays the same, so a baker with a NULL lead still stays out and a baker whose lead is present still stays out.
-  - question: A baker has a NULL lead and pay under 30000. Should they appear?
-    goodAnswer: No. A NULL lead means the baker has no lead at all, so no lead has left. The lead test drops the row.
-  - question: What happens on a table of a hundred million bakers? What would an index change?
-    goodAnswer: With no index on annual_pay, the query scans every baker once for the pay test. Each baker who passes needs one lookup of the lead's baker_id, which is the primary key and already indexed, so each lookup is a seek. An index on annual_pay could cut the scan, but the lead lookup needs no new index.
+  - question: Now also return the low-paid bakers who have no lead at all. What changes?
+    goodAnswer: Drop the test that lead_baker_id is filled in. A baker with no lead finds no lead's row either, so that baker comes back beside the ones whose lead left (picture all-tests, the first two tests only).
+  - question: A colleague keeps only the bakers under 30000 first, then looks for each lead among those rows. Is that right?
+    goodAnswer: No. A lead who earns 30000 or more is not among those rows, so that lead looks as if they had left, and their low-paid bakers come back by mistake (picture short-search). The search must read the whole table.
+  - question: A colleague checks each baker's own id against one list of all the lead_baker_id values, and gets no rows. Why?
+    goodAnswer: A baker with no lead puts a NULL in that list. SQL can't say that an id differs from NULL, so the test is never true. It also asks the wrong question, whether this baker leads anyone. The list should be the baker_id values, tested against the lead (picture two-lists).
+  - question: What happens on a table of a hundred million bakers, and which indexes matter?
+    goodAnswer: The query reads each baker once for the pay test. Each one who passes and has a lead needs one lookup of a baker_id. That is the primary key, so it already has an index and the lookup goes straight to the row. An index on annual_pay helps only when few bakers are under the limit.
+  - question: How would you stop lead_baker_id from pointing at a baker who has left?
+    goodAnswer: Add a foreign key from lead_baker_id to baker_id in the same table. The database then refuses to delete a lead who still leads somebody, or sets those ids to NULL if we choose that. With NULL we can no longer tell who lost a lead from who never had one. The existing bad rows must be fixed first.
 
 timePlan: {intro: 2, clarify: 3, approach: 7, coding: 7, testing: 6, followUps: 5, wrapUp: 2}
 
 rubric:
   - dimension: problemSolving
-    strong: Runs the example and sees that Quinn is the only low-paid baker whose lead is missing, then explains why Nia is different.
-    weak: Adds conditions until the example looks right, without knowing what the missing lead means.
+    strong: Says before writing that a baker counts only with pay under the limit, a lead filled in and no row for that lead, and sees that a baker with no lead is a separate case (the by-hand and find-lead steps).
+    weak: Adds conditions until the example looks right, without saying what a NULL lead means.
   - dimension: coding
-    strong: One query with the pay limit, a set-lead test, and a check that the lead's row is absent, sorted by baker_id.
-    weak: Treats a NULL lead as a missing lead and keeps Nia, or forgets the sort.
+    strong: Writes one query with the three tests, reads bakers a second time under its own short name with no pay limit on it, and sorts by baker_id.
+    weak: Leaves out the test for a NULL lead, mixes up the two copies of the table, or forgets the sort.
   - dimension: communication
-    strong: Says that a NULL lead means no lead at all before writing the test for the missing lead.
-    weak: Writes the query in silence and explains the edge cases only when asked.
+    strong: Explains which copy of the table is the baker and which is the lead, and why two bakers can both find nothing for different reasons.
+    weak: Writes the query in silence and explains the NULL case only when asked.
   - dimension: testing
-    strong: Tries a baker paid exactly 30000, a baker with no lead, a lead who is present, and an empty table by hand.
-    weak: Reruns only the example and never tries the boundary pay or the empty lead.
+    strong: Tries by hand a baker with no lead, pay of exactly 30000, a well-paid lead who is still here, a single baker whose lead is gone, and an empty table.
+    weak: Reruns only the example and never tries pay on the limit or a well-paid lead.
   - dimension: complexity
-    strong: Says the query checks each low-paid baker once against the primary key, so an index on baker_id, which already exists, makes each check a seek.
-    weak: Cannot say what the query scans or how it would change on a big table.
+    strong: Says the query reads each baker once and makes one primary key lookup for each low-paid baker who has a lead, and knows when an index on annual_pay would help.
+    weak: Cannot say what the query scans, or asks for a new index on baker_id, which already has one.
 
 interviewerNotes: >-
-  Candidates usually go wrong in three places here. They keep the head baker, since a NULL lead looks like a lead who left, which the head-baker-no-lead dataset shows. They write at most 30000 instead of under 30000, which the exactly-30000 dataset shows. And they test the lead against a list that contains NULL, which returns nothing at all, as dangling-in-id-order shows. Let them run single-dangling and all-leads-present rather than telling them why. Strong candidates say what NULL means for the lead before they write the test. Save time for the pay-boundary follow-up and the big-table question.
+  A strong answer walks the steps pay-line, find-lead and all-tests, in that order, on the running example: Gil, whose lead Hana is still here and well paid, Hana and Jun, whose lead has left, and Kit, who has no lead. Most candidates go wrong on Kit: a lead who was never there looks like one who left, which head-baker-no-lead shows. Some let in pay of exactly 30000, which exactly-30000 shows. Some cut the table down by pay before they look for the lead and bring Gil back, which well-paid-lead shows. Some test against the list of leads and get no rows, which dangling-in-id-order shows. Let them run these datasets rather than telling them what goes wrong. Save time for the big-table question.
 
 vocabulary: ['bakers', 'baker_id', 'baker_name', 'annual_pay', 'lead_baker_id', 'NULL', 'EXISTS', 'WHERE', 'ORDER BY', 'LEFT JOIN', 'IS NOT NULL', 'SELECT', 'primary key']
