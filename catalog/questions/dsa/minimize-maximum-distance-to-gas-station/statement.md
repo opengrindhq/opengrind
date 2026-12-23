@@ -1,8 +1,10 @@
-Gas stations stand on a line at the integer positions in `positions`, sorted in strictly increasing order. You may add `k` new gas stations anywhere on the non-negative side of the line, including at non-integer positions. You may place fewer than `k` if you want.
+Gas stations stand on a line at the integer positions in `positions`, sorted in strictly increasing order. You may add up to `k` new stations anywhere on the line at position 0 or beyond. A new position doesn't have to be an integer.
 
-The gap between two neighbouring stations is the distance between them. After adding the stations, look at the largest gap. Find the smallest value that the largest gap can be.
+Look at the distance between each station and the next one. You want the largest of these distances to be as small as possible.
 
-Return that value. An answer within 0.000001 of the true value is accepted.
+<figure data-figure="question"></figure>
+
+Return that smallest possible largest distance. An answer within 0.000001 of the true value is accepted.
 
 ## Constraints
 
