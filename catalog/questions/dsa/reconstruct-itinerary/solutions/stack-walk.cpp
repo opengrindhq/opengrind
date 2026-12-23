@@ -22,6 +22,7 @@ public:
                 stack.push_back(options.back());
                 options.pop_back();
             } else {
+                // No ticket left: everything after this stop is already recorded.
                 route.push_back(top);
                 stack.pop_back();
             }
