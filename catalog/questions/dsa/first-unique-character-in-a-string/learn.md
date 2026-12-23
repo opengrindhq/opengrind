@@ -23,7 +23,7 @@ You can't tell if a letter is unique when you first read it, because a copy may 
 - **Checking only the neighbours.** Ask what happens when the other copy of a letter is far away. Let them run `neighbour-trap`.
 - **Returning the last unique position.** Ask what the scan should do the moment it finds a count of 1. Let them run `last-unique-trap`.
 - **Choosing during the first pass.** Ask whether a count of 1 can still change. Let them run `two-singles`.
-- **Scanning the counts instead of the string.** Ask what order the counts are in, and what order the question cares about.
+- **Scanning the counts instead of the string.** Ask what order the counts are in, and what order the question cares about. Let them run `keyboard-row`.
 
 ## Prerequisites
 
