@@ -1,8 +1,10 @@
-You get a square grid of integers, `matrix`, with `n` rows and `n` columns.
+You get a square grid of integers, `matrix`, with `n` rows and `n` columns. Values can be negative.
 
-A falling path starts on any cell in the top row. From each cell it steps down to the next row: straight below, or diagonally down and to the left or right. A path must stay inside the grid. Its sum is the total of the values of the cells it visits, one cell per row.
+A falling path starts at any cell in the top row and takes one cell from each row, down to the bottom row. Each step goes to the next row, either straight down or diagonally, one column to the left or right. The path must stay inside the grid.
 
-Return the smallest sum of any falling path.
+<figure data-figure="question"></figure>
+
+The sum of a path is the total of its cells. Return the smallest sum of any falling path.
 
 ## Constraints
 
