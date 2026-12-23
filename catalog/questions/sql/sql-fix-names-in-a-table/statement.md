@@ -1,9 +1,13 @@
-A choir keeps a roster in the table `choir_roster`. Each row is one member. `member_name` is the name as it was typed in, so the capitals may be anywhere. The column is never NULL, every name has at least one letter, and names use only the plain letters A to Z.
+The table `choir_roster` has one row for each member of a choir. `member_name` is the name as the member typed it, so capitals can be anywhere in it. It is never NULL. Every name has at least one letter and uses only the letters A to Z.
 
-Rewrite each name so that its first letter is a capital and every letter after it is lowercase. A name that already has this form stays the same. A name with one letter becomes that letter in capitals.
+Return every member's name with a capital first letter and small letters after it.
 
-Return `roster_id` and `tidy_name` for every row of `choir_roster`, including names that did not need to change. Two members can have the same name after the change, and both rows stay.
+- A name that already has this form stays the same, and its row still comes back.
+- A name with one letter becomes a capital.
+- Two members may end up with the same name. Keep both rows.
+
+If the table is empty, return no rows.
 
 ## Output
 
-Two columns, `roster_id` and `tidy_name`, with one row for each member of the roster, in ascending order of `roster_id`. `roster_id` is unique, so this order is the only one possible. If the table is empty, the result has no rows.
+Two columns: `roster_id` and `tidy_name`, the rewritten name. Sort the rows by `roster_id`, smallest first. No two members share a `roster_id`.
