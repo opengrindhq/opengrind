@@ -1,26 +1,31 @@
 ## Pattern
 
-Change a part of a list in place by moving its nodes one at a time, with a dummy node in front so the head can change too.
+Reverse part of a linked list in place, with a dummy node in front so the head can change like any other node.
 
 ## Key insight
 
-Reversing a range is the same as moving each node after the first one in front of the range. The first node of the range never moves: it ends up as the last node of the reversed range. A dummy node in front of the head makes the first position behave like every other one.
+Lift each node after the range's first one to the front of the range. Each lands in front of the earlier ones, so the range ends up reversed, and its first node ends up last without ever being lifted.
 
 ## Questions that lead there
 
-1. Which nodes change, and which must keep their links? Where does the range start?
-2. If you lifted one node and put it in front of the range, what would the range look like?
-3. How many lifts reverse a range of three nodes? Of five? Count them.
-4. What happens to the head when the range starts at position 1? Who points to the new first node?
-5. Why is the node that starts the range the one that stays put?
+1. Show `question`. Which nodes change places, and which must stay?
+2. What would you do if this were an array? Show `copy`, then step through it. What did it build that we don't need?
+3. In the list itself, take the second node of the range and put it at the front. What does the range look like now?
+4. Do the same with the third node. What do you notice about the order?
+5. Which node of the range is never lifted, and where does it end up? Show `lifts`, then step through it.
+6. How many lifts does a range of three nodes need? What about a range of one?
+7. If the range starts at the head, which node is just ahead of it?
+8. Which links must change to lift one node, and in what order? Show `links`, then step through one lift.
+9. In the second lift, why does the lifted node link to `before.next`, and not to `current`?
 
 ## Traps
 
-- **Stopping one node early.** Ask: "How many lifts does a range of three need?" Let them run `whole-list`.
-- **Keeping the old head.** Ask: "If the range starts at position 1, is the first node still the same?" Let them run `head-moves`.
-- **A range of one node.** When left equals right, nothing should change. Ask what the loop does then. Let them run `single-node`.
+- **Returning the old head.** Ask: "If the range starts at position 1, which node is first now?" Let them run `head-moves`, then put up the old-head picture and step through it.
+- **One lift too few.** Ask: "How many lifts does a range of three need?" Let them run `whole-list`.
+- **Linking the lifted node to current.** It works for the first lift only. Ask what is at the front of the range by the second lift. Let them run `example-4`.
+- **A range of one node.** Ask what the loop does when left equals right. Let them run `example-2`.
 
 ## Prerequisites
 
-- Linked lists: following `next` links and changing them.
-- Dummy nodes, and why they remove special cases at the head.
+- Following and changing the `next` links of a linked list.
+- Saving a node in a variable before changing the only link to it.
