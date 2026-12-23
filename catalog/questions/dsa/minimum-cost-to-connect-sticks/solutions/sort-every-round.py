@@ -1,9 +1,11 @@
 def connect_sticks(sticks):
-    sticks = list(sticks)
+    pile = list(sticks)
     total = 0
-    while len(sticks) > 1:
-        sticks.sort()
-        joined = sticks[0] + sticks[1]
+    while len(pile) > 1:
+        ordered = sorted(pile)  # the whole pile again, shortest first
+        shorter = ordered[0]
+        longer = ordered[1]
+        joined = shorter + longer
         total += joined
-        sticks = sticks[2:] + [joined]
+        pile = ordered[2:] + [joined]
     return total

@@ -31,10 +31,11 @@ function connectSticks(sticks) {
     for (const s of sticks) push(s);
     let total = 0;
     while (heap.length > 1) {
-        const a = pop();
-        const b = pop();
-        total += a + b;
-        push(a + b);
+        const shorter = pop();
+        const longer = pop();
+        const joined = shorter + longer;
+        total += joined;
+        push(joined);
     }
     return total;
 }
