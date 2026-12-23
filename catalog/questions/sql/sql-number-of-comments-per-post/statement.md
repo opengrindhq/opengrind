@@ -1,9 +1,13 @@
-A forum keeps every record in one table, `submissions`. Each row is one record. `item_id` names the item the record is about, and it is never NULL. A repeated record can appear more than once, with the same `item_id` and `parent_id`, and it still describes one item.
+A forum keeps its posts and comments in one table, `submissions`. Each row is one record about the item `item_id`.
 
-`parent_id` is NULL for a top-level post. For a comment, `parent_id` is the `item_id` of the post it was written on. A reply to a comment has `parent_id` equal to the `item_id` of that comment, not of a post.
+- A top-level post has a `parent_id` of NULL.
+- A comment on a post has that post's `item_id` as its `parent_id`.
+- A reply to a comment has that comment's `item_id` as its `parent_id`.
 
-Return one row for each top-level post: its `post_id`, which is its `item_id`, and its `comment_count`, the number of distinct comments made directly on that post. A reply to a comment is not made directly on the post, so it is not counted. Comments are never listed as posts. A post with no comments gets a `comment_count` of 0. A post that appears in more than one record still appears once. If the table is empty, the answer has no rows.
+Some records are stored more than once, with the same `item_id` and `parent_id`. They describe one item, so count it once.
+
+For each top-level post, find the number of different comments made directly on it. Replies to comments do not count. A post with no comments has a count of 0.
 
 ## Output
 
-Two columns, `post_id` and `comment_count`, one row for each top-level post, ordered by `post_id` ascending. Each `post_id` appears once, so there is only one possible order.
+Two columns: `post_id`, the post's `item_id`, and `comment_count`. One row for each top-level post, in ascending order of `post_id`.

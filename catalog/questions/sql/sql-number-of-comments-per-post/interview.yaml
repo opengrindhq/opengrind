@@ -1,51 +1,62 @@
+# What the Interview room needs beyond the statement.
 clarifications:
   - question: Can a post have no comments?
     answer: Yes. Such a post still gets a row, with a comment_count of 0.
     volunteer: true
   - question: Can the same record appear more than once?
-    answer: Yes. Repeated records share an item_id and describe one item. Each comment is counted once, however many times it is stored.
+    answer: Yes. Records with the same item_id and parent_id describe one item. Posts and comments can both be repeated, and each counts once.
     volunteer: true
   - question: Does a reply to a comment count toward the post?
-    answer: No. Only records whose parent_id is a post's item_id count. A reply has a comment as its parent, so it is left out of every post's count.
+    answer: No. Only a record whose parent_id is the post's item_id counts for that post.
+    volunteer: true
+  - question: Can a comment that has replies appear in the result?
+    answer: No. The result lists top-level posts only, the records whose parent_id is NULL.
     volunteer: false
-  - question: Can item_id be empty?
-    answer: No. item_id is never NULL.
+  - question: Can item_id be NULL?
+    answer: No. Only parent_id can be NULL, and that marks a top-level post.
     volunteer: false
   - question: What comes back if the table is empty?
-    answer: No rows. There are no posts, so there is nothing to list.
+    answer: No rows. There are no posts to list.
     volunteer: false
   - question: In what order do the rows come back?
-    answer: Ascending post_id. Each post_id appears once, so the order is fixed.
+    answer: Ascending post_id. Each post_id appears once, so there is only one possible order.
     volunteer: false
 
 followUps:
-  - question: Now also count every reply under each post, at any depth. How does that change?
-    goodAnswer: Each reply points at a comment, and that comment points at a post or at another comment. Walk each record up its parent chain until it reaches a top-level post, then count the distinct items that reach each post. A recursive common table expression does the walk, and the final grouping stays the same.
-  - question: The table holds tens of millions of records. What would you change?
-    goodAnswer: Add an index on parent_id, so each post's comments are found by a lookup rather than a scan of the whole table. The distinct steps still read each record once, so the work grows with the table size, not with posts times records. Without the index, every post would scan the whole table.
-  - question: Now only posts with at least one comment should appear. What changes?
-    goodAnswer: Keep only the posts that match at least one comment, so the zero rows disappear. The counts for the remaining posts do not change, because the same distinct comments are counted for each one.
+  - question: Now count every reply under a post as well, at any depth. How does the query change?
+    goodAnswer: >-
+      Walk down from each post with a recursive query. The base case is the distinct posts, each paired with itself. Each round adds the items whose parent was found in the round before, and carries the post's id along. Then count the distinct items for each post, leaving out the post itself. A post with nothing under it still shows 0, because the base case holds it.
+  - question: The table holds tens of millions of records. How does your query run, and what would an index change?
+    goodAnswer: >-
+      It scans the table once for the posts and once for the comments, and each distinct step sorts or hashes its rows. An index on (parent_id, item_id) keeps the posts together and each post's comments together, so the query can read the index instead of the table and find repeats side by side. For one page of posts, the index also lets a subquery fetch just those posts' comments.
+  - question: Someone matches the raw records first and removes the repeats only when counting. Is that correct, and would you change it?
+    goodAnswer: >-
+      It is correct when the join is a left join, because the distinct count removes the repeats at the end. The join still builds every pair first, so a post stored three times with a hundred comment records makes three hundred rows. Removing repeats before the join keeps it small, and it also keeps other totals, such as a sum, from being multiplied.
+  - question: Now show only the posts with at least one comment. What changes?
+    goodAnswer: >-
+      The left join becomes a plain join, so a post with no match is dropped. The other counts stay the same. Filtering the groups with HAVING on the count gives the same rows.
 
 timePlan: {intro: 2, clarify: 4, approach: 7, coding: 7, testing: 6, followUps: 5, wrapUp: 2}
 
 rubric:
   - dimension: problemSolving
-    strong: Notices before writing that the answer needs every top-level post, including posts with no comments, and that a reply does not belong to any post.
-    weak: Starts from the comments and does not notice that a post with none would vanish.
+    strong: Sorts the records into posts, comments and replies first, and says that the posts decide which rows come back.
+    weak: Groups by parent_id at once and does not notice the comments listed as posts or the missing post.
   - dimension: coding
-    strong: Builds the list of distinct posts, attaches only the direct comments by parent_id, counts distinct comment ids, and keeps the zero counts.
-    weak: Counts rows from a plain match, so posts with no comments disappear and repeated records add up.
+    strong: Lists the posts once and the comments once, keeps every post through the join, and counts comment ids.
+    weak: Joins the raw records or counts rows, so repeats multiply and a post with no comments shows 1 or disappears.
   - dimension: communication
-    strong: Says which records are posts and which are comments, using the example, before writing the query.
-    weak: Writes the query in silence and only explains why empty posts show zero when asked.
+    strong: Says what a post with no comments and a repeated record should do to the result before writing the query.
+    weak: Writes the query in silence and explains a wrong count only when asked about it.
   - dimension: testing
-    strong: Tries by hand a post with no comments, a comment stored twice, a reply to a comment, and an empty table, and checks each row of the result.
-    weak: Checks only the example and never tries a post without comments or a repeated record.
+    strong: Tries by hand a post with no comments, a post stored twice, a comment stored twice, a reply to a comment and an empty table.
+    weak: Checks only the example, which has no repeats, no replies and no empty post.
   - dimension: complexity
-    strong: Says the query reads the table to find posts and comments, that each distinct step reads it once, and that an index on parent_id turns each per-post lookup into a seek.
-    weak: Cannot say what the query scans or how an index would change it.
+    strong: Says the query scans the table once for each list, and that an index starting with parent_id finds the posts and each post's comments.
+    weak: Cannot say how often the table is read or what an index on parent_id would change.
 
-interviewerNotes: Many candidates start from the comments and match them to posts, which drops posts with no comments; the no-comment-post dataset shows this. Others count rows instead of distinct comment ids, so repeated records add up; the duplicate-records dataset exposes it. Some group every record that has a parent and treat that parent as a post, which the reply-to-comment dataset catches. Let them run those datasets rather than telling them. Strong candidates say what an empty post should show before they write the query. Save time for the index question and the reply-depth follow-up.
+interviewerNotes: >-
+  The story has four steps, each with a picture to talk through afterwards: the posts decide the rows (by-parent), each item once (doubled, once-each), keep the post with no comments (match), and count ids, not rows (count). The first wrong turn is grouping by parent_id, which the reply-to-comment dataset shows. The second is matching the raw records, where a repeated post multiplies its comments; duplicate-records shows it. The third is a plain join, which loses a post with no comments; no-comment-post shows it. The fourth is counting rows after keeping that post, so it shows 1; single-post shows it. Let the candidate run these rather than telling them why. The example has none of these cases, so a query that passes it may still be wrong. A distinct count after joining the raw records is correct; ask what it costs. Save time for the index question and the replies at any depth.
 
 vocabulary:
   - 'submissions'

@@ -1,31 +1,33 @@
 ## Pattern
 
-Counting the child rows under each parent, where some parents have no children and the table stores some records more than once.
+Counting the children of each parent when both sit in one table, some parents have no children, and some records are stored twice.
 
 ## Key insight
 
-Start from a distinct list of top-level posts so no post is lost. Attach only the comments made directly on each post, counting each comment once by its item id. A post with nothing attached keeps a count of 0.
+The posts decide which rows come back, so start from a list of posts, each once. Attach the comments, each once, and keep a post even when nothing matches it. Then count comment ids, not rows, so a post with no comments shows 0.
 
 ## Questions that lead there
 
-1. In the example, which records are posts, and how can you tell? Which comments were written on post 1?
-2. If you start from the comment rows and match each one to its post, what happens to a post that has no comments?
-3. If one comment record is stored twice, how many comments is that really? Should it add 1 or 2 to its post's count?
-4. Suppose a new comment 20 replies to comment 10. Is comment 20 a comment made directly on a post?
-5. Think of a post nobody has commented on. Which rows of the table bring that post into the answer, and what count should it show?
-6. Could you begin with the list of posts, attach each post's comments, and then count? What must be true of the list of posts before you attach anything?
-7. When you count the comments on a post, what do you count: rows or distinct comment ids? Why does the answer depend on that choice?
+1. Seven records are in the table. Which are posts, which are comments, and which is neither? (picture: meet)
+2. If we group the comments by their parent and count them, which ids get a row? Is each one a post? (picture: by-parent)
+3. Post 8 is missing from that result. At which moment did it go, and what should decide which rows come out? (picture: by-parent)
+4. Post 7 is stored twice, and its comments fill three records. If we match every post record to every comment record, how many pairs does post 7 have? (picture: doubled)
+5. What would you do to the posts and to the comments before matching them, so that each item counts once? (picture: once-each)
+6. Now match the two lists. Which comment finds no post, and is that right? (picture: match)
+7. Post 8 matches nothing. What does a plain join do with it, and what would you want instead? (picture: match)
+8. After the join, post 8 has one row. What does counting the rows give, and what could you count to get 0? (picture: count)
+9. Could you get each post's number without a join, by asking one small question for each post? What is a count over no records? (picture: per-post)
 
 ## Traps
 
-- **Dropping empty posts.** They start from the comments and lose any post nobody answered. Ask: "Post 4 has nobody commenting on it. Which rows does it need to match, and does such a match exist?" Run `no-comment-post`.
-- **Returning nothing when no post has comments.** They match posts to comments with an inner match, so a table whose only post is uncommented returns no rows at all. Ask: "The table has one post and nobody has commented on it. What should the result show, and what does an inner match return?" Run `single-post`.
-- **Counting repeated records.** They count rows, so a comment stored twice adds two to its post. Ask: "If one comment record is stored twice, how many rows does its post get from it?" Run `duplicate-records`.
-- **Replies counted as post comments.** They group every record that has a parent by that parent id. Ask: "A reply's parent is a comment's id. Can that id ever be a post?" Run `reply-to-comment`.
+- **Letting the comments pick the rows.** They group the comments by their parent, so a comment with a reply is listed as a post. Ask: "Is the parent of every comment record a post?" Let them run `reply-to-comment`.
+- **Counting repeated records.** They match the raw records, so a repeated post or comment is counted again. Ask: "If a post is stored twice, how many times does each of its comments match?" Let them run `duplicate-records`.
+- **Losing the post with no comments.** They use a plain join, which keeps only posts that match. Ask: "Which comment would post 4 pair up with?" Let them run `no-comment-post`.
+- **Counting the row instead of the comment.** They keep the empty post but count its rows, so it shows 1. Ask: "What is in the one row that this post has after the join?" Let them run `single-post`.
 
 ## Prerequisites
 
-- Joining one table to another so that unmatched rows are still kept.
-- Counting rows with COUNT and knowing what it does with NULL values.
+- Joining a table to another, or to itself, and what a join does with a row that has no match.
+- Grouping rows and counting within each group.
+- NULL: how to test for it, and that a count of a column skips it.
 - Removing repeated rows with DISTINCT.
-- Filtering rows with IS NULL and IS NOT NULL.
