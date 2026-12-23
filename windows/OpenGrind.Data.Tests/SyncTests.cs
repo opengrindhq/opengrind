@@ -378,6 +378,7 @@ public class SyncTests
     [Fact]
     public async Task TestThreeFailedAppliesRebuildCatalogDBFromEveryShardAndLeaveUserDBAlone()
     {
+        Assert.SkipWhen(!OperatingSystem.IsWindows() && Environment.IsPrivilegedProcess, "root writes a file whatever its permissions");
         using var w = new World();
         var r1 = Release1(w);
         w.Bundle(r1);
