@@ -23,7 +23,7 @@ One look at a value says which zone it belongs to. Swap a 0 to the front zone, p
 
 - **Moving the scan after a swap with the back.** Ask whether anyone has looked at the value that came in. Let them run `swapped-in-zero`.
 - **Stopping one value early.** When mid and high are the same position, ask whether that value has been looked at. Let them run `last-slot-unchecked`.
-- **Keeping mid still after a swap with the front.** At the start low and mid are the same position. If only low moves on, mid falls behind it. Ask what came back from the front.
+- **Keeping mid still after a swap with the front.** At the start low and mid are the same position. If only low moves on, mid falls behind it. Ask what came back from the front. Let them run `example-2`.
 
 ## Prerequisites
 

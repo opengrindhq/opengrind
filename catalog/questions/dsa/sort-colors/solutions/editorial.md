@@ -42,7 +42,7 @@ This is known as the Dutch national flag method, or three-way partitioning.
 
 ### Why mid moves after one swap and not the other
 
-A swap with the front brings back a value `mid` has already passed. It is a 1, the first of the ones. If there are no 1s yet, `low` and `mid` are the same position and the 0 swaps with itself. Either way, `mid` can move on.
+When there are 1s, a swap with the front brings back the first of them, which `mid` has already passed. If there are no 1s yet, `low` and `mid` are the same position and the 0 swaps with itself. Either way, `mid` can move on.
 
 A swap with the back brings in a value nobody has looked at. It could be a 0, a 1 or a 2, so `mid` stays to look at it.
 
