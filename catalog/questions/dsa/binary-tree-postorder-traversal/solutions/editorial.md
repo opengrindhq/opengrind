@@ -36,7 +36,7 @@ The trouble is that we find a node on top of the stack twice. The first time, it
 
 A side always ends with its own top node, because that node is recorded after everything below it. So if the last node we recorded is this node's right child, the right side has just finished. One variable, `last`, is enough.
 
-Look at the top node. If it has a right child, and that child is not `last`, go into the right side. Otherwise record the node, take it off, and make it `last`. In the picture below, watch node 3: it is on top twice, and only `last` has changed.
+Look at the top node. If it has a right child, and that child is not `last`, go into the right side. Otherwise record the node, take it off, and make it `last`. In the picture below, watch node 3: it comes to the top twice, and `last` tells the two visits apart.
 
 <figure data-figure="last-says-done"></figure>
 
