@@ -1,26 +1,32 @@
 ## Pattern
 
-Simulate the grade-school method: multiply digit by digit, keep track of place values, and carry at the end.
+Simulate long multiplication: add every pair of digits into a column for its place, then carry once from right to left.
 
 ## Key insight
 
-Each pair of digits, one from each number, always lands in the same column of the answer. That fixes where every product goes, so the carries can wait until the end.
+Each pair of digits, one from each number, always lands in the same column of the answer. So the products can be added in any order, and the carrying can wait until the end.
 
 ## Questions that lead there
 
-1. How would you multiply 15 by 27 on paper? Which digits multiply which?
-2. For digits in places i and j, which column of the answer do they land in?
-3. What if a column total is bigger than 9?
-4. Where does the carry go, and in what order do you need to handle the columns?
-5. What could leave zeros in front of the answer, and how would you remove them?
+1. Show `question`. You may not turn the strings into numbers. What can you do with single digits?
+2. If all you could do was add two strings, how would you get 15 times 27? Show `copies`, then step through it.
+3. Why does the row for the 2 end in a zero?
+4. How many additions did those two digits need? What do you know that would replace seven of them?
+5. In 5 × 2, the 5 counts ones and the 2 counts tens. What does the 10 count?
+6. For digits at positions `i` and `j`, which column is that? Show `pairs` and step through it, one pair at a time.
+7. Two pairs met in the tens column. Why is it fine to add them?
+8. The columns hold 2, 17 and 35. Is that already the right value? What is wrong with it?
+9. Which column do you tidy first, and why? Show `sweep`, then step through it.
+10. Which zeros do you drop at the end, and which must stay?
 
 ## Traps
 
-- **Carrying too early or not at all.** Ask what a column total of 18 looks like written as digits. Let them run `middle-carry`.
-- **Leading zeros.** Ask what the answer is when one number is zero. Let them run `zero-first`.
-- **Off by one column.** Ask which column the units digit goes in. Let them run `two-by-ten`.
+- **Not carrying.** Ask what a column total of 18 looks like in the answer. Let them run `middle-carry`.
+- **Dropping every zero.** Ask what is left when one number is zero. Let them run `zero-first`.
+- **Off by one column.** Ask which column the two last digits go in. Let them run `single-digits`.
 
 ## Prerequisites
 
-- Place value and the grade-school method for multiplication.
-- Working with strings digit by digit.
+- Place value: ones, tens, hundreds.
+- Long multiplication on paper.
+- Reading a string digit by digit.
