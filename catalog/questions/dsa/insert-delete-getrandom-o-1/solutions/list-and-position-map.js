@@ -25,6 +25,7 @@ class RandomizedSet {
     }
 
     getRandom() {
-        return this.vals[Math.floor(Math.random() * this.vals.length)];
+        const pick = Math.floor(Math.random() * this.vals.length);
+        return this.vals[pick];
     }
 }
