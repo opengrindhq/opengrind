@@ -24,7 +24,7 @@ If a speed fits, every faster speed fits too. So the speeds split once, into too
 - **Sharing the bananas evenly.** Ask: "What happens to the rest of the hour when a heap runs out?" Let them run `averaging-trap`.
 - **Rounding the hours down.** Ask: "Does a heap of 5 finish in one hour at speed 3?" Let them run `rounding-trap`.
 - **Starting high too low.** Ask whether the answer can be the biggest heap itself. Let them run `value-limits-pair`.
-- **Moving high below a mid that fits.** Ask what happens if mid was the answer. Let them run `example-4`, where the third try, speed 7, is the answer.
+- **Moving high below a mid that fits.** Ask what happens if mid was the answer. Let them run `all-equal`, where the first try, speed 3, is the answer.
 
 ## Prerequisites
 

@@ -14,6 +14,8 @@ Now try speed 1, then 2, then 3, and stop at the first one that fits. The pictur
 
 This is correct, because every smaller speed was tried first. But the answer can be as large as the biggest heap. A heap can hold a billion bananas, and each try reads every heap. That is O(n × max(piles)) time and O(1) space.
 
+The sum of the hours can also pass what 32 bits hold. At speed 1, ten thousand heaps of a billion take 10 trillion hours. Use a 64-bit sum in C++ and Java.
+
 ## Binary search the speed
 
 Eating faster never makes a heap take longer. So if one speed fits, every faster speed fits too. If one speed is too slow, every slower speed is too slow as well.
@@ -39,11 +41,9 @@ Halving a range of possible answers like this is called binary search on the ans
 
 A speed is crossed out for one of two reasons. It is too slow, or a smaller speed also fits. The smallest speed that fits is neither, so it is never crossed out. `mid` is always below `high`, so each try shrinks the range, and one speed is left at the end.
 
-### Two traps
+### A trap
 
 Rounding down gives away the last short hour. In `rounding-trap`, one heap of 5 must be finished in 1 hour. Rounded down, speed 3 seems to take 1 hour, so that version returns 3. The answer is 5.
-
-The sum of the hours can also pass what 32 bits hold. Ten thousand heaps of a billion need 10 trillion hours at speed 1. Use a 64-bit sum in C++ and Java.
 
 ### Cost
 
