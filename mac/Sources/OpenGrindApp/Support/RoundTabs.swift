@@ -51,6 +51,7 @@ struct RoundTabs<Tools: View>: View {
         .frame(height: Self.height)
         .background(alignment: .bottom) { Hairline() }
         .accessibilityElement(children: .contain)
+        .onChange(of: HomeTourRequest.shared.box, initial: true) { _, box in showsMore = box == .more }
     }
 
     /// The widest More can get: the longest name that can stand in its place, with the chevron.

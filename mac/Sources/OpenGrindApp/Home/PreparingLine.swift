@@ -20,6 +20,7 @@ struct PreparingLine: View {
         .font(.ui(13))
         .lineLimit(1)
         .cardPopover(isPresented: $isOpen, gap: 10) { PreparingBox(app: app) }
+        .onChange(of: HomeTourRequest.shared.box, initial: true) { _, box in isOpen = box == .change }
     }
 }
 

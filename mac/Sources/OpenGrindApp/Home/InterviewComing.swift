@@ -36,6 +36,9 @@ struct InterviewComing: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.raised, in: shape)
         .overlay(shape.strokeBorder(Palette.line, lineWidth: 1))
+        .onChange(of: HomeTourRequest.shared.box, initial: true) { was, box in
+            if case .company(let text) = box { query = text } else if case .company = was { query = "" }
+        }
     }
 
     private var typed: String { query.trimmingCharacters(in: .whitespaces) }

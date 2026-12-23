@@ -47,6 +47,7 @@ enum SharedTour {
             app.colorTheme = ColorTheme.all.first { $0.id == stop.theme } ?? .default
             for name in stop.appearance ?? ["light", "dark"] {
                 app.appearance = name == "dark" ? .dark : .light
+                let before = (progress: app.progress, preparing: app.settings.preparing)
                 let opened = await open(stop.open, app)
                 if !opened { notes.append("\(stop.id): could not open \(stop.open)") }
                 await settle(app.libraryWindow)
@@ -59,6 +60,10 @@ enum SharedTour {
                     try? await Task.sleep(for: .seconds(1))
                 }
                 await leaveRoom(app)
+                HomeTourRequest.shared.box = nil
+                HomeTourRequest.shared.preparing = nil
+                app.settings.preparing = before.preparing
+                if ["weeks:", "own:", "goal:"].contains(where: stop.open.hasPrefix) { app.progress = before.progress }
             }
         }
         app.colorTheme = kept.theme
@@ -94,7 +99,8 @@ enum SharedTour {
     /// and the other names `ReportLookTour.saveAllSamples` gives, `progress` and `assessment-run` among them for Your progress and an
     /// online assessment's page; the first stop of History or a report saves the samples), `list:<id>`, `company:<id>`, `question:<id>` (any category; `question:<id>:<tab>`
     /// opens it on that tab, `question:<id>:window` with its solution across the whole window), `search:<text>`, `settings:<pane>`, `goal`
-    /// (a goal on the Essential 150 list is set first), `onboarding`, and Practice: `start:<id>` (the start sheet over the question's page,
+    /// (a goal on the Essential 150 list is set first), `onboarding` (`onboarding:<who>` with its two questions answered), `home:<who>…`,
+    /// `lists:<who>`, `random:<id>` and the samples of use `weeks:`, `own:` and `goal:` before another open (SharedTour+Home), and Practice: `start:<id>` (the start sheet over the question's page,
     /// Practice chosen), `practice:<id>` (the room in Python 3), `practice-run:<id>` (after Run on the starter code) and
     /// `practice-passed:<id>` (after Run on the reference solution). A room runs the examples on this machine and nothing else. The rooms:
     /// `interview:<id>`, `interview-voice:<id>` (the same room drawn as a voice interview), `learn:<id>`, `failure:<id>` (with the demo's scripted models) and `help:<id>` (help's start sheet over a practice), and the
@@ -148,12 +154,24 @@ enum SharedTour {
             app.go(.history)
             // Your progress and an online assessment's page are History's own pages, not a session's.
             if let page = HistoryPage(token: id) { app.openHistoryPage(page) } else { app.openReport(id) }
+        case "home" where !argument.isEmpty, "lists" where !argument.isEmpty:
+            guard openHome(parts[0], argument, app) else { return false }
+        case "random":
+            guard openRandom(argument, app) else { return false }
+        case "weeks", "own":
+            addSampleUse(parts[0], app)
+            guard await open(argument, app) else { return false }
+        case "goal" where !argument.isEmpty:
+            addSampleUse("goal", app)
+            guard await open(argument, app) else { return false }
         case "home", "explore", "lists", "companies", "feed", "history", "share":
             guard let section = AppModel.Section(rawValue: parts[0]) else { return false }
             app.go(section)
         case "list":
             app.go(.lists)
-            app.open(.list(argument))
+            // A sample list of your own is found by its name: its id is made with it.
+            let own = sampleLists[argument].flatMap { name in app.progress.myLists.first { $0.name == name }?.id }
+            app.open(.list(own ?? argument))
         case "company":
             app.go(.companies)
             app.openCompany(argument)
@@ -189,6 +207,10 @@ enum SharedTour {
             if app.progress.goal == nil { app.setGoal(on: "dsa-essential-150", title: "Interview prep", isFirstList: true) }
             app.goToGoal()
         case "onboarding":
+            if !argument.isEmpty {
+                guard let who = preparing(argument[...]) else { return false }
+                HomeTourRequest.shared.preparing = who
+            }
             app.go(.home)
             app.isOnboardingPresented = true
         case "start":

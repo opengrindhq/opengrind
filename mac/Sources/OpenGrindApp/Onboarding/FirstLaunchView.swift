@@ -10,7 +10,7 @@ struct FirstLaunchView: View {
 
     init(app: AppModel) {
         self.app = app
-        _chosen = State(initialValue: app.settings.preparing)
+        _chosen = State(initialValue: HomeTourRequest.shared.preparing ?? app.settings.preparing)
     }
 
     private static let columns = Array(repeating: GridItem(.flexible(minimum: 120), spacing: 12), count: 3)
