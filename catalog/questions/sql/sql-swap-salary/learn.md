@@ -1,31 +1,33 @@
 ## Pattern
 
-Mapping each row of one column to a new value, with every row decided on its own.
+Giving one column a new value in every row, when each row can be decided on its own: one expression with a branch for each known value and one branch for all the rest.
 
 ## Key insight
 
-Each row's new shift depends only on its own old shift. Two labelled branches swap early and late, and one more branch keeps every other value as stored. That covers the whole table in one pass.
+Each row's new shift depends only on the shift stored in that row. So decide every row once, from its stored value: early gives late, late gives early, and anything else gives itself. Two steps fail because after the first one a new late looks just like an old one.
 
 ## Questions that lead there
 
-1. In the example, what should Ada's shift be in the answer, and what does the table hold for her now?
-2. Cy has no shift yet. Should Cy's row change, and what should it show?
-3. Ada holds early. Does her new shift depend on any other row in the table?
-4. Suppose you change Ada's row first, then look at Bo's row. Does Bo's answer depend on Ada's new value?
-5. What should a row holding Off give back, and where in the statement does that rule come from?
-6. Given that each row decides alone, how many different cases does one row's value fall into?
-7. What does your rule give for a row whose shift matches neither label?
+1. Four members hold early, Off, nothing and late. What shift should each of them come back with? (picture: meet)
+2. Suppose we first turn every early into late. Which two members now look the same? (picture: two-steps)
+3. Now we turn every late into early. Where does Fay end up, and where should Fay be? (picture: two-steps)
+4. What must each row's decision be made from, so that Fay's new value is never changed again? (picture: two-tests)
+5. How would you write one test for each word, and what happens to the second test once the first is true? (picture: two-tests)
+6. Gil holds Off. Which of your two tests is true for Gil, and what does the expression give then? (picture: keep-rest)
+7. How do you give back the stored value for every row that passes neither test? Does Hal's NULL need a test of its own? (picture: keep-rest)
+8. In a rota where everyone holds early, could you find the word late by looking in the table? (picture: one-word)
+9. Read the final rows aloud. Does every member appear exactly once, and what fixes their order? (picture: answer)
 
 ## Traps
 
-- **Two passes over the column.** They swap early to late in one step, then run a second step that flips late back. Ask: After your first step, Ada holds late. What does the second step do to her row? Run `one-shift-only`.
-- **Dropping the other values.** They write two branches and nothing else, so a stray value turns into NULL. Ask: What does your expression give for a row that holds Off? Run `stray-value`.
-- **Losing the missing shifts.** In a split-and-stack answer they filter with NOT IN and leave out the NULL rows. Ask: Does a test for not early and not late hold when the value is NULL? Run `null-only`.
-- **Looking up the other label.** They find the other shift from the table itself, which breaks when only one shift is present. Ask: If every member holds the same shift, what does your lookup return for the other label? Run `one-shift-only`.
+- **Two steps over the column.** Early becomes late in one step, then late becomes early in the next, which flips the first rows back. Ask: "After your first step, Eli holds late. What does the second step do to Eli's row?" Let them run `one-shift-only`.
+- **Dropping the other values.** There are two branches and no ELSE, so Off turns into NULL. Ask: "What does your expression give for a row that holds Off?" Let them run `stray-value`.
+- **Looking up the other word.** The query takes the other shift from the table, which fails when only one shift is there. Ask: "If everyone holds the same shift, what does your lookup return as the other one?" Let them run `one-shift-only`.
+- **Losing the missing shifts.** An answer that stacks filtered copies picks the last copy with NOT IN alone, so members with no shift disappear. Ask: "Is your last test true when the shift is NULL?" Let them run `null-only`.
 
 ## Prerequisites
 
-- Writing a CASE expression with an ELSE branch.
-- Telling NULL apart from a value with IS NULL.
+- Selecting columns from one table and giving a column a name.
+- Writing a CASE expression, and knowing that it takes the first true branch.
+- NULL: comparing it with a word is never true, and IS NULL finds it.
 - Ordering a result with ORDER BY.
-- Why a second step over a column sees the output of the first step.
