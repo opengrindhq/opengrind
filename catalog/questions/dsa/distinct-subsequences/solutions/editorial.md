@@ -2,9 +2,9 @@
 
 Finding one way to spell `t` is easy: take each letter at the first place it appears. But we need every way, and one letter of `s` can be part of many of them.
 
-So walk through `s` and give each letter its two choices. Skip it, or use it if it is the letter `t` needs next. The two choices never share a way, because one uses this position and the other doesn't. So the count is one plus the other.
+So walk through `s` and give each letter its two choices. Skip it, or use it if it is the letter `t` needs next. The two choices never share a way, because one uses this position and the other doesn't. So add the two counts.
 
-Step through the picture, which spells `aa` from `baaa`. The box being finished is purple. A green box has picked all of `t`, so it counts as 1 way. A red box has too few letters left, so it counts 0. Watch for the two orange boxes, which are the same box worked out twice.
+Step through the picture, which spells `aa` from `baaa`. The box being finished is purple, or orange when it has come up before. A green box has picked all of `t`, so it counts as 1 way. A red box has too few letters left, so it counts 0. Watch for the two orange boxes, which are the same box worked out twice.
 
 <figure data-figure="every-choice"></figure>
 
@@ -23,7 +23,7 @@ A prefix is a beginning of a string. For each prefix of `t`, keep the number of 
 
 Add the two. The empty prefix always has 1 way, which is to pick nothing.
 
-The picture below spells `bee` from `beebeep`. Each row is the counts after one more letter. Each arrow brings in the shorter prefix's count from the row above.
+The picture below spells `bee` from `beebeep`. Each row is the counts after one more letter. The blue counts are the ones read from the row above.
 
 <figure data-figure="counts"></figure>
 
@@ -33,7 +33,7 @@ This misses nothing. Every way either uses the new letter as its last one or doe
 
 The code keeps one row, `ways`, and changes it in place. So the order matters. The count for `bee` must read the count for `be` from before this letter. Going from the longest prefix down does that: `bee` changes first, then `be`.
 
-The next picture goes the other way, from the shortest up. Now the arrow into `bee` starts in the same row, at a count that has just changed.
+The next picture goes the other way, from the shortest up. Now `bee` reads the orange count in its own row, which has just changed.
 
 <figure data-figure="wrong-order"></figure>
 

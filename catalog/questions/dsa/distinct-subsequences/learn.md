@@ -15,7 +15,7 @@ A new letter leaves every old way in place. It also ends new ways: one for each 
 5. Which boxes come up again? What would you need to keep, so the work isn't repeated?
 6. Turn it round and read s from the start. If you know the count for each prefix of t, what does one new letter change?
 7. Show `counts`, then step through it to the first e. Which prefixes can this e end?
-8. Where does each arrow start, and why in the row above?
+8. Where is each blue count, and why in the row above?
 9. The code keeps only one row. Which prefix must change first? Show `wrong-order`, then step through it to the first e.
 
 ## Traps
