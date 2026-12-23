@@ -1,28 +1,33 @@
 ## Pattern
 
-A clock moves forward through events. At each step, pick the best item among the ones that are ready, using a structure that keeps the smallest item at hand.
+A clock that moves from event to event, with a min-heap holding the tasks that are waiting.
 
 ## Key insight
 
-Only the tasks that are ready can be picked, and when the processor frees up it needs the shortest of them. Sorting by release time tells you which tasks have joined the pool. A min-heap keyed by duration and then by number gives the next task in logarithmic time.
+The clock only moves forward, so each task joins the waiting pool once and leaves it once. Sorting by release time says who joins next. A min-heap of (duration, number) pairs says who leaves next.
 
 ## Questions that lead there
 
-1. What happens to the processor at the very start, before any task is ready?
-2. When it finishes a task, which tasks could it choose from? How do you find the shortest one?
-3. If you scanned every task at each step, how much work would that be for 100,000 tasks?
-4. Could you walk the tasks once, in the order they are released, and add each one to a pool as its time comes?
-5. What structure keeps the smallest item at the front while items come and go?
-6. How does the clock move forward when no task is ready?
+1. Show `question`. At time 1, which task can start? When does it end, and who is waiting by then?
+2. With no cleverness, how would you find the next task? Show `rescan`, then step through it.
+3. Which tasks does it read again at every step? How many reads is that for 100,000 tasks?
+4. Can a released task ever become unreleased? So in what order do tasks join the waiting ones?
+5. If the tasks are lined up by release time, when can you stop looking for new ones?
+6. The pool gains tasks and loses its shortest. What keeps the smallest item in front while that happens?
+7. Show `timetable`, then step through it. At the tie, what pair could we store so that the lower number comes out first?
+8. A short task is released while a longer one runs. When does it join, and why is that soon enough?
+9. What should the clock do when the pool is empty?
 
 ## Traps
 
-- **Serving in arrival order.** Ask: "Should the processor run the task that waited longest, or the shortest one?" Let them run `queue-order-trap`.
+- **Running in release order.** Ask: "Does the task that has waited longest go first, or the shortest?" Let them run `queue-order-trap`.
 - **Ignoring release times.** Ask: "Can the short task start before it is released?" Let them run `short-late-trap`.
-- **Losing the tie-break.** Ask: "When two tasks are equally short, which one comes first?" Let them run `tie-index-trap`.
+- **Losing the tie-break.** Ask: "Two waiting tasks are equally short. Which goes first, and what in your code decides it?" Let them run `tie-index-trap`.
+- **Missing a task released at that very moment.** Ask: "One task ends at 3 and another is released at 3. Is it waiting?" Let them run `release-at-finish`.
+- **A clock that overflows.** In C++ or Java, ask: "How late can the clock get, and does that fit in 32 bits?"
 
 ## Prerequisites
 
 - Sorting items by a key.
-- Heaps: adding items and taking the smallest one.
-- Simulating a clock that jumps to the next event.
+- A min-heap: adding an item, and removing the smallest.
+- Comparing pairs by their first value, then their second.

@@ -12,14 +12,17 @@ class Solution {
         long clock = 0;
         int pos = 0;
         while (pos < n || !ready.isEmpty()) {
+            // Nobody is waiting: jump to the next release.
             if (ready.isEmpty() && tasks[byRelease[pos]][0] > clock) clock = tasks[byRelease[pos]][0];
             while (pos < n && tasks[byRelease[pos]][0] <= clock) {
                 int i = byRelease[pos++];
                 ready.add(new int[]{tasks[i][1], i});
             }
             int[] next = ready.poll();
-            result[filled++] = next[1];
-            clock += next[0];
+            int duration = next[0], task = next[1];
+            result[filled++] = task;
+            long start = clock;
+            clock = start + duration;
         }
         return result;
     }

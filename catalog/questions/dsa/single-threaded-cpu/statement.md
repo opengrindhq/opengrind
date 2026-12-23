@@ -1,13 +1,16 @@
-There are `n` tasks, numbered from `0` to `n - 1`. Task `i` is given as `tasks[i] = [release, duration]`. It cannot be started before time `release`, and running it from start to finish takes `duration` time units.
+There are `n` tasks, numbered from `0` to `n - 1`. Task `i` is given as `tasks[i] = [release, duration]`. It can't start before time `release`, and it takes `duration` time units to run. The tasks may be given in any order, and several can share a release or a duration.
 
-One processor runs the tasks as follows:
+<figure data-figure="question"></figure>
 
-- When the processor is free and no task is waiting, it sits idle until the next task is released.
-- When the processor is free and one or more tasks are waiting, it starts the waiting task with the shortest duration. If several waiting tasks share that shortest duration, it starts the one with the lowest number.
+One processor runs the tasks, one at a time:
+
+- When the processor is free, it starts the waiting task with the shortest duration. A task is waiting if it has been released and has not started.
+- If several waiting tasks share the shortest duration, it starts the one with the lowest number.
+- If no task is waiting, the processor sits idle until the next release.
 - Once a task starts, it runs to the end without pausing.
-- A new task can start at the exact moment the previous one ends.
+- When a task ends, the next one can start at that same moment. A task released at exactly that moment is already waiting.
 
-Return the numbers of the tasks in the order the processor starts them.
+Return the numbers of the tasks in the order they start.
 
 ## Constraints
 
