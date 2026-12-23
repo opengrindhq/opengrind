@@ -30,12 +30,12 @@ The first idea is to cut at every single space. The picture below shows what tha
 
 An extra space leaves an empty piece. The join can't tell an empty piece from a word, so it puts a space beside it. On `"x  y"` this returns two spaces between `y` and `x`, where one is wanted.
 
-So cut at runs of spaces, where a run is one or more spaces in a row. Each run is one gap, and a run at either end is dropped. Now the pieces are the words and nothing else.
+So cut at runs of spaces, where a run is one or more spaces in a row. Each run is one gap, so no empty piece is left in the middle. A run at either end can still leave one, so drop those too. Now the pieces are the words and nothing else.
 
 The languages do this in different ways:
 
 - **Python:** `split()` with no argument cuts at runs and drops the ends. `split(" ")` cuts at every single space.
-- **Java:** trim the ends first, then split on `\s+`, which means one or more spaces.
+- **Java:** split on `\s+`, which means one or more spaces. Trim the ends first, or a space at the start leaves an empty first piece.
 - **JavaScript:** split on one space, then filter out the empty pieces.
 - **C++:** reading words from a string stream skips any run of spaces.
 
