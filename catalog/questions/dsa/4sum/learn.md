@@ -1,26 +1,33 @@
 ## Pattern
 
-Fix a value, then reduce to a smaller problem with two pointers that move inward on a sorted list. Two loops and one search make it three levels deep.
+Sort the list, fix two values, then close two pointers in on the values after them.
 
 ## Key insight
 
-Sorting turns the search into one that can be steered. Fix the first two values, and the last two must add to a known number. On a sorted list, two pointers can find that pair, moving one end whenever the sum is off.
+Fix two values and only a pair is missing. In sorted order, a sum that misses says which end to drop. Too small means left already has its largest partner, so left is finished. Too large means right already has its smallest partner, so right is finished.
 
 ## Questions that lead there
 
-1. Write four nested loops. How many groups does that check for 200 values?
-2. If you fix two values, what must the other two add up to?
-3. Once the list is sorted, what does moving the left pointer up do to the sum?
-4. When the sum is too big, which pointer moves, and why?
-5. After you find a group, why must the pointers skip repeated values?
-6. Why must the outer loops skip repeated values as well?
+1. Show `question`. Can you find four values here that make 7?
+2. How would you find every group with no cleverness at all? Show `every-group`, then step through it.
+3. How many groups is that for 200 values? How many does one sum settle?
+4. If you fix two of the four values, what must the other two add up to?
+5. Now sort the list. Show `sweep` up to its first sum. It is too small, with the largest value as a partner. Can any other partner help the left value?
+6. So which groups can you cross out without adding them? What does a sum that is too large rule out?
+7. Step through the rest of `sweep`. How many groups were really added?
+8. Now six 1s, with target 4. How many positions could make the group, and how many groups should come back?
+9. Show `repeats`, then step through it. The second value may equal the first. When must it be skipped?
+10. How many fixed pairs are there for `n` values, and what does each one cost?
 
 ## Traps
 
-- **Repeated values.** Ask how many groups a list of six 1s contains. Let them run `all-ones-trap`.
-- **Early exit.** Ask whether a negative value can bring a sum back down to a negative target. Let them run `negative-target-trap`.
+- **Repeated values.** Ask how many groups a list of six 1s holds. Let them run `all-ones-trap`.
+- **Stopping at the target.** Ask whether a later negative value can bring a sum back down. Let them run `negative-target-trap`.
+- **Skipping the second value too early.** A group may use two equal values, as -1 and -1 do in `example-2`. Skip the second value only when it isn't the first one tried after the fixed first value.
+- **Overflow.** Ask what the four values in `value-limits-target` add up to, and whether 32 bits hold it.
 
 ## Prerequisites
 
-- Sorting a list, and why sorted order helps a search.
-- Two pointers that move inward on a sorted list.
+- Sorting a list, and what it costs.
+- Two pointers moving inward from opposite ends.
+- Nested loops, and counting how often the inner one runs.
