@@ -23,7 +23,7 @@ Units only move left, so no unit ever leaves the first few values. One of them m
 - **Using the whole array's average.** Ask: "Can the first value give anything away?" Let them run `front-heavy-trap`, then `tail-units`.
 - **Rounding down.** Ask: "Can two values share 3 units with both at most 1?" Let them run `pair-floor-trap`.
 - **Returning the largest value.** Ask: "Can a tall value at the end pass units to the zeros before it?" Let them run `zeros-then-spike`.
-- **A 32-bit total.** Ask how large the total of a hundred thousand values can get. Let them run `max-full`.
+- **A 32-bit total.** Ask how large the total of a hundred thousand values can get. Let them run `max-rising`.
 
 ## Prerequisites
 

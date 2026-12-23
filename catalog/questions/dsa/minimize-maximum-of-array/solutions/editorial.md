@@ -6,7 +6,7 @@ Call the value we aim for the target: no value may end above it. We need a way t
 
 Look at a leading group, the first few values of the array. Moves inside the group keep its total. Moves from the right add to it. No move takes a unit out. So the first `k` values fit under a target only if their total is at most `target × k`.
 
-A target works when every leading group passes that check. The last picture on this page shows why passing is enough. Try 0, then 1, then 2, and stop at the first that works. The picture below does this on the fourth example, `[2, 6, 5, 0, 1, 9]`. The top of the blue band is the target. Orange is the first group that doesn't fit under it.
+A target works when every leading group passes that check. The last picture on this page shows why passing is enough. Try 0, then 1, then 2, and stop at the first that works. The picture below does this on the fourth example, `[2, 6, 5, 0, 1, 9]`. The top of the blue band is the target. Orange is the last group checked.
 
 <figure data-figure="try-targets"></figure>
 
@@ -42,7 +42,7 @@ We know the answer can't be lower than `best`. Now show that `best` can be reach
 
 <figure data-figure="push-left"></figure>
 
-Only the first value could still end too high, since it has nowhere to push. Suppose it did. Take the leading group up to the value where that run of pushes began. Nothing came in from outside it, and every value after the first now sits at exactly `best`.
+Only the first value could still end too high, since it has nowhere to push. Suppose it did. Take the leading group up to the value where that run of pushes began. Nothing came in from outside it, and every other value in that group now sits at exactly `best`.
 
 So that group would hold more than `best` for each of its values. But `best` is at least every group's average, so this can't happen.
 
