@@ -1,0 +1,399 @@
+format: 1
+tables:
+  dataset: four-lists
+  queries:
+    exams: |
+      SELECT result_id, pupil, subject, sat_on, score FROM mock_results ORDER BY result_id
+    by_hand: |
+      WITH ranked AS (
+        SELECT pupil, subject, sat_on, score,
+               ROW_NUMBER() OVER (PARTITION BY pupil, subject ORDER BY sat_on ASC) AS from_start,
+               ROW_NUMBER() OVER (PARTITION BY pupil, subject ORDER BY sat_on DESC) AS from_end,
+               COUNT(*) OVER (PARTITION BY pupil, subject) AS exams
+        FROM mock_results
+      ),
+      ends AS (
+        SELECT pupil, subject,
+               MAX(CASE WHEN from_start = 1 THEN score END) AS first_score,
+               MAX(CASE WHEN from_end = 1 THEN score END) AS last_score,
+               MAX(exams) AS exams, MIN(score) AS lowest
+        FROM ranked GROUP BY pupil, subject
+      )
+      SELECT pupil || ' ' || subject,
+             (SELECT GROUP_CONCAT(score, ', ') FROM (SELECT CAST(m.score AS INTEGER) AS score FROM mock_results m
+              WHERE m.pupil = e.pupil AND m.subject = e.subject ORDER BY m.sat_on)),
+             CASE WHEN exams = 1 THEN 'no, one exam' WHEN last_score > first_score THEN 'yes'
+                  WHEN last_score = first_score THEN 'no, ends level' ELSE 'no, ends lower' END
+      FROM ends e ORDER BY pupil, subject DESC
+    two_orders: |
+      SELECT result_id, SUBSTR(sat_on, 6), score,
+             CASE ROW_NUMBER() OVER (ORDER BY result_id) WHEN 1 THEN 'first' ELSE 'last' END,
+             CASE ROW_NUMBER() OVER (ORDER BY sat_on) WHEN 1 THEN 'first' ELSE 'last' END
+      FROM mock_results WHERE pupil = 'Rae' AND subject = 'Maths' ORDER BY result_id
+    lists: |
+      WITH ranked AS (
+        SELECT pupil, subject, sat_on, score,
+               ROW_NUMBER() OVER (PARTITION BY pupil, subject ORDER BY sat_on ASC) AS from_start,
+               ROW_NUMBER() OVER (PARTITION BY pupil, subject ORDER BY sat_on DESC) AS from_end,
+               COUNT(*) OVER (PARTITION BY pupil, subject) AS exams
+        FROM mock_results
+      )
+      SELECT pupil || ' ' || subject, SUBSTR(sat_on, 6), score, from_start, from_end,
+             CASE WHEN from_start = 1 THEN score END, CASE WHEN from_end = 1 THEN score END
+      FROM ranked ORDER BY pupil, subject DESC, sat_on
+    ends: |
+      WITH ranked AS (
+        SELECT pupil, subject, sat_on, score,
+               ROW_NUMBER() OVER (PARTITION BY pupil, subject ORDER BY sat_on ASC) AS from_start,
+               ROW_NUMBER() OVER (PARTITION BY pupil, subject ORDER BY sat_on DESC) AS from_end,
+               COUNT(*) OVER (PARTITION BY pupil, subject) AS exams
+        FROM mock_results
+      ),
+      ends AS (
+        SELECT pupil, subject,
+               MAX(CASE WHEN from_start = 1 THEN score END) AS first_score,
+               MAX(CASE WHEN from_end = 1 THEN score END) AS last_score,
+               MAX(exams) AS exams, MIN(score) AS lowest
+        FROM ranked GROUP BY pupil, subject
+      )
+      SELECT pupil || ' ' || subject, first_score, last_score, exams, lowest,
+             CASE WHEN exams >= 2 AND last_score > first_score THEN 'kept' ELSE 'out' END
+      FROM ends ORDER BY pupil, subject DESC
+    kept: |
+      WITH ranked AS (
+        SELECT pupil, subject, score,
+               ROW_NUMBER() OVER (PARTITION BY pupil, subject ORDER BY sat_on ASC) AS from_start,
+               ROW_NUMBER() OVER (PARTITION BY pupil, subject ORDER BY sat_on DESC) AS from_end,
+               COUNT(*) OVER (PARTITION BY pupil, subject) AS exams
+        FROM mock_results
+      ),
+      ends AS (
+        SELECT pupil, subject,
+               MAX(CASE WHEN from_start = 1 THEN score END) AS first_score,
+               MAX(CASE WHEN from_end = 1 THEN score END) AS last_score,
+               MAX(exams) AS exams
+        FROM ranked
+        GROUP BY pupil, subject
+      )
+      SELECT pupil, subject
+      FROM ends
+      WHERE exams >= 2 AND last_score > first_score
+      ORDER BY pupil, subject
+    lowest_keeps: |
+      SELECT k.pupil || ' ' || k.subject FROM (
+        SELECT r.pupil, r.subject
+        FROM mock_results r
+        JOIN (SELECT pupil, subject, MIN(score) AS low, COUNT(*) AS exams
+              FROM mock_results
+              GROUP BY pupil, subject) m
+          ON m.pupil = r.pupil AND m.subject = r.subject
+        WHERE r.sat_on = (SELECT MAX(x.sat_on) FROM mock_results x WHERE x.pupil = r.pupil AND x.subject = r.subject)
+          AND m.exams >= 2
+          AND r.score > m.low
+      ) k ORDER BY k.pupil, k.subject DESC
+    level_keeps: |
+      SELECT k.pupil || ' ' || k.subject FROM (
+        SELECT DISTINCT r.pupil, r.subject
+        FROM mock_results r
+        WHERE (SELECT COUNT(*) FROM mock_results c WHERE c.pupil = r.pupil AND c.subject = r.subject) >= 2
+          AND (SELECT l.score FROM mock_results l WHERE l.pupil = r.pupil AND l.subject = r.subject ORDER BY l.sat_on DESC LIMIT 1)
+              >= (SELECT f.score FROM mock_results f WHERE f.pupil = r.pupil AND f.subject = r.subject ORDER BY f.sat_on ASC LIMIT 1)
+      ) k ORDER BY k.pupil, k.subject DESC
+    uncounted_keeps: |
+      SELECT k.pupil || ' ' || k.subject FROM (
+        SELECT DISTINCT r.pupil, r.subject
+        FROM mock_results r
+        WHERE (SELECT l.score FROM mock_results l WHERE l.pupil = r.pupil AND l.subject = r.subject ORDER BY l.sat_on DESC LIMIT 1)
+              >= (SELECT f.score FROM mock_results f WHERE f.pupil = r.pupil AND f.subject = r.subject ORDER BY f.sat_on ASC LIMIT 1)
+      ) k ORDER BY k.pupil, k.subject DESC
+    frames: |
+      SELECT pupil || ' ' || subject, score,
+             FIRST_VALUE(score) OVER (PARTITION BY pupil, subject ORDER BY sat_on),
+             LAST_VALUE(score) OVER (PARTITION BY pupil, subject ORDER BY sat_on),
+             LAST_VALUE(score) OVER (PARTITION BY pupil, subject ORDER BY sat_on
+                                     ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
+      FROM mock_results ORDER BY pupil, subject DESC, sat_on
+    busy: {value: true, sql: "SELECT pupil FROM mock_results GROUP BY pupil HAVING COUNT(DISTINCT subject) > 1"}
+    up_subject: {value: true, sql: "SELECT subject FROM mock_results GROUP BY pupil, subject HAVING COUNT(*) = 2"}
+    dip_subject: {value: true, sql: "SELECT subject FROM mock_results WHERE score = (SELECT MAX(score) FROM mock_results WHERE pupil = 'Rae')"}
+    peak: {value: true, sql: "SELECT pupil FROM mock_results ORDER BY score DESC LIMIT 1"}
+    win_first: {value: true, sql: "SELECT score FROM mock_results WHERE pupil = 'Rae' AND subject = 'Maths' ORDER BY sat_on LIMIT 1 OFFSET 0"}
+    win_last: {value: true, sql: "SELECT score FROM mock_results WHERE pupil = 'Rae' AND subject = 'Maths' ORDER BY sat_on DESC LIMIT 1 OFFSET 0"}
+    dip_first: {value: true, sql: "SELECT score FROM mock_results WHERE pupil = 'Rae' AND subject = 'English' ORDER BY sat_on LIMIT 1 OFFSET 0"}
+    dip_mid: {value: true, sql: "SELECT score FROM mock_results WHERE pupil = 'Rae' AND subject = 'English' ORDER BY sat_on LIMIT 1 OFFSET 1"}
+    dip_last: {value: true, sql: "SELECT score FROM mock_results WHERE pupil = 'Rae' AND subject = 'English' ORDER BY sat_on LIMIT 1 OFFSET 2"}
+    peak_first: {value: true, sql: "SELECT score FROM mock_results WHERE pupil = 'Tia' AND subject = 'Maths' ORDER BY sat_on LIMIT 1 OFFSET 0"}
+    peak_mid: {value: true, sql: "SELECT score FROM mock_results WHERE pupil = 'Tia' AND subject = 'Maths' ORDER BY sat_on LIMIT 1 OFFSET 1"}
+    peak_last: {value: true, sql: "SELECT score FROM mock_results WHERE pupil = 'Tia' AND subject = 'Maths' ORDER BY sat_on LIMIT 1 OFFSET 2"}
+    lone_score: {value: true, sql: "SELECT score FROM mock_results WHERE pupil = 'Sol' AND subject = 'Maths' ORDER BY sat_on LIMIT 1 OFFSET 0"}
+    lone: {value: true, sql: "SELECT pupil FROM mock_results GROUP BY pupil, subject HAVING COUNT(*) = 1"}
+    lone_n: {value: true, sql: "SELECT MIN(n) FROM (SELECT COUNT(*) AS n FROM mock_results GROUP BY pupil, subject)"}
+    win_n: {value: true, sql: "SELECT COUNT(*) FROM mock_results WHERE pupil = 'Rae' AND subject = 'Maths'"}
+    needed: {value: true, sql: "SELECT 2"}
+    one: {value: true, sql: "SELECT 1"}
+    rows_n: {value: true, sql: "SELECT COUNT(*) FROM mock_results"}
+    pairs_n: {value: true, sql: "SELECT COUNT(*) FROM (SELECT DISTINCT pupil, subject FROM mock_results)"}
+  answer: kept
+figures:
+  - id: results
+    title: The exams, and who improved
+    look: sketch
+    say:
+      stages:
+        typed-rows: "Each row is one exam. {{given.busy}} sat two subjects, so the {{given.rows_n}} rows hold {{given.pairs_n}} pairs of a pupil and a subject."
+        wanted-pairs: "Each pair's scores in date order. Only the two ends count: {{given.busy}}'s {{given.up_subject}} rises from {{given.win_first}} to {{given.win_last}}, and no other pair ends higher than it began."
+    figures:
+      - id: sheet
+        form: grid
+        title: mock_results
+        reveal: [{id: typed-rows, role: setup, label: the exams as typed}]
+        grid:
+          style: table
+          columns: [result_id, pupil, subject, sat_on, score]
+          from: {each: "{{given.exams}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"]}
+      - id: wish
+        form: grid
+        title: what we want to find
+        reveal: [{id: wanted-pairs, role: setup, label: "each pair's scores by date, and the answer"}]
+        grid:
+          style: table
+          columns: [pair, scores by date, improved]
+          from: {each: "{{given.by_hand}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[0]}}", tones: &pair [{is: Rae Maths, tone: c1}, {is: Rae English, tone: c2}, {is: Sol Maths, tone: c3}, {is: Tia Maths, tone: c5}]}
+    rows: [[sheet], [wish]]
+
+  - id: which-order
+    title: One pair's two exams, ordered two ways
+    look: sketch
+    say:
+      stages:
+        two-rows: "These are {{given.busy}}'s two {{given.up_subject}} exams. The later one was typed in first, so it has the lower result_id."
+        by-number: "Ordered by result_id, the first score is {{given.win_last}} and the last is {{given.win_first}}. That looks like a fall, so {{given.busy}}'s {{given.up_subject}} would be wrongly dropped."
+        by-day: "Ordered by sat_on, the first score is {{given.win_first}} and the last is {{given.win_last}}, a rise. Only the date says which exam came first."
+    figures:
+      - id: two
+        form: grid
+        title: one pair's exams
+        reveal: [{id: two-rows, role: setup, label: one pair's two rows}]
+        grid:
+          style: table
+          columns: [result_id, day, score]
+          from: {each: "{{given.two_orders}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: numbered
+        form: grid
+        title: by id
+        reveal: [{id: by-number, role: answer, label: the ends by typing order}]
+        grid:
+          style: table
+          columns: [exam]
+          from: {each: "{{given.two_orders}}", pick: ["[3]"]}
+      - id: dated
+        form: grid
+        title: by date
+        reveal: [{id: by-day, role: answer, label: the ends by date}]
+        grid:
+          style: table
+          columns: [exam]
+          from: {each: "{{given.two_orders}}", pick: ["[4]"]}
+    rows: [[two, numbered, dated]]
+    marks:
+      - {id: wrong-ends, kind: highlight, at: ["numbered:0/*", "numbered:1/*"], tone: bad, reveal: by-number}
+      - {id: right-ends, kind: highlight, at: ["dated:0/*", "dated:1/*"], tone: good, reveal: by-day}
+
+  - id: both-ends
+    title: Each pair's exams, numbered from both ends
+    look: sketch
+    say:
+      stages:
+        own-lists: "PARTITION BY pupil, subject gives each pair its own list, one colour each. {{given.busy}} gets two lists, so {{given.up_subject}} and {{given.dip_subject}} never mix."
+        forward: "ROW_NUMBER with ORDER BY sat_on counts each list from its earliest exam. So number {{given.one}} is always the first exam."
+        backward: "Counting by sat_on DESC starts from the latest exam, so number {{given.one}} is always the last. {{given.lone}}'s only exam is both first and last."
+    figures:
+      - id: split
+        form: grid
+        title: one list for each pair
+        reveal: [{id: own-lists, role: setup, label: "each pair's exams by date"}]
+        grid:
+          style: table
+          columns: [pair, day]
+          from: {each: "{{given.lists}}", pick: ["[0]", "[1]"], tone: "{{.[0]}}", tones: *pair}
+      - id: up
+        form: grid
+        title: by day
+        reveal: [{id: forward, role: answer, label: the count from the earliest exam}]
+        grid:
+          style: table
+          columns: [from_start]
+          from: {each: "{{given.lists}}", pick: ["[3]"]}
+      - id: down
+        form: grid
+        title: reversed
+        reveal: [{id: backward, role: answer, label: the count from the latest exam}]
+        grid:
+          style: table
+          columns: [from_end]
+          from: {each: "{{given.lists}}", pick: ["[4]"]}
+    rows: [[split, up, down]]
+    marks:
+      - {id: starts, kind: highlight, at: ["up:0/*", "up:2/*", "up:5/*", "up:6/*"], tone: good, reveal: forward}
+      - {id: finishes, kind: highlight, at: ["down:1/*", "down:4/*", "down:5/*", "down:8/*"], tone: good, reveal: backward}
+
+  - id: one-row
+    title: From a list of exams to one row for each pair
+    look: sketch
+    say:
+      stages:
+        picked: "A CASE copies the score into the if first column only where from_start is {{given.one}}, and into if last only where from_end is {{given.one}}. Every other cell is NULL."
+        folded: "GROUP BY makes one row for each pair, with its number of exams. MAX skips NULL, so each column gives its only score: {{given.dip_first}} and {{given.dip_last}} for {{given.busy}}'s {{given.dip_subject}}."
+    figures:
+      - id: marked
+        form: grid
+        title: one list for each pair
+        reveal: [{id: picked, role: setup, label: the two scores each list needs}]
+        grid:
+          style: table
+          columns: [pair, score, if first, if last]
+          tones: [{is: "NULL", tone: muted}, {is: Rae Maths, tone: c1}, {is: Rae English, tone: c2}, {is: Sol Maths, tone: c3}, {is: Tia Maths, tone: c5}]
+          from: {each: "{{given.lists}}", pick: ["[0]", "[2]", "[5]", "[6]"]}
+      - id: grouped
+        form: grid
+        title: ends, one row for each pair
+        reveal: [{id: folded, role: answer, label: the pairs with their two scores}]
+        grid:
+          style: table
+          columns: [pair, first_score, last_score, exams]
+          tones: *pair
+          from: {each: "{{given.ends}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[marked], [grouped]]
+
+  - id: two-tests
+    title: Two tests on each pair, then the result
+    look: sketch
+    say:
+      stages:
+        pair-rows: "Both scores and the count now sit in one row, so WHERE can test them."
+        enough: "A pair needs at least {{given.needed}} exams. {{given.lone}} has {{given.lone_n}}, with nothing to compare it to, so {{given.lone}} goes."
+        higher: "The last score must be strictly higher. {{given.busy}}'s {{given.dip_subject}} fell from {{given.dip_first}} to {{given.dip_last}}, and {{given.peak}} ended level at {{given.peak_last}}, so both go."
+        result-row: "Only {{given.busy}}'s {{given.up_subject}} passes both tests: {{given.win_n}} exams, and {{given.win_last}} is above {{given.win_first}}. With more rows, ORDER BY would sort them by pupil, then subject."
+    figures:
+      - id: rowed
+        form: grid
+        title: ends, one row for each pair
+        reveal: [{id: pair-rows, role: setup, label: one row for each pair}]
+        grid:
+          style: table
+          columns: [pair, first_score, last_score, exams]
+          from: {each: "{{given.ends}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: counted
+        form: card
+        title: the first test
+        reveal: [{id: enough, role: answer, label: the test on the count}]
+        card:
+          lines:
+            - {text: "WHERE exams >= {{given.needed}}"}
+      - id: risen
+        form: card
+        title: the second test
+        reveal: [{id: higher, role: answer, label: the test on the scores}]
+        card:
+          lines:
+            - {text: "AND last_score > first_score"}
+      - id: final
+        form: grid
+        title: the result
+        reveal: [{id: result-row, role: answer, label: the pair that stays}]
+        grid:
+          style: table
+          columns: [pupil, subject]
+          from: {each: "{{given.kept}}", pick: ["[0]", "[1]"]}
+    rows: [[rowed], [counted, risen], [final]]
+    marks:
+      - {id: too-few, kind: highlight, at: ["rowed:2/*"], tone: bad, reveal: enough}
+      - {id: not-higher, kind: highlight, at: ["rowed:1/*", "rowed:3/*"], tone: bad, reveal: higher}
+      - {id: stays, kind: highlight, at: ["rowed:0/*"], tone: good, reveal: result-row}
+
+  - id: loose-tests
+    title: Three looser tests on the same pairs
+    look: sketch
+    say:
+      stages:
+        right-answer: "The right test compares the last score with the first and asks for {{given.needed}} exams, so only the green row stays. Now loosen it in three ways."
+        above-lowest: "Compare the last score with the lowest instead. {{given.busy}}'s {{given.dip_subject}} ends at {{given.dip_last}}, above its lowest, {{given.dip_mid}}, so it is wrongly kept, though it began at {{given.dip_first}}."
+        at-least: "Compare with the first score, but write >= in place of >. {{given.peak}} ends at {{given.peak_last}}, the same as the first score, so a pair that never rose is wrongly kept."
+        no-count: "Write >= and leave out the count too. {{given.lone}}'s only score, {{given.lone_score}}, is both first and last, so {{given.lone}} is wrongly kept as well."
+    figures:
+      - id: facts
+        form: grid
+        title: each pair
+        reveal: [{id: right-answer, role: setup, label: the pairs and the right answer}]
+        grid:
+          style: table
+          columns: [pair, first, lowest, last, exams]
+          from: {each: "{{given.ends}}", pick: ["[0]", "[1]", "[4]", "[2]", "[3]"]}
+      - id: low
+        form: grid
+        title: "last > lowest"
+        reveal: [{id: above-lowest, role: answer, label: the last score against the lowest}]
+        grid:
+          style: table
+          columns: [kept]
+          from: {each: "{{given.lowest_keeps}}", pick: ["[0]"]}
+      - id: level
+        form: grid
+        title: "last >= first"
+        reveal: [{id: at-least, role: answer, label: a test that lets a level score through}]
+        grid:
+          style: table
+          columns: [kept]
+          from: {each: "{{given.level_keeps}}", pick: ["[0]"]}
+      - id: uncounted
+        form: grid
+        title: ">=, no count"
+        reveal: [{id: no-count, role: answer, label: the same test with no count}]
+        grid:
+          style: table
+          columns: [kept]
+          from: {each: "{{given.uncounted_keeps}}", pick: ["[0]"]}
+    rows: [[facts], [low, level, uncounted]]
+    marks:
+      - {id: true-pair, kind: highlight, at: ["facts:0/*"], tone: good, reveal: right-answer}
+      - {id: dip-in, kind: highlight, at: ["low:1/*"], tone: bad, reveal: above-lowest}
+      - {id: level-in, kind: highlight, at: ["level:1/*"], tone: bad, reveal: at-least}
+      - {id: lone-in, kind: highlight, at: ["uncounted:1/*", "uncounted:2/*"], tone: bad, reveal: no-count}
+
+  - id: frame-end
+    title: Where the frame of a last value stops
+    look: sketch
+    say:
+      stages:
+        first-on-all: "FIRST_VALUE writes the pair's first score on every row, so each exam can be compared with it."
+        short-frame: "LAST_VALUE's default frame ends at the current row, so it only repeats that row's score. On {{given.peak}}'s middle exam {{given.peak_mid}} beats {{given.peak_first}}, and {{given.peak}} is wrongly kept."
+        whole-frame: "A frame over the whole list gives the true last score, {{given.peak_last}} on every {{given.peak}} row. Both of {{given.busy}}'s {{given.up_subject}} rows pass, so DISTINCT keeps one."
+    figures:
+      - id: each-exam
+        form: grid
+        title: one list for each pair
+        reveal: [{id: first-on-all, role: setup, label: the exams with the first score}]
+        grid:
+          style: table
+          columns: [pair, score, first]
+          from: {each: "{{given.frames}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[0]}}", tones: *pair}
+      - id: short
+        form: grid
+        title: default
+        reveal: [{id: short-frame, role: answer, label: the last value with the default frame}]
+        grid:
+          style: table
+          columns: [last]
+          from: {each: "{{given.frames}}", pick: ["[3]"]}
+      - id: whole
+        form: grid
+        title: whole
+        reveal: [{id: whole-frame, role: answer, label: the last value over the whole list}]
+        grid:
+          style: table
+          columns: [last]
+          from: {each: "{{given.frames}}", pick: ["[4]"]}
+    rows: [[each-exam, short, whole]]
+    marks:
+      - {id: own-score, kind: highlight, at: ["short:7/*"], tone: bad, reveal: short-frame}
+      - {id: true-last, kind: highlight, at: ["whole:0/*", "whole:1/*"], tone: good, reveal: whole-frame}
