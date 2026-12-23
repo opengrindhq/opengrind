@@ -24,7 +24,7 @@ You can arrive at a step only from one step below or two below. So the least tot
 - **Starting only on step 0.** Ask: "Where may you begin?" Let them run `start-on-step-one`.
 - **Moving one step at a time.** Ask: "What does a move of two steps save?" Let them run `one-at-a-time-trap`.
 - **Always taking the cheaper next step.** Ask whether a cheap step you could jump over is worth paying for. Let them run `cheaper-now-trap`.
-- **Stopping on the last step.** Ask: "Is the last step the top?" Let them run `two-steps`, and ask what the answer would be if the loop never ran.
+- **Stopping on the last step.** Ask: "Is the last step the top?" Let them run `two-steps`, and ask what comes back if the loop stops at the last step.
 
 ## Prerequisites
 
