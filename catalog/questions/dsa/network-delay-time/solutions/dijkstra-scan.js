@@ -20,7 +20,8 @@ function networkDelayTime(times, n, k) {
         if (u === -1) break;
         done[u] = true;
         for (const [v, w] of adj[u]) {
-            if (best[u] + w < best[v]) best[v] = best[u] + w;
+            const arrival = best[u] + w;
+            if (arrival < best[v]) best[v] = arrival;
         }
     }
     let worst = 0;

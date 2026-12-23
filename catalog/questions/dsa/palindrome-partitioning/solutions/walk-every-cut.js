@@ -1,26 +1,24 @@
-function isPalindrome(s, lo, hi) {
-  while (lo < hi) {
-    if (s[lo++] !== s[hi--]) return false;
-  }
-  return true;
-}
-
-function walk(s, start, current, result) {
-  if (start === s.length) {
-    result.push(current.slice());
-    return;
-  }
-  for (let end = start + 1; end <= s.length; end++) {
-    if (isPalindrome(s, start, end - 1)) {
-      current.push(s.slice(start, end));
-      walk(s, end, current, result);
-      current.pop();
-    }
-  }
-}
-
 function partition(s) {
   const result = [];
-  walk(s, 0, [], result);
+  const current = []; // the pieces taken so far, shared by every call
+
+  function walk(start) {
+    if (start === s.length) {
+      const cut = current.slice(); // a copy: current keeps changing
+      result.push(cut);
+      return;
+    }
+    for (let end = start + 1; end <= s.length; end++) {
+      const piece = s.slice(start, end);
+      const mirrored = piece.split("").reverse().join("");
+      if (piece === mirrored) {
+        current.push(piece);
+        walk(end);
+        current.pop();
+      }
+    }
+  }
+
+  walk(0);
   return result;
 }
