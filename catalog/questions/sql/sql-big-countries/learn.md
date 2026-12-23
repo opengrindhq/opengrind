@@ -1,30 +1,30 @@
 ## Pattern
 
-Picking rows that pass at least one of two tests, where a row counts when either measure reaches its threshold.
+Keeping the rows that pass at least one of two tests, where a value exactly on a threshold passes.
 
 ## Key insight
 
-Either test is enough. A row is kept when the first test holds, or the second holds, or both. A value exactly on a threshold counts as reaching it. Most wrong answers miss either the boundary value or the case of one measure alone.
+Each measure gets its own test, and `>=` lets the threshold itself pass. `OR` joins the two tests, so a row stays when the first is true, the second is true, or both are.
 
 ## Questions that lead there
 
-1. In the example, which countries are big by land? Which are big by population? Which are big by both?
-2. What about Dunmoor? Is it big by either measure, and how close is it to each threshold?
-3. If a country has a land area of exactly 500000, does the statement count it as big? Which word tells you?
-4. If you keep only the countries that pass the land test, which example countries do you lose?
-5. Suppose you require both tests. What happens to Brisko, which passes only the population test?
-6. What should the result be when no country passes either test? Does your query still return the right answer?
-7. Read your condition out loud. Does a row get kept when only one of its two tests is true?
+1. Which of these five countries are big, and which measure decides it for each? (picture: wanted)
+2. Castow has exactly 500,000 square kilometres. What does the test say if you write it with `>`? (picture: thresholds)
+3. Which words in the statement tell you whether Castow counts, and which comparison says the same? (picture: thresholds)
+4. Tavik is one short on both measures. Does the new comparison let Tavik in? (picture: thresholds)
+5. Each country now has two answers. If both must be true, who is left, and who is lost? (picture: one-or-both)
+6. How should the two answers be joined so that one is enough? What happens to Wendral, who passes both? (picture: one-or-both)
+7. What does `WHERE` do with Tavik's row, and what puts the names in order? (picture: answer)
+8. Suppose each test had its own query, and you put one list under the other. Who would be there twice? (picture: two-lists)
 
 ## Traps
 
-- **Using a strict comparison.** The candidate writes greater-than and drops a country sitting exactly on a threshold. Ask: "Does a country with exactly 40000000 people count as big?" Let them run `threshold-edge`.
-- **Requiring both measures.** The candidate joins the two tests so that both must pass. Ask: "Is a country big by population alone still big?" Let them run `one-measure-only`.
-- **Adding a default row.** The candidate fills the result with a placeholder when nothing qualifies. Ask: "What should come back when no country reaches either threshold?" Let them run `nothing-qualifies`.
-- **Ignoring an empty atlas.** Ask: "What does your query return if the table has no rows at all?" Let them run `empty-table`.
+- **Leaving the threshold out.** A country exactly on a threshold is lost. Ask: "Is a country with exactly 40000000 people big?" Let them run `threshold-edge`.
+- **Asking for both measures.** A country that is big by one measure is lost. Ask: "Is a country with a lot of land and few people big?" Let them run `one-measure-only`.
+- **Putting two lists together without removing repeats.** A country that is big by both measures comes back twice. Ask: "How many of your lists is Wendral in?" Let them run `every-case`.
 
 ## Prerequisites
 
-- Filtering rows with WHERE and a comparison.
-- Combining two conditions with AND and OR.
-- Reading a threshold as a boundary that is included or excluded.
+- Filtering rows with WHERE, which keeps a row only when its test is true.
+- Comparing numbers with `>` and `>=`.
+- Sorting a result with ORDER BY.
