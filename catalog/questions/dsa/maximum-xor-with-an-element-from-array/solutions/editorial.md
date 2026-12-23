@@ -1,21 +1,51 @@
 ## Scan every number for every query
 
-For each query, look at every number in the array. Skip the numbers above the query's limit. Among the rest, keep the largest XOR with the query's number. If no number is allowed, the answer is -1. This is correct, because every allowed number is checked. But with 100,000 numbers and 100,000 queries, that is about 10 billion checks. It is too slow for the largest inputs. Time is O(n * q), space O(1).
+The best partner for `x` is often not the largest number allowed. In the first example, 9 beats 12 for `x = 6`. So we can't pick a partner by its size.
+
+The simplest way is to try them all. For each query, skip the numbers above the limit, and XOR `x` with the rest. Keep the largest result. Start it at -1, so a query with no allowed number returns -1.
+
+The picture below fills one cell for each check.
+
+<figure data-figure="every-check"></figure>
+
+No allowed number is skipped, so this is correct. But 100,000 numbers and 100,000 queries make 10 billion checks. That is O(n * q) time, which is too slow. Beyond the answers, it needs O(1) space.
 
 ## Sort, then answer with a binary trie as the limit grows
 
-Sort the numbers. Sort the query positions by limit. Walk through the queries in that order. Before answering each query, add every number not yet added that is at most its limit. Each number goes into a binary trie of its bits, from the top bit down to bit 29.
+Forget the limits for a moment. Take one query that may use every number.
 
-To answer a query, start at the top bit. At each bit, prefer the child whose bit is the opposite of the query's bit, since that makes the XOR's bit equal to 1. If that child does not exist, take the other child. The bits collected along the walk give the answer. If no number has been added yet, the answer is -1.
+One bit of the XOR is worth more than all the bits below it together: 8 is more than 4 + 2 + 1. So decide the highest bit first. If some number has the opposite of `x`'s bit there, every number with the same bit is out. Then decide the next bit, among the numbers left.
 
-It is correct for two reasons. The allowed set only grows as the limit grows, so each number is added once and stays. And a higher bit is worth more than all the lower bits together, so choosing the opposite bit at each level is always the best choice. Time is O((n + q) * 30), and space is O(n * 30) for the trie nodes.
+To do this quickly, store each number as a path of its bits, highest first. Numbers that start with the same bits share the start of their path. This tree is a binary trie. Each node has at most two branches, 0 and 1.
 
-On Example 1, `nums = [7, 2, 9, 12]` and `queries = [[10, 8], [3, 1], [6, 20]]`. The sorted numbers are 2, 7, 9, 12. The queries sorted by limit are [3, 1], then [10, 8], then [6, 20].
+The picture below walks down it for `[11, 12]`, a query whose limit allows both numbers. Watch which branch is crossed out, and what happens when the opposite branch is missing.
 
-| Query | Limit | Numbers added | Best partner | Answer |
-|---|---|---|---|---|
-| [3, 1] | 1 | none | none | -1 |
-| [10, 8] | 8 | 2, 7 | 7 (7 XOR 10 = 13) | 13 |
-| [6, 20] | 20 | 9, 12 | 9 (9 XOR 6 = 15) | 15 |
+<figure data-figure="walk"></figure>
 
-Put the answers back in input order: [13, -1, 15].
+The larger number, 12, lost at the very first bit. The orange bit is lost too, but nothing better was possible: the only number left had the same bit as `x` there.
+
+### Add the limits
+
+A walk can't see limits. If a number above the limit is in the trie, the walk may end on it.
+
+So answer the queries from the smallest limit to the largest. Each limit allows everything the one before it did, and perhaps more. Numbers go into the trie and never have to come out. With the numbers sorted too, one position tells us which number goes in next.
+
+The picture below takes the three queries of the first example in that order. Watch the tree: it only grows.
+
+<figure data-figure="sweep"></figure>
+
+Each answer is stored at its query's place in the input, so the results come back in the order asked.
+
+### Why nothing is missed
+
+When a query is answered, the trie holds exactly the numbers its limit allows. The walk leaves a branch only when the other one wins a higher bit. So the number it ends on gives the largest XOR.
+
+Three slips break this:
+
+- **A number equal to the limit is allowed.** With `nums = [5, 1]` and the query `[2, 5]`, the answer is 7, from the 5. Adding only numbers below the limit gives 3.
+- **An empty trie means -1.** With `nums = [5, 9]` and the query `[3, 4]`, there is nothing to walk.
+- **Values need 30 bits.** One billion is just under 2^30. Starting the walk at a lower bit loses the top of large numbers.
+
+### Cost
+
+Adding a number takes 30 steps, one for each bit, and so does a walk. That is O((n + q) * 30) for the trie. Sorting adds O(n log n + q log q), which is smaller here: a log of 100,000 is about 17. The trie holds at most 30 nodes for each number, so the space is O(n * 30), plus O(q) for the order of the queries.

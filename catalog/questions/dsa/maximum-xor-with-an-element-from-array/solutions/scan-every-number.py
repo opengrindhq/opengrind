@@ -4,6 +4,7 @@ def maximize_xor(nums: list[int], queries: list[list[int]]) -> list[int]:
         best = -1
         for v in nums:
             if v <= limit:
-                best = max(best, v ^ x)
+                result = v ^ x
+                best = max(best, result)
         answer.append(best)
     return answer
