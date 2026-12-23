@@ -1,11 +1,19 @@
-Write the characters of `s` in a zigzag down a column of rows. The first character goes in the top row. Each next character goes one row lower, until the bottom row is reached. Then the zigzag turns and climbs back up, one row per character, until the top row is reached, and it turns again. Keep going until every character is placed.
+You are given a text `s` and a number of rows, `num_rows`. Write the text in a zigzag:
 
-Read the result one row at a time, from the top row to the bottom row, and join everything into one string. Return that string.
+- The first character goes in the top row.
+- Each next character goes one column to the right and one row down, until the bottom row.
+- Then each goes one row up, until the top row, where the zigzag turns down again.
 
-When there is only one row, the zigzag never moves, so the string is returned as it is.
+Read each row from left to right, starting with the top row, and join everything into one string. Return that string.
+
+The picture shows the first example.
+
+<figure data-figure="question"></figure>
+
+With one row, the zigzag can't move, so return `s` as it is. When there are more rows than characters, some rows stay empty.
 
 ## Constraints
 
 - `1 <= s.length <= 1000`
-- `s` uses only English letters (lower or upper case), `,` and `.`.
+- `s` holds only English letters (upper or lower case), digits, `,` and `.`.
 - `1 <= num_rows <= 1000`
