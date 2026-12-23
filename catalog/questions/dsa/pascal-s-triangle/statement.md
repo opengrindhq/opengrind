@@ -1,6 +1,10 @@
-Given a whole number `num_rows`, return the first `num_rows` rows of Pascal's triangle as a list of lists, with the top row first.
+Pascal's triangle is a triangle of numbers. The top row holds a single 1, and each row below holds one more entry than the row above.
 
-The top row holds a single 1. Each row has one more entry than the row before it. The first and last entry of every row is 1. Every other entry is found by adding the two entries that sit directly above it in the row before.
+The first and last entry of every row are 1. Every other entry is the sum of two entries in the row above: the one at the same position and the one just before it.
+
+Given an integer `num_rows`, return the first `num_rows` rows as a list of lists, top row first.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
