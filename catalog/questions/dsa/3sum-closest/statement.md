@@ -1,6 +1,10 @@
-You get a list of integers called `nums`, and an integer `target`. Pick three different positions in `nums`. Their values add up to a sum.
+You are given a list of integers `nums` and an integer `target`. Values may repeat.
 
-Return the sum that is closest to `target`. If two sums are equally close, either one can be returned.
+Pick three different positions in `nums` and add up their values.
+
+<figure data-figure="question"></figure>
+
+Return the sum that is closest to `target`, not the three values. The closest sum may be below the target, above it, or equal to it. If two sums are equally close, you may return either one.
 
 ## Constraints
 
