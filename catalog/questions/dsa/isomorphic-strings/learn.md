@@ -1,27 +1,31 @@
 ## Pattern
 
-Checking a relation one position at a time, where each position commits a pair of values that must stay consistent later.
+A lookup table for each direction, to check that pairs match one to one.
 
 ## Key insight
 
-Consistency has to hold in both directions. One table from letters of s to letters of t catches a letter that changes its partner. A second table from letters of t back to letters of s catches two letters sharing one partner. Both checks at each position are needed.
+A pair can break the rules in two ways: a letter of s gets a second partner, or a letter of t comes from two letters of s. One table catches only the first. A table from t back to s catches the other.
 
 ## Questions that lead there
 
-1. At one position, what pair of letters have you just seen?
-2. If that letter showed up before, what must its partner be now?
-3. Could two different letters from s have landed on the same letter of t? What would catch that?
-4. What if a letter stands for itself: does that break anything?
-5. So what does each position need to check, and what does it need to store?
+1. Show `question`. What does each position tell you about the renaming?
+2. Can one pair be wrong all by itself? What makes it wrong?
+3. When a letter of s comes back, what must be true? What would you write down to check that quickly?
+4. Is that enough? Show `one-way`, then step through it. Which two entries break the rules at the end?
+5. What question can't that table answer without a search? What would you keep to answer it?
+6. Show `two-way`, then step through it. Which table objects, and why does the other one stay silent?
+7. Does the first table still matter? Show `changed-partner` and step to the second pair.
+8. What if a letter stands for itself, or appears in both strings? Show `all-agree`, then step through it.
+9. How large can the tables get for 50,000 letters?
 
 ## Traps
 
-- **Only one direction.** Ask what happens when two letters of s share one letter of t. Let them run `two-to-one-trap`.
-- **Counting letters instead of pairs.** Ask whether equal counts are enough. Let them run `shape-trap`.
-- **One shared table for both directions.** Ask what happens when a letter is renamed while another letter is renamed to it. Let them run `chain-rename`.
-- **Refusing a letter that stays the same.** Ask whether renaming a letter to itself is allowed. Let them run `identity-trap`.
+- **Only one direction.** Ask what happens when two letters of s become the same letter. Let them run `two-to-one-trap`.
+- **Counting letters instead of pairing them.** Ask whether equal counts say which letter becomes which. Let them run `shape-trap`.
+- **One shared table for both directions.** Ask whether a letter can be renamed while another letter takes its place. Let them run `chain-rename`.
+- **Refusing a letter that stays the same.** Ask whether a letter may stand for itself. Let them run `identity-trap`.
 
 ## Prerequisites
 
-- Arrays and strings, indexed by position.
-- Lookup tables keyed by a character, and checking a value against an earlier one.
+- Strings, indexed by position.
+- Lookup tables (hash maps): writing down a value for a key and reading it back.
