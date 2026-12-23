@@ -25,7 +25,7 @@ Once k kept values are at least as big as some value, that value is never needed
 - **Counting distinct values.** Ask whether a repeated value takes one place or several. Let them run `trap-duplicates`.
 - **Off-by-one index.** Ask which index holds the second largest value in a sorted list that starts at zero. Let them run `one-off-index`.
 - **Comparing before the heap is full.** Ask what should happen to a small value while there is still room. Let them run `two-values-k-two`.
-- **Using a max-heap of the kept values.** Ask which kept value has to leave when a bigger one arrives, and whether it is on top.
+- **Using a max-heap of the kept values.** Ask which kept value has to leave when a bigger one arrives, and whether it is on top. Let them run `unsorted-middle`.
 
 ## Prerequisites
 

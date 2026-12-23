@@ -20,7 +20,7 @@ That value is finished. The picture below tints the three bigger ones and greys 
 
 So we only ever need the `k` largest values seen so far. The smallest of those is the bar: a new value must beat it to get in.
 
-We ask for that smallest value again and again. A min-heap fits, because it always has its smallest value on top. It doesn't sort the others, which is why it is cheaper than a full sort.
+We ask for that smallest value again and again. A min-heap fits, because it always has its smallest value on top. It holds only `k` values and never fully sorts them, so each change is cheap.
 
 Go through the array once:
 
@@ -29,13 +29,13 @@ Go through the array once:
 
 At the end, the top of the heap is the answer.
 
-In the picture below, orange is the value being looked at, and the shaded band is the bar. Watch it rise. Each value that can't be the answer is crossed out, and it never comes back.
+In the picture below, orange is the value being looked at, and the shaded band is the bar. Watch it rise. Each value that isn't one of the `k` largest is crossed out, and it never comes back.
 
 <figure data-figure="rising-bar"></figure>
 
 ### Why nothing is missed
 
-A value is left out only when `k` other values are at least as big. Later values never remove those `k`, so it is never needed again.
+A value is left out only when `k` other values are at least as big. Those `k` stay in the array, so it is never needed again.
 
 A tie is safe too. If the new value equals the top, keeping either one gives the same answer.
 
