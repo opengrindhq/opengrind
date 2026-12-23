@@ -14,7 +14,7 @@ The tempting start is to group by `sender_name` and count. Follow what that does
 
 <figure data-figure="one-side"></figure>
 
-Half of every swap was never read. Grouping by `receiver_name` alone fails the same way, and loses Lea instead.
+Half of every swap was never read. Grouping by `receiver_name` alone fails the same way: Lea has no row, and Ida's count is too small to tie with Jon's.
 
 ### Step 2: put every name in one list
 
@@ -30,7 +30,7 @@ A name now appears once for each swap the member took part in. Counting swaps ha
 
 <figure data-figure="count-names"></figure>
 
-The word `ALL` matters here. Ida and Jon swapped twice, and plain `UNION` treats the second swap's names as repeats.
+The word `ALL` matters here. Plain `UNION` keeps each different name once, so a member's second and third swaps vanish from the list.
 
 <figure data-figure="drop-repeats"></figure>
 
@@ -40,7 +40,7 @@ We have the right counts, and need the members with the largest one. Sorting the
 
 <figure data-figure="one-row"></figure>
 
-A limit counts rows. We want to keep rows by their count instead, however many there are. So we find the largest count first, then compare every member with it.
+A limit fixes how many rows come back. We don't know how many members tie, so the count must decide who stays. So we find the largest count first, then compare every member with it.
 
 <figure data-figure="largest"></figure>
 
@@ -112,4 +112,4 @@ FROM ranked
 WHERE place = 1;
 ```
 
-This beats the first query when the question grows, such as the members in the top three places. For the top place alone, comparing with the largest count is shorter, and it needs no sort.
+This beats the first query when the question grows, such as the members in the top three places. For the top place alone, comparing with the largest count is shorter, and it doesn't have to sort the counts.
