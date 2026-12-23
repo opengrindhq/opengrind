@@ -22,7 +22,8 @@ private:
         for (size_t i = 0; i < nums.size(); i++) {
             if (used[i]) continue;
             // An equal value just before this one, still unused, means this branch was already tried.
-            if (i > 0 && nums[i] == nums[i - 1] && !used[i - 1]) continue;
+            bool repeat = i > 0 && nums[i] == nums[i - 1] && !used[i - 1];
+            if (repeat) continue;
             used[i] = true;
             current.push_back(nums[i]);
             backtrack(nums, used, current, result);

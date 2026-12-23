@@ -12,7 +12,8 @@ def permute_unique(nums):
         for i in range(len(nums)):
             if used[i]:
                 continue
-            if i > 0 and nums[i] == nums[i - 1]:
+            repeat = i > 0 and nums[i] == nums[i - 1]
+            if repeat:
                 continue
             used[i] = True
             current.append(nums[i])

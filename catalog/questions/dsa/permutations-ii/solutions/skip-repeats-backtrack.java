@@ -15,7 +15,8 @@ class Solution {
         for (int i = 0; i < nums.length; i++) {
             if (used[i]) continue;
             // An equal value just before this one, still unused, means this branch was already tried.
-            if (i > 0 && nums[i] == nums[i - 1] && !used[i - 1]) continue;
+            boolean repeat = i > 0 && nums[i] == nums[i - 1] && !used[i - 1];
+            if (repeat) continue;
             used[i] = true;
             current.add(nums[i]);
             backtrack(nums, used, current, result);

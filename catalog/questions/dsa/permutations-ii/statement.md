@@ -1,6 +1,10 @@
-You are given a list of integers `nums`. The list may contain repeated values.
+You are given a list of integers `nums`. It may contain the same value more than once.
 
-Return every different arrangement that uses all of the values in `nums` exactly once. Each arrangement is a list. Two arrangements count as the same when every position holds the same value, even if the copies came from different places in `nums`. The arrangements can be returned in any order.
+Return every different arrangement of the list. An arrangement puts all the values of `nums` in some order, each copy used once. Two arrangements are the same when they hold the same value in every place, so swapping two equal values does not make a new one.
+
+<figure data-figure="question"></figure>
+
+You can return the arrangements in any order.
 
 ## Constraints
 
