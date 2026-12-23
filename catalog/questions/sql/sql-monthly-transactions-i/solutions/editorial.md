@@ -46,7 +46,7 @@ So we keep every attempt, and move the test into the count and the sum with `CAS
 
 ### Step 5: round and sort
 
-`ROUND(..., 2)` goes around each finished total. Decimals such as 0.1 are not stored exactly, so a long sum can end a tiny bit off.
+`ROUND(..., 2)` goes around each finished total. Decimals such as 0.1 are not stored exactly, so a long sum can end a tiny bit off. `ORDER BY` then sorts by month, and by country inside each month.
 
 <figure data-figure="answer"></figure>
 
@@ -72,7 +72,7 @@ Say first what one result row stands for: a month and a card country with at lea
 
 Test five small tables by hand: an attempt with no country, a group with only declined attempts, attempts on both sides of a month's end, the same month in two years, and an empty table. The empty table gives no rows, because there is nothing to group.
 
-The query reads every attempt once and keeps one running row for each group. An index doesn't avoid that, since every attempt is needed. To report one year, add a range on `charged_at` in `WHERE`. An index on `charged_at` then finds only that year's attempts.
+The query reads every attempt once. The database then sorts the attempts into groups, or keeps one running row for each group in memory. An index on `charged_at` doesn't avoid the full read, since every attempt is needed. To report one year, add a range on `charged_at` in `WHERE`. The index then finds only that year's attempts.
 
 NULL sorts first in SQLite and MySQL, but last in PostgreSQL, where you would write `NULLS FIRST`.
 
@@ -88,11 +88,11 @@ At mid level, keep every group and show 0 for Ireland. At senior level, also exp
 
 ## Stage the month first, then group
 
-This version cuts the month in a named query, called `staged`, and groups its rows. It also fills in the missing 0 earlier, with an `ELSE` in each `CASE`.
+This version cuts the month in a CTE, a query with a name, here `staged`. Then it groups the rows of `staged`. It also fills in the missing 0 earlier, with an `ELSE` in each `CASE`.
 
 <figure data-figure="zero-each"></figure>
 
-Adding a 0 for each declined attempt changes no sum, so the results are the same.
+Adding a 0 for each declined attempt changes no total, and it gives Ireland a 0. So both versions return the same rows.
 
 ```sql
 WITH staged AS (
