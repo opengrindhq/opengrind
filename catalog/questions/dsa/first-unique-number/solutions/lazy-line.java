@@ -12,7 +12,9 @@ class FirstUnique {
     }
 
     public int showFirstUnique() {
-        while (!line.isEmpty() && count.get(line.peekFirst()) > 1) line.pollFirst();
+        while (!line.isEmpty() && count.get(line.peekFirst()) > 1) {
+            line.pollFirst();  // a repeat never becomes unique again
+        }
         return line.isEmpty() ? -1 : line.peekFirst();
     }
 
