@@ -4,7 +4,9 @@ def largest_number(nums: list[int]) -> str:
     while parts:
         best = 0
         for i in range(1, len(parts)):
-            if parts[i] + parts[best] > parts[best] + parts[i]:
+            a, b = parts[i], parts[best]
+            ab, ba = a + b, b + a  # same length, so the bigger text is the bigger number
+            if ab > ba:
                 best = i
         picked.append(parts.pop(best))
     joined = "".join(picked)
