@@ -10,8 +10,12 @@ namespace OpenGrind.App;
 /// The card under a list's goal button: what the goal is, when the interview is, and what can be done about it.
 public sealed partial class GoalCard : UserControl
 {
-    private GoalCard(string title, string line, OptionalDateField field, params UIElement[] buttons)
+    /// Return presses it as the card comes up: the date before it is optional.
+    public OpenGrindButton Main { get; }
+
+    private GoalCard(string title, string line, OptionalDateField field, OpenGrindButton other, OpenGrindButton main)
     {
+        Main = main;
         IsTabStop = false;
         var heading = Ui.Text(title, 15, Palette.Label, FontWeights.SemiBold);
         heading.CharacterSpacing = Font.Tracking(-0.2, 15);
@@ -23,7 +27,7 @@ public sealed partial class GoalCard : UserControl
         var label = Ui.Text("Interview date", 12.5, Palette.Label2, FontWeights.SemiBold);
         label.Margin = new Thickness(0, 14, 0, 0);
         field.Margin = new Thickness(0, 7, 0, 0);
-        var end = Ui.Row(8, buttons);
+        var end = Ui.Row(8, other, main);
         end.HorizontalAlignment = HorizontalAlignment.Right;
         end.Margin = new Thickness(0, 18, 0, 0);
         var column = Ui.Column(0, heading, words, label, field, end);

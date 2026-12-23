@@ -1,13 +1,13 @@
-You get the root of a binary search tree and a value `val` that is not in the tree yet. Add `val` to the tree and return the root.
+In a binary search tree, every value in a node's left subtree is smaller than that node's value, and every value in its right subtree is larger.
 
-In a search tree, every value in a node's left subtree is smaller than the node, and every value in its right subtree is larger. The insertion must keep that true.
+You get the root of such a tree and a value `val` that is not in it. Add `val` as a new leaf so the tree is still a binary search tree. Don't move or change any other node. Return the root.
 
-Place the new value by this rule, so the answer is always the same. Start at the root. If `val` is smaller than the value of the node you are on, move to its left child. If it is larger, move to its right child. Keep moving until the child you need is empty, and put a new leaf holding `val` there. If the tree is empty, `val` becomes the root.
+There is always exactly one place where the new leaf can go. If the tree is empty, the new node becomes the root.
 
-Return the root.
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - The tree has between 0 and 10^4 nodes.
 - Every node value is between -10^8 and 10^8, and no two nodes share a value.
-- `-10^8 <= val <= 10^8`, and `val` is not already in the tree.
+- `-10^8 <= val <= 10^8`, and `val` is not in the tree.

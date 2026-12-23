@@ -28,5 +28,6 @@ def largest_island(grid: list[list[int]]) -> int:
                 for ni, nj in ((i - 1, j), (i + 1, j), (i, j - 1), (i, j + 1)):
                     if 0 <= ni < n and 0 <= nj < n and label[ni][nj]:
                         seen.add(label[ni][nj])
-                best = max(best, 1 + sum(sizes[k] for k in seen))
+                total = 1 + sum(sizes[k] for k in seen)
+                best = max(best, total)
     return best

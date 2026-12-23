@@ -8,12 +8,17 @@ def solve(board):
                 board[r][c] = "#"
                 stack.append((r, c))
     while stack:
-        r, c = stack.pop()
-        for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
-            if 0 <= nr < m and 0 <= nc < n and board[nr][nc] == "O":
-                board[nr][nc] = "#"
-                stack.append((nr, nc))
-    # Unmarked O cells are enclosed; marked ones touch the edge and go back to O.
+        y, x = stack.pop()
+        # An O on one of its four sides with no mark yet can reach the edge through this cell.
+        joined = [
+            (ny, nx)
+            for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1))
+            if 0 <= ny < m and 0 <= nx < n and board[ny][nx] == "O"
+        ]
+        for ny, nx in joined:
+            board[ny][nx] = "#"
+        stack.extend(joined)
+    # Unmarked O cells are enclosed; marked ones can reach the edge and go back to O.
     for r in range(m):
         for c in range(n):
             if board[r][c] == "O":

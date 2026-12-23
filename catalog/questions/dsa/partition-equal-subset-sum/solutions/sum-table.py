@@ -8,6 +8,7 @@ def can_partition(nums: list[int]) -> bool:
     for x in nums:
         # Go down from the target so each number is used at most once.
         for s in range(target, x - 1, -1):
-            if reach[s - x]:
+            rest = s - x
+            if reach[rest]:
                 reach[s] = True
     return reach[target]

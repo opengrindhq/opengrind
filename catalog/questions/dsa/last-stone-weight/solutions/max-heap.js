@@ -33,7 +33,8 @@ function lastStoneWeight(stones) {
     while (heap.length > 1) {
         const heavier = pop();
         const lighter = pop();
-        if (heavier !== lighter) push(heavier - lighter);
+        const leftover = heavier - lighter;
+        if (leftover > 0) push(leftover);
     }
     return heap.length > 0 ? heap[0] : 0;
 }

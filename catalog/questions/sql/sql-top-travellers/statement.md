@@ -1,11 +1,9 @@
-A transport card scheme keeps two tables. Each row of `pass_holders` is one pass holder, identified by `holder_id`. `holder_name` is the name printed on the pass. Two holders can have the same `holder_name`, and they are still different people. `holder_name` is never NULL.
+A transport card scheme keeps two tables. Each row of `pass_holders` is one person with a travel pass. `holder_id` is different for every person, but two people can have the same `holder_name`.
 
-Each row of `journeys` is one journey. `holder_id` says who travelled, and `km` is the distance of that journey in kilometres. `km` is never NULL. A holder can have many journeys or none at all.
+Each row of `journeys` is one journey. `holder_id` says which pass holder made it, and `km` is its distance in kilometres. A person can have many journeys or none. No column is ever NULL.
 
-For every pass holder, give the total distance of all their journeys. A holder with no journeys has a total of 0, and must still appear. Do not round the totals.
-
-Sort the rows by total, highest first. Where two holders have the same total, put them in ascending order of `holder_name`, using ordinary text order.
+For each pass holder, give the total distance of all their journeys. A person with no journeys still gets a row, with a total of 0. Do not round the totals.
 
 ## Output
 
-Two columns: `holder_name`, `total_km`. One row for each pass holder, in descending order of `total_km`, and then ascending order of `holder_name` where totals are equal.
+Two columns: `holder_name`, `total_km`. One row for each pass holder, highest `total_km` first. Where totals are equal, sort by `holder_name` in ascending text order.

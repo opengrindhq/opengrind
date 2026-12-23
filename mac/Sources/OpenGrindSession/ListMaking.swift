@@ -177,10 +177,40 @@ public enum ListMaking {
         return out
     }
 
-    /// One question added on its own, from its menu or its page, as a source. It goes where a list's question of its category would:
-    /// into the run of a list with no sections, under its category's heading, or into a section named "Added" on a list of its
-    /// category with sections, rather than above them with no heading.
-    public static func question(_ id: String) -> Source { Source(name: "Added", items: [.init(id: id)]) }
+    /// The section one question goes into on a list whose sections are all something else.
+    private static let ownSection = "Added"
+
+    /// `list` with one question put in on its own, from its menu, its page or the list's finder. It goes where a list's question of its
+    /// category would: into the run of a list with no sections, under its category's heading, or into a section of its own ("Added") beside
+    /// topics. And it goes first there, so it is at the top of the page for whoever just added it: at the end of a long list it looked lost.
+    public static func adding(question id: String, to list: CatalogLists.List, categoryOf: ((String) -> String?)?) -> CatalogLists.List {
+        guard !list.allItems.contains(where: { $0.id == id }) else { return list }
+        var out = adding([Source(name: ownSection, items: [.init(id: id)])], to: list, categoryOf: categoryOf)
+        if let at = out.items?.firstIndex(where: { $0.id == id }), let item = out.items?.remove(at: at) {
+            out.items?.insert(item, at: 0)
+            return out
+        }
+        guard var groups = out.groups, let at = groups.firstIndex(where: { $0.items?.contains { $0.id == id } == true }) else { return out }
+        var group = groups.remove(at: at)
+        let item = CatalogLists.Item(id: id)
+        group.items?.removeAll { $0.id == id }
+        if var topics = group.groups, !topics.isEmpty {
+            // Beside topics a question with none would stand last, under "Other questions".
+            var own = topics.firstIndex { $0.name == ownSection }.map { topics.remove(at: $0) } ?? .init(name: ownSection)
+            own.items = [item] + (own.items ?? [])
+            group.groups = [own] + topics
+            if group.items?.isEmpty == true { group.items = nil }
+        } else {
+            group.items = [item] + (group.items ?? [])
+        }
+        // A section made for it, or for others like it, goes before the first that holds its category. No other section moves.
+        let isOwn = group.name == ownSection || group.allItems.count == 1
+        let category = categoryOf?(id)
+        let first = category == nil ? nil : groups.prefix(at).firstIndex { $0.allItems.contains { categoryOf?($0.id) == category } }
+        groups.insert(group, at: isOwn ? first ?? at : at)
+        out.groups = groups
+        return out
+    }
 
     /// A new category heading goes before the first heading that comes after it in the categories' order, whatever order the lists were picked in.
     /// A section that isn't a category has no place in that order, and nothing already in the list moves.
