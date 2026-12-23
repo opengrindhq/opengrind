@@ -1,6 +1,8 @@
 def sub_array_ranges(nums):
-    # Wrong on purpose: a value equal to another on its left still counts as leading the piece, so tied pieces are counted twice.
-    return sum_of_largest(nums) + sum_of_largest([-x for x in nums])
+    # Wrong on purpose: each scan passes over equal values, so two equal values both claim the pieces they share.
+    largest = sum_of_largest(nums)
+    negated = [-x for x in nums]
+    return largest + sum_of_largest(negated)
 
 
 def sum_of_largest(values):
@@ -19,4 +21,10 @@ def sum_of_largest(values):
             stack.pop()
         right[i] = (stack[-1] if stack else n) - i
         stack.append(i)
-    return sum(values[i] * left[i] * right[i] for i in range(n))
+    total = 0
+    for i in range(n):
+        value = values[i]
+        pieces = left[i] * right[i]
+        added = value * pieces
+        total += added
+    return total
