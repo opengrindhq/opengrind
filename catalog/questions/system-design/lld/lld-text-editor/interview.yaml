@@ -1,0 +1,308 @@
+# The interviewer's notes for Text Editor, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design the core of a text editor. Nia is writing a short note. She types "pack tent", a line break, and
+  "wash ". She can move a cursor, delete, select, copy, cut and paste, and undo and redo any of her edits. Nothing is drawn on a screen.
+  Which classes would you start with?
+clarifications:
+- ask: Do I draw the text, scroll, or read key presses?
+  answer: No. You get calls such as insert and backspace, and you keep the text, the cursor and the selection right.
+  shows: note
+- ask: Do I need fonts, colours or files?
+  answer: No. The note is plain characters, and it lives in memory.
+- ask: How long can a note be?
+  answer: A few thousand characters. We may talk about a much longer one at the end.
+- ask: Is there a limit on how many edits can be undone?
+  answer: Not now.
+- ask: Is typing a word one undo or many?
+  answer: Each call is one step. If "big " comes in one call, one undo takes all of it back.
+- ask: Can a selection go backwards, from right to left?
+  answer: No. The caller gives the smaller number first, and anything else is refused.
+- ask: Is the clipboard the computer's own?
+  answer: No, this editor has its own. It starts empty.
+- ask: Will several threads call at once?
+  answer: Design for one call at a time. Then be ready to say what breaks with two.
+- ask: Which new commands should I expect?
+  answer: Turning the selected text into capitals, and replacing a word everywhere. There will be more after those.
+entities:
+- class: Document
+  responsibility: Holds the text, the cursor and the selection, and changes them when told to. It decides nothing.
+- class: Editor
+  responsibility: Checks each request, builds the edit for it, and says where the cursor and selection go after it. Holds the clipboard.
+- class: ReplaceRange
+  responsibility: One edit, as a start, the text taken out and the text put in. It can apply and undo itself.
+- class: History
+  responsibility: Applies each edit, keeps the undo and redo steps in order, and saves the state around each one.
+- class: Command
+  responsibility: What every edit has in common, a way to apply it and a way to undo it. Python can leave it out.
+  optional: true
+- class: Batch
+  responsibility: Many edits that count as one, applied in order and undone in reverse.
+- class: Entry
+  responsibility: One step in the history, the edit with the state before and after it.
+  optional: true
+- class: Snapshot
+  responsibility: The cursor and the selection, saved to be put back later.
+  optional: true
+- class: Selection
+  responsibility: A start and an end of selected text.
+  optional: true
+- class: TextEditor
+  responsibility: The thin class callers use. Passes each call to the editor.
+  optional: true
+path:
+- phase: 'Scope: what one undo puts back, what counts as a step, what''s left out'
+  minutes: 5
+  steps: []
+- phase: The text and the cursor, and who refuses a bad request
+  minutes: 7
+  steps: [one-string, say-no]
+- phase: What an edit remembers, and the order of undo
+  minutes: 9
+  steps: [one-swap, history]
+- phase: The cursor after an undo, and redo
+  minutes: 8
+  steps: [cursor-back, redo]
+- phase: Selection and clipboard
+  minutes: 7
+  steps: [selection, clipboard]
+- phase: A new command
+  minutes: 3
+  steps: [new-command]
+- phase: If time allows, replacing a word everywhere
+  minutes: 6
+  steps: [one-step, last-first]
+probes:
+- step: one-string
+  first: The note has two lines, and the cursor is at the start of the second one. Nia presses backspace. What does your
+    design do?
+  push:
+  - How would someone ask you for line 1, and what does that cost?
+  - A note has no text at all. How many lines does it have?
+  good: Keeps one string with the breaks in it and a cursor that is a number. The break is the character before the cursor, so it goes like any
+    other and the lines join. A line is cut out when asked for, which reads the whole string. An empty note has one empty line.
+- step: say-no
+  first: The cursor is at 0 and Nia presses backspace. Take me through what happens, class by class.
+  push:
+  - Which numbers may the cursor move to in a note of 15 characters?
+  - After a refused call, how do you know that nothing has changed?
+  good: One class checks before anything is touched and returns false, and the class with the text only does as it's told. 0 to 15 are allowed, both ends
+    included. Nothing changed, because the class holding the text was never called.
+- step: one-swap
+  stage: undo
+  first: Nia types "big " into the middle of the line, then wants it gone again. What did your design have to keep?
+  push:
+  - Now take back a backspace. Is what you kept still enough?
+  - Someone pastes ten pages and then types one letter. How much does each of the two keep?
+  - How many classes do you have for changes to the text, and why that many?
+  good: Keeps a start, the text taken out and the text put in, and undoes by swapping them back. A count isn't enough for a backspace,
+    since the character is gone. What is kept grows with the edit and not with the note. Sees that typing and deleting are one move, so one class does both.
+- step: history
+  stage: undo
+  first: Nia types "big " at 5, then "re" at 0. She presses undo twice. Tell me the first line after each press.
+  push:
+  - What would you get if the two were taken back in the other order?
+  - Backspace at 0 was refused just before the first undo. Does that change your answer?
+  good: '"pack big tent", then "pack tent". The other order takes out characters 5 to 9 of the longer line and leaves "repacg tent". Refused calls
+    are never recorded, so the answer is the same.'
+- step: cursor-back
+  stage: undo
+  first: She types "big " at 5, moves to the end of the note, and presses undo. Where is the cursor?
+  push:
+  - And after undoing a backspace that was pressed at 9?
+  - Next month someone adds another kind of edit. What does its author have to do about the cursor?
+  good: At 5, where it was just before the edit. After the backspace it's 9, not 8. One class saves the cursor before every edit and puts it back, so a new
+    kind of edit does nothing about it.
+- step: redo
+  stage: undo
+  first: She undoes "big " and then redoes it. Where is the cursor, and how does your design know?
+  push:
+  - She undoes it again, types "re" at the front, and asks for redo. What comes back?
+  - She undoes it, types an empty text, and asks for redo. And now?
+  good: At 9, just after "big ", because each step also keeps the state after it. A new edit that works throws away what could be redone, so redo returns
+    false. Typing nothing is refused, so redo still works.
+- step: selection
+  stage: selection
+  first: Nia selects "pack", types "bring", and presses undo once. What does she see after each?
+  push:
+  - What is selected right after she types, and why not the same numbers?
+  - She asks to select from 10 to 16 in a note of 15 characters, while "pack" is selected. What happens?
+  good: '"bring tent" with the cursor at 5 and nothing selected, as one step. Undo gives "pack tent", with "pack" selected and the cursor at 4. The old numbers
+    would cover "brin". A bad range returns false, and "pack" stays selected.'
+- step: clipboard
+  stage: selection
+  first: She cuts "tent", presses undo, moves to the end and pastes. What does the note say?
+  push:
+  - How many steps are there to undo now, counting from the cut?
+  - She copies while nothing is selected. What is on the clipboard afterwards?
+  good: '"pack tent" and "wash tent". Undo puts the note back and leaves the clipboard alone. The cut was undone and the paste threw it out of redo, so one step is left from these, the
+    paste. A copy with nothing selected returns false, and the clipboard keeps what it had.'
+- step: new-command
+  stage: commands
+  twist: new-commands
+  first: New commands keep arriving, like turning the selected text into capitals. What does adding that one cost you?
+  push:
+  - She asks for it twice in a row. What does the second call do?
+  - What would a command that sets a bookmark need that this one doesn't?
+  good: One method in the class that checks, which builds the same kind of edit with the old and new text, and one more call to pass along. Undo and the text's class
+    don't change. The word stays selected. The second call changes nothing, so it returns false and is no step. A bookmark isn't text, so it needs an
+    edit class of its own that can undo it.
+- step: one-step
+  stage: commands
+  first: She replaces every "tent" with "tarp", and it's in two places. She presses undo once. What must she see, and how
+    do you get there?
+  push:
+  - What did you have to change in the class that keeps the steps?
+  - She replaces "aa" with "b" in "aaa". How many matches, and what's left?
+  good: Both words come back. One edit holds a list of edits and offers the same two methods, so the class that keeps the steps doesn't change. "aaa" has one match, since matches don't
+    overlap, and leaves "ba".
+- step: last-first
+  stage: commands
+  first: Now the new word is "hammock", and "tent" is at 5 and at 15. Walk me through the changes to the text.
+  push:
+  - And undo. Which place is put back first?
+  - The cursor was at 19 and the new word is "mat". Where is it afterwards?
+  good: Changes 15 and then 5, since a change moves only what comes after it. Undo goes the other way, 5 and then 15. With "mat" the note is 17 long, so the
+    cursor goes to 17. Undo puts it back at 19.
+- step: typing-groups
+  twist: typing-groups
+  first: Typing a word letter by letter makes one undo step for each letter. A person expects one undo to take back the
+    whole word. What changes?
+  push:
+  - She types "pa", moves away, comes back to the same place, and types "ck". One step or two?
+  good: The class that keeps the steps joins a new letter to the last step, keeping the first state before and the last state after. The class that
+    checks says which edits may join, one letter onto a step made only of typed letters. Any other call that works ends the word, such as a move, a backspace or a
+    paste. So it's two steps, even when the cursor is back in the same place.
+- step: multiple-cursors
+  twist: multiple-cursors
+  first: Users want several cursors, each typing at once. How would you support that?
+  push:
+  - The cursors are at 5 and 15 and she types "big ". Where do they end?
+  - Two cursors end up in the same place. What then?
+  good: The cursor and selection become a list, and one key makes one edit with a change for each place, the last place first. They end at 9 and 23, because
+    the second also moves by what was typed before it. Two in one place become one.
+- step: find-next
+  twist: find-next
+  first: Add a find command that selects the next match after the cursor. What does it touch?
+  push:
+  - She undid something just before the find. Can she still redo it?
+  good: Only the class that checks, and one more call to pass along. It selects and changes no text, so it's no step, and redo still works. It shares the search with replace
+    all. Asks what happens after the last match.
+- step: line-and-column
+  twist: line-and-column
+  first: The cursor should be shown as a line and a column, and a person can jump to one. Where does that go?
+  push:
+  - Someone jumps to column 20 of a line with 9 characters. Where does the cursor go?
+  good: The single number stays the one real position. The class with the text works out line and column from it, and back. The edits and
+    undo don't know about lines. A jump past the end of a line stops at its end.
+- step: big-note
+  first: The note now has a million characters. What does each key cost, and what would you change first?
+  push:
+  - Which of your classes would notice the change?
+  good: Each edit copies or moves most of the text. Names a way to hold the text that avoids it, such as room kept at the cursor or a list of
+    pieces, and keeps the change inside the class with the text. Mentions that saved steps also grow, and that a limit drops the oldest. Asked about replacing a thousand
+    matches, says that each one copies or moves the text again, and that building the new text in one pass avoids it.
+- step: two-callers
+  first: A plug-in edits the note from another thread while Nia types. What can go wrong?
+  push:
+  - Which methods need protecting, and why the ones that only read?
+  good: An edit is built for one text and runs on another, so it takes out the wrong characters, and undo then puts back the wrong ones. One lock covers
+    the check, the building and the running, in every public method. A read without it could see new text with an old cursor.
+wrong_roads:
+- says: Copy the whole note before every edit
+  exposes: One letter keeps another copy of everything, though undo is exact.
+  case: Nia pastes ten pages, then types one letter at a time for an hour.
+  ask: What is in each of your copies that wasn't in the one before it?
+- says: One class for typing and one for deleting, each with its own way back
+  exposes: The same two moves are written twice, and typing over a selection fits neither.
+  case: '"pack" is selected and Nia types "bring".'
+  ask: Which of your two classes does this one use?
+- says: Undo puts back the text only
+  exposes: The cursor can be past the end of the note.
+  case: She types "big " at 5, moves to the end of the note, and presses undo.
+  ask: How long is the note now, and what does the cursor say?
+- says: After an undo, put the cursor where the edit started
+  exposes: It's one place off after a backspace.
+  case: The cursor is at 9, she presses backspace, then undo.
+  ask: Where was the cursor before she pressed backspace?
+- says: Keep the redo steps after a new edit
+  exposes: An old step runs on a text that has changed.
+  case: She undoes "big ", types "re" at the front, and asks for redo.
+  ask: Your step says 5. What's at 5 now?
+- says: Undo puts the clipboard back too
+  exposes: The text she cut is gone from the clipboard when she wants to paste it.
+  case: She cuts "tent", presses undo, and pastes at the end.
+  ask: What's on the clipboard when she pastes?
+- says: Change the matches from left to right
+  exposes: The first change moves every later match when the new word has another length.
+  case: '"tent" is at 5 and 15, and the new word is "hammock".'
+  ask: You've changed the first one. What's at 15 now?
+- says: Undo replaces as many times as there were matches
+  exposes: The class that keeps the steps must learn to count, in undo and in redo, for one command.
+  case: Nia replaces "tent" in two places, presses undo, then redo.
+  ask: Which of your methods have to know that the two belong together?
+levels:
+  mid: Keeps the text, the cursor and the steps in sensible classes. Undoes typing and backspace, newest first, and gets the
+    cursor right with a hint.
+  senior: Also sees that every edit is one swap, saves the state around each step in one place, and types over a selection as
+    one step. Adds a command without opening undo, and says which classes change.
+  staff: Gets there early. Makes many edits undo as one without telling the history, picks the order that keeps every
+    place right, and says what the design would not cover.
+rubric:
+- dimension: modelling
+  strong: One class for the text, one that checks, one that keeps the steps, and an edit as an object. A cursor stays a number.
+  weak: One class that does everything, or a class for each noun.
+  level:
+    mid: Splits the text from the undo steps.
+    senior: Puts the checks, the edits and the saved state in different places, and says why.
+    staff: Says what each class trusts the others for, without being asked.
+- dimension: extensibility
+  strong: A new command is one method, or one new edit class, and undo isn't opened. Names what changes for each request.
+  weak: Adds a branch to undo for each kind of command.
+  level:
+    mid: Adds capitals once shown that it's a swap.
+    senior: Says what a command costs before being asked for one.
+    staff: Says which commands the swap can't express, and what they need.
+- dimension: correctness
+  strong: Undo puts back text, cursor and selection exactly. A new edit ends redo and a refused one doesn't. Matches never use a stale place.
+  weak: A cursor past the end, a refused call that leaves a step, or later matches changed in the wrong place.
+  level:
+    mid: Gets undo of typing and backspace right, and refuses bad input.
+    senior: Gets the cursor, the selection and redo right after each call.
+    staff: Finds the moved match without a hint, and checks the order of undo too.
+- dimension: codeQuality
+  strong: Short methods with plain names, and one method behind typing, pasting and cutting.
+  weak: The same text surgery written again in each command.
+  level:
+    mid: Readable methods with sensible names.
+    senior: The rule for what an edit covers is in one place.
+    staff: Every method either checks or changes, and it's clear which.
+- dimension: testing
+  strong: Traces a few calls aloud, giving text, cursor and selection after each, and picks cases that break things.
+  weak: Says it works, or tests only typing at the end of the text.
+  level:
+    mid: Traces one undo when asked.
+    senior: Picks the moved cursor, the refused call and the backspace unasked.
+    staff: Says how to test an edit alone, with no editor around it.
+- dimension: communication
+  strong: Follows Nia's note, says what breaks before each change, and keeps to the time.
+  weak: Names patterns first, and can't say what each part is for.
+  level:
+    mid: Explains a class when asked.
+    senior: Leads with the case that fails.
+    staff: Chooses what to leave out, and says so.
+notes: "Never hand over a fix. When a candidate is stuck, give them Nia's next key and ask for the text, the cursor and what's
+  selected. Let the broken text show the mistake.
+
+  Asked what undo puts back, say it fully: the text, the cursor and the selection, as they were just before the step. That is a
+  requirement, not a hint. Don't say who should save it.
+
+  Two comparisons are settled. A copy of the note before each edit is correct, and wasteful only for a long note, so ask what it keeps
+  and don't call it wrong. Going left to right with a running sum is correct too; ask only whether another order needs no sum.
+
+  Small answers, if asked. Copy keeps the selection and is no step. Capitals change only the letters a to z, and keep the word selected.
+  Replace all clears the selection and leaves the cursor at its number, or at the end if the note is now shorter. An empty word to find
+  returns 0. Nothing survives a restart.
+
+  Good for a first round: one traced undo with a moved cursor is worth more than another class. If time is short, let the clipboard and
+  the capitals be spoken. The last phase is extra for a mid-level candidate. Judge by what they reached alone; a step reached
+  after a nudge counts a level lower."
