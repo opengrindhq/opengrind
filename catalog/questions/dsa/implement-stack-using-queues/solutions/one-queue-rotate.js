@@ -1,6 +1,6 @@
 class MyStack {
     constructor() {
-        this.queue = [];
+        this.queue = [];  // the newest value is at the front
     }
 
     push(x) {

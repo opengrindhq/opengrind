@@ -1,30 +1,31 @@
 #include <queue>
-using namespace std;
 
 class MyStack {
-    queue<int> q;
+    std::queue<int> queue;  // the newest value is at the front
 
 public:
+    MyStack() {}
+
     void push(int x) {
-        q.push(x);
+        queue.push(x);
         // Move the older values behind the new one, so the front is always the newest.
-        for (size_t i = 1; i < q.size(); i++) {
-            q.push(q.front());
-            q.pop();
+        for (size_t i = 1; i < queue.size(); i++) {
+            queue.push(queue.front());
+            queue.pop();
         }
     }
 
     int pop() {
-        int value = q.front();
-        q.pop();
+        int value = queue.front();
+        queue.pop();
         return value;
     }
 
     int top() {
-        return q.front();
+        return queue.front();
     }
 
     bool empty() {
-        return q.empty();
+        return queue.empty();
     }
 };

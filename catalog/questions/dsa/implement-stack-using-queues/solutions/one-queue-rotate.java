@@ -1,7 +1,10 @@
 import java.util.ArrayDeque;
 
 class MyStack {
-    private final ArrayDeque<Integer> queue = new ArrayDeque<>();
+    private final ArrayDeque<Integer> queue = new ArrayDeque<>();  // the newest value is at the front
+
+    public MyStack() {
+    }
 
     public void push(int x) {
         queue.offer(x);
