@@ -83,7 +83,9 @@ Omar logs in to the host that runs Mei's copy, and copies out its memory. paymen
 
 Encrypting the disks and the network doesn't help. The model works on code in memory, and memory is where he looked.
 
-Modern processors have an answer. They can run a virtual machine whose memory is encrypted with a key that never leaves the chip. The host still starts it and stops it. But when Omar reads its memory, he gets noise. We'll call it a **confidential machine**. The general name is a **trusted execution environment**: a place to run a program where the owner of the hardware can't read its memory.
+Modern processors have an answer. They can run a virtual machine whose memory is encrypted with a key that never leaves the chip. The host still starts it and stops it. But when Omar reads its memory, he gets noise.
+
+We'll call it a **confidential machine**. The general name is a **trusted execution environment**: a place to run a program where the owner of the hardware can't read its memory.
 
 {{figure: host-view}}
 
@@ -124,7 +126,9 @@ The router still sees an account, a session id and a size. Even a size can say s
 
 There's one more hole to close. Anyone can encrypt to a public key. Omar could guess a piece of Mei's code, seal it, and claim to be her. A quick first token would tell him her copy already holds that code, so his guess was right.
 
-So the envelope also holds a **pass**, a short note that names Mei and runs out within the hour. Alder's own sign-in service signs it. A **signature** is a stamp that anyone can check with a public key, and only the private key's owner can make. The copy checks the pass, and files her context under the name in it. It never trusts the router's word for who is asking.
+So the envelope also holds a **pass**, a short note that names Mei and runs out within the hour. Alder's own sign-in service signs it. A **signature** is a stamp that anyone can check with a public key, and only the private key's owner can make.
+
+The copy checks the pass, and files her context under the name in it. It never trusts the router's word for who is asking.
 
 The costs are small. The router can't filter or repair a request it can't open. Rounding up sends some empty bytes. And Alder has to run the sign-in that names its developers.
 
@@ -153,7 +157,9 @@ Both chips sign. The processor signs for the machine, the accelerator signs for 
 
 Which hash is the right one? Ines decides. The image's source is open to her. When she builds it herself, she gets the same hash, so she knows exactly what that hash runs. She adds it to Alder's **approved list**, and Mei's editor seals nothing to an image that isn't there.
 
-Now try Omar's tricks again. His laptop has no key from the chips' maker, so it can't sign. A real machine running his changed image signs an honest report, with a hash that isn't on the list. An old report, from an image Ines has since withdrawn, carries the wrong random number. In all three cases, Mei's editor sends nothing.
+Now try Omar's tricks again. His laptop has no key from the chips' maker, so it can't sign.
+
+A real machine running his changed image signs an honest report, with a hash that isn't on the list. An old report, from an image Ines has since withdrawn, carries the wrong random number. In all three cases, Mei's editor sends nothing.
 
 The cost is that Ines's team must read and approve each new image, so our fixes wait for customers. We also trust the chips' maker now, which the question allows.
 
@@ -171,7 +177,9 @@ Give Alder one key pair for the hour, and hand its private half only to copies t
 
 When a copy starts, the key service asks it for its report. It compares the report with Alder's approved list, which only Alder can sign. If all is well, it sends Alder's private key for the hour, sealed to the key pair that copy made inside itself.
 
-But the key service is ours. So it runs in a confidential machine too, from an image on the same list. Mei's editor checks its report once an hour, in the background, before the old key runs out. It also checks that the list the service follows is signed by Alder. Alder's public key for that came inside the editor, through Alder's own software channel.
+But the key service is ours. So it runs in a confidential machine too, from an image on the same list.
+
+Mei's editor checks its report once an hour, in the background, before the old key runs out. It also checks that the list the service follows is signed by Alder. Alder's public key for that came inside the editor, through Alder's own software channel.
 
 The list also names Alder's sign-in key, so copies can check the passes from step 3.
 
@@ -187,7 +195,9 @@ The closest rival needs no key service: Mei's editor checks every Alder copy ahe
 
 Doesn't a key for each copy lose less when one copy is broken? Not here. A request locked to every copy's key opens on every copy. So a broken copy reads just as much either way.
 
-Our pick has a real cost: the key service is one more part to trust, and it holds every customer's key. One private key opens all of Alder's requests for the hour. So when the hour ends, every copy erases it, and so does the key service. Requests recorded in that hour can't be opened later. If the key service is down when the hour ends, suggestions stop.
+Our pick has a real cost: the key service is one more part to trust, and it holds every customer's key.
+
+One private key opens all of Alder's requests for the hour. So when the hour ends, every copy erases it, and so does the key service. Requests recorded in that hour can't be opened later. If the key service is down at the end of the hour, there are no more suggestions.
 
 For now, one copy may hold the keys of several customers. And the key service now decides who can read Alder's code. Ines will ask who it gave the key to.
 
@@ -259,7 +269,9 @@ Give each place its own clock, and wipe it when the time is up.
 
 **Alder's key** for the hour is a trace too. With it, somebody could open requests they had recorded. That's why it goes when the hour ends.
 
-Marking the space free isn't enough. The numbers stay in memory until something overwrites them, which can take hours on a quiet copy. Until then, a bug could hand them to someone else. So the accelerator writes zeros over the space before anyone reuses it. That's **memory scrubbing**: writing zeros over memory before anyone reuses it.
+It isn't enough to mark the space as free. The numbers stay in memory until something overwrites them, which can take hours on a quiet copy.
+
+Until then, a bug could hand them to someone else. So the accelerator writes zeros over the space before anyone reuses it. That's **memory scrubbing**: writing zeros over memory before anyone reuses it.
 
 It's cheap. Mei's context is {{ctx_bytes}}, and zeroing it writes only {{wipe_share}} of the bytes the accelerator reads for the weights in every step. So we wipe every time.
 
@@ -291,7 +303,9 @@ The network takes {{net_ms}}, both ways. When her context is held, there's the s
 
 If her context was wiped, the copy reads all of it, and she queues behind other whole reads. That comes to {{miss_ms}} on average. Both are inside {{ttft_ms}}.
 
-An average hides the slow ones. Suppose each wiped request waited at its own copy. About one in seven of them would miss the target, which is {{late_all_pct}} of all requests. But a wiped request has nothing to come back to. So a copy tells the router which session ids it has dropped, and the router sends the next request to the copy with the shortest queue. Go deeper weighs what's left.
+An average hides the slow ones. Suppose each wiped request waited at its own copy. About one in seven of them would miss the target, which is {{late_all_pct}} of all requests.
+
+But a wiped request has nothing to come back to. So a copy tells the router which session ids it has dropped, and the router sends the next request to the copy with the shortest queue. Go deeper weighs what's left.
 
 We don't refuse the few that are late. If Mei has typed on, her editor drops the suggestion. If she hasn't, she sees it a moment late.
 
@@ -391,7 +405,7 @@ Follow one request, and at each stop ask who could read it there. Here's one way
 
 Say early what you trust: the chips and their maker, and nothing else on our side. Every later choice rests on that.
 
-Expect to be asked for a sentence you'd sign. "Nobody could have read your code" says too much. This one holds: "Only programs on your approved list, on chips that reported protected mode, were ever given your key, and here is the log." It rests on the chips being sound.
+Expect to be asked for a sentence you'd sign. "Nobody could have read your code" says too much. This one holds: "Your key went only to programs on your approved list, on chips that reported protected mode. Here is the log." It rests on the chips being sound.
 
 Expect pushes on broken chips, urgent fixes, a bug you can't look at, what timing gives away, and long files. Go deeper answers each.
 
@@ -449,7 +463,9 @@ The list itself must not go backwards. If we showed the key service last month's
 
 One copy crashes three times in an hour, always for Alder. The engineer on call asks for the request that did it. She can't have it.
 
-She has the counts: the image, the copy, the time, an error code, and a rough size. They say all three requests were near the largest size, and failed while being read. So she makes up code of that size, and replays it on a debug image. That image can never get a key, so she can look inside it freely. If that fails, she asks Alder for an example they are happy to share.
+She has the counts: the image, the copy, the time, an error code, and a rough size. They say all three requests were near the largest size, and failed while being read.
+
+So she makes up code of that size, and replays it on a debug image. That image can never get a key, so she can look inside it freely. If that fails, she asks Alder for an example they are happy to share.
 
 The other worry is a leak nobody noticed. So a tester sends made-up requests to every copy, each with its own random marker inside. Then it searches every place outside the copies for those markers.
 
@@ -463,7 +479,9 @@ A held context answers sooner. So speed itself carries a secret: this copy has s
 
 {{figure: colleague}}
 
-If Alder's developers shared contexts, one of them could paste in a guess and time the answer. A quick one means a colleague has that code open. So contexts are filed by developer, and the pass from step 3 says which one. That costs a little more reading, when two people have the same file open. It costs no room we need: at the planned load a copy serves about {{copy_devs}}, fewer than the {{contexts_per_copy}} it can hold.
+If Alder's developers shared contexts, one of them could paste in a guess and time the answer. A quick one means a colleague has that code open.
+
+So contexts are filed by developer, and the pass from step 3 says which one. That costs a little more reading, when two people have the same file open. It costs no room we need: at the planned load a copy serves about {{copy_devs}}, fewer than the {{contexts_per_copy}} it can hold.
 
 Could Omar replay one of Mei's recorded envelopes, and time that? Each envelope holds the time it was sealed and an id. A copy refuses an old one, or one it has seen.
 
@@ -497,7 +515,7 @@ The key service runs as several **replicas**, identical machines that stand in f
 
 If all the replicas stop, nothing breaks at first. Copies already have the hour's key, and editors have its public half. They fetch the next hour's key ten minutes early, so a short outage passes unseen, though no copy can join meanwhile.
 
-If they all restart, the old keys are gone. The service makes new ones, writes them in the log, and checks every copy again. If it's still down when the hour ends, suggestions stop. That's the safe way to fail: Mei types without help, and nothing is exposed.
+If they all restart, the old keys are gone. The service makes new ones, writes them in the log, and checks every copy again. If it's still down at the end of the hour, there are no suggestions. That's the safe way to fail: Mei types without help, and nothing is exposed.
 
 ### Everyone back from a holiday at once {#surge}
 
