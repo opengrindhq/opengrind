@@ -10,7 +10,7 @@ We start with a loose search and change it one piece at a time, on the same four
 
 ### Search for the letters
 
-The simplest test asks whether the keyword's letters are anywhere in the post. In SQLite, `instr` does that. The picture lists each post with every keyword whose letters it has.
+The simplest test asks whether the keyword's letters are anywhere in the post. In SQLite, `instr` does that. The picture lists each post with every keyword whose letters it has, capitals aside.
 
 <figure data-figure="anywhere"></figure>
 
@@ -30,7 +30,7 @@ We could write a separate test for each separator. It is easier to change the te
 
 <figure data-figure="cleaned"></figure>
 
-One test now fits every place where a word can stand. Two separators in a row leave two or three spaces together, and that does no harm. The test needs only one space on each side.
+One test now fits every place where a word can stand. A comma and the space after it leave two spaces together, and that does no harm. The test needs only one space on each side.
 
 ### Keep each topic once, in number order
 
@@ -42,9 +42,11 @@ Without `DISTINCT`, the first post would list topic 2 twice.
 
 ### Give every post a row
 
-One post is still missing from the lists.
+One post is still missing from the lists. A subquery in `SELECT` runs once for each row of `bulletin_posts`, so no post is lost.
 
 <figure data-figure="every-post"></figure>
+
+A `LEFT JOIN` from the posts to the matches, grouped by post, would keep every post too.
 
 Here is the whole query. `clean` holds the cleaned posts, and `hits` holds each post and topic once. In SQLite, `char(34)` is the double quote and `char(39)` is the apostrophe.
 
@@ -84,7 +86,7 @@ Test it on short posts:
 - topics 2 and 10 in the same post;
 - a post with no keyword, an empty post, and no posts at all.
 
-No column is `NULL` in these tables. The only `NULL` is the one the query makes, for a post with no topic.
+No column is `NULL` in these tables. The only `NULL` is the one the query makes, for a post with no topic. In SQLite, `lower` changes only the letters A to Z, so ask whether posts can hold accented capitals.
 
 The join compares every post with every keyword and searches the whole text each time. An ordinary index can't help, because the word may be anywhere in the text.
 
