@@ -2,6 +2,7 @@ def right_side_view(root):
     result = []
     level = [root] if root is not None else []
     while level:
+        # level reads left to right, so its last node is the one furthest right.
         result.append(level[-1].val)
         next_level = []
         for node in level:

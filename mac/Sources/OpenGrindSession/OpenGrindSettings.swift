@@ -75,8 +75,9 @@ public struct OpenGrindSettings: Codable, Sendable, Hashable {
     public var preparing = Preparing()
     /// Whether the report is written when an interview ends (Settings → Interview).
     public var reportAfterInterview = ReportPolicy.ask
-    /// Light, dark, or the system's, for the whole app (the editor follows unless pinned).
-    public var appearance = AppAppearance.system
+    /// Light, dark, or the system's, for the whole app (the editor follows unless pinned). Light until you choose: long explanations
+    /// read best on it. A saved file keeps what it says.
+    public var appearance = AppAppearance.light
     /// The colour theme's id (Settings → Appearance → Colour). The app's
     /// `Resources/Themes/themes.json` lists them; empty (nothing chosen yet) or an id it no longer
     /// lists reads as that file's default, so no theme is named here.

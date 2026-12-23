@@ -1,30 +1,33 @@
 ## Pattern
 
-Totals per person, where some people have no rows at all and must still appear.
+A total for each person, when some people have no rows to add up and must still appear: a left join, a group for each id, a sum, and a 0 where the sum is empty.
 
 ## Key insight
 
-Start from every pass holder, not from the journeys. Attach each holder's journeys by holder id, add them up per holder id, and show 0 when nothing was added. The name is for display and for ordering ties, not for telling holders apart.
+One row of the answer is one person, so the pass holders table decides who appears. Start from it and keep every holder with a left join. Group by the holder's id, because two people can share a name. A sum over no journeys is NULL, so show 0 instead. Then sort by total, and by name where totals are equal.
 
 ## Questions that lead there
 
-1. In the example, what is Ana Lima's total, and which journey rows add up to it?
-2. Suppose a holder has no journeys at all. Which rows of your result show that holder, and what does the sum look like there?
-3. If you start from the journeys table, which holders can disappear?
-4. Two holders are both called Priya Nair. What in the table tells them apart, and what should the total be grouped by?
-5. What does adding up zero numbers give you, and how would you show that as 0?
-6. Once each holder has one total, how would you order two holders whose totals are equal?
+1. Four pass holders and four journeys: which journeys belong to the first Priya Nair, and who has none? (picture: meet)
+2. Two rows say Priya Nair. How do you know they are two people? (picture: meet)
+3. If we join the two tables the plain way, who is missing from the result, and why? (picture: kept-or-lost)
+4. Which table should the join start from, and what should it put beside Ben Ortiz, who has nothing to match? (picture: kept-or-lost)
+5. We have a row for each journey but want one for each person. What would you group by? (picture: one-bucket-each)
+6. Group by name and add up. Whose total is the Priya Nair row? (picture: one-bucket-each)
+7. Ben's group has no distance in it. What does the sum give, and what should the answer show? (picture: zero-for-none)
+8. Two people have the same total. If you sort by total alone, who comes first? (picture: settle-ties)
+9. Read the final rows aloud. Does every person appear exactly once, and does every tie have a rule? (picture: settle-ties)
 
 ## Traps
 
-- **Empty total.** They keep every holder but sum with no default, so a holder with no rides shows a blank total instead of 0. Ask: What does your total show for Ben Ortiz, who has no journeys in this table? Run `no-rides`.
-- **Merged names.** They group by name, so two people called Priya Nair become one row. Ask: How many rows should there be for the two Priya Nair holders, and what are their totals? Run `same-name`.
-- **Unstable ties.** They sort by total only, so holders with equal totals come back in any order. Ask: In what order do Bea Tran, Dan Moss and Eve Kato appear, and what decides it? Run `tied-totals`.
-- **Empty table.** They return a row, or fail, when there are no pass holders at all. Ask: What should the result show when pass_holders has no rows? Run `empty-holders`.
+- **A person left out.** A plain join gives rows only where a holder and a journey match, so someone with no journeys vanishes. Ask: "How many pass holders are there, and how many rows came back?" Let them run `no-rides`.
+- **A blank where 0 belongs.** The left join keeps every holder, but the sum has no default, so someone with no journeys shows an empty total. Ask: "What does your total show for a person who never travelled?" Let them run `no-rides`.
+- **Two people in one row.** The query groups by name, so two holders who share a name are added together. Ask: "How many people are called Priya Nair, and how many rows do you have for them?" Let them run `same-name`.
+- **Ties in no fixed order.** The query sorts by total only, so equal totals come back in any order. Ask: "Three people have the same total. What decides who comes first?" Let them run `tied-totals`.
 
 ## Prerequisites
 
-- Joining two tables and keeping rows that have no match.
+- Matching rows from two tables by a shared id, and what a join does with a row that has no match.
 - Grouping rows and adding up the values in each group.
-- Replacing a missing value with a default.
+- NULL: a sum skips it, and a sum with nothing to add is NULL.
 - Sorting by two columns, one of them descending.

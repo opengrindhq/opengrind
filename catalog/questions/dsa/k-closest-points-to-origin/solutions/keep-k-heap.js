@@ -48,7 +48,8 @@ function kClosest(points, k) {
 
     for (let i = 0; i < points.length; i++) {
         const [x, y] = points[i];
-        push([x * x + y * y, i]);
+        const d = x * x + y * y;
+        push([d, i]);
         if (heap.length > k) {
             pop();
         }

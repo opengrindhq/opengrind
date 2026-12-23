@@ -1,12 +1,14 @@
 function copyRandomList(head) {
-    const copies = new Map([[null, null]]);
-    for (let n = head; n; n = n.next) {
-        copies.set(n, new Node(n.val));
+    const copies = new Map(); // each original node -> its copy
+    for (let node = head; node; node = node.next) {
+        const copy = new Node(node.val);
+        copies.set(node, copy);
     }
-    for (let n = head; n; n = n.next) {
-        const copy = copies.get(n);
-        copy.next = copies.get(n.next);
-        copy.random = copies.get(n.random);
+    copies.set(null, null); // an empty link is copied as an empty link
+    for (let node = head; node; node = node.next) {
+        const copy = copies.get(node);
+        copy.next = copies.get(node.next);
+        copy.random = copies.get(node.random);
     }
     return copies.get(head);
 }
