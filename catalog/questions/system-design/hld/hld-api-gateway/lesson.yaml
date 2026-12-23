@@ -1,0 +1,302 @@
+# Sam's lesson for API Gateway: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-door
+  frame: A shopping company has sixty services. We'll follow one request through its front door. Meera wants to see her order, number 812. Keep one evening in mind too. The catalog hangs, and her order page fails, though orders is fine.
+  ask: Meera's app needs orders, the catalog and payments. What's the simplest way to give it one address for all of them?
+  answers:
+    right:
+    - Put one server in front that takes every request, and passes it to the right service.
+    - A reverse proxy with a list saying which path goes to which service.
+    wrong:
+    - says: Ship the list of service addresses inside the app
+      breaks: Old copies of the app stay on phones for months, so no service could ever move.
+    - says: Move all the services into one big one
+      breaks: Dozens of teams would have to release one program together. That costs more than a front door.
+    - says: Just use a load balancer
+      breaks: A plain load balancer spreads requests over machines that are all the same. Here each path goes to a different service, so something must read the path.
+  hint: What if the app only ever knew one address?
+  beats:
+  - say: Put one program between the apps and the services. It takes a request, and passes it on to another server. That's called a reverse proxy.
+    note: 'reverse proxy: takes a request, passes it on'
+    board: map@one-door
+  - say: It keeps a list of routes. A route is a method, such as GET to read, then a path pattern, then a service.
+  - say: Meera's app sends GET /v1/orders/812. The braces around id mean any value. So the path fits the first route, and goes to orders.
+    board: route-match@list
+  - say: The answer comes back the same way. For now the list is a file on the gateway, and there is one gateway machine. If it's down, everything is. We'll fix that later.
+  term: reverse-proxy
+- step: match
+  frame: The search team adds a route, GET /v1/orders/search, at the bottom of the list. It never gets a request. The list is tried from the top, and the orders route fits too. So orders looks for an order called "search".
+  ask: Two routes both fit /v1/orders/search. Which one should get it, and how do we make that true every time?
+  answers:
+    right:
+    - The search route, because a fixed word should beat a parameter. Decide by the path's shape, not the list's order.
+    - Build a tree by path part, and try the fixed words first at each level.
+    wrong:
+    - says: The one that was added first
+      breaks: The orders route is older, so it takes every search.
+      shows: route-match@top
+    - says: The route with the longest fixed beginning
+      breaks: The orders and invoice routes begin with the same /v1/orders/, so it's a tie.
+    - says: Keep the list sorted by hand
+      breaks: Dozens of teams add routes. One in the wrong place takes another team's requests, with no error.
+  hint: Compare the two patterns part by part. Where do they differ?
+  beats:
+  - say: Here's the list with two routes added. Tried from the top, the search goes to orders.
+    board: route-match@top
+  - say: The id in a pattern is a path parameter, a part that stands for any value. So build a tree, one level for each part of the path. At each level, a fixed word wins. The parameter is tried only when no word fits.
+    board: route-tree@tree
+    note: fixed word first, then the parameter
+  - say: Search is a fixed word, so it goes to search. Nothing is called 812, so that falls to the parameter, and goes to orders. Invoice is one level further, so it goes to billing.
+    board: route-tree
+  - say: Now each request finds its own route, in whatever order teams added them. And two routes with the same shape? Building the tree refuses the second.
+    board: route-match@tree
+  term: path-parameter
+- step: identity
+  frame: The request knows where it's going. But order 812 is private, and nobody has asked who sent it.
+  ask: Meera's app sends a token with every request. How does the gateway check it, at {{peak_rps}}, and add no more than {{budget_ms}}?
+  answers:
+    right:
+    - Use signed tokens. The gateway checks the signature with a public key it already holds in memory.
+    - Verify a JWT locally, with keys fetched ahead of time from the identity service.
+    wrong:
+    - says: Ask the identity service about each token
+      breaks: It would have to serve every request we do. When it slows down, so does everything, and when it's down, everyone is locked out.
+    - says: Let each service check the token itself
+      breaks: Sixty teams each build the same check, and one that gets it wrong is an open door.
+    - says: Remember checked tokens in a cache on the gateway
+      breaks: The first use of every token still waits for the identity service. And with that service down, nobody whose token isn't remembered gets in.
+  hint: Is there a way to check that a note is genuine without calling the person who wrote it?
+  beats:
+  - say: A signature is made with a private key, which only its owner has. Anyone with the matching public key can check it.
+    note: private key signs, public key checks
+  - say: So when Meera signs in, the identity service gives her app a signed token. It holds her user id, what she may do, and when it ends.
+    board: token-check@sign
+  - say: The gateway fetches the public keys every few minutes, and keeps them in memory. On each request it checks the signature, the end time, and that the token allows this route. No call to anyone.
+    board: token-check
+  - say: Each route is marked public or signed-in, and signed-in is the default. A bad token gets a 401, which means sign in again. A good token for the wrong thing gets a 403.
+  - say: The cost is that a signed token can't be taken back. It's good for {{token_life}}, even if Meera signs out. Then her app quietly gets a new one.
+    board: map@identity
+  term: signed-token
+- step: trusted-headers
+  frame: The gateway passes Meera's id to orders in a header, a named line sent with the request. But anyone can write a header. Someone in her account takes the app apart, and adds a line that says the user is Ravi.
+  ask: A request carries Meera's good token and a header saying the user is Ravi. What should orders see?
+  answers:
+    right:
+    - Only Meera. The gateway removes identity headers from outside, and writes its own from the token.
+    wrong:
+    - says: Pass it all on, since the token was good
+      breaks: The token proves Meera, and the header that orders reads says Ravi.
+      shows: headers@sent
+    - says: Add our own header and leave theirs
+      breaks: Orders gets two X-User-Id lines, and may read the wrong one.
+    - says: Refuse any request that carries such a header
+      breaks: That's safe for headers we think of. But one we forget to list still gets through, unless we also write our own. So drop and rewrite anyway.
+    - says: Rewrite it, and let orders believe it from anyone on our network
+      breaks: Any program inside the company can call orders directly, and write the header itself.
+  hint: Which parts of the request did the client write? Which can you prove?
+  beats:
+  - say: Here's what the client sent. Meera's token, and a made-up header.
+    board: headers@sent
+  - say: Treat anything a client writes as possibly made up. The gateway drops theirs, and writes its own, from the token it checked.
+    board: headers
+    note: drop theirs, write ours
+  - say: Orders must know the call came from the gateway. So they use mutual TLS, an encrypted connection where each side proves who it is with a certificate.
+    note: 'mutual TLS: both sides prove who they are'
+    board: map@trusted-headers
+  - say: One check stays with orders. Only it knows whose order 812 is. If Meera asks for Ravi's order, 813, it says there's no such order.
+  term: mutual-tls
+- step: copies
+  frame: The request is ready to go to orders. But orders is forty copies of one program, on forty machines. At noon the team puts out a new build, and every address changes.
+  ask: How does the gateway know where to send Meera's request?
+  answers:
+    right:
+    - Copies register themselves in a list, and the gateway keeps that list current in memory.
+    - A service registry with health reports, pushed to the gateway.
+    wrong:
+    - says: Keep the addresses in the route file
+      breaks: The next deploy or crash makes it wrong.
+    - says: Ask the registry on each request
+      breaks: That's a round trip out of {{budget_ms}}, and nothing works while the registry is down.
+    - says: Put a load balancer in front of each service
+      breaks: Not our pick. It's sixty more things to run, and one more stop for every request.
+  hint: Who's the first to know that a new copy has started?
+  beats:
+  - say: Keep a list of every service's running copies. That's a service registry. A new copy adds itself, then reports every few seconds that it's well.
+    board: copies@joins
+    note: 'service registry: who is up'
+  - say: One that goes quiet for about ten seconds is taken off. The registry tells the gateway each time something changes.
+    board: copies@quiet
+  - say: The gateway has the whole list in memory, so it picks a copy without asking anyone. If the registry is down, it goes on with the list it has.
+    board: copies
+  - say: The list is always a little old. A copy that just crashed still gets a few requests, and those fail, or are tried again when that's safe.
+    board: map@copies
+  term: service-registry
+- step: fleet
+  frame: Orders has forty copies. The gateway in front of it is still one machine. One comfortably takes {{node_rps}}, and the peak is {{peak_rps}}. We must also lose a data center without a long outage.
+  ask: How many gateway machines do we run, and where?
+  answers:
+    right:
+    - 'Enough that any two of three zones carry the peak: {{nodes}}, a third in each zone.'
+    wrong:
+    - says: Divide the two, so {{nodes_peak}}
+      breaks: They split six, five and five. Lose the six, and the ten that are left are each asked for {{node_16_down}}. They fail too.
+    - says: All in one zone, with a few to spare
+      breaks: Spares cover a lost machine. A lost zone still stops everything.
+    - says: A second fleet standing by in another zone
+      breaks: That's twice the machines, and nobody knows it works until it's needed.
+  hint: Work out how many the peak needs. Then take one data center away.
+  beats:
+  - say: Run many gateway machines. Call them nodes. Each holds the same routes, keys and addresses, so any node can take any request. Load balancers spread the requests over them.
+    board: map@fleet
+  - say: Put them in three availability zones. Those are separate data centers in one region, each with its own power and network.
+    board: zone-loss@evening
+    note: 'zone: its own power and network'
+  - say: The peak needs {{nodes_peak}}. If any two zones must hold that many, we need {{nodes}} in all. Now a zone goes, and each node left takes {{node_rps}}, just what it can take comfortably.
+    board: zone-loss@lost
+  - say: How does Meera's phone get to another zone? All three load balancers share one address. A lost zone stops announcing it, and the network sends new connections to the others within {{move_s}}.
+  - say: One dead node is quicker. A load balancer drops it in {{drop_s}}. The app waits a short random time and connects again, so that they don't all come back at once.
+  term: availability-zone
+- step: limits
+  frame: Each node decides alone, from its own memory. That works for routes and keys. Now count something. Kite, a partner, may send {{kite_limit}}. It holds a few hundred connections, so every node gets some.
+  ask: How do we count Kite's requests over all the nodes, without slowing every request?
+  answers:
+    right:
+    - Count on each node, and swap counts with a shared store every second or so.
+    wrong:
+    - says: Each node counts on its own
+      breaks: Every node allows the full limit. Together that's {{limit_alone}}.
+      shows: kite-count
+    - says: Give each node an equal share of the limit
+      breaks: Connections aren't spread evenly. A node with twice its share of Kite refuses when Kite has sent only half its limit.
+    - says: Add to one shared count on every request
+      breaks: It's exact, but every request waits for a round trip out of {{budget_ms}}. A slow store then slows every service.
+  hint: Does the count have to be exact at every moment, or nearly right soon after?
+  beats:
+  - say: A rate limit is the most requests a client may send in a set time. A client is a partner, or a signed-in person. Without a token, we count by address. If every node counts alone, Kite gets the whole limit from each.
+    board: kite-count
+    note: 'rate limit: the most a client may send'
+  - say: So count on the node, and once a second swap with a shared store that keeps its data in memory, such as Redis. Send what you added, and hear the total.
+    board: map@limits
+  - say: Two nodes last heard that Kite sent 5,900 this minute. One lets 40 through, the other 30. The first swaps and hears 5,940. The second swaps and hears 5,970. The first learns of that 30 at its next swap.
+    board: swap-counts
+  - say: No request ever waits. Past the limit, Kite gets a 429, too many requests, with the time to try again.
+  - say: The cost is a small slip, about what Kite sends in a second. A sudden flood could slip more. So a node swaps early once it has let {{limit_split}} through since its last swap. Then the worst is about twice the limit, for one minute.
+  term: rate-limit
+- step: caps
+  frame: Back to the problem from the start. The catalog hangs at peak. Each call to it waits {{catalog_timeout}}, its timeout, before the gateway gives up. And Meera's order page fails.
+  ask: Why does it fail, and how do we keep it working?
+  answers:
+    right:
+    - The waiting catalog calls fill the node. Cap how many requests each service may have open on a node.
+    wrong:
+    - says: The timeout takes care of it
+      breaks: Until it runs out, the node must hold {{open_hung}}. It can hold {{node_open}}.
+      shows: open-requests@hung
+    - says: Use a much shorter timeout
+      breaks: It cuts off slow, honest answers. And several big services slowing down together still fill the node.
+    - says: Add gateway nodes
+      breaks: It would take {{hold_nodes}}, only to hold calls that will fail.
+    - says: Stop calling the catalog once it fails
+      breaks: We'll add that next. But a hung call takes {{catalog_timeout}} to count as failed, and the node is full in {{fill_s}}. Something must hold until then.
+  hint: Requests open at once are how many arrive each second, times how long each one stays. What happens to that when the catalog hangs?
+  beats:
+  - say: One node gets {{catalog_node}} for the catalog. A healthy answer takes {{answer_ms}} on average, so only {{catalog_open}} at any moment.
+    note: open = arrivals × how long each stays
+  - say: When it hangs, each stays a hundred times as long. The node would need {{open_hung}}, and it can hold {{node_open}}. It's full in {{fill_s}}.
+    board: open-requests@hung
+  - say: So every place is taken by a catalog call, and Meera is turned away.
+    board: node-slots@shared
+  - say: Cap what each service may have open on a node. It's called a bulkhead, after the walls that keep a leak in one part of a ship. Now the next catalog call is refused at once with a 503, try again later. Meera's order has its own places.
+    board: node-slots@walled
+    note: 'bulkhead: a wall for each service'
+  - say: At peak with a zone down, the catalog has {{catalog_down_open}} on a node. Its cap is twice that, {{catalog_cap}}. A quiet service gets at least {{cap_floor}}. And the cap is for the whole service, not for each route.
+    board: map@caps
+  - say: With the catalog hung at its cap, the node holds {{open_capped}}. Even if every service hangs, the caps add up to about {{caps_total}}.
+    board: open-requests
+  - say: Two costs. A cap that's too low refuses honest requests, so raise it as traffic grows. And catalog pages still show an error while it hangs.
+  term: bulkhead
+- step: breaker
+  frame: Now the catalog fails another way. Its database is down, and every copy answers with an error in {{error_ms}}. Nothing waits, so the cap never fills. Each node keeps sending it {{catalog_node}}, all failing.
+  ask: Should we keep calling it?
+  answers:
+    right:
+    - No. Stop for a while, then try a few calls, and come back slowly if they work.
+    wrong:
+    - says: Yes, the cap protects everyone else
+      breaks: Others are safe. But the catalog gets the full peak while it's trying to start.
+    - says: Try each failed call again on another copy
+      breaks: Every copy uses the same dead database. It only doubles the calls.
+    - says: Stop until a person turns it back on
+      breaks: It could be well again in a minute, and stay off for an hour.
+  hint: What would help the catalog get back up?
+  beats:
+  - say: Give it a rest. This is a circuit breaker. If half of the last ten seconds' calls failed, the node stops calling, and refuses at once.
+    board: breaker-states
+    note: 'circuit breaker: stop, wait, try a few'
+  - say: After ten seconds it tries five calls. If all five work, calls come back a growing share at a time. If one fails, it waits again. And it wants at least twenty calls before it judges.
+  - say: Here's one evening. Errors start on the hour. Five seconds in, half have failed, so it stops. The first trial fails. The second works, and calls grow back.
+    board: breaker-evening
+  - say: Only the service's own failures count. If refusals at the cap counted, a busy service would be cut off completely.
+  - say: Each node finds out on its own, and stretches its wait by a small random amount. So they don't all come back at the same moment.
+  term: circuit-breaker
+- step: publish
+  frame: Nothing stands in Meera's way now. But every route, timeout and cap is in a file on the nodes. Teams make {{publishes_day}} a day, and a careful gateway release takes {{release_min}}.
+  ask: How does the search team get a route live tonight?
+  answers:
+    right:
+    - Make routes data. Check a change, save the whole table as a new version, and let nodes load it into memory.
+    wrong:
+    - says: Release the gateway more often
+      breaks: Even back to back, each release carries {{release_carries}}. One mistake holds them all.
+    - says: Look the route up in a database on each request
+      breaks: That's a round trip out of {{budget_ms}}, and nothing works while the database is down.
+    - says: Send the nodes only what changed
+      breaks: A node that misses one change ends up with a table nobody published. The whole table is only {{table_bytes}}, so send it all.
+  hint: Does a new route really need a new program?
+  beats:
+  - say: Make routes data. All the routes, timeouts and caps together are the route table. A team sends its change to a route publisher. It checks that the path is the team's, that no route has the same shape, and that the service exists.
+    board: map@publish
+  - say: Orders owns everything under /v1/orders. So the orders team hands /v1/orders/search to the search team first.
+  - say: The publisher saves the whole table as a new numbered version, and never edits an old one. A service's cap is an entry of its own in the same table.
+    note: a new version, never an edit
+  - say: Every few seconds, each node asks which version to run. It builds the new tree beside the old one, then swaps in one move. So a request never sees half of each.
+    board: swap-table
+  - say: The side that changes the rules is the control plane. The nodes never wait for it. If the publisher is down, nobody can publish, and Meera doesn't notice.
+    note: 'control plane: changes the rules'
+  - say: But within seconds, every node runs the new version. Right or wrong.
+    board: versions@publish
+  term: control-plane
+- step: canary
+  frame: The search team raises its timeout from 300 milliseconds to 500, and types 50. It passes every check. Search usually answers in 80, so nearly every search now fails, on every node.
+  ask: How do we keep a change like that from breaking search for everyone?
+  answers:
+    right:
+    - Send the new version to a couple of nodes first, compare, and go back if the changed route does worse.
+    wrong:
+    - says: Add more checks to the publisher
+      breaks: Worth doing. But a timeout that short is right for some routes, so no check can call it wrong.
+    - says: Have a second person approve each change
+      breaks: That's {{publishes_day}} a day to read, and a person misses a missing zero too.
+  hint: Who has to see an error before we know the change is bad? Could it be fewer people?
+  beats:
+  - say: Send each version to {{canary_nodes}} first, about {{canary_share}} of the traffic. That's a canary release.
+    board: versions@canary
+    note: 'canary release: a few nodes first'
+  - say: Compare the changed route there with the same route on the other nodes. Here the searches fail on two nodes, and work everywhere else.
+    board: bad-version
+  - say: Nearly all fail there, so a few dozen are enough to tell. The trial ends at once, and the two nodes go back to the version before, still in their memory. About {{canary_share}} of searches failed, for half a minute. The publisher then builds the next version without that one change.
+  - say: A new route has nothing to compare with. So it must pass a fixed bar, fewer than one request in a hundred failing.
+  - say: When nothing looks wrong, the trial runs its full {{trial_min}}. Each changed route needs {{canary_min}} in that time. A quiet route is topped up with test requests from its team.
+  - say: Changes that come in meanwhile go together into the next trial, about {{batch}} at a time. So a change is live in about ten minutes. That wait is the cost.
+    board: map@canary
+  term: canary-release
+recap:
+- say: Here's the whole design. One door, and a tree that finds the one route.
+  board: map@final
+- say: A signed token checked in memory, and headers that only the gateway can write. Then a list of running copies.
+- say: Enough nodes that any two zones carry the peak, and counts that are swapped every second.
+- say: A cap for each service, so one that hangs can't take the rest. And a breaker, so one that's failing gets a rest.
+  note: 'hangs: the cap. fails: the breaker'
+- say: Routes are numbered versions, tried on two nodes first. And nothing in a request's way ever asks another machine. That's how it all fits in {{budget_ms}}.
+  board: flow-request
