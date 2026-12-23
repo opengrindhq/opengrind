@@ -1,15 +1,21 @@
 class Solution {
+    private int pos;
+
     public TreeNode bstFromPreorder(int[] preorder) {
-        return build(preorder, new int[1], Long.MIN_VALUE, Long.MAX_VALUE);
+        pos = 0;
+        return build(preorder, Long.MIN_VALUE, Long.MAX_VALUE);
     }
 
-    public TreeNode build(int[] preorder, int[] pos, long low, long high) {
-        if (pos[0] == preorder.length || preorder[pos[0]] <= low || preorder[pos[0]] >= high) {
+    public TreeNode build(int[] preorder, long low, long high) {
+        // The next value joins this subtree only if it lies strictly between the limits.
+        if (pos == preorder.length || preorder[pos] <= low || preorder[pos] >= high) {
             return null;
         }
-        TreeNode node = new TreeNode(preorder[pos[0]++]);
-        node.left = build(preorder, pos, low, node.val);
-        node.right = build(preorder, pos, node.val, high);
+        int value = preorder[pos];
+        pos++;
+        TreeNode node = new TreeNode(value);
+        node.left = build(preorder, low, value);
+        node.right = build(preorder, value, high);
         return node;
     }
 }

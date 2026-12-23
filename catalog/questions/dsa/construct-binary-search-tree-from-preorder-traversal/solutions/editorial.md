@@ -1,21 +1,53 @@
 ## Insert one by one
 
-Start with an empty tree and insert each value in the given order with the ordinary search tree insert. Every node comes after its ancestors in the listing, so each insert lands in the right place and the shape is rebuilt exactly.
+The listing gives every value but no lines between them. We have to work out which node each value hangs from.
 
-Each insert costs the depth of the new node, so the total is O(n²) when the tree is a long chain and O(n log n) when it stays balanced. Space is O(n). With at most 100 values this is fast enough.
+One fact makes that easy: preorder lists a node before anything under it. So when a value's turn comes, its parent is already in the tree.
+
+That gives the simplest way. Start with an empty tree and insert the values in the order listed. Each one starts at the root and goes left if it is smaller, right if it is larger. It stops at the first empty place.
+
+The picture below inserts the first example, `[20, 10, 5, 15, 30]`. Watch the orange nodes: they are the comparisons each value pays for.
+
+<figure data-figure="insert-each"></figure>
+
+It is correct, because the comparisons lead each value to its own parent. The parent is there, and the place under it is still empty.
+
+The waste is that every value begins again at the root. In a balanced tree that is about log n comparisons a value, so O(n log n) time. In a tree that is one long chain, the last value passes all the others, so the total is O(n²). The recursion goes as deep as the tree, so space is O(n).
 
 ## Split by binary search
 
-The root is the first value. The rest run in two blocks: the left subtree's values, all smaller than the root, then the right subtree's values, all larger. Binary search finds the first value above the root, which marks the split. Recurse on the block before it and the block after it.
+Now use the order of the listing itself. The first value is the root. Its left subtree comes next, and every value there is smaller. Its right subtree comes last, and every value there is larger.
 
-Each node does one search, so the total is O(n log n), with O(n) space for the recursion. Let the search run to the very end of the block. Stopping one short misplaces the last value when the root has no right subtree.
+So the rest of the listing is two blocks: smaller values, then larger ones. Each block is the same question again. We only need the place where the larger block starts, and binary search finds it.
+
+The picture below splits the same listing. Watch the brace: it marks the piece being built. The blue block becomes the left subtree, the orange block the right.
+
+<figure data-figure="two-blocks"></figure>
+
+The larger block can be missing. Then the split is the end of the piece, so the search must be able to return the end. A search that stops one place short breaks on the `descending-pair` test, `[9, 4]`. It puts 4 on the right of 9.
+
+Each node pays for one binary search, so this is O(n log n) time on any tree. The recursion can be n deep, so space is O(n).
 
 ## Walk with value limits
 
-Keep one position in the listing. A subtree takes the next value only if it lies strictly between a low limit and a high limit. The root has no limits. The left subtree's high limit is its parent's value, and the right subtree's low limit is its parent's value.
+The search is not needed either. We don't have to know where a subtree ends before building it, because the next value tells us.
 
-When the next value is out of range, the subtree is empty and the position does not move. That value belongs to an ancestor's other side.
+Think of a slot, a place where a subtree may go. The nodes above it set two limits. Every value in the slot must be above the low limit and below the high one. A node passes its own value down: it is the high limit of its left slot and the low limit of its right slot.
 
-On `[20, 10, 5, 15, 30]`: 20 is the root. 10 fits below 20, so it is the left child. 5 fits below 10 and becomes its left child. 15 is above 10 but below 20, so it cannot sit under 5; it becomes 10's right child. 30 is above 20 and becomes the root's right child.
+Fill the slots in preorder: a node, then its left slot, then its right slot. A slot's root is listed before the rest of its subtree, so it can only be the next unused value. If that value is inside the limits, the slot takes it. If not, the slot is empty.
 
-Each value is placed once, so the time is O(n) and the space is O(n) for the recursion.
+The picture below gives each slot one step. Watch 15: two slots under 5 turn it down, and it stays next until the right slot of 10 takes it.
+
+<figure data-figure="limits"></figure>
+
+### Why a refused slot is really empty
+
+Suppose a slot did hold a subtree. Its root would come next in the listing, and it would be inside the limits. So a next value outside the limits means there is no subtree here. The position does not move, and the value waits for a slot higher up.
+
+One trap is giving the left slot its parent's high limit instead of the parent's value. Then nothing stops a large value from going left. On the `mixed-tree` test, every value lands in one long left chain.
+
+The other trap is giving each call its own copy of the position. All the calls must share one, or a value is used twice.
+
+### Cost
+
+There are n slots that take a value and n + 1 that stay empty, so there are 2n + 1 calls. Each does constant work, so this is O(n) time. The recursion is as deep as the tree, at most n, so space is O(n).
