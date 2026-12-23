@@ -1,25 +1,33 @@
 ## Pattern
 
-Two walkers down the list at different speeds. If they ever meet, the list loops, and the loop's size is found by walking around it once.
+Fast and slow pointers on one list, then one counted trip round the loop. When memory is free, a table from each node to its step number does the same job.
 
 ## Key insight
 
-Inside a loop, the faster walker closes the gap between them by one node each step, so the two must meet. At the meeting point the loop lies ahead of you on every side; walking once around and counting the nodes gives its length.
+Once both pointers are in the loop, fast comes one link nearer to slow each step, so they must meet. The meeting node is surely in the loop. One trip round from it, counting each node, gives the length.
 
 ## Questions that lead there
 
-1. If the list never ends, what does walking it forever look like? How could you spot that you are going round?
-2. What does a repeated node tell you that a repeated value does not?
-3. Suppose you remember the step number of every node you visit. What would you compare when you reach a node again?
-4. Now try two walkers. One moves a node per step and the other two. What is the gap between them after each step inside the loop?
-5. Once they meet, where else could they meet? How many steps does it take to get back to the same node?
+1. Show `question`. If you follow the links from head, which nodes do you keep going round?
+2. How could you notice that you are back on a node you have passed?
+3. Suppose you number each node by the step you first reach it. What would you subtract when you reach one again? Show `step-numbers`, then step through it.
+4. How much memory does the table take for 100,000 nodes? Can we do without it?
+5. Suppose someone hands you one node that is surely in the loop. How would you count the loop from there?
+6. So how do we find such a node? Send two pointers, one twice as fast. Show `meet` and step through it until both are in the loop.
+7. What happens to the gap between them now, each step? Could fast jump past slow? Step on to the meeting.
+8. How many steps did they take to meet? Is that always the length of the loop? Show `steps-to-meet`, then step through it.
+9. Leave slow there and send another pointer round. Show `count`, then step through it. Why does the count start at 1?
+10. What does fast do when no node links back? Show `run-off`.
 
 ## Traps
 
-- **Counting repeated values.** Ask: "Can two different nodes hold the same value without the list looping?" Let them run `repeated-values-trap`.
-- **Returning the steps to the meeting point.** Ask: "How many steps did the walkers take before they met, and where does the loop start?" Let them run `long-tail-trap`.
+- **Returning the steps to the meeting.** Ask: "Which of slow's steps were spent before it reached the loop?" Let them run `long-tail-trap`.
+- **Storing values in the table.** Ask: "Can two different nodes hold the same value?" Let them run `repeated-values-trap`.
+- **Counting one too few.** Ask which node the count should end on, and what it gives when a node links to itself. Let them run `one-node-loop`.
+- **Following an empty link.** Ask what fast does when it is on the last node. Let them run `one-node-no-loop`.
 
 ## Prerequisites
 
-- Following `next` links through a linked list.
-- Comparing node identity, not just values.
+- Following a link from one node to the next.
+- Telling whether two references point at the same node, not at equal values.
+- What a table does: finds what is stored for a key in about constant time.
