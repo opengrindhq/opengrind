@@ -1,0 +1,248 @@
+format: 1
+given:
+  limit: 15
+tables:
+  dataset: one-of-each
+  queries:
+    posted: SELECT line_id, message FROM chat_lines ORDER BY line_id
+    split: |
+      WITH RECURSIVE spots(message, spot) AS (
+        SELECT message, 1 FROM chat_lines
+        WHERE line_id = (SELECT line_id FROM chat_lines
+                         WHERE length(CAST(message AS BLOB)) > 15 AND length(message) <= 15 ORDER BY line_id LIMIT 1)
+        UNION ALL
+        SELECT message, spot + 1 FROM spots WHERE spot < length(message)
+      )
+      SELECT CASE WHEN substr(message, spot, 1) = ' ' THEN 'a space' ELSE substr(message, spot, 1) END,
+             length(substr(message, spot, 1)),
+             length(CAST(substr(message, spot, 1) AS BLOB))
+      FROM spots ORDER BY spot
+    totals: |
+      SELECT unit, total, CASE WHEN total > 15 THEN 'yes' ELSE 'no' END
+      FROM (
+        SELECT 1 AS place, 'characters' AS unit, length(message) AS total FROM chat_lines
+        WHERE length(CAST(message AS BLOB)) > 15 AND length(message) <= 15
+        UNION ALL
+        SELECT 2, 'bytes', length(CAST(message AS BLOB)) FROM chat_lines
+        WHERE length(CAST(message AS BLOB)) > 15 AND length(message) <= 15
+      ) ORDER BY place
+    sizes: SELECT line_id, message, length(message) FROM chat_lines ORDER BY line_id
+    by_bytes: |
+      SELECT line_id, length(CAST(message AS BLOB)),
+             CASE WHEN length(CAST(message AS BLOB)) > 15 THEN 'yes' ELSE 'no' END
+      FROM chat_lines ORDER BY line_id
+    at_least: |
+      SELECT line_id, CASE WHEN length(message) >= 15 THEN 'yes' ELSE 'no' END
+      FROM chat_lines ORDER BY line_id
+    over: |
+      SELECT line_id, length(message), CASE WHEN length(message) > 15 THEN 'yes' ELSE 'no' END
+      FROM chat_lines ORDER BY line_id
+    tests:
+      dataset: null-and-empty
+      sql: |
+        SELECT line_id, message, length(message),
+               CASE WHEN length(message) > 15 THEN 'true' WHEN length(message) <= 15 THEN 'false' END
+        FROM chat_lines ORDER BY line_id
+    plain_kept:
+      dataset: null-and-empty
+      sql: SELECT line_id FROM chat_lines WHERE length(message) > 15 ORDER BY line_id
+    or_kept:
+      dataset: null-and-empty
+      sql: SELECT line_id FROM chat_lines WHERE length(message) > 15 OR message IS NULL ORDER BY line_id
+    result: SELECT line_id FROM chat_lines WHERE length(message) > 15 ORDER BY line_id
+    mixed_id: {value: true, sql: "SELECT line_id FROM chat_lines WHERE length(CAST(message AS BLOB)) > 15 AND length(message) <= 15"}
+    mixed_chars: {value: true, sql: "SELECT length(message) FROM chat_lines WHERE length(CAST(message AS BLOB)) > 15 AND length(message) <= 15"}
+    mixed_bytes: {value: true, sql: "SELECT length(CAST(message AS BLOB)) FROM chat_lines WHERE length(CAST(message AS BLOB)) > 15 AND length(message) <= 15"}
+    accent_bytes: {value: true, sql: "SELECT length(CAST('é' AS BLOB))"}
+    euro_bytes: {value: true, sql: "SELECT length(CAST('€' AS BLOB))"}
+    edge_id: {value: true, sql: "SELECT line_id FROM chat_lines WHERE length(message) = 15"}
+    edge_chars: {value: true, sql: "SELECT length(message) FROM chat_lines WHERE length(message) = 15"}
+    next_id: {value: true, sql: "SELECT line_id FROM chat_lines WHERE length(message) = 16"}
+    next_chars: {value: true, sql: "SELECT length(message) FROM chat_lines WHERE length(message) = 16"}
+    silent_id: {value: true, sql: "SELECT line_id FROM chat_lines WHERE message IS NULL"}
+    long_id: {value: true, sql: "SELECT line_id FROM chat_lines ORDER BY length(message) DESC LIMIT 1"}
+    long_chars: {value: true, sql: "SELECT MAX(length(message)) FROM chat_lines"}
+    none_id: {value: true, dataset: null-and-empty, sql: "SELECT line_id FROM chat_lines WHERE message IS NULL"}
+    empty_id: {value: true, dataset: null-and-empty, sql: "SELECT line_id FROM chat_lines WHERE message = ''"}
+    empty_chars: {value: true, dataset: null-and-empty, sql: "SELECT length(message) FROM chat_lines WHERE message = ''"}
+    kept_id: {value: true, dataset: null-and-empty, sql: "SELECT line_id FROM chat_lines WHERE length(message) > 15"}
+  answer: result
+figures:
+  - id: lines
+    form: grid
+    title: Which of these lines are too long?
+    look: sketch
+    say:
+      stages:
+        posted: "We want the ids of the lines with more than {{given.limit}} characters. Line {{given.silent_id}} has no message at all, so its message is NULL."
+    grid:
+      style: table
+      columns: [line_id, message]
+      tones: [{is: "NULL", tone: muted}]
+      from: {each: "{{given.posted}}", pick: ["[0]", "[1]"]}
+    reveal:
+      - {id: posted, role: setup, label: the lines people posted}
+  - id: one-message
+    title: One message, measured two ways
+    look: sketch
+    say:
+      stages:
+        pieces: "This is line {{given.mixed_id}}, one row for each character. A plain letter is stored in one byte, but é takes {{given.accent_bytes}} and each € takes {{given.euro_bytes}}."
+        sums: "The limit of {{given.limit}} is in characters, and this line has only {{given.mixed_chars}}. Counting its {{given.mixed_bytes}} bytes instead would wrongly call it too long."
+    figures:
+      - id: pieces
+        form: grid
+        title: The message in pieces
+        reveal: [{id: pieces, role: setup, label: "each character of one message, with the bytes it takes"}]
+        grid:
+          style: table
+          columns: [piece, characters, bytes]
+          tones: [{is: "é", tone: c2}, {is: "€", tone: c3}, {is: "a space", tone: muted}]
+          from: {each: "{{given.split}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: sums
+        form: grid
+        title: Each column added up
+        reveal: [{id: sums, role: answer, label: "the two totals, each against the limit"}]
+        grid:
+          style: table
+          columns: [counted in, total, over the limit]
+          tones: [{is: "yes", tone: bad}, {is: "no", tone: good}]
+          from: {each: "{{given.totals}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[pieces, sums]]
+  - id: every-size
+    title: A size for every line
+    look: sketch
+    say:
+      stages:
+        counted: "length(message) counts the characters of each message. Line {{given.silent_id}} has no text to count, so its size is NULL."
+        stored: "A filter on bytes keeps line {{given.mixed_id}}: {{given.mixed_bytes}} bytes is over {{given.limit}}. That is wrong, because it has only {{given.mixed_chars}} characters."
+    figures:
+      - id: counted
+        form: grid
+        title: Size in characters
+        reveal: [{id: counted, role: setup, label: "each line with its number of characters"}]
+        grid:
+          style: table
+          columns: [line_id, message, characters]
+          tones: [{is: "NULL", tone: muted}]
+          from: {each: "{{given.sizes}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: stored
+        form: grid
+        title: Filter on bytes
+        reveal: [{id: stored, role: answer, label: "the same lines filtered by bytes, with one kept wrongly"}]
+        grid:
+          style: table
+          columns: [line_id, bytes, kept]
+          tones: [{is: "NULL", tone: muted}]
+          from: {each: "{{given.by_bytes}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[counted, stored]]
+    marks:
+      - {id: short-line, kind: highlight, at: ["counted:3/*"], tone: good, reveal: stored}
+      - {id: wrong-line, kind: highlight, at: ["stored:3/*"], tone: bad, reveal: stored}
+  - id: at-or-over
+    title: At the limit, or over it
+    look: sketch
+    say:
+      stages:
+        near: "Line {{given.edge_id}} has {{given.edge_chars}} characters, exactly the limit. Line {{given.next_id}} has one mark more, so at {{given.next_chars}} it is over."
+        loose: "The test >= keeps line {{given.edge_id}}. It has exactly {{given.limit}} characters, which is allowed, so keeping it is wrong."
+        strict: "The test > asks for more than {{given.limit}}. Line {{given.edge_id}} goes, and line {{given.next_id}} stays."
+    figures:
+      - id: near
+        form: grid
+        title: Sizes
+        reveal: [{id: near, role: setup, label: the size of each line}]
+        grid:
+          style: table
+          columns: [line_id, characters]
+          tones: [{is: "NULL", tone: muted}]
+          from: {each: "{{given.sizes}}", pick: ["[0]", "[2]"]}
+      - id: loose
+        form: grid
+        title: Keep with >=
+        reveal: [{id: loose, role: answer, label: "at least the limit: the line at the limit is kept wrongly"}]
+        grid:
+          style: table
+          columns: [line_id, kept]
+          from: {each: "{{given.at_least}}", pick: ["[0]", "[1]"]}
+      - id: strict
+        form: grid
+        title: Keep with >
+        reveal: [{id: strict, role: answer, label: "more than the limit: only lines over it are kept"}]
+        grid:
+          style: table
+          columns: [line_id, kept]
+          from: {each: "{{given.over}}", pick: ["[0]", "[2]"]}
+    rows: [[near, loose, strict]]
+    marks:
+      - {id: edge-pair, kind: highlight, at: ["near:1/*", "near:2/*"], tone: accent, reveal: near}
+      - {id: kept-wrongly, kind: highlight, at: ["loose:1/*"], tone: bad, reveal: loose}
+      - {id: left-out, kind: highlight, at: ["strict:1/*"], tone: good, reveal: strict}
+  - id: missing-message
+    title: No message, and an empty one
+    look: sketch
+    say:
+      stages:
+        tests: "Line {{given.none_id}} has no message, so it has no size, and its test is NULL. Line {{given.empty_id}} has an empty message: {{given.empty_chars}} characters, so its test is false."
+        plain: "WHERE keeps a row only when its test is true, so only line {{given.kept_id}} stays. NULL is not true, so line {{given.none_id}} drops out with no extra test."
+        extra: "Adding OR message IS NULL brings line {{given.none_id}} back. It has no characters over the limit, so keeping it is wrong."
+    figures:
+      - id: tests
+        form: grid
+        title: The test, on five other lines
+        reveal: [{id: tests, role: setup, label: "five other lines, and whether each is over the limit"}]
+        grid:
+          style: table
+          columns: [line_id, message, characters, over the limit]
+          tones: [{is: "NULL", tone: muted}, {is: "true", tone: good}]
+          from: {each: "{{given.tests}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: plain
+        form: grid
+        title: Kept
+        reveal: [{id: plain, role: answer, label: "what WHERE keeps"}]
+        grid:
+          style: table
+          columns: [line_id]
+          from: {each: "{{given.plain_kept}}", pick: ["[0]"]}
+      - id: extra
+        form: grid
+        title: Kept with OR
+        reveal: [{id: extra, role: answer, label: "what an added test for missing messages keeps"}]
+        grid:
+          style: table
+          columns: [line_id]
+          from: {each: "{{given.or_kept}}", pick: ["[0]"]}
+    rows: [[tests, plain, extra]]
+    marks:
+      - {id: right-line, kind: highlight, at: ["plain:0/*"], tone: good, reveal: plain}
+      - {id: added-line, kind: highlight, at: ["extra:0/*"], tone: bad, reveal: extra}
+  - id: result
+    title: From every line to the ids we return
+    look: sketch
+    say:
+      stages:
+        judged: "WHERE length(message) > {{given.limit}} keeps lines {{given.next_id}} and {{given.long_id}}, with {{given.next_chars}} and {{given.long_chars}} characters. The grey lines don't pass the test, so they go."
+        returned: "SELECT returns just the id of each line kept, and ORDER BY line_id puts the smaller id first."
+    figures:
+      - id: judged
+        form: grid
+        title: Every line, tested
+        reveal: [{id: judged, role: setup, label: "each line with its size and whether it is kept"}]
+        grid:
+          style: table
+          columns: [line_id, characters, kept]
+          from: {each: "{{given.over}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: returned
+        form: grid
+        title: The answer
+        reveal: [{id: returned, role: answer, label: the ids returned}]
+        grid:
+          style: table
+          columns: [line_id]
+          from: {each: "{{given.result}}", pick: ["[0]"]}
+    joins:
+      - {from: judged, to: returned, "on": {from: line_id, to: line_id}}
+    rows: [[judged, returned]]
+    marks:
+      - {id: gone, kind: highlight, at: ["judged:0/*", "judged:1/*", "judged:3/*", "judged:4/*"], tone: muted, reveal: judged}
+      - {id: stays, kind: highlight, at: ["judged:2/*", "judged:5/*"], tone: good, reveal: judged}
