@@ -1,27 +1,33 @@
 ## Pattern
 
-Two runs of fixed lengths that must not overlap. Sums of runs come quickly from prefix sums, and the best partner for a run is found by a sweep.
+Two runs of fixed lengths that must not overlap. Fix the later run, and keep the best earlier run while sweeping right. Prefix sums give each run's total in one subtraction.
 
 ## Key insight
 
-For a later run starting at position `s`, the best earlier run is the best one that ends before `s`. That best value only grows as the sweep moves right, so one pass can keep it up to date. The arrangement with the lengths swapped needs its own pass.
+The later run adds the same amount whichever earlier run goes with it. So only the largest run that ends before it matters, and one number remembers that.
 
 ## Questions that lead there
 
-1. How many pairs of runs are there, and how much work does each pair take to sum?
-2. Fix the later run. Which earlier runs are allowed?
-3. As the later run moves right, does the set of allowed earlier runs grow, shrink or stay the same?
-4. Can you get the sum of any run in one step?
-5. Does the order of the two lengths matter, and what do you have to do about it?
+1. Show `question`. Which positions may the two runs take, and which may they not?
+2. How would you find the best pair with no cleverness? Show `every-pair`, then step through it.
+3. For a thousand numbers, about how many pairs is that, and how much adding does each one cost?
+4. Suppose I tell you which run comes later. Show `fixed-later` up to the later run. Which earlier run would you pick, and why? Then show the last stage.
+5. The later run moves one place right. Which earlier runs are allowed now that weren't before? Do any stop being allowed?
+6. So what is the least you have to remember from the past?
+7. How can you get a run's sum without adding it up again? Show `running-totals`, then step through it.
+8. Put it together: show `sweep` and step through the first three steps. Which cells of the grid are still blank, and what do they have in common?
+9. What does the second sweep do? Step through the rest.
+10. What would you miss with only one sweep? Show `one-order`, then step through it.
 
 ## Traps
 
 - **Only one order.** Ask which length may come first. Let them run `later-first-window`.
-- **Touching runs.** Ask what happens when one run ends right where the other begins. Let them run `touching-windows`.
-- **Every pair.** Ask how many pairs there are for a thousand numbers, and how much each one costs to sum. Let them run `ramp-long` and compare the work with one sweep.
+- **Leaving a gap.** Ask what happens when one run ends right where the next begins. Let them run `touching-windows`.
+- **Taking the best run of each length on its own.** Ask what happens when both want the same numbers. Let them run `shared-position`.
+- **Adding up every pair.** Ask how much work `ramp-long` takes, with a thousand numbers and runs of 500.
 
 ## Prerequisites
 
-- Prefix sums and subarray sums.
-- A single sweep that keeps a running best.
-- Careful index arithmetic at the ends of an array.
+- Prefix sums, or adding up a run of a list.
+- One pass that keeps the best value so far.
+- Careful positions at the two ends of a list.

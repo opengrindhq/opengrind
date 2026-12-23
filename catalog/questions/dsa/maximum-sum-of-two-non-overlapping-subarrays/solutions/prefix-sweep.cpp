@@ -15,8 +15,11 @@ public:
             int a = orders[k][0], b = orders[k][1];
             int bestA = INT_MIN;
             for (int s = a; s <= n - b; s++) {
-                bestA = max(bestA, prefix[s] - prefix[s - a]);
-                best = max(best, bestA + prefix[s + b] - prefix[s]);
+                int earlier = prefix[s] - prefix[s - a];
+                bestA = max(bestA, earlier);
+                int later = prefix[s + b] - prefix[s];
+                int total = bestA + later;
+                best = max(best, total);
             }
         }
         return best;

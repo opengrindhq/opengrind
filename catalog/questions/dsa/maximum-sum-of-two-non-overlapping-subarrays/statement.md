@@ -1,6 +1,8 @@
-You are given an array `nums` of non-negative integers, and two lengths, `first_len` and `second_len`.
+You are given a list of integers `nums`, none of them negative, and two lengths, `first_len` and `second_len`.
 
-Choose two subarrays. A subarray is a run of consecutive elements. One subarray has length `first_len` and the other has length `second_len`. They must not share any position. The `first_len` subarray may come before or after the `second_len` one.
+Choose two subarrays: one of length `first_len` and one of length `second_len`. A subarray is a run of consecutive elements. The two must not share any position, but they may sit side by side. Either one may come first.
+
+<figure data-figure="question"></figure>
 
 Return the largest total of the elements in the two subarrays.
 

@@ -9,8 +9,11 @@ class Solution {
             int a = order[0], b = order[1];
             int bestA = Integer.MIN_VALUE;
             for (int s = a; s <= n - b; s++) {
-                bestA = Math.max(bestA, prefix[s] - prefix[s - a]);
-                best = Math.max(best, bestA + prefix[s + b] - prefix[s]);
+                int earlier = prefix[s] - prefix[s - a];
+                bestA = Math.max(bestA, earlier);
+                int later = prefix[s + b] - prefix[s];
+                int total = bestA + later;
+                best = Math.max(best, total);
             }
         }
         return best;
