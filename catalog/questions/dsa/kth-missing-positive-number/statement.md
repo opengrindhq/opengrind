@@ -1,6 +1,10 @@
-A strictly increasing list `arr` holds some positive whole numbers. Every positive whole number that is not in the list is missing. Counting up from 1, the missing numbers form a sequence: the first one, the second one, and so on.
+You are given `arr`, a list of positive integers in strictly increasing order, and a positive integer `k`.
 
-Given `arr` and a number `k`, return the `k`-th missing positive number.
+A positive integer is missing if it is not in `arr`. Return the `k`-th smallest missing one.
+
+The answer may be smaller than the first number in `arr`, or larger than the last.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
