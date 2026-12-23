@@ -36,15 +36,18 @@ function kSmallestPairs(nums1, nums2, k) {
         }
         return top;
     };
-    for (let i = 0; i < Math.min(nums1.length, k); i++) {
-        push([nums1[i] + nums2[0], i, 0]);
+    // Each row i pairs nums1[i] with nums2 in order. Only the front of each row competes.
+    const firsts = nums1.slice(0, k).map((u) => u + nums2[0]);
+    for (let i = 0; i < firsts.length; i++) {
+        push([firsts[i], i, 0]);
     }
     const result = [];
     while (heap.length > 0 && result.length < k) {
         const [, i, j] = pop();
         result.push([nums1[i], nums2[j]]);
         if (j + 1 < nums2.length) {
-            push([nums1[i] + nums2[j + 1], i, j + 1]);
+            const following = nums1[i] + nums2[j + 1];
+            push([following, i, j + 1]);
         }
     }
     return result;
