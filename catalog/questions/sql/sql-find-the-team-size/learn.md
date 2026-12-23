@@ -1,31 +1,34 @@
 ## Pattern
 
-Attaching a group total to every row of a table, without collapsing the rows.
+Write a group's total on every row of the group, without merging the rows.
 
 ## Key insight
 
-Each member needs the size of their own crew. Count the members who share a crew code, then attach that count to each member row. Grouping alone merges the members into one row per crew, so the individual members disappear.
+The size belongs to the whole crew, but every member needs it on their own row. `GROUP BY` counts a crew and merges its rows away. A window function counts the same rows and keeps every one of them. Its window is every member with the same crew code, the member included, so a member alone in a crew gets 1.
 
 ## Questions that lead there
 
-1. Take the example. How many members are in NORTH, and does Mira count herself?
-2. If you group the members by crew code, how many rows come back for NORTH? Can you still see every member's id?
-3. What should the output look like for Mira: one row, or one row for each member of her crew?
-4. Suppose a crew has only one member. What does a join between members and the other members of their crew return for that member?
-5. Could you count the crew from inside each member's own row? What would the inner condition compare?
-6. Is there a way to keep every member row and still add a count that covers all the rows of that crew?
-7. What must stay true about the number of rows in the output, once each row carries its count?
+1. How many members are in HARBOR, and which of them should show that number? (picture: meet)
+2. If you group the members by crew code and count, are the sizes right? How many rows come back? (picture: merged)
+3. HARBOR is one row after the grouping. Where would its three members' names go? (picture: merged)
+4. Suppose no row is merged. For Ravi's row, which rows would you have to count? Is Ravi's own row one of them? (picture: side-by-side)
+5. Which rows would you count for Tess, who is alone in HILL? (picture: side-by-side)
+6. Why do all the members of one crew get the same number? (picture: side-by-side)
+7. Now the count is told to go in order of member_id and stop at the current row. What does the first member of HARBOR get? (picture: running)
+8. Without a window function, what one question could you ask of every row to count Ravi's crew? (picture: one-at-a-time)
+9. If you join each member only to the other members of the crew, what does Tess join to? (picture: partners)
+10. Two members of HARBOR are called Lena. What do you get if you count the different names? (picture: names)
 
 ## Traps
 
-- **Collapsing into one row per crew.** They group by crew code and lose each member. Ask: 'After the grouping, can you still tell Ivo from Jay?' Run `one-team-everyone`.
-- **Losing lone members.** They pair each member with the others in the crew and drop anyone with no partner. Ask: 'What does the join give for a member whose crew has nobody else?' Run `one-member-team`.
-- **Counting names, not crews.** They count distinct names in a crew, so two people called Ana look like one. Ask: 'What is the crew size when two members share a name?' Run `same-name-members`.
-- **Matching codes loosely.** They compare crew codes with a prefix pattern, so N1 and N10 get mixed up. Ask: 'Are N1 and N10 the same crew?' Run `similar-crew-codes`, which shows N1 at 2 and N10 at 3.
+- **One row for each crew.** The query groups by crew code, so the members are merged away. Ask: "Six members went in. How many rows came out?" Let them run `one-team-everyone`.
+- **An order inside the count.** An `ORDER BY` inside `OVER` makes a running count, so a crew of three shows one, two, three. Ask: "Which rows had been counted when the first member got a number?" Let them run `small-depot`.
+- **Losing a member who is alone.** The query joins each member to the others in the crew and counts them. Ask: "What does the join give for a member with nobody else in the crew?" Let them run `one-member-team`.
+- **Counting names.** The query counts different names, so two people called Ana count as one. Ask: "How many people are in a crew of two members with the same name?" Let them run `same-name-members`.
 
 ## Prerequisites
 
-- What COUNT returns, with and without a column.
-- How GROUP BY turns many rows into one row per group.
-- Joining a table to itself on a shared column.
-- Using a count inside the select list.
+- What `COUNT(*)` counts.
+- How `GROUP BY` turns many rows into one row for each group.
+- What a window function is, at least in outline.
+- For the second approach: a query inside the `SELECT` that uses a value from the outer row.
