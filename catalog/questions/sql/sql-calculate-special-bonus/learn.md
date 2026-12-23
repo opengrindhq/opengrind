@@ -1,29 +1,33 @@
 ## Pattern
 
-A per-row rule. Each row gets one value, chosen by a CASE expression built on two plain tests.
+A value for each row, chosen by a rule: write each half of the rule as a test, join them in one conditional expression, and give every other row a stated value.
 
 ## Key insight
 
-Each baker is judged alone, by two tests. The baker number leaves a remainder of 1 when divided by 2. The first letter of the name is not a capital M. Test that first letter by itself, because a comparison of one character is case-sensitive, so a small m is not a capital M. If either test fails, the bonus is 0.
+Each baker's bonus depends only on that baker's row. The number is odd when dividing it by 2 leaves 1. The name test is about one place and one letter: take the first letter alone and compare it with a capital M, because that comparison tells m from M. When both tests are true the bonus is the wage. Every other baker keeps a row and gets 0.
 
 ## Questions that lead there
 
-1. Take Maya in the example. Which fact about her decides her bonus, and why does she get 0?
-2. Tomas gets 0 and Rosa gets her wage, and neither name starts with M. What decides it?
-3. Picture a baker called mateo with number 1. What does the rule say? Does a small m count as a capital M?
-4. AnaMaria has a capital M, but not at the start. Which part of the name does the rule ask about?
-5. How would you check only the first letter? What would you compare it with, and does that comparison ignore case?
-6. A baker who fails either test should get a particular value. What value is it, and what does your query give if you leave that branch out?
+1. Of these five bakers, who should be paid, and what stops each of the others? (picture: meet)
+2. What is left over when you divide 7 by 2, and when you divide 2 by 2? How does that tell you a number is odd? (picture: odd-test)
+3. Miles passes the number test. What else does the rule ask about Miles? (picture: odd-test)
+4. A pattern for "M, then anything" catches Miles. Who else does it catch, and why? (picture: find-m)
+5. If you search the whole name for a capital M, what happens to DeMarco? (picture: find-m)
+6. Which place in the name does the rule talk about, and how would you look at that place only? (picture: find-m)
+7. Hana passes both tests, and Omar fails one. What should each one's bonus be, and what does your expression give Omar if you don't say? (picture: both-tests)
+8. If you put the two tests in a filter, how many rows come back, and how many does the task want? (picture: keep-all)
+9. Another pattern test does respect case. What does it use to mean "anything", and what goes wrong with a percent sign? (picture: star)
 
 ## Traps
 
-- **A case-blind pattern test for the start of the name.** Candidates often reach for a "starts with M" pattern. Ask: "Does that test tell M from m?" Let them run `lowercase-m-name`.
-- **Looking for an M anywhere in the name.** Ask: "Where does the rule say the capital M must be?" Let them run `m-later-in-name`.
-- **Forgetting the number test.** Ask: "What does the rule say about an even baker number?" Let them run `even-numbers`.
-- **Leaving out the zero branch.** Ask: "What does a baker who fails the rule get?" Without a default value the failing rows come back as NULL. Let them run `capital-m-odd-numbers`.
+- **A pattern test that ignores case.** It catches a name that begins with a small m, so that baker loses the bonus. Ask: "Does your test tell m from M?" Let them run `lowercase-m-name`.
+- **A capital M anywhere in the name.** It looks past the first letter, so DeMarco gets 0. Ask: "Which letter of the name does the rule ask about?" Let them run `m-later-in-name`.
+- **No value for the other bakers.** A baker who fails a test gets NULL where the task wants 0. Ask: "What does your query give Omar?" Let them run `one-of-each`.
+- **Filtering the bakers.** The bakers who should show 0 have no row at all. Ask: "How many bakers are in the table, and how many rows do you return?" Let them run `one-of-each`.
 
 ## Prerequisites
 
-- Writing a CASE expression with WHEN, THEN, ELSE and END inside a SELECT.
-- Using the remainder operator to tell odd numbers from even ones.
-- Knowing that comparing two texts with equals keeps capitals and small letters apart.
+- Choosing columns from one table and sorting the result.
+- The remainder of a division, and what it says about odd and even numbers.
+- A conditional expression: a test, a value when it is true, and a value for everything else.
+- NULL means no value, and it is not the same as 0.
