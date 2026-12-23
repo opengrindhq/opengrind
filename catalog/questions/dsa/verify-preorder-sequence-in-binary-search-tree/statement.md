@@ -1,8 +1,10 @@
-In a binary search tree, every number in a node's left subtree is smaller than the node, and every number in its right subtree is larger.
+In a binary search tree, every number in a node's left side is smaller than the node, and every number in its right side is larger. A side is the child on that side and everything under it. Either side may be empty.
 
-A preorder listing writes a node first, then everything in its left subtree, then everything in its right subtree.
+A preorder listing writes a node first, then its whole left side, then its whole right side. Each side is listed in the same way.
 
-Given a list `preorder` of distinct numbers, return `true` if it could be the preorder listing of some binary search tree that holds exactly these numbers, and `false` otherwise.
+<figure data-figure="question"></figure>
+
+You are given a list `preorder` of distinct integers. Return `true` if it is the preorder listing of some binary search tree, and `false` otherwise.
 
 ## Constraints
 
