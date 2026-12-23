@@ -1,6 +1,10 @@
-You get one integer `n`. Answer `true` when `n` can be written as three multiplied by itself some whole number of times, counting zero times, and `false` when it cannot.
+Given an integer `n`, return `true` if it is a power of three, and `false` otherwise.
 
-Put another way, `n` must equal three to the power `x` for some integer `x`. Zero and negative numbers never qualify.
+A power of three is a number `3^x`, where `x` is an integer and `x >= 0`. The first few are 1, 3, 9 and 27. Note that 1 counts, because `3^0 = 1`.
+
+<figure data-figure="question"></figure>
+
+`n` can be zero or negative. Those are never powers of three.
 
 ## Constraints
 
