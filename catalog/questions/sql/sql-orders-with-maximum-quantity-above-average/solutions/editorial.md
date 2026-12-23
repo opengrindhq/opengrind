@@ -14,7 +14,7 @@ The table has a row for each line, and we need two facts about each job. `GROUP 
 
 <figure data-figure="one-row-each"></figure>
 
-Both numbers are ready, but we don't know yet what a largest line must beat. Call that number the bar.
+Job 63 has a line of 8 copies, yet its average is only 4.5, so we need both numbers. But we don't know yet what a largest line must beat. Call that number the bar.
 
 ### Step 2: find the bar
 
@@ -34,7 +34,7 @@ Both bars are too low, so jobs that should stay out get in. We take one average 
 
 ### Step 4: compare each job with the bar
 
-The bar sits in a table of its own, with one row. A `CROSS JOIN` pairs every row of one table with every row of the other, so here each job gets the bar beside it.
+The bar sits in a table of its own, with one row. A `CROSS JOIN` pairs every row of one table with every row of the other, so here each job gets the bar beside it. If any line of a job is above the bar, its largest line is too, so one test a job is enough.
 
 <figure data-figure="strict"></figure>
 
@@ -77,9 +77,9 @@ Test it on small tables:
 - a best average that is not a whole number;
 - jobs that are all alike, and an empty table: both return no rows.
 
-No column can be NULL here. If `copies` could be, `MAX` and `AVG` would skip those lines, so ask whether an unfilled line should count as zero.
+No column can be NULL here. If `copies` could be, `MAX` and `AVG` would skip those lines, so ask whether an unfilled line should count as zero. Some databases, such as SQL Server, give a whole number for `AVG` of a whole-number column. There, cast `copies` to a decimal first.
 
-The query reads every line once to build `per_job`, and then works on one row a job. The primary key keeps the lines in `job_id` order, so grouping needs no sort. An index on `(job_id, copies)` lets the database answer from the index alone, but it still reads every entry.
+The query reads every line to build `per_job`, and then works on one row a job. The primary key's index holds the lines in `job_id` order, so grouping needs no sort. An index on `(job_id, copies)` lets the database answer from the index alone, but it still reads every entry.
 
 A mid-level answer finds the one number first and uses the strict test. A senior answer also says that `per_job` is read twice. A database may keep its rows or work them out again, and the query plan shows which. A window function avoids the second read: `MAX(AVG(copies)) OVER ()` puts the best average on every job's row, and an outer query does the test.
 
