@@ -1,25 +1,33 @@
 ## Pattern
 
-Many debts that net out to a few balances, where the job is to find the fewest payments that clear them.
+Bitmask DP: an answer for every choice of people, each built from choices one person smaller.
 
 ## Key insight
 
-A group of people whose balances add to zero settles with one payment fewer than its size. So the fewer groups the people are split into, the more payments are needed. The task is to find the split with the most groups.
+People whose balances add to zero can settle among themselves in one payment fewer than their number. So every separate group saves one payment. The fewest payments is the number of people with a nonzero balance, minus the most groups.
 
 ## Questions that lead there
 
-1. Once the payments are netted out, how many numbers do you really have to deal with?
-2. What is the cheapest way to settle two people whose balances cancel out?
-3. If three people's balances add to zero, how many payments do they need among themselves?
-4. Does it help to settle people who are not next to each other in the list? Why?
-5. With at most 12 people, how many ways are there to choose a subset? Could you try all of them?
+1. Show `question`. Which person needs no new payment, and how can you tell?
+2. What do you need to keep about each person? Show `net`, then step through it.
+3. Four people are left. Settle them in number order. Show `in-order`, then step through it. How many people does each payment finish?
+4. Can you do it in two payments? What is true of each pair you chose?
+5. If three people's balances add to zero, how many payments are always enough? Why can't fewer join all three?
+6. So what do you want as many of as possible?
+7. How many choices of people are there, with 4 people and with 12?
+8. Show `groups` at its first step. Which rows add to zero?
+9. A row doesn't add to zero. Why does leaving one person out lose nothing? Step to row 7.
+10. All four add to zero, and one group is found inside. What must be true of the others? Step to the end.
 
 ## Traps
 
-- **Settling in list order.** Ask: "Do the people who cancel out sit next to each other?" Let them run `in-order-trap`.
-- **Forgetting the groups.** Ask what a group of three zero-sum people costs. Let them run `two-separate-pairs`.
+- **Settling in number order.** Ask how many people each payment finished. Let them run `in-order-trap`.
+- **Treating everyone as one group.** One payment fewer than the people is always enough, but not always the fewest. Let them run `two-separate-pairs`.
+- **Counting people at zero.** They take no part. Let them run `equal-chain`, where three of five people are at zero.
+- **Adding a group when the sum isn't zero.** Ask what the best smaller choice already counts.
 
 ## Prerequisites
 
-- Netting a list of signed amounts into one balance per person.
-- Bitmasks: writing a subset of 12 items as one number.
+- Adding up signed amounts into one balance per person.
+- Bitmasks: writing a choice of 12 people as one number.
+- Building an answer from the answers to smaller cases.

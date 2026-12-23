@@ -10,6 +10,7 @@ class Solution {
             if (b != 0) debts.add(b);
         int k = debts.size();
         int size = 1 << k;
+        int everyone = size - 1;
         int[] total = new int[size];
         int[] best = new int[size];
         for (int mask = 1; mask < size; mask++) {
@@ -18,9 +19,12 @@ class Solution {
         }
         for (int mask = 1; mask < size; mask++) {
             for (int i = 0; i < k; i++)
-                if ((mask >> i & 1) == 1) best[mask] = Math.max(best[mask], best[mask ^ (1 << i)]);
+                if ((mask >> i & 1) == 1) {
+                    int smaller = mask ^ (1 << i);
+                    if (best[smaller] > best[mask]) best[mask] = best[smaller];
+                }
             if (total[mask] == 0) best[mask]++;
         }
-        return k - best[size - 1];
+        return k - best[everyone];
     }
 }
