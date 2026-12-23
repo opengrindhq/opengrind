@@ -1,35 +1,38 @@
 class SnapshotArray {
     constructor(length) {
-        this.snaps = 0;  // sets are recorded under the snap that comes next
-        this.ids = Array.from({ length }, () => [0]);
-        this.vals = Array.from({ length }, () => [0]);
+        this.snapCount = 0;  // sets are recorded under the snap that comes next
+        this.snapIds = Array.from({ length }, () => [0]);
+        this.values = Array.from({ length }, () => [0]);
     }
 
     set(index, val) {
-        const snapIds = this.ids[index];
-        const values = this.vals[index];
-        const last = snapIds.length - 1;
-        if (snapIds[last] === this.snaps) {
-            values[last] = val;
+        const ids = this.snapIds[index];
+        const last = ids.length - 1;
+        if (ids[last] === this.snapCount) {
+            this.values[index][last] = val;
         } else {
-            snapIds.push(this.snaps);
-            values.push(val);
+            ids.push(this.snapCount);
+            this.values[index].push(val);
         }
     }
 
     snap() {
-        return this.snaps++;
+        this.snapCount++;
+        return this.snapCount - 1;
     }
 
     get(index, snapId) {
-        const snapIds = this.ids[index];
+        const ids = this.snapIds[index];
         // the last position whose snap id is at or before snapId
-        let lo = 0, hi = snapIds.length - 1;
+        let lo = 0, hi = ids.length - 1;
         while (lo < hi) {
-            const mid = (lo + hi + 1) >> 1;
-            if (snapIds[mid] <= snapId) lo = mid;
-            else hi = mid - 1;
+            const mid = Math.floor((lo + hi + 1) / 2);
+            if (ids[mid] <= snapId) {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
         }
-        return this.vals[index][lo];
+        return this.values[index][lo];
     }
 }

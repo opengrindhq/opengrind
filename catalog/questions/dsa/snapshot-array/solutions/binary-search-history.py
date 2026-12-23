@@ -1,6 +1,3 @@
-import bisect
-
-
 class SnapshotArray:
     def __init__(self, length):
         self.snap_count = 0  # sets are recorded under the snap that comes next
@@ -19,5 +16,13 @@ class SnapshotArray:
         return self.snap_count - 1
 
     def get(self, index, snap_id):
-        pos = bisect.bisect_right(self.snap_ids[index], snap_id) - 1
-        return self.values[index][pos]
+        ids = self.snap_ids[index]
+        # the last position whose snap id is at or before snap_id
+        lo, hi = 0, len(ids) - 1
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if ids[mid] <= snap_id:
+                lo = mid
+            else:
+                hi = mid - 1
+        return self.values[index][lo]

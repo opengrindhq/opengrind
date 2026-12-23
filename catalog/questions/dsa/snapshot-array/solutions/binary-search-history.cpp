@@ -1,29 +1,37 @@
-#include <algorithm>
 #include <vector>
 using namespace std;
 
 class SnapshotArray {
-    int snaps = 0;  // sets are recorded under the snap that comes next
-    vector<vector<int>> ids;
-    vector<vector<int>> vals;
+    int snap_count = 0;  // sets are recorded under the snap that comes next
+    vector<vector<int>> snap_ids;
+    vector<vector<int>> values;
 
 public:
-    SnapshotArray(int length) : ids(length, vector<int>{0}), vals(length, vector<int>{0}) {}
+    SnapshotArray(int length) : snap_ids(length, vector<int>{0}), values(length, vector<int>{0}) {}
 
     void set(int index, int val) {
-        if (ids[index].back() == snaps) {
-            vals[index].back() = val;
+        if (snap_ids[index].back() == snap_count) {
+            values[index].back() = val;
         } else {
-            ids[index].push_back(snaps);
-            vals[index].push_back(val);
+            snap_ids[index].push_back(snap_count);
+            values[index].push_back(val);
         }
     }
 
-    int snap() { return snaps++; }
+    int snap() { return snap_count++; }
 
     int get(int index, int snap_id) {
-        const vector<int>& v = ids[index];
-        int pos = upper_bound(v.begin(), v.end(), snap_id) - v.begin() - 1;
-        return vals[index][pos];
+        const vector<int>& ids = snap_ids[index];
+        // the last position whose snap id is at or before snap_id
+        int lo = 0, hi = (int)ids.size() - 1;
+        while (lo < hi) {
+            int mid = (lo + hi + 1) / 2;
+            if (ids[mid] <= snap_id) {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        return values[index][lo];
     }
 };
