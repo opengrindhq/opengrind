@@ -310,5 +310,10 @@ public class RowClickTests
         var ran = 0;
         RowClick.OnFirst(() => ran += 1);
         Assert.Equal(1, ran);
+        RowClick.Note();
+        RowClick.OnFirst(() => ran += 1);
+        Assert.Equal(1, ran);  // the second click of the one that opened the page
+        RowClick.OnFirst(() => ran += 1);
+        Assert.Equal(2, ran);
     }
 }
