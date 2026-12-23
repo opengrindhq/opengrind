@@ -14,7 +14,8 @@ function findMissingAndRepeatedValues(grid) {
     const expectedTotal = size * (size + 1) / 2;
     const expectedSquares = size * (size + 1) * (2 * size + 1) / 6;
     const repeatedMinusMissing = total - expectedTotal;
-    const repeatedPlusMissing = (squares - expectedSquares) / repeatedMinusMissing;
+    const squaresGap = squares - expectedSquares;  // (repeated - missing) * (repeated + missing)
+    const repeatedPlusMissing = squaresGap / repeatedMinusMissing;  // always exact
     const repeated = (repeatedMinusMissing + repeatedPlusMissing) / 2;
     const missing = repeated - repeatedMinusMissing;
     return [repeated, missing];
