@@ -97,6 +97,7 @@ struct LastAuditTests {
     @Test("Picking a row leaves the search box ready for the next search")
     func pickingKeepsTheSearch() throws {
         #expect(try !source("Lists/ListSheets.swift").contains("searchHasFocus = false"))
+        #expect(try !source("Lists/NewListSheet.swift").contains("searchHasFocus = false"))
     }
 
     @Test("Back finds Companies where it was left, deep in its one list", .enabled(if: BundledPaths.available, "run mac/scripts/bundle-shards.sh first"))
