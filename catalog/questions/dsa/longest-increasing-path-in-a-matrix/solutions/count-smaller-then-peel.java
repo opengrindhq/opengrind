@@ -21,12 +21,18 @@ class Solution {
             int[] cur = queue.poll();
             int i = cur[0], j = cur[1];
             best = Math.max(best, length[i][j]);
+            List<int[]> larger = new ArrayList<>();
             for (int[] d : dirs) {
                 int a = i + d[0], b = j + d[1];
-                if (a >= 0 && a < m && b >= 0 && b < n && matrix[a][b] > matrix[i][j]) {
-                    length[a][b] = Math.max(length[a][b], length[i][j] + 1);
-                    if (--pending[a][b] == 0) queue.add(new int[]{a, b});
-                }
+                if (a >= 0 && a < m && b >= 0 && b < n && matrix[a][b] > matrix[i][j]) larger.add(new int[]{a, b});
+            }
+            int offer = length[i][j] + 1;
+            for (int[] next : larger) {
+                int a = next[0], b = next[1];
+                int had = length[a][b];
+                length[a][b] = Math.max(had, offer);
+                pending[a][b]--;
+                if (pending[a][b] == 0) queue.add(new int[]{a, b});
             }
         }
         return best;
