@@ -1,8 +1,14 @@
-Balloons hang in a row, numbered from 0 to n - 1. Balloon i is painted with the number `nums[i]`. You burst every balloon, one at a time, in whatever order you choose.
+Balloons hang in a row. Balloon `i` is painted with the number `nums[i]`. You burst all of them, one at a time, in any order you choose.
 
-When you burst a balloon, you collect `left * burst * right` coins. Here `burst` is its own number, and `left` and `right` are the numbers on the balloons that are still next to it at that moment. If there is no balloon on one side, that side counts as 1. When a balloon bursts, the row closes up, so the balloons on either side of it become neighbours.
+Bursting a balloon pays `left × burst × right` coins. Here `burst` is its own number. `left` and `right` are the numbers on the balloons beside it at that moment. If no balloon is left on one side, that side counts as 1.
 
-Return the most coins you can collect by bursting all the balloons.
+After a burst the row closes up, so the balloons on its two sides become neighbours.
+
+Return the most coins you can collect.
+
+<figure data-figure="question"></figure>
+
+A balloon can be painted 0, and numbers can repeat.
 
 ## Constraints
 
