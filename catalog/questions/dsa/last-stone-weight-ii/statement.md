@@ -1,6 +1,15 @@
-You are given a list of stone weights, `stones`. On each turn, pick any two stones and smash them together. Call the lighter one `x` and the heavier one `y`. If `x` and `y` are equal, both stones are gone. Otherwise the lighter stone is gone, and the heavier one now weighs `y - x`.
+You have a pile of stones. `stones[i]` is the weight of one stone, and weights can repeat.
 
-Keep smashing until at most one stone is left. Return the smallest weight that the last stone can have. If no stone is left, return `0`.
+Each turn, choose any two stones and smash them together:
+
+- If they weigh the same, both are gone.
+- If not, the lighter one is gone. The heavier one stays, and its new weight is the difference between the two.
+
+Keep taking turns until at most one stone is left. Return the smallest weight that last stone can have, or 0 if you can end with no stone.
+
+The picture below shows the stones of the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
