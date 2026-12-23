@@ -3,6 +3,7 @@ def min_cost_connect_points(points: list[list[int]]) -> int:
     infinity = 1 << 62
     in_tree = [False] * n
     cheapest = [infinity] * n  # cheapest link from the group to each point
+    link = [0] * n  # the group point that cheapest link goes to
     cheapest[0] = 0
     total = 0
     u = 0
@@ -17,6 +18,7 @@ def min_cost_connect_points(points: list[list[int]]) -> int:
                 d = abs(vx - ux) + abs(vy - uy)
                 if d < cheapest[v]:
                     cheapest[v] = d
+                    link[v] = u
                 if cheapest[v] < best:
                     best, next_u = cheapest[v], v
         u = next_u
