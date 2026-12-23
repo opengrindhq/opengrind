@@ -9,9 +9,9 @@ class BSTIterator:
             while node is not None:
                 stack.append(node)
                 node = node.left
-            node = stack.pop()
-            self.values.append(node.val)
-            node = node.right
+            current = stack.pop()
+            self.values.append(current.val)
+            node = current.right
 
     def next(self):
         self.pos += 1
