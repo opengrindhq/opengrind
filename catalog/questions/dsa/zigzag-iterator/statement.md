@@ -1,12 +1,14 @@
-Given two lists of integers, `v1` and `v2`, build an iterator that returns their values alternately: first from `v1`, then from `v2`, then from `v1` again, and so on.
+Write a class `ZigzagIterator` that returns the values of two integer lists, `v1` and `v2`, one at a time, taking turns between them.
 
-When one list runs out, the rest of the values come from the other list, in order.
+- `ZigzagIterator(v1, v2)` makes the iterator for the two lists.
+- `next()` returns the next value and moves past it.
+- `has_next()` returns true if at least one value is left to return, and false otherwise. It moves nothing.
 
-Implement the class `ZigzagIterator`:
+The first value comes from `v1`, the second from `v2`, the third from `v1`, and so on. Each list gives its values in order. When one list has no values left, the rest come from the other list. Either list may be empty from the start, but not both.
 
-- `ZigzagIterator(v1, v2)` sets up the iterator with the two lists.
-- `has_next()` returns true if a value is still left to return, and false otherwise.
-- `next()` returns the next value and moves the iterator past it.
+A test's first call makes the `ZigzagIterator`. Then it calls its methods in order and checks what each call returns. It calls `next` only when a value is left. The picture below shows the two lists of the first example, and a box for the value each call of `next` returns.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

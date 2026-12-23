@@ -4,11 +4,14 @@
 using namespace std;
 
 class ZigzagIterator {
+    vector<vector<int>> lists;
+    queue<pair<int, int>> line;  // (which list, position of its next value)
+
 public:
     ZigzagIterator(vector<int>& v1, vector<int>& v2) {
-        src = {v1, v2};
-        for (size_t w = 0; w < 2; w++) {
-            if (!src[w].empty()) line.push({w, 0});
+        lists = {v1, v2};
+        for (int which = 0; which < 2; which++) {
+            if (!lists[which].empty()) line.push({which, 0});
         }
     }
 
@@ -17,15 +20,11 @@ public:
     }
 
     int next() {
-        pair<size_t, size_t> cur = line.front();
+        auto [which, pos] = line.front();
         line.pop();
-        if (cur.second + 1 < src[cur.first].size()) {
-            line.push({cur.first, cur.second + 1});
-        }
-        return src[cur.first][cur.second];
+        int value = lists[which][pos];
+        // Back in line only if the list still has a value to give.
+        if (pos + 1 < (int)lists[which].size()) line.push({which, pos + 1});
+        return value;
     }
-
-private:
-    vector<vector<int>> src;
-    queue<pair<size_t, size_t>> line;
 };

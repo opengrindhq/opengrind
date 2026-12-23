@@ -1,19 +1,45 @@
 ## Build the whole zigzag list up front
 
-In the constructor, walk the two lists in turn and copy each value into one new list in the order it would come out. Once a list runs out, copy the rest of the other one. Then next returns the copied values in order, and has_next compares the position with the list's length. Correct, with O(n) time to build and O(n) extra space for the copy.
+Taking turns is easy while both lists have values. The hard part is the turn when one list has nothing left.
 
-## Stop at the shorter list
+The simplest way is to settle the whole order before anyone asks. The constructor walks both lists, taking turns, and copies each value into a new list called `items`. If the list whose turn it is has run out, the other list gives instead. Then `next` reads along `items`, and `has_next` checks whether the reading position is still inside it.
 
-Alternate while both lists still have values, and report nothing left as soon as either one is spent. This drops the tail of the longer list. Wrong.
+The picture below builds `items` for the fourth example, `v1 = [30, 40]` and `v2 = [5, 6, 7, 8]`. The pictures call `v1` list 0 and `v2` list 1. Watch the turn when list 0 has nothing left.
 
-## Turn marker that checks only one list
+<figure data-figure="copy-all"></figure>
 
-Keep a turn marker and ask only whether the list it points at still has values. If the turn starts on an empty list, has_next says nothing is left while the other list is full. Wrong.
+It is correct, and each `next` is O(1). But with `n` values in total, the constructor does O(n) work even if the caller wants only the first value. It also stores every value a second time, which is O(n) extra space.
 
 ## Line of lists
 
-Keep a queue of the non-empty lists, each with the position of its next value. next takes the entry at the front, reads its value, and puts the entry back at the end only if its list has more values. has_next checks whether the queue is empty. Each call does a constant amount of work and never copies a value.
+We don't need the whole order. We only need to know which list gives the next value.
 
-Walk through the first example, `[4, 8, 15]` and `[16, 23]`. The queue starts as the first list at position 0, then the second list at position 0. next takes the first list and returns 4, putting it back at position 1. next takes the second list and returns 16, back at position 1. The same pattern gives 8, 23, then 15. After 15 the first list is at its end and is not re-queued, and the second list already left after 23, so the queue is empty.
+Picture the lists standing in a line. The one at the front gives a value. If it has more, it goes to the back, so the other list gets its turn. If it has nothing left, it doesn't rejoin.
 
-Each call is O(1) time, and the queue holds at most two entries, so the extra space is O(1).
+A line where things join at the back and leave from the front is a queue. Each entry holds two numbers: which list it is, and the position of that list's next value.
+
+The picture below runs this on the same example. The front entry and the value it will give next share a tint. Watch what happens after 40, when list 0 leaves the line.
+
+<figure data-figure="take-turns"></figure>
+
+Once list 1 is alone, it rejoins an empty line and is at the front again. So the rest of its values come out in order, with no special case in the code.
+
+### When a list starts empty
+
+The constructor lets a list join only if it has a value. In the second example, `v1` is empty, so `v2` has the line to itself from the start.
+
+<figure data-figure="empty-start"></figure>
+
+### Why it is correct
+
+A list is in the line exactly when it still has a value to give. So the front entry always has one, and `next` never reads past the end of a list. No value is lost either, because a list leaves for good only after its last value. An empty line then means every value has been returned, and that is all `has_next` checks.
+
+The common mistake is to keep a turn marker and ask only the list whose turn it is. The picture below runs that version on `v1 = [30]` and `v2 = [5, 6]`. After two values the turn is back at list 0, which has nothing left.
+
+<figure data-figure="turn-only-trap"></figure>
+
+The `edge-empty-first-short` test catches the same mistake on the very first call. A close relative says nothing is left as soon as either list runs out. On the lists of the `edge-first-longer` test, that is after 10 and 60, with 20, 30, 40 and 50 still to come.
+
+### Cost
+
+`next` takes one entry from the front and adds at most one at the back. `has_next` only looks at whether the line is empty. So each call is O(1) time. The line never holds more than two entries, so the extra space is O(1), however long the lists are. The C++ code is the exception: it copies both lists into the object, which is O(n). Keeping pointers to the caller's lists avoids that.
