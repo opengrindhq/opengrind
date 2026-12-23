@@ -1,9 +1,9 @@
-A bus has a weight limit of 1000 kg. Riders board in turn order, given by `queue_no`: the rider with the lowest `queue_no` boards first, and `queue_no` is unique. Each row of `bus_queue` is one rider. `rider_name` is the rider's name. `weight_kg` is the rider's weight in whole kilograms. It is always above zero and never NULL.
+A bus can carry at most 1000 kg. Each row of `bus_queue` is one rider waiting for it. `queue_no` is the rider's place in line and is unique. `weight_kg` is the rider's weight in whole kilograms, always above zero. No column can be NULL.
 
-A rider fits when the combined weight of everyone who boarded up to and including that rider is at most 1000 kg. The limit is inclusive, so a combined weight of exactly 1000 kg fits. Boarding stops at the first rider whose arrival takes the combined weight over 1000 kg, and no rider after that one boards.
+Riders board one at a time, lowest `queue_no` first. A rider boards if everyone aboard, that rider included, weighs at most 1000 kg together. Exactly 1000 kg is allowed. Boarding stops at the first rider who doesn't fit, and nobody after that rider boards, however light.
 
-Return the last rider who boards, together with the combined weight of everyone up to and including that rider. If the first rider already takes the combined weight over 1000 kg, nobody boards and nothing is returned. If the table is empty, nothing is returned. If the combined weight of everyone stays within 1000 kg, the last rider in the queue is returned.
+Return the last rider who boards, and the combined weight of everyone aboard at that point. If nobody boards, or the table is empty, return no rows.
 
 ## Output
 
-Two columns: `rider_name`, and `boarded_total_kg`, the combined weight of everyone up to and including that rider, in whole kilograms. One row for the last rider who boards, or no rows at all. The rows can come in any order.
+Two columns: `rider_name` and `boarded_total_kg`, the combined weight in whole kilograms. There is at most one row.
