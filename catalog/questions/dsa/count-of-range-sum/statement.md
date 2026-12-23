@@ -1,8 +1,10 @@
-You are given a list of integers `nums` and two integers, `lower` and `upper`. Count the stretches of `nums` whose total lies between `lower` and `upper`, both included.
+You are given a list of integers `nums` and two integers, `lower` and `upper`. Count the stretches of `nums` whose total is from `lower` to `upper`, both included.
 
-A stretch is one or more numbers that sit next to each other in the list, and its total is the sum of those numbers. Two stretches count separately when they start or end at different positions, even if their totals match.
+A stretch is one or more numbers that sit next to each other in the list. Its total is their sum. Stretches at different positions count separately, even when they hold the same numbers.
 
-Return how many stretches have a total between `lower` and `upper`, inclusive. The answer fits in a 32-bit signed integer.
+Return the count. It fits in a 32-bit signed integer.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

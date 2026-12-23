@@ -1,13 +1,49 @@
 ## Check every pair of running totals
 
-Build the running totals, starting from 0: the total of the first `k` numbers, for each `k`. A stretch from one position to a later one has a total equal to the running total at its end minus the running total just before it. So every stretch is a pair of running totals, and counting the stretches means checking every pair.
+A list of 100,000 numbers has about five billion stretches. Even adding each one up in a single step takes too long.
 
-That is correct and simple. With 100,000 numbers there are about five billion pairs, so the time is O(n²). The running totals take O(n) space.
+First, make a total cheap. Keep a list `prefix` of running totals: `prefix[k]` is the sum of the first `k` numbers, and `prefix[0]` is 0. The stretch from position `i` up to, but not including, position `j` totals `prefix[j] - prefix[i]`. So each stretch is one pair of running totals, an earlier one and a later one.
+
+The picture below checks every pair of the first example.
+
+<figure data-figure="every-range"></figure>
+
+This is correct, because no pair is skipped. But there are about n²/2 pairs, so it takes O(n²) time. The running totals take O(n) space. We need one look-up to settle many pairs at once.
 
 ## Split the running totals and count across the middle
 
-Split the running totals into a left half and a right half. Pairs that sit inside one half are counted by the same method on that half. Pairs that cross the middle are counted with this rule: an earlier total `p` in the left half makes a stretch in range with a later total `r` in the right half when `r - upper <= p <= r - lower`. For each `r`, that is a window of the left totals, and once the left half is sorted, binary searches count the window.
+Fix a later total, say 4, with a range of 3 to 5. The earlier total must be 3 to 5 less than it, so from -1 to 1. That range of allowed earlier totals is the **window** of 4.
 
-Sorting each half also prepares the level above, so the work at each level is a sort and a search per total. There are about log n levels, so the time is O(n log n), and the space is O(n).
+If the earlier totals were sorted, the window's totals would sit side by side. We would only need the two ends. But sorting the whole list loses which total came first.
 
-Walkthrough on `nums = [1, -1, 4]`, `lower = 0`, `upper = 3`. The running totals are 0, 1, 0, 4. Split them into [0, 1] and [0, 4]. Inside [0, 1], the later total minus the earlier one is 1, which is in range. Inside [0, 4], it is 4, which is not. Across the middle, for the right total 0 the window is [-3, 0], which holds the left 0, so one stretch counts. For the right total 4 the window is [1, 4], which holds the left 1, so one more counts. The total is 3.
+So split the running totals in half. Every total in the left half comes before every total in the right half, however each half is ordered inside. So count the pairs across the middle, and only then sort the two halves into one. The pairs inside a half are counted the same way, by splitting that half again.
+
+Watch the triangle in the picture below fill up, one block for each merge.
+
+<figure data-figure="merges"></figure>
+
+Two places are split apart exactly once, so each pair is counted at one merge and never again. This is merge sort with a count added before each merge.
+
+### Counting the pairs across the middle
+
+Take one merge, with both halves sorted. For each right total `right`, the window runs from `right - upper` to `right - lower`. `first` is the first left total that is not below the window. `past` is the first one above it. The totals from `first` up to `past` count, and there are `past - first` of them.
+
+In the last three steps of the picture below, all six totals are in play. Watch the window move right as the right total grows.
+
+<figure data-figure="windows"></figure>
+
+### Why it is correct
+
+The left half is sorted, so everything before `first` is too small and everything from `past` on is too big. The count for one right total is exact.
+
+Three slips break this:
+
+- **Leaving out the top end.** On `nums = [2, 3]` with a range of 2 to 5, the whole list totals exactly 5. It counts, so the answer is 3, not 2.
+- **Assuming the running totals only grow.** A negative number brings them down. On `[0, -2, 2]` with a range of -1 to 1, the last total is back at 0. That is why the halves need sorting.
+- **Adding in 32 bits.** One number can nearly fill 32 bits, so a sum of a few can overflow. Use a 64-bit type for the running totals.
+
+### Cost
+
+Halving gives about log₂ n levels. As the right total grows, `first` and `past` only move forward. So at each level they pass over the left halves once, and the merges pass over the list once. That is O(n log n) time. The running totals and the merged copy take O(n) space.
+
+The Python version finds `first` and `past` with two binary searches in place of two moving positions. That adds a factor of log n to the counting on paper, but Python's built-in search is fast enough for 100,000 numbers.
