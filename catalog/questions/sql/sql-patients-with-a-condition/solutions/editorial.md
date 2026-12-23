@@ -14,7 +14,7 @@ First, look for `DIAB1` anywhere in the text. SQLite has two operators that matc
 
 <figure data-figure="capitals"></figure>
 
-Here `diab1` is a different code from `DIAB1`, so we use `GLOB`. In other databases `LIKE` may compare capitals exactly, so check yours.
+Here `diab1` is a different code from `DIAB1`, so we use `GLOB`. It is SQLite's own operator. In some other databases `LIKE` already compares capitals exactly, so check yours.
 
 ### Find the start of a code
 
@@ -26,7 +26,7 @@ Each test finds the code that the other misses. The first code sits at the start
 
 ### Give the first code a space too
 
-One pattern could do both jobs if every code had a space before it. Only the first code lacks one, so we add it. In SQLite, `||` joins two texts.
+One pattern could do both jobs if every code had a space before it. Only the first code lacks one, so we add it. In SQLite, `||` joins two texts. The picture calls the longer text `padded`.
 
 <figure data-figure="padded"></figure>
 
