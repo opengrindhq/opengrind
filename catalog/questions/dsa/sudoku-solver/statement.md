@@ -10,7 +10,7 @@ Fill every blank with a digit so that:
 - Each column holds the digits 1 to 9 once each.
 - Each box holds the digits 1 to 9 once each.
 
-Change `board` in place and return nothing. Every puzzle has exactly one solution. If no cell is blank, leave the board as it is.
+Change `board` in place and return nothing. If no cell is blank, leave the board as it is.
 
 ## Constraints
 

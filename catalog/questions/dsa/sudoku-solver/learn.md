@@ -22,8 +22,7 @@ A blank can hold only the digits missing from its row, its column and its box to
 
 - **Forgetting the box.** A digit can be missing from its row and column and still clash in its box. Show the blank whose box rules out the 7, then let them run `example-4`.
 - **Never going back.** Keeping the first digit that fits can leave a later blank with nothing. Let them run `dead-end-trap`.
-- **Not clearing the blank.** A failed digit left on the board still blocks its row, column and box. Ask what the next check would see. `example-4` has a dead end two blanks after the wrong choice.
-- **Clearing only some of the bit sets.** A digit taken back must leave its row's set, its column's and its box's.
+- **Not clearing the blank.** A failed digit left on the board still blocks its row, column and box. Ask what the next check would see. With bit sets, the digit must also leave its row's set, its column's and its box's. `example-4` has a dead end two blanks after the wrong choice.
 
 ## Prerequisites
 

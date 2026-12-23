@@ -48,4 +48,4 @@ Taking a digit back must turn its bit off in all three. Miss one, and a digit th
 
 ### Cost
 
-The worst case is still O(9^m) time, but on real puzzles few guesses are left. The open blanks and the calls in progress take O(m) space. The 27 bit sets are a fixed size.
+Each call counts the digits for every open blank, so the worst case is O(m × 9^m) time. But on real puzzles few guesses are left. The open blanks and the calls in progress take O(m) space. The 27 bit sets are a fixed size.
