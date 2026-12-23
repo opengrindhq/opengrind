@@ -58,7 +58,8 @@ public sealed partial class CombineListsSheet
             return ($"{questions:N0} to add.", held == 0 ? "" : held == 1 ? "1 is there already." : $"{held:N0} are there already.");
         }
         var lead = Format.Count(questions, "question") + ".";
-        if (repeats == 0) return (lead, "None appear twice.");
+        // One list alone has nothing to appear twice in.
+        if (repeats == 0) return (lead, picks > 1 ? "None appear twice." : "");
         // In three lists or more a question can be there three times, so "twice" would be wrong.
         if (picks > 2) return (lead, $"{Format.Count(repeats, "repeat")}, each kept once.");
         return (lead, repeats == 1 ? "1 appears twice and is kept once." : $"{repeats:N0} appear twice and are kept once.");
