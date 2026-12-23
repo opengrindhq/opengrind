@@ -1,22 +1,45 @@
 ## Re-sort each turn
 
-Each turn, sort the pile, take the two heaviest stones off the top, smash them, and put any leftover back. Repeat until at most one stone is left.
+Finding the two heaviest stones once is easy. The hard part is that the pile changes after every smash, and the next pair depends on the change.
 
-Sorting every turn finds the right pair each time. The cost is O(n² log n) time, because the pile can have up to n turns and each one sorts again. With at most 30 stones that is quick, so this is a fine first answer. Say so out loud, then move on.
+The simplest way is to follow the rule and sort every turn. Sort the pile from heaviest to lightest and take the first two stones. If they differ, put the leftover weight back on the pile. Stop when at most one stone is left.
+
+The picture below runs this on the fourth example, `stones = [4, 3, 10, 1, 3, 4]`. Watch the blue stone. It is the only new one in the next row.
+
+<figure data-figure="sort-again"></figure>
+
+This is correct, because it always finds the right pair. But look at how little each turn changes. Two stones leave, at most one comes back, and the rest are already in order. We sort them all again anyway.
+
+Each turn removes at least one stone, so `n` stones need at most `n - 1` turns. A sort costs up to O(n log n), so the total is O(n² log n) time. The sorted copy takes O(n) space. With 30 stones that is fine. With a million it is not.
 
 ## Keep the heaviest on top
 
-A priority queue always gives back the heaviest stone at the top. Load every stone in, then repeat: pop the two heaviest, and push their difference back when they differ.
+A turn asks only one question, twice: which stone is the heaviest now? It never asks how the other stones are ordered.
 
-Each pop and push costs O(log n), and there are at most n turns, so the total is O(n log n) time and O(n) space.
+So we don't need a sorted pile. We need a pile that hands over its heaviest stone and takes in a new one, both cheaply. That is a **max-heap**, also called a priority queue. Its heaviest item is always on top, at the front of the list.
 
-Walkthrough on `stones = [3, 3, 8, 5]`:
+1. Put every stone in the heap.
+2. Take the top stone, then take the new top. These are the two heaviest.
+3. If their weights differ, push the difference back.
+4. Repeat while the heap has at least two stones.
 
-| Turn | Heaviest | Next | Result | Pile after |
-|---|---|---|---|---|
-| 1 | 8 | 5 | 8 − 5 = 3 | 3, 3, 3 |
-| 2 | 3 | 3 | equal, both gone | 3 |
+In the picture below, orange is the pair being smashed and blue is the leftover. Watch where the leftover lands. The 6 goes straight to the front, but the 2 doesn't, because a 3 is heavier.
 
-One stone is left, so the answer is 3.
+<figure data-figure="heaviest-on-top"></figure>
 
-Python's `heapq` is a min-heap, so the weights are stored as negatives to get the largest first. Java's `PriorityQueue` takes a reverse order instead.
+### Why it's correct
+
+The rule already says which stones to smash, so there is no choice to get wrong. We only have to find the right pair every time. The first stone out is the heaviest, and the next one out is the heaviest of the rest. The leftover goes back in before the next turn, so the heap always holds exactly the stones that are left.
+
+If several stones share a weight, it doesn't matter which one comes out. Equal stones leave the same pile behind.
+
+### Where it goes wrong
+
+- **Losing the leftover.** On `stones = [3, 9]`, throwing both stones away returns 0. The 9 should go back as a 6.
+- **Smashing the lightest pair.** On `stones = [2, 3, 10]`, the 2 and the 3 leave a 1, and then the 10 ends as a 9. Smashing the heaviest first gives 7, then 5, and 5 is the answer.
+- **Reading an empty heap.** On `stones = [5, 5]` nothing is left, so check for that and return 0.
+- **Using a min-heap.** Java's `PriorityQueue` puts the smallest on top, so give it the reverse order. Python has max-heap functions such as `heappop_max` from version 3.14. In an older version, store each weight as a negative.
+
+### Cost
+
+There are at most `n - 1` turns. Each one takes two stones out and puts at most one back, and each of those costs O(log n). Filling the heap costs no more than O(n log n). So the time is O(n log n), and the heap takes O(n) space.
