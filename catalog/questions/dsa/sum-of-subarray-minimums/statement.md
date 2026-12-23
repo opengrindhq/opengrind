@@ -1,4 +1,10 @@
-Take every contiguous piece of arr, which is a subarray, and find the smallest value in each piece. Pieces are told apart by where they sit, so two pieces with the same values in different places both count. Add those smallest values together over all the pieces. Because the total can be very large, return it modulo 10^9 + 7.
+You are given an array of integers, `arr`. A piece is a run of one or more neighbouring values. Find the smallest value in every piece, and return the sum of all those smallest values.
+
+<figure data-figure="question"></figure>
+
+Pieces are told apart by position, so two pieces that hold the same values in different places both count.
+
+The sum can be very large, so return it modulo 10^9 + 7.
 
 ## Constraints
 - 1 <= arr.length <= 3 * 10^4

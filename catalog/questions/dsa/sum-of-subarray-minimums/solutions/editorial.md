@@ -1,13 +1,54 @@
 ## Extend every starting point
 
-Fix a starting position and walk to the right, one value at a time. Keep the smallest value seen so far: that is the smallest value of the piece that ends here. Add it to the total, then move on. Doing this for every starting position covers every piece exactly once. The total is taken modulo 10^9 + 7 at the end.
+One smallest value is easy to find, but an array has a piece for every start and every end. We need all of their smallest values.
 
-It is correct and simple, but it visits about 4.5 × 10^8 pairs of positions for 30,000 values. That is far too many steps for the limit, so the time is O(n²).
+The simplest way is to visit every piece. Fix a start and take in one more value at a time. Only a smaller value can change the smallest one so far, so each piece takes one comparison.
+
+The picture below does this on the fourth example. Its grid has a cell for every piece: the row is the start, the column the end.
+
+<figure data-figure="every-piece"></figure>
+
+It is correct, because no piece is skipped. But 30,000 values have about 450 million pieces. That is O(n²) time and O(1) space, which is too slow.
 
 ## Count each value's reach with a monotonic stack
 
-Every piece has exactly one smallest value, so think of each value as owning the pieces in which it is the smallest. For a value at position i, count the starts it can pair with: going left, it owns the pieces until it meets a strictly smaller value. Count the ends it can pair with: going right, it owns them until it meets a smaller or equal value. The tie rule means a piece with two equal smallest values is owned only by the rightmost one.
+Look at the finished grid. The 5 fills six cells, and they form a block. That is no accident.
 
-Both counts come from one stack pass each. The stack holds positions with increasing values, and the entry left under a position is its nearest smaller neighbor. The contribution of position i is `arr[i] × left × right`. Summing these gives the answer in O(n) time and O(n) space.
+**A value stays the smallest until the piece grows into a smaller one.** So 5 has a fixed set of starts and a fixed set of ends, and any of those starts goes with any of those ends. If we know the two counts, one product adds the whole block: `value × left × right`.
 
-Walk through `arr = [2, 1]`. Going left to right, position 0 (value 2) has nothing smaller before it, so its left count is 1. Position 1 (value 1) pops the 2, so its left count is 2. Going right to left, position 1 has nothing smaller after it, so its right count is 1. Position 0 (value 2) finds the value 1 on top of the stack, which is not larger than 2, so its right count is 1 − 0 = 1. The contributions are 2 × 1 × 1 = 2 and 1 × 2 × 1 = 2, which add to 4.
+### Count the starts
+
+A value's starts reach back to the nearest smaller value before it. Scanning back from every position can cost O(n²), so keep a stack of the values that could still stop a later one.
+
+When a value arrives, pop everything that is not smaller than it. The new value is as small and closer to all that follows, so those can never matter again. What is left on top is the nearest smaller value. In the picture below, watch the second 7 pop the first and then stop at 5.
+
+<figure data-figure="left-reach"></figure>
+
+The values on the stack always rise from bottom to top. That is why it is called a monotonic stack.
+
+### Count the ends
+
+The ends are the same walk from the other side, with one difference. Two equal values in one piece would both claim it. So on this side an equal value stops the reach too, and only larger ones are popped. The later 7 then owns every piece that holds both.
+
+<figure data-figure="right-reach"></figure>
+
+### Add up the blocks
+
+Now multiply each value by its two counts. Each step below settles one block of the same grid.
+
+<figure data-figure="owned-blocks"></figure>
+
+### Why every piece is counted once
+
+Take any piece and its rightmost smallest value. Nothing before it in the piece is smaller, and nothing after it is smaller or equal. So the piece's start and end are both within that value's reach, and no other value in the piece can claim it. The blocks cover the grid with no gap and no overlap.
+
+The tie rule needs exactly one side. On `arr = [30000, 30000]` the answer is 90000:
+
+- **Equal values stop neither side.** Both claim the pair, and the code returns 120000.
+- **Equal values stop both sides.** Neither claims the pair, and the code returns 60000.
+
+### Cost
+
+Each position is pushed once and popped at most once in each pass. So this is O(n) time, even when one arrival pops many. The two counts and the stack take O(n) space.
+
+The sum can reach about 1.35 × 10^13 before the modulo. In C++ and Java, keep it in a 64-bit integer.
