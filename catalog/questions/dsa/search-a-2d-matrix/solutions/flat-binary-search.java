@@ -4,7 +4,8 @@ class Solution {
         int lo = 0, hi = m * n - 1;
         while (lo <= hi) {
             int mid = (lo + hi) >>> 1;
-            int value = matrix[mid / n][mid % n];
+            int row = mid / n, col = mid % n;
+            int value = matrix[row][col];
             if (value == target) return true;
             if (value < target) lo = mid + 1;
             else hi = mid - 1;

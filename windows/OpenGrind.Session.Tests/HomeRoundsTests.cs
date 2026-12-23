@@ -76,6 +76,11 @@ public class HomeRoundsTests
         Assert.Equal(L("frontend", "ml"), families);
         Assert.Equal("senior", band);
         Assert.Empty(Home.CompanyStart(new Preparing()).Families);
+        // A company without the level opens at the nearest it has, and with no years chosen at mid.
+        Assert.Equal("senior", HomeFile.LevelNear("staff", ["intern", "entry", "senior"]));
+        Assert.Equal("mid", HomeFile.LevelNear("entry", ["mid", "senior"]));
+        Assert.Equal("mid", HomeFile.LevelNear(null, ["entry", "mid", "senior"]));
+        Assert.Null(HomeFile.LevelNear("staff", []));
     }
 
     [Fact]

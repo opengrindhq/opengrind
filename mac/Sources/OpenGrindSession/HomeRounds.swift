@@ -73,6 +73,15 @@ extension HomeFile {
         return (families, years(of: preparing)?.band)
     }
 
+    private static let bands = ["intern", "entry", "mid", "senior", "staff", "principal"]
+
+    /// The level a company's page opens at, of those it has (`bands`): the one wanted, else the nearest under it, else the nearest over it. Mid
+    /// level when none is wanted, the level most people ask about.
+    public static func level(near wanted: String?, of bands: [String]) -> String? {
+        let next = (Self.bands.firstIndex(of: wanted ?? "mid") ?? -1) + 1
+        return Self.bands.prefix(next).last(where: bands.contains) ?? Self.bands.dropFirst(next).first(where: bands.contains) ?? bands.first
+    }
+
     /// Home's last line: the rounds with no tab.
     public func alsoHere(besides tabs: [Round]) -> [Round] {
         alsoHere.filter { id in !tabs.contains { $0.id == id } }.compactMap(round)

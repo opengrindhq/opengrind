@@ -275,7 +275,10 @@ export const WHOLE = "@whole";
 function target(laid, key, resolved, whole) {
   if (key === WHOLE) return whole ? { box: whole, own: whole } : null;
   const part = laid.parts[key];
-  if (part) return { box: part.box, own: drawnBox(laid, part), ...(part.tint ? { tint: part.tint } : {}) };
+  if (part) {
+    const tint = part.tint ?? linkBand(laid, key, part);
+    return { box: part.box, own: drawnBox(laid, part), ...(tint ? { tint } : {}) };
+  }
   const found = /^(.*)@(before|after)$/.exec(key);
   if (!found) return null;
   const [, list, side] = found;
@@ -369,6 +372,34 @@ function drawnBox(laid, part) {
   const boxes = part.items.map((i) => laid.items[i]).filter((item) => item.t === "box").map(itemBounds);
   const own = union(boxes);
   return own && contains(part.box, own) ? own : part.box;
+}
+
+/**
+ * The shape a bent or slanted link is tinted in: a closed band along its line, as wide as a straight link's. The box
+ * round such a link is mostly empty, and tinted whole it read as a part of its own. Null for a straight link, whose own
+ * box makes that band, and for a curved one.
+ */
+function linkBand(laid, key, part) {
+  if (!/\/edges#\d+$/.test(key)) return null;
+  const lines = part.items.map((i) => laid.items[i]).filter((item) => item.t === "line");
+  if (lines.length !== 1 || lines[0].curved || lines[0].fill) return null;
+  const pts = lines[0].pts.filter((p, i, all) => !i || Math.hypot(p[0] - all[i - 1][0], p[1] - all[i - 1][1]) > EPS);
+  const spread = (axis) => Math.max(...pts.map((p) => p[axis])) - Math.min(...pts.map((p) => p[axis]));
+  if (pts.length < 2 || spread(0) <= EPS || spread(1) <= EPS) return null;
+  const normals = pts.slice(1).map((p, i) => {
+    const [dx, dy] = [p[0] - pts[i][0], p[1] - pts[i][1]];
+    const long = Math.hypot(dx, dy);
+    return [-dy / long, dx / long];
+  });
+  // At a bend both sides meet on the line halfway between the two normals; a very sharp one is cut short.
+  const side = (by) => pts.map(([x, y], i) => {
+    const a = normals[Math.max(0, i - 1)];
+    const b = normals[Math.min(normals.length - 1, i)];
+    const k = by / Math.max(0.5, 1 + a[0] * b[0] + a[1] * b[1]);
+    return [x + (a[0] + b[0]) * k, y + (a[1] + b[1]) * k];
+  });
+  const left = side(TINT / 2);
+  return [...left, ...side(-TINT / 2).reverse(), left[0]];
 }
 
 const contains = (outer, inner) => inner[0] >= outer[0] - EPS && inner[1] >= outer[1] - EPS && inner[0] + inner[2] <= outer[0] + outer[2] + EPS && inner[1] + inner[3] <= outer[1] + outer[3] + EPS;
