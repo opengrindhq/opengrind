@@ -14,10 +14,16 @@ namespace OpenGrind.App;
 /// The Lists page: a card for each list that is yours or that we pick for your rounds, then every curated list by round, one line each.
 public sealed partial class ListsView
 {
-    public static string Line(IReadOnlyList<HomeFile.Card> cards) =>
-        cards.Any(c => c.Kind == HomeFile.CardKind.Goal) ? "Your goal first, then pinned lists, then lists you made"
-        : cards.Any(c => c.Kind != HomeFile.CardKind.Pick) ? "Your lists first, then our picks for your rounds"
-        : "One list for each of your rounds";
+    /// What the cards are, in the order they stand. `cards` is all of them, shown or behind See all.
+    public static string Line(IReadOnlyList<HomeFile.Card> cards)
+    {
+        var picks = cards.Any(c => c.Kind == HomeFile.CardKind.Pick);
+        var yours = cards.Any(c => c.Kind is not (HomeFile.CardKind.Pick or HomeFile.CardKind.Goal));
+        if (cards.Any(c => c.Kind == HomeFile.CardKind.Goal))
+            return !picks ? "Your goal first, then pinned lists, then lists you made" : yours ? "Your goal first, then your lists and our picks" : "Your goal first, then our picks for your rounds";
+        if (!yours) return "One list for each of your rounds";
+        return picks ? "Your lists first, then our picks for your rounds" : "Pinned lists first, then lists you made";
+    }
 
     /// How many cards stand side by side.
     public static int CardColumns(double width) => width < 720 ? 2 : 3;
@@ -36,6 +42,8 @@ public sealed partial class ListsView : UserControl
     private readonly ContentPresenter heading = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 24, 0, 0) };
     private readonly EqualRows cards = new(14, 14) { Margin = new Thickness(0, 12, 0, 0) };
     private readonly StackPanel groups = new() { Margin = new Thickness(0, 26, 0, 0) };
+    private readonly StackPanel page;
+    private readonly ScrollViewer scroller;
     private readonly OpenGrindButton make = new(PlusLabel.Make("New list"), OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Page);
 
     public ListsView(AppModel app)
@@ -51,10 +59,10 @@ public sealed partial class ListsView : UserControl
         var top = new Grid();
         top.Children.Add(new ScreenTitle("Lists"));
         top.Children.Add(make);
-        var page = Ui.Column(0, top, new PreparingLine(app) { Margin = new Thickness(0, 4, 0, 0) }, heading, cards, groups);
+        page = Ui.Column(0, top, new PreparingLine(app) { Margin = new Thickness(0, 4, 0, 0) }, heading, cards, groups);
         page.Margin = new Thickness(Metrics.PageMargin, Metrics.PageTop, Metrics.PageMargin, Metrics.PageMargin);
         page.SizeChanged += (_, e) => cards.Columns = CardColumns(e.NewSize.Width);
-        var scroller = new ScrollViewer
+        scroller = new ScrollViewer
         {
             Content = page, HorizontalScrollMode = ScrollMode.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -121,6 +129,8 @@ public sealed partial class ListsView : UserControl
         {
             app.SetMemo(FoldedMemo, round.Id == open?.Rounds.FirstOrDefault() ? null : round.Id);
             ShowGroups();
+            // They open at the page's end, under the window's edge: the page goes down to them.
+            if (app.Memo(FoldedMemo) is not null) DispatcherQueue.TryEnqueue(ShowEnd);
         }, open?.Rounds.FirstOrDefault()));
         also.Margin = new Thickness(0, 18, 0, 0);
         if (open is not null)
@@ -131,6 +141,16 @@ public sealed partial class ListsView : UserControl
         }
         groups.Children.Add(Hairline.Make());
         groups.Children.Add(also);
+    }
+
+    /// Scrolls to the page's end, or to the last group's top where it is taller than the window. Its rows are laid out first: until then the
+    /// page still ends where it did.
+    private void ShowEnd()
+    {
+        if (groups.Children.LastOrDefault() is not FrameworkElement last) return;
+        scroller.UpdateLayout();
+        var top = last.TransformToVisual(page).TransformPoint(default).Y;
+        scroller.ChangeView(null, Math.Min(scroller.ScrollableHeight, top), null);
     }
 
     private Grid Group(HomeFile.Group group)
