@@ -1536,19 +1536,21 @@ public sealed partial class OptionalDateField : UserControl
 
     public event Action<DateTimeOffset?>? Changed;
 
-    public OptionalDateField()
+    /// `onPage`: taller and the panel's colour, on a card over a page. In a sheet it is a sunken well.
+    public OptionalDateField(bool onPage = false)
     {
+        var height = onPage ? 34 : Metrics.FieldHeight;
         earliest = Earliest(null, DateTimeOffset.Now);
-        picker = new CalendarDatePicker { FontSize = 13, FontFamily = Typefaces.Ui(13), Height = Metrics.FieldHeight, MinWidth = 0, Padding = new Thickness(9, 0, 9, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
+        picker = new CalendarDatePicker { FontSize = 13, FontFamily = Typefaces.Ui(13), Height = height, MinWidth = 0, Padding = new Thickness(onPage ? 11 : 9, 0, onPage ? 11 : 9, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetName(picker, "Interview date");
         foreach (var state in new[] { "", "PointerOver", "Pressed", "Disabled" })
         {
-            picker.Resources[$"CalendarDatePickerBackground{state}"] = Palette.Sunken;
+            picker.Resources[$"CalendarDatePickerBackground{state}"] = onPage ? Palette.Panel : Palette.Sunken;
             picker.Resources[$"CalendarDatePickerBorderBrush{state}"] = Palette.Line2;
             picker.Resources[$"CalendarDatePickerForeground{state}"] = Palette.Label;
         }
         picker.Resources["CalendarDatePickerBorderThemeThickness"] = new Thickness(1);
-        picker.CornerRadius = new CornerRadius(7);
+        picker.CornerRadius = new CornerRadius(onPage ? 9 : 7);
         picker.DateChanged += (_, args) =>
         {
             if (setting) return;
@@ -1562,7 +1564,7 @@ public sealed partial class OptionalDateField : UserControl
         var clear = new PlainButton { Content = new Grid { Width = 22, Height = 22, Background = Sheet.Clear, Children = { round, cross } }, AllowFocusOnInteraction = false, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(clear, "No interview date");
         clear.Click += (_, _) => Set(null, raise: true);
-        var withDate = new Grid { MinHeight = Metrics.FieldHeight, ColumnSpacing = 6 };
+        var withDate = new Grid { MinHeight = height, ColumnSpacing = 6 };
         withDate.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         withDate.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetColumn(clear, 1);
@@ -1572,7 +1574,7 @@ public sealed partial class OptionalDateField : UserControl
 
         var words = Ui.Text("Optional", 13, Palette.Label3);
         words.VerticalAlignment = VerticalAlignment.Center;
-        var button = new PlainButton { Content = new FieldChrome(words), MinWidth = 110, AllowFocusOnInteraction = false };
+        var button = new PlainButton { Content = new FieldChrome(words, height, onPage), MinWidth = 110, AllowFocusOnInteraction = false };
         AutomationProperties.SetName(button, "Interview date, optional");
         button.Click += (_, _) => Set(DateTimeOffset.Now.AddDays(21), raise: true);
         optional = button;

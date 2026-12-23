@@ -395,8 +395,14 @@ public static partial class SharedTour
                 app.Go(AppModel.Section.History);
                 app.Go(AppModel.Section.Lists);
                 // A sample list of your own is found by its name: its id is made with it.
-                var own = sampleLists.TryGetValue(argument, out var named) ? app.Progress.MyLists.FirstOrDefault(l => l.Name == named)?.Id : null;
-                app.Open(new AppModel.Route.List(own ?? argument));
+                var (listName, listBox) = argument.Split('/') is [var asked, var over] ? (asked, over) : (argument, "");
+                var own = sampleLists.TryGetValue(listName, out var named) ? app.Progress.MyLists.FirstOrDefault(l => l.Name == named)?.Id : null;
+                app.Open(new AppModel.Route.List(own ?? listName));
+                // `/goal`, `/menu` or `/add`: with that open over it.
+                HomeTourRequest.Shared.Box = listBox switch
+                {
+                    "goal" => new HomeTourRequest.BoxType.Goal(), "menu" => new HomeTourRequest.BoxType.Menu(), "add" => new HomeTourRequest.BoxType.Add(), _ => null,
+                };
                 return true;
             case "goal":
                 app.Go(AppModel.Section.History);

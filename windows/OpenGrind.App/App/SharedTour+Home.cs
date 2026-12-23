@@ -12,6 +12,10 @@ public sealed class HomeTourRequest
         public sealed record Change : BoxType;
         public sealed record More : BoxType;
         public sealed record Company(string Text) : BoxType;
+        /// An open list's: the goal box, the ⋯ menu, and Add questions.
+        public sealed record Goal : BoxType;
+        public sealed record Menu : BoxType;
+        public sealed record Add : BoxType;
     }
 
     private BoxType? box;

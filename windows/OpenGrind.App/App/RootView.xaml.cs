@@ -404,8 +404,7 @@ public sealed partial class LibraryScreen : Grid
         AppModel.Route.Question q => new QuestionView(app, q.Id),
         AppModel.Route.SystemDesignQuestion s => new SystemDesignQuestionView(app, s.Id),
         AppModel.Route.Story s => new StoryPage(app, s.Id),
-        // The goal's list is the Goal page, wherever it is opened from.
-        AppModel.Route.List l => app.Progress.Goal is { } goal && app.ShowsGoalPage(l.Id) ? new GoalPage(app, goal) : new ListDetailView(app, l.Id),
+        AppModel.Route.List l => new ListDetailView(app, l.Id),
         _ => Pending("This page", "doc", withBack: true),
     };
 

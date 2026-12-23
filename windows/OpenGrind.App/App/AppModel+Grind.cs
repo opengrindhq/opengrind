@@ -491,7 +491,6 @@ public sealed partial class AppModel
         {
             if (progress.Goal?.List == id) { UpdateProgress(p => p with { Goal = null }); Show(Section.Home); } else Back();
         }
-        ListFoldMemory.List(id, Defaults).Forget();
         // Not `ClearGoal`: that would keep this list, now gone, as the last one worked in.
         UpdateProgress(p => p with
         {

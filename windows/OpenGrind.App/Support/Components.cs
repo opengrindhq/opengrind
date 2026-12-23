@@ -368,19 +368,28 @@ public sealed partial class OpenGrindButton : PlainButton
     /// `Page` is a page's own tools: Random question, New list, Add questions.
     public enum Size { Small, Regular, Page, Medium, Large }
 
+    /// How a secondary button stands: at rest; lit, because what it names is so (a pinned list, your goal); or held, while its card is open.
+    public enum Standing { Rest, Lit, Held }
+
+    /// The sides of a button that is one glyph.
+    public const double GlyphInset = 9;
+
     private readonly Kind kind;
     private readonly Border face;
     private readonly Border hoverLayer;
+    private readonly Border? sheen;
+    private Standing standing;
+    private bool hovering;
 
-    /// `label` is the words, or a row of a glyph and words (`Ui.Row`).
-    public OpenGrindButton(UIElement label, Kind kind = Kind.Secondary, Size size = Size.Regular)
+    /// `label` is the words, or a row of a glyph and words (`Ui.Row`). `inset`: from its edge to them, where that isn't the size's own.
+    public OpenGrindButton(UIElement label, Kind kind = Kind.Secondary, Size size = Size.Regular, double? inset = null)
     {
         this.kind = kind;
         var radius = size switch { Size.Small => 7, Size.Regular => 8, Size.Page or Size.Medium => 9, _ => 10 };
-        var inset = Inset(size);
+        var side = inset ?? Inset(size);
         var shape = new CornerRadius(radius);
         hoverLayer = new Border { CornerRadius = shape };
-        var content = new Grid { Padding = new Thickness(inset, 0, inset, 0) };
+        var content = new Grid { Padding = new Thickness(side, 0, side, 0) };
         content.Children.Add(label);
         if (label is FrameworkElement fe) { fe.VerticalAlignment = VerticalAlignment.Center; fe.HorizontalAlignment = HorizontalAlignment.Center; }
         var layers = new Grid();
@@ -397,7 +406,7 @@ public sealed partial class OpenGrindButton : PlainButton
                 face.Background = Palette.Raised;
                 face.BorderBrush = Palette.Line2;
                 face.BorderThickness = new Thickness(1);
-                layers.Children.Add(new Border { CornerRadius = new CornerRadius(radius - 1), BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Palette.Highlight });
+                layers.Children.Add(sheen = new Border { CornerRadius = new CornerRadius(radius - 1), BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Palette.Highlight });
                 Foreground = Palette.Label;
                 break;
             case Kind.Ghost:
@@ -460,15 +469,32 @@ public sealed partial class OpenGrindButton : PlainButton
         return block;
     }
 
+    public Standing Stands
+    {
+        get => standing;
+        set
+        {
+            if (standing == value) return;
+            standing = value;
+            Restyle(hovering, false);
+        }
+    }
+
     private void Restyle(bool hovering, bool pressed)
     {
+        this.hovering = hovering;
         switch (kind)
         {
             case Kind.Primary:
                 hoverLayer.Background = pressed ? new SolidColorBrush(Palette.Rgba(0, 0, 0, 0.12)) : hovering ? new SolidColorBrush(Palette.Rgba(255, 255, 255, 0.08)) : null;
                 break;
             case Kind.Secondary:
-                face.Background = hovering ? Palette.Raised2 : Palette.Raised;
+                var isLit = standing == Standing.Lit;
+                face.Background = isLit ? Palette.AccentTint : hovering || standing == Standing.Held ? Palette.Raised2 : Palette.Raised;
+                face.BorderBrush = isLit ? null : standing == Standing.Held ? Palette.AccentRing : Palette.Line2;
+                hoverLayer.Background = isLit && hovering ? Palette.AccentTint : null;
+                if (sheen is not null) sheen.Opacity = isLit ? 0 : 1;
+                Foreground = isLit ? Palette.AccentText : Palette.Label;
                 break;
             case Kind.Ghost:
                 hoverLayer.Background = hovering || pressed ? Palette.Fill : null;
