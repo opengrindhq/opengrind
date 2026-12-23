@@ -1,6 +1,10 @@
-You are given a grid of 0s and 1s. A 1 is land and a 0 is water. An island is a group of land cells joined up, down, left or right; cells that touch only at a corner are not joined. Cells outside the grid count as water.
+You are given a grid of 0s and 1s, where 1 is land and 0 is water. An island is a group of land cells joined up, down, left or right. Cells that touch only at a corner are not joined.
 
-Return the area of the largest island, which is the number of land cells in it. If the grid has no land, return 0.
+Return the area of the largest island: the number of cells in it. If there is no land, return 0.
+
+The picture shows the last example. Its islands have 2, 4 and 1 cells, so the answer is 4.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

@@ -13,8 +13,8 @@ class Solution {
             }
         }
         Map<String, List<String>> groups = new HashMap<>();
-        for (String email : parent.keySet()) {
-            groups.computeIfAbsent(find(parent, email), k -> new ArrayList<>()).add(email);
+        for (String member : parent.keySet()) {
+            groups.computeIfAbsent(find(parent, member), k -> new ArrayList<>()).add(member);
         }
         List<List<String>> result = new ArrayList<>();
         for (Map.Entry<String, List<String>> group : groups.entrySet()) {

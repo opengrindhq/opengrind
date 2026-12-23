@@ -1,25 +1,30 @@
 ## Pattern
 
-Try a choice, follow it through, and take it back when it leads nowhere.
+Backtracking: try a choice, follow it through, and take it back when it leads nowhere. Pick the choice with the fewest options first.
 
 ## Key insight
 
-Each blank has only a few digits that fit. Try them one at a time. When a blank has none left, undo the choice that led there and try the next one. Filling the blank with the fewest options first keeps the number of choices small.
+A blank can hold only the digits missing from its row, its column and its box together. Try them one at a time, and go back when a later blank has none left. A blank with one digit left needs no guess, so fill the blank with the fewest options first.
 
 ## Questions that lead there
 
-1. For one blank, which digits does its row rule out? Its column? Its 3 by 3 box?
-2. When a blank has two digits that fit, does the choice matter?
-3. Can a choice that looks fine now leave some later blank with no digit at all?
-4. What do you have to remember so that you can take a choice back?
-5. Which blank should you fill first, so that a dead end shows up sooner?
+1. Show `question`. For one blank, which digits are ruled out, and by what?
+2. Show `one-blank` with only the blank. What does its row rule out? Then its column? Then its box? Show each group after the learner answers.
+3. If two digits fit a blank, can you tell from that blank alone which is right?
+4. Suppose you write the first digit that fits and move on. What could go wrong later? Show `reading-order`, then step to the blank where nothing fits.
+5. Which earlier blank should you go back to, and what has to be undone on the way? Step on through the picture.
+6. Why does this never miss the answer?
+7. On that board, was there a blank that needed no guess at the start? What would you fill first? Show `fewest-first`, then step through it.
+8. What do you do when the lowest count is 2? What does a count of 0 tell you?
+9. How can you count the digits that fit without reading the row, column and box each time?
 
 ## Traps
 
-- **Forgetting the boxes.** A digit can be free in its row and column and still clash in its box. Let them run `box-only-trap`.
-- **Never going back.** Taking the first digit that fits can paint the board into a corner. Let them run `dead-end-trap`.
+- **Forgetting the box.** A digit can be missing from its row and column and still clash in its box. Show the blank whose box rules out the 7, then let them run `example-4`.
+- **Never going back.** Keeping the first digit that fits can leave a later blank with nothing. Let them run `dead-end-trap`.
+- **Not clearing the blank.** A failed digit left on the board still blocks its row, column and box. Ask what the next check would see. With bit sets, the digit must also leave its row's set, its column's and its box's. `example-4` has a dead end two blanks after the wrong choice.
 
 ## Prerequisites
 
-- Recursion, and what happens to a change on the way back up.
-- Using a bit set to hold which digits are already in use.
+- Recursion, and what has to be undone on the way back up.
+- Using the bits of a number as a small set.
