@@ -10,4 +10,4 @@ Return each path as the list of its values, from the root down to the leaf. The 
 
 - The tree has `0` to `5000` nodes.
 - `-1000 <= node value <= 1000`
-- `-1000 <= target_sum <= 1000`
+- `-2000 <= target_sum <= 2000`
