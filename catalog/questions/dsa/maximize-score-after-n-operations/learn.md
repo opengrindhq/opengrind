@@ -1,28 +1,32 @@
 ## Pattern
 
-Pairing numbers over ordered turns, where a score depends on which numbers are already gone and on how far into the game we are.
+Bitmask dynamic programming: one best score for each set of removed numbers.
 
 ## Key insight
 
-What can still be earned depends only on which numbers are left, not on the order of the earlier turns. The turn number is set by how many numbers are gone. So each set of removed numbers only needs solving once, and its best total can be reused.
+Games that removed the same numbers have the same choices left, on the same turn. So only the best score for each set matters.
 
 ## Questions that lead there
 
-1. Take the numbers 2, 4, 3 and 6. How many ways are there to pair them over two turns, and what does each way score?
-2. Does the multiplier for the second turn depend on which pair went first, or only on how many turns have passed?
-3. If two different opening turns leave the same numbers behind, can the best finish differ between them?
-4. What could you store for each set of removed numbers, so you never work out the same finish twice?
-5. For 14 numbers, how many sets of removed numbers are there, and how would you write one down compactly?
-6. Given a table of best totals, which entry answers the question, and which earlier entries feed it?
+1. Show `question`. If 8 and 9 go on turn 1, what do they score? What would they score on turn 2?
+2. Would you take the pair with the biggest gcd first? What does that total for these four numbers?
+3. How could you be sure to find the best game, with no cleverness at all? Show `every-order`, then step through it.
+4. Suppose the list were longer, and those four numbers were gone after two turns. In how many orders could that have happened?
+5. Which turn comes next in each of those games, and which numbers can it take?
+6. So which of their scores is worth keeping?
+7. What would you store, then, and for which sets? Show `removed-sets`, then step through it.
+8. How can one integer say which of the 14 numbers are gone?
+9. In what order can you go through those integers, so that a set's score is final before you play on from it?
 
 ## Traps
 
-- **Largest gcd first.** The candidate takes the biggest gcd on turn 1, reasoning that it should earn the most. Ask: what multiplier does that gcd get, and what could it earn on a later turn? Let them run `biggest-gcd-first`.
-- **Turn counted from zero.** The first turn scores nothing, so the multiplier starts at 0. Ask: what does the first pair multiply? Let them run `two-equal-pairs`.
-- **Sorting first and pairing neighbours.** The candidate sorts the numbers and pairs the ones next to each other. Ask: why should the numbers with the biggest gcd be paired together? Let them run `biggest-gcd-first`.
+- **Largest gcd first.** Ask: "Which turn would you like your biggest gcd to land on?" Let them run `biggest-gcd-first`.
+- **Turn counted from zero.** Ask: "What is the first pair multiplied by?" Let them run `two-equal-pairs`.
+- **Sorting and pairing neighbours.** Ask: "Must two close numbers share a large gcd?" Let them run `biggest-gcd-first`, where 2 and 3 become neighbours.
+- **Taking the turn from the loop position.** Ask how many numbers are gone at this set. Let them run `powers-of-two`, which has three turns.
 
 ## Prerequisites
 
-- Greatest common divisor, and how to compute it.
-- Setting, clearing and testing single bits in an integer.
-- Filling a table from smaller cases, and reading the answer from the last entry.
+- The greatest common divisor, and a way to compute it.
+- Setting and testing one bit of an integer.
+- Filling a table from smaller cases to larger ones.

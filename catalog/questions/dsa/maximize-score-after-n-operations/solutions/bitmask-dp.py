@@ -18,7 +18,8 @@ def max_score(nums: list[int]) -> int:
                 if (mask >> j) & 1:
                     continue
                 nxt = mask | (1 << i) | (1 << j)
-                score = dp[mask] + turn * gcd(nums[i], nums[j])
-                if score > dp[nxt]:
-                    dp[nxt] = score
+                common = gcd(nums[i], nums[j])
+                gain = turn * common
+                score = dp[mask] + gain
+                dp[nxt] = kept = max(dp[nxt], score)
     return dp[full]
