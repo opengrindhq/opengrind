@@ -36,12 +36,23 @@ struct HomeNumbersTests {
         #expect(HomeProgress.tileColumns(tiles: 7, width: 100) == 1, "at least one")
     }
 
-    @Test func homesShortListsSitBesideTheTallFirstTileInTwoRows() {
-        #expect(HomeLayout.featuredRows(6)! == (2, 3), "as the design has six")
-        #expect(HomeLayout.featuredRows(7)! == (3, 3), "Codebase's makes seven")
-        #expect(HomeLayout.featuredRows(5) == nil && HomeLayout.featuredRows(8) == nil, "any other number is an even grid")
-        #expect(HomeLayout.gridColumns(tiles: 6, width: 800) == 3 && HomeLayout.gridColumns(tiles: 7, width: 800) == 4, "two rows, never a third")
-        #expect(HomeLayout.gridColumns(tiles: 7, width: 600) == 2)
+    @Test func homesListsGoUnderTheQuestionsOnlyInASmallWindow() {
+        let smallest = HomeLayout(width: 1100 - 236 - 2 * Metrics.pageMargin)
+        #expect(smallest.isStacked && smallest.companyWidth == 236)
+        let usual = HomeLayout(width: 1440 - 236 - 2 * Metrics.pageMargin)
+        #expect(!usual.isStacked && usual.rail == 328 && usual.gap == 56 && usual.companyWidth == 236)
+        let wide = HomeLayout(width: 1920 - 236 - 2 * Metrics.pageMargin)
+        #expect(wide.rail == 340 && wide.gap == 84 && wide.companyWidth == 330)
+        #expect(HomeLayout(width: 960).companyWidth < 236, "a tighter row keeps its name's room")
+    }
+
+    @Test func aCardStaysWholeInsideThePanel() {
+        let room = CGSize(width: 800, height: 600), card = CGSize(width: 300, height: 200)
+        func origin(_ control: CGRect, _ edge: HorizontalEdge = .leading) -> CGPoint { CardPopoverPlace.origin(card: card, control: control, edge: edge, gap: 8, in: room) }
+        #expect(origin(CGRect(x: 40, y: 50, width: 80, height: 20)) == CGPoint(x: 40, y: 78), "under its control")
+        #expect(origin(CGRect(x: 640, y: 50, width: 100, height: 20), .trailing) == CGPoint(x: 440, y: 78), "ending where it ends")
+        #expect(origin(CGRect(x: 40, y: 560, width: 80, height: 20)) == CGPoint(x: 40, y: 352), "over it, with no room under it")
+        #expect(origin(CGRect(x: 700, y: 50, width: 80, height: 20)).x == 490, "never past the panel's edge")
     }
 
     @Test func everyKindOfWorkFitsOneRowAtTheSmallestWindow() {
@@ -73,25 +84,57 @@ struct HomeNumbersTests {
 @MainActor
 @Suite("What Home reads", .serialized)
 struct HomeDataAppTests {
-    @Test("Home shows its short lists and areas from the catalog, and the categories it has a drawing for, never a paused one",
+    @Test("A tab shows ten of its round's questions and the round's whole count, and its short lists are in the catalog",
           .enabled(if: BundledPaths.available, "run mac/scripts/bundle-shards.sh first"))
-    func categories() async throws {
+    func rounds() async throws {
         let temp = TemporaryDirectory()
         let app = RoomFixtures.app(root: temp.url, questionsOnDisk: false)
         try await eventually { app.repo != nil }
+        for round in HomeFile.shared.rounds where round.shows != .none {
+            let data = HomeData.read(app, round: round)
+            #expect(data.isRead && data.round == round.id)
+            #expect(data.rows.count == min(10, data.total) && Set(data.rows.map(\.id)).count == data.rows.count, "\(round.name): \(data.rows.count) of \(data.total)")
+            #expect(round.lists.allSatisfy { app.list($0) != nil }, "\(round.name)")
+        }
+    }
 
-        let plain = HomeData.read(app)
-        #expect(plain.isRead)
-        #expect(plain.categories.allSatisfy { $0.category.count > 0 }, "only categories that have questions")
-        #expect(plain.categories.map(\.category.id) == app.shownCategories.map(\.id).filter { HomeArtKind(rawValue: $0) != nil })
-        #expect(plain.categories.map(\.category.id) == app.shownCategories.map(\.id), "every shown category has a drawing, Codebase's too")
-        #expect(plain.categories.allSatisfy { $0.art.rawValue == $0.category.id })
+    @Test("Random question opens one of the round, Another takes its place, and Back is still Home's tab",
+          .enabled(if: BundledPaths.available, "run mac/scripts/bundle-shards.sh first"))
+    func random() async throws {
+        let temp = TemporaryDirectory()
+        let app = RoomFixtures.app(root: temp.url, questionsOnDisk: false)
+        try await eventually { app.repo != nil }
+        let design = try #require(HomeFile.shared.round("system-design"))
+        app.go(.home)
+        app.setMemo("round", design.id)
+        app.openRandomQuestion(of: design)
+        let first = try #require(app.path.last?.answeredQuestion)
+        #expect(app.randomRound?.id == design.id)
+        app.openAnotherRandomQuestion()
+        let second = try #require(app.path.last?.answeredQuestion)
+        #expect(second != first && app.path.count == 1 && app.randomRound?.id == design.id)
+        app.back()
+        #expect(app.section == .home && app.path.isEmpty && app.memo("round") == design.id)
+        app.openQuestion(first)
+        #expect(app.randomRound == nil, "one you picked yourself offers no other")
+    }
 
-        #expect(plain.starters.map(\.id) == HomeData.starterLists.map(\.id), "every short list Home names is in the catalog")
-        let codebase = try #require(plain.starters.first { $0.id == "codebase-core" }, "the AI-assisted rounds card")
-        #expect(codebase.name == "AI-assisted rounds" && codebase.art == .debugReview && codebase.meta.hasPrefix("AI-ASSISTED ROUNDS · "))
-        #expect(plain.starters.allSatisfy { $0.meta.hasSuffix("questions") }, "each says its real size")
-        #expect(!plain.areas.isEmpty && plain.areas.allSatisfy { app.list($0.id) != nil })
+    @Test("The first screen keeps what was chosen, and Just looking around changes nothing")
+    func firstScreen() {
+        let temp = TemporaryDirectory()
+        let app = RoomFixtures.app(root: temp.url, questionsOnDisk: false)
+        app.isOnboardingPresented = true
+        #expect(app.windowScreen.key == "first-launch" && !app.isWindowFree)
+        var chosen = Preparing()
+        chosen.toggle("ml")
+        chosen.toggle("swe")
+        #expect(chosen.choices == ["swe", "ml"] && !chosen.isComplete, "in the order offered, whichever was first")
+        chosen.years = "3-5"
+        app.completeOnboarding(chosen)
+        #expect(app.windowScreen.key == "library" && app.settings.preparing == chosen)
+        app.isOnboardingPresented = true
+        app.completeOnboarding()
+        #expect(app.settings.preparing == chosen)
     }
 }
 

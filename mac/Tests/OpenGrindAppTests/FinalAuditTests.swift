@@ -131,12 +131,13 @@ struct FinalAuditAppTests {
         let app = TestApp.make(options: LaunchOptions.parse(["/x/OpenGrind", "--data-root=\(temp.url.path)"]))
         #expect(app.repo == nil)
         #expect(app.isCatalogOpening)
-        #expect(!HomeData.read(app).isRead, "Home doesn't say there are no questions")
+        let coding = HomeFile.shared.rounds[0]
+        #expect(!HomeData.read(app, round: coding).isRead, "Home doesn't say there are no questions")
         app.setGoal(title: "Onsite", list: "a-curated-list")
         #expect(app.goalList == nil && !app.goalNeedsAList, "nothing says the list is gone, or asks for another")
         app.catalogOpenFinished = true
         #expect(!app.isCatalogOpening)
-        #expect(HomeData.read(app).isRead)
+        #expect(HomeData.read(app, round: coding).isRead)
         #expect(app.goalNeedsAList, "the catalog came back without it")
     }
 

@@ -262,8 +262,6 @@ final class AppModel {
     var isKeySheetPresented = false
     /// The key sheet waits for the plan sheet to go first: two sheets can't be up at once.
     @ObservationIgnored var keySheetAfterPlanSheet = false
-    /// Onboarding asked to sign in to the plan: the sign-in sheet opens once onboarding's sheet has gone.
-    @ObservationIgnored var signInAfterOnboarding = false
     /// `ownKeysCanRun`, kept for what it was worked out from.
     @ObservationIgnored var ownKeysMemo: (key: Int, value: Bool)?
     @ObservationIgnored lazy var planCache = PlanCache(fileURL: paths.planFile)
@@ -454,6 +452,7 @@ final class AppModel {
     @ObservationIgnored var keysAcceptedThisRun: [APIKeyAccount: Int] = [:]
     /// How long Start waits for a provider's answer about a key before starting without it.
     @ObservationIgnored var keyCheckTimeout: Duration = .seconds(5)
+    /// The first screen is up, over the whole window: what you are preparing for (`FirstLaunchView`).
     var isOnboardingPresented = false
     /// Clear goal is being confirmed. Asked from the window's root too, except in the goal's own sheet, where nothing at the root can show.
     var asksToClearGoal = false
@@ -505,7 +504,7 @@ final class AppModel {
     private var speechDownloadsMade = false
     /// The microphone permission as last seen: read at launch, when the app comes back to the
     /// front (System Settings may have changed it), and after the app asks. Observed, so the
-    /// start screen and the welcome sheet follow it.
+    /// start sheet follows it.
     private(set) var microphone = SpeechStack.microphoneAuthorization
     @ObservationIgnored private var becameActiveObserver: (any NSObjectProtocol)?
     @ObservationIgnored static let onboardingDefaultsKey = "onboardingCompleted"
@@ -901,8 +900,7 @@ final class AppModel {
     /// assessment from a list).
     func startRandomInterview(from ids: [String]? = nil) { startRandom(.interview, from: ids) }
 
-    /// Help → Welcome to OpenGrind…, refused while an interview is open (its microphone check
-    /// would open a second input while the interview listens).
+    /// Help → Welcome to OpenGrind…: the first screen again, with what was chosen. Never over a room or a sheet.
     func presentWelcome() {
         guard isWindowFree else { return }
         isOnboardingPresented = true
@@ -1204,7 +1202,9 @@ final class AppModel {
         return settings.appIconMatchesAccent ? ColorTheme.named(settings.accent) : .default
     }
 
-    func completeOnboarding() {
+    /// The first screen is done with: what was chosen is kept, or with nil ("Just looking around") whatever was there stays.
+    func completeOnboarding(_ chosen: Preparing? = nil) {
+        if let chosen { settings.preparing = chosen }
         defaults.set(true, forKey: Self.onboardingDefaultsKey)
         isOnboardingPresented = false
     }

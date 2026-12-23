@@ -23,7 +23,7 @@ class Suites(unittest.TestCase):
 
     def test_the_repository_has_its_budget_suites_by_their_own_names(self):
         suites = budget_suites.budget_suites(Path(__file__).resolve().parents[2])
-        self.assertIn("OpenGrindAppTests.HomeArtCostTests/", suites)
+        self.assertIn("OpenGrindAppTests.SheetOpeningTests/", suites)
         self.assertIn("OpenGrindRunnerTests.ComparatorTests/", suites)
         self.assertNotIn("OpenGrindRunnerTests.CompareModeTests/", suites, "a file's name, not a suite")
 
