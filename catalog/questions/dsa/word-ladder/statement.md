@@ -1,8 +1,10 @@
-A word ladder turns one word into another, one letter at a time. Each move changes exactly one letter of the current word, and the word you move to must be on the list `word_list`. The starting word, `begin_word`, does not need to be on the list.
+A word ladder turns `begin_word` into `end_word`, one letter at a time. Each move changes exactly one letter, and the word it makes must be on the list `word_list`.
 
-The ladder must finish on `end_word`, so `end_word` has to be on the list as well.
+<figure data-figure="question"></figure>
 
-Given `begin_word`, `end_word` and `word_list`, return the number of words in the shortest ladder from `begin_word` to `end_word`, counting both ends. Return 0 if no ladder exists.
+Return the number of words in the shortest ladder, counting both `begin_word` and `end_word`. Return 0 if there is no ladder.
+
+`begin_word` may or may not be on the list. `end_word` must be on it to be reached.
 
 ## Constraints
 
