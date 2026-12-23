@@ -4,6 +4,8 @@ def jump(nums: list[int]) -> int:
     fewest = [0] + [n] * (n - 1)
     for j in range(1, n):
         for i in range(j):
-            if i + nums[i] >= j:
-                fewest[j] = min(fewest[j], fewest[i] + 1)
+            far = i + nums[i]  # where the longest jump from cell i lands
+            if far >= j:
+                count = fewest[i] + 1
+                fewest[j] = min(fewest[j], count)
     return fewest[n - 1]

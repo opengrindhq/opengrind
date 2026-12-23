@@ -15,12 +15,17 @@ public:
         while (!stack.empty()) {
             auto [r, c] = stack.back();
             stack.pop_back();
+            // A cell on one of its four sides that still has the old colour joins the region.
+            vector<pair<int, int>> joined;
             for (int k = 0; k < 4; k++) {
                 int nr = r + dr[k], nc = c + dc[k];
                 if (nr >= 0 && nr < m && nc >= 0 && nc < n && image[nr][nc] == old) {
-                    image[nr][nc] = color;
-                    stack.push_back({nr, nc});
+                    joined.push_back({nr, nc});
                 }
+            }
+            for (auto [nr, nc] : joined) {
+                image[nr][nc] = color;
+                stack.push_back({nr, nc});
             }
         }
         return image;
