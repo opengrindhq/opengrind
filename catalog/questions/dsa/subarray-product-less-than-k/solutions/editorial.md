@@ -18,13 +18,13 @@ When a walk from one start gets too big, the next start holds the same values wi
 
 So keep one run, from `left` to `right`, and its product. This run is called a window. Take in one value on the right. While the product is at least `k`, divide out the value at `left` and move `left` one place right.
 
-That leaves the longest run ending at `right` whose product is below `k`. Any later start inside the window gives a shorter run, which only leaves values out, so it counts too. So the number of runs that end at `right` is the number of starts in the window: `right - left + 1`.
+That leaves the longest run ending at `right` whose product is below `k`. Any later start inside the window gives a shorter run, which only leaves values out, so it counts too. So the number of runs that end at `right` and count is the number of starts in the window: `right - left + 1`.
 
 The picture below runs this on the same list. This time each step settles a column: every run that ends at `right`. Watch the green cells, and check that there is one for each box in the window.
 
 <figure data-figure="window"></figure>
 
-The coloured cells are the same eleven as before. This technique is called a sliding window.
+The cells that count are the same eleven as before. This technique is called a sliding window.
 
 ### Why nothing is missed
 

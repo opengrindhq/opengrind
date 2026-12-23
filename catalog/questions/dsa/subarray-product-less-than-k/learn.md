@@ -23,7 +23,7 @@ Every value is at least 1, so a run's product never gets smaller as the run grow
 
 - **Counting a product equal to k.** Ask: "Is 2 below 2?" Let them run `exact-product-trap`.
 - **Adding one for each right end.** Ask: "How many runs end at the second value?" Let them run `ones-count-trap`.
-- **Forgetting that k can be 0 or 1.** Ask: "What is the product of an empty window, and when does your inner loop stop?" Let them run `k-one`.
+- **Forgetting that k can be 0 or 1.** Ask: "What is the product of an empty window, and when does your inner loop stop?" Let them run `zero-limit-k`.
 
 ## Prerequisites
 
