@@ -1,50 +1,71 @@
+# What the Interview room needs beyond the statement.
 clarifications:
-  - question: 'Do two sessions that meet at one second overlap?'
-    answer: 'Yes. The statement counts a session that ends the same second another starts as overlapping.'
+  - question: Do two sessions that meet at one second overlap?
+    answer: Yes. A session that ends at the same second another starts overlaps it.
     volunteer: true
-  - question: 'Can any time column be empty?'
-    answer: 'No. None of the columns is ever NULL, and closed_at is never earlier than opened_at.'
-    volunteer: false
-  - question: 'What order should the answer come in?'
-    answer: 'The statement says any order is fine.'
-    volunteer: false
-  - question: 'What if the sessions table has no rows?'
-    answer: 'The statement says the table may be empty. No rows come back.'
+  - question: Do two overlapping sessions from one address flag the account?
+    answer: No. The two sessions must come from different IP addresses.
     volunteer: true
-  - question: 'Can an account have two overlapping sessions from one address?'
-    answer: 'Yes. Those overlaps do not flag the account, because they come from one device.'
+  - question: Can a time be NULL, for a session that is still open?
+    answer: No. No column is ever NULL, and closed_at is never earlier than opened_at.
     volunteer: false
-  - question: 'Is a session that opens and closes in the same second a real session?'
-    answer: 'The statement allows closed_at to equal opened_at. Such a session still covers that one moment, so it counts like any other session.'
+  - question: Can a session open and close in the same second?
+    answer: Yes. closed_at can equal opened_at. The session still covers that one second, so it counts like any other.
+    volunteer: false
+  - question: Can two rows be the same apart from their watch_id?
+    answer: Yes. Two sessions of one account can have the same address and the same times. watch_id is the only column that is always different.
+    volunteer: false
+  - question: Can two accounts use the same address?
+    answer: Yes. Compare only sessions of the same account.
+    volunteer: false
+  - question: Does the order of the rows matter?
+    answer: No. The rows can come back in any order.
     volunteer: false
 
 followUps:
-  - question: 'Now also return, for each flagged account, how many clashing pairs it has. What changes?'
-    goodAnswer: 'Keep the self-join and add a condition that the first watch_id is less than the second. Each clashing pair then appears once, not twice. Group the rows by viewer_id and count them, which gives the number of clashing pairs for each flagged account.'
-  - question: 'The log is too big to hold in memory and arrives as a stream sorted by opened_at. How would you handle it?'
-    goodAnswer: 'For each viewer, keep only the sessions still open at the current login time. When a new session starts at time t, every kept session of that viewer on another address whose closed_at is at or after t clashes with it, because its opened_at is no later than t. Drop kept sessions whose closed_at is before t. Memory then holds only the open sessions per viewer, and a flagged viewer needs no more tracking.'
-  - question: 'Some sessions have no logout yet, so closed_at is empty and means still open. What changes?'
-    goodAnswer: 'Replace the empty closed_at with a time later than any real logout, for example with COALESCE and a fixed far-future value. The overlap test itself does not change, only the end time used for an open session.'
+  - question: Now also return how many overlapping pairs each flagged account has. What changes?
+    goodAnswer: The join gives each pair twice, once each way round. Add a.watch_id < b.watch_id so each pair stays once, then group by viewer_id and count the rows (picture once).
+  - question: Some sessions are still open, so closed_at can be NULL. What goes wrong, and how do you fix it?
+    goodAnswer: A comparison with NULL is NULL, so the test that reads the missing closed_at never passes and the pair is lost without an error. Use COALESCE to put a time later than any real one in its place. The two tests stay the same.
+  - question: One account has a hundred thousand sessions. What happens to your query, and what would you do?
+    goodAnswer: The join compares every session with every other session of that account, so the work grows with the square of its sessions. An index on viewer_id does not help inside one account. A search that stops at the first partner writes at most one row a session (picture any-partner). It helps when most sessions overlap, but a session with no partner is still compared with all the others.
+  - question: The sessions arrive as a stream sorted by opened_at. How would you flag accounts as they come in?
+    goodAnswer: For each account, keep the sessions that are still open. When a session starts at time t, drop the kept ones that closed before t. Every one left opened no later than t and closes at t or after, so it overlaps the new session. If any of them has another address, flag the account.
 
 timePlan: {intro: 2, clarify: 4, approach: 6, coding: 7, testing: 6, followUps: 5, wrapUp: 3}
 
 rubric:
   - dimension: problemSolving
-    strong: 'Works out from the four times alone when two sessions share a moment, and sees that the address test applies to the pair.'
-    weak: 'Starts writing a join before deciding what makes two sessions clash.'
+    strong: Says when two sessions share no moment, turns that into two tests on the four times, and sees that the address test belongs to the pair (the share-a-moment and two-addresses steps).
+    weak: Lists shapes of overlap one by one, or uses one time test and never tries it the other way round.
   - dimension: coding
-    strong: 'One self-join on viewer_id with the different-address test and both time tests, returning each viewer once.'
-    weak: 'Compares the times with a strict less-than or drops the address test, so sessions that meet or share one address slip in.'
+    strong: Writes one self-join on viewer_id with the address test and both time tests, allows equal times, and returns each account once.
+    weak: Compares with a strict less-than, leaves out the address test, or returns a row for each pair.
   - dimension: communication
-    strong: 'Explains the clash rule in plain words, using viewer 1 as the example, before writing any SQL.'
-    weak: 'Writes the query in silence and explains what it returns only when asked.'
+    strong: Explains the overlap rule in plain words, with a small drawing or two sessions as the example, before writing the join.
+    weak: Writes the conditions in silence and explains them only when asked.
   - dimension: testing
-    strong: 'Tries viewer 7 by hand at the shared second, then viewer 8 two seconds apart, and checks each against the answer.'
-    weak: 'Runs only the example and never tries a boundary or two sessions on one address.'
+    strong: Tries sessions that meet at one second, sessions with a gap, a short session inside a long one, an overlap on one address, an account with several pairs, and an empty table.
+    weak: Runs only the example and never tries equal times or one address.
   - dimension: complexity
-    strong: 'Says the self-join compares sessions within one viewer, and an index on viewer_id lets each session find its own rows directly.'
-    weak: 'Cannot say what the join scans or how an index would change the work.'
+    strong: Says the join compares each session with the others of its account, that an index on viewer_id saves scanning the whole table, and that the pairs grow with the square of an account's sessions.
+    weak: Cannot say what the join scans or what an index would change.
 
-interviewerNotes: 'Candidates often write the time test with a strict less-than, which the touching-boundary dataset catches, and many forget the address test, which the same-device-overlap dataset exposes. Let them run those datasets rather than telling them the rule. The contained-session dataset catches a check that assumes an order between the two sessions. The repeated-viewer dataset shows whether they return one row per pair or one row per viewer. Strong candidates say what the empty-table answer should look like before writing the query. Save time for the streaming follow-up, since it tests whether the candidate understands why the overlap test works without comparing every pair.'
+interviewerNotes: >-
+  A strong answer walks the steps pair-up, share-a-moment, same-second, two-addresses and once, in that order, on the running example: viewer 21's sessions cross, viewer 22's overlap on one address, viewer 23's meet at one second, and viewer 24's have a gap. The usual wrong turns are one time test in place of two (the no-match dataset), a strict less-than (touching-boundary), no address test (same-device-overlap) and a row for each pair (repeated-viewer). Let them run the dataset rather than telling them what goes wrong. A candidate who adds a test on watch_id as well as the address is not wrong. The address test already removes a session paired with itself, so ask what the extra test does. Save time for the follow-up on open sessions, which shows whether they know what NULL does in a comparison.
 
-vocabulary: ['watch_sessions', 'viewer_id', 'device_ip', 'opened_at', 'closed_at', 'flagged_viewer', 'overlap', 'SELECT', 'FROM', 'JOIN', 'ON', 'AND', 'ORDER BY']
+vocabulary:
+  - 'watch_sessions'
+  - 'watch_id'
+  - 'viewer_id'
+  - 'device_ip'
+  - 'opened_at'
+  - 'closed_at'
+  - 'flagged_viewer'
+  - 'overlap'
+  - 'NULL'
+  - 'JOIN'
+  - 'ON'
+  - 'SELECT'
+  - 'FROM'
+  - 'WHERE'

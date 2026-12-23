@@ -1,0 +1,335 @@
+# Accounts With Overlapping Sessions From Different IPs: four viewers' sessions as rows and as bars on a clock.
+format: 1
+tables:
+  dataset: one-evening
+  queries:
+    sessions: |
+      SELECT watch_id, viewer_id, device_ip, SUBSTR(opened_at, 12, 5), SUBSTR(closed_at, 12, 5)
+      FROM watch_sessions ORDER BY watch_id
+    cross_bars: SELECT device_ip, SUBSTR(opened_at, 12, 5), SUBSTR(closed_at, 12, 5), watch_id FROM watch_sessions WHERE viewer_id = (SELECT a.viewer_id FROM watch_sessions a JOIN watch_sessions b ON b.viewer_id = a.viewer_id AND a.watch_id < b.watch_id AND a.device_ip <> b.device_ip AND a.closed_at > b.opened_at) ORDER BY watch_id
+    shared_bars: SELECT device_ip, SUBSTR(opened_at, 12, 5), SUBSTR(closed_at, 12, 5), watch_id FROM watch_sessions WHERE viewer_id = (SELECT viewer_id FROM watch_sessions GROUP BY viewer_id HAVING COUNT(DISTINCT device_ip) = 1) ORDER BY watch_id
+    touch_bars: SELECT device_ip, SUBSTR(opened_at, 12, 5), SUBSTR(closed_at, 12, 5), watch_id FROM watch_sessions WHERE viewer_id = (SELECT viewer_id FROM watch_sessions GROUP BY viewer_id HAVING MIN(closed_at) = MAX(opened_at)) ORDER BY watch_id
+    gap_bars: SELECT device_ip, SUBSTR(opened_at, 12, 5), SUBSTR(closed_at, 12, 5), watch_id FROM watch_sessions WHERE viewer_id = (SELECT viewer_id FROM watch_sessions GROUP BY viewer_id HAVING MIN(closed_at) < MAX(opened_at)) ORDER BY watch_id
+    some: SELECT watch_id, viewer_id FROM watch_sessions WHERE viewer_id IN ((SELECT a.viewer_id FROM watch_sessions a JOIN watch_sessions b ON b.viewer_id = a.viewer_id AND a.watch_id < b.watch_id AND a.device_ip <> b.device_ip AND a.closed_at > b.opened_at), (SELECT viewer_id FROM watch_sessions GROUP BY viewer_id HAVING MIN(closed_at) < MAX(opened_at))) ORDER BY watch_id
+    met: |
+      SELECT a.viewer_id, a.watch_id, b.watch_id, SUBSTR(a.opened_at, 12, 5) || ' to ' || SUBSTR(a.closed_at, 12, 5), SUBSTR(b.opened_at, 12, 5) || ' to ' || SUBSTR(b.closed_at, 12, 5)
+      FROM watch_sessions a JOIN watch_sessions b ON b.viewer_id = a.viewer_id
+      WHERE a.viewer_id IN ((SELECT a.viewer_id FROM watch_sessions a JOIN watch_sessions b ON b.viewer_id = a.viewer_id AND a.watch_id < b.watch_id AND a.device_ip <> b.device_ip AND a.closed_at > b.opened_at), (SELECT viewer_id FROM watch_sessions GROUP BY viewer_id HAVING MIN(closed_at) < MAX(opened_at)))
+      ORDER BY a.watch_id, b.watch_id
+    tested: |
+      SELECT a.viewer_id, a.watch_id, b.watch_id,
+             SUBSTR(a.opened_at, 12, 5), SUBSTR(b.closed_at, 12, 5), CASE WHEN a.opened_at <= b.closed_at THEN 'yes' ELSE 'no' END,
+             SUBSTR(b.opened_at, 12, 5), SUBSTR(a.closed_at, 12, 5), CASE WHEN b.opened_at <= a.closed_at THEN 'yes' ELSE 'no' END,
+             CASE WHEN a.opened_at <= b.closed_at AND b.opened_at <= a.closed_at THEN 'yes' ELSE 'no' END
+      FROM watch_sessions a JOIN watch_sessions b ON b.viewer_id = a.viewer_id AND b.watch_id <> a.watch_id
+      WHERE a.viewer_id IN ((SELECT a.viewer_id FROM watch_sessions a JOIN watch_sessions b ON b.viewer_id = a.viewer_id AND a.watch_id < b.watch_id AND a.device_ip <> b.device_ip AND a.closed_at > b.opened_at), (SELECT viewer_id FROM watch_sessions GROUP BY viewer_id HAVING MIN(closed_at) < MAX(opened_at)))
+      ORDER BY a.watch_id, b.watch_id
+    touched: |
+      SELECT a.watch_id, b.watch_id, SUBSTR(a.opened_at, 12, 5), SUBSTR(b.closed_at, 12, 5), SUBSTR(b.opened_at, 12, 5), SUBSTR(a.closed_at, 12, 5),
+             CASE WHEN a.opened_at < b.closed_at AND b.opened_at < a.closed_at THEN 'yes' ELSE 'no' END,
+             CASE WHEN a.opened_at <= b.closed_at AND b.opened_at <= a.closed_at THEN 'yes' ELSE 'no' END
+      FROM watch_sessions a JOIN watch_sessions b ON b.viewer_id = a.viewer_id AND b.watch_id <> a.watch_id
+      WHERE a.viewer_id = (SELECT viewer_id FROM watch_sessions GROUP BY viewer_id HAVING MIN(closed_at) = MAX(opened_at))
+      ORDER BY a.watch_id, b.watch_id
+    strict_answer: |
+      SELECT DISTINCT a.viewer_id
+      FROM watch_sessions a JOIN watch_sessions b ON b.viewer_id = a.viewer_id AND b.device_ip <> a.device_ip
+       AND a.opened_at < b.closed_at AND b.opened_at < a.closed_at
+      ORDER BY a.viewer_id
+    by_time: |
+      SELECT a.viewer_id, a.watch_id, b.watch_id, a.device_ip, b.device_ip,
+             CASE WHEN a.watch_id <> b.watch_id THEN 'yes' ELSE 'no' END,
+             CASE WHEN a.device_ip <> b.device_ip THEN 'yes' ELSE 'no' END
+      FROM watch_sessions a JOIN watch_sessions b ON b.viewer_id = a.viewer_id
+       AND a.opened_at <= b.closed_at AND b.opened_at <= a.closed_at
+      WHERE a.viewer_id IN ((SELECT viewer_id FROM watch_sessions GROUP BY viewer_id HAVING COUNT(DISTINCT device_ip) = 1), (SELECT viewer_id FROM watch_sessions GROUP BY viewer_id HAVING MIN(closed_at) < MAX(opened_at)))
+      ORDER BY a.watch_id, b.watch_id
+    kept: |
+      SELECT a.viewer_id, a.watch_id, b.watch_id, a.device_ip, b.device_ip
+      FROM watch_sessions a JOIN watch_sessions b ON b.viewer_id = a.viewer_id AND b.device_ip <> a.device_ip
+       AND a.opened_at <= b.closed_at AND b.opened_at <= a.closed_at
+      ORDER BY a.watch_id, b.watch_id
+    flagged: |
+      SELECT DISTINCT a.viewer_id AS flagged_viewer
+      FROM watch_sessions a JOIN watch_sessions b ON b.viewer_id = a.viewer_id AND b.device_ip <> a.device_ip
+       AND a.opened_at <= b.closed_at AND b.opened_at <= a.closed_at
+      ORDER BY a.viewer_id
+    verdicts: |
+      SELECT a.viewer_id,
+             CASE WHEN a.opened_at <= b.closed_at AND b.opened_at <= a.closed_at THEN 'yes' ELSE 'no' END,
+             CASE WHEN a.device_ip <> b.device_ip THEN 'yes' ELSE 'no' END,
+             CASE WHEN a.device_ip <> b.device_ip AND a.opened_at <= b.closed_at AND b.opened_at <= a.closed_at THEN 'yes' ELSE 'no' END
+      FROM watch_sessions a JOIN watch_sessions b ON b.viewer_id = a.viewer_id AND a.watch_id < b.watch_id
+      ORDER BY a.viewer_id
+    busy_bars: {dataset: repeated-viewer, sql: "SELECT watch_id, SUBSTR(opened_at, 12, 5), SUBSTR(closed_at, 12, 5) FROM watch_sessions ORDER BY watch_id"}
+    busy_rows: {dataset: repeated-viewer, sql: "SELECT a.watch_id, group_concat(b.watch_id, ', '), COUNT(*) FROM watch_sessions a JOIN watch_sessions b ON b.viewer_id = a.viewer_id AND b.device_ip <> a.device_ip AND a.opened_at <= b.closed_at AND b.opened_at <= a.closed_at GROUP BY a.watch_id ORDER BY a.watch_id"}
+    busy_found: {dataset: repeated-viewer, sql: "SELECT a.watch_id, CASE WHEN EXISTS (SELECT 1 FROM watch_sessions b WHERE b.viewer_id = a.viewer_id AND b.device_ip <> a.device_ip AND a.opened_at <= b.closed_at AND b.opened_at <= a.closed_at) THEN 'yes' ELSE 'no' END FROM watch_sessions a ORDER BY a.watch_id"}
+    ip_one: {value: true, sql: "SELECT MIN(device_ip) FROM watch_sessions"}
+    ip_two: {value: true, sql: "SELECT MAX(device_ip) FROM watch_sessions"}
+    crossing: {value: true, sql: "SELECT a.viewer_id FROM watch_sessions a JOIN watch_sessions b ON b.viewer_id = a.viewer_id AND a.watch_id < b.watch_id AND a.device_ip <> b.device_ip AND a.closed_at > b.opened_at"}
+    one_address: {value: true, sql: "SELECT viewer_id FROM watch_sessions GROUP BY viewer_id HAVING COUNT(DISTINCT device_ip) = 1"}
+    touching: {value: true, sql: "SELECT viewer_id FROM watch_sessions GROUP BY viewer_id HAVING MIN(closed_at) = MAX(opened_at)"}
+    gapped: {value: true, sql: "SELECT viewer_id FROM watch_sessions GROUP BY viewer_id HAVING MIN(closed_at) < MAX(opened_at)"}
+    gap_first: {value: true, sql: "SELECT MIN(watch_id) FROM watch_sessions WHERE viewer_id = (SELECT viewer_id FROM watch_sessions GROUP BY viewer_id HAVING MIN(closed_at) < MAX(opened_at))"}
+    gap_second: {value: true, sql: "SELECT MAX(watch_id) FROM watch_sessions WHERE viewer_id = (SELECT viewer_id FROM watch_sessions GROUP BY viewer_id HAVING MIN(closed_at) < MAX(opened_at))"}
+    kept_rows: {value: true, sql: "SELECT COUNT(*) FROM watch_sessions a JOIN watch_sessions b ON b.viewer_id = a.viewer_id AND b.device_ip <> a.device_ip AND a.opened_at <= b.closed_at AND b.opened_at <= a.closed_at"}
+    kept_viewers: {value: true, sql: "SELECT COUNT(DISTINCT a.viewer_id) FROM watch_sessions a JOIN watch_sessions b ON b.viewer_id = a.viewer_id AND b.device_ip <> a.device_ip AND a.opened_at <= b.closed_at AND b.opened_at <= a.closed_at"}
+    busy: {value: true, dataset: repeated-viewer, sql: "SELECT MIN(viewer_id) FROM watch_sessions"}
+    busy_sessions: {value: true, dataset: repeated-viewer, sql: "SELECT COUNT(*) FROM watch_sessions"}
+    busy_joined: {value: true, dataset: repeated-viewer, sql: "SELECT COUNT(*) FROM watch_sessions a JOIN watch_sessions b ON b.viewer_id = a.viewer_id AND b.device_ip <> a.device_ip AND a.opened_at <= b.closed_at AND b.opened_at <= a.closed_at"}
+  answer: flagged
+figures:
+  - id: evening
+    title: One evening of watch sessions
+    look: sketch
+    say:
+      stages:
+        rows: "Each row is one session: which account, from which address, and when it opened and closed. Each colour is one address."
+        clock: "The same rows as bars on a clock. From {{given.cross_bars[1][1]}} to {{given.cross_bars[0][2]}}, viewer {{given.crossing}} is logged in from both addresses at once. Those are the accounts we want."
+    figures:
+      - id: sessions
+        form: grid
+        title: watch_sessions
+        reveal: [{id: rows, role: setup, label: the sessions}]
+        grid:
+          style: table
+          columns: [watch_id, viewer_id, device_ip, opened_at, closed_at]
+          from: {each: "{{given.sessions}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"], tones: &ip [{is: "{{given.ip_one}}", tone: c1}, {is: "{{given.ip_two}}", tone: c2}]}
+      - id: bars
+        form: chart
+        title: when each session was open
+        reveal: [{id: clock, role: setup, label: the same sessions on a clock}]
+        chart:
+          x: {label: time of day, kind: time}
+          bands:
+            - {id: cross, label: "viewer {{given.crossing}}", ends: closed, from: {each: "{{given.cross_bars}}", pick: ["[1]", "[2]"], label: "{{.[0]}}", tone: "{{.[0]}}", tones: *ip}}
+            - {id: shared, label: "viewer {{given.one_address}}", ends: closed, from: {each: "{{given.shared_bars}}", pick: ["[1]", "[2]"], label: "{{.[0]}}", tone: "{{.[0]}}", tones: *ip}}
+            - {id: touch, label: "viewer {{given.touching}}", ends: closed, from: {each: "{{given.touch_bars}}", pick: ["[1]", "[2]"], label: "{{.[0]}}", tone: "{{.[0]}}", tones: *ip}}
+            - {id: gap, label: "viewer {{given.gapped}}", ends: closed, from: {each: "{{given.gap_bars}}", pick: ["[1]", "[2]"], label: "{{.[0]}}", tone: "{{.[0]}}", tones: *ip}}
+    rows: [[sessions], [bars]]
+
+  - id: pair-up
+    title: The table joined to itself, for two viewers
+    look: sketch
+    say:
+      stages:
+        left-copy: "We read the table once under the name a. These are the sessions of viewers {{given.crossing}} and {{given.gapped}}."
+        right-copy: "We read it again as b. A line joins each session in a to every session in b with the same viewer_id."
+        joined: "Each line becomes one row, so one row now holds the times of two sessions, and we can compare them. In the grey rows a session has met itself. Such a row says nothing about a second login, so it must go later."
+    figures:
+      - id: copya
+        form: grid
+        title: watch_sessions AS a
+        reveal: [{id: left-copy, role: setup, label: the first copy}]
+        grid:
+          style: table
+          columns: [watch_id, viewer_id]
+          from: {each: "{{given.some}}", pick: ["[0]", "[1]"]}
+      - id: copyb
+        form: grid
+        title: watch_sessions AS b
+        reveal: [{id: right-copy, role: setup, label: "the second copy, with a line for each match"}]
+        grid:
+          style: table
+          columns: [watch_id, viewer_id]
+          from: {each: "{{given.some}}", pick: ["[0]", "[1]"]}
+      - id: met
+        form: grid
+        title: joined rows
+        reveal: [{id: joined, role: answer, label: a row for each line}]
+        grid:
+          style: table
+          columns: [viewer, a id, b id, a open, b open]
+          from: {each: "{{given.met}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"]}
+    joins:
+      - {from: copya, to: copyb, "on": {from: viewer_id, to: viewer_id}}
+    rows: [[copya, copyb], [met]]
+    marks:
+      - {id: itself, kind: highlight, at: ["met:0/*", "met:3/*", "met:4/*", "met:7/*"], tone: muted, reveal: joined}
+
+  - id: share-a-moment
+    title: When two sessions share a moment
+    look: sketch
+    say:
+      stages:
+        clock: "Two sessions miss each other only when one closes before the other opens. Viewer {{given.gapped}}'s first closes at {{given.gap_bars[0][2]}} and the second opens at {{given.gap_bars[1][1]}}, so they share nothing."
+        first-test: "First test: a opens no later than b closes. It fails when a comes wholly after b, as in the last row. The row above holds the same two sessions the other way round, and it passes. So one test is not enough."
+        second-test: "Second test: b opens no later than a closes. It fails when b comes wholly after a. Sessions {{given.gap_first}} and {{given.gap_second}} now fail one test each way round. Only viewer {{given.crossing}}'s sessions pass both."
+    figures:
+      - id: bars
+        form: chart
+        title: an overlap and a gap
+        reveal: [{id: clock, role: setup, label: two viewers on the clock}]
+        chart:
+          x: {label: time of day, kind: time}
+          bands:
+            - {id: cross, label: "viewer {{given.crossing}}", ends: closed, from: {each: "{{given.cross_bars}}", pick: ["[1]", "[2]"], label: "session {{.[3]}}"}}
+            - {id: gap, label: "viewer {{given.gapped}}", ends: closed, from: {each: "{{given.gap_bars}}", pick: ["[1]", "[2]"], label: "session {{.[3]}}"}}
+      - id: one
+        form: grid
+        title: first test
+        reveal: [{id: first-test, role: answer, label: a opens before b closes}]
+        grid:
+          style: table
+          columns: [viewer, a id, b id, a opens, b closes, "a opens <= b closes"]
+          from: {each: "{{given.tested}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]", "[5]"], tones: &yesno [{is: "yes", tone: good}, {is: "no", tone: bad}]}
+      - id: two
+        form: grid
+        title: second test, on the same rows
+        reveal: [{id: second-test, role: answer, label: b opens before a closes}]
+        grid:
+          style: table
+          columns: [a id, b id, b opens, a closes, "b opens <= a closes", both]
+          from: {each: "{{given.tested}}", pick: ["[1]", "[2]", "[6]", "[7]", "[8]", "[9]"], tones: *yesno}
+    rows: [[bars], [one], [two]]
+
+  - id: same-second
+    title: One closes at the second the other opens
+    look: sketch
+    say:
+      stages:
+        clock: "Viewer {{given.touching}}'s first session closes at {{given.touch_bars[0][2]}}, and the second opens at {{given.touch_bars[0][2]}}. Both hold that second, and the task counts it as an overlap."
+        tests: "In the purple cells the two times are equal. A test with < says {{given.touch_bars[0][2]}} is not before {{given.touch_bars[0][2]}}, so it fails. A test with <= lets equal times pass."
+        answers: "So the query with < loses viewer {{given.touching}}, and gives no error. The query with <= keeps viewer {{given.touching}}."
+    figures:
+      - id: bars
+        form: chart
+        title: two sessions that meet
+        reveal: [{id: clock, role: setup, label: the viewer whose sessions meet}]
+        chart:
+          x: {label: time of day, kind: time}
+          bands:
+            - {id: touch, label: "viewer {{given.touching}}", ends: closed, from: {each: "{{given.touch_bars}}", pick: ["[1]", "[2]"], label: "session {{.[3]}}"}}
+      - id: pairs
+        form: grid
+        title: both tests, written two ways
+        reveal: [{id: tests, role: answer, label: the tests with < and with <=}]
+        grid:
+          style: table
+          columns: [a id, b id, a opens, b closes, b opens, a closes, "both <", "both <="]
+          from: {each: "{{given.touched}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]", "[5]", "[6]", "[7]"], tones: *yesno}
+      - id: strict
+        form: grid
+        title: answer with <
+        reveal: [{id: answers, role: answer, label: what each query returns}]
+        grid:
+          style: table
+          columns: [flagged_viewer]
+          from: {each: "{{given.strict_answer}}", pick: ["[0]"]}
+      - id: inclusive
+        form: grid
+        title: answer with <=
+        reveal: [{id: answers, role: answer, label: what each query returns}]
+        grid:
+          style: table
+          columns: [flagged_viewer]
+          from: {each: "{{given.flagged}}", pick: ["[0]"]}
+    rows: [[bars], [pairs], [strict, inclusive]]
+    marks:
+      - {id: equal-times, kind: highlight, at: ["pairs:0/4", "pairs:0/5", "pairs:1/2", "pairs:1/3"], tone: accent, reveal: tests}
+      - {id: saved, kind: highlight, at: ["inclusive:1/*"], tone: good, reveal: answers}
+
+  - id: two-addresses
+    title: Rows that pass on time, and the address test
+    look: sketch
+    say:
+      stages:
+        by-time: "These rows pass both time tests, and neither viewer should be flagged. Viewer {{given.gapped}} is here only because every session shares its time with itself."
+        other-row: "Asking for two different ids drops the rows where a session meets itself. Viewer {{given.one_address}} still has two rows, and both sessions came from {{given.ip_one}}. That is still wrong."
+        other-ip: "Asking for two different addresses drops all of them. A session has the same address as itself, so this one test does both jobs and no id test is needed."
+    figures:
+      - id: passed
+        form: grid
+        title: rows that share a moment
+        reveal: [{id: by-time, role: setup, label: rows that pass on time alone}]
+        grid:
+          style: table
+          columns: [viewer, a id, b id, a address, b address]
+          from: {each: "{{given.by_time}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"], tones: *ip}
+      - id: ids
+        form: grid
+        title: ids
+        reveal: [{id: other-row, role: answer, label: a test on the ids}]
+        grid:
+          style: table
+          columns: [differ]
+          from: {each: "{{given.by_time}}", pick: ["[5]"], tones: *yesno}
+      - id: ips
+        form: grid
+        title: addresses, on the same rows
+        reveal: [{id: other-ip, role: answer, label: a test on the addresses}]
+        grid:
+          style: table
+          columns: [viewer, a id, b id, a address, b address, differ]
+          from: {each: "{{given.by_time}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]", "[6]"], tones: [{is: "{{given.ip_one}}", tone: c1}, {is: "{{given.ip_two}}", tone: c2}, {is: "no", tone: bad}]}
+    rows: [[passed, ids], [ips]]
+
+  - id: once
+    title: The rows left, and each viewer once
+    look: sketch
+    say:
+      stages:
+        left: "These rows pass every test. Each pair is here twice, once each way round, so {{given.kept_viewers}} viewers have {{given.kept_rows}} rows."
+        distinct: "DISTINCT keeps one row for each viewer, however many pairs that viewer has."
+        check: "A check against the clock. Viewers {{given.crossing}} and {{given.touching}} have a yes for both. Viewer {{given.one_address}} fails on the address and viewer {{given.gapped}} on the time."
+    figures:
+      - id: rows
+        form: grid
+        title: rows that pass every test
+        reveal: [{id: left, role: setup, label: the rows that are left}]
+        grid:
+          style: table
+          columns: [viewer, a id, b id, a address, b address]
+          from: {each: "{{given.kept}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"], tones: *ip}
+      - id: answer
+        form: grid
+        title: the answer
+        reveal: [{id: distinct, role: answer, label: each viewer once}]
+        grid:
+          style: table
+          columns: [flagged_viewer]
+          from: {each: "{{given.flagged}}", pick: ["[0]"]}
+      - id: why
+        form: grid
+        title: each viewer's two sessions
+        reveal: [{id: check, role: answer, label: why each viewer is in or out}]
+        grid:
+          style: table
+          columns: [viewer, share a moment, two addresses, flagged]
+          from: {each: "{{given.verdicts}}", pick: ["[0]", "[1]", "[2]", "[3]"], tones: *yesno}
+    rows: [[rows, answer], [why]]
+
+  - id: any-partner
+    title: Another way, with one question for each session
+    look: sketch
+    say:
+      stages:
+        clock: "Viewer {{given.busy}} is a new viewer with {{given.busy_sessions}} sessions, each from its own address. The bars carry their watch_id."
+        partners: "The join makes a row for every partner of every session. That is {{given.busy_joined}} rows for one viewer, all to be cut down to one."
+        found: "EXISTS asks each session only whether it has a partner. It can stop at the first one it finds, so a session gives one row at most: {{given.busy_sessions}} rows here."
+    figures:
+      - id: bars
+        form: chart
+        title: one viewer's sessions
+        reveal: [{id: clock, role: setup, label: the sessions on the clock}]
+        chart:
+          x: {label: time of day, kind: time}
+          bands:
+            - {id: busy, label: "viewer {{given.busy}}", ends: closed, from: {each: "{{given.busy_bars}}", pick: ["[1]", "[2]"], label: "{{.[0]}}"}}
+      - id: joined
+        form: grid
+        title: the join
+        reveal: [{id: partners, role: answer, label: the rows of the join}]
+        grid:
+          style: table
+          columns: [watch_id, partners, rows]
+          from: {each: "{{given.busy_rows}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: asked
+        form: grid
+        title: EXISTS
+        reveal: [{id: found, role: answer, label: one answer for each session}]
+        grid:
+          style: table
+          columns: [watch_id, has a partner]
+          from: {each: "{{given.busy_found}}", pick: ["[0]", "[1]"], tones: *yesno}
+    rows: [[bars], [joined, asked]]
