@@ -1,31 +1,35 @@
 ## Pattern
 
-Totals per group taken from two sides of a relation, then combined back onto every item, including items with no matches.
+Totals from two sides of one table, put back beside every item, including items with nothing on one side or on both. The running example is four wallets and three transfers: Amir sends twice and receives once, Bea only receives, Cleo only sends, and Drew has no transfers.
 
 ## Key insight
 
-Total what each wallet received and what it sent as two separate totals. Start from the full wallet list so every wallet stays, and treat a missing total as zero before adding or subtracting.
+One transfer belongs to two wallets. Total what each wallet sent and what it received as two separate results, so each has at most one row for a wallet. Then start from the wallets and keep them all. A side with no transfers has no total, and it must count as zero before the sum.
 
 ## Questions that lead there
 
-1. In the example, how many rows should the answer have, and why?
-2. Suppose a wallet has no transfers at all. Which rows would a query that starts from the transfers table keep for it?
-3. Suppose a wallet only sends money. What does a sum over the money it received give, and what happens if you add that to its balance?
-4. For Pat in the example, what is the total received and the total sent, and how do they combine with the opening credit?
-5. Two wallets share the name Sam. Should the totals be taken per name or per wallet?
-6. Which totals do you need to compare with zero, and at what point do you round before you compare?
-7. If a wallet's balance is exactly zero, which rule in the statement decides its flag?
+1. Which transfers touch Amir, and which touch Drew? How many rows should the answer have? (picture: scheme)
+2. Amir has two sent rows and one received row. If both are joined to the wallet, how many rows come out, and what do they add up to? (picture: counted-twice)
+3. How could you add up each side so that no amount can repeat? Which column would you group by for the sent side, and which for the received side? (picture: two-totals)
+4. Why is Drew in neither total? (picture: two-totals)
+5. Put both totals beside the wallets with a plain join. Who is left, and why is Bea gone although Bea received money? (picture: which-join)
+6. Which table should decide who appears, and what stands where a wallet has no total? (picture: which-join)
+7. What do you get when you take NULL away from Bea's money? What should Bea's missing total count as? (picture: missing-side)
+8. Amir ends at exactly zero. Is that below zero? (picture: below-zero)
+9. Why should the balance be rounded before it is compared with zero? (picture: below-zero)
 
 ## Traps
 
-- **Dropping idle wallets.** They join the wallet list to transfers and lose any wallet with no rows. Ask: Dee has no transfers. How many rows does Dee give after that join? Run `idle-wallets`.
-- **Empty side as NULL.** They add a total that does not exist for a one-sided wallet, and the balance goes blank. Ask: Bo only receives. What is Bo's sent total, and what does adding nothing to a number give? Run `one-sided-user`.
-- **Flagging exact zero.** They use zero or below instead of strictly below zero. Ask: Eli ends at exactly nothing. Does the statement flag that? Run `exact-zero`.
-- **Grouping by name.** They total by holder_name, so two wallets become one. Ask: Are the two Sams one wallet or two? Run `repeated-name`.
+- **Joining both sides at once.** They join each wallet to its sent rows and to its received rows, and add up in one go. Ask: "Amir sent twice and received once. In how many joined rows does the received amount stand?" Let them run `four-wallets`.
+- **Dropping idle wallets.** They join the plain way and lose any wallet with no transfers. Ask: "Dee has no transfers. How many rows does Dee get after that join?" Let them run `idle-wallets`.
+- **A missing total left as NULL.** They add a total that does not exist for a one-sided wallet, and the balance goes blank. Ask: "Bo only receives. What is Bo's sent total, and what does taking it away give?" Let them run `one-sided-user`.
+- **Flagging exact zero.** They test for zero or less. Ask: "Eli ends at exactly zero. Is that below zero?" Let them run `exact-zero`.
+- **Grouping by name.** They group by `holder_name`, so two wallets become one. Ask: "Are the two Sams one wallet or two?" Let them run `repeated-name`.
 
 ## Prerequisites
 
-- Summing amounts per group with GROUP BY.
-- Joining two derived tables on a shared column.
-- Replacing a NULL with a default value.
+- Adding up amounts for each group with `GROUP BY`.
+- Joining tables on a shared id, and what each kind of join does with a row that has no match.
+- NULL: adding or subtracting a NULL gives NULL, while `SUM` skips the NULLs in its column.
+- Naming a query's result with `WITH`, so a later part can use it.
 - Rounding a number to two decimal places.
