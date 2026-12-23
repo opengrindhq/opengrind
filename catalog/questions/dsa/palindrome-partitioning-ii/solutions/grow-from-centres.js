@@ -10,11 +10,15 @@ function minCut(s) {
         cuts.push(r);
     }
     for (let center = 0; center < n; center++) {
-        for (let side = 0; side < 2; side++) {
+        for (let side = 0; side < 2; side++) {  // the letter itself, then the gap after it
             let left = center, right = center + side;
             while (left >= 0 && right < n && s[left] === s[right]) {
                 // s[left..right] is a palindrome, so it can be the last piece.
-                const cost = left === 0 ? 0 : cuts[left - 1] + 1;
+                let cost = 0;
+                if (left > 0) {
+                    const before = cuts[left - 1];  // already final
+                    cost = before + 1;
+                }
                 cuts[right] = Math.min(cuts[right], cost);
                 left--;
                 right++;

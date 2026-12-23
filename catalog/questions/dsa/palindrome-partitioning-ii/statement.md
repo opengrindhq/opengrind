@@ -1,6 +1,8 @@
-A string is cut into consecutive pieces. You may cut between any two letters, and you may make as many cuts as you need. A cut plan is valid when every piece reads the same forwards and backwards.
+You are given a string `s`. Cut it into pieces so that every piece reads the same forwards and backwards. You may cut between any two letters, as many times as you need.
 
-Given a string `s`, return the fewest cuts that give a valid plan. A string that already reads the same both ways needs no cuts.
+Return the fewest cuts that do this. If the whole string already reads the same both ways, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
