@@ -1,6 +1,6 @@
-A small press wants its unpopular titles: those that sold fewer than 10 copies in the last 365 days. Titles that went on sale in the last month are left out, because they have had little time to sell.
+A small press wants its unpopular titles: those that sold fewer than 10 copies in the 365 days up to 30 June 2026. Titles that went on sale in the last month, after 30 May, are left out, because they have had little time to sell.
 
-Take five titles and five sales. Each sale names its title by id.
+Take five titles and five sales. Each sale names its title by id. `press_titles` also holds `first_on`, the day a title went on sale; we need it in step 3.
 
 <figure data-figure="meet"></figure>
 
@@ -28,7 +28,7 @@ So the date test goes in `ON`, beside the match on `title_id`. A test on the sal
 
 ### Step 3: drop new titles, then total the rest
 
-The other date test is about the title itself. A title that is too new should disappear, so this test does belong in `WHERE`.
+The other date test is about the title itself. A title with a `first_on` after 2026-05-30 is too new and should disappear, so this test does belong in `WHERE`. A title from 2026-05-30 itself stays.
 
 Then `GROUP BY` collects each title's rows, and `SUM` adds the copies.
 
