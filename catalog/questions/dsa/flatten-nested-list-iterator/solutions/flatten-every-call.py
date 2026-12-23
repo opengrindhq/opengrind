@@ -1,20 +1,20 @@
 class NestedIterator:
     def __init__(self, nested_list):
-        self.nested_list = nested_list
-        self.pos = 0
+        self.root = nested_list
+        self.pos = 0  # how many integers have been returned
 
     def _flatten(self):
-        out = []
+        values = []
 
         def walk(items):
             for item in items:
                 if item.is_integer():
-                    out.append(item.get_integer())
+                    values.append(item.get_integer())
                 else:
                     walk(item.get_list())
 
-        walk(self.nested_list)
-        return out
+        walk(self.root)
+        return values
 
     def has_next(self):
         return self.pos < len(self._flatten())

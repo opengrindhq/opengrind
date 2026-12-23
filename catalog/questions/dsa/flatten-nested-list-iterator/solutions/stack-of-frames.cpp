@@ -1,6 +1,6 @@
 class NestedIterator {
 public:
-    NestedIterator(vector<NestedInteger>& nestedList) : root(nestedList) {
+    NestedIterator(vector<NestedInteger>& nestedList) : root(std::move(nestedList)) {
         frames.push_back(Frame{&root, 0});
     }
 
@@ -13,7 +13,7 @@ public:
             }
             const NestedInteger& item = (*top.items)[top.at];
             if (item.isInteger()) return true;
-            top.at++;
+            top.at++;  // pass the sublist before stepping into it
             frames.push_back(Frame{&item.getList(), 0});
         }
         return false;
@@ -26,10 +26,11 @@ public:
     }
 
 private:
+    // A list we are inside, and how many of its items are passed.
     struct Frame {
         const vector<NestedInteger>* items;
         size_t at;
     };
-    vector<NestedInteger> root;  // a copy, so the frames never point into the caller's list
+    vector<NestedInteger> root;  // taken over from the caller, so the frames point into a list we own
     vector<Frame> frames;
 };

@@ -1,34 +1,38 @@
 class NestedIterator {
-    private final Deque<List<NestedInteger>> lists = new ArrayDeque<>();
-    private final Deque<int[]> positions = new ArrayDeque<>();
+    /** A list we are inside, and how many of its items are passed. */
+    private static class Frame {
+        final List<NestedInteger> items;
+        int at = 0;
+
+        Frame(List<NestedInteger> items) {
+            this.items = items;
+        }
+    }
+
+    private final Deque<Frame> frames = new ArrayDeque<>();
 
     public NestedIterator(List<NestedInteger> nestedList) {
-        lists.push(nestedList);
-        positions.push(new int[]{0});
+        frames.push(new Frame(nestedList));
     }
 
     public boolean hasNext() {
-        while (!lists.isEmpty()) {
-            List<NestedInteger> items = lists.peek();
-            int[] at = positions.peek();
-            if (at[0] == items.size()) {
-                lists.pop();
-                positions.pop();
+        while (!frames.isEmpty()) {
+            Frame top = frames.peek();
+            if (top.at == top.items.size()) {
+                frames.pop();
                 continue;
             }
-            NestedInteger item = items.get(at[0]);
+            NestedInteger item = top.items.get(top.at);
             if (item.isInteger()) return true;
-            at[0]++;
-            lists.push(item.getList());
-            positions.push(new int[]{0});
+            top.at++; // pass the sublist before stepping into it
+            frames.push(new Frame(item.getList()));
         }
         return false;
     }
 
     public int next() {
         hasNext();
-        List<NestedInteger> items = lists.peek();
-        int[] at = positions.peek();
-        return items.get(at[0]++).getInteger();
+        Frame top = frames.peek();
+        return top.items.get(top.at++).getInteger();
     }
 }

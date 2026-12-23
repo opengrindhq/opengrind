@@ -1,28 +1,69 @@
 ## Flatten the whole list again on every call
 
-Keep the original list and a position. Each time the caller asks, walk the whole structure into a fresh list and read the item at the position. The answers are correct, because the flattened list never changes.
+Reading a nested list aloud from left to right is easy. The hard part is stopping after each integer and finding the place again at the next call.
 
-But each call costs the size of the whole structure, so reading every number takes O(n²) time for n numbers. At the limits this is too slow, which the large tests show.
+The simplest iterator doesn't try. It remembers only how many integers it has returned. On every call it walks the whole nested list, copies the integers into a plain list, and looks at that position.
+
+The picture below shows what each call copies on the first example. Count the rows.
+
+<figure data-figure="every-call"></figure>
+
+The answers are right, because the copy is the same every time. But each call costs O(n), where `n` counts the integers and the lists together. Returning everything takes O(n²) time. The large tests are too slow for it.
 
 ## Flatten everything in the constructor
 
-Walk the structure once when the iterator is built. Put the numbers in a list, reversed, and pop from the end on each `next`. Every call is then constant time, and the total work is linear.
+The copy never changes, so make it once. The constructor walks the nested list and keeps the integers. We store them in reverse, because taking one off the end of a list is cheap.
 
-The flaw is memory. The iterator holds every number, even if the caller reads only the first one and stops.
+<figure data-figure="copy-once"></figure>
 
-## Explicit stack of frames (optimal)
+Now the walk takes O(n) time once, and every call takes O(1). For a caller who reads everything, that is fast.
 
-Keep a stack of frames. A frame holds a list and the position reached in it. The top frame is where the walk currently stands.
+The weak point is in the last step of the picture. The iterator does all the work and holds every integer, even for a caller who wants only one.
 
-`has_next` does the real work. It looks at the top frame. If the position is past the end, the list is finished, so pop it. If the item at the position is an integer, the answer is true. Otherwise the item is a sublist: move the top frame past it, then push a new frame for the sublist. Empty sublists are popped at once, so they are passed over.
+## Keep a stack of the open lists
 
-`next` calls `has_next`, then reads the integer under the top frame and moves that frame on.
+We want to walk only as far as the caller has asked. So the walk must pause between calls. What does it have to remember?
 
-Take example 3, `[-3, [0, [-10]], 6]`:
+The picture below pauses after the first integer. Watch the lists around it.
 
-- `has_next` finds -3 at the top level, and `next` returns -3.
-- `has_next` steps into `[0, [-10]]`, finds 0, and `next` returns 0.
-- `has_next` steps into `[-10]`, finds -10, and `next` returns it.
-- `has_next` unwinds the two finished lists and finds 6.
+<figure data-figure="place"></figure>
 
-Time is linear in the total size, and each call is amortised constant. Space is O(d), where d is the depth, because only the lists on the current path are kept.
+We only need the lists we are inside, and how far we are in each. Everything before those places is returned. Everything after them can be found from them.
+
+The list we entered last is the first one to finish. So keep the lists on a stack, a pile where the last one added comes off first. Each entry, often called a frame, holds a list and how many of its items are passed.
+
+`has_next` looks at the top list and does one of three things:
+
+- **The list is finished:** take it off and look at the one below.
+- **The next item is an integer:** return true, and leave it where it is.
+- **The next item is a list:** count it as passed, then put it on top.
+
+It repeats until it reaches an integer or the stack is empty. `next` then returns that integer and counts it as passed.
+
+The picture below runs every call of the first example. Watch the stack grow and shrink.
+
+<figure data-figure="open-lists"></figure>
+
+### Why it's correct
+
+Items are passed from left to right, and a list is read to its end before the walk goes on to what follows it. That is the order we read in. This is a depth-first search that can pause.
+
+A list counts as passed before we step into it. So when it comes off, the list below is already at the item after it, and nothing is read twice.
+
+`has_next` never passes an integer. Calling it again finds the same one, as the test `repeat-has-next` checks.
+
+### The trap: an empty list
+
+It is tempting to answer false when the next item is an empty list. The picture below does that on `[[1], [], [[]], 2]`.
+
+<figure data-figure="empty-is-not-the-end"></figure>
+
+An empty list needs no rule of its own. It goes on the stack, is finished at once, and comes off.
+
+Answering true for any list is wrong too: it may hold no integer at all, as in `[[], [[]]]`. So `has_next` has to walk on until it sees an integer.
+
+### Cost
+
+Each integer is passed once. Each list goes on the stack once and comes off once. So reading everything takes O(n) time in total. One `has_next` can be slow, when it goes past many empty lists, but that work is never repeated.
+
+The stack holds only the lists around the current place. That is O(d) space, where `d` is the deepest nesting, here at most 100 lists.
