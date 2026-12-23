@@ -1,16 +1,18 @@
-// Ported in part: every block of the rail. Missing: laying the blocks across a wide rail (PageMasonry isn't on Windows yet, so they stand
-// in one column, as they do at the rail's own width), and pinned lists, companies and the goal, which rank lists first once progress is
-// on Windows.
+// Ported in part: every block of the rail. Missing: laying the blocks across a wide rail, so they stand in one column, as they do at the
+// rail's own width. Under OG_PURE (OpenGrind.App.Tests) only the order of the lists and Add to list's rows are compiled.
+#if !OG_PURE
 using System.ComponentModel;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+#endif
 using OpenGrind.Dossier;
 using OpenGrind.Session;
 
 namespace OpenGrind.App;
 
+#if !OG_PURE
 /// Beside the tabs: your status (and a mark you set by hand), the lists it's in and a way to add it to yours, the variants companies
 /// asked, and related questions.
 public sealed partial class QuestionSidePanel : UserControl
@@ -161,6 +163,7 @@ public sealed partial class RailHeading : Grid
         }
     }
 }
+#endif
 
 /// How much of a long list shows before a button for the rest: `short`, but a row or two over that shows whole, since a button would take
 /// the room of what it hides.
@@ -207,50 +210,61 @@ public static class QuestionListOrder
     }
 }
 
-/// The lists a question is in, the ones that matter most first, and a way to add it to yours.
+/// One of your lists in Add to list, and whether it has the question.
+public sealed record AddToListRow(string Id, string Name, bool Has)
+{
+    /// Your lists newest first, as the Lists page has them.
+    public static List<AddToListRow> Of(IReadOnlyList<CatalogLists.List> mine, string question) =>
+        [.. mine.Reverse().Select(list => new AddToListRow(list.Id, list.Name, list.AllItems.Any(i => i.Id == question)))];
+}
+
+#if !OG_PURE
+/// The lists a question is in, the ones that matter most first, and under them a way to add it to yours.
 public sealed partial class QuestionListsSection : UserControl
 {
     private readonly AppModel app;
-    private readonly List<(ListView List, string? Group)> lists;
-    private readonly List<(ListView List, string? Group)> shortList;
-    private readonly StackPanel rows = new();
+    private readonly string question;
+    private List<(ListView List, string? Group)> lists = [];
+    private List<(ListView List, string? Group)> shortList = [];
+    private readonly StackPanel rows = new() { Spacing = 3 };
     private bool showsAllLists;
 
     public QuestionListsSection(AppModel app, CatalogEntry entry)
     {
         this.app = app;
-        var evidence = app.QuestionEvidenceFor(entry.Id);
-        // Pinned lists and companies, and the goal, aren't on Windows yet.
-        lists = QuestionListOrder.Ranked(app.Lists(containing: entry.Id), [], [], company => evidence?.Companies.GetValueOrDefault(company)?.N ?? 0);
-        shortList = QuestionListOrder.ShortListOf(lists);
-        var column = Ui.Column(8, new RailHeading("In lists", new AddToListMenu(app, entry.Id)));
-        if (lists.Count == 0) column.Children.Add(Ui.Text("Not in a list yet.", 12.5, Palette.Label3));
-        column.Children.Add(rows);
-        Content = column;
+        question = entry.Id;
+        // The rows change under the open card as its lists are ticked, and the button stays: with it the card would go.
+        Content = Ui.Column(8, new SectionLabel("In lists"), rows, new AddToListMenu(app, entry.Id) { Margin = new Thickness(0, 4, 0, 0), HorizontalAlignment = HorizontalAlignment.Left });
         IsTabStop = false;
+        WhileShown.Attach(this, app, (_, e) => { if (e.PropertyName is nameof(AppModel.Progress) or nameof(AppModel.CatalogRevision)) Read(); });
+        Read();
+    }
+
+    private void Read()
+    {
+        var evidence = app.QuestionEvidenceFor(question);
+        var (progress, goal) = (app.Progress, app.Progress.Goal);
+        lists = QuestionListOrder.Ranked(app.Lists(containing: question), [.. progress.PinnedLists, .. new[] { goal?.List }.OfType<string>()],
+            [.. progress.PinnedCompanies, .. new[] { goal?.Company }.OfType<string>()], company => evidence?.Companies.GetValueOrDefault(company)?.N ?? 0);
+        shortList = QuestionListOrder.ShortListOf(lists);
         Build();
     }
 
     private void Build()
     {
         rows.Children.Clear();
+        if (lists.Count == 0) rows.Children.Add(Ui.Text("Not in a list yet.", 13, Palette.Label3));
         foreach (var item in showsAllLists ? lists : shortList)
         {
-            var name = Ui.Text(app.ShortName(item.List), 12.5, Palette.Label);
+            var name = Ui.Text(app.ShortName(item.List), 13, Palette.Label);
             name.MaxLines = 1;
             name.TextTrimming = TextTrimming.CharacterEllipsis;
-            name.Help(item.List.Name);
-            var label = Ui.Column(1, name);
-            if (item.Group is { } group)
-            {
-                var words = Ui.Text(group, 11, Palette.Label3);
-                words.MaxLines = 1;
-                words.TextTrimming = TextTrimming.CharacterEllipsis;
-                words.Help(group);
-                label.Children.Add(words);
-            }
+            // The section it is under there is for who asks: in the rail it would double every row.
+            name.Help(item.Group is { } group ? $"{item.List.Name}, under {group}" : item.List.Name);
             var id = item.List.Id;
-            rows.Children.Add(new SideLink(() => app.Open(new AppModel.Route.List(id)), label));
+            var link = new SideLink(() => app.Open(new AppModel.Route.List(id)), name);
+            AutomationProperties.SetName(link, item.List.Name);
+            rows.Children.Add(link);
         }
         if (shortList.Count < lists.Count)
         {
@@ -269,31 +283,127 @@ public sealed partial class QuestionListsSection : UserControl
     }
 }
 
-/// "Add to list ⌄": puts a question on one of your lists, or on a new one.
+/// "Add to list ⌄": a card with your lists, ticked where they have the question, and a new one. A tick adds or removes at once and the card
+/// stays, so a question goes on several lists in one visit.
 public sealed partial class AddToListMenu : UserControl
 {
-    public AddToListMenu(AppModel app, string id)
+    /// Eight lists and half of the next, which says there are more.
+    private const double LongestList = 34 * 8.5;
+
+    private readonly AppModel app;
+    private readonly string question;
+    private readonly Action<bool>? opened;
+    private readonly PlainButton button = new() { HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly Border? face;
+    private readonly Dictionary<string, CheckLine> lines = [];
+    private CardPopover? card;
+    private bool hovering;
+
+    /// `compact` is the quiet face for a row of small controls. `opened` says when the card comes and goes, for a page with keys of its own.
+    public AddToListMenu(AppModel app, string question, bool compact = false, Action<bool>? opened = null)
     {
-        var items = app.MyLists.Select(list =>
+        this.app = app;
+        this.question = question;
+        this.opened = opened;
+        if (compact) button.Content = new MenuFace("Add to list");
+        else
         {
-            var has = list.AllItems.Any(i => i.Id == id);
-            return new DropdownItem(list.Id, list.Name, IsEnabled: !has, Subtitle: has ? "Added" : null);
-        }).ToList();
-        items.Add(new DropdownItem("new", "New list…", Group: "new", SystemImage: "plus"));
-        var face = new MenuFace("Add to list");
-        var menu = new Dropdown("Add to list", items, null, choice =>
-        {
-            if (choice is "new") Log.Notice($"New list for {id}: your lists aren't on Windows yet");
-            else if (choice is string list) app.AddToMyList(list, id);
-        }, listWidth: 200, filterable: false, face: face, chrome: false)
-        {
-            // A list can't be saved while progress is read-only.
-            IsEnabled = !app.ProgressIsReadOnly,
-        };
-        // Greyed as the Mac's is while progress is read-only, which it always is until progress is on Windows.
-        face.Opacity = menu.IsEnabled ? 1 : 0.45;
-        Content = menu;
+            var words = Ui.Text("Add to list", 13, Palette.Label, FontWeights.SemiBold);
+            words.VerticalAlignment = VerticalAlignment.Center;
+            var chevron = Ui.Image("chevron.down", 9.5, Palette.AccentText);
+            chevron.FontWeight = FontWeights.Bold;
+            face = new Border { Height = 30, Padding = new Thickness(13, 0, 13, 0), CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1), Child = Ui.Row(7, words, chevron) };
+            button.Content = face;
+            Hover.Track(button, (over, _) => { hovering = over; Paint(); });
+        }
+        AutomationProperties.SetName(button, "Add to list");
+        button.Click += (_, _) => Toggle();
+        Content = button;
         IsTabStop = false;
+        WhileShown.Attach(this, app, (_, e) => { if (e.PropertyName == nameof(AppModel.Progress)) Show(); });
+        Show();
+        Paint();
+    }
+
+    private void Toggle()
+    {
+        if (card is { IsOpen: true }) { card.Close(); return; }
+        card = CardPopover.Open(button, Body(), face is null ? CardPopover.Edge.Trailing : CardPopover.Edge.Leading, closed: () => { opened?.Invoke(false); Paint(); });
+        if (card is null) return;
+        opened?.Invoke(true);
+        Paint();
+    }
+
+    private StackPanel Body()
+    {
+        lines.Clear();
+        var body = new StackPanel { Width = 232, Padding = new Thickness(6, 8, 6, 8) };
+        var mine = new StackPanel();
+        foreach (var row in AddToListRow.Of(app.MyLists, question))
+        {
+            var line = SheetCheck.Make(row.Name, row.Has, () => Flip(row.Id));
+            lines[row.Id] = line;
+            mine.Children.Add(line);
+        }
+        if (lines.Count != 0)
+        {
+            body.Children.Add(new ScrollViewer { Content = mine, MaxHeight = LongestList, HorizontalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            var rule = Hairline.Make();
+            rule.Margin = new Thickness(12, 6, 12, 6);
+            body.Children.Add(rule);
+        }
+        body.Children.Add(NewList());
+        body.KeyDown += (_, e) =>
+        {
+            var step = e.Key switch { Windows.System.VirtualKey.Down => 1, Windows.System.VirtualKey.Up => -1, _ => 0 };
+            if (step == 0) return;
+            List<PlainButton> choices = [.. mine.Children.OfType<PlainButton>(), .. body.Children.OfType<PlainButton>()];
+            var at = choices.FindIndex(c => c.FocusState != FocusState.Unfocused);
+            choices[Math.Clamp(at < 0 ? 0 : at + step, 0, choices.Count - 1)].Focus(FocusState.Keyboard);
+            e.Handled = true;
+        };
+        return body;
+    }
+
+    private PlainButton NewList()
+    {
+        var plus = Ui.Image("plus", 12, Palette.AccentText);
+        plus.FontWeight = FontWeights.SemiBold;
+        var words = Ui.Text("New list…", 13.5, Palette.AccentText, FontWeights.Medium);
+        words.VerticalAlignment = VerticalAlignment.Center;
+        var row = new Border { Height = 34, Padding = new Thickness(8, 0, 8, 0), CornerRadius = new CornerRadius(8), Background = Sheet.Clear, Child = Ui.Row(10, plus, words) };
+        var line = new PlainButton { Content = row };
+        line.Click += (_, _) =>
+        {
+            card?.Close();
+            app.ListSheet = new ListSheet.NewList(question);
+        };
+        Hover.Track(line, (over, _) => row.Background = over ? Palette.Fill : Sheet.Clear);
+        AutomationProperties.SetName(line, "New list…");
+        return line;
+    }
+
+    private void Flip(string list)
+    {
+        if (app.ProgressIsReadOnly || app.MyLists.FirstOrDefault(l => l.Id == list) is not { } now) return;
+        if (now.AllItems.Any(i => i.Id == question)) app.RemoveFromMyList(list, question); else app.AddToMyList(list, question);
+    }
+
+    /// The ticks as your lists stand, and off while a list can't be saved.
+    private void Show()
+    {
+        button.IsEnabled = !app.ProgressIsReadOnly;
+        button.Opacity = button.IsEnabled ? 1 : 0.45;
+        if (card is not { IsOpen: true }) return;
+        foreach (var row in AddToListRow.Of(app.MyLists, question)) if (lines.TryGetValue(row.Id, out var line) && line.IsOn != row.Has) line.IsOn = row.Has;
+    }
+
+    private void Paint()
+    {
+        if (face is null) return;
+        var isOpen = card is { IsOpen: true };
+        face.Background = isOpen || hovering ? Palette.Raised2 : Palette.Raised;
+        face.BorderBrush = isOpen ? Palette.AccentRing : Palette.Line2;
     }
 }
 
@@ -345,3 +455,4 @@ public sealed partial class SideLink : PlainButton
         });
     }
 }
+#endif

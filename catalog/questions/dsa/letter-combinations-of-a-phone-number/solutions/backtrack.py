@@ -10,7 +10,8 @@ def letter_combinations(digits: str) -> list[str]:
         if position == len(digits):
             words.append("".join(word))
             return
-        for letter in KEYPAD[digits[position]]:
+        letters = KEYPAD[digits[position]]
+        for letter in letters:
             word.append(letter)
             choose(position + 1, word)
             word.pop()

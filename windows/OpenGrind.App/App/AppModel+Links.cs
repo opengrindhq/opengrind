@@ -135,6 +135,8 @@ public sealed partial class AppModel
     private void OpenLinkedPage(AppLink link)
     {
         FullSolution = null;
+        // Someone who came by a link came for its page. The first screen is asked again at the next launch.
+        IsOnboardingPresented = false;
         var found = ShowLinkedPage(link.Page);
         LinkNote = link.IsExact && found ? null : "That link didn't match a page here, so this is the nearest one.";
     }

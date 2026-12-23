@@ -1,6 +1,10 @@
 You are given an array of integers `nums` and an integer `k`. Return the kth largest value in the array.
 
-Sort the values from largest to smallest and count from the top: the first value is the largest, the second is the next, and so on. A value that appears more than once takes a place for each copy, so with `9, 9, 7` in the array, the 9s take the first two places.
+Count from the largest value down: the largest is in place 1, the next is in place 2, and so on. Each copy of a repeated value takes a place of its own.
+
+<figure data-figure="question"></figure>
+
+In the picture, the two 9s take places 1 and 2, so place 3 belongs to 7.
 
 ## Constraints
 

@@ -1,0 +1,604 @@
+format: 1
+tables:
+  dataset: skipped-year
+  queries:
+    periods: |
+      SELECT sale_id, product_name, from_day, to_day, daily_price
+      FROM day_rate_sales ORDER BY sale_id
+    whole: |
+      SELECT sale_id, product_name, strftime('%Y', from_day), CAST(julianday(to_day) - julianday(from_day) + 1 AS INTEGER), CAST(julianday(to_day) - julianday(from_day) + 1 AS INTEGER) * daily_price
+      FROM day_rate_sales ORDER BY sale_id
+    lumped: |
+      WITH RECURSIVE years(y) AS (
+        SELECT CAST(strftime('%Y', MIN(from_day)) AS INTEGER) FROM day_rate_sales
+        UNION ALL
+        SELECT y + 1 FROM years
+        WHERE y < (SELECT CAST(strftime('%Y', MAX(to_day)) AS INTEGER) FROM day_rate_sales)
+      ),
+      pieces AS (
+        SELECT s.sale_id, s.product_name, y.y AS sale_year, s.daily_price,
+               max(s.from_day, y.y || '-01-01') AS first_day,
+               min(s.to_day, y.y || '-12-31') AS last_day
+        FROM day_rate_sales s
+        JOIN years y ON y.y BETWEEN CAST(strftime('%Y', s.from_day) AS INTEGER)
+                                AND CAST(strftime('%Y', s.to_day) AS INTEGER)
+      ),
+      counted AS (
+        SELECT *, CAST(julianday(last_day) - julianday(first_day) AS INTEGER) AS gap,
+               CAST(julianday(last_day) - julianday(first_day) AS INTEGER) + 1 AS days
+        FROM pieces
+      ),
+      start_totals AS (
+        SELECT product_name, CAST(strftime('%Y', from_day) AS INTEGER) AS sale_year,
+               SUM(CAST(julianday(to_day) - julianday(from_day) + 1 AS INTEGER) * daily_price) AS total
+        FROM day_rate_sales GROUP BY 1, 2
+      ),
+      right_totals AS (
+        SELECT product_name, sale_year, SUM(days * daily_price) AS total FROM counted GROUP BY 1, 2
+      )
+      SELECT r.product_name, r.sale_year, COALESCE(t.total, 'no row')
+      FROM right_totals r LEFT JOIN start_totals t USING (product_name, sale_year)
+      ORDER BY r.product_name, r.sale_year
+    dates: |
+      SELECT sale_id, from_day, to_day FROM day_rate_sales ORDER BY sale_id
+    base: |
+      WITH RECURSIVE years(y) AS (
+        SELECT CAST(strftime('%Y', MIN(from_day)) AS INTEGER) FROM day_rate_sales
+        UNION ALL
+        SELECT y + 1 FROM years
+        WHERE y < (SELECT CAST(strftime('%Y', MAX(to_day)) AS INTEGER) FROM day_rate_sales)
+      )
+      SELECT y FROM years ORDER BY y LIMIT 1
+    more: |
+      WITH RECURSIVE years(y) AS (
+        SELECT CAST(strftime('%Y', MIN(from_day)) AS INTEGER) FROM day_rate_sales
+        UNION ALL
+        SELECT y + 1 FROM years
+        WHERE y < (SELECT CAST(strftime('%Y', MAX(to_day)) AS INTEGER) FROM day_rate_sales)
+      )
+      SELECT y FROM years WHERE y > (SELECT MIN(y) FROM years) ORDER BY y
+    bounds: |
+      SELECT s.sale_id, CAST(strftime('%Y', s.from_day) AS INTEGER), CAST(strftime('%Y', s.to_day) AS INTEGER)
+      FROM day_rate_sales s ORDER BY s.sale_id
+    reached: |
+      WITH RECURSIVE years(y) AS (
+        SELECT CAST(strftime('%Y', MIN(from_day)) AS INTEGER) FROM day_rate_sales
+        UNION ALL
+        SELECT y + 1 FROM years
+        WHERE y < (SELECT CAST(strftime('%Y', MAX(to_day)) AS INTEGER) FROM day_rate_sales)
+      ),
+      pieces AS (
+        SELECT s.sale_id, s.product_name, y.y AS sale_year, s.daily_price,
+               max(s.from_day, y.y || '-01-01') AS first_day,
+               min(s.to_day, y.y || '-12-31') AS last_day
+        FROM day_rate_sales s
+        JOIN years y ON y.y BETWEEN CAST(strftime('%Y', s.from_day) AS INTEGER)
+                                AND CAST(strftime('%Y', s.to_day) AS INTEGER)
+      ),
+      counted AS (
+        SELECT *, CAST(julianday(last_day) - julianday(first_day) AS INTEGER) AS gap,
+               CAST(julianday(last_day) - julianday(first_day) AS INTEGER) + 1 AS days
+        FROM pieces
+      )
+      SELECT sale_id, sale_year FROM pieces ORDER BY sale_id, sale_year
+    apart: |
+      WITH RECURSIVE years(y) AS (
+        SELECT CAST(strftime('%Y', MIN(from_day)) AS INTEGER) FROM day_rate_sales
+        UNION ALL
+        SELECT y + 1 FROM years
+        WHERE y < (SELECT CAST(strftime('%Y', MAX(to_day)) AS INTEGER) FROM day_rate_sales)
+      )
+      SELECT s.sale_id, y.y FROM day_rate_sales s JOIN years y
+        ON y.y NOT BETWEEN CAST(strftime('%Y', s.from_day) AS INTEGER) AND CAST(strftime('%Y', s.to_day) AS INTEGER)
+      ORDER BY s.sale_id, y.y
+    starts: |
+      WITH RECURSIVE years(y) AS (
+        SELECT CAST(strftime('%Y', MIN(from_day)) AS INTEGER) FROM day_rate_sales
+        UNION ALL
+        SELECT y + 1 FROM years
+        WHERE y < (SELECT CAST(strftime('%Y', MAX(to_day)) AS INTEGER) FROM day_rate_sales)
+      ),
+      pieces AS (
+        SELECT s.sale_id, s.product_name, y.y AS sale_year, s.daily_price,
+               max(s.from_day, y.y || '-01-01') AS first_day,
+               min(s.to_day, y.y || '-12-31') AS last_day
+        FROM day_rate_sales s
+        JOIN years y ON y.y BETWEEN CAST(strftime('%Y', s.from_day) AS INTEGER)
+                                AND CAST(strftime('%Y', s.to_day) AS INTEGER)
+      ),
+      counted AS (
+        SELECT *, CAST(julianday(last_day) - julianday(first_day) AS INTEGER) AS gap,
+               CAST(julianday(last_day) - julianday(first_day) AS INTEGER) + 1 AS days
+        FROM pieces
+      )
+      SELECT p.sale_year, s.from_day, p.sale_year || '-01-01', p.first_day
+      FROM pieces p JOIN day_rate_sales s USING (sale_id) WHERE p.sale_id = 1 ORDER BY p.sale_year
+    ends: |
+      WITH RECURSIVE years(y) AS (
+        SELECT CAST(strftime('%Y', MIN(from_day)) AS INTEGER) FROM day_rate_sales
+        UNION ALL
+        SELECT y + 1 FROM years
+        WHERE y < (SELECT CAST(strftime('%Y', MAX(to_day)) AS INTEGER) FROM day_rate_sales)
+      ),
+      pieces AS (
+        SELECT s.sale_id, s.product_name, y.y AS sale_year, s.daily_price,
+               max(s.from_day, y.y || '-01-01') AS first_day,
+               min(s.to_day, y.y || '-12-31') AS last_day
+        FROM day_rate_sales s
+        JOIN years y ON y.y BETWEEN CAST(strftime('%Y', s.from_day) AS INTEGER)
+                                AND CAST(strftime('%Y', s.to_day) AS INTEGER)
+      ),
+      counted AS (
+        SELECT *, CAST(julianday(last_day) - julianday(first_day) AS INTEGER) AS gap,
+               CAST(julianday(last_day) - julianday(first_day) AS INTEGER) + 1 AS days
+        FROM pieces
+      )
+      SELECT p.sale_year, s.to_day, p.sale_year || '-12-31', p.last_day
+      FROM pieces p JOIN day_rate_sales s USING (sale_id) WHERE p.sale_id = 1 ORDER BY p.sale_year
+    gaps: |
+      WITH RECURSIVE years(y) AS (
+        SELECT CAST(strftime('%Y', MIN(from_day)) AS INTEGER) FROM day_rate_sales
+        UNION ALL
+        SELECT y + 1 FROM years
+        WHERE y < (SELECT CAST(strftime('%Y', MAX(to_day)) AS INTEGER) FROM day_rate_sales)
+      ),
+      pieces AS (
+        SELECT s.sale_id, s.product_name, y.y AS sale_year, s.daily_price,
+               max(s.from_day, y.y || '-01-01') AS first_day,
+               min(s.to_day, y.y || '-12-31') AS last_day
+        FROM day_rate_sales s
+        JOIN years y ON y.y BETWEEN CAST(strftime('%Y', s.from_day) AS INTEGER)
+                                AND CAST(strftime('%Y', s.to_day) AS INTEGER)
+      ),
+      counted AS (
+        SELECT *, CAST(julianday(last_day) - julianday(first_day) AS INTEGER) AS gap,
+               CAST(julianday(last_day) - julianday(first_day) AS INTEGER) + 1 AS days
+        FROM pieces
+      )
+      SELECT sale_id, first_day, last_day, gap
+      FROM counted ORDER BY sale_id, sale_year
+    earned: |
+      WITH RECURSIVE years(y) AS (
+        SELECT CAST(strftime('%Y', MIN(from_day)) AS INTEGER) FROM day_rate_sales
+        UNION ALL
+        SELECT y + 1 FROM years
+        WHERE y < (SELECT CAST(strftime('%Y', MAX(to_day)) AS INTEGER) FROM day_rate_sales)
+      ),
+      pieces AS (
+        SELECT s.sale_id, s.product_name, y.y AS sale_year, s.daily_price,
+               max(s.from_day, y.y || '-01-01') AS first_day,
+               min(s.to_day, y.y || '-12-31') AS last_day
+        FROM day_rate_sales s
+        JOIN years y ON y.y BETWEEN CAST(strftime('%Y', s.from_day) AS INTEGER)
+                                AND CAST(strftime('%Y', s.to_day) AS INTEGER)
+      ),
+      counted AS (
+        SELECT *, CAST(julianday(last_day) - julianday(first_day) AS INTEGER) AS gap,
+               CAST(julianday(last_day) - julianday(first_day) AS INTEGER) + 1 AS days
+        FROM pieces
+      )
+      SELECT sale_id, sale_year, days, daily_price, days * daily_price
+      FROM counted ORDER BY sale_id, sale_year
+    yearends: |
+      WITH RECURSIVE years(y) AS (
+        SELECT CAST(strftime('%Y', MIN(from_day)) AS INTEGER) FROM day_rate_sales
+        UNION ALL
+        SELECT y + 1 FROM years
+        WHERE y < (SELECT CAST(strftime('%Y', MAX(to_day)) AS INTEGER) FROM day_rate_sales)
+      )
+      SELECT y, CAST(julianday(y || '-12-31') - julianday(y || '-01-01') AS INTEGER) + 1,
+             date(y || '-01-01', '+365 day', '-1 day'), y || '-12-31'
+      FROM years ORDER BY y
+    lastsale: |
+      WITH ways(n, way, year_end) AS (
+        SELECT 1, 'year end by adding', date(strftime('%Y', to_day) || '-01-01', '+365 day', '-1 day') FROM day_rate_sales WHERE sale_id = 4
+        UNION ALL SELECT 2, 'year end written out', strftime('%Y', to_day) || '-12-31' FROM day_rate_sales WHERE sale_id = 4
+      )
+      SELECT w.way, min(s.to_day, w.year_end),
+             CAST(julianday(min(s.to_day, w.year_end)) - julianday(s.from_day) AS INTEGER) + 1,
+             (julianday(min(s.to_day, w.year_end)) - julianday(s.from_day) + 1) * s.daily_price
+      FROM ways w CROSS JOIN day_rate_sales s WHERE s.sale_id = 4 ORDER BY w.n
+    parts: |
+      WITH RECURSIVE years(y) AS (
+        SELECT CAST(strftime('%Y', MIN(from_day)) AS INTEGER) FROM day_rate_sales
+        UNION ALL
+        SELECT y + 1 FROM years
+        WHERE y < (SELECT CAST(strftime('%Y', MAX(to_day)) AS INTEGER) FROM day_rate_sales)
+      ),
+      pieces AS (
+        SELECT s.sale_id, s.product_name, y.y AS sale_year, s.daily_price,
+               max(s.from_day, y.y || '-01-01') AS first_day,
+               min(s.to_day, y.y || '-12-31') AS last_day
+        FROM day_rate_sales s
+        JOIN years y ON y.y BETWEEN CAST(strftime('%Y', s.from_day) AS INTEGER)
+                                AND CAST(strftime('%Y', s.to_day) AS INTEGER)
+      ),
+      counted AS (
+        SELECT *, CAST(julianday(last_day) - julianday(first_day) AS INTEGER) AS gap,
+               CAST(julianday(last_day) - julianday(first_day) AS INTEGER) + 1 AS days
+        FROM pieces
+      )
+      SELECT product_name, sale_year, days * daily_price
+      FROM counted ORDER BY product_name, sale_year, sale_id
+    absent: |
+      WITH RECURSIVE years(y) AS (
+        SELECT CAST(strftime('%Y', MIN(from_day)) AS INTEGER) FROM day_rate_sales
+        UNION ALL
+        SELECT y + 1 FROM years
+        WHERE y < (SELECT CAST(strftime('%Y', MAX(to_day)) AS INTEGER) FROM day_rate_sales)
+      )
+      SELECT n.product_name, y.y
+      FROM (SELECT DISTINCT product_name FROM day_rate_sales) n CROSS JOIN years y
+      WHERE NOT EXISTS (
+        SELECT 1 FROM day_rate_sales s
+        WHERE s.product_name = n.product_name
+          AND y.y BETWEEN CAST(strftime('%Y', s.from_day) AS INTEGER) AND CAST(strftime('%Y', s.to_day) AS INTEGER)
+      )
+      ORDER BY n.product_name, y.y
+    pennies:
+      dataset: round-the-total
+      sql: |
+        SELECT from_day, daily_price, printf('%.2f', ROUND(daily_price, 2))
+        FROM day_rate_sales ORDER BY sale_id
+    tworounds:
+      dataset: round-the-total
+      sql: |
+        SELECT 'round each, then add', printf('%.3f', SUM(ROUND(daily_price, 2))), printf('%.2f', ROUND(SUM(ROUND(daily_price, 2)), 2)) FROM day_rate_sales
+        UNION ALL
+        SELECT 'add, then round once', printf('%.3f', SUM(daily_price)), printf('%.2f', ROUND(SUM(daily_price), 2)) FROM day_rate_sales
+        ORDER BY 3
+    answer: |
+      WITH RECURSIVE years(y) AS (
+        SELECT CAST(strftime('%Y', MIN(from_day)) AS INTEGER) FROM day_rate_sales
+        UNION ALL
+        SELECT y + 1 FROM years
+        WHERE y < (SELECT CAST(strftime('%Y', MAX(to_day)) AS INTEGER) FROM day_rate_sales)
+      ),
+      pieces AS (
+        SELECT s.sale_id, s.product_name, y.y AS sale_year, s.daily_price,
+               max(s.from_day, y.y || '-01-01') AS first_day,
+               min(s.to_day, y.y || '-12-31') AS last_day
+        FROM day_rate_sales s
+        JOIN years y ON y.y BETWEEN CAST(strftime('%Y', s.from_day) AS INTEGER)
+                                AND CAST(strftime('%Y', s.to_day) AS INTEGER)
+      ),
+      counted AS (
+        SELECT *, CAST(julianday(last_day) - julianday(first_day) AS INTEGER) AS gap,
+               CAST(julianday(last_day) - julianday(first_day) AS INTEGER) + 1 AS days
+        FROM pieces
+      )
+      SELECT product_name, sale_year, ROUND(SUM(days * daily_price), 2) AS total_amount
+      FROM counted GROUP BY product_name, sale_year ORDER BY product_name, sale_year
+    long_years:
+      value: true
+      sql: |
+        WITH RECURSIVE years(y) AS (
+          SELECT CAST(strftime('%Y', MIN(from_day)) AS INTEGER) FROM day_rate_sales
+          UNION ALL
+          SELECT y + 1 FROM years
+          WHERE y < (SELECT CAST(strftime('%Y', MAX(to_day)) AS INTEGER) FROM day_rate_sales)
+        ),
+        pieces AS (
+          SELECT s.sale_id, s.product_name, y.y AS sale_year, s.daily_price,
+                 max(s.from_day, y.y || '-01-01') AS first_day,
+                 min(s.to_day, y.y || '-12-31') AS last_day
+          FROM day_rate_sales s
+          JOIN years y ON y.y BETWEEN CAST(strftime('%Y', s.from_day) AS INTEGER)
+                                  AND CAST(strftime('%Y', s.to_day) AS INTEGER)
+        ),
+        counted AS (
+          SELECT *, CAST(julianday(last_day) - julianday(first_day) AS INTEGER) AS gap,
+                 CAST(julianday(last_day) - julianday(first_day) AS INTEGER) + 1 AS days
+          FROM pieces
+        )
+        SELECT COUNT(*) FROM pieces WHERE sale_id = 1
+    y_first:
+      value: true
+      sql: |
+        WITH RECURSIVE years(y) AS (
+          SELECT CAST(strftime('%Y', MIN(from_day)) AS INTEGER) FROM day_rate_sales
+          UNION ALL
+          SELECT y + 1 FROM years
+          WHERE y < (SELECT CAST(strftime('%Y', MAX(to_day)) AS INTEGER) FROM day_rate_sales)
+        )
+        SELECT MIN(y) FROM years
+    y_last:
+      value: true
+      sql: |
+        WITH RECURSIVE years(y) AS (
+          SELECT CAST(strftime('%Y', MIN(from_day)) AS INTEGER) FROM day_rate_sales
+          UNION ALL
+          SELECT y + 1 FROM years
+          WHERE y < (SELECT CAST(strftime('%Y', MAX(to_day)) AS INTEGER) FROM day_rate_sales)
+        )
+        SELECT MAX(y) FROM years
+    y_mid:
+      value: true
+      sql: |
+        WITH RECURSIVE years(y) AS (
+          SELECT CAST(strftime('%Y', MIN(from_day)) AS INTEGER) FROM day_rate_sales
+          UNION ALL
+          SELECT y + 1 FROM years
+          WHERE y < (SELECT CAST(strftime('%Y', MAX(to_day)) AS INTEGER) FROM day_rate_sales)
+        )
+        SELECT y FROM years WHERE y NOT IN (SELECT strftime('%Y', from_day) + 0 FROM day_rate_sales UNION SELECT strftime('%Y', to_day) + 0 FROM day_rate_sales)
+  answer: answer
+figures:
+  - id: periods
+    form: grid
+    title: day_rate_sales
+    look: sketch
+    say:
+      stages:
+        rows: "We want what each product earned in each calendar year. Sale {{given.periods[0][0]}} runs from {{given.y_first}} to {{given.y_last}}, both end days included, so its money belongs to {{given.long_years}} different years."
+    grid:
+      style: table
+      columns: [sale_id, product_name, from_day, to_day, daily_price]
+      from: {each: "{{given.periods}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"]}
+    reveal:
+      - {id: rows, role: setup, label: the sale periods}
+    marks:
+      - {id: long, kind: highlight, at: ["0/*"], tone: accent, reveal: rows}
+
+  - id: start-year
+    title: Each period under the year it starts in
+    look: sketch
+    say:
+      stages:
+        lengths: "The simplest idea: count a period's days, multiply by its daily price, and file it all under its first year. Sale {{given.periods[0][0]}} has {{given.whole[0][3]}} days, and nearly all of them fall after {{given.y_first}}."
+        lumped: "{{given.periods[0][1]}} gets far too much in {{given.y_first}}, too little in {{given.y_last}} and no row at all for {{given.y_mid}}, though it was on sale every day of that year. A period must be cut at each year end."
+    figures:
+      - id: lengths
+        form: grid
+        title: "Whole periods"
+        reveal: [{id: lengths, role: setup, label: "each whole period with its start year, days and amount"}]
+        grid:
+          style: table
+          columns: [sale_id, product_name, start_year, days, amount]
+          from: {each: "{{given.whole}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"]}
+      - id: lumped
+        form: grid
+        title: "Totals by start year"
+        reveal: [{id: lumped, role: answer, label: "the totals when each period goes to its start year"}]
+        grid:
+          style: table
+          columns: [product_name, year, total]
+          from: {each: "{{given.lumped}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[lengths, lumped]]
+    marks:
+      - {id: crossing, kind: highlight, at: ["lengths:0/*"], tone: accent, reveal: lengths}
+      - {id: wrong, kind: highlight, at: ["lumped:2/*", "lumped:3/*", "lumped:4/*"], tone: bad, reveal: lumped}
+
+  - id: year-list
+    title: A row for every calendar year
+    look: sketch
+    say:
+      stages:
+        dates: "To cut a period by year, we need a row for each year. But {{given.y_mid}} is in none of these dates, so it can't be read from the table."
+        base: "So we make the list. The base case is the year of the earliest from_day: {{given.y_first}}."
+        more: "Each round adds one to the year before, and stops at the year of the latest to_day. Now {{given.y_mid}} has a row."
+    figures:
+      - id: dates
+        form: grid
+        title: "The dates we have"
+        reveal: [{id: dates, role: setup, label: "the first and last day of each period"}]
+        grid:
+          style: table
+          columns: [sale_id, from_day, to_day]
+          from: {each: "{{given.dates}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: base
+        form: grid
+        title: "Base case"
+        reveal: [{id: base, role: answer, label: "the earliest year"}]
+        grid:
+          style: table
+          columns: [year]
+          from: {each: "{{given.base}}", pick: ["[0]"]}
+      - id: more
+        form: grid
+        title: "Next rounds"
+        reveal: [{id: more, role: answer, label: "one more year each round"}]
+        grid:
+          style: table
+          columns: [year]
+          from: {each: "{{given.more}}", pick: ["[0]"]}
+    rows: [[dates], [base, more]]
+    marks:
+      - {id: earliest, kind: highlight, at: ["dates:0/1", "base:0/0"], tone: c1, reveal: base}
+      - {id: latest, kind: highlight, at: ["dates:3/2", "more:1/0"], tone: c2, reveal: more}
+
+  - id: reach
+    title: The years each period reaches
+    look: sketch
+    say:
+      stages:
+        bounds: "A period can only reach the years from its first day's year to its last day's year. So we read both years from its dates."
+        reached: "The join pairs a period with every year from its first to its last. Sale {{given.periods[0][0]}} becomes {{given.long_years}} rows, one for each year; the other sales stay inside one year."
+        apart: "These pairs share no day, so the join drops them. {{given.periods[1][1]}} (sales {{given.periods[1][0]}} and {{given.periods[2][0]}}) is never paired with {{given.y_mid}}."
+    figures:
+      - id: bounds
+        form: grid
+        title: "Periods"
+        reveal: [{id: bounds, role: setup, label: "the first and last year of each period"}]
+        grid:
+          style: table
+          columns: [sale_id, first_year, last_year]
+          from: {each: "{{given.bounds}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: reached
+        form: grid
+        title: "Joined"
+        reveal: [{id: reached, role: answer, label: "one row for each year a period reaches"}]
+        grid:
+          style: table
+          columns: [sale_id, year]
+          from: {each: "{{given.reached}}", pick: ["[0]", "[1]"]}
+      - id: apart
+        form: grid
+        title: "Dropped"
+        reveal: [{id: apart, role: answer, label: "the pairs that share no day"}]
+        grid:
+          style: table
+          columns: [sale_id, year]
+          from: {each: "{{given.apart}}", pick: ["[0]", "[1]"]}
+    joins:
+      - {from: bounds, to: reached, "on": {from: sale_id, to: sale_id}}
+    rows: [[bounds, reached, apart]]
+    marks:
+      - {id: fan, kind: highlight, at: ["bounds:0/*", "reached:0/*", "reached:1/*", "reached:2/*"], tone: accent, reveal: reached}
+      - {id: gone, kind: highlight, at: ["apart:0/*", "apart:1/*", "apart:2/*", "apart:3/*", "apart:4/*", "apart:5/*"], tone: muted, reveal: apart}
+
+  - id: clip
+    title: Where each piece starts and ends
+    look: sketch
+    say:
+      stages:
+        starts: "Sale {{given.periods[0][0]}} again. A piece can't start before the period or before the year, so it starts on the later of the two dates. Only in {{given.y_first}} is that the period's own first day."
+        ends: "It can't run past the period or past the year, so it ends on the earlier date. Only in {{given.y_last}} is that the period's own last day."
+    figures:
+      - id: starts
+        form: grid
+        title: "Start: the later date"
+        reveal: [{id: starts, role: setup, label: "the first day of each piece"}]
+        grid:
+          style: table
+          columns: [year, from_day, year_start, piece_start]
+          from: {each: "{{given.starts}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: ends
+        form: grid
+        title: "End: the earlier date"
+        reveal: [{id: ends, role: answer, label: "the last day of each piece"}]
+        grid:
+          style: table
+          columns: [year, to_day, year_end, piece_end]
+          from: {each: "{{given.ends}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[starts], [ends]]
+    marks:
+      - {id: later, kind: highlight, at: ["starts:0/1", "starts:1/2", "starts:2/2"], tone: good, reveal: starts}
+      - {id: earlier, kind: highlight, at: ["ends:0/2", "ends:1/2", "ends:2/1"], tone: good, reveal: ends}
+
+  - id: days
+    title: Counting the days of each piece
+    look: sketch
+    say:
+      stages:
+        gaps: "Sale {{given.periods[0][0]}} is now cut into {{given.long_years}} pieces; the others stay whole. Last day minus first is one day short: sale {{given.periods[1][0]}} was on sale on {{given.periods[1][2]}}, yet its difference is {{given.gaps[3][3]}}."
+        earned: "Both ends count, so we add one: sale {{given.periods[1][0]}} has {{given.earned[3][2]}} day. Then days times price is what the piece earns: {{given.earned[1][2]}} days at {{given.earned[1][3]}} make {{given.earned[1][4]}}."
+    figures:
+      - id: gaps
+        form: grid
+        title: "Last day minus first day"
+        reveal: [{id: gaps, role: setup, label: "the difference of the two dates"}]
+        grid:
+          style: table
+          columns: [sale_id, first, last, difference]
+          from: {each: "{{given.gaps}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: earned
+        form: grid
+        title: "Plus one, times the price"
+        reveal: [{id: earned, role: answer, label: "the days with both ends counted, and the amount"}]
+        grid:
+          style: table
+          columns: [sale_id, year, days, price, amount]
+          from: {each: "{{given.earned}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"]}
+    rows: [[gaps, earned]]
+    marks:
+      - {id: noday, kind: highlight, at: ["gaps:3/*"], tone: bad, reveal: gaps}
+      - {id: oneday, kind: highlight, at: ["earned:3/*"], tone: good, reveal: earned}
+
+  - id: leap-end
+    title: Two ways to find a year's last day
+    look: sketch
+    say:
+      stages:
+        yearends: "Adding {{given.yearends[1][1]}} days to a year's first day, then going one back, finds its last day in most years. {{given.y_last}} is a leap year with {{given.yearends[2][1]}} days, so it stops at {{given.yearends[2][2]}}."
+        lastsale: "Sale {{given.periods[3][0]}} runs to {{given.periods[3][3]}}. The short year end cuts off that day, and the sale earns {{given.lastsale[0][3]}} instead of {{given.lastsale[1][3]}}."
+    figures:
+      - id: yearends
+        form: grid
+        title: "The end of each year"
+        reveal: [{id: yearends, role: setup, label: "each year's end, found by adding and written out"}]
+        grid:
+          style: table
+          columns: [year, days_in_year, by_adding, written_out]
+          from: {each: "{{given.yearends}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: lastsale
+        form: grid
+        title: "The last sale, cut at each"
+        reveal: [{id: lastsale, role: answer, label: "what the last sale earns with each year end"}]
+        grid:
+          style: table
+          columns: [method, piece_end, days, amount]
+          from: {each: "{{given.lastsale}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[yearends], [lastsale]]
+    marks:
+      - {id: early, kind: highlight, at: ["yearends:2/2"], tone: bad, reveal: yearends}
+      - {id: cutoff, kind: highlight, at: ["lastsale:0/*"], tone: bad, reveal: lastsale}
+      - {id: whole, kind: highlight, at: ["lastsale:1/*"], tone: good, reveal: lastsale}
+
+  - id: totals
+    title: One total for each product and year
+    look: sketch
+    say:
+      stages:
+        parts: "Every piece now lies in one year, so its product and year say which total it belongs to. {{given.periods[0][1]}} has two pieces in {{given.y_last}}, from two sales."
+        sums: "Grouping by product and year adds them: {{given.parts[4][2]}} and {{given.parts[5][2]}} make {{given.answer[4][2]}}. Each group becomes one row of the answer."
+        absent: "{{given.absent[0][0]}} was not on sale in {{given.absent[0][1]}}. It has no piece in that year, so there is no group and no row, not a total of zero."
+    figures:
+      - id: parts
+        form: grid
+        title: "Pieces"
+        reveal: [{id: parts, role: setup, label: "what each piece earns"}]
+        grid:
+          style: table
+          columns: [product_name, year, amount]
+          from: {each: "{{given.parts}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: sums
+        form: grid
+        title: "The answer"
+        reveal: [{id: sums, role: answer, label: "one row for each product and year with a piece"}]
+        grid:
+          style: table
+          columns: [product_name, sale_year, total_amount]
+          from: {each: "{{given.answer}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: absent
+        form: grid
+        title: "No piece, no row"
+        reveal: [{id: absent, role: answer, label: "the product and year with nothing to add"}]
+        grid:
+          style: table
+          columns: [product_name, year]
+          from: {each: "{{given.absent}}", pick: ["[0]", "[1]"]}
+    rows: [[parts, sums], [absent]]
+    marks:
+      - {id: pair, kind: highlight, at: ["parts:4/*", "parts:5/*"], tone: accent, reveal: parts}
+      - {id: joined, kind: highlight, at: ["sums:4/*"], tone: accent, reveal: sums}
+      - {id: nothing, kind: highlight, at: ["absent:0/*"], tone: muted, reveal: absent}
+
+  - id: round-last
+    title: Rounding each piece, or the total
+    look: sketch
+    say:
+      stages:
+        pennies: "A smaller table: one product, on sale on single days at {{given.pennies[0][1]}} a day. Rounded first, each day drops to {{given.pennies[0][2]}}."
+        tworounds: "Rounding each day first gives {{given.tworounds[0][2]}}, a penny short. Added first, the days make {{given.tworounds[1][1]}}, which rounds to {{given.tworounds[1][2]}}. So round once, at the end."
+    figures:
+      - id: pennies
+        form: grid
+        title: "Days on sale"
+        reveal: [{id: pennies, role: setup, label: "each day's amount and the same amount rounded"}]
+        grid:
+          style: table
+          columns: [from_day, amount, rounded]
+          from: {each: "{{given.pennies}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: tworounds
+        form: grid
+        title: "The total, two ways"
+        reveal: [{id: tworounds, role: answer, label: "the total with each order of rounding"}]
+        grid:
+          style: table
+          columns: [order, sum, total]
+          from: {each: "{{given.tworounds}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[pennies], [tworounds]]
+    marks:
+      - {id: lost, kind: highlight, at: ["tworounds:0/*"], tone: bad, reveal: tworounds}
+      - {id: kept, kind: highlight, at: ["tworounds:1/*"], tone: good, reveal: tworounds}

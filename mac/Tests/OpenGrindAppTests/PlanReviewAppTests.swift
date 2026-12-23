@@ -162,17 +162,6 @@ struct PlanReviewAppTests {
         _ = temp
     }
 
-    // MARK: Onboarding
-
-    @Test func onboardingsSignInWaitsForOnboardingToGo() {
-        let app = TestApp.make(options: LaunchOptions.parse(["/x/OpenGrind", "--data-root=\(TemporaryDirectory().url.path)"]))
-        app.signInAfterOnboarding = true
-        #expect(!app.isSignInPresented)
-        app.onboardingDismissed()
-        #expect(app.isSignInPresented)
-        #expect(!app.signInAfterOnboarding)
-    }
-
     // MARK: Fixes
 
     @Test func aFixLeadsUnlessAMomentIsEnough() {

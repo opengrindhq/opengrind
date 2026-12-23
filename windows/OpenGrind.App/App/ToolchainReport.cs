@@ -3,7 +3,7 @@ using OpenGrind.Core;
 
 namespace OpenGrind.App;
 
-/// Which languages can run code on this PC, for onboarding, the setup screen's language picker and Settings. Detection is the runner's; this adds what
+/// Which languages can run code on this PC, for the setup screen's language picker and Settings. Detection is the runner's; this adds what
 /// to show for a language that is missing, or that this PC didn't answer about in time.
 public sealed record ToolchainReport
 {

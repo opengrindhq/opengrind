@@ -30,7 +30,6 @@ enum CodebaseRoomTour {
         // A fresh data root opens on the first-run sheet; the tour is about the rooms.
         if app.isOnboardingPresented {
             app.isOnboardingPresented = false
-            app.onboardingDismissed()
             try? await Task.sleep(for: .seconds(0.5))
         }
         guard listTheQuestion(app), let entry = app.entry(question) else {

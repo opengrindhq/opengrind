@@ -95,6 +95,21 @@ public sealed partial class AppModel
         }
     }
 
+    private (int Revision, Dictionary<string, string> Rounds)? questionRoundsMemo;
+
+    /// The round of `HomeFile` each catalog question belongs to, read once per catalog as the kinds are.
+    public Dictionary<string, string> RoundsOfCatalog
+    {
+        get
+        {
+            if (questionRoundsMemo is { } memo && memo.Revision == CatalogRevision) return memo.Rounds;
+            if (Repo is not { } repo) return [];
+            var rounds = repo.QuestionRounds();
+            questionRoundsMemo = (CatalogRevision, rounds);
+            return rounds;
+        }
+    }
+
     private (int Revision, Dictionary<string, CatalogRepository.QuestionTraitsType> Traits)? questionTraitsMemo;
 
     /// Every catalog question's difficulty and whether it can be the interview, read once per catalog as the kinds are.
@@ -222,10 +237,11 @@ public sealed partial class AppModel
         AsksToClearGoal = true;
     }
 
-    /// No goal: the list it pointed at is the one you were working in. Cleared on the Goal page, which then has nothing to show, it goes to Home.
+    /// No goal: the list it pointed at is the one you were working in, and its page stays as it is. With its list gone there is nothing to
+    /// show there, so it goes to Home.
     public void ClearGoal()
     {
-        var onGoalPage = progress.Goal?.List is { } id && Path.Count > 0 && Path[^1] is Route.List last && last.Id == id;
+        var onGoalPage = GoalList is null && progress.Goal?.List is { } id && Path.Count > 0 && Path[^1] is Route.List last && last.Id == id;
         var lastList = progress.Goal?.List is { } kept && List(kept) is not null ? kept : progress.LastList;
         UpdateProgress(p => p with { Goal = null, LastList = lastList });
         if (onGoalPage) Show(Section.Home);

@@ -50,6 +50,16 @@ extension AppModel {
         return kinds
     }
 
+    /// The round of `HomeFile` a question belongs to, read once per catalog as `workKinds` is; nil for one the catalog doesn't have.
+    func round(of id: String) -> String? {
+        _ = catalogRevision
+        if let memo = questionRoundsMemo, memo.revision == catalogRevision { return memo.rounds[id] }
+        guard let repo else { return nil }
+        let rounds = repo.questionRounds()
+        questionRoundsMemo = (catalogRevision, rounds)
+        return rounds[id]
+    }
+
     /// Every catalog question's difficulty and whether it can be the interview, read once per catalog as `workKinds` is.
     private var questionTraits: [String: CatalogRepository.QuestionTraits] {
         _ = catalogRevision
@@ -194,10 +204,11 @@ extension AppModel {
         asksToClearGoal = true
     }
 
-    /// No goal: the list it pointed at is the one you were working in. Cleared on the Goal page, which then has nothing to show, it goes to Home.
+    /// No goal: the list it pointed at is the one you were working in, and its page stays as it is. With its list gone there is nothing to
+    /// show there, so it goes to Home.
     /// A list that is gone was only ever shown as the goal's, so once the goal goes no recorded place keeps it: Back would find a dead page.
     func clearGoal() {
-        let onGoalPage = progress.goal?.list.map { path.last == .list($0) } ?? false
+        let onGoalPage = goalList == nil && (progress.goal?.list.map { path.last == .list($0) } ?? false)
         let goneList = progress.goal?.list.flatMap { list($0) == nil && !isCatalogOpening ? $0 : nil }
         if let id = progress.goal?.list, list(id) != nil { progress.lastList = id }
         progress.goal = nil

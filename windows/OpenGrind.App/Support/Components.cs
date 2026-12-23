@@ -358,6 +358,33 @@ public partial class PlainButton : Button
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         VerticalContentAlignment = VerticalAlignment.Stretch;
     }
+
+    protected override Microsoft.UI.Xaml.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    /// A button drawn from pieces has no name of its own for a screen reader: with none given, it is called by the words on it, as they are
+    /// now. A glyph is a character with no letter or digit in it.
+    private sealed partial class Peer(PlainButton owner) : Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(owner)
+    {
+        protected override string GetNameCore()
+        {
+            var given = base.GetNameCore();
+            if (!string.IsNullOrEmpty(given)) return given;
+            var words = new List<string>();
+            Collect((Owner as PlainButton)?.Content as DependencyObject, words);
+            return string.Join(", ", words);
+        }
+
+        private static void Collect(DependencyObject? part, List<string> words)
+        {
+            if (part is null or UIElement { Visibility: Visibility.Collapsed }) return;
+            if (part is TextBlock { Text: var text })
+            {
+                if (text.Any(char.IsLetterOrDigit)) words.Add(text);
+                return;
+            }
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(part); i++) Collect(VisualTreeHelper.GetChild(part, i), words);
+        }
+    }
 }
 
 /// OpenGrind's buttons. `Primary` is the accent gradient (one per screen: Start, Run, Done); `Secondary` a raised outlined button; `Ghost`
@@ -365,26 +392,38 @@ public partial class PlainButton : Button
 public sealed partial class OpenGrindButton : PlainButton
 {
     public enum Kind { Primary, Secondary, Ghost, Danger }
-    public enum Size { Small, Regular, Medium, Large }
+    /// `Page` is a page's own tools: Random question, New list, Add questions.
+    public enum Size { Small, Regular, Page, Medium, Large }
+
+    /// How a secondary button stands: at rest; lit, because what it names is so (a pinned list, your goal); or held, while its card is open.
+    public enum Standing { Rest, Lit, Held }
+
+    /// The sides of a button that is one glyph.
+    public const double GlyphInset = 9;
 
     private readonly Kind kind;
     private readonly Border face;
     private readonly Border hoverLayer;
+    private readonly Border? sheen;
+    private Standing standing;
+    private bool hovering;
 
-    /// `label` is the words, or a row of a glyph and words (`Ui.Row`).
-    public OpenGrindButton(UIElement label, Kind kind = Kind.Secondary, Size size = Size.Regular)
+    /// `label` is the words, or a row of a glyph and words (`Ui.Row`). `inset`: from its edge to them, where that isn't the size's own.
+    public OpenGrindButton(UIElement label, Kind kind = Kind.Secondary, Size size = Size.Regular, double? inset = null)
     {
         this.kind = kind;
-        var radius = size switch { Size.Small => 7, Size.Regular => 8, Size.Medium => 9, _ => 10 };
-        var inset = Inset(size);
+        var radius = size switch { Size.Small => 7, Size.Regular => 8, Size.Page or Size.Medium => 9, _ => 10 };
+        var side = inset ?? Inset(size);
+        // A button with no rim is as wide as one with it.
+        if ((kind is Kind.Primary or Kind.Ghost) && (size is Size.Page or Size.Large)) side += 1;
         var shape = new CornerRadius(radius);
         hoverLayer = new Border { CornerRadius = shape };
-        var content = new Grid { Padding = new Thickness(inset, 0, inset, 0) };
+        var content = new Grid { Padding = new Thickness(side, 0, side, 0) };
         content.Children.Add(label);
         if (label is FrameworkElement fe) { fe.VerticalAlignment = VerticalAlignment.Center; fe.HorizontalAlignment = HorizontalAlignment.Center; }
         var layers = new Grid();
         layers.Children.Add(hoverLayer);
-        face = new Border { CornerRadius = shape, Height = size switch { Size.Small => 26, Size.Regular => 30, Size.Medium => 36, _ => 40 }, Child = layers };
+        face = new Border { CornerRadius = shape, Height = size switch { Size.Small => 26, Size.Regular => 30, Size.Page => 32, Size.Medium => 36, _ => 40 }, Child = layers };
         switch (kind)
         {
             case Kind.Primary:
@@ -396,7 +435,7 @@ public sealed partial class OpenGrindButton : PlainButton
                 face.Background = Palette.Raised;
                 face.BorderBrush = Palette.Line2;
                 face.BorderThickness = new Thickness(1);
-                layers.Children.Add(new Border { CornerRadius = new CornerRadius(radius - 1), BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Palette.Highlight });
+                layers.Children.Add(sheen = new Border { CornerRadius = new CornerRadius(radius - 1), BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Palette.Highlight });
                 Foreground = Palette.Label;
                 break;
             case Kind.Ghost:
@@ -441,7 +480,7 @@ public sealed partial class OpenGrindButton : PlainButton
     }
 
     /// From the button's edge to its words.
-    public static double Inset(Size size) => size switch { Size.Small => 9, Size.Regular => 12, Size.Medium => 14, _ => 18 };
+    public static double Inset(Size size) => size switch { Size.Small => 9, Size.Regular => 12, Size.Page => 13, Size.Medium => 14, _ => 20 };
 
     /// A glyph and words: SwiftUI's `Label(text, systemImage:)` in a button. Both take the button's own colour.
     public static StackPanel Label(string systemImage, string text, Kind kind = Kind.Secondary, Size size = Size.Regular)
@@ -455,19 +494,36 @@ public sealed partial class OpenGrindButton : PlainButton
     public static TextBlock Words(string text, Kind kind = Kind.Secondary, Size size = Size.Regular)
     {
         var block = new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 };
-        Font.Ui(block, size switch { Size.Small => 12, Size.Regular => 12.5, Size.Medium => 13, _ => 14 }, kind == Kind.Ghost ? FontWeights.Medium : FontWeights.SemiBold);
+        Font.Ui(block, size switch { Size.Small => 12, Size.Regular => 12.5, Size.Page or Size.Medium => 13, _ => 14 }, kind == Kind.Ghost ? FontWeights.Medium : FontWeights.SemiBold);
         return block;
+    }
+
+    public Standing Stands
+    {
+        get => standing;
+        set
+        {
+            if (standing == value) return;
+            standing = value;
+            Restyle(hovering, false);
+        }
     }
 
     private void Restyle(bool hovering, bool pressed)
     {
+        this.hovering = hovering;
         switch (kind)
         {
             case Kind.Primary:
                 hoverLayer.Background = pressed ? new SolidColorBrush(Palette.Rgba(0, 0, 0, 0.12)) : hovering ? new SolidColorBrush(Palette.Rgba(255, 255, 255, 0.08)) : null;
                 break;
             case Kind.Secondary:
-                face.Background = hovering ? Palette.Raised2 : Palette.Raised;
+                var isLit = standing == Standing.Lit;
+                face.Background = isLit ? Palette.AccentTint : hovering || standing == Standing.Held ? Palette.Raised2 : Palette.Raised;
+                face.BorderBrush = isLit ? null : standing == Standing.Held ? Palette.AccentRing : Palette.Line2;
+                hoverLayer.Background = isLit && hovering ? Palette.AccentTint : null;
+                if (sheen is not null) sheen.Opacity = isLit ? 0 : 1;
+                Foreground = isLit ? Palette.AccentText : Palette.Label;
                 break;
             case Kind.Ghost:
                 hoverLayer.Background = hovering || pressed ? Palette.Fill : null;
@@ -621,21 +677,22 @@ public sealed partial class FieldChrome : UserControl
     private readonly Border well;
     private readonly Border glow;
 
-    public FieldChrome(UIElement content, double height = Metrics.FieldHeight)
+    /// `onPage`: on a page or a raised card a field is taller, rounder and the panel's colour; in a form it is a sunken well.
+    public FieldChrome(UIElement content, double height = Metrics.FieldHeight, bool onPage = false)
     {
-        var shape = new CornerRadius(7);
+        var shape = new CornerRadius(onPage ? 9 : 7);
         well = new Border
         {
             CornerRadius = shape,
-            Background = Palette.Sunken,
+            Background = onPage ? Palette.Panel : Palette.Sunken,
             BorderBrush = Palette.Line2,
             BorderThickness = new Thickness(1),
-            Padding = new Thickness(9, 0, 9, 0),
+            Padding = new Thickness(onPage ? 11 : 9, 0, onPage ? 11 : 9, 0),
             MinHeight = height,
             Child = content,
         };
         // The accent ring's soft glow outside the rim while focused.
-        glow = new Border { CornerRadius = new CornerRadius(9), Margin = new Thickness(-2), BorderBrush = Palette.AccentRing, BorderThickness = new Thickness(3), Opacity = 0 };
+        glow = new Border { CornerRadius = new CornerRadius(onPage ? 11 : 9), Margin = new Thickness(-2), BorderBrush = Palette.AccentRing, BorderThickness = new Thickness(3), Opacity = 0 };
         Motion.Ease(glow, TimeSpan.FromMilliseconds(150));
         var grid = new Grid();
         grid.Children.Add(glow);
@@ -789,18 +846,20 @@ public sealed partial class ChoiceTrack : UserControl
     private readonly List<object> options;
     private readonly Action<object> changed;
     private readonly Border thumb = ThumbShape.Make(6);
-    private readonly StackPanel row = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
+    private readonly Panel row;
     private readonly List<(object Value, PlainButton Button, TextBlock Words, bool Enabled)> segments = [];
     private readonly HashSet<object> hovered = [];
     private object selection;
     private bool placed;
 
-    public ChoiceTrack(IReadOnlyList<object> options, object selection, Action<object> changed, Func<object, string> title, Func<object, bool>? isEnabled = null, Func<object, string?>? help = null, bool compact = false)
+    /// `fills`: the segments share the whole width in equal parts.
+    public ChoiceTrack(IReadOnlyList<object> options, object selection, Action<object> changed, Func<object, string> title, Func<object, bool>? isEnabled = null, Func<object, string?>? help = null, bool compact = false, bool fills = false)
     {
         this.options = [.. options];
+        row = fills ? new Grid { ColumnSpacing = 2 } : new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
         this.selection = selection;
         this.changed = changed;
-        thumb.Height = Metrics.FilterHeight - 6;
+        thumb.Height = Metrics.FilterHeight - (fills ? 4 : 6);
         thumb.HorizontalAlignment = HorizontalAlignment.Left;
         thumb.IsHitTestVisible = false;
         foreach (var option in options)
@@ -808,22 +867,30 @@ public sealed partial class ChoiceTrack : UserControl
             var enabled = isEnabled?.Invoke(option) ?? true;
             var words = Ui.Text(title(option), 12.5, Palette.Label2, FontWeights.Medium);
             words.VerticalAlignment = VerticalAlignment.Center;
-            var face = new Border { Height = Metrics.FilterHeight - 6, Padding = new Thickness(compact ? 10 : 14, 0, compact ? 10 : 14, 0), CornerRadius = new CornerRadius(6), Child = words };
-            var button = new PlainButton { Content = face, HorizontalAlignment = HorizontalAlignment.Left, IsEnabled = enabled };
+            var face = new Border { Height = Metrics.FilterHeight - (fills ? 4 : 6), Padding = new Thickness(compact || fills ? 10 : 14, 0, compact || fills ? 10 : 14, 0), CornerRadius = new CornerRadius(6), Child = words };
+            if (fills) words.HorizontalAlignment = HorizontalAlignment.Center;
+            var button = new PlainButton { Content = face, HorizontalAlignment = fills ? HorizontalAlignment.Stretch : HorizontalAlignment.Left, IsEnabled = enabled };
             var value = option;
             button.Click += (_, _) => Select(value, notify: true);
             if (help?.Invoke(option) is { Length: > 0 } text) button.Help(text);
             AutomationProperties.SetName(button, title(option));
             Hover.Track(button, (hovering, _) => { if (hovering) hovered.Add(value); else hovered.Remove(value); Paint(); });
             segments.Add((option, button, words, enabled));
+            if (row is Grid shared)
+            {
+                shared.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                Grid.SetColumn(button, segments.Count - 1);
+            }
             row.Children.Add(button);
         }
         var inner = new Grid();
         inner.Children.Add(thumb);
         inner.Children.Add(row);
+        // On a card, which is darker than a page's well at night, the track is a raised strip with no rim.
         Content = new Border
         {
-            Padding = new Thickness(3), Background = Palette.Sunken, BorderBrush = Palette.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(9), Child = inner,
+            Padding = new Thickness(3), Background = fills ? Palette.Raised2 : Palette.Sunken, BorderBrush = Palette.Line, BorderThickness = new Thickness(fills ? 0 : 1),
+            CornerRadius = new CornerRadius(9), Child = inner,
         };
         IsTabStop = false;
         row.LayoutUpdated += (_, _) => PlaceThumb(animated: placed);
@@ -832,8 +899,8 @@ public sealed partial class ChoiceTrack : UserControl
 
     /// The typed way: `ChoiceTrack.Make(options, selection, changed, title)`.
     public static ChoiceTrack Make<T>(IReadOnlyList<T> options, T selection, Action<T> changed, Func<T, string> title, Func<T, bool>? isEnabled = null,
-        Func<T, string?>? help = null, bool compact = false) where T : notnull =>
-        new([.. options.Cast<object>()], selection, o => changed((T)o), o => title((T)o), isEnabled is null ? null : o => isEnabled((T)o), help is null ? null : o => help((T)o), compact);
+        Func<T, string?>? help = null, bool compact = false, bool fills = false) where T : notnull =>
+        new([.. options.Cast<object>()], selection, o => changed((T)o), o => title((T)o), isEnabled is null ? null : o => isEnabled((T)o), help is null ? null : o => help((T)o), compact, fills);
 
     public object Selection => selection;
 
