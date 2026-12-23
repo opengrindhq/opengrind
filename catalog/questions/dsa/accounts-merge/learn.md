@@ -12,7 +12,7 @@ All the emails in one account belong to one person. So join each email's group t
 2. Read the accounts one at a time. What would you keep for each person found so far? Show `touched`, then step through it.
 3. The last account shares an email with two groups. What must happen to them?
 4. What if it stopped at the first group that matched? Show `first-match`, and step to the end.
-5. With thousands of groups, each account asks every one of them. How could an email name its own group?
+5. With hundreds of groups, each account asks every one of them. How could an email name its own group?
 6. Show `join`, and step through the first three accounts. Where do you end up if you follow the arrows from an email?
 7. The last account holds an email from an earlier group. Which box needs a new arrow, so that its whole group moves?
 8. Why is it enough to join each email to the first one in its account?
