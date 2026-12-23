@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using OpenGrind.Core;
+using OpenGrind.Dossier;
 using OpenGrind.Session;
 
 namespace OpenGrind.App;
@@ -14,20 +15,22 @@ namespace OpenGrind.App;
 /// beside them how far along you are, topic by topic. Nothing is ranked or marked as next.
 public sealed partial class ListDetailView : UserControl
 {
-    private const string RoundMemo = "round", HideDoneMemo = "hideDone", DifficultyMemo = "difficulty";
+    private const string RoundMemo = "listRound", HideDoneMemo = "hideDone", DifficultyMemo = "difficulty", CoreMemo = "coreOnly", LessonsMemo = "lessonsOnly";
     /// From a card's row to the edge of the page when it is brought into sight.
     private const double SightEdge = 8;
     /// The room over a heading the map scrolls to.
     private const double TopicTop = 14;
     private readonly AppModel app;
     private readonly string id;
-    private bool hideDone;
+    private bool hideDone, coreOnly;
+    /// Only the questions that open Learn and Interview, on a list where some do and some don't.
+    private bool lessonsOnly;
     private Difficulty? difficulty;
     private string? round;
     private bool isFinding;
-    /// Each question's round, read once for a list of yours, whose tabs they make.
-    private Dictionary<string, string> rounds = [];
-    private ListLayout layout = new(1100, false);
+    private ListPageLayout layout = new(1100, 1100, false);
+    private bool showsCompanies = true;
+    private double pageWidth = 1100, roomWidth = 1100;
     private string? lastRandom;
 
     private readonly ListHeader header;
@@ -40,9 +43,10 @@ public sealed partial class ListDetailView : UserControl
     private readonly StackPanel page = new();
     private readonly TextBlock name;
     private readonly ContentPresenter about = new() { Margin = new Thickness(0, 4, 0, 0), HorizontalContentAlignment = HorizontalAlignment.Left };
+    private readonly TextBlock totals;
     private readonly RoundTabs tabs;
     private readonly Border toolsRow;
-    private readonly FilterPill hidePill;
+    private readonly FilterPill corePill, hidePill, lessonsPill;
     private readonly FilterPill difficultyPill;
     private readonly StackPanel tools = new() { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
     private readonly ContentPresenter finder = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
@@ -55,6 +59,11 @@ public sealed partial class ListDetailView : UserControl
     /// What is on the page: the tab's sections as the filters leave them, and where each question and heading stands in the rows.
     private List<ListOutline.Section> sections = [];
     private List<string> shown = [];
+    private HashSet<string> stretch = [];
+    /// Each question's place on a list with no headings, which a card opened here counts by.
+    private Dictionary<string, int> numbers = [];
+    /// The width of the chips only some lists have.
+    private double chipsMore;
     private string drawn = "";
     private readonly Dictionary<string, ListItemRow> rowOf = [];
     private readonly Dictionary<string, double> placeOf = [];
@@ -71,24 +80,36 @@ public sealed partial class ListDetailView : UserControl
         // Coming back to the list finds its filters as they were left.
         hideDone = app.Memo(HideDoneMemo) == "1";
         difficulty = Enum.TryParse<Difficulty>(app.Memo(DifficultyMemo), ignoreCase: true, out var level) ? level : null;
+        coreOnly = app.Memo(CoreMemo) == "1";
+        lessonsOnly = app.Memo(LessonsMemo) == "1";
         round = app.Memo(RoundMemo);
-        ReadRounds();
 
         header = new ListHeader(app, id);
         name = Title("");
+        totals = Ui.Text("", 14, Palette.Label2);
+        totals.Margin = new Thickness(0, 8, 0, 0);
+        Typography.SetNumeralAlignment(totals, FontNumeralAlignment.Tabular);
         tabs = new RoundTabs(ChooseRound) { Margin = new Thickness(0, 14, 0, 0) };
         hidePill = new FilterPill("Hide done", () => { hideDone = !hideDone; Chose(HideDoneMemo, hideDone ? "1" : null); });
+        corePill = new FilterPill("Core only", () => { coreOnly = !coreOnly; Chose(CoreMemo, coreOnly ? "1" : null); });
+        lessonsPill = new FilterPill(ExploreText.WithLessons, () => { lessonsOnly = !lessonsOnly; Chose(LessonsMemo, lessonsOnly ? "1" : null); });
+        lessonsPill.Help("Only the questions that open Learn and Interview");
         difficultyPill = new FilterPill("Difficulty", ChooseDifficulty, opensMenu: true);
         var toolsGrid = new Grid { Height = 32, ColumnSpacing = 8 };
-        toolsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         toolsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var pills = Ui.Row(8, hidePill, difficultyPill);
-        pills.VerticalAlignment = VerticalAlignment.Center;
+        toolsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        // Beside a card a list with every kind of filter has no room for them all: they scroll, and no button is cut.
+        var pills = new ScrollViewer
+        {
+            Content = Ui.Row(8, corePill, hidePill, lessonsPill, difficultyPill), VerticalAlignment = VerticalAlignment.Center,
+            HorizontalScrollMode = ScrollMode.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            VerticalScrollMode = ScrollMode.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false,
+        };
         Grid.SetColumn(tools, 1);
         toolsGrid.Children.Add(pills);
         toolsGrid.Children.Add(tools);
         toolsRow = new Border { Padding = new Thickness(0, 0, 0, 12), BorderBrush = Palette.Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = toolsGrid };
-        foreach (var part in new UIElement[] { name, about, tabs, toolsRow, finder, rows }) page.Children.Add(part);
+        foreach (var part in new UIElement[] { name, about, totals, tabs, toolsRow, finder, rows }) page.Children.Add(part);
         page.SizeChanged += (_, _) => Reach();
 
         scroller = new ScrollViewer
@@ -112,7 +133,8 @@ public sealed partial class ListDetailView : UserControl
         all.Children.Add(cards);
         Content = all;
 
-        under.SizeChanged += (_, e) => Fit(e.NewSize.Width);
+        SizeChanged += (_, e) => { pageWidth = Inside(e.NewSize.Width); Fit(); };
+        under.SizeChanged += (_, e) => { roomWidth = Inside(e.NewSize.Width); Fit(); };
         scroller.ViewChanged += (_, _) => { Reach(); LightTopic(); };
         scroller.SizeChanged += (_, _) => Reach();
         scroller.Keeps(app, "scrollY");
@@ -121,13 +143,10 @@ public sealed partial class ListDetailView : UserControl
         Show();
     }
 
-    private void ReadRounds() => rounds = app.List(id) is { IsMine: true } ? app.Repo?.QuestionRounds() ?? [] : [];
-
     private void Changed(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(AppModel.CatalogRevision))
         {
-            ReadRounds();
             drawn = "";
             Show();
         }
@@ -144,14 +163,18 @@ public sealed partial class ListDetailView : UserControl
         return title;
     }
 
-    private void Fit(double width)
+    private static double Inside(double width) => Math.Max(0, width - 2 * Metrics.PageMargin);
+
+    private bool Lay()
     {
-        var now = new ListLayout(Math.Max(0, width - 2 * Metrics.PageMargin), app.List(id)?.IsMine == true);
-        if (now == layout) return;
+        var now = new ListPageLayout(pageWidth, roomWidth, app.List(id)?.IsMine == true, showsCompanies);
+        if (now == layout) return false;
         layout = now;
         drawn = "";
-        Show();
+        return true;
     }
+
+    private void Fit() { if (Lay()) Show(); }
 
     // The page
 
@@ -193,7 +216,9 @@ public sealed partial class ListDetailView : UserControl
         name.Text = NameOf(list);
         about.Content = AboutLine(list);
         var placements = app.Placements(list);
-        var tallies = list.IsMine ? RoundTally.Of(placements.Select(p => p.Item.Id).Distinct(), q => rounds.GetValueOrDefault(q), app.IsDone) : [];
+        numbers = ListOutline.Numbers(placements);
+        var rounds = app.RoundsOfCatalog;
+        var tallies = RoundTally.Of(placements.Select(p => p.Item.Id).Distinct(), q => rounds.GetValueOrDefault(q), app.IsDone);
         var hasTabs = tallies.Count > 1;
         tabs.Visibility = hasTabs ? Visibility.Visible : Visibility.Collapsed;
         toolsRow.Margin = new Thickness(0, hasTabs ? 12 : 18, 0, 0);
@@ -207,12 +232,28 @@ public sealed partial class ListDetailView : UserControl
         var whole = ListOutline.Sections(placements, hasTabs);
         var ids = ListOutline.Ids(whole);
         var showsDifficulty = ShowsDifficulty(ids.Select(app.WorkKindOf));
+        if (showsDifficulty != showsCompanies)
+        {
+            showsCompanies = showsDifficulty;
+            Lay();
+        }
+        // Nothing where the control isn't on screen, so a choice made on another tab can't empty this one.
         var wanted = showsDifficulty ? difficulty : null;
-        sections = [.. whole.Select(s => s with { Rows = [.. s.Rows.Where(r => IsVisible(r.Id, wanted))] }).Where(s => s.Rows.Count > 0)];
+        stretch = [.. placements.Where(p => p.Item.ResolvedTier == CatalogLists.Tier.Stretch).Select(p => p.Item.Id)];
+        var taught = ids.Count(app.OpensLessons);
+        var mixesLessons = taught > 0 && taught < ids.Count;
+        var lessons = lessonsOnly && mixesLessons;
+        sections = [.. whole.Select(s => s with { Rows = [.. s.Rows.Where(r => IsVisible(r.Id, wanted, lessons))] }).Where(s => s.Rows.Count > 0)];
         shown = ListOutline.Ids(sections);
+        static Visibility When(bool shows) => shows ? Visibility.Visible : Visibility.Collapsed;
+        corePill.Show("Core only", coreOnly);
+        corePill.Visibility = When(stretch.Count > 0);
         hidePill.Show("Hide done", hideDone);
+        lessonsPill.Show(ExploreText.WithLessons, lessonsOnly);
+        lessonsPill.Visibility = When(mixesLessons);
+        chipsMore = (stretch.Count > 0 ? 87 : 0) + (mixesLessons ? 134 : 0);
         difficultyPill.Show(wanted?.ToString() ?? "Difficulty", wanted is not null);
-        difficultyPill.Visibility = showsDifficulty ? Visibility.Visible : Visibility.Collapsed;
+        difficultyPill.Visibility = When(showsDifficulty);
 
         // The rows are made again only when other questions, another order or another width shows: a mark changes the rows it is on.
         var now = string.Join('\n', sections.Select(s => s.Title + "\t" + string.Join('\t', s.Rows.Select(r => r.Id + "/" + r.Topic)))) + $"\n{layout.Column}/{layout.TopicWidth}/{layout.CompanyWidth}";
@@ -221,7 +262,7 @@ public sealed partial class ListDetailView : UserControl
             drawn = now;
             ShowTools(list);
             ShowRows(list, ids, whole);
-            app.SettleOpenCard(shown, NameOf(list));
+            app.SettleOpenCard(shown, NameOf(list), numbers);
         }
         else
         {
@@ -230,13 +271,22 @@ public sealed partial class ListDetailView : UserControl
             ShowTools(list);
         }
         var tally = app.Tally(list);
-        side.Show(tally.Done, tally.Total, whole, [.. sections.Select(s => s.Title).OfType<string>()], layout);
+        totals.Text = $"{tally.Done:N0} of {tally.Total:N0} done" + (Tiers(list) is { } tiers ? $" · {tiers}" : "");
+        totals.Visibility = When(layout.ShowsTotals);
+        side.Show(tally.Done, tally.Total, Tiers(list), whole, [.. sections.Select(s => s.Title).OfType<string>()], layout);
         adding?.ShowAdded();
         LightTopic();
     }
 
-    private bool IsVisible(string question, Difficulty? wanted) =>
-        !(hideDone && app.IsDone(question)) && Meets(wanted, app.WorkKindOf(question), () => app.RowDifficulty(question));
+    /// A list with Stretch questions also counts Core apart.
+    private string? Tiers(ListView list)
+    {
+        var (core, more) = (app.CatalogProgress(list, CatalogLists.Tier.Core), app.CatalogProgress(list, CatalogLists.Tier.Stretch));
+        return more.Total > 0 ? $"Core {core.Solved}/{core.Total} · Stretch {more.Solved}/{more.Total}" : null;
+    }
+
+    private bool IsVisible(string question, Difficulty? wanted, bool lessons) =>
+        !(coreOnly && stretch.Contains(question)) && !(hideDone && app.IsDone(question)) && !(lessons && !app.OpensLessons(question)) && Meets(wanted, app.WorkKindOf(question), () => app.RowDifficulty(question));
 
     /// How much of a heading's questions are done, whatever the filters hide.
     private string CountOf(List<ListOutline.Section> whole, ListOutline.Section section)
@@ -255,12 +305,19 @@ public sealed partial class ListDetailView : UserControl
             words.LineHeight = 19;
             return words;
         }
-        if (app.Progress.Goal is { } goal && goal.List == list.Id && (goal.Date is not null || goal.Company is not null))
+        if (app.Progress.Goal is { } goal && goal.List == list.Id && (goal.Date is not null || goal.Company is not null || app.GoalName(goal) != app.ShortName(list)))
         {
             var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9 };
-            if (goal.Date is { } date) line.Children.Add(Words(GoalDays.Left(date)));
+            void Dot() { if (line.Children.Count > 0) line.Children.Add(Ui.Text("·", 14, Palette.Glyph3)); }
+            // The goal has a name of its own, so what it is worked through has to be said.
+            if (app.GoalName(goal) != app.ShortName(list)) line.Children.Add(Words(app.ShortName(list)));
+            if (goal.Date is { } date)
+            {
+                Dot();
+                line.Children.Add(Words(GoalDays.Left(date)));
+            }
             if (goal.Company is not { } company) return line;
-            if (line.Children.Count > 0) line.Children.Add(Ui.Text("·", 14, Palette.Glyph3));
+            Dot();
             var role = goal.Family is { } family ? app.Repo?.Ladder(company).FirstOrDefault(l => l.Family.Id == family).Family?.Name : null;
             var said = HomeProgress.CompanyLink(role, app.CompanyName(company));
             var words = Ui.Text(said, 14, Palette.AccentText, FontWeights.Medium);
@@ -273,7 +330,7 @@ public sealed partial class ListDetailView : UserControl
             return line;
         }
         if (!list.IsMine) return Words(About(HomeFile.Shared.Lists.GetValueOrDefault(list.Id), list.List.Description));
-        return Words(app.RoundWords(list, rounds) is { Length: > 0 } holds ? $"Your list · {holds}" : "Your list");
+        return Words(app.RoundWords(list, app.RoundsOfCatalog) is { Length: > 0 } holds ? $"Your list · {holds}" : "Your list");
     }
 
     /// A goal can outlive its list: a calm way to choose another.
@@ -320,27 +377,28 @@ public sealed partial class ListDetailView : UserControl
     private void ShowTools(ListView list)
     {
         var interviews = app.AssessmentPool(shown).Count;
-        var signature = $"{layout.Tools}/{interviews > 0}";
+        var says = layout.Tools(chipsMore);
+        var signature = $"{says}/{interviews > 0}";
         if (tools.Tag as string != signature)
         {
             tools.Tag = signature;
             tools.Children.Clear();
-            OpenGrindButton Tool(string symbol, double size, string? words, string says, Action action, bool isBold = false)
+            OpenGrindButton Tool(string symbol, double size, string? words, string means, Action action, bool isBold = false)
             {
                 var glyph = ListHeader.Glyph(symbol, size, isBold);
                 UIElement label = words is null ? glyph : Ui.Row(7, glyph, OpenGrindButton.Words(words, size: OpenGrindButton.Size.Page));
                 var button = new OpenGrindButton(label, OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Page, words is null ? OpenGrindButton.GlyphInset : null) { HorizontalAlignment = HorizontalAlignment.Left };
                 button.Click += (_, _) => RowClick.OnFirst(action);
-                AutomationProperties.SetName(button, says);
+                AutomationProperties.SetName(button, means);
                 tools.Children.Add(button);
                 return button;
             }
-            string? Fits(string whole, string? less) => layout.Tools switch { ListLayout.ToolsType.Whole => whole, ListLayout.ToolsType.Short => less, _ => null };
+            string? Fits(string whole, string? less) => says switch { ListPageLayout.ToolsType.Whole => whole, ListPageLayout.ToolsType.Short => less, _ => null };
             addButton = list.IsMine ? Tool("plus", 11.5, Fits("Add questions", "Add"), "Add questions", () => SetFinding(!isFinding), isBold: true) : null;
             if (interviews > 0)
             {
                 // The words go first on a list of yours, which has one tool more.
-                var words = list.IsMine ? Fits("Assessment", null) : layout.Tools == ListLayout.ToolsType.Glyphs ? null : "Assessment";
+                var words = list.IsMine ? Fits("Assessment", null) : says == ListPageLayout.ToolsType.Glyphs ? null : "Assessment";
                 Tool("timer", 13, words, "Assessment from this list", () => app.StartAssessment(shown)).Tag = "assessment";
             }
             Tool("shuffle", 13, Fits("Random question", "Random"), "Random question", OpenRandom).Help("Any question here you haven't done").Tag = "random";
@@ -365,7 +423,7 @@ public sealed partial class ListDetailView : UserControl
     {
         if (app.List(id) is not { } list || HomeFile.Random(shown, app.IsDone, app.OpenCardID ?? lastRandom) is not { } pick) return;
         lastRandom = pick;
-        app.OpenListRow(pick, id, shown, NameOf(list), toggles: false);
+        app.OpenListRow(pick, id, shown, NameOf(list), toggles: false, numbers);
     }
 
     private void SetFinding(bool finds)
@@ -381,7 +439,7 @@ public sealed partial class ListDetailView : UserControl
 
     /// The rounds the list has questions of, the one on its open tab first.
     private IEnumerable<string> RoundsHeld() =>
-        (round is null ? Enumerable.Empty<string>() : [round]).Concat(RoundTally.Of(app.List(id)?.Items.Select(i => i.Id) ?? [], q => rounds.GetValueOrDefault(q), _ => false).Select(t => t.Round));
+        (round is null ? Enumerable.Empty<string>() : [round]).Concat(RoundTally.Of(app.List(id)?.Items.Select(i => i.Id) ?? [], q => app.RoundsOfCatalog.GetValueOrDefault(q), _ => false).Select(t => t.Round));
 
     // Rows
 
@@ -414,7 +472,7 @@ public sealed partial class ListDetailView : UserControl
                     if (app.Entry(row.Id) is not { } entry) return new Border();
                     var topic = row.Topic ?? (entry.Topics.Count > 0 ? app.TopicName(entry.Topics[0]) : "");
                     if (string.Equals(topic, section.Title, StringComparison.OrdinalIgnoreCase)) topic = "";
-                    var made = new ListItemRow(app, entry, topic, layout, isFirst, toggles => app.OpenListRow(row.Id, id, shown, title, toggles), Removing(row.Id));
+                    var made = new ListItemRow(app, entry, topic, layout, isFirst, stretch.Contains(row.Id), toggles => app.OpenListRow(row.Id, id, shown, title, toggles, numbers), Removing(row.Id));
                     rowOf[row.Id] = made;
                     return made;
                 });

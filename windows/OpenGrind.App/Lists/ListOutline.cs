@@ -46,12 +46,22 @@ public static class ListOutline
         return file.Names.Any(n => n.Name == name) || file.Rounds.Any(r => r.Name == name);
     }
 
+    /// Each question's place in the list, from 1, when it has no heading at all; nothing otherwise. Counted over the whole list, so a card
+    /// opened from it counts the same whatever a filter or a tab hides.
+    public static Dictionary<string, int> Numbers(IReadOnlyList<ListPlacement> list)
+    {
+        var places = new Dictionary<string, int>();
+        if (list.Any(p => p.Groups.Count > 0)) return places;
+        for (var i = 0; i < list.Count; i++) places.TryAdd(list[i].Item.Id, i + 1);
+        return places;
+    }
+
     /// The questions, top to bottom, each once.
     public static List<string> Ids(IEnumerable<Section> sections) => [.. sections.SelectMany(s => s.Rows).Select(r => r.Id).Distinct()];
 }
 
 /// How an open list shares its page. Pure, so it is tested without a window.
-public sealed record ListLayout
+public sealed record ListPageLayout
 {
     /// The count and the topics beside the questions; 0 when there is no room for them.
     public double Side { get; }
@@ -62,22 +72,38 @@ public sealed record ListLayout
     public double TopicName { get; }
     public double TopicWidth { get; }
     public double CompanyWidth { get; }
-    public ToolsType Tools { get; }
+    /// The page is too narrow for the side column, so its count is a line under the name.
+    public bool ShowsTotals { get; }
+    private readonly bool isMine;
 
     /// How many words the tools have room for: all; "Add", the assessment's clock alone and "Random"; or the glyphs alone.
     public enum ToolsType { Whole, Short, Glyphs }
 
-    /// `width` is the page's, inside its margins. `isMine`: a list of yours has Add questions and a cross on each row.
-    public ListLayout(double width, bool isMine)
+    /// `page` is the page's width inside its margins, and `room` what an open card's panel leaves of it. The count never comes under the
+    /// name because a card opened: that would move every row under the pointer. `isMine`: a list of yours has Add questions and a cross on
+    /// each row. `showsCompanies`: a list of only stories and cards has no company to name, and its topics are long.
+    public ListPageLayout(double page, double room, bool isMine, bool showsCompanies = true)
     {
-        var isWide = width >= 1000;
-        Side = isWide ? 300 : width >= 720 ? 248 : 0;
+        this.isMine = isMine;
+        var isWide = room >= 1000;
+        Side = isWide ? 300 : room >= 780 ? 248 : 0;
         Gap = Side == 0 ? 0 : isWide ? 40 : 32;
-        Column = Math.Max(0, width - Side - Gap);
+        Column = Math.Max(0, room - Side - Gap);
         TopicName = isWide ? 164 : 122;
-        var showsTopic = Column >= 640;
-        TopicWidth = !showsTopic ? 0 : isMine ? 150 : 156;
-        CompanyWidth = Column < 440 ? 0 : !showsTopic ? 150 : isMine ? 176 : 180;
-        Tools = Column >= (isMine ? 660 : 490) ? ToolsType.Whole : Column >= 410 ? ToolsType.Short : ToolsType.Glyphs;
+        ShowsTotals = page < 780;
+        var hasRoom = Column >= 480;
+        if (showsCompanies)
+        {
+            TopicWidth = !isWide ? 0 : isMine ? 150 : 156;
+            CompanyWidth = !hasRoom ? 0 : !isWide ? 150 : isMine ? 176 : 180;
+        }
+        else TopicWidth = !hasRoom ? 0 : isWide ? 230 : 180;
+    }
+
+    /// `more` is the width of the chips only some lists have.
+    public ToolsType Tools(double more = 0)
+    {
+        var width = Column - more;
+        return width >= (isMine ? 660 : 490) ? ToolsType.Whole : width >= 410 ? ToolsType.Short : ToolsType.Glyphs;
     }
 }

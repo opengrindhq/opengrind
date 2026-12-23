@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using OpenGrind.Dossier;
 using OpenGrind.Session;
 
 namespace OpenGrind.App;
@@ -28,7 +29,7 @@ public sealed partial class ListItemRow : Grid
     private (QuestionStatus Status, RoomState? State, bool Done)? shown;
 
     /// `open` is told whether a click on the open card's row closes it. `remove` is for a list of yours.
-    public ListItemRow(AppModel app, CatalogEntry entry, string topic, ListLayout layout, bool isFirst, Action<bool> open, Action? remove)
+    public ListItemRow(AppModel app, CatalogEntry entry, string topic, ListPageLayout layout, bool isFirst, bool isStretch, Action<bool> open, Action? remove)
     {
         this.app = app;
         id = entry.Id;
@@ -40,6 +41,8 @@ public sealed partial class ListItemRow : Grid
         title.TextTrimming = TextTrimming.CharacterEllipsis;
         var titles = new AdjacentRow { Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
         titles.Children.Add(title);
+        // Core is what most questions are; only a Stretch one is marked.
+        if (isStretch) titles.Children.Add(TierTag.Make(CatalogLists.Tier.Stretch));
         if (entry.OffersAI) titles.Children.Add(new WithAIMark(compact: true));
         if (!entry.IsPlayable && QuestionStatusTag.Make(entry.Status) is { } tag) titles.Children.Add(tag);
 
@@ -94,7 +97,7 @@ public sealed partial class ListItemRow : Grid
         }
         Hover.Track(this, (h, _) => { hovering = h; Paint(); });
         WhileShown.Attach(this, app, (_, e) => { if (e.PropertyName == nameof(AppModel.OpenCardID)) Paint(); });
-        name = string.Join(", ", new[] { entry.Title, topic, names.Length == 0 ? "" : $"asked at {names}" }.Where(t => t.Length > 0));
+        name = string.Join(", ", new[] { entry.Title, isStretch ? "Stretch" : "", topic, names.Length == 0 ? "" : $"asked at {names}" }.Where(t => t.Length > 0));
         level = entry.Difficulty;
         ShowStatus();
         Paint();
