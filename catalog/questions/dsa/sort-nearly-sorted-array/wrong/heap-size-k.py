@@ -6,9 +6,11 @@ def sort_nearly_sorted(arr: list[int], k: int) -> list[int]:
     heap = arr[:k]
     heapq.heapify(heap)
     out = []
-    for x in arr[k:]:
-        out.append(heapq.heappop(heap))
-        heapq.heappush(heap, x)
+    for i in range(k, len(arr)):
+        smallest = heapq.heappop(heap)
+        out.append(smallest)
+        heapq.heappush(heap, arr[i])
     while heap:
-        out.append(heapq.heappop(heap))
+        smallest = heapq.heappop(heap)
+        out.append(smallest)
     return out

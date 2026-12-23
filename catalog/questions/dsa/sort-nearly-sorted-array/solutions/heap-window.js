@@ -1,4 +1,5 @@
 function sortNearlySorted(arr, k) {
+    // A min-heap in an array: heap[0] is always the smallest.
     const heap = [];
     const push = (v) => {
         heap.push(v);
@@ -28,12 +29,18 @@ function sortNearlySorted(arr, k) {
         }
         return top;
     };
+    // Every value that could belong in slot 0.
     for (let i = 0; i <= k; i++) push(arr[i]);
     const out = [];
     for (let i = k + 1; i < arr.length; i++) {
-        out.push(pop());
-        push(arr[i]);
+        // arr[i] and everything after it is more than k places from the slot being filled.
+        const smallest = pop();
+        out.push(smallest);
+        push(arr[i]); // now the next slot's candidates are all in
     }
-    while (heap.length > 0) out.push(pop());
+    while (heap.length > 0) {
+        const smallest = pop();
+        out.push(smallest);
+    }
     return out;
 }
