@@ -1,8 +1,12 @@
-A picture is a grid of `m` rows and `n` columns. Each cell holds a colour number. You are given the picture `image`, a starting cell at row `sr` and column `sc`, and a new colour `color`.
+A picture is a grid of `m` rows and `n` columns. Each cell holds a colour, written as a number. You are given the picture `image`, a starting cell at row `sr` and column `sc`, and a new colour `color`. Rows and columns count from 0.
 
-Recolour the starting cell's region. The region is the starting cell plus every cell with the same colour as the starting cell that you can reach from it by stepping up, down, left or right, moving only through cells of that colour. Cells that touch only at a corner do not count as reached. Change every cell in the region to `color`.
+The starting cell's region is that cell and every cell you can reach from it by stepping up, down, left or right through cells of the same colour. Cells that touch only at a corner are not joined.
 
-Return the recoloured picture. If the starting cell already has colour `color`, return the picture unchanged.
+Change every cell in the region to `color`, and return the picture. If the starting cell already has colour `color`, the picture stays as it is.
+
+The picture below shows the fourth example, before and after.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

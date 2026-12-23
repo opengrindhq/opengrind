@@ -13,12 +13,11 @@ function floodFill(image, sr, sc, color) {
     const stack = [[sr, sc]];
     while (stack.length > 0) {
         const [r, c] = stack.pop();
-        for (const [nr, nc] of [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]]) {
-            if (nr >= 0 && nr < m && nc >= 0 && nc < n && image[nr][nc] === old) {
-                image[nr][nc] = color;
-                stack.push([nr, nc]);
-            }
-        }
+        // A cell on one of its four sides that still has the old colour joins the region.
+        const joined = [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]].filter(
+            ([nr, nc]) => nr >= 0 && nr < m && nc >= 0 && nc < n && image[nr][nc] === old);
+        for (const [nr, nc] of joined) image[nr][nc] = color;
+        stack.push(...joined);
     }
     return image;
 }

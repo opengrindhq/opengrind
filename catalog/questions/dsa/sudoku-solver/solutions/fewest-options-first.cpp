@@ -23,9 +23,8 @@ class Solution {
                 best = i;
             }
         }
-        swap(left[best], left.back());
-        int r = left.back().first, c = left.back().second;
-        left.pop_back();
+        int r = left[best].first, c = left[best].second;
+        left.erase(left.begin() + best);
         int mask = options(r, c);
         int b = 3 * (r / 3) + c / 3;
         for (int d = 1; d <= 9; d++) {
