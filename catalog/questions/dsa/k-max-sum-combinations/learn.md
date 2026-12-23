@@ -24,7 +24,7 @@ Fix one number of `a` and pair it with every number of a sorted `b`. That row of
 - **Pairing by rank.** Adding only numbers in the same sorted position. Ask: "Can the largest number be in two of the best sums?" Let them run `top-pairs-trap`.
 - **Dropping repeated sums.** Skipping a sum because an equal one was taken. Ask: "When two pairs give the same sum, how many places do they fill?" Let them run `repeated-top`.
 - **Starting at the wrong end.** With both arrays sorted smallest first, the largest sum is in the last cell, not the first. Ask which pair makes the largest sum. Let them run `negatives`.
-- **Walking off a row.** After the first cell of a row there is nothing to add. Have them trace `single-pair` by hand and say which index of `b` their code reads after taking the only sum.
+- **Walking off a row.** After the first cell of a row there is nothing to add. Have them trace `single-pair` by hand and say which index of the second array their code reads after taking the only sum.
 
 ## Prerequisites
 
