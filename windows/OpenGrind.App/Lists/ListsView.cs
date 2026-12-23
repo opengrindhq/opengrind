@@ -127,6 +127,8 @@ public sealed partial class ListsView : UserControl
         {
             app.SetMemo(FoldedMemo, round.Id == open?.Rounds.FirstOrDefault() ? null : round.Id);
             ShowGroups();
+            // They open at the page's end, under the window's edge: the page goes down to them.
+            if (app.Memo(FoldedMemo) is not null) DispatcherQueue.TryEnqueue(() => (groups.Children.LastOrDefault() as FrameworkElement)?.StartBringIntoView());
         }, open?.Rounds.FirstOrDefault()));
         also.Margin = new Thickness(0, 18, 0, 0);
         if (open is not null)

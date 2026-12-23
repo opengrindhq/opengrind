@@ -72,7 +72,12 @@ public sealed partial class QuestionFinderView : UserControl
             prompt.Box.FontSize = 14;
             prompt.Box.FontFamily = Typefaces.Ui(14);
         }
-        if (before is not null) prompt.Box.Text = before.prompt.Box.Text;
+        if (before is not null)
+        {
+            prompt.Box.Text = before.prompt.Box.Text;
+            // Typing goes on after the words.
+            prompt.Box.SelectionStart = prompt.Box.Text.Length;
+        }
         // A fast typist asks once for a word, not once for each letter.
         typed.Tick += (_, _) => { typed.Stop(); Find(); };
         prompt.Box.TextChanged += (_, _) => { typed.Stop(); if (Words != asked.Words) typed.Start(); };
