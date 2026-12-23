@@ -1,5 +1,5 @@
 def add_binary(a: str, b: str) -> str:
-    # Wrong on purpose: once the shorter string ends, copies the rest of the longer one and ignores a waiting carry.
+    # Wrong on purpose: once the shorter string ends, writes a waiting carry as its own digit and copies the rest of the longer one.
     i, j, carry = len(a) - 1, len(b) - 1, 0
     digits = []
     while i >= 0 and j >= 0:
