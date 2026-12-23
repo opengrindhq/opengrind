@@ -1,15 +1,45 @@
 ## Move the last node to the front, k times
 
-The simplest idea is to do one shift, then repeat it. A single shift finds the last node, unlinks it, and puts it in front of the head. Doing that k times gives the answer.
+One shift is easy to describe but slow to do. The node we need is the last one, and the only way to reach it is to walk there from the head.
 
-It is correct, but it is slow when k is large. Each shift walks the whole list, so the total is O(k × n) time and O(1) space. With k up to two billion, it cannot finish.
+The simplest way is to do what the question says. Walk to the last node, cut it off, and link it in front of the head. Repeat `k` times.
 
-## Count the nodes, close a ring, and cut it
+The picture below runs this on the first example, where `k = 7`. The nodes are set out in a ring, and the list runs clockwise from `head`. The red cross is the gap: the last node links to nothing. Watch what a shift changes.
 
-Shifts repeat every time the shift reaches the length of the list. So only `k % n` matters, where n is the number of nodes. If that is zero, the list is unchanged.
+<figure data-figure="every-shift"></figure>
 
-Otherwise, count the nodes and keep the last one. Join the last node to the head, so the list becomes a ring. The new last node is the one `n - shift - 1` steps from the head. Its next node is the new head. Cut the ring after the new last node, and return the new head.
+No node ever changes its place in the ring. Each shift only moves the gap, and the head with it, back by one node.
 
-Take `[2, 7, 4, 1, 8]` with `k = 7`. The count is 5, so the shift is 7 % 5 = 2. Walk 5 - 2 - 1 = 2 steps: the new last node is 4. Its next node, 1, is the new head. The ring is cut after 4, which gives `[1, 8, 2, 7, 4]`.
+The answer is right, but every shift walks the whole list. That is O(k × n) time and O(1) space. With 500 nodes and a `k` of two billion, it can't finish.
 
-This takes O(n) time and O(1) space.
+## Count the nodes, close the ring, and cut it at the new tail
+
+The picture above holds two shortcuts.
+
+First, after five shifts the gap was back where it began. A list of `n` nodes returns to its start after every `n` shifts, a full lap. So only the remainder, `shift = k % n`, matters. To find `n`, walk the list once and count. The same walk finds the last node, `tail`.
+
+<figure data-figure="measure"></figure>
+
+Second, the shifts that are left only move the gap. So move it once, straight to its final place. The last `shift` nodes go to the front, so the new gap belongs just before them. The node before the gap is the new tail, `n - shift - 1` links after the head.
+
+The picture below does this for the same example. Watch the two links that change.
+
+<figure data-figure="move-the-gap"></figure>
+
+### Why it's correct
+
+The new list starts with the last `shift` nodes, in their old order. The other nodes follow, also in their old order. That is what `shift` single moves would give, and the full laps we dropped change nothing.
+
+### Two traps
+
+**A remainder of zero.** When `k` is a multiple of `n`, no node moves, so return `head` at once. The picture below shows the version without that check, on the test `whole-laps-trap`.
+
+<figure data-figure="no-gap"></figure>
+
+**Taking `n` away only once.** On the test `big-shift-trap`, the list has 3 nodes and `k = 7`. One subtraction leaves 4, which is still more than a lap. Use `%`, which drops every full lap.
+
+An empty list has no nodes, and `k % 0` has no answer. So check for an empty list before dividing. A list of one node can return at once too, since no shift changes it.
+
+### Cost
+
+Counting visits each node once, and the walk to the new tail visits fewer than `n`. That is O(n) time, whatever `k` is. A few pointers and numbers are stored, so it is O(1) space.
