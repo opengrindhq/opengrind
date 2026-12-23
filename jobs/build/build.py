@@ -639,4 +639,5 @@ def main():
     print(f"built {len(index)} questions + {len(sd_index)} system design + {len(sql_index)} SQL + {len(rooms_index)} stories and cards + {len(codebase_index)} codebase, {len(files)} files, {total / 1e6:.1f} MB, version {version} -> {OUT}")
 
 
-main()
+if __name__ == "__main__":
+    main()

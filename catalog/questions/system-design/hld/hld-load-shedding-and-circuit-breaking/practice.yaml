@@ -1,0 +1,182 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the layer that protects a shop's services from each other. Checkout, the product pages and a warehouse sync all
+  call Inventory, {{inv_peak}} at a normal peak. Inventory can finish {{inv_capacity}}. One day it stops answering. Another day,
+  a flash sale doubles every kind of call.
+plan:
+- part: 'Scope: who calls, whose calls matter, the worst load'
+  minutes: 5
+- part: One silent service, and the server that calls it
+  minutes: 8
+- part: Trying again, stopping, and coming back
+  minutes: 12
+- part: Too many calls, and who is refused
+  minutes: 12
+- part: What operators see and change
+  minutes: 8
+checkpoints:
+- id: past-orders
+  case: Inventory goes silent at a normal peak. Meera opens her past orders, which never touch Inventory. Do they load?
+  passes: Yes. Each call to Inventory gives up in time, so threads come free again.
+  steps:
+  - timeout
+  hints:
+  - What is each thread in the Checkout server doing?
+  - A call that never ends keeps its thread for good.
+  - Give each call a timeout, a little above the slowest healthy calls.
+- id: silent-sale
+  case: Inventory goes silent in the middle of the sale, with twice the calls. Do past orders still load?
+  passes: Yes. Only {{call_cap}} on each server may wait on Inventory, so other threads stay free.
+  steps:
+  - cap
+  hints:
+  - How many threads does the timeout alone leave waiting now?
+  - Should one called service be able to take every thread?
+  - Cap the calls waiting on each called service, and refuse the next one at once.
+- id: one-tap
+  case: Every call to Inventory fails with a quick error. How many calls does one tap on "buy" become?
+  passes: One, or now and then two. Only the layer next to the failure retries, for about one call in ten.
+  steps:
+  - retry
+  hints:
+  - Which layers try again in your design?
+  - Three tries at three layers multiply.
+  - Retry in one place, and let retries be only a small share of first tries.
+- id: two-lamps
+  case: A reservation works, but its answer is lost, and the caller tries again. Does one order hold two lamps?
+  passes: No. The retry carries the same order key, and Inventory sends back the answer it saved.
+  steps:
+  - order-key
+  - retry
+  hints:
+  - How could Inventory know that it has seen this order before?
+  - The key and the reservation must be saved together, or not at all.
+  - Send a key with each order, and save the key, the reservation and the answer in one transaction.
+- id: ten-minutes
+  case: Inventory has been down for ten minutes. How long does a shopper wait before hearing that an order failed?
+  passes: Almost no time. The caller has stopped calling Inventory, and refuses at once.
+  steps:
+  - breaker
+  hints:
+  - What did the server's last hundred calls tell it?
+  - Look at the share of bad calls in the last few seconds.
+  - Stop calling when half of the last {{breaker_window}} went badly, with enough calls to judge by.
+- id: one-error
+  case: A healthy Inventory drops a single connection. Does your design stop calling it?
+  passes: No. One bad call is far from half of the window.
+  steps:
+  - breaker
+  hints:
+  - How many calls does your rule look at?
+  - One bad call among a thousand says very little.
+  - Judge by a share of recent calls, with a minimum number of them.
+- id: blank-page
+  case: The stock count is refused. What does the product page show?
+  passes: The last count, if it's under a minute old. Otherwise the page without a count, saying stock is checked at checkout.
+  steps:
+  - fallback
+  hints:
+  - What does that server already know about the lamp?
+  - An old count is all right here, but not for ever.
+  - Decide beforehand what each kind of call shows when it's refused.
+- id: all-return
+  case: Inventory restarts at half its speed. All {{caller_servers}} had stopped calling. What reaches it in the next half minute?
+  passes: A few trial calls, spread out in time, then a growing share of the usual load.
+  steps:
+  - return
+  hints:
+  - What if all of them decide at the same moment that it's fine?
+  - A few calls working doesn't show that thousands will.
+  - Wait a random time, try a few calls, then send a tenth, a quarter, half and all.
+- id: full-not-broken
+  case: In the sale Inventory works at full speed, but gets more calls than it can finish. Do its callers stop calling it?
+  passes: No. Inventory refuses what it can't finish, fast, and callers don't count that answer as bad.
+  steps:
+  - limit
+  hints:
+  - What do callers see if every extra call waits inside Inventory?
+  - Only Inventory knows that it's full and not broken.
+  - Limit the calls at work, let a few wait briefly, and answer the rest "overloaded".
+- id: slow-day-limit
+  case: On the day of the sale, Inventory's database is slow, and each call takes twice as long. Does your limit let in too much?
+  passes: No. It counts calls at work, not calls a second, so it lets in fewer a second when each takes longer.
+  steps:
+  - limit
+  - moving-limit
+  hints:
+  - What does your limit count?
+  - A fixed number a second was right only on a good day.
+  - Limit how many calls are at work at once.
+- id: whose-calls
+  case: 'The sale: Inventory must refuse {{sale_excess}}. How many of Checkout''s calls are lost?'
+  passes: None. Sync is refused first, then some of Pages' calls.
+  steps:
+  - priority
+  hints:
+  - Which caller can wait an hour?
+  - Random refusals hit every caller alike.
+  - Give each kind of call an importance, set by rules at Inventory, and serve the highest first.
+- id: false-critical
+  case: The team behind Pages marks all of its calls as critical. What changes at Inventory?
+  passes: Nothing. Inventory looks the kind up by who calls and which call it is.
+  steps:
+  - priority
+  - all-critical
+  hints:
+  - Who decides how important a call is?
+  - A mark that callers set themselves soon means nothing.
+  - Keep the importance in the service's own rules, and let the connection prove who calls.
+- id: gone
+  case: Meera's call arrives with 50 ms left, and waits 20 for a slot. A reservation takes about 40. What does Inventory do?
+  passes: It drops the call when its turn comes, and gives the slot to someone who's still waiting.
+  steps:
+  - time-left
+  hints:
+  - How would Inventory know how long her app still waits?
+  - It had enough time when it arrived. Does it now?
+  - Send the time left with the call, and check it again when its turn comes.
+- id: which-evening
+  case: Orders fail. Every caller has stopped calling Inventory. Another evening, none has, but refusals are rising. What do you do on
+    each?
+  passes: On the first, look at Inventory, and at whether its answers are missing or only slow. On the second, it's full and coping, so check that Checkout is served.
+  steps:
+  - watch
+  hints:
+  - Which signs do your callers and Inventory each send?
+  - Look at how many callers stopped, and at the refusals.
+  - All stopped means trouble at Inventory. None stopped, with refusals rising, means full.
+- id: rules-down
+  case: The service that holds your rules is down, and an override is running. What happens to calls, and to the override?
+  passes: Calls go on with the last copy of the rules. The override ends on time on each server by itself.
+  steps:
+  - steer
+  hints:
+  - Does any call wait for that service?
+  - Each server has a copy of the rules, with the end time in it.
+  - Push rules to copies in memory, and let each server end an override by its own clock.
+self_check:
+  mid:
+  - I gave every call a timeout, and said why that long.
+  - I kept retries to one place and a small share.
+  - I stopped calling a service once too many recent calls went badly.
+  - I said what each caller shows when it's refused.
+  senior:
+  - I capped what one called service can tie up, and checked it against healthy calls.
+  - I brought calls back after a random wait, in growing shares.
+  - I told a full service from a broken one, and let it refuse for itself.
+  - I refused the least important calls first, by rules the caller can't set.
+  staff:
+  - I passed the time left along, and dropped work nobody waits for.
+  - I showed operators full and broken as two different pictures.
+  - I made rules that change at once, end by themselves, and never sit in a call's path.
+  - I said how I'd test all this before a real outage.
+variants:
+- id: no-code
+  title: Services you can't put code in
+  change: Half of the services are bought from other companies, in many languages. Where does the guard run now, and what can it no
+    longer see?
+- id: long-calls
+  title: Calls that take minutes
+  change: Inventory is replaced by a report builder whose jobs take minutes. Which of your waits, limits and windows still make sense?
+- id: chain
+  title: A chain of five services
+  change: Each request passes through five services in a row, each with a guard. Where do you retry, and how do you split the time?

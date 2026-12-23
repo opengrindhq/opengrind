@@ -1,0 +1,270 @@
+# Load shedding and circuit breaking's numbers. Each one shows only where it decides something;
+# the outline names which step shows which. Units are written as words, so prose reads them aloud well.
+given:
+  - id: checkout_peak
+    label: Checkout's calls to Inventory at a normal peak
+    value: 1400
+    unit: calls a second
+  - id: pages_peak
+    label: Pages' calls to Inventory at a normal peak
+    value: 4200
+    unit: calls a second
+  - id: sync_peak
+    label: Sync's calls to Inventory at a normal peak
+    value: 1400
+    unit: calls a second
+  - id: checkout_servers
+    label: Checkout's servers
+    value: 10
+    unit: servers
+  - id: caller_servers
+    label: Servers that call Inventory, of all three services
+    value: 50
+    unit: servers
+  - id: server_threads
+    label: Threads on one Checkout server
+    value: 80
+    unit: threads
+  - id: inv_servers
+    label: Inventory's servers
+    value: 25
+    unit: servers
+  - id: server_slots
+    label: Calls one Inventory server works on at once
+    value: 16
+    unit: calls
+  - id: call_ms
+    label: Time a healthy call takes
+    value: 40
+    unit: ms
+  - id: slow_call_ms
+    label: Time a call takes on a day when the database is slow
+    value: 80
+    unit: ms
+  - id: evening_call_ms
+    label: Time a call takes on the evening the database is slowest
+    value: 160
+    unit: ms
+  - id: sale_factor
+    label: How much every kind of call grows in the sale
+    value: 2
+    unit: times
+  - id: app_wait_s
+    label: How long the app waits for an order
+    value: 1
+    unit: seconds
+  - id: attempt_timeout
+    label: How long a guard waits for one try
+    value: 300
+    unit: ms
+  - id: healthy_slow
+    label: The slowest one in a thousand healthy calls takes up to
+    value: 250
+    unit: ms
+  - id: call_cap
+    label: Calls one server may have waiting on Inventory
+    value: 40
+    unit: calls
+  - id: dropped_share
+    label: Share of calls lost to a dropped connection on a good day
+    value: 0.1
+    unit: '%'
+  - id: layers
+    label: Layers that could each retry one tap
+    value: 3
+    unit: layers
+  - id: tries
+    label: Tries each layer makes
+    value: 3
+    unit: tries
+  - id: retry_share
+    label: Retries a guard may add to its first tries
+    value: 10
+    unit: '%'
+  - id: breaker_window
+    label: Stretch of recent calls the breaker judges by
+    value: 10
+    unit: seconds
+  - id: slow_line
+    label: A call slower than this counts as bad
+    value: 150
+    unit: ms
+  - id: line_wait
+    label: Longest a call may wait for a slot
+    value: 50
+    unit: ms
+  - id: platform_rps
+    label: Calls between all our services
+    value: 3000000
+    unit: calls a second
+  - id: platform_servers
+    label: Servers all our services run on
+    value: 30000
+    unit: servers
+  - id: record_bytes
+    label: Size of a record of one call
+    value: 200
+    unit: bytes
+  - id: called_services
+    label: Services one server calls, on average
+    value: 20
+    unit: services
+  - id: summary_every
+    label: How often a server sends its summaries
+    value: 10
+    unit: seconds
+  - id: summary_bytes
+    label: Size of one summary
+    value: 400
+    unit: bytes
+
+sums:
+  - id: inv_peak
+    label: Calls to Inventory at a normal peak
+    formula: checkout_peak + pages_peak + sync_peak
+    unit: calls a second
+    how: 'the three callers added up: {{checkout_peak}}, {{pages_peak}} and {{sync_peak}}'
+  - id: inv_capacity
+    label: Calls Inventory can finish
+    formula: inv_servers * server_slots / (call_ms / 1000)
+    unit: calls a second
+    how: '{{inv_servers}}, each working on {{server_slots}} at once, and a call takes {{call_ms}}'
+  - id: sale_rps
+    label: Calls to Inventory in the sale
+    formula: inv_peak * sale_factor
+    unit: calls a second
+    how: '{{inv_peak}}, doubled'
+  - id: server_rps
+    label: Calls one Checkout server sends Inventory
+    formula: checkout_peak / checkout_servers
+    unit: calls a second
+    how: '{{checkout_peak}} over {{checkout_servers}}'
+  - id: threads_gone_s
+    label: Time until a silent Inventory holds every thread
+    formula: round(10 * server_threads / server_rps) / 10
+    unit: seconds
+    how: '{{server_threads}}, taken by {{server_rps}} that never end'
+  - id: held_normal
+    label: Threads a silent Inventory holds at a normal peak
+    formula: server_rps * attempt_timeout / 1000
+    unit: threads
+    how: '{{server_rps}}, each held for {{attempt_timeout}}'
+  - id: held_sale
+    label: Threads a silent Inventory would hold in the sale
+    formula: held_normal * sale_factor
+    unit: threads
+    how: '{{held_normal}}, doubled with the calls'
+  - id: dropped_orders
+    label: Orders lost to dropped connections on a good day
+    formula: checkout_peak * dropped_share / 100
+    unit: orders a second
+    how: '{{dropped_share}} of {{checkout_peak}}'
+  - id: tries_per_tap
+    label: Calls one tap becomes when every layer retries
+    formula: tries ** layers
+    unit: calls
+    how: '{{tries}} at each of {{layers}}, multiplied'
+  - id: storm_rps
+    label: Calls to a failing Inventory when every layer retries
+    formula: (checkout_peak + pages_peak) * tries_per_tap + sync_peak * tries
+    unit: calls a second
+    how: 'Checkout and Pages have layers above them, so {{tries_per_tap}} for each of theirs. Sync has none, so {{tries}}'
+  - id: budget_rps
+    label: Calls to a failing Inventory with one retry budget
+    formula: inv_peak * (1 + retry_share / 100)
+    unit: calls a second
+    how: '{{inv_peak}}, and {{retry_share}} more'
+  - id: opens_after
+    label: Time for a breaker to open at a normal peak
+    formula: round((breaker_window * server_rps + call_cap) / (server_rps + call_cap * 1000 / attempt_timeout))
+    unit: seconds
+    how: 'bad calls come back {{attempt_timeout}} after they start, and match the good ones left in the window'
+  - id: opens_after_sale
+    label: Time for a breaker to open in the sale
+    formula: round((breaker_window * server_rps * sale_factor + call_cap) / (server_rps * sale_factor + call_cap * 1000 / attempt_timeout))
+    unit: seconds
+    how: 'the same sum with twice the good calls to outweigh, while the cap keeps the bad ones as few as before'
+  - id: cold_capacity
+    label: Calls Inventory finishes while its cache is empty
+    formula: inv_servers * server_slots / (slow_call_ms / 1000)
+    unit: calls a second
+    how: 'each call takes {{slow_call_ms}}, twice the usual time, so half as many are finished'
+  - id: calls_in_hand
+    label: Calls Inventory holds when every calling server is at its cap
+    formula: caller_servers * call_cap
+    unit: calls
+    how: '{{caller_servers}} with {{call_cap}} each'
+  - id: cold_wait
+    label: Time a call takes then, with the cache empty
+    formula: 1000 * calls_in_hand / cold_capacity
+    unit: ms
+    how: '{{calls_in_hand}}, finished at {{cold_capacity}}'
+  - id: sale_wait
+    label: Time a call takes in the sale, with callers at their caps
+    formula: 1000 * calls_in_hand / inv_capacity
+    unit: ms
+    how: '{{calls_in_hand}}, finished at {{inv_capacity}}'
+  - id: admitted_ms
+    label: Time a call takes in the sale after the longest wait
+    formula: line_wait + call_ms
+    unit: ms
+    how: 'at most {{line_wait}} of waiting, then {{call_ms}} of work'
+  - id: sale_excess
+    label: Calls Inventory can't finish in the sale
+    formula: sale_rps - inv_capacity
+    unit: calls a second
+    how: '{{sale_rps}} less {{inv_capacity}}'
+  - id: checkout_sale
+    label: Checkout's calls in the sale
+    formula: checkout_peak * sale_factor
+    unit: calls a second
+    how: '{{checkout_peak}}, doubled'
+  - id: checkout_lost
+    label: Checkout's calls lost if refusals are random
+    formula: checkout_sale * sale_excess / sale_rps
+    unit: calls a second
+    how: 'the same share of {{checkout_sale}} as {{sale_excess}} is of {{sale_rps}}'
+  - id: pages_served
+    label: Pages' calls served in the sale, with priorities
+    formula: inv_capacity - checkout_sale
+    unit: calls a second
+    how: 'what {{inv_capacity}} leaves after Checkout''s {{checkout_sale}}'
+  - id: every_call_bytes
+    label: A record of every call
+    formula: platform_rps * record_bytes
+    unit: bytes/s
+    how: '{{platform_rps}} at {{record_bytes}} each'
+  - id: summaries_bytes
+    label: Summaries instead
+    formula: platform_servers * called_services / summary_every * summary_bytes
+    unit: bytes/s
+    how: '{{platform_servers}}, a summary of {{summary_bytes}} for each of {{called_services}} every {{summary_every}}'
+  - id: quarter_capacity
+    label: Calls Inventory finishes on the slowest evening
+    formula: inv_servers * server_slots / (evening_call_ms / 1000)
+    unit: calls a second
+    how: 'each call takes {{evening_call_ms}}, four times the usual, so a quarter as many are finished'
+  - id: sale_random_pages
+    label: Pages' calls served in the sale if refusals are random
+    formula: pages_peak * sale_factor * inv_capacity / sale_rps
+    unit: calls a second
+    how: 'Pages'' calls in the sale, cut by the same share as everyones'
+    aside: true
+  - id: checkout_kept
+    label: Checkout's calls served in the sale if refusals are random
+    formula: checkout_sale - checkout_lost
+    unit: calls a second
+    how: '{{checkout_sale}} less {{checkout_lost}}'
+    aside: true
+  - id: random_pages_end
+    label: Where Pages' part ends, at random
+    formula: checkout_kept + sale_random_pages
+    unit: calls a second
+    how: 'Checkout''s served calls, then Pages'''
+    aside: true
+  - id: sale_pages_end
+    label: Where Pages' part of the sale's calls ends
+    formula: checkout_sale + pages_peak * sale_factor
+    unit: calls a second
+    how: 'Checkout''s calls, then Pages'''
+    aside: true

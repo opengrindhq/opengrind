@@ -1,0 +1,153 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design the API gateway for a shopping company with about sixty services and dozens of teams. At the evening peak, {{peak_rps}} arrive. The gateway may add {{budget_ms}} of its own. It must survive a lost data center and a service that hangs, and teams must publish routes without a gateway release.
+plan:
+- part: 'Scope: the peak, the time you may add, what may fail'
+  minutes: 5
+- part: 'One request: its route, who is asking, what the service is told'
+  minutes: 10
+- part: 'Many machines: running copies, zones, limits'
+  minutes: 10
+- part: A service that hangs, and one that fails
+  minutes: 12
+- part: Publishing routes, and catching a bad one
+  minutes: 8
+checkpoints:
+- id: search-or-order
+  case: 'Two routes: GET /v1/orders/{id} and GET /v1/orders/search. A request comes for /v1/orders/search. Where does it go, whichever was added first?'
+  passes: To search, always. A fixed word beats a parameter at each part of the path.
+  steps: [match]
+  hints:
+  - Would swapping the two routes change your answer?
+  - Compare the paths one part at a time.
+  - Build a tree by path part, and try fixed words before parameters.
+- id: token-check
+  case: '{{peak_rps}} arrive, each with a token. How many calls does your gateway make to the identity service?'
+  passes: None on the way. It checks the signature with a public key it fetched ahead of time.
+  steps: [identity]
+  hints:
+  - What would happen to the identity service at that rate?
+  - Can a token prove itself?
+  - Sign tokens with a private key, and check them with a public key held in memory.
+- id: signed-out
+  case: Meera signs out, and someone has a copy of her token. What can they do, and for how long?
+  passes: They can use it until it ends, at most {{token_life}}, unless a list of cancelled tokens reaches the nodes.
+  steps: [identity, cut-off]
+  hints:
+  - Who does the gateway ask about a token?
+  - Nobody. So how would it find out?
+  - Keep tokens short, and send a small list of cancelled ones to every node.
+- id: made-up-header
+  case: 'A request has Meera''s good token and a line it added itself: X-User-Id: ravi. Whose orders come back?'
+  passes: Meera's. The gateway drops the line and writes its own from the token.
+  steps: [trusted-headers]
+  hints:
+  - Which part of the request is proved, and which is only claimed?
+  - What does the orders service read?
+  - Remove identity headers from outside, and write your own. Let orders accept them only from the gateway.
+- id: noon-deploy
+  case: At noon, all forty copies of orders move to new addresses. What does the gateway do at one minute past?
+  passes: It uses the new ones. Each copy added itself to a registry, which sent the change to the gateway.
+  steps: [copies]
+  hints:
+  - Who knows first that a copy has started?
+  - The copy itself. Whom should it tell?
+  - Keep a registry of running copies, and hold its list in the gateway's memory.
+- id: lost-zone
+  case: One of three data centers goes at peak. What load does each gateway node left get, and how do phones reach them?
+  passes: '{{node_rps}} each, since any two zones carry the peak. The network moves new connections to the other zones within {{move_s}}.'
+  steps: [fleet]
+  hints:
+  - How many nodes does the peak need?
+  - Any two zones must hold that many.
+  - Run {{nodes}}, a third in each zone, behind one address that every zone announces.
+- id: kite
+  case: Kite may send {{kite_limit}}, and its connections reach every node. How much can it really send?
+  passes: About its limit, plus what it sends between two swaps. A sudden flood gets about twice the limit, once.
+  steps: [limits]
+  hints:
+  - What does each node allow if it counts alone?
+  - Could the nodes share what they counted, without a request waiting?
+  - Count on the node, and swap with a shared total every second, or sooner in a flood.
+- id: catalog-hangs
+  case: The catalog hangs, and each call to it waits {{catalog_timeout}}. Does Meera's order page open?
+  passes: Yes. The catalog fills only its own places on each node, and orders has its own.
+  steps: [caps]
+  hints:
+  - How many requests does one node hold after a few seconds?
+  - What if the catalog couldn't use every place?
+  - Cap the open requests for each service, and refuse at once past the cap.
+- id: catalog-errors
+  case: The catalog now fails every call in {{error_ms}}. How many calls does each node send it in the next minute?
+  passes: A few seconds of the full rate, then only five every ten seconds, until they work.
+  steps: [breaker]
+  hints:
+  - Does the cap ever fill here?
+  - What would give the catalog room to start again?
+  - Stop when half the calls fail, wait ten seconds, try five, and come back a share at a time.
+- id: half-a-table
+  case: A node is loading a new table of routes when Meera's request arrives. Which routes does she get?
+  passes: All of the old version, or all of the new one. The new tree is built beside the old, then swapped in one move.
+  steps: [publish]
+  hints:
+  - What if the node changed routes one at a time?
+  - Where could it build the new table?
+  - Build the whole new version beside the old one, then swap.
+- id: missing-zero
+  case: A timeout is typed as 50, not 500. It passes every check. How many people see errors?
+  passes: Only searchers on the first two nodes, about {{canary_share}} of them, for about half a minute. A clearly bad route ends its trial at once.
+  steps: [canary]
+  hints:
+  - Could any check call it wrong?
+  - Do all nodes need the version at once?
+  - Try it on two nodes, compare the changed route with the others, and go back if it's worse.
+- id: queue-of-changes
+  case: A trial is running, and three more teams send changes. When are they live?
+  passes: They go together into the next trial, so in about ten minutes. If one fails, only it is dropped.
+  steps: [canary]
+  hints:
+  - How long does one trial take?
+  - Must each change have a trial to itself?
+  - Group what waits, judge each changed route on its own, and drop only the one that fails.
+- id: publisher-down
+  case: The publisher, the registry and the identity service all stop for an hour. What does Meera notice?
+  passes: Nothing until her token ends, within {{token_life}}. Then she can't sign in again. Routes and addresses still work from memory.
+  steps: [side-systems-down]
+  hints:
+  - Which of them does a request wait for?
+  - None. So what goes out of date first?
+  - Go through each thing a node holds, and ask how old it may get.
+- id: buy-twice
+  case: Meera buys a lamp, and the call times out. Does she get one lamp or two?
+  passes: One. The gateway doesn't repeat a purchase, and the app repeats it with the same key, which orders remembers.
+  steps: [retries]
+  hints:
+  - Did the order get made?
+  - The gateway can't know. Which calls are safe to repeat?
+  - Send an id made once for each purchase, and have orders return the order it already made.
+self_check:
+  mid:
+  - I gave clients one address, and routes by method and path.
+  - I checked tokens before passing anything on.
+  - I ran more than one gateway machine, in more than one data center.
+  - I put a timeout on every call to a service.
+  senior:
+  - I made every check from memory, with no call on the way.
+  - I sized the fleet so any two zones carry the peak.
+  - I worked out how fast a hung service fills a machine, and capped each service.
+  - I stopped calling a service that keeps failing, and came back slowly.
+  - I rewrote the identity headers from the token.
+  staff:
+  - I said how far a client can go over its limit, and bounded it.
+  - I tried each route version on a few nodes, and said how long that takes and what waits.
+  - I said what each node goes on with when a source is down.
+  - I covered retries, one bad copy, and releasing the gateway itself.
+variants:
+- id: partners-only
+  title: A gateway for paying partners
+  change: Only partners call it, and each pays for its requests. The count must be right to the request. What changes in how you count, and what does it cost?
+- id: live-tracking
+  title: Live order tracking
+  change: Half a million phones keep a connection open for hours to watch a delivery. What fills up first, and how do you release a node?
+- id: two-regions
+  title: A second region
+  change: Run the gateway in two regions, each able to take over from the other. What must be shared between them, and what can stay apart?

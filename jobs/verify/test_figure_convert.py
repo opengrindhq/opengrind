@@ -323,8 +323,6 @@ class TheBuild(unittest.TestCase):
             for name in ("figures.yaml", "solution.yaml", "build.yaml", "schema.sql", "tests/examples.json"):
                 if name not in picks and (folder / name).exists():
                     picks[name] = folder.name
-            if "estimates" not in picks and (fc._yaml(folder / "solution.yaml").get("estimation") or {}).get("formulas"):
-                picks["estimates"] = folder.name
             if "another test" not in picks and (folder / "figures.yaml").exists():
                 shown = (sample.first_example(folder) or {}).get("id")
                 if any(isinstance(f, dict) and f.get("test") not in (None, shown) for f in fc._yaml(folder / "figures.yaml") or []):
@@ -368,13 +366,16 @@ class TheBuild(unittest.TestCase):
         self.assertLess(len(page["board"].get("figures", [])), len(fc.question_figures(folder)))
 
     def test_estimates_are_the_evaluators_shown_to_three_digits_but_small_whole_ones_exact_by_id_and_a_whole_one_is_an_integer(self):
-        self.assertIn("estimates", self.picks, "the catalog has a solution with estimates")
-        qid = self.picks["estimates"]
-        page = json.loads((Path(self.out.name) / "q" / f"{qid}.json").read_text())
-        folder = next(f for f in FOLDERS if f.name == qid)
+        # No question in the catalog keeps its estimates in solution.yaml any more, so the tests' own chapter stands in.
+        folder = HERE / "fixtures/hld-chapter"
         _, _, sol = sd.load(folder)
         numbers = {n["id"]: n["value"] for n in sd.compute(sol)}
-        estimates = page["board"]["values"]["estimates"]
+        # build.py reads its arguments when it's imported, so it runs on its own.
+        made = subprocess.run([PY, "-c", "import json, pathlib, sys; sys.path.insert(0, sys.argv[1]); import build; folder = pathlib.Path(sys.argv[2]);"
+                               " print(json.dumps(build.board_of(folder, build.sd.compute(build.sd.load(folder)[2]))['values']))",
+                               str(ROOT / "jobs/build"), str(folder)], check=True, capture_output=True, text=True, cwd=ROOT)
+        values = json.loads(made.stdout)
+        estimates = values["estimates"]
         self.assertEqual(set(estimates), set(numbers))
         for key, value in numbers.items():
             shown = value if value.is_integer() and abs(value) < 10000 else float(f"{value:.3g}")
@@ -382,7 +383,7 @@ class TheBuild(unittest.TestCase):
             if shown.is_integer():
                 self.assertIs(type(estimates[key]), int, key)
         # Words show each estimate as the page writes it, unit and all (figure.json placeholders.estimates).
-        self.assertEqual(page["board"]["values"]["estimateTexts"], {n["id"]: n["text"] for n in sd.compute(sol)})
+        self.assertEqual(values["estimateTexts"], {n["id"]: n["text"] for n in sd.compute(sol)})
 
 
 if __name__ == "__main__":

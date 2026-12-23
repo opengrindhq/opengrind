@@ -17,6 +17,7 @@ import question_figures as qf  # noqa: E402
 import written_figures as written  # noqa: E402
 
 ML = HERE / "fixtures/ml-chapter"
+HLD = HERE / "fixtures/hld-chapter"
 
 
 class MlStandard(unittest.TestCase):
@@ -85,7 +86,7 @@ class HldStandard(unittest.TestCase):
     """A format-1 HLD chapter is held to HLD's standard (docs/catalog-format.md), read the same way."""
 
     def test_the_pilot_passes_and_a_deep_dive_without_its_choice_fails(self):
-        d = sd.SD / "hld/hld-api-gateway"
+        d = HLD
         _, _, sol = sd.load(d)
         html, figures = (d / "chapter.html").read_text(), qf.figures(d)
         check = lambda h: sd.check_solution(sol, chapter=h, track="hld", written_figures=figures)
@@ -134,7 +135,7 @@ class UnitTwice(unittest.TestCase):
             self.assertEqual(sd.unit_problems(d, sol, sd.load_dossier(d)), [], d.name)
 
     def test_the_check_reads_the_figures_and_the_dossier_too(self):
-        d = sd.SD / "hld/hld-api-gateway"
+        d = HLD
         _, _, sol = sd.load(d)
         dossier = copy.deepcopy(sd.load_dossier(d))
         dossier["scale"] = ["About {{zones}} zones take traffic."]

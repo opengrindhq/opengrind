@@ -1,0 +1,221 @@
+# The interviewer's notes for load shedding and circuit breaking, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: A shop runs on many small services that call each other. Checkout, the product pages and a warehouse sync
+  all call one service, Inventory. Some days Inventory stops working, and some days it gets more calls than it can
+  finish. Design the layer that keeps the rest of the shop running.
+clarifications:
+- ask: Which services call Inventory, and how much?
+  answer: Checkout reserves stock, {{checkout_peak}} at a normal peak. Pages reads stock counts, {{pages_peak}}. Sync
+    copies stock lists, {{sync_peak}}. They run on {{caller_servers}} in all, and each sends about the same.
+  shows: question@ask
+- ask: Do their calls matter equally?
+  answer: No. A lost Checkout call is a lost order. Sync can wait an hour.
+- ask: How much can Inventory do?
+  answer: It has {{inv_servers}}. Each works on {{server_slots}} at once, and a call takes about {{call_ms}}. On a bad
+    day its database is slow, and a call takes twice that.
+- ask: What's the worst load to plan for?
+  answer: A flash sale. Every kind of call doubles for an hour, and we can't add Inventory servers that fast.
+- ask: How long does a shopper wait?
+  answer: The app gives up on an order after {{app_wait_s}}.
+- ask: Can product pages cache the counts?
+  answer: They already do, for a few seconds. The calls I gave you are what's left. When there's trouble, a count up to
+    a minute old is fine on a page. Never for a reservation.
+- ask: Can we put code in the services?
+  answer: In our own, yes. Not in the payment provider's, or in Inventory's database.
+- ask: How many threads does a caller have?
+  answer: One Checkout server has {{server_threads}}, and sends Inventory {{server_rps}}.
+- ask: How big is the whole platform?
+  answer: '{{platform_servers}}, making {{platform_rps}} to each other.'
+- ask: Do we limit outside clients too?
+  answer: No. Something at the front door already does that.
+path:
+- phase: Scope, and what Inventory can finish
+  minutes: 5
+  steps: []
+- phase: One silent service, and the server that calls it
+  minutes: 8
+  steps:
+  - timeout
+  - cap
+- phase: Trying again, stopping, and coming back
+  minutes: 12
+  steps:
+  - retry
+  - breaker
+  - fallback
+  - return
+- phase: Too many calls, and who is refused
+  minutes: 12
+  steps:
+  - limit
+  - priority
+  - time-left
+- phase: What the people on call see and change
+  minutes: 8
+  steps:
+  - watch
+  - steer
+probes:
+- step: timeout
+  first: Inventory stops answering. Walk me through the next few seconds on one Checkout server.
+  push:
+  - How would you choose how long to wait?
+  - The caller gave up. Was the lamp reserved?
+  good: Sees every thread stuck in {{threads_gone_s}}, so even pages that never call Inventory fail. Sets the wait just
+    above the slowest healthy calls, about {{attempt_timeout}}. Says the work may still have been done, and that an
+    unpaid hold runs out.
+- step: cap
+  first: The same silence, now in the sale. How many threads are waiting?
+  push:
+  - What would you compare that limit with, so it never refuses a healthy call?
+  good: Works out {{held_sale}} against {{server_threads}}. Limits each called service to a share, about {{call_cap}}, far
+    above the 11 or so a healthy sale needs, and refuses the rest at once.
+- step: retry
+  first: One call in a thousand is lost to a dropped connection. What do you do about it?
+  push:
+  - What reaches Inventory when every call fails?
+  - Is it safe to repeat a reservation?
+  good: Retries in one place only, held to about one in ten, after a short random wait. Shows that three tries at three
+    layers is {{tries_per_tap}} for one tap. Repeats a reservation only with a key that Inventory remembers.
+- step: breaker
+  first: Inventory has been down for a minute. What is each new order still doing?
+  push:
+  - What exactly do you count, and over how long?
+  - Do your servers need to agree?
+  good: Counts failed, timed-out and slow calls over about {{breaker_window}}, with a minimum number, and stops when about
+    half are bad. Keeps the counts in each server's memory. Doesn't count calls its own limit refused.
+- step: fallback
+  first: A call is refused at once. What does each of the three callers show or do?
+  push:
+  - Could Checkout just take the order anyway?
+  good: Pages shows a recent count or none, Checkout says plainly that the order failed, and Sync keeps its work for later.
+    Taking the order now and reserving later is a real choice that sells some lamps twice.
+- step: return
+  first: Inventory is back, with an empty cache, at half its speed. What happens in the next minute?
+  push:
+  - A few calls just worked. Is it fine now?
+  - What if it slows down again halfway?
+  good: Sees that everyone returning together repeats the outage. Spreads the callers' waits at random, tries a few calls,
+    then sends a growing share, stepping back when calls slow.
+- step: limit
+  first: It's the sale, and nothing is broken. Every call works, but takes {{sale_wait}}. What does your design do?
+  push:
+  - Is Inventory in trouble? How would a caller know?
+  - Why not let the extra calls wait their turn?
+  - What if every call inside is stuck, and Inventory still says it's only busy?
+  good: Notices that its own protection cuts off a service working at full speed. Has Inventory refuse what it can't finish,
+    fast, by calls at work and a short wait, and has callers not count that answer as a failure or retry it. If Inventory hangs
+    while its front still answers, almost nothing finishes, and it has to say that it's failing, which callers do count.
+- step: priority
+  first: You have to turn away {{sale_excess}}. Whose?
+  push:
+  - A new team says its calls matter most too. Who decides?
+  - Checkout also reads stock counts for a banner. How important are those?
+  good: Refuses Sync first, then Pages, and keeps all {{checkout_sale}} from Checkout. Rules at the service set the
+    importance, by who calls and which call, never the caller itself.
+- step: time-left
+  first: An order spent most of its second inside Checkout before it called Inventory. What should Inventory do with it?
+  push:
+  - It had enough time when it arrived, then waited. Now what?
+  good: Passes the time left with each call as a length, not a clock time. Checks it on arrival and again when the call's
+    turn comes, and drops work nobody waits for.
+- step: watch
+  first: You're on call and orders are failing. What's on your screen?
+  push:
+  - How do you tell a broken service from a full one there?
+  good: Starts with whether Checkout is served. Open breakers on a few calling servers, on all of
+    them, or on none with refusals rising mean three different things. Uses the timings to tell no answers from slow ones. Sends small summaries every few seconds, not a record of each call.
+- step: steer
+  first: Inventory's database is slow tonight, and your own rules are making it worse. How do you change them now?
+  push:
+  - The service that holds the rules goes down. What stops working?
+  - You go off shift and forget the change. What happens?
+  good: Pushes numbered rules to copies in memory, so calls never wait for them. A temporary change goes to a few servers
+    first, has an end time, and ends by itself. Only new changes stop when the rules service is down.
+- step: moving-limit
+  first: Who sets how many calls Inventory takes at once, and what happens when the service gets slower?
+  good: Starts from what the server finishes at full speed, not its thread count. Lets the limit creep up while calls are
+    fast and drop when they slow, with a floor.
+- step: one-bad-server
+  first: One Inventory server of {{inv_servers}} goes bad. What do your callers do?
+  good: Doesn't stop calling Inventory for a few bad calls in a hundred. Stops picking that one server, and never sets aside
+    more than a few.
+- step: no-shedder
+  first: The payment provider slows down, and you can't change it. What protects it, and you?
+  good: Everything has to live in the caller. Splits the provider's limit over all servers, treats "too many requests" as full
+    and not broken, and may keep orders to charge later.
+wrong_roads:
+- says: Retry at every layer to be safe
+  exposes: The tries multiply, and most of all when everything is failing.
+  shows: retries@every-layer
+- says: When Inventory is slow, always stop calling it
+  exposes: In the sale it's slow because it's full, and it was finishing {{inv_capacity}}.
+- says: Put the extra calls in a queue and get to them later
+  exposes: More arrive each second than are finished, and the app has given up by the time an answer comes.
+- says: Refuse at random when it's full
+  exposes: Checkout loses {{checkout_lost}}, each one an order, while Sync keeps calls that could wait.
+  shows: who@random
+- says: Ask one central service whether each call may go
+  exposes: Every call gains a network trip, and when that service is down, everything is.
+levels:
+  mid: Gives calls a timeout, and stops calling a service that keeps failing. Limits retries once asked. Shows something
+    sensible when a call is refused. Sees, with a push, that calls must be refused in the sale and that Checkout goes first.
+  senior: Works out how many threads a silent service holds, and caps them. Brings calls back in stages, and says why.
+    Tells a full service from a broken one without a push, and has the service refuse for itself, by importance set in rules.
+  staff: 'Shows how the protections hurt each other: a breaker opening on a full service, retries feeding a failure, everyone
+    returning at once. Passes the time left along. Designs what operators see and change, with every decision working when
+    any other part is down, and says how it would all be tested.'
+rubric:
+- dimension: requirements
+  strong: Asks who calls Inventory, whose calls matter most, what it can finish, and how long a shopper waits. Separates a
+    broken service from a full one.
+  weak: Starts naming patterns, and never asks whose calls matter.
+  level:
+    mid: Asks about the load and who the callers are.
+    senior: Asks whose calls matter most and how old a count may be.
+    staff: Also asks what can't be changed, and names the two different bad days before designing.
+- dimension: estimation
+  strong: Works out what Inventory can finish and how many threads a silent call holds, and uses both to make choices.
+  weak: Picks limits and waits from the air.
+  level:
+    mid: Compares the sale's calls with what Inventory can finish.
+    senior: Works out the threads held, and sets the cap from what healthy calls need.
+    staff: Checks each limit against a slow day too, so the protections don't trip each other.
+- dimension: architecture
+  strong: A guard inside every caller and a shedder at every server, both deciding in memory, with rules pushed and summaries
+    sent.
+  weak: One central service that every call must ask.
+  level:
+    mid: Puts protection in the caller.
+    senior: Adds protection at the service, and says why each side needs its own.
+    staff: Keeps every decision local, and shows what still works when each part is down.
+- dimension: deepDive
+  strong: Explains what the breaker counts, how traffic returns, and why a full service must answer for itself.
+  weak: Names the patterns with no mechanism behind them.
+  level:
+    mid: Says what opens the breaker.
+    senior: Walks through the minute after a restart, and the sale, step by step.
+    staff: Finds the case where one protection sets off another, and fixes it.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: calls cut off, orders lost, time to come back, Sync getting nothing.'
+  weak: Presents every protection as free.
+  level:
+    mid: Names the cost of a short wait once asked.
+    senior: Weighs a longer cache, spare servers and refusing by importance, and picks one.
+    staff: Names a cost for every choice unasked, and says who in the company should decide it.
+- dimension: communication
+  strong: Follows one order through both days, and names what breaks before each fix.
+  weak: Lists patterns, and can't say what each is for.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what goes wrong before each change.
+    staff: Keeps time across phases, and steers toward the hardest open problem.
+notes: 'Most candidates know the names, so listen for what each part is for. Never hand over a fix. When a candidate is stuck,
+  ask a smaller question about the problem, such as what one worker in the server is doing right now. The heart of the round is
+  the sale. Let them finish the broken day first, then describe the sale and let their own design trip. If they open the breaker
+  on the full service, ask what Inventory was finishing before. A longer cache on the product pages is a fair answer that may
+  make this sale fit; ask what shoppers see, and what the next bigger sale does. Taking orders now and reserving later is a fair
+  choice too, if they name the cancelled orders. Counting the calls that their own limit refused is not wrong, but ask what those
+  calls say about Inventory. Both shared counts and letting callers mark their own importance fail or cost a lot here, so don''t
+  say either could work. Judge by what the candidate reached alone: a step reached only after a nudge counts a level lower. Keep
+  to the phase minutes, and move on when a phase runs out.'
