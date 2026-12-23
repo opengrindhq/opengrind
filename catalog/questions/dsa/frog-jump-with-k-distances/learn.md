@@ -1,28 +1,31 @@
 ## Pattern
 
-Cheapest-cost tables built left to right, where each stair looks back at a fixed window of earlier stairs.
+Dynamic programming over positions: the least cost of each stair, worked out from a fixed number of stairs before it.
 
 ## Key insight
 
-The cheapest way to reach a stair is the cheapest way to reach one of the up to k stairs before it, plus that jump. Once each earlier stair has its cheapest cost, the later stair needs nothing else. Fill the costs in order from the first stair, and the answer is the cost at the last stair.
+Every route to a stair ends with one jump from one of the up to k stairs before it. If those stairs already have their least costs, add the jump to each and keep the smallest.
 
 ## Questions that lead there
 
-1. From stair 0, which stairs can the frog reach in one jump? Which can it reach in two?
-2. Suppose you already know the cheapest cost to reach every stair before stair 5. What else would you need to find the cheapest cost to stair 5?
-3. Does stair 5 need to look at every earlier stair, or only some of them? How far back can the frog have jumped from?
-4. If you fill in the costs from left to right, is every cost you need already known when you need it?
-5. Once every stair has a cost, which one is the answer?
-6. How would you write the choice for one stair, using only the costs of the stairs before it?
+1. Show `question`. What does one jump cost? From stair 0, which stairs can the frog land on first?
+2. Is the cheapest next jump always the right one? What could go wrong later?
+3. Show `last-jump` up to the stair to reach. Where could the last jump onto this stair have started? Now show the rest.
+4. Suppose you knew the least cost to reach each of those stairs. What would you do with them? Does it matter which route the frog took to get there?
+5. Show `fill` and step through it. At each step, what is the starting stair's cost, and what does the jump add?
+6. When can a cost be written under a stair? Why is every cost we read already final?
+7. Which cost is the answer?
+8. What if we tried only jumps of 1 stair and of exactly k? Show `full-jumps`, then step through it. Which stair is ignored, and what does that lose?
 
 ## Traps
 
-- **Only full jumps.** The learner takes only the one-stair hop or the full jump and ignores the rest. Ask whether the frog must always jump the full length. Let them run `skip-full-jump-trap`.
-- **Window one stair too far.** They start the look-back one stair beyond the jump limit. Ask which stair is the furthest back the frog can jump from to land here. Let them run `typical`.
-- **Adding every step.** They add up the height changes between neighbouring stairs. Ask whether the frog has to step on every stair. Let them run `best-inside`.
+- **Always taking the cheapest next jump.** It can lead to an expensive one later. Let them run `best-inside`.
+- **Only one-stair jumps and full jumps.** Ask whether the frog must use the full length. Let them run `skip-full-jump-trap`.
+- **Looking one stair too far back.** Ask which stair is the furthest back the frog can jump from to land here. Let them run `typical`.
+- **Adding up every step.** Adding the height changes between neighbouring stairs assumes the frog lands on all of them. Let them run `zero-hops`.
 
 ## Prerequisites
 
-- Arrays and index arithmetic, including a range that cannot go below zero.
-- Seeing that a route's cost can be built from the costs of the stairs before it.
-- Taking the absolute value of a difference.
+- Arrays, and a range of indices that must not go below zero.
+- Two nested loops, and keeping the smallest value seen.
+- The absolute difference of two numbers.

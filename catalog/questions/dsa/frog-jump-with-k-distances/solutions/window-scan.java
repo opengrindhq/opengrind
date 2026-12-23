@@ -1,14 +1,18 @@
 class Solution {
     public int minFrogCost(int[] heights, int k) {
         int n = heights.length;
-        int[] dp = new int[n];
+        // cost[i] is the least total cost to reach stair i.
+        int[] cost = new int[n];
         for (int i = 1; i < n; i++) {
             int best = Integer.MAX_VALUE;
+            // The last jump onto stair i came from one of the up to k stairs before it.
             for (int j = Math.max(0, i - k); j < i; j++) {
-                best = Math.min(best, dp[j] + Math.abs(heights[i] - heights[j]));
+                int jump = Math.abs(heights[i] - heights[j]);
+                int total = cost[j] + jump;
+                best = Math.min(best, total);
             }
-            dp[i] = best;
+            cost[i] = best;
         }
-        return dp[n - 1];
+        return cost[n - 1];
     }
 }
