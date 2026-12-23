@@ -23,7 +23,7 @@ At any node, every value on the side away from the target is farther from the ta
 
 - **Returning the last node reached.** Ask: "Does each step always get you closer?" Let them run `last-node-trap`.
 - **Keeping the larger value on a tie.** Ask which of two equally close values the question wants. Let them run `tie-smaller-wins`.
-- **Recursion on a chain.** A tree of 10,000 nodes in a line makes the calls 10,000 deep. Ask what a loop would keep instead. Let them run `right-chain-large`.
+- **Recursion on a chain.** A tree of 10,000 nodes in a line makes the calls 10,000 deep. Ask what a loop would keep instead.
 
 ## Prerequisites
 
