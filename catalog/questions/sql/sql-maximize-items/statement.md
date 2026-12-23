@@ -1,15 +1,18 @@
-A warehouse has one floor area, and it stocks two categories of items: prime and non-prime.
+A warehouse stocks two categories of items on one floor.
 
-The table `warehouse` holds one row. `total_area` is the whole floor area in square metres.
+The table `warehouse` has exactly one row. Its `total_area` is the whole floor area in square metres, and it can be 0.
 
-The table `item_types` holds one row for each item type. `category` is either 'prime' or 'non-prime'. `unit_area` is the whole floor area that one item of that type takes, always at least 1. No column is ever NULL. Every dataset has at least one item type in each category.
+Each row of `item_types` is one type of item. `category` is 'prime' or 'non-prime', and each category has at least one type. `unit_area` is the floor area one item of that type takes, a whole number of at least 1. No column is ever NULL.
 
-Stock works in batches. One prime batch holds one item of every prime type, so it takes the sum of the prime `unit_area` values. A non-prime batch works the same way for the non-prime types.
+Items are stocked in batches. One batch holds one item of every type in its category, so it takes the sum of their `unit_area` values.
 
-First, fit as many whole prime batches as possible into `total_area`. Then use the floor area still free to fit as many whole non-prime batches as possible. A batch that does not fit completely is not stocked, and nothing is stocked in part.
+1. First, stock as many whole prime batches as fit in `total_area`.
+2. Then stock as many whole non-prime batches as fit in the area that is left.
 
-For each category, give the number of individual items stocked: the number of whole batches times the number of item types in that category. A category with no batch that fits shows 0.
+A batch that does not fit completely is not stocked at all.
+
+For each category, return how many items are stocked. This counts items, not batches. A category with no batch stocked shows 0.
 
 ## Output
 
-Two columns, `category` and `items_stocked`. One row for each category, with the `prime` row first and the `non-prime` row second. Row order matters: prime first, then non-prime.
+Two columns: `category` and `items_stocked`. Always two rows: 'prime' first, then 'non-prime'.
