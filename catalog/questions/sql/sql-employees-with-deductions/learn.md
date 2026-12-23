@@ -25,6 +25,7 @@ The bakers table decides who can appear, because the shift table never mentions 
 - **Dropping bakers with no shifts.** They match the bakers to the totals the plain way, so a baker with no total is lost. Ask: "Ivy has no shifts. What does your result show for Ivy?" Let them run `nobody-clocked-in`.
 - **A 0 that comes too late.** They keep every baker and show 0 in the output, but the test still reads the missing total. Ask: "What value does your comparison see for Lou?" Let them run `nobody-clocked-in`.
 - **Rounding once at the end.** They add the raw seconds and round the total. Ask: "What does a 30 second shift count as on its own, and what do two of them count as?" Let them run `partial-minute`.
+- **Minutes against hours.** They compare the total with `required_hours` as it is stored, so bakers who are short look far above it. Ask: "Cal worked 119 minutes and must work 2 hours. Which unit is each number in?" Let them run `exact-required`.
 - **Keeping the exact match.** They return a baker who worked exactly the required time. Ask: "Ada worked every minute Ada owed. Is Ada short?" Let them run `exact-required`.
 - **Grouping by name.** Two bakers with one name share a total. Ask: "What tells the two Pias apart in the shift table?" Let them run `same-name-bakers`.
 

@@ -38,7 +38,7 @@ We use the left join. The bakers table decides who can appear, and the totals on
 
 The totals are in minutes and `required_hours` is in hours. Compared as they are, Kim's 66 looks far above 2, and Kim is wrongly left out. Multiply the hours by 60 first.
 
-Joe's total is the second problem. A NULL inside a comparison never gives true.
+Joe's total is the second problem. A comparison with NULL never gives true. `COALESCE(total, 0)` fixes that: it gives the total, or 0 when the total is NULL.
 
 <figure data-figure="zero"></figure>
 
