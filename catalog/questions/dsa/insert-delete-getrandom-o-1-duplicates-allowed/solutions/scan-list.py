@@ -3,18 +3,24 @@ import random
 
 class RandomizedCollection:
     def __init__(self):
-        self.vals = []
+        self.vals = []  # every copy, in one list
 
     def insert(self, val):
-        fresh = val not in self.vals
+        fresh = True
+        for i in range(len(self.vals)):
+            if self.vals[i] == val:
+                fresh = False
+                break
         self.vals.append(val)
         return fresh
 
     def remove(self, val):
-        if val not in self.vals:
-            return False
-        self.vals.remove(val)
-        return True
+        for i in range(len(self.vals)):
+            if self.vals[i] == val:
+                self.vals.pop(i)  # every copy after it shifts back one place
+                return True
+        return False
 
     def get_random(self):
-        return random.choice(self.vals)
+        pick = random.randrange(len(self.vals))
+        return self.vals[pick]

@@ -7,27 +7,30 @@ class RandomizedCollection:
         self.slots = {}  # value -> set of positions in vals that hold a copy of it
 
     def insert(self, val):
-        slots = self.slots.setdefault(val, set())
-        slots.add(len(self.vals))
+        own = self.slots.setdefault(val, set())
+        fresh = not own
+        own.add(len(self.vals))
         self.vals.append(val)
-        return len(slots) == 1
+        return fresh
 
     def remove(self, val):
-        slots = self.slots.get(val)
-        if not slots:
+        own = self.slots.get(val)
+        if not own:
             return False
-        i = slots.pop()  # any copy of val will do
+        i = own.pop()  # any copy of val will do
         last = len(self.vals) - 1
         if i != last:
             # Move the last copy into the gap, so the list stays packed, and update where that value's copies sit.
             moved = self.vals[last]
             self.vals[i] = moved
-            self.slots[moved].discard(last)
-            self.slots[moved].add(i)
+            other = self.slots[moved]
+            other.discard(last)
+            other.add(i)
         self.vals.pop()
-        if not slots:
+        if not own:
             del self.slots[val]
         return True
 
     def get_random(self):
-        return random.choice(self.vals)
+        pick = random.randrange(len(self.vals))
+        return self.vals[pick]
