@@ -163,11 +163,12 @@ struct SettingsTests {
         #expect(try SettingsStore.decode(Data(#"{"lessonSpeed": 1.5}"#.utf8)).lessonSpeed == 1.5)
     }
 
-    /// The Appearance setting arrived on 30 Oct: older files have no key and follow the system;
+    /// The app is light until you choose, and a file that names an appearance keeps it, the system's included;
     /// the editor's `system` theme means "match the app" and resolves to the app's appearance.
-    @Test func appearanceDefaultsToTheSystemAndTheEditorMatchesTheApp() throws {
-        #expect(OpenGrindSettings().appearance == .system)
-        #expect(try SettingsStore.decode(Data(#"{"editor": {"theme": "system"}}"#.utf8)).appearance == .system)
+    @Test func appearanceDefaultsToLightAndTheEditorMatchesTheApp() throws {
+        #expect(OpenGrindSettings().appearance == .light)
+        #expect(try SettingsStore.decode(Data(#"{"editor": {"theme": "system"}}"#.utf8)).appearance == .light)
+        #expect(try SettingsStore.decode(Data(#"{"appearance": "system"}"#.utf8)).appearance == .system)
         #expect(try SettingsStore.decode(Data(#"{"appearance": "dark"}"#.utf8)).appearance == .dark)
 
         #expect(EditorTheme.system.resolved(appIsDark: true) == .dark)
