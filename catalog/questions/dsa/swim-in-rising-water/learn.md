@@ -20,10 +20,10 @@ A route is usable once its tallest cell is open. Open cells stay open, so groups
 
 ## Traps
 
-- **Taking the route with the fewest moves.** Ask whether a longer route can stay lower. Let them run `fewest-steps-trap`.
+- **Taking the route with the fewest moves.** Ask whether two routes of the same length can climb to different heights. Let them run `fewest-steps-trap`.
 - **Adding up the heights.** Ask what decides the wait, the total or the tallest cell. Let them run `lowest-total-trap`.
 - **Forgetting that the start has to open.** Ask when you can be in the start cell if it is the tallest. Let them run `reversed-three`.
-- **Checking before joining.** Ask which cell completes the route, and whether it is in the group yet.
+- **Checking before joining.** Ask which cell completes the route, and whether it is in the group yet. Let them run `example-1`.
 
 ## Prerequisites
 

@@ -50,7 +50,7 @@ After opening the cell of height `t`, the joins link exactly the open cells you 
 
 ### Near misses
 
-- **Taking the route with the fewest moves** returns 7 on `fewest-steps-trap`, but the answer is 6. Counting moves says nothing about how tall the cells are.
+- **Taking the route with the fewest moves** returns 7 on `fewest-steps-trap`, but the answer is 6. Several routes tie on moves there, and the first one found climbs to 7. Counting moves says nothing about how tall the cells are.
 - **Adding up the heights** returns 7 on `lowest-total-trap`, the grid in the pictures. The answer is 6.
 - **Checking before the new cell is joined** misses the cell that completes the route, so the answer comes out late or never.
 
