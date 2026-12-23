@@ -1,7 +1,9 @@
-Each row of `recitals` is one piece that one soloist performed under one conductor. A soloist can appear with several conductors, and a conductor with several soloists. The same piece can appear for several pairs, but a piece is listed at most once for each soloist and conductor pair. No column is ever NULL.
+Each row of `recitals` is one piece that one soloist performed under one conductor.
 
-Return each soloist and conductor pair that performed together on three or more pieces. Count the pieces of each pair, and count a pair's pieces under that conductor only. A pair with exactly three pieces qualifies. A pair with two pieces does not.
+A soloist can perform under several conductors, and a conductor can lead several soloists. The same piece can be listed for several soloist and conductor pairs, but only once for each pair. No column is ever NULL.
+
+Find every soloist and conductor pair who performed at least three pieces together.
 
 ## Output
 
-Three columns: `soloist`, `conductor`, and `pieces_together`, the number of pieces that pair performed together. One row for each qualifying pair, ordered by `soloist` ascending, then by `conductor` ascending. No two rows share both names, so the order is fixed.
+Three columns: `soloist`, `conductor` and `pieces_together`, the number of pieces the pair performed together. One row for each such pair, ordered by `soloist`, then by `conductor`, both ascending.
