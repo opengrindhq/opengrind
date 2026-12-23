@@ -1,0 +1,189 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a web cache between shoppers and an online shop's website. It serves popular pages from copies,
+  and spares the website when a product goes viral. At peak, {{peak_rps}} arrive. A page may be a few minutes
+  old, but a price we send must never be more than {{price_max}} old. Staff must be able to clear a page on
+  demand.
+plan:
+- part: 'Scope: what is public, and how old a page and a price may be'
+  minutes: 5
+- part: 'A first design: copies, who may share them, and their names'
+  minutes: 10
+- part: How long to keep each part, and where it all fits
+  minutes: 10
+- part: A crowd at one missing page
+  minutes: 8
+- part: A change, and the ways it can go wrong
+  minutes: 12
+checkpoints:
+- id: two-orders
+  case: Lena opens /orders, then Omar opens /orders. What does Omar see?
+  passes: His own orders. That route isn't on the public list, so it goes to the origin and is never kept.
+  steps:
+  - what-to-share
+  hints:
+  - Which pages are the same for everyone?
+  - A route can be public or private, and so can an answer.
+  - List the public routes, send the rest to the origin, and keep only answers marked public.
+- id: four-openers
+  case: Lena and Omar open the coat in English from two different links. Chloé opens it in French, and Ben in
+    English. How many copies do you keep?
+  passes: Two, one for each language. The link's tracking value isn't part of the name.
+  steps:
+  - cache-key
+  hints:
+  - Which of the four should see the same page?
+  - The full URL holds something that doesn't change the page, and misses something that does.
+  - Build the key from the path, the query values that matter and the language.
+- id: odd-header
+  case: Someone sends a strange host header, and the origin would build it into the page's links. Who can end
+    up with that page?
+  passes: Nobody. A value that isn't in the key is never passed on to the origin.
+  steps:
+  - cache-key
+  hints:
+  - What could the origin do with a header that you left out of the key?
+  - One odd page, once kept, is shown to everyone.
+  - Drop everything outside the key from the request too.
+- id: price-limit
+  case: The coat's page has been kept for four minutes. How old is the price on it?
+  passes: At most {{price_max}}. The price is an answer of its own, with its own life.
+  steps:
+  - split-price
+  hints:
+  - Do the description and the price change at the same speed?
+  - They don't have to travel together.
+  - Keep the page for minutes and the price for seconds, and let the page's script ask for the price.
+- id: no-price
+  case: The coat's price has just reached its limit, and the origin doesn't answer. What's on the screen?
+  passes: The page, with "price unavailable, try again". Never the old price.
+  steps:
+  - split-price
+  - renew-early
+  hints:
+  - Which of the two parts may be shown late?
+  - What did we promise about prices?
+  - Keep showing the description, and say that the price isn't available.
+- id: nothing-changed
+  case: The coat's page has reached the end of its life, and nothing has changed. What work does the origin do?
+  passes: It reads one version number and answers "not modified". It builds nothing.
+  steps:
+  - ask-if-changed
+  hints:
+  - You still hold the old page.
+  - What's the smallest question you could ask about it?
+  - Send back the label of your version, and let the origin compare it with the product's number.
+- id: one-machine-lost
+  case: One of the cache machines at a site dies. Which pages must be fetched again?
+  passes: Only the ones it held. Every other page stays where it was.
+  steps:
+  - hot-pages
+  hints:
+  - How does the load balancer pick a machine for a page?
+  - If the count of machines is part of the sum, losing one changes every answer.
+  - Use consistent hashing, so only the lost machine's keys move.
+- id: viral-miss
+  case: The coat gets {{viral_rps}}, and its copy has just gone. How many fetches reach the origin?
+  passes: One from each site. The rest wait for that answer.
+  steps:
+  - fetch-once
+  hints:
+  - How many times does the page need building?
+  - All of the coat's requests at a site land on one machine.
+  - Let the first request fetch, and note "being fetched" so the others wait.
+- id: stuck-fetch
+  case: The one request that is fetching the coat never comes back. What do the waiting shoppers get, and when?
+  passes: After {{wait_max}}, a "busy" page that reloads by itself. The machine pauses a second before it tries
+    again.
+  steps:
+  - fetch-once
+  hints:
+  - What happens to a machine's memory if nobody ever gives up?
+  - A wait needs a limit.
+  - Give up after a set time, show a "busy" page with a random pause, and hold off for a second.
+- id: every-five-minutes
+  case: The coat is popular, and its page has just turned {{page_life}} old. Does anyone wait?
+  passes: No. The copy is sent at once, and one request renews it in the background.
+  steps:
+  - renew-early
+  hints:
+  - Must a copy be thrown away the moment it's due for renewal?
+  - Use two times, one to start renewing and one to stop showing.
+  - Show the page until {{page_max}} while it's renewed. Start a price at {{price_early}}, before its limit.
+- id: every-copy
+  case: Nadia corrects the coat. It's on an English page, a French page, a price and the coats list. Which copies
+    go?
+  passes: All four, and nothing else.
+  steps:
+  - purge-tags
+  hints:
+  - How many keys does the coat's data sit under?
+  - Name what changed, not the URLs.
+  - Tag each copy with the products it shows, and purge by tag after the save.
+- id: crossing
+  case: Frankfurt asked for the coat just before Nadia saved. The purge arrives first, and then the old page. Is
+    it kept?
+  passes: No. The purge named version 8, and the page was built from version 7.
+  steps:
+  - late-answer
+  hints:
+  - The purge found nothing to clear. What could it leave behind?
+  - The machine needs something it can compare.
+  - Put a version on the purge and on each answer, remember the highest told, and refuse anything lower.
+- id: deaf-site
+  case: Frankfurt hears no purges for ten minutes, but still reaches the origin. How long can it send the old price and the old page?
+  passes: The price for at most {{price_max}} after the save, and the page for at most {{page_max}}.
+  steps:
+  - missed-purge
+  - renew-early
+  hints:
+  - What stops a copy from living for good?
+  - A fetch made after the save brings back the new version.
+  - Each copy's own limit still holds, and nothing older than the save outlives it.
+- id: crash-after-save
+  case: The origin saves Nadia's change, and crashes before it tells anyone. Do the old pages get cleared?
+  passes: Yes. The purge was saved with the change, and another worker sends it until every machine confirms.
+  steps:
+  - missed-purge
+  hints:
+  - Where is the purge while the origin is down?
+  - It must be saved in the same step as the change.
+  - Write it to an outbox in the same transaction, and let a relay resend it.
+- id: empty-memory
+  case: A site comes back with empty memory at the peak. What keeps the origin standing?
+  passes: A cap on the fetches each site may send, and shoppers sent back a little at a time.
+  steps:
+  - empty-site
+  hints:
+  - Every public request there is now a miss.
+  - The origin could see {{empty_rps}}, more than twice its normal load.
+  - Limit each site's fetches to about twice their normal number.
+self_check:
+  mid:
+  - I kept private pages out of the cache, and checked the answer as well as the request.
+  - I named each copy by what may change the page.
+  - I gave the page and the price separate lives.
+  - I let one request fetch a missing page, with a limit on the wait.
+  senior:
+  - I asked whether a page had changed before having it built again.
+  - I sized a site by memory, and gave each key one home.
+  - I renewed popular copies before anyone waited.
+  - I cleared by product, after the save.
+  - I refused a page older than the purge.
+  staff:
+  - I said what the cache can't take off the origin.
+  - I stated how long a missed purge can matter, and why.
+  - I saved the purge with the change, and said who notices when it isn't confirmed.
+  - I planned for an empty site and for an origin that's down.
+  - I said how I'd prove the price limit.
+variants:
+- id: news-site
+  title: A news site's front page
+  change: The front page changes every minute, and breaking news must show within seconds. There are no prices.
+    Which parts of the design can go, and which matter more?
+- id: api-answers
+  title: Caching an API, not pages
+  change: The clients are phone apps that call an API, and many answers depend on who is asking. What can still
+    be shared?
+- id: signed-in-pages
+  title: A page made for one shopper
+  change: Product pages now show each shopper their own discount. How do you keep most of the page shared?

@@ -1,0 +1,242 @@
+# The interviewer's notes for Web Cache, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's put a web cache in front of an online shop's website. It should serve popular pages fast,
+  and spare the website when a product goes viral. Prices and stock change, though, and a shopper shouldn't
+  see badly old ones. How would you build it?
+clarifications:
+- ask: Which pages are the same for everyone?
+  answer: Product pages and category lists. Orders, accounts, the cart and checkout belong to one shopper.
+- ask: How old may a page or a price be?
+  answer: A description can be a few minutes old. A price or stock level we send must never be more than
+    {{price_max}} old.
+  shows: coat-page
+- ask: Does the cached price decide what a shopper pays?
+  answer: No. Checkout reads the price and the stock from the website itself, and shows any difference before
+    the shopper pays.
+- ask: How soon must a correction by staff show?
+  answer: Normally within {{purge_target}}. Stock that moves with each order can wait for the limit of {{price_max}}.
+- ask: How much traffic is there?
+  answer: '{{peak_rps}} at peak, spread over three sites. Nine in ten are public, half for pages and half
+    for prices.'
+  shows: question
+- ask: How big can one product get?
+  answer: One viral product can take {{viral_rps}}.
+- ask: How many pages are popular, and how big is one?
+  answer: About {{hot_pages}}, counting each language, at about {{page_bytes}} each.
+- ask: How long does a page take to build, and what can the database take?
+  answer: A build takes {{render_s}}. The part of the database that holds one product can serve {{product_rps}}.
+- ask: What does one cache machine have?
+  answer: '{{machine_memory}} of memory, of which about {{fill_share}} can hold copies. It answers about {{machine_rps}},
+    and has room for {{waiting_cap}} waiting at once.'
+- ask: How often do staff change products?
+  answer: They make {{changes_day}}.
+- ask: What should happen when the website is slow or down?
+  answer: Keep showing descriptions, even if they get older than usual. Never show an old price as if it were current.
+- ask: Do we need to carry photos and video?
+  answer: No. Something else serves those.
+path:
+- phase: Scope, and what still reaches the origin
+  minutes: 6
+  steps: []
+- phase: 'A first design: copies, what may be shared, and their names'
+  minutes: 9
+  steps:
+  - keep-copy
+  - what-to-share
+  - cache-key
+- phase: 'How long to keep things, and where they fit'
+  minutes: 9
+  steps:
+  - split-price
+  - ask-if-changed
+  - hot-pages
+- phase: The crowd at one page
+  minutes: 8
+  steps:
+  - fetch-once
+  - renew-early
+- phase: A page changes, and things go wrong
+  minutes: 13
+  steps:
+  - purge-tags
+  - late-answer
+  - missed-purge
+probes:
+- step: what-to-share
+  first: How does your cache decide whether an answer may be kept and shared?
+  push:
+  - Two shoppers open their orders at the same URL. Walk me through what each one gets.
+  - A developer makes a mistake, and a public page starts to set a cookie. What does your cache do?
+  good: Lists the public routes and sends the rest straight to the origin. Also checks the answer, so a page
+    marked private or one that sets a cookie isn't kept. Names private traffic, {{private_rps}}, as load the
+    cache can't remove.
+- step: cache-key
+  first: What name do you store a copy under?
+  push:
+  - The same page is opened from two different ads. How many copies do you have?
+  - Someone sends an odd host header, and the origin puts it in the page's links. Who sees that page?
+  good: Builds the name from the host, the path, the query values that matter and the language. Drops everything
+    else, and doesn't pass it to the origin either, so nothing outside the name can change the page.
+- step: split-price
+  first: A product page has a description and a price. How long do you keep it?
+  push:
+  - What does the origin pay for your choice?
+  - Your price is at its limit, and the origin doesn't answer. What's on the shopper's screen?
+  good: 'Two answers: the page for minutes, about {{page_life}}, and the price on its own for up to {{price_max}}.
+    Counts the price''s age from when the cache asked, and has the origin read it from the main database.
+    Knows prices are most of what the cache fetches, so that database is sized for them. Shows "price unavailable" rather than an old price.'
+- step: ask-if-changed
+  first: A page's time is up, but it hasn't changed. What happens at the origin?
+  push:
+  - What exactly does the origin have to look up?
+  good: Sends a label for the version it holds, and the origin answers "not modified". The label comes from
+    a product version number, so the origin builds nothing. Reads that number from the main database.
+- step: hot-pages
+  first: How many machines does each site need, and why?
+  push:
+  - What happens to everyone else's pages when one machine dies?
+  - Every request for one product lands on one machine. Is that a problem?
+  good: The popular pages take {{hot_bytes}}, so memory decides, at about {{site_machines}} a site with a
+    spare. Gives each page one home so machines hold different pages, and only a lost machine's pages move,
+    so the origin gets at most {{lost_machine_rps}} more for a while, about a tenth.
+    Checks {{viral_rps}} against the {{machine_rps}} one machine answers.
+- step: fetch-once
+  first: One product goes viral, and its page isn't in the cache. What does the origin see?
+  push:
+  - The one request that went to the origin never comes back. What do the others get?
+  - How many requests can be waiting at once?
+  good: One fetch from each site, while the others wait for its answer. The wait has a limit, about {{wait_max}},
+    after which shoppers get a "busy" page that reloads after a random pause. A failure is followed by a short
+    pause before the next try. At most {{waiting_max}} wait for the product, and a machine has room for {{waiting_cap}}.
+- step: renew-early
+  first: A popular page runs out every few minutes. What do its readers feel at that moment?
+  push:
+  - Can you treat the price the same way as the page?
+  good: Renews in the background while the copy is still being shown. The page may go a minute past its normal
+    life. The price can't pass its limit, so its renewal starts earlier, at about {{price_early}}.
+- step: purge-tags
+  first: Staff correct a product. How do the old pages go away?
+  push:
+  - The product is on several pages, in two languages. How do you find them all?
+  - In what order do you save and send?
+  good: Marks each copy with the products it shows, and clears by product at every machine. Saves the change
+    first. Knows a page already in a browser can't be recalled, and that checkout reads the real price.
+- step: late-answer
+  first: A purge arrives, and there's nothing to clear. A moment later a page arrives. What do you do with it?
+  push:
+  - How do you know which of the two is newer?
+  - What if the purge lands between your check and your store?
+  good: Puts the product's version on both the purge and the answer. The machine remembers the highest it was
+    told and refuses anything lower, then asks again. The check and the store are one step under one lock.
+- step: missed-purge
+  first: One site can't hear purges for ten minutes, but it keeps serving and still reaches the website. What's wrong there, and for how long?
+  push:
+  - The origin saves a change and crashes. Does anyone get told to clear?
+  - Who notices, and how?
+  good: An old price lasts at most {{price_max}} after the save, and an old page at most {{page_max}}. Saves
+    the purge in the same transaction as the change, and resends until each machine confirms. Raises an alarm
+    on the age of the oldest unconfirmed purge.
+- step: shared-layer
+  first: You add a second cache between the sites and the origin. How old can a price be now?
+  good: Up to twice the limit, unless the time already spent in the first cache is passed on. Clears the shared
+    cache before the sites. Sees that it only cuts misses, so the origin gets about a quarter fewer requests.
+- step: private-answer
+  first: A crowd is waiting for one public page, and it comes back marked private. What do they get?
+  good: Nobody but the one who asked may have it. Remembers for a few seconds that this page can't be shared,
+    and lets a limited number go to the origin without waiting for each other.
+- step: empty-site
+  first: A site comes back with empty memory at the peak. What does the origin see?
+  good: Up to {{empty_rps}}, more than twice its normal load. Caps how many fetches a site may send, and brings
+    shoppers back a little at a time.
+- step: origin-down
+  first: The website is down for an hour. What still works?
+  good: Prices run out first, within {{price_max}}, and then pages. Chooses to show old descriptions for longer,
+    up to a stated limit such as {{outage_max}}, never prices, and keeps checkout closed. Says that a correction
+    saved just before the outage may stay wrong that long, because no machine knows it missed a purge.
+- step: what-to-watch
+  first: How would you prove that no shopper is sent a price older than the limit?
+  good: Changes a test product's price on a schedule and reads it from every site. Records the age of each price
+    as it's sent, and alarms on the oldest.
+wrong_roads:
+- says: Keep every answer that succeeds, under its URL
+  exposes: Omar opens his orders and sees Lena's.
+- says: Keep the whole page for {{price_max}}, so the price is never old
+  exposes: It keeps the promise, but one site could ask for up to {{whole_page_renewals}}, nearly all with the
+    same description.
+- says: Let any machine keep whatever it's asked for
+  exposes: Every machine fills with the same best sellers, so the site holds little more than one machine does.
+  shows: one-home@any-machine
+- says: Let every miss go to the origin
+  exposes: One viral page puts {{viral_renders}} under way at once, all of the same page.
+  shows: crowd@everyone
+- says: Clear the product's URL when it changes
+  exposes: The other language, the price and the category list each have a name of their own, and stay old.
+- says: Rely on purges alone, with no time limit
+  exposes: One lost message leaves an old price up for good, and nobody knows.
+- says: Decide which page is newer by when it arrived
+  exposes: The old page arrives after the purge, so it looks newer.
+  shows: late-page
+levels:
+  mid: Builds a working cache, with public and private pages kept apart and a sensible key. Gives the page and
+    the price separate lives, and lets one request fetch a missing page.
+  senior: Sizes a site by memory, and renews popular copies before anyone waits. Clears by product, not URL.
+    Finds the late answer and the missed purge without being told, and says what shoppers see when the origin
+    is slow.
+  staff: Says what the cache can't take off the origin. States how wrong a price and a page can be when purges
+    fail, and why. Plans for a site that comes back empty, a second cache layer and an origin that's down, and
+    says how to prove the price promise.
+rubric:
+- dimension: requirements
+  strong: Asks which pages are public, how old a page and a price may be, and whether the cached price decides
+    what a shopper pays.
+  weak: Caches everything with one time limit, and never asks how fresh a price must be.
+  level:
+    mid: Asks how old pages may be once prices come up.
+    senior: Separates public from private and slow from fast before designing.
+    staff: Also asks what shoppers should see when the origin is down, and how soon a correction must show.
+- dimension: estimation
+  strong: 'Does each sum where it decides something: what still reaches the origin, the memory for popular pages,
+    and the builds one viral miss causes.'
+  weak: Assumes a hit share and stops there, or never sizes the memory.
+  level:
+    mid: Works out what still reaches the origin.
+    senior: Sizes a site by memory, requests and links, and says which one decides.
+    staff: Shows that private traffic is most of the origin's load, so a better hit share helps little.
+- dimension: architecture
+  strong: A load balancer with a list of public routes, cache machines with one home for each key, a separate
+    path for private requests, and durable purges.
+  weak: One cache box that keeps whatever passes through.
+  level:
+    mid: Reaches a cache with a private path around it, and two lives.
+    senior: Spreads keys over machines, and clears by product.
+    staff: Makes the purge as durable as the change, and ties each part to a need.
+- dimension: deepDive
+  strong: Follows one missing page under a crowd, and one change that crosses a fetch, and gets both right.
+  weak: Says "invalidate on write" without saying what is cleared, in what order, or what happens if it's lost.
+  level:
+    mid: Lets one request fetch, once shown the crowd.
+    senior: Finds the page that arrives after the purge, and compares versions.
+    staff: Works out how wrong a site can be when it hears no purges, and why that limit holds.
+- dimension: tradeoffs
+  strong: Says what each choice costs, such as a second request for the price, a page that's a minute older, or
+    a slow fetch shared by a crowd.
+  weak: Presents every choice as free.
+  level:
+    mid: Names the cost of a longer time limit.
+    senior: Weighs splitting the price against a short life for the whole page, with numbers.
+    staff: Names a cost for every choice unasked, and says when they'd choose differently.
+- dimension: communication
+  strong: Follows one page through its life, and says what goes wrong before fixing it.
+  weak: Lists headers and features, and can't say why each is there.
+  level:
+    mid: Explains each part when asked why it's there.
+    senior: Leads the design, naming what breaks before each change.
+    staff: Keeps time, and keeps coming back to the promise about prices.
+notes: 'Never hand over a fix. When a candidate is stuck, ask a smaller question, such as what the second shopper
+  would see. The good answers above are for judging, not for saying. Two moments tell the most: the crowd at a missing
+  page, and the page that arrives after the purge. Describe the case, then wait. A candidate who keeps the whole page
+  for {{price_max}} has a design that works; ask what the origin pays for it. One who puts the two parts together
+  inside the cache is fine too; ask what the shopper waits for. Purging again after a short delay also works for the
+  late page; ask what it costs. Time limits alone, or purges alone, are each half an answer: ask what happens when
+  a message is lost, or when staff want a change to show now. Judge by what the candidate reached alone. Keep to the
+  phase minutes, and move on when a phase runs out.'
