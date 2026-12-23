@@ -1,31 +1,34 @@
 ## Pattern
 
-Filtering rows with a comparison when some values are missing, and the missing rows must still come back.
+Keeping the rows whose value is not a given one, when some rows have no value and must come back too.
 
 ## Key insight
 
-A comparison with an empty value is neither yes nor no, and a filter keeps only the rows that say yes. So the empty rows vanish unless you name them yourself, as a test of their own.
+A comparison with NULL is neither true nor false, and WHERE keeps only the rows where the test is true. So the empty cells vanish unless a second test asks for them.
 
 ## Questions that lead there
 
-1. Run your filter on the example table. Which shoppers should be in the result and are not?
-2. What is in the referred_by cell of each of those shoppers?
-3. For Ada, does the test "referred_by differs from 3" come out yes, no, or something else?
-4. What does a filter do with a row whose test comes out as something else?
-5. Can any value be equal to an empty cell? How would you ask for the empty cells directly?
-6. Put the two tests together. Which shoppers belong in the result, and how many rows is that?
-7. A referral from shopper 99 points at no row in the table. Does that change which shoppers you keep?
+1. Shopper 3 has no row in this table. Which of the four shoppers should come back, and what decides it for each? (picture: wanted)
+2. Run "referred_by is not 3" by hand on Bo, Di and Ed. What does it give for each? (picture: compare)
+3. Ada's cell is NULL, a value we don't have. Can the database tell if that value differs from 3? (picture: compare)
+4. WHERE keeps a row only when its test is true. Who is lost? (picture: compare)
+5. We want a test that is true for Ada. What does "equals NULL" give on each row, and why? (picture: asking)
+6. How is asking "is this cell empty?" different from comparing two values? (picture: asking)
+7. How would you put the two tests together so that passing either one is enough? Check all four shoppers. (picture: either)
+8. Which rows come out, and what would happen if two kept shoppers had the same nickname? (picture: answer)
+9. Someone looks up each referrer's row and keeps the shopper when none is found. Who gets in by mistake? (picture: lookup)
+10. Suppose you fill Ada's empty cell with a number first. Which number would go wrong, and why? (picture: filled)
 
 ## Traps
 
-- **Writing only the not-equal test.** They write "referred_by differs from 3" and stop. Ask: "Ada has no referrer. What does the test say for her?" Let them run `nobody-referred`.
-- **Testing the empty cell with equals.** They add a test that the cell equals nothing. Ask: "Can any value be equal to nothing?" Let them run `nobody-referred`.
-- **Filling the empty cell with a number.** They replace the empty cell with a value and pick 3. Ask: "Which shoppers does that number make look referred by shopper 3?" Let them run `nobody-referred`.
-- **Joining to the referrer's row.** They look up the referrer and keep the shopper when no row is found. Ask: "What does the lookup give when the referrer has no row in the table?" Let them run `one-shopper-from-three`.
+- **Writing only the not-equal test.** Every shopper with no referrer is lost. Ask: "Ada has no referrer. What does the test give for Ada?" Let them run `nobody-referred`.
+- **Testing the empty cell with equals.** `= NULL` is never true, so nothing changes. Ask: "Can a value we don't have be known to equal anything?" Let them run `nobody-referred`.
+- **Filling the empty cell with 3.** The shoppers nobody referred now look referred by shopper 3. Ask: "Who does that number say referred Ada?" Let them run `nobody-referred`.
+- **Looking up the referrer's row.** The join finds nothing for an empty cell, and nothing for a referrer with no row, so it mixes them up. Ask: "What does the lookup give when shopper 3 has no row?" Let them run `one-shopper-from-three`.
 
 ## Prerequisites
 
 - Filtering rows with WHERE and a comparison.
-- The idea of a lookup, where one row is matched to another in the same table.
-- A test has three possible answers: yes, no, and something else.
-- Reading a table where one column can be empty.
+- Joining two tests with OR.
+- NULL marks a cell with no value.
+- For the wrong turn only: a left join, which keeps a row even when it finds no match.
