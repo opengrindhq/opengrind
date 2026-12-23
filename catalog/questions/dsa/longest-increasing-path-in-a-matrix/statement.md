@@ -1,8 +1,10 @@
-You are given a grid of integers with `m` rows and `n` columns. A path moves from one cell to the next, up, down, left or right, one cell at a time. Each cell on a path must hold a larger value than the cell before it.
+You are given a grid of integers, `matrix`, with `m` rows and `n` columns. A path starts at any cell. Each step moves one cell up, down, left or right, to a cell with a strictly larger number.
 
-A path cannot visit a cell twice. Moves cannot be diagonal, and the grid does not wrap around its edges.
+<figure data-figure="question"></figure>
 
-Return the number of cells in the longest such path. A path that is a single cell has length 1.
+Steps can't be diagonal or go off the edge of the grid. A step to an equal number isn't allowed.
+
+Return the number of cells in the longest path. A single cell counts as a path of length 1.
 
 ## Constraints
 
