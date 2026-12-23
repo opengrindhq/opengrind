@@ -47,13 +47,15 @@ scope:
     - you: Which services call Inventory, and do their calls matter equally?
       them: No. Checkout reserves stock, 1,400 calls a second at a normal peak, and a lost call is a lost order. Pages reads stock counts, 4,200. Sync reads stock lists, 1,400, and can wait an hour. They run 10, 30 and 10 servers, so each sends 140.
     - you: How much can Inventory do?
-      them: It has 25 servers. Each works on 16 calls at once, and a call takes about 40 ms.
+      them: It has 25 servers. Each works on 16 calls at once, and a call takes about 40 ms. On a bad day its database is slow, and a call takes twice that.
     - you: What's the worst load to plan for?
       them: A flash sale, when every kind of call doubles for an hour. We can't add Inventory servers that fast.
     - you: How long does a shopper wait?
       them: The app gives up on an order after one second.
-    - you: Is an old stock count all right?
-      them: On a product page, up to a minute old is fine. Never for a reservation.
+    - you: Does every page view need a call to Inventory?
+      them: No. Each Pages server keeps a count for a few seconds, and the 4,200 are what's left. When there's trouble, a count up to a minute old is fine on a page. Never for a reservation.
+    - you: How big is the whole platform?
+      them: 30,000 servers of ours, making 3 million calls a second to each other. Whatever we build runs on all of them.
     - you: Can we put code in the services?
       them: In our own, yes. Not in the payment provider's, or in Inventory's database.
   must:
@@ -94,7 +96,7 @@ steps:
       Give every call a timeout. Checkout calls Inventory through a guard, a small piece of
       code around each outgoing call, in a library every service of ours uses. After
       {{attempt_timeout}} without an answer the guard gives up, frees the thread, and Checkout
-      tells Meera the order didn't go through. We set the timeout from healthy calls: one in a
+      tells Meera the order didn't go through. No payment was taken. We set the timeout from healthy calls: one in a
       thousand takes up to 250 ms, so {{attempt_timeout}} cuts off almost none of them.
     moves: [simplest-design, breaking-number, tiny-example]
     worked: >-
@@ -102,8 +104,8 @@ steps:
       about 6 threads. Silent, with the timeout: 140 x 0.3, which is 42 of the 80. Past orders
       still load.
     cost: >-
-      A timed-out call may still have done its work. Checkout doesn't know whether the lamp was
-      reserved.
+      A timed-out call may still have done its work, so a lamp may be held for nobody. A hold that
+      nobody pays for runs out after a few minutes.
     leaves_open: At a normal peak, over half the server's threads still wait on a silent Inventory. The sale doubles that.
     numbers: [server_rps, server_threads, threads_gone_s, attempt_timeout, held_normal]
     term: timeout
@@ -114,6 +116,8 @@ steps:
         breaks: 'every thread ends up waiting on Inventory, so past orders fail too, though they never call it'
       - says: 'Give each server more threads'
         breaks: 'a call that never ends keeps its thread for good, so twice the threads last just over a second'
+      - says: 'Stop calling Inventory altogether'
+        works_at_a_cost: 'something has to notice first that it is down, and a call already out would still hold its thread'
     exit: Why does a page that never calls Inventory fail when Inventory goes silent?
 
   - id: cap
@@ -130,12 +134,13 @@ steps:
       Give each called service its own small allowance of a server's threads, called a bulkhead
       after the walls that keep one leak from flooding a ship. At most {{call_cap}} on a Checkout
       server may be waiting on Inventory. When all are taken, the guard refuses the next one at
-      once. The other half of the threads stays free for past orders and everything else.
+      once. Checkout's other calls, such as the one to the payment provider, get caps of their own.
+      The caps add up to less than {{server_threads}}, so some threads are left that no cap can take.
     moves: [breaking-number, know-first, deciding-number]
     why_enough: >-
       In the sale a healthy Inventory needs about 11 at once (280 x 0.04). Even on a day when
       its calls take twice as long it needs about 22. So 40 is far above what working calls use,
-      and is reached only when calls get stuck.
+      and is reached only when calls pile up.
     options:
       - try: 'A shorter timeout'
         verdict: 'works at a cost'
@@ -152,7 +157,7 @@ steps:
       - says: 'Shorten the timeout'
         works_at_a_cost: 'fewer threads are held, but slow calls that would have worked are cut off too'
       - says: 'Add more threads'
-        works_at_a_cost: 'it survives one silent service, until a second one goes silent and takes the rest'
+        works_at_a_cost: 'idle threads take memory all year, and the number needed grows each time traffic does'
     exit: What should the cap be compared with, so that it never refuses a healthy call?
 
   - id: retry
@@ -163,7 +168,7 @@ steps:
       says: >-
         On a good day about one call in a thousand is lost to a dropped connection. For Checkout
         that's {{dropped_orders}} lost, and a second try would save nearly all of them. But if the app, the edge
-        and Checkout each try three times, one tap becomes {{tries_per_tap}} at Inventory.
+        (the front servers that pass the app's requests on) and Checkout each try three times, one tap becomes {{tries_per_tap}} at Inventory.
     idea: >-
       Retry in one place, the guard next to the failing call, and give it a retry budget. Every
       first try earns a tenth of a token, and a retry spends a whole one. Unused tokens are
@@ -174,8 +179,9 @@ steps:
     moves: [tiny-example, wrong-answer-failing, options-with-verdicts]
     worked: >-
       Three layers with three tries each: 3 x 3 x 3 is 27 calls for one tap. If Inventory
-      answers every call with a quick error, 7,000 calls a second can become 189,000, on a service that finishes
-      10,000. With a budget in one layer, 7,000 becomes 7,700.
+      answers every call with a quick error, the 5,600 a second from Checkout and Pages become 151,200.
+      Sync has no layers above it, so its 1,400 become 4,200. That's about 155,000, on a service that
+      finishes 10,000. With a budget in one layer, 7,000 becomes 7,700.
     options:
       - try: 'Never retry'
         verdict: 'works at a cost'
@@ -211,7 +217,8 @@ steps:
     idea: >-
       Each guard keeps a circuit breaker for each service it calls. It counts how the last
       {{breaker_window}} of calls went. A call is bad if it failed, timed out, or took longer
-      than {{slow_line}}, a line far above a healthy call. Once at least half are bad, and there are at
+      than {{slow_line}}, a line far above a healthy call. A call the guard's own cap refused doesn't
+      count: it never reached Inventory, so it says nothing about it. Once at least half are bad, and there are at
       least 20 to judge by, the breaker opens: the guard refuses every call to Inventory at
       once, without sending it. The counts live in the server's own memory, so a decision needs
       no network call.
@@ -230,10 +237,11 @@ steps:
       - try: 'Open when half of a window is bad'
         verdict: 'our pick'
     cost: >-
-      It takes about 5 seconds to open, and shoppers wait out timeouts until then. Each server
+      It takes about 5 seconds to open at a normal peak, and shoppers wait out timeouts until then.
+      In the sale it takes about 7, since the cap lets through fewer bad calls to judge by. Each server
       judges by its own calls, so for a few seconds some are open and some aren't.
     leaves_open: Orders now fail in an instant. What do Meera, a product page and Sync do with that?
-    numbers: [attempt_timeout, breaker_window, slow_line, opens_after]
+    numbers: [attempt_timeout, breaker_window, slow_line, opens_after, opens_after_sale]
     term: circuit-breaker
     pictures: [map:breaker, window, 'states:breaker']
     ask: Inventory has been down for a minute. How could a Checkout server know to stop trying, and what should it count?
@@ -255,7 +263,7 @@ steps:
         one stock count is missing.
     idea: >-
       Agree beforehand what each call does when it's refused, called graceful degradation. Pages
-      shows the last count it saw, kept in its own memory, if it's under a minute old. After
+      shows the last count that server saw, if it has one under a minute old. After
       that it shows the page without a count and says stock is checked at checkout. Checkout
       tells Meera plainly that the order didn't go through, and keeps her cart. Sync leaves its
       work in its own queue and tries later.
@@ -289,21 +297,22 @@ steps:
       n: inv_peak
       against: cold_capacity
       says: >-
-        Inventory restarts with an empty cache, so it finishes only {{cold_capacity}} for
-        about half a minute. Every breaker opened in the same few seconds. If each waits ten seconds
+        Inventory restarts with an empty cache, so it finishes only {{cold_capacity}} until
+        the cache fills, about half a minute under a normal load. Every breaker opened in the same few seconds. If each waits ten seconds
         and closes, {{inv_peak}} arrive together.
     idea: >-
       Each breaker waits a random time, between 5 and 15 seconds, so they don't move together.
       Then it goes half-open: it lets five real calls through and refuses the rest. If any is
       bad, it opens again and waits. If all are good, it lets a tenth of its calls through, then
-      a quarter, then half, then all, holding each share for ten seconds. If half the calls in
-      a stage are bad, it opens again.
+      a quarter, then half, then all, holding each share for ten seconds. If calls turn slow at
+      one share, it goes back to the one before. If half are bad, it opens again.
     moves: [breaking-number, options-with-verdicts]
     worked: >-
       If all return at once, 7,000 calls a second meet 5,000. In about a second every caller is
       at its cap: 50 servers with 40 each is 2,000 calls in hand. That's 0.4 seconds of work, past the
       timeout, so they fail and every breaker opens again. In shares, Inventory sees 700, then 1,750, then
-      3,500, and its cache fills on the way.
+      3,500, and its cache fills on the way. If it isn't full yet at 7,000, calls turn slow and the
+      breakers step back to half.
     options:
       - try: 'Wait, then send everything'
         verdict: breaks
@@ -314,7 +323,8 @@ steps:
       - try: 'A random wait, a few trial calls, then growing shares'
         verdict: 'our pick'
     cost: >-
-      Full service comes back about half a minute later than it might. The trial calls are real
+      Every call gets through again only 30 to 45 seconds after Inventory is back: up to 15 of waiting,
+      then three stages of ten. The trial calls are real
       shoppers' calls, and some will fail.
     leaves_open: >-
       That's the day Inventory broke. On Friday nothing is broken, and there are too many calls.
@@ -344,7 +354,8 @@ steps:
       It lets {{server_slots}} in at once, the number the server works on at full speed. A few more
       may wait, for at most {{line_wait}}. The rest are refused at once as "overloaded", before
       any work is done. Refusing calls to keep the rest fast is called load shedding. A guard
-      doesn't count "overloaded" as bad, and doesn't retry it. The calls that get in stay fast,
+      doesn't count "overloaded" as bad, and doesn't retry it. A trial call that gets it settles
+      nothing, so the guard sends another in its place. The calls that get in stay fast,
       so the breakers stay closed.
     moves: [breaking-number, tiny-example, options-with-verdicts]
     worked: >-
@@ -358,11 +369,15 @@ steps:
       - try: 'A fixed number of calls a second for each caller'
         verdict: 'works at a cost'
         why: 'right on a good day, and twice too many on a day when each call takes twice as long'
+      - try: 'Have Pages keep each count for a minute'
+        verdict: 'works at a cost'
+        why: 'far fewer calls, and this sale may fit; but counts are most wrong while lamps sell fastest, and Inventory still can''t say no to the next rush'
       - try: 'A limit on calls at work, and a short wait'
         verdict: 'our pick'
     cost: >-
-      {{sale_excess}} are refused in the sale, some of which a longer wait would have served. And the
-      limit has to match what the server can do.
+      {{sale_excess}} are refused in the sale, some of which a longer wait would have served. The
+      limit has to match what the server can do. And saying no takes some work too, so when most
+      answers are "overloaded", a guard sends less (Go deeper).
     leaves_open: The shedder refuses whoever comes when it's full. That may be Meera.
     numbers: [sale_wait, slow_line, inv_capacity, server_slots, line_wait, sale_excess]
     term: load-shedding
@@ -373,6 +388,8 @@ steps:
         breaks: 'Inventory was finishing {{inv_capacity}}, and now it gets almost none'
       - says: 'Move the slow line higher'
         works_at_a_cost: 'this sale gets by, but every call still waits in the line, and a stuck service is noticed later'
+      - says: 'Cache the counts for longer, so fewer calls come'
+        works_at_a_cost: 'this sale may fit, with wrong counts while lamps sell fastest; the next bigger rush opens the breakers again'
       - says: 'Let the extra calls wait longer'
         breaks: 'more arrive each second than are finished, so the line never gets shorter'
     exit: A caller sees many "overloaded" answers and some fast good ones. Is Inventory broken or full, and what should the breaker do?
@@ -389,12 +406,13 @@ steps:
       Give each kind of call a priority: Checkout critical, Pages normal, Sync background. The
       shedder keeps a short line for each kind, and a freed slot goes to the most important line
       first. Background calls are turned away sooner, once three quarters of the slots are busy.
-      The shedder looks the kind up by which service is calling, which the connection proves. A
+      The shedder looks the kind up by which service is calling, which the connection proves,
+      and which call it makes. So a stock count that Checkout reads for a banner is still normal. A
       caller never sets its own.
     moves: [tiny-example, options-with-verdicts]
     worked: >-
       The sale brings 2,800 from Checkout, 8,400 from Pages and 2,800 from Sync. Inventory finishes
-      10,000. Checkout gets all 2,800. Pages gets about 7,200, and the other 1,200 show the last count.
+      10,000. Checkout gets all 2,800. Pages gets about 7,200, and the other 1,200 show the last count, or none.
       Sync gets next to nothing until the sale ends.
     options:
       - try: 'Refuse at random'
@@ -463,13 +481,13 @@ steps:
     idea: >-
       Guards and shedders already count calls in memory. Every ten seconds each sends one summary for each
       service: calls sent, refused by kind and by reason, timings, and whether the breaker is
-      open. That's {{summaries_bytes}}. The dashboard starts with one line, whether Checkout is
+      open. Over {{platform_servers}}, that's {{summaries_bytes}}. The dashboard starts with one line, whether Checkout is
       being served. If three of fifty breakers for Inventory are open, look at those three
       callers. If all are, look at Inventory. If "overloaded" is rising while breakers stay closed, it's full.
     moves: [breaking-number]
     cost: A dashboard is up to ten seconds behind. A single call can't be looked up, except from a small sample kept in full.
     leaves_open: They can see it's full. Now they want to change something, without a new release.
-    numbers: [platform_rps, every_call_bytes, summaries_bytes]
+    numbers: [platform_rps, platform_servers, every_call_bytes, summaries_bytes]
     term: null
     pictures: [map:watch, dashboard]
     ask: You're on call and orders are failing. What do you want to see first, and what must each server send for it?
@@ -485,15 +503,17 @@ steps:
     reason:
       kind: example
       says: >-
-        In the sale, Inventory's database slows to half speed. The person on call wants it to
-        take only Checkout's calls for a while. The rules are in each service's code, and a release takes half
-        an hour.
+        One evening Inventory's database slows to a quarter of its speed. A call takes 160 ms, past the
+        150 ms slow line, so breakers open. But Inventory still finishes {{quarter_capacity}}, and
+        Checkout needs only {{checkout_peak}}. The automatic rules got this one wrong. The rules are
+        in each service's code, and a release takes half an hour.
     idea: >-
       Move the rules out of the code: timeouts, caps, slow lines, limits and priorities. A policy
       service keeps them as numbered versions and pushes each one to every guard and shedder,
       which hold a copy in memory. No call ever waits for it. If it's down, they carry on with the last
       copy, which they also keep on disk for a restart. A change made in an outage is an override: it
-      has a reason and an end time, goes to a few servers first, and ends by itself even if the
+      has a reason and an end time (here: slow line at 250 ms, only Checkout's calls let in, for fifteen
+      minutes), goes to a few servers first, and ends by itself even if the
       policy service is down.
     moves: [options-with-verdicts, numbered-flow]
     options:
@@ -509,10 +529,13 @@ steps:
       For some seconds servers hold different versions. And a bad rule now reaches everywhere
       fast, which is why it goes to a few servers first.
     leaves_open: Nothing. This is the final design.
-    numbers: [platform_rps]
+    worked: >-
+      A call that waits 50 ms and takes 160 is back in 210, under the raised line of 250 and the
+      timeout of 300. Checkout's 1,400 a second fit in 2,500.
+    numbers: [platform_rps, quarter_capacity, checkout_peak]
     term: null
     pictures: [map:steer, override]
-    ask: You need Inventory to take only Checkout's calls for fifteen minutes. How does that reach every server, and what if you forget to undo it?
+    ask: Inventory is slow but still working, and every breaker is open. You want a higher slow line, and only Checkout's calls, for fifteen minutes. How does that reach every server, and what if you forget to undo it?
     wrong:
       - says: 'Every guard asks a central service before each call'
         breaks: 'it adds a network call to {{platform_rps}}, and takes them all down when it fails'
@@ -555,7 +578,7 @@ go_deeper:
     pictures: [repeat]
   - id: moving-limit
     title: 'A limit that follows the service'
-    covers: 'raising the limit slowly while calls stay fast and cutting it when they slow, a floor so it can''t fall to nothing, and why the thread pool''s size is the wrong limit: 64 at once finish no more than 16, and each takes four times as long'
+    covers: 'raising the limit slowly while calls stay fast and cutting it when they slow, a floor so it can''t fall to nothing, and why the thread pool''s size is the wrong limit: 64 at once finish no more than 16, and each takes four times as long; and a guard that hears mostly "overloaded" sends less, so saying no never becomes all a server does'
     pictures: [moving-limit]
   - id: one-bad-server
     title: 'One bad server, or a very quiet caller'
@@ -596,7 +619,7 @@ pictures:
       or an arrow's label.
   - id: threads
     shows: 'One Checkout server''s threads with Inventory silent: no timeout, a timeout, the sale, then a cap'
-    kind: 'grid of threads, coloured by what each waits for'
+    kind: 'bars of threads, to scale'
     look: sketch
     where: [timeout, cap]
     stages: [timeout, cap]
@@ -623,8 +646,8 @@ pictures:
     where: fallback
   - id: comeback
     shows: 'Calls a second reaching Inventory after it restarts: all at once, and in stages, against what it finishes'
-    kind: 'two lines on a time axis'
-    look: clean
+    kind: 'two lines on a time axis, drawn by hand'
+    look: sketch
     where: return
   - id: line
     shows: 'One Inventory server: its slots, a short line and the refused, then a line for each kind'
@@ -680,8 +703,8 @@ pictures:
     where: order-key
   - id: moving-limit
     shows: 'The limit and the time per call as the database slows and recovers'
-    kind: 'two lines on a time axis'
-    look: clean
+    kind: 'two lines on a time axis, drawn by hand'
+    look: sketch
     where: moving-limit
   - id: places
     shows: 'Where the guard can run: in the service, beside it, or at one gateway'
