@@ -1,6 +1,6 @@
 A choir is split into sections, and a section can sit inside another section. Each row of `sections` is one section. `sits_under` holds the `section_id` of the section directly above it, or NULL when nothing is above it.
 
-Every `sits_under` that is not NULL names a row of `sections`. No section sits inside itself, directly or through other sections. The table may be empty.
+Every `sits_under` that is not NULL is the `section_id` of a row in `sections`. No section sits inside itself, directly or through other sections. The table may be empty.
 
 Label each section with one of three kinds:
 

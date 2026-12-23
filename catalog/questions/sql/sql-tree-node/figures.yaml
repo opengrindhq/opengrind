@@ -13,14 +13,12 @@ tables:
              ELSE 'Leaf' END
       FROM sections s ORDER BY s.section_id
     joined: |
-      SELECT s.section_name, c.section_name,
-        CASE WHEN (SELECT COUNT(*) FROM sections k WHERE k.sits_under = s.section_id) > 1 THEN 'again' ELSE 'once' END
+      SELECT s.section_name, c.section_name
       FROM sections s LEFT JOIN sections c ON c.sits_under = s.section_id
       ORDER BY s.section_id, c.section_id
     repeated: |
-      SELECT s.section_id, s.section_name,
-        CASE WHEN s.sits_under IS NULL THEN 'Root' WHEN c.section_id IS NULL THEN 'Leaf' ELSE 'Inner' END,
-        CASE WHEN (SELECT COUNT(*) FROM sections k WHERE k.sits_under = s.section_id) > 1 THEN 'again' ELSE 'once' END
+      SELECT s.section_id, s.section_name, s.sits_under,
+        CASE WHEN s.sits_under IS NULL THEN 'Root' WHEN c.section_id IS NULL THEN 'Leaf' ELSE 'Inner' END
       FROM sections s LEFT JOIN sections c ON c.sits_under = s.section_id
       ORDER BY s.section_id, c.section_id
     by_parent: |
@@ -41,10 +39,12 @@ tables:
       FROM sections ORDER BY section_id
     second_test: |
       SELECT s.section_name,
-        CASE WHEN s.sits_under IS NULL THEN 'Root'
-             WHEN s.section_id IN (SELECT sits_under FROM sections WHERE sits_under IS NOT NULL) THEN 'Inner'
-             ELSE '?' END
-      FROM sections s ORDER BY s.section_id
+        CASE WHEN s.sits_under IS NULL THEN 'not run' WHEN k.kids > 0 THEN 'true' WHEN k.kids <= 0 THEN 'false' END,
+        CASE WHEN s.sits_under IS NULL THEN 'Root' WHEN k.kids > 0 THEN 'Inner' ELSE '?' END
+      FROM sections s
+      LEFT JOIN (SELECT sits_under AS parent_id, COUNT(*) AS kids FROM sections
+                 WHERE sits_under IS NOT NULL GROUP BY sits_under) k ON k.parent_id = s.section_id
+      ORDER BY s.section_id
     leaf_first: |
       SELECT s.section_name,
         CASE WHEN k.kids IS NULL THEN 'Leaf' WHEN s.sits_under IS NULL THEN 'Root' ELSE 'Inner' END,
@@ -184,7 +184,7 @@ figures:
     look: sketch
     say:
       stages:
-        joined: "A left join gives one row for each child, and NULL where there is none. {{given.top}} has {{given.top_kids}} children, so it fills {{given.top_kids}} rows."
+        joined: "Match each section_id to the sits_under of its children. {{given.top}} has {{given.top_kids}} children, so it fills {{given.top_kids}} rows; a section with none gets one row and NULL."
         labelled: "Every kind is right, but {{given.top}} is listed {{given.top_kids}} times: {{given.n_joined}} rows for {{given.n_sections}} sections. We need one row for each section."
     figures:
       - id: pairs
@@ -202,9 +202,9 @@ figures:
         reveal: [{id: labelled, role: answer, label: the kinds with the repeated section}]
         grid:
           style: table
-          columns: [section_id, section_name, node_type]
-          tones: [{is: Choir, tone: bad}, {is: "10", tone: bad}]
-          from: {each: "{{given.repeated}}", pick: ["[0]", "[1]", "[2]"]}
+          columns: [section_id, section_name, sits_under, node_type]
+          tones: [{is: "NULL", tone: muted}, {is: Choir, tone: bad}]
+          from: {each: "{{given.repeated}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
     rows: [[pairs, kinds]]
 
   - id: count-kids
@@ -250,8 +250,9 @@ figures:
         reveal: [{id: match, role: setup, label: the sections and the counts they match}]
         grid:
           style: table
-          columns: [section_id, section_name]
-          from: {each: "{{given.sections}}", pick: ["[0]", "[1]"], tone: "{{.[0]}}", tones: [{is: "10", tone: c4}, {is: "12", tone: c5}]}
+          columns: [section_id, section_name, sits_under]
+          tones: [{is: "NULL", tone: muted}, {is: Choir, tone: c4}, {is: Basses, tone: c5}]
+          from: {each: "{{given.sections}}", pick: ["[0]", "[1]", "[2]"]}
       - id: totals
         form: grid
         title: counts
@@ -280,8 +281,8 @@ figures:
       stages:
         facts: "Both facts now sit in one row: sits_under says what is above, and kids says how many are inside."
         first: "First test: is sits_under NULL? {{given.top}} and {{given.crew}} are Root, and CASE stops there for them."
-        second: "Second test, for the rest: is kids above zero? {{given.mid}} has {{given.mid_kids}}, so it is Inner."
-        third: "ELSE takes what is left. {{given.leaf_names}} have a parent and no kids, so each is a Leaf."
+        second: "For the rest, is kids above zero? {{given.mid}} has {{given.mid_kids}}, so it is Inner. For {{given.leaf_names}} kids is NULL, so the test gives NULL, not true, and CASE moves on."
+        third: "ELSE takes the rows where no test was true. {{given.leaf_names}} have a parent and nothing inside, so each is a Leaf."
     figures:
       - id: facts
         form: grid
@@ -302,19 +303,19 @@ figures:
           from: {each: "{{given.first_test}}", pick: ["[0]", "[1]"], tone: "{{.[1]}}", tones: [{is: Root, tone: c1}, {is: "?", tone: muted}]}
       - id: inner
         form: grid
-        title: Inner test
+        title: "Inner test: kids above zero"
         reveal: [{id: second, role: answer, label: the sections with a parent and a child}]
         grid:
           style: table
-          columns: [section_name, so far]
-          from: {each: "{{given.second_test}}", pick: ["[0]", "[1]"], tone: "{{.[1]}}", tones: [{is: Root, tone: c1}, {is: Inner, tone: c2}, {is: "?", tone: muted}]}
+          columns: [section_name, gives, so far]
+          from: {each: "{{given.second_test}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[2]}}", tones: [{is: Root, tone: c1}, {is: Inner, tone: c2}, {is: "?", tone: muted}]}
       - id: done
         form: grid
         title: ELSE
         reveal: [{id: third, role: answer, label: every section with its kind}]
         grid:
           style: table
-          columns: [section_name, node_type]
+          columns: [section_name, label]
           from: {each: "{{given.result}}", pick: ["[1]", "[2]"], tone: "{{.[2]}}", tones: [{is: Root, tone: c1}, {is: Inner, tone: c2}, {is: Leaf, tone: c3}]}
     rows: [[facts, rooted], [inner, done]]
 
@@ -363,14 +364,14 @@ figures:
     look: sketch
     say:
       stages:
-        list: "A shorter idea: a section with a parent is a Leaf if its id is NOT IN this list. But the list holds a NULL, from the sections at the top."
-        tested: "{{given.altos_id}} differs from {{given.top_id}} and {{given.mid_id}}, but is it different from NULL? SQL can't say, so the test gives NULL, not true."
-        labels: "NULL is not true, so {{given.leaf_names}} skip the Leaf label and fall through to Inner. Both are wrong."
+        list: "A shorter idea: a section with a parent is a Leaf if its id is NOT IN the list of parents. The list, each value shown once, holds a NULL from the sections at the top."
+        tested: "{{given.mid_id}} is in the list, so NOT IN is false. {{given.altos_id}} differs from {{given.top_id}} and {{given.mid_id}}, but SQL can't say if it differs from NULL, so the test gives NULL, not true."
+        labels: "This query labels Leaf when the test is true, and ELSE is Inner. NULL is not true, so {{given.leaf_names}} fall through to Inner, which is wrong."
     figures:
       - id: parents
         form: grid
         title: all parents
-        reveal: [{id: list, role: setup, label: the different values of sits_under}]
+        reveal: [{id: list, role: setup, label: each value of sits_under once}]
         grid:
           style: table
           columns: [sits_under]
