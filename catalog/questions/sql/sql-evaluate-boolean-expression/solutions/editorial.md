@@ -14,7 +14,7 @@ A check holds names, and we can only compare counts. So we look up the left name
 
 <figure data-figure="left-count"></figure>
 
-The letter `l` is an alias, a short name for this use of the table. `l.bikes` means the bike count of the left station.
+The letter `l` is an alias, a short name for this use of the table. `l.bikes` means the bike count of the left station. Several checks may find the same station, and each gets its own copy of the count.
 
 ### Step 2: why one lookup can't serve both names
 
@@ -35,7 +35,7 @@ A query may read the same table twice, if each use has its own alias. We keep `l
 
 <figure data-figure="right-count"></figure>
 
-Each name matches exactly one station, because `station_name` is unique. So the two joins never drop or repeat a check. In the second check both names are Aspen. Then `l` and `r` both find Aspen's row, and that is fine.
+The two joins never drop or repeat a check, for two reasons. Every name in `checks` is in `stations`, so no check is dropped. And `station_name` is unique, so no check comes back twice. In the second check both names are Aspen. Then `l` and `r` both find Aspen's row, and that is fine.
 
 ### Step 4: let op choose the test
 
@@ -86,7 +86,7 @@ NULLs can't cause trouble here, since no column holds one. If a count could be N
 
 The query reads each check once and looks up two stations. `station_name` is the primary key, so it already has an index, and each lookup goes straight to its row. The work grows with the number of checks.
 
-A mid-level answer joins the table twice and gets the ties right. A senior answer also explains why the joins can't drop or repeat a check. It also says what an unknown sign would return: this `CASE` has no branch for it, so `holds` would be NULL.
+A mid-level answer joins the table twice and gets the ties right. A senior answer also explains why the joins can't drop or repeat a check, and says what an unknown sign would return: this `CASE` has no branch for it, so `holds` would be NULL.
 
 ### Check yourself
 
