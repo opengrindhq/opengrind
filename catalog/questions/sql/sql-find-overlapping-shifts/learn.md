@@ -17,7 +17,8 @@ Two shifts share time when each one starts before the other one ends. For each s
 7. How do you turn the flags into one row for each baker, and what does Omar's row say? (picture: flags)
 8. What changes if the test uses `<=`? What if you ask only whether another shift starts during this one? (picture: wrong-tests)
 9. Join each shift to the shifts it overlaps instead. Why does counting rows give Nia one too many? (picture: joined)
-10. What happens to Omar if that join keeps only the rows with a partner? (picture: inner-join)
+10. Every joined row has an id for its own shift. How do you count each shift once and leave out those with no partner? (picture: joined)
+11. What happens to Omar if that join keeps only the rows with a partner? (picture: inner-join)
 
 ## Traps
 

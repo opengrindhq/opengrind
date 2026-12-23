@@ -81,7 +81,7 @@ A mid-level answer gets the time test right and keeps the baker with 0. A senior
 ### Check yourself
 
 - In which two ways can two shifts share no time?
-- Which shift passes only the first test, and which passes only the second?
+- Tested against shift 3, which shift passes only the first test, and which only the second?
 - Why does every shift find itself, and how do we stop that?
 - Why does the long shift add only one to the count?
 - Why does a baker with no overlap still get a row?
@@ -89,7 +89,7 @@ A mid-level answer gets the time test right and keeps the baker with 0. A senior
 
 ## Left join, then count distinct shifts
 
-The same conditions can go in a join. Then we see every overlap as a row, and we must be careful what we count.
+The same conditions can go in a join. Then we see every overlap as a row, so a shift with two partners has two rows. We must count shifts, not rows, and leave out those with no partner.
 
 <figure data-figure="joined"></figure>
 
@@ -110,6 +110,6 @@ GROUP BY s.baker
 ORDER BY s.baker;
 ```
 
-The `CASE` gives the shift's id when it found a partner and `NULL` when it did not. `COUNT(DISTINCT ...)` skips the `NULL`s and counts each id once.
+Counting distinct `s.shift_id` alone would be wrong: a shift with no partner still has its own id, so it would count. The `CASE` turns that id into `NULL`, and `COUNT` skips `NULL`.
 
 This version is handy when you also want to list who overlaps whom, since the pairs are already there. For the count alone, the first query does less work. `EXISTS` can stop at the first shift it finds, while the join makes a row for every pair.

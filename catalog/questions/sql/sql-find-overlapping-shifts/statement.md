@@ -1,4 +1,4 @@
-Each row of `bakery_shifts` is one shift worked by one `baker`, from `starts_at` to `ends_at`. Both times are text such as '2026-05-04 08:00:00', and every shift ends after it starts. No column is NULL. A baker can have two shifts with exactly the same times.
+Each row of `bakery_shifts` is one shift worked by one `baker`, from `starts_at` to `ends_at`. Its `shift_id` is unique. Both times are text such as '2026-05-04 08:00:00', and every shift ends after it starts. No column is NULL. A baker can have two shifts with exactly the same times.
 
 Two shifts overlap when they share some time. A shift that ends at 12:00 and one that starts at 12:00 only touch, so they do not overlap.
 
