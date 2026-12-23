@@ -1,6 +1,10 @@
-A list `s` holds some text, one character to each entry. Reverse the characters in place, so the list reads backwards afterwards. Do not build and return a new list. Use only O(1) extra memory, however long the list is.
+You get a list `s` with one character in each place. Reverse the list, so that it reads backwards.
 
-Each entry is a single printable ASCII character.
+Characters can repeat, and spaces and punctuation count like any others. The list is never empty.
+
+<figure data-figure="question"></figure>
+
+Change `s` in place and return nothing. Use only O(1) extra memory, a fixed amount however long the list is.
 
 ## Constraints
 
