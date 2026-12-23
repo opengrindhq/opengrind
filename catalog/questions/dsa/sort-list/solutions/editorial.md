@@ -52,6 +52,6 @@ The trap is two equal fronts. Link one and leave the other at its front: it is l
 
 ### Cost
 
-On each level of the tree, a node is cut away once and linked once at most. So a level costs one pass over the list, or O(n). Halving 50,000 nodes down to one takes about 16 levels, which is log n. The time is O(n log n).
+On each level of the tree, every piece is walked once to find its middle and once to merge. So a level costs O(n). Halving 50,000 nodes down to one takes about 16 levels, which is log n. The time is O(n log n).
 
 No node is copied. The only extra space is the calls waiting on each other, one for each level: O(log n).
