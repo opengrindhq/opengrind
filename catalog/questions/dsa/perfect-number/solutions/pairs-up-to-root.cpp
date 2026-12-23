@@ -7,9 +7,10 @@ public:
         if (num < 2) return false;
         long long total = 1;
         for (long long d = 2; d * d <= num; d++) {
-            if (num % d == 0) {
+            long long remainder = num % d;
+            long long other = num / d;
+            if (remainder == 0) {
                 total += d;
-                long long other = num / d;
                 if (other != d) total += other;
             }
         }
