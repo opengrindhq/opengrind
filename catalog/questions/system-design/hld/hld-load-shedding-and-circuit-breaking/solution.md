@@ -350,26 +350,9 @@ Two flows run through it. The first is Meera's order in the sale.
 
 {{figure: flow-sale}}
 
-1. Meera's app sends the order to Checkout, with {{app_wait_s}} on the clock.
-2. Checkout asks its guard to reserve the lamp. The guard checks its breaker, its cap and the time left, all in memory.
-3. The guard sends the reservation to one Inventory server, with the time left and the order key.
-4. The shedder looks up the call: critical. No slot is free, so it waits at the front line.
-5. A slot frees within a few milliseconds. There's still time, so Inventory reserves the lamp.
-6. The answer goes back. The guard counts one good call, and Checkout carries on with the order.
-7. In the same moment, a page asks for the lamp's stock count.
-8. That call waits {{line_wait}}, gets no slot and is refused. The page shows the last count it has, or none.
-
 The second is Tuesday: Inventory goes down, and comes back.
 
 {{figure: flow-outage}}
-
-1. Inventory stops answering. Each call times out after {{attempt_timeout}}, and the cap keeps the other threads free.
-2. After about {{opens_after}}, half the window is bad. Each caller's breaker opens.
-3. Guards now refuse at once. Checkout says the order didn't go through. Pages shows old counts, then none.
-4. The next summaries show every breaker for Inventory open.
-5. The person on call sees it, so they look at Inventory first, and restart it.
-6. Each guard, after its own random wait, lets five calls through. They work.
-7. It lets a tenth of its calls through, then a quarter, then half, then all.
 
 Almost everything the layer needs is in memory. A guard that restarts begins with a closed breaker and an empty window, and learns again in a few seconds.
 
