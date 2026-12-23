@@ -11,10 +11,13 @@ function canCross(stones) {
     const reach = Array.from({length: n}, () => new Set());
     reach[0].add(0);
     for (let i = 0; i < n; i++) {
+        const position = stones[i];
         for (const last of reach[i]) {
-            for (let step = last - 1; step <= last + 1; step++) {
+            const shorter = last - 1, longer = last + 1;
+            for (let step = shorter; step <= longer; step++) {
+                const landing = position + step;
                 if (step <= 0) continue;
-                const j = index.get(stones[i] + step);
+                const j = index.get(landing);
                 if (j !== undefined) reach[j].add(step);
             }
         }

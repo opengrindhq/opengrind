@@ -10,10 +10,13 @@ class Solution {
         for (int i = 0; i < n; i++) reach.add(new HashSet<>());
         reach.get(0).add(0);
         for (int i = 0; i < n; i++) {
+            long position = stones[i];
             for (int last : reach.get(i)) {
-                for (int step = last - 1; step <= last + 1; step++) {
+                int shorter = last - 1, longer = last + 1;
+                for (int step = shorter; step <= longer; step++) {
+                    long landing = position + step;
                     if (step <= 0) continue;
-                    Integer j = index.get((long) stones[i] + step);
+                    Integer j = index.get(landing);
                     if (j != null) reach.get(j).add(step);
                 }
             }
