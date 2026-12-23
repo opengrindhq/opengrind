@@ -1,10 +1,12 @@
 ## The question {#question}
 
-A shop runs on many small services that call each other. Checkout, the product pages and a warehouse sync all call one service, Inventory. Some days Inventory breaks. Other days it gets more calls than it can finish. Design the layer that keeps the rest of the shop working on both days.
+A shop runs on many small services that call each other. Checkout, the product pages and a warehouse sync all call one service, Inventory. Some days Inventory breaks, and other days it gets more calls than it can finish. Design the layer that keeps the rest of the shop working on both days.
 
 {{figure: question}}
 
-We'll follow one order. Meera taps "buy" on a blue lamp. Her app asks Checkout to place the order, and Checkout asks Inventory to reserve one lamp. On Tuesday, Inventory stops answering. On Friday, a flash sale doubles every kind of call.
+We'll follow one order. Meera taps "buy" on a blue lamp. Her app asks Checkout to place the order, and Checkout asks Inventory to reserve one lamp.
+
+On Tuesday, Inventory stops answering. On Friday, a flash sale doubles every kind of call.
 
 Those two days look alike from outside: calls to Inventory go slow, or fail. Yet the right answer to one makes the other worse. Step 7 shows why.
 
@@ -50,7 +52,9 @@ Checkout simply calls Inventory and waits for the answer. On Tuesday, no answer 
 
 > Know first: a **thread** is a worker inside a server. It handles one request at a time, and while it waits for an answer it can do nothing else. A server has a fixed number of them.
 
-One Checkout server has {{server_threads}} and sends Inventory {{server_rps}}. A healthy call takes {{call_ms}}, so only about 6 threads are waiting at any moment. When Inventory goes silent, each new call takes a thread and never gives it back. All of them are gone in {{threads_gone_s}}.
+One Checkout server has {{server_threads}} and sends Inventory {{server_rps}}. A healthy call takes {{call_ms}}, so only about 6 threads are waiting at any moment.
+
+When Inventory goes silent, each new call takes a thread and never gives it back. All of them are gone in {{threads_gone_s}}.
 
 So give every call a **timeout**: the longest a caller waits before it gives up. We put it in a small piece of code around each outgoing call, which we'll call the guard. It's a library that every service of ours uses.
 
@@ -86,7 +90,7 @@ At most {{call_cap}} from one Checkout server may be waiting on Inventory. When 
 
 Checkout's other calls, such as the one to the payment provider, get caps of their own. Together the caps add up to less than {{server_threads}}. So even if every called service goes silent, some threads are left that no cap can take.
 
-Is {{call_cap}} enough on a good day? Compare it with what healthy calls need. In the sale, 280 calls a second at {{call_ms}} each keep about 11 waiting. If calls take twice as long, it's about 22. So the cap is well above what working calls use, and is reached only when calls pile up.
+Is {{call_cap}} enough on a good day? Compare it with what healthy calls need. In the sale, 280 calls a second at {{call_ms}} each keep about 11 waiting, or 22 if calls take twice as long. So the cap is well above what working calls use, and is reached only when calls pile up.
 
 The cost is one more number to set for every service you call. Set it too low, and it refuses calls that would have worked.
 
@@ -168,7 +172,7 @@ Agree beforehand what each kind of call does when it's refused. Showing somethin
 - **Checkout** tells Meera plainly that the order didn't go through, and keeps her cart. It can't use an old count: it would sell lamps that are gone.
 - **Sync** leaves its lists in its own queue, a line of work kept on disk, and sends them later.
 
-Some tempting answers are worse. Showing "in stock" when we don't know fills carts with items that may be gone. Asking another service for the count moves the whole load there, and it was never sized for it.
+Some tempting answers are worse. If the page says "in stock" without knowing, carts fill with items that may be gone. Asking another service for the count moves the whole load there, and it was never sized for it.
 
 Could Checkout take the order now and reserve the lamp later? Yes, at a cost. No order is lost in the outage, but some sell a lamp that's gone and must be cancelled. That's for the shop to choose, and ours said no.
 
@@ -184,7 +188,7 @@ If every breaker simply waits ten seconds and closes, {{inv_peak}} arrive togeth
 
 > Think first: Fifty breakers opened within a few seconds of each other. When Inventory comes back at half strength, how should they start calling again?
 
-Look at what happens if they all return at once. More arrives than Inventory can finish, so in about a second every caller is at its cap. That's {{calls_in_hand}} in Inventory's hands. At {{cold_capacity}}, each one takes {{cold_wait}}, past the timeout. So they fail, every breaker opens again, and the outage repeats.
+Say they all return at once. More arrives than Inventory can finish, so in about a second every caller is at its cap. That's {{calls_in_hand}} in Inventory's hands. At {{cold_capacity}}, each one takes {{cold_wait}}, past the timeout. So they fail, and the outage repeats.
 
 Letting a few trial calls through, and then everything, isn't enough either. Five calls passing doesn't show that Inventory can take thousands.
 
@@ -254,7 +258,7 @@ In the sale, Checkout gets all {{checkout_sale}} it asks for. Pages gets {{pages
 
 {{figure: who}}
 
-Who decides? Not the caller. If each team marked its own calls, every call would soon be critical, and the mark would mean nothing. The shedder looks the kind up in its rules, by which service is calling and which call it makes. The connection itself proves the service, with a certificate.
+The caller doesn't decide. If each team marked its own calls, every call would soon be critical, and the mark would mean nothing. The shedder looks the kind up in its rules, by which service is calling and which call it makes. The connection itself proves the service, with a certificate.
 
 Both parts matter. Checkout also reads stock counts, for a banner of other lamps. Those are normal, though they come from Checkout.
 
@@ -424,7 +428,7 @@ Keys are kept for a day, far longer than any retry.
 
 Our limit is the {{server_slots}} that one server works on at full speed. It's tempting to use the size of the server's thread pool instead, say 64. But 64 calls at once share the same processor and database. They finish no more than 16 do, and each takes four times as long.
 
-A service also changes: new code, a slower database. So let the limit move. While calls stay fast, raise it by one now and then. When they slow down, cut it by a tenth. A floor keeps it from falling to nothing.
+A service also changes: new code, a slower database. So let the limit move. While calls stay fast, raise it by one now and then. When they slow down, cut it by a tenth, but never below a floor.
 
 {{figure: moving-limit}}
 
@@ -432,7 +436,9 @@ A limit can't save a server that spends all its time saying no. At ten times the
 
 ### One bad server, or a very quiet caller {#one-bad-server}
 
-One Inventory server of {{inv_servers}} fails. That's 4% of calls, so the breaker rightly stays closed: the service works. The guard spreads its calls over the servers, so it also tracks each one, and stops picking a server that keeps failing. It never sets aside more than a few. If most look bad, the problem isn't one server.
+One Inventory server of {{inv_servers}} fails. That's 4% of calls, so the breaker rightly stays closed: the service works. The guard spreads its calls over the servers, so it also tracks each one, and stops picking a server that keeps failing.
+
+It never sets aside more than a few. If most look bad, the problem isn't one server.
 
 The other edge is a caller that makes one call a second. It never sees 20 calls in {{breaker_window}}, so its breaker would never open. For such callers, open on five timeouts in a row instead.
 
