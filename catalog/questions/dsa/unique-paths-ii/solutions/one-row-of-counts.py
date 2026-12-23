@@ -1,13 +1,14 @@
 def unique_paths_with_obstacles(obstacle_grid):
-    cols = len(obstacle_grid[0])
+    rows, cols = len(obstacle_grid), len(obstacle_grid[0])
     ways = [0] * cols
-    for row_index, row in enumerate(obstacle_grid):
+    for row in range(rows):
         for col in range(cols):
-            if row[col] == 1:
-                ways[col] = 0
-            elif row_index == 0 and col == 0:
-                ways[col] = 1
+            above = ways[col]  # not yet written this pass: still the row above's count
+            if obstacle_grid[row][col] == 1:
+                ways[col] = 0  # blocked: wipe the count from above
+            elif row == 0 and col == 0:
+                ways[col] = 1  # the start: the robot is already here
             elif col > 0:
-                # ways[col] still holds the count from the row above; ways[col - 1] is already this row's count.
-                ways[col] += ways[col - 1]
+                left = ways[col - 1]  # already written this pass: this row's count
+                ways[col] = above + left
     return ways[cols - 1]
