@@ -24,7 +24,7 @@ Ask before you design. These answers shape everything after.
 | How fast is "almost at once"? | A common word within {{instant}}, wherever the reader is. A rare word may take a little longer. |
 | Are some words asked for far more than others? | Yes. A few thousand common words make up most of the lookups. |
 | How many lookups find nothing? | About {{typo_share}}, nearly all of them typos. |
-| How often does the dictionary change? | A few times a year, as a whole new edition. Editors prepare it in their own database. |
+| How often does the dictionary change? | A few times a year, as a whole new edition: a full new copy of the dictionary. Editors prepare it in their own database. |
 | May two readers see different editions for a while? | Yes, while an edition is going out. But one reply must never mix two. |
 
 So we're building three things:
@@ -92,7 +92,7 @@ Look at "left". It leads to two entries: left, the side, and leave, the verb. "p
 
 Could we skip the list, and cut common endings off a word until it matches? No common ending turns "left" into leave, or "went" into go. And cutting the s from "news" gives new, which is a different word.
 
-The cost is the list itself. An entry has about three, so that's {{spellings}} to keep. The editors must supply the odd forms, since no rule finds them.
+The cost is the list itself. Each entry has about three forms, so that's {{spellings}} to keep. The editors must supply the odd forms, since no rule finds them.
 
 Now Maya gets the right entries. But every lookup still goes to one database.
 
@@ -113,10 +113,10 @@ The whole dictionary fits in one server's memory, with room to spare. And it cha
 | Option | Verdict |
 |---|---|
 | Five or more copies of the database | Works at a cost: every lookup still waits for another machine, and there are more databases to run |
-| A cache of common words in front of the database | Works at a cost: a rare word still waits for the database, and so does every word when the cache is empty |
+| A cache in front of the database: a fast store that keeps common words ready | Works at a cost: a rare word still waits for the database, and so does every word when the cache is empty |
 | The whole dictionary in the server's memory | Our pick: a rare word is as quick as a common one |
 
-A cache, here, is a fast store that keeps recent answers ready. It's the usual advice, and it would work. But there's no need to guess which words to keep when we can keep them all.
+A cache is the usual advice, and it would work. But there's no need to guess which words to keep when we can keep them all.
 
 Here's how the words get there. When an edition is finished, a build job reads the editors' database once. It writes one file with every entry in alphabetical order, and the spelling list. Each spelling points at its entry's place in the file.
 
@@ -162,7 +162,7 @@ Two facts help. A few thousand words make up most lookups. And a word's reply is
 
 So put a **CDN** in front: servers in many cities that keep copies of replies. The first reader in Mumbai to ask for "children" waits for Virginia. The CDN keeps the reply, and the next reader gets it from Mumbai, {{near_trip}} away.
 
-The app puts a word in small letters before it asks. So "Children" and "children" share one copy. A common typo's "not found" is kept the same way.
+The app puts a word in small letters, by English rules, before it asks. So "Children" and "children" share one copy. A common typo's "not found" is kept the same way.
 
 A copy is kept for {{cdn_keep}}. That's long enough to be useful, and step 11 deals with copies that turn old.
 
@@ -206,9 +206,9 @@ It isn't. Comparing one typo with every spelling keeps a core busy for {{scan_ms
 
 {{figure: typo-cores@gap}}
 
-{{fig:typo-cores}} shows the gap: {{scan_cores}} needed, and {{all_cores}} in all our servers together. Comparing only words with the same first letter would be cheap enough. But then "nowledge" never meets knowledge.
+{{fig:typo-cores}} shows the gap: {{scan_cores}} needed, and {{all_cores}} in all our servers together. Comparing only words with the same first letter would be cheap enough. But then "nowledge", with its k missing, never meets knowledge.
 
-Here's the idea that closes it. Take one letter out of "recieve", in every way there is. Do the same to "receive" and "relieve".
+Here's the idea that closes it. Take one letter out of "recieve", in every way there is. Each result is a **piece**. Do the same to "receive" and "relieve".
 
 {{figure: pieces@shared}}
 
@@ -218,7 +218,7 @@ Words two edits apart meet once each has lost at most two. Take p and r out of "
 
 So do half of the work ahead of time. The build job takes each spelling, removes up to two letters in every way, and stores each piece with the words it came from. Such a piece is a **deletion key**.
 
-When a typo arrives, the server cuts it the same way and looks up each piece in a hash map. {{fig:candidates}} follows one typo through.
+When a typo arrives, the server cuts it the same way and looks up each piece in a hash map. {{fig:candidates}} follows one typo through, with four of the words it finds.
 
 {{figure: candidates}}
 
@@ -227,7 +227,7 @@ When a typo arrives, the server cuts it the same way and looks up each piece in 
 3. It works out the edit distance for those words only. Grieve shares a piece, but it's three edits away, so it's out.
 4. It sorts what's left: nearest first, then most common.
 
-Nobody compared "recieve" with "zebra". We tried this on a list of 275,000 English words. "recieve" met just 90 of them.
+Nobody compared "recieve" with "zebra". We tried this on a list of 275,000 English words. "recieve" met just 90 of them, and a typical typo meets fewer.
 
 | Option | Verdict |
 |---|---|
@@ -237,11 +237,11 @@ Nobody compared "recieve" with "zebra". We tried this on a list of 275,000 Engli
 
 Even the slowest typo we tried on that list took under half a millisecond. Our list is longer, so plan for {{suggest_ms}} of a core each. Then all the typos at peak need {{suggest_cores}}, not {{scan_cores}}.
 
-The cost is memory. A spelling has about {{keys_per_spelling}}. We store each as a short hash, a number made from its letters, with the number of the spelling it came from: {{key_bytes}}. That adds {{typo_key_bytes}} to the file and to each server, so an edition is now {{edition_bytes}}.
+The cost is memory. A spelling has about {{keys_per_spelling}}. We store each as a short hash, a number made from its letters, with the number of the spelling it came from: {{key_bytes}}. An edition never changes, so they can be packed with almost no empty room. That adds {{typo_key_bytes}} to the file and to each server, so an edition is now {{edition_bytes}}.
 
 {{figure: memory-use@shared-pieces}}
 
-It also misses some words. One more than two edits away isn't found. And words of four letters or fewer lose only one letter, or nearly every short word would match. So some short words two edits away are missed too.
+It also misses some words. Words more than two edits away aren't found. And words of four letters or fewer lose only one letter. With two gone, so little is left that nearly every short word would match. So some short words two edits away are missed too.
 
 A typo still costs more than a known word, and both run on the same servers.
 
@@ -265,7 +265,7 @@ So suggestions run only on the two cores we left free, with a short waiting line
 
 In {{fig:two-lines}}, the line is full. The server doesn't make the next typo wait. It answers at once: "not found, no suggestions right now". The same happens to a typo that has waited {{suggest_wait}}.
 
-That's **load shedding**: dropping the less important work on purpose, so that the rest stays fast. The reply is marked so that the CDN doesn't keep it.
+That's **load shedding**: dropping the less important work on purpose, so that the rest stays fast. The reply is marked so that the CDN doesn't keep it. Otherwise the next reader with that typo would get no suggestions either.
 
 A line that never refuses would be worse. Typos arrive faster than they're answered, so the line would only grow. Maya would have typed on long before her answer came.
 
@@ -277,11 +277,11 @@ A line that never refuses would be worse. Typos arrive faster than they're answe
 
 Is that enough? The two cores on every server give suggestions to {{pool_rate}}, against {{typo_rate}} at an ordinary peak.
 
-The other cores can look up {{all_server_lookups}}. The peak and the bug together are {{flood_lookups}}, even if the CDN has no copies at all. So known words still get through at once.
+The other cores can look up {{all_server_lookups}}. The peak and the bug together are {{flood_lookups}}, even if the CDN has no copies at all. So with all six servers up, known words still get through at once.
 
 The cost falls on typos. During the flood most of them get no suggestions, Maya's perhaps among them. She sees "not found", and can try again.
 
-And this limits the extra work of a typo, not the lookups themselves. A much bigger flood would fill the other six cores too. So would this one, with a zone down and the CDN empty. That needs a limit on each app, which comes back in Go deeper.
+And this limits the extra work of a typo, not the lookups themselves. Suppose the bug comes while a zone is down and the CDN is empty. Four servers can look up {{zone_lost_lookups}}, fewer than arrive, so known words would wait too. A much bigger flood does the same. That needs a limit on each app, which comes back in Go deeper.
 
 Both kinds of lookup now work. Then the editors finish Edition 8.
 
@@ -299,7 +299,7 @@ The old list in {{fig:mixed-edition}} says "receive" is at 360,020. That place n
 
 So never change an edition that's in use. The build job writes Edition 8 as a new file, with a checksum: a short code that shows whether any byte is wrong. Each server loads the file beside Edition 7 and checks it. Loading runs on the two suggestion cores, behind any typos, so known words don't notice.
 
-Then the server changes one thing: a reference that says which edition is current.
+Then the server changes one thing: a reference, a single value that says which edition is current.
 
 {{figure: swap}}
 
@@ -338,7 +338,7 @@ Why both? The CDN answers most readers who ask for "children", so the trial serv
 
 But suppose Edition 8 writes pronunciations in a new way, and the education app can't read them. Only real lookups show that.
 
-The CDN keeps none of the trial server's replies. So if the trial goes badly, its bad replies end with it.
+The CDN keeps none of the trial server's replies. So if the trial goes badly, its bad replies end with it, apart from any that an app still holds for a few minutes.
 
 Is {{canary_share}} enough to judge by? Even in a quiet hour, the trial server answers {{trial_lookups}}. That's plenty to see errors go up. It's too few to notice one rare word.
 
@@ -370,12 +370,12 @@ So the servers go first, and the copies after, as {{fig:fresh-copy}} shows.
 
 {{figure: fresh-copy}}
 
-Once the last server has switched, a lookup may still be running on Edition 7. No lookup may run longer than {{lookup_limit}}: after that, the CDN gives up on it. So the release job waits that long, then purges. If we go back after every server has switched, the same call drops the copies tagged Edition 8.
+Once the last server has switched, a lookup may still be running on Edition 7. No lookup may run longer than {{lookup_limit}}: after that, the CDN stops waiting, and never keeps a late reply. So the release job waits that long, then purges. If we go back after every server has switched, the same call drops the copies tagged Edition 8.
 
 | Option | Verdict |
 |---|---|
 | Purge first, then switch the servers | Breaks: servers still on Edition 7 fill the CDN with old replies again |
-| Keep copies for only a minute | Works at a cost: no purge, but readers wait for the ocean again and again, all year, for a few changes a year |
+| Keep copies for only a minute | Works at a cost: nothing to purge, but readers wait for the ocean again and again, all year, for a few changes a year |
 | Switch, then purge by edition | Our pick: copies can live long, and still go when their edition does |
 
 After the purge the CDN has lost most of its copies, and up to {{peak_lookups}} can reach our servers at once. Step 4 sized them for that, even with a zone down.
@@ -408,7 +408,8 @@ The second is her typo.
 3. The lookup joins the short line for suggestions.
 4. On one of its two suggestion cores, the server takes letters out and looks up each piece.
 5. It checks the edit distance of each word it finds, and puts common words first among equals.
-6. The reply is "not found", with receive first in the list. The CDN keeps this one too.
+6. The reply is "not found", with receive first in the list.
+7. The CDN keeps a copy of this one too, and passes it on.
 
 The third is a new edition.
 
@@ -501,7 +502,7 @@ A **phonetic key** is a short code for how a word sounds. It keeps the consonant
 
 The build job stores each spelling under its phonetic key. A typo is looked up there as well as by its pieces. Words found only by sound are allowed three edits, and come after the close spellings.
 
-It adds one key for each spelling, beside about {{keys_per_spelling}}, so the file hardly grows. The rules for sounds belong to one language, and English breaks its own often. Treat this as a second source of words, never the only one.
+It adds one more key for each spelling, next to about {{keys_per_spelling}}, so the file hardly grows. The rules for sounds belong to one language, and English breaks its own often. Treat this as a second source of words, never the only one.
 
 ### Adding another language {#languages}
 
@@ -519,7 +520,7 @@ Memory grows with each language. When they no longer fit together, give each lar
 
 A definition is offensive, and must be gone today. It's tempting to change that one entry on every server. But then six servers run an edition that's in no file, and a restart brings the old text back.
 
-Take the same road, only faster. The editor corrects the entry, and the build job writes a small new edition, 7.1. It gets a shorter comparison and trial, then the switch and the purge.
+Take the same road, only faster. The editor corrects the entry, and the build job writes a small new edition, 7.1. It gets a shorter version of step 10's two checks, then the switch and the purge.
 
 {{figure: fix-time}}
 
@@ -565,6 +566,6 @@ The release job writes down which edition each server should run, in a small **r
 - *Suggestions dropped.* None on an ordinary day.
 - *Which edition each server runs.* A server left behind keeps sending old replies.
 
-Each app also gets a limit on lookups a second, well above its usual peak. It's checked before the lookup. When the writing tool's bug sends a far bigger flood than step 8's, that app is refused, and the education app never notices.
+Each app also gets a limit on the lookups a second that reach our servers, checked before the lookup. Each limit is above that app's usual peak, and together they stay within {{zone_lost_lookups}}, what we can answer with a zone down. When the writing tool's bug goes past its limit, the extra lookups are refused, and that app says the dictionary can't be reached. The education app never notices.
 
 The counts that rank suggestions come from the CDN's records and ours. We keep how often each word was asked for, and never who asked. What a person looks up is their own business.
