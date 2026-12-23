@@ -5,9 +5,9 @@ class MinStack {
     }
 
     push(val) {
+        const smallest = this.mins.length ? Math.min(val, this.mins[this.mins.length - 1]) : val;
         this.values.push(val);
-        const last = this.mins.length ? this.mins[this.mins.length - 1] : val;
-        this.mins.push(Math.min(val, last));
+        this.mins.push(smallest);
     }
 
     pop() {
