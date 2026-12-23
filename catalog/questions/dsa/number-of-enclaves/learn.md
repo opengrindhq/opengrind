@@ -1,28 +1,32 @@
 ## Pattern
 
-Search from the edge inward instead of from each cell outward, so one search answers the question for every cell.
+Flood a grid from its edge with one search that has many starts. Then count the land the flood never reached.
 
 ## Key insight
 
-A land cell is safe from enclosure exactly when a walk of land reaches the border. So the cells that can escape are the ones reachable from the border, and one search that starts from every border cell at once finds all of them together.
+Every walk that leaves the grid passes through land on the edge. So one flood that starts from all the land on the edge reaches exactly the land that can walk off. Any land it misses is an enclave.
 
 ## Questions that lead there
 
-1. If each land cell runs its own search, how many cells can one search revisit?
-2. Which land cells can walk off the grid in a single step?
-3. If a cell can reach a border land cell, can it walk off? What about a cell that can't?
-4. Can one search start from all the border land cells at once?
-5. Which moves does a walk allow, and does a corner touch count?
-6. After the search, which land cells are left, and what are they?
+1. Put up `question`. Which land cells can walk off in a single step?
+2. The land at row 2, column 2 touches the land at row 1, column 3 at a corner. Does that let it out?
+3. Can you tell whether a land cell is shut in by looking only at its four neighbours?
+4. How would you check one land cell for certain? Put up `each-cell` and step through it.
+5. Look at the three searches that ran out of land. What work do they repeat? What would a grid full of land with sea round the edge do to this?
+6. Which land do you know can walk off before any search?
+7. If a cell can walk off, what can you say about land beside it? Put up `flood`. Before each step, ask which cells will join the queue.
+8. The queue is empty. What do you know about the land not reached?
+9. Why does no cell join the queue twice?
+10. What would change if the search also stepped across corners? Put up `corner-step` and step through it.
 
 ## Traps
 
-- **Counting the inside.** Ask whether an inner land cell can connect to the edge through the land next to it. Let them run `trap-interior-linked`.
-- **Stepping diagonally.** Ask whether a corner touch lets a walk leave the grid. Let them run `trap-diagonal`.
-- **Forgetting the edge itself.** A land cell on the border can walk off directly. Let them run `single-cell`.
+- **Counting all the land away from the edge.** Ask: "Can that inner cell use the land next to it?" Let them run `trap-interior-linked`.
+- **Stepping diagonally.** Ask whether a walk can cross a corner. Let them run `trap-diagonal`.
+- **Marking a cell only when it is taken off.** Ask what happens when two waiting cells touch the same new land. It joins the queue twice. Without a second check as it comes off, the queue blows up on a large block of land.
+- **Starting from one edge cell only.** Ask: "Could another group of land touch the edge somewhere else?" Let them run `example-1`.
 
 ## Prerequisites
 
-- Breadth-first search with a queue.
-- Grids as graphs, where each cell has up to four neighbours.
-- Counting the cells a search did not visit.
+- The four side neighbours of a grid cell, and checking that a cell is inside the grid.
+- A search with a queue that never adds a cell twice.

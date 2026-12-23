@@ -2,30 +2,32 @@ function numEnclaves(grid) {
   const m = grid.length, n = grid[0].length;
   const reached = Array.from({ length: m }, () => new Array(n).fill(false));
   const queue = [];
-  for (let i = 0; i < m; i++) {
-    for (let j = 0; j < n; j++) {
-      const onEdge = i === 0 || i === m - 1 || j === 0 || j === n - 1;
-      if (onEdge && grid[i][j] === 1) {
-        reached[i][j] = true;
-        queue.push([i, j]);
+  // Land on the edge can walk off in one step, so all of it is reached at the start.
+  for (let r = 0; r < m; r++) {
+    for (let c = 0; c < n; c++) {
+      const onEdge = r === 0 || r === m - 1 || c === 0 || c === n - 1;
+      if (onEdge && grid[r][c] === 1) {
+        reached[r][c] = true;
+        queue.push([r, c]);
       }
     }
   }
   const steps = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   for (let head = 0; head < queue.length; head++) {
-    const [i, j] = queue[head];
-    for (const [di, dj] of steps) {
-      const a = i + di, b = j + dj;
-      if (a >= 0 && a < m && b >= 0 && b < n && grid[a][b] === 1 && !reached[a][b]) {
-        reached[a][b] = true;
-        queue.push([a, b]);
+    const [y, x] = queue[head];
+    // Land on one of its four sides, not reached yet, can walk off through this cell.
+    for (const [dy, dx] of steps) {
+      const ny = y + dy, nx = x + dx;
+      if (ny >= 0 && ny < m && nx >= 0 && nx < n && grid[ny][nx] === 1 && !reached[ny][nx]) {
+        reached[ny][nx] = true;
+        queue.push([ny, nx]);
       }
     }
   }
   let count = 0;
-  for (let i = 0; i < m; i++) {
-    for (let j = 0; j < n; j++) {
-      if (grid[i][j] === 1 && !reached[i][j]) count++;
+  for (let r = 0; r < m; r++) {
+    for (let c = 0; c < n; c++) {
+      if (grid[r][c] === 1 && !reached[r][c]) count++;
     }
   }
   return count;
