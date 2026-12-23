@@ -1,0 +1,27 @@
+#include <algorithm>
+#include <vector>
+using namespace std;
+
+class Solution {
+public:
+    int findContentChildren(vector<int>& g, vector<int>& s) {
+        vector<int> needs = g;
+        sort(needs.begin(), needs.end());
+        vector<bool> used(s.size(), false);
+        int count = 0;
+        for (int need : needs) {
+            int best = -1;
+            for (int j = 0; j < (int)s.size(); j++) {
+                int size = s[j];
+                if (!used[j] && size >= need && (best == -1 || size < s[best])) {
+                    best = j;
+                }
+            }
+            if (best != -1) {
+                used[best] = true;
+                count++;
+            }
+        }
+        return count;
+    }
+};

@@ -11,8 +11,11 @@ public:
         sort(sizes.begin(), sizes.end());
         int child = 0;
         for (int size : sizes) {
-            if (child < (int)needs.size() && size >= needs[child]) {
-                child++;
+            if (child < (int)needs.size()) {
+                int need = needs[child];
+                if (size >= need) {
+                    child++;
+                }
             }
         }
         return child;
