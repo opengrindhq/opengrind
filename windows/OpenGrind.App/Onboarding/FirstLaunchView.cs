@@ -177,7 +177,10 @@ internal sealed partial class ChosenBorder : Grid
             IsHitTestVisible = false,
         };
         foreach (var layer in new UIElement[] { shadow, glow, surface, content, rim, chosenRim }) Children.Add(layer);
-        Motion.Shadow(shadow, surface, () => Palette.PanelShadow.Color, 4, 1);
+        // Drawn by an element of its own: WinUI refuses to fade one that already has a composition visual, and the screen wouldn't open.
+        var drawn = new Grid();
+        shadow.Children.Add(drawn);
+        Motion.Shadow(drawn, surface, () => Palette.PanelShadow.Color, 4, 1);
         Paint(isOn: false, hovering: false);
         foreach (var layer in new UIElement[] { shadow, glow, chosenRim }) Motion.Ease(layer, FirstLaunchMotion.Choosing);
     }
