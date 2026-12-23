@@ -36,7 +36,7 @@ No subset comes up twice either. The values go in sorted order, and each place t
 
 The code tests `i > start`, not `i > 0`. When `i` equals `start`, the value is the first one tried in this place. An equal value before it is already in the subset, so taking both is something new.
 
-The picture below leaves that test out and runs on `[4, 4, 7]`. The two red boxes are real answers, and they are never built.
+The picture below leaves that test out and runs on `[4, 4, 7]`. The two boxes filled red are real answers, and they are never built.
 
 <figure data-figure="cut-too-much"></figure>
 
