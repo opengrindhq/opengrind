@@ -35,7 +35,8 @@ tables:
         SELECT worker_no, DENSE_RANK() OVER (ORDER BY weekly_pay) AS n FROM early WHERE same_pay >= 2
       )
       SELECT e.worker_name, e.weekly_pay, e.n, COALESCE(l.n, 'dropped'),
-             CASE e.weekly_pay WHEN 200 THEN 'c1' WHEN 400 THEN 'c2' ELSE 'alone' END
+             CASE e.weekly_pay WHEN 200 THEN 'c1' WHEN 400 THEN 'c2' ELSE 'alone' END,
+             e.same_pay
       FROM early e LEFT JOIN late l ON l.worker_no = e.worker_no ORDER BY e.weekly_pay, e.worker_no
     by_name:
       dataset: name-order-differs
@@ -135,7 +136,7 @@ figures:
     look: sketch
     say:
       stages:
-        left: "These {{given.kept_count}} rows are left, on {{given.banded[1][0]}} different pays. So {{given.banded[0][1]}} should be band {{given.banded[0][0]}}, and {{given.banded[1][1]}} should be band {{given.banded[1][0]}}."
+        left: "These {{given.kept_count}} rows are left, on {{given.banded[1][0]}} different pays. We number them with ORDER BY weekly_pay, lowest first, so {{given.banded[0][1]}} should be band {{given.banded[0][0]}} and {{given.banded[1][1]}} band {{given.banded[1][0]}}."
         each-row: "ROW_NUMBER gives every row a new number. {{given.workers[1][1]}} gets {{given.numbered[0][2]}} and {{given.workers[2][1]}} gets {{given.numbered[1][2]}}, though they are on the same pay and belong in one band."
         gap: "RANK gives equal pays the same number, but it counts the rows before them. {{given.sized[1][2]}} rows come before {{given.banded[1][1]}}, so {{given.banded[1][1]}} gets {{given.numbered[2][3]}} and band {{given.banded[1][0]}} is missing."
         dense: "DENSE_RANK counts the different pays, not the rows. Only one pay is lower than {{given.banded[1][1]}}, so {{given.banded[1][1]}} gets {{given.banded[1][0]}}. This is the band we want."
@@ -185,17 +186,17 @@ figures:
     say:
       stages:
         early: "What if we number before we drop anyone? DENSE_RANK then runs on all {{given.everyone}} workers. {{given.workers[0][1]}}'s pay takes number {{given.both_orders[0][2]}} and {{given.workers[3][1]}}'s takes {{given.both_orders[3][2]}}."
-        lost: "The filter now drops {{given.workers[0][1]}} and {{given.workers[3][1]}}, and {{given.both_orders[0][2]}} and {{given.both_orders[3][2]}} go with them. The shared pays are left with {{given.both_orders[1][2]}} and {{given.both_orders[4][2]}}, which is wrong."
-        late: "If the filter runs first, DENSE_RANK never sees {{given.workers[0][1]}} or {{given.workers[3][1]}}. The shared pays get {{given.banded[0][0]}} and {{given.banded[1][0]}}, with no gap."
+        lost: "The filter now drops {{given.workers[0][1]}} and {{given.workers[3][1]}}, because same_pay is {{given.sized[0][2]}} for both. Numbers {{given.both_orders[0][2]}} and {{given.both_orders[3][2]}} go with them, so the shared pays are left with {{given.both_orders[1][2]}} and {{given.both_orders[4][2]}}, which is wrong."
+        late: "So we put the count and this filter in WITH steps, which run first. DENSE_RANK never sees {{given.workers[0][1]}} or {{given.workers[3][1]}}, so the shared pays get {{given.banded[0][0]}} and {{given.banded[1][0]}} with no gap."
     figures:
       - id: people
         form: grid
-        title: all the workers
+        title: everyone
         reveal: [{id: early, role: setup, label: every worker numbered}]
         grid:
           style: table
-          columns: [name, pay]
-          from: {each: "{{given.both_orders}}", pick: ["[0]", "[1]"], tone: "{{.[4]}}", tones: *pay}
+          columns: [name, pay, same_pay]
+          from: {each: "{{given.both_orders}}", pick: ["[0]", "[1]", "[5]"], tone: "{{.[4]}}", tones: *pay}
       - id: first
         form: grid
         title: number first
@@ -206,7 +207,7 @@ figures:
           from: {each: "{{given.both_orders}}", pick: ["[2]"]}
       - id: filter
         form: card
-        title: the filter, too late
+        title: the filter
         reveal: [{id: lost, role: answer, label: the numbers that go with the dropped workers}]
         card:
           lines:
@@ -231,8 +232,8 @@ figures:
     look: sketch
     say:
       stages:
-        by-name: "In this table, {{given.by_number[0][2]}} and {{given.by_number[1][2]}} share band {{given.banded[0][0]}}. Sorting a band by name puts {{given.by_number[1][2]}} first, but {{given.by_number[1][2]}} is worker {{given.by_number[1][1]}} and {{given.by_number[0][2]}} is worker {{given.by_number[0][1]}}."
-        by-number: "The question asks for worker_no order inside a band, so {{given.by_number[0][2]}} comes first. band_no still sorts before worker_no: {{given.by_number[2][2]}} and {{given.by_number[3][2]}} have the lowest worker numbers, but they are in band {{given.banded[1][0]}}."
+        by-name: "This is another, smaller table, where {{given.by_number[0][2]}} and {{given.by_number[1][2]}} share band {{given.by_number[0][0]}}. Sorting a band by name puts {{given.by_number[1][2]}} first, but {{given.by_number[1][2]}} is worker {{given.by_number[1][1]}} and {{given.by_number[0][2]}} is worker {{given.by_number[0][1]}}."
+        by-number: "ORDER BY band_no, worker_no puts {{given.by_number[0][2]}} first, as the question asks. {{given.by_number[2][2]}} and {{given.by_number[3][2]}} have the lowest worker numbers, but band_no sorts first and they are in band {{given.by_number[2][0]}}."
     figures:
       - id: names
         form: grid
@@ -291,7 +292,7 @@ figures:
     look: sketch
     say:
       stages:
-        pays: "This query starts from the pays. GROUP BY makes one row for each pay and counts its workers, but the names are gone."
+        pays: "Another query gets the same rows by starting from the pays. GROUP BY makes one row for each pay and counts its workers, but the names are gone."
         banded: "HAVING drops the pays with a count of {{given.sized[0][2]}}. Then DENSE_RANK numbers the pays that are left: {{given.banded[0][1]}} is band {{given.banded[0][0]}} and {{given.banded[1][1]}} is band {{given.banded[1][0]}}."
         joined: "A join on weekly_pay brings the names back. Each arrow gives one worker their band. {{given.workers[0][2]}} and {{given.workers[3][2]}} are not in the list, so {{given.workers[0][1]}} and {{given.workers[3][1]}} have no arrow and drop out."
     figures:

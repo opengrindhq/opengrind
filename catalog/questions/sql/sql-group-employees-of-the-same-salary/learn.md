@@ -15,7 +15,7 @@ A band number belongs to a shared pay, so the pays held by one worker must be go
 5. The workers on shared pays are left. If each row gets its own number, what do Bea and Cal get? (picture: three-ways)
 6. Now equal pays share a number, but the next pay's number counts the rows before it. What does Eli get? (picture: three-ways)
 7. What should the numbering count, so that Eli's pay is the second band? (picture: three-ways)
-8. Suppose you number all seven workers first and drop Ada and Dee after. Which numbers are left? (picture: too-early)
+8. Suppose you number every worker first and drop Ada and Dee after. Which numbers are left? (picture: too-early)
 9. Two workers share a band. What decides who comes first? (picture: inside-a-band)
 10. What if you made one row for each pay first? How would you get the names back? (picture: join-back)
 
@@ -23,7 +23,7 @@ A band number belongs to a shared pay, so the pays held by one worker must be go
 
 - **Keeping workers paid alone.** Every worker is numbered and nobody is dropped. Ask: "Who else is on Ada's pay?" Let them run `singleton-between`.
 - **Numbering before dropping.** The workers paid alone take numbers, and the numbers leave with them. Ask: "When Ada is dropped, what happens to the number Ada had?" Let them run `gap-in-bands`.
-- **A gap after a tie.** The right workers are kept, but the numbering counts rows, so the second band is 3. Ask: "How many different pays are lower than Eli's?" Let them run `gap-in-bands`.
+- **A gap after a tie.** The right workers are kept, but the numbering counts rows, so the second band's number is too high. Ask: "How many different pays are lower than Eli's?" Let them run `gap-in-bands`.
 - **Sorting a band by name.** It looks right whenever names and worker numbers run the same way. Ask: "Which of Xia and Wes has the lower worker number?" Let them run `name-order-differs`.
 - **Expecting a row when no pay is shared.** The right result is empty, and that is not an error. Ask: "If every pay is different, who should come back?" Let them run `all-unique`.
 

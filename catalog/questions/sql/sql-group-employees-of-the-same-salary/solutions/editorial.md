@@ -18,7 +18,7 @@ The filter can't sit in the same `SELECT` as the count, because the database app
 
 ### Number the pays that are left
 
-Now each remaining worker needs a band number. Three functions can number rows by pay, from the lowest up. They differ only when two rows have the same pay, and here every pay is on at least two rows.
+Now each remaining worker needs a band number. Three functions can number rows by pay, from the lowest up, each with `OVER (ORDER BY weekly_pay)`. They differ only when two rows have the same pay, and here every pay is on at least two rows.
 
 <figure data-figure="three-ways"></figure>
 
@@ -30,7 +30,7 @@ Now each remaining worker needs a band number. Three functions can number rows b
 
 <figure data-figure="too-early"></figure>
 
-The filter removes rows, but it never renumbers the rows that stay. That is why the drop has its own step before the numbering.
+The filter removes rows, but it never renumbers the rows that stay. So the drop must run before the numbering, and we give it its own `WITH` step to make that order plain. A `WHERE` beside `DENSE_RANK` in the last `SELECT` would also run first, as long as the count comes from an earlier step.
 
 ### Sort each band by worker number
 
@@ -73,7 +73,7 @@ Test it on small tables:
 - one worker, and an empty table;
 - names that sort the other way from the worker numbers.
 
-No column is `NULL` here. If a pay could be missing, `PARTITION BY` would put all the missing pays in one group, and those workers would look like a shared pay. You would filter them out first.
+No column is `NULL` here. If a pay could be missing, `PARTITION BY` would put all the missing pays in one group, so two such workers would look like a shared pay. You would filter them out first.
 
 The query reads the table once. The count needs equal pays together, and the numbering needs pays in order, so one sort by pay can serve both. An index on `weekly_pay`, a sorted list of its values, can replace that sort. The final sort by band and worker number is still there.
 
@@ -82,7 +82,7 @@ A mid-level answer drops the workers paid alone and picks `DENSE_RANK`. A senior
 ### Check yourself
 
 1. Why does the count use `PARTITION BY` and not `GROUP BY`?
-2. Why does Gil get a count of 3, and what does Dee get?
+2. Why do Eli, Fay and Gil all get the same count, and what does Dee get?
 3. After the drop, which number does `RANK` give the second shared pay, and why?
 4. If we number first and drop after, which band numbers are missing, and who took them?
 5. Which rows would come out in the wrong order if we sorted a band by name?
