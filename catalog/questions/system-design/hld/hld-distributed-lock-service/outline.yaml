@@ -34,9 +34,8 @@ example:
     that one lock through every step. A third worker, Cedar, joins when three are
     needed.
   small: >-
-    Ash holds "prices" with number 33. It pauses at second 4, its lock runs out at
-    second 15, and Birch gets the lock with number 41. At second 24 Ash wakes and
-    sends the write it was about to send. Which of the two writes should the price
+    Ash holds "prices" and pauses at second 4. The lock runs out at second 15, and
+    Birch gets it. At second 24 Ash wakes and sends the write it was about to send. Which of the two writes should the price
     store keep, and how can it tell them apart? The question shows this as a
     problem to keep in mind. Step 4 pays it off.
   values:
@@ -98,8 +97,8 @@ steps:
       One lock server, with a table that has a row for each held lock: its name
       and its holder. To take "prices", a worker asks the server to add the row,
       if there isn't one. The server does the check and the write as one step, so
-      when Ash and Birch ask together, one adds the row and the other is told it's
-      held. To release, the holder's row is deleted. For now, a worker that's
+      when Ash and Birch ask together, one adds the row and the other is told it's held. The row is on disk before the
+      server answers. To release, the holder's row is deleted. For now, a worker that's
       refused asks again every second. We follow one lock through every failure
       first, and count how many there are in steps 9 and 10.
     moves: [simplest-design, real-sql, wrong-answer-failing]
@@ -142,7 +141,9 @@ steps:
         verdict: 'our pick'
     cost: >-
       After a crash, Birch waits up to {{lease_s}}. A shorter lease frees sooner,
-      but sends more renewals and loses the lock over a smaller hiccup.
+      but sends more renewals and loses the lock over a smaller hiccup. And a holder
+      that hangs while something else in it keeps renewing holds the lock for ever
+      (go deeper: stuck-holder).
     leaves_open: The server ends the lease on its own clock. How does Ash know when to stop?
     numbers: [lease_s, renew_s]
     term: lease
@@ -203,13 +204,12 @@ steps:
       The lock server can't stop Ash. The price store can. The server numbers its
       grants with one counter that only goes up, so a later grant always has a
       bigger number. This is a fencing token. A worker sends its number with every
-      write. The price store keeps the highest number it has seen, and refuses a
+      write. The price store keeps the highest number it has seen for this lock, and refuses a
       smaller one. It checks the number and writes the prices in one step. The
-      store only knows about Birch once it has seen Birch's number, so Birch's first act is to
-      save its number in the store. Only then does it read the prices.
+      store only knows about Birch once it has seen Birch's number, so Birch's first act is to save its number in every store it will write to. Only then does it read the prices.
     worked: >-
-      Ash's grant is number 33. Other locks take the numbers in between, and
-      Birch's is 41. Gaps don't matter, only the order. Birch saves 41 in the
+      Ash's grant is number 33. Other locks take the numbers in between, and Birch's is 41. We keep the numbers
+      small here. Gaps don't matter, only the order. Birch saves 41 in the
       store, reads the prices and writes new ones. Ash wakes and writes with 33.
       33 is less than 41, so the store refuses it. Ash learns it has lost the lock,
       and stops.
@@ -313,7 +313,7 @@ steps:
       - says: 'A standby that copies the table every second'
         breaks: 'a grant from the last second is lost, and someone else gets the same lock'
       - says: 'Restart the server and read its disk'
-        works_at_a_cost: 'no grant is lost, but every holder must stop until the machine is back'
+        works_at_a_cost: 'if the disk survives, no grant is lost, but every holder must stop until the machine is back'
     exit: Why does the leader wait for a second copy before it answers?
 
   - id: split
@@ -336,8 +336,7 @@ steps:
     worked: >-
       Copy 1 gets Ash's renewal and can't reach a second copy. It says it's
       unavailable, and Ash stops at its stop point. On the other side, Copy 2 gets
-      Copy 3's vote and leads. Copy 1 and Copy 3 can't both accept a grant
-      from Copy 1, because Copy 3 now follows Copy 2.
+      Copy 3's vote and leads. Copy 1 can't get a grant saved on Copy 3, because Copy 3 now follows Copy 2.
     moves: [wrong-answer-failing, tiny-example]
     cost: >-
       No one can take or renew a lock through the smaller side. Even the larger
@@ -386,7 +385,7 @@ steps:
         verdict: 'our pick'
     cost: >-
       A crashed holder's lock can stay blocked for longer. If the leader dies just
-      before the lease would have ended, Birch waits up to {{worst_wait}}: one lease,
+      before the lease would have ended, the lock stays held for up to {{worst_wait}} with one leader change: one lease,
       an election and another lease.
     leaves_open: One lock is now safe through every failure we listed. But we hold a million.
     numbers: [lease_s, worst_wait]
@@ -462,16 +461,21 @@ steps:
       hash of the lock's name picks the group, so everyone who wants "prices" asks
       the same group. We plan for {{group_plan}} a group, to leave room for a busy
       moment, so we need {{groups}}. Each saves about {{group_rate}}, and a
-      quarter of the renewals. Each group has its own counter, which is fine: a
-      store only compares numbers for the same lock.
+      quarter of the renewals. Each copy has its own machine, so the {{groups}} need {{machines}}, with one copy
+      of each group in every zone and the leaders spread over the zones. On shared
+      machines each disk would still save every change. Each group has its own
+      counter, which is fine: a store only compares numbers for the same lock.
+      Workers know each group's three addresses. Any copy names the leader, and a
+      worker that gets no answer tries the next copy. Every leader also hears
+      {{group_renewals}}, which cost far less than a save.
     moves: [breaking-number]
     cost: >-
-      A group that loses two copies stops its quarter of the locks. A worker that
+      {{machines}} in place of 3. A group that loses two copies stops its quarter of the locks. A worker that
       needs two locks may ask two groups, so all workers must take them in the same
       order, or two of them can each hold one and wait for the other. And one very
       popular lock still lives in one group.
     leaves_open: Birch still asks every second whether "prices" is free.
-    numbers: [saved_rate, ordered_writes, copies, group_plan, groups, group_rate]
+    numbers: [saved_rate, ordered_writes, copies, group_plan, groups, group_rate, machines, group_renewals]
     term: shard
     pictures: [map:groups]
     ask: 'Grants and their endings come to {{saved_rate}}, twice what one leader can save. How do we split the work without ever having two answers for one lock?'
@@ -523,7 +527,7 @@ steps:
       - says: 'Everyone, and the fastest wins'
         works_at_a_cost: '1,000 workers ask at once, 999 are refused, and one may never win'
       - says: 'Grant it straight to the first in line, without asking'
-        breaks: 'Birch may be gone, or may count its lease from a request it sent minutes ago'
+        breaks: 'Birch may be gone, and the lock sits idle for a lease. If it is there, it has no fresh send to count from'
     exit: Why tell only the first waiter, and why must it still send an acquire?
 
 final:
@@ -551,8 +555,8 @@ final:
     - id: flow-leader
       title: A group loses its leader
       lines:
-        - The leader's zone goes dark. The other two copies hear nothing from it.
-        - One asks for the other's vote, and leads after about {{election_s}}. The other groups carry on.
+        - The leader's machine dies. The other two copies hear nothing from it.
+        - One asks for the other's vote, and leads after about {{election_s}}. Groups led from other machines carry on.
         - It has every grant that was answered. It starts a fresh {{lease_s}} for each held lock.
         - Holders renew with the new leader before their stop points, and carry on.
         - Waiting workers ask again and join a new line.
@@ -564,6 +568,10 @@ interview:
       answered_in: fence
     - ask: The old holder writes after the new grant, but before the store has seen the new number. Is that safe?
       answered_in: read-then-write
+    - ask: The holder's job is stuck, but it keeps renewing. Who notices?
+      answered_in: stuck-holder
+    - ask: A group was down for a minute and comes back. What happens in the next half minute?
+      answered_in: ends-together
     - ask: What if the thing you protect can't check a number?
       answered_in: no-check
     - ask: Why not one row in a cache with a time limit? Or the same on five separate caches?
@@ -595,12 +603,18 @@ go_deeper:
   - id: no-check
     title: 'When the protected thing can''t check a number'
     covers: 'putting a service in front that checks the number, what it still can''t promise once a call has left it, sending an id so that an outside service drops repeats, and when a lock is only there to save work'
+  - id: stuck-holder
+    title: 'A holder that hangs but keeps renewing'
+    covers: 'renew only while the job reports progress, a longest total hold per lock that a worker may raise, and an operator who can end a grant, after which the fence refuses the old holder'
   - id: clocks
     title: 'What the clocks must get right'
     covers: 'a clock that only counts up against one that shows the date, how small normal drift is beside the margin, a paused or moved virtual machine, and a renewal that arrives just as the lease runs out'
   - id: one-renewal
     title: 'One renewal for many locks'
     covers: 'a session: one lease per worker for all its locks in a group, how far it cuts renewals, and why losing it loses every lock at once'
+  - id: ends-together
+    title: 'When many leases end at once'
+    covers: 'a group without a majority for longer than the stop point: every holder has stopped, the new leader''s fresh leases all end together, and each end must be saved while the waiters ask again. Save many ends as one change, and let waiters retry at spread-out times'
   - id: snapshots
     title: 'Keeping the list of changes short'
     covers: 'saving the table and dropping the changes before it, bringing in a new third copy, and why a group restored from an old backup must move its counter past every number it ever gave out'
@@ -608,6 +622,7 @@ go_deeper:
     title: 'Adding a group'
     covers: 'moving a range of lock names: the old group stops first and saves that it has, the new one takes the rows, starts fresh leases, and lifts its counter above the old group''s'
     pictures: [move-locks]
+
   - id: read-status
     title: 'Who holds this lock?'
     covers: 'why a status page may read any copy and be out of date, why that answer never gives permission to work, and how the leader''s check makes a read exact'
