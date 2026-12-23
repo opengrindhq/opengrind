@@ -1,8 +1,17 @@
 def find_min_arrow_shots(points: list[list[int]]) -> int:
-    remaining = [(start, end) for start, end in points]
+    remaining = points
     arrows = 0
     while remaining:
-        shot = min(end for _, end in remaining)
-        remaining = [(s, e) for s, e in remaining if not (s <= shot <= e)]
+        # Read every balloon left to find the one that ends first.
+        first = min(remaining, key=lambda balloon: balloon[1])
+        shot = first[1]
+        burst = []
+        kept = []
+        for balloon in remaining:
+            if balloon[0] <= shot <= balloon[1]:
+                burst.append(balloon)
+            else:
+                kept.append(balloon)
+        remaining = kept
         arrows += 1
     return arrows
