@@ -6,6 +6,15 @@ def find_shortest_sub_array(nums):
         if x not in first:
             first[x] = i
         last[x] = i
-        count[x] = count.get(x, 0) + 1
+        copies = count.get(x, 0) + 1
+        count[x] = copies
     top = max(count.values())
-    return min(last[x] - first[x] + 1 for x in count if count[x] == top)
+    best = len(nums)
+    for value in count:
+        copies = count[value]
+        start = first[value]
+        end = last[value]
+        length = end - start + 1
+        if copies == top:
+            best = min(best, length)
+    return best

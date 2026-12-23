@@ -5,13 +5,17 @@ function findShortestSubArray(nums) {
   nums.forEach((x, i) => {
     if (!first.has(x)) first.set(x, i);
     last.set(x, i);
-    count.set(x, (count.get(x) || 0) + 1);
+    const copies = (count.get(x) || 0) + 1;
+    count.set(x, copies);
   });
   let top = 0;
-  for (const c of count.values()) top = Math.max(top, c);
+  for (const copies of count.values()) top = Math.max(top, copies);
   let best = nums.length;
-  for (const [x, c] of count) {
-    if (c === top) best = Math.min(best, last.get(x) - first.get(x) + 1);
+  for (const [value, copies] of count) {
+    const start = first.get(value);
+    const end = last.get(value);
+    const length = end - start + 1;
+    if (copies === top) best = Math.min(best, length);
   }
   return best;
 }

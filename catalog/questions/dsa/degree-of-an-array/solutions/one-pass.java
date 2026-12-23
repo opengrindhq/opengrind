@@ -7,13 +7,18 @@ class Solution {
             int x = nums[i];
             first.putIfAbsent(x, i);
             last.put(x, i);
-            count.merge(x, 1, Integer::sum);
+            int copies = count.getOrDefault(x, 0) + 1;
+            count.put(x, copies);
         }
         int top = 0;
-        for (int c : count.values()) top = Math.max(top, c);
+        for (int copies : count.values()) top = Math.max(top, copies);
         int best = nums.length;
-        for (int x : count.keySet()) {
-            if (count.get(x) == top) best = Math.min(best, last.get(x) - first.get(x) + 1);
+        for (int value : count.keySet()) {
+            int copies = count.get(value);
+            int start = first.get(value);
+            int end = last.get(value);
+            int length = end - start + 1;
+            if (copies == top) best = Math.min(best, length);
         }
         return best;
     }

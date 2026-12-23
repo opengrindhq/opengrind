@@ -11,13 +11,17 @@ public:
             int x = nums[i];
             if (!count.count(x)) first[x] = i;
             last[x] = i;
-            count[x]++;
+            int copies = count[x] + 1;
+            count[x] = copies;
         }
         int top = 0;
-        for (auto& [x, c] : count) top = max(top, c);
+        for (auto& [value, copies] : count) top = max(top, copies);
         int best = nums.size();
-        for (auto& [x, c] : count) {
-            if (c == top) best = min(best, last[x] - first[x] + 1);
+        for (auto& [value, copies] : count) {
+            int start = first[value];
+            int end = last[value];
+            int length = end - start + 1;
+            if (copies == top) best = min(best, length);
         }
         return best;
     }
