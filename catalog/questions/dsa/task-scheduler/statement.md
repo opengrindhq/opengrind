@@ -1,11 +1,13 @@
-A machine works in fixed time slots called intervals. In each interval it either runs one job or stays idle. Every job is named by one capital letter from `A` to `Z`. The list `tasks` holds every job, and you may run them in any order.
+A machine runs jobs, one in each time slot, called an interval. In any interval it may also stay idle. The list `tasks` holds the jobs, each named by a capital letter. Several jobs can share a letter, and you may run the jobs in any order.
 
-After a job with some letter runs, the machine must wait at least `n` intervals before another job with that same letter can run. Jobs with other letters can run during that wait, and idle intervals count toward the wait too.
+Between two jobs with the same letter, at least `n` intervals must pass. Those intervals can run jobs with other letters or stay idle.
 
-Return the fewest intervals needed to run every job in `tasks`.
+<figure data-figure="question"></figure>
+
+Return the fewest intervals needed to run every job, idle ones included.
 
 ## Constraints
 
 - `1 <= tasks.length <= 10^4`
-- Each `tasks[i]` is an uppercase letter from `A` to `Z`.
+- Each `tasks[i]` is a capital letter from `A` to `Z`.
 - `0 <= n <= 100`

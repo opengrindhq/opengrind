@@ -1,8 +1,21 @@
-You are given a string of digits. Each digit from 2 to 9 stands for a group of letters, as on the keys of an old phone: 2 for a, b or c; 3 for d, e or f; 4 for g, h or i; 5 for j, k or l; 6 for m, n or o; 7 for p, q, r or s; 8 for t, u or v; 9 for w, x, y or z.
+You are given `digits`, a string of digits from 2 to 9. On an old phone, each of these keys carries a few letters:
 
-Return every word you can spell by choosing one letter from the group of each digit, in the order the digits come. The words may be returned in any order. If the string is empty, return an empty list.
+- 2: a, b, c
+- 3: d, e, f
+- 4: g, h, i
+- 5: j, k, l
+- 6: m, n, o
+- 7: p, q, r, s
+- 8: t, u, v
+- 9: w, x, y, z
+
+Return every word you can spell by choosing one letter for each digit, in the order the digits come. A word is any such string of letters; it need not be a real word. Return the words in any order.
+
+If `digits` is empty, return an empty list.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- The string has between 0 and 4 digits.
+- `digits` has between 0 and 4 digits, and a digit may repeat.
 - Each digit is between 2 and 9, inclusive.

@@ -240,16 +240,6 @@ public class CardPanelModelTests
     }
 
     [Fact]
-    public void AListsOrderForACardIsItsRowsSectionBySectionWithoutTheFilteredOnes()
-    {
-        var tree = ListOutline.Tree([
-            ListOutlineTests.Placed("loose"), ListOutlineTests.Placed("a", "A"), ListOutlineTests.Placed("hidden", "A"),
-            ListOutlineTests.Placed("b", "A", "B"), ListOutlineTests.Placed("c", "C"),
-        ]);
-        Assert.Equal(["loose", "a", "b", "c"], ListDetailView.ShownRows(tree, p => p.Item.Id != "hidden").Select(p => p.Item.Id));
-    }
-
-    [Fact]
     public void AMarkIsSavedWithItsCountAndRaisesTheMarks()
     {
         var rooms = Rooms(new CountingCards());

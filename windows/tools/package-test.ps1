@@ -8,7 +8,7 @@ Windows machine that will hold the test build (the build VM), from an administra
                                       start it with the shared tour and wait up to that many seconds for it to end by itself
   package-test.ps1 ... -Tour ... -TourCatalog C:\og\mac\build\tour-catalog
                                       the built catalog the online assessment's stops read their hidden tests from
-  package-test.ps1 ... -OrbCheck      start it on a data folder of its own with the welcome sheet, and check Sam's orb draws with Direct3D
+  package-test.ps1 ... -OrbCheck      start it on a new data folder of its own, and check Sam's orb draws with Direct3D
 
 Exit code 0: it installed, its window came up, it made its catalog with no error in its log (not checked for a tour), and it uninstalled with nothing left behind. The data it made while it ran lives under the
 package's own folder and goes with it.
@@ -29,8 +29,13 @@ $ErrorActionPreference = 'Stop'
 $log = Join-Path $env:TEMP 'og-package-test.log'
 Start-Transcript -Path $log -Force | Out-Null
 $orbRoot = Join-Path $env:TEMP 'og-orb-check'
-if ($OrbCheck) { Remove-Item $orbRoot -Recurse -Force -ErrorAction SilentlyContinue }
-$Arguments = if ($OrbCheck) { "--data-root=$orbRoot --onboarding" } elseif ($Tour) { "--tour=$Tour --snapshots=$Snapshots" } else { '' }
+if ($OrbCheck) {
+    Remove-Item $orbRoot -Recurse -Force -ErrorAction SilentlyContinue
+    # The first screen has no orb and would cover the one Home shows while the question library is made, so it is marked as answered.
+    New-Item -ItemType Directory -Path $orbRoot -Force | Out-Null
+    Set-Content (Join-Path $orbRoot 'defaults.json') '{ "onboardingDone": true }'
+}
+$Arguments = if ($OrbCheck) { "--data-root=$orbRoot" } elseif ($Tour) { "--tour=$Tour --snapshots=$Snapshots" } else { '' }
 $Package = (Resolve-Path $Package).Path
 $Certificate = (Resolve-Path $Certificate).Path
 # The package's own name, read from its manifest: the Store's identity (OpenGrind.OpenGrind) or whatever a build put there.
@@ -82,7 +87,7 @@ try {
         Write-Host 'still running after 5 s'
     }
     if ($OrbCheck) {
-        # The welcome sheet has Sam's orb: the installed package must draw it with Direct3D, not fall back to the flat sphere.
+        # Home shows Sam's orb while a new data folder's question library is made: the installed package must draw it with Direct3D, not fall back to the flat sphere.
         Start-Sleep -Seconds 6
         $log = Get-Content (Join-Path $orbRoot 'log.txt') -ErrorAction SilentlyContinue | Where-Object { $_ -match 'orb' }
         $log | ForEach-Object { Write-Host "log: $_" }

@@ -1,5 +1,6 @@
 // Ported in part: how a company's page says how often things come up, and what the company list sheet says it makes (without the goal
-// sentences, which live with the list sheets' views). Missing: the suites that need the app model, and the question page's.
+// sentences, which live with the list sheets' views), and the lists beside a question. Missing: the suites that need the app model.
+using OpenGrind.Dossier;
 using OpenGrind.Session;
 
 namespace OpenGrind.App.Tests;
@@ -27,6 +28,38 @@ public class ListsCompaniesQuestionTests
         Assert.Equal("Later changes to Amazon's questions won't change your copy.", Draft().CopyNote);
         Assert.Equal("Create list", CompanyListDraft.ConfirmTitle(makeGoal: false));
         Assert.Equal("Make this my goal", CompanyListDraft.ConfirmTitle(makeGoal: true));
+    }
+
+    private static (ListView List, string? Group) View(string id, int count, string? company = null, bool mine = false) =>
+        (new ListView(new CatalogLists.List(id, id, company is null ? CatalogLists.Kind.Path : CatalogLists.Kind.Company, "",
+            Items: [.. Enumerable.Range(0, count).Select(i => new CatalogLists.Item($"q{i}"))], RuleValue: company is null ? null : new CatalogLists.Rule(company, "12mo", 100)), mine), null);
+
+    [Fact]
+    public void AQuestionsListsLeadWithYoursThenTheMostSpecific()
+    {
+        List<(ListView List, string? Group)> lists =
+        [
+            View("big", 500), View("small", 40), View("pinned", 900), View("mine", 300, mine: true), View("tiny-co", 5, "tiny"), View("google", 400, "google"),
+            View("amazon", 300, "amazon"), View("wide", 700),
+        ];
+        var asked = new Dictionary<string, int> { ["google"] = 19, ["tiny"] = 1, ["amazon"] = 2 };
+        var ranked = QuestionListOrder.Ranked(lists, ["pinned"], ["amazon"], company => asked.GetValueOrDefault(company));
+        // Yours, then a company you follow, then curated lists, then the company that asks it most.
+        Assert.Equal(["mine", "pinned", "amazon", "small", "big", "wide", "google", "tiny-co"], ranked.Select(r => r.List.Id));
+        Assert.Contains("amazon", QuestionListOrder.ShortListOf(ranked).Select(r => r.List.Id));
+        // Hiding one or two saves nothing.
+        Assert.Equal(7, QuestionListOrder.ShortListOf([.. ranked.Take(7)]).Count);
+    }
+
+    [Fact]
+    public void AddToListTicksTheListsThatHaveTheQuestion()
+    {
+        CatalogLists.List Mine(string id, params string[] questions) => new(id, id, CatalogLists.Kind.Mine, "", Items: [.. questions.Select(q => new CatalogLists.Item(q))]);
+        // One in a section counts as well, and the newest list comes first.
+        var sections = new CatalogLists.List("sections", "sections", CatalogLists.Kind.Mine, "", [new CatalogLists.Group("Graphs", [new CatalogLists.Item("islands")])]);
+        Assert.Equal([new AddToListRow("sections", "sections", true), new AddToListRow("other", "other", false), new AddToListRow("flat", "flat", true)],
+            AddToListRow.Of([Mine("flat", "islands"), Mine("other", "two-sum"), sections], "islands"));
+        Assert.Empty(AddToListRow.Of([], "islands"));
     }
 }
 

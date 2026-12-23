@@ -3,8 +3,8 @@ namespace OpenGrind.App;
 /// The Mac's SF Symbol names, looked up as Segoe Fluent Icons glyphs, so ported code keeps the Mac's icon names
 /// (`SystemImage(systemName: "house")`). One map for the whole app: a name missing here draws nothing and is logged once.
 ///
-/// Three symbols have no Fluent glyph that reads like the Mac's (a plain pulse line, a waveform of bars, a person in a circle): they are
-/// drawn in the app's own small font, `Assets/Fonts/OpenGrindSymbols.ttf`, at U+F8F0 to U+F8F2 (`Typefaces.OwnSymbols`).
+/// Four symbols have no Fluent glyph that reads like the Mac's (a plain pulse line, a waveform of bars, a person in a circle, a solid flag): they are
+/// drawn in the app's own small font, `Assets/Fonts/OpenGrindSymbols.ttf`, at U+F8F0 to U+F8F3 (`Typefaces.OwnSymbols`).
 /// Its glyphs keep Fluent's grid: a 2048 em, strokes 128 wide with round ends.
 public static class Symbols
 {
@@ -78,7 +78,7 @@ public static class Symbols
         ["graduationcap"] = "\uE7BE",
         ["person.wave.2"] = "\uE77B",
         ["pencil.and.scribble"] = "\uE70F",
-        ["flag.fill"] = "\uE7C1",
+        ["flag.fill"] = "\uF8F3",
         ["flag.checkered"] = "\uE7C1",
         ["lightbulb.fill"] = "\uEA80",
         ["arrow.left.arrow.right"] = "\uE8AB",
@@ -193,7 +193,7 @@ public static class Symbols
     /// The family a symbol's glyph is set in: the app's own font for its few, Fluent for the rest.
     public static Microsoft.UI.Xaml.Media.FontFamily Family(string systemName) =>
         Glyph(systemName) is not [var c] ? Typefaces.Icons
-        : c is >= '\uF8F0' and <= '\uF8F2' ? Typefaces.OwnSymbols
+        : c is >= '\uF8F0' and <= '\uF8F3' ? Typefaces.OwnSymbols
         : c == '\u2316' ? Typefaces.PlainSymbols
         : Typefaces.Icons;
 

@@ -326,6 +326,17 @@ final class ExploreModel {
         }
     }
 
+    /// A round, whole, from Home: its category, on the round's own subject where it has one, with nothing narrowing it, so the list is
+    /// as long as Home said.
+    func show(round: HomeFile.Round) {
+        batch {
+            clearFilters()
+            category = round.category
+            track = round.track
+            withAIOnly = false
+        }
+    }
+
     /// The list is in best-match order: a search, and no column picked.
     var sortsByBestMatch: Bool { !Self.isBlank(search) && !columnChosen }
 

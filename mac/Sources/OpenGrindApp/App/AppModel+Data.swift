@@ -70,7 +70,7 @@ extension AppModel {
         }
         let file = CatalogFile(config: config)
         // The plan's address is in the pointer that came with the app, known before the catalog is made (seconds on a first launch):
-        // read now, so the welcome sheet shows the plan from its first moment.
+        // read now, so the start sheet shows the plan from its first moment.
         if pointerPlanBase == nil, let found = config.heldPointer()?.payload.planURL { notePlanBase(found) }
         let freshStart = launchDecision == .bundledCatalog
         isPreparingCatalog = true

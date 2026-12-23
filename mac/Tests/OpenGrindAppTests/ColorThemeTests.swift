@@ -139,7 +139,7 @@ struct ColorThemeTests {
         }
     }
 
-    /// Indigo's drawings (Home's pictures, the sidebar mark's orb) are drawn round Indigo's own
+    /// Indigo's drawings (the sidebar mark's orb) are drawn round Indigo's own
     /// tokens, so moving them to Indigo leaves them exactly as drawn.
     @Test func indigoDrawingsStayAsDrawn() {
         let drawn = NSColor(srgbRed: 0x74 / 255, green: 0x68 / 255, blue: 1, alpha: 0.68)
@@ -148,9 +148,6 @@ struct ColorThemeTests {
         #expect(abs(moved.greenComponent - drawn.greenComponent) < 1e-6)
         #expect(abs(moved.blueComponent - drawn.blueComponent) < 1e-6)
         #expect(abs(moved.alphaComponent - 0.68) < 1e-6)
-        let indigo = ColorTheme.named("indigo")
-        let acc = HomeArtToken.acc.color(dark: true, theme: indigo).components ?? []
-        #expect(acc.count == 4 && abs(acc[0] - 0x74 / 255) < 1e-4 && abs(acc[1] - 0x68 / 255) < 1e-4 && abs(acc[2] - 1) < 1e-4)
     }
 
     // MARK: Measuring

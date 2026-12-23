@@ -328,8 +328,5 @@ struct EmptyCatalogTests {
         #expect(!explore.hasNoQuestions, "not before the categories have been read: a first frame must not claim it")
         explore.refreshIfNeeded()
         #expect(explore.hasNoQuestions)
-        let home = HomeData.read(app)
-        #expect(home.isRead && home.categories.isEmpty)
-        #expect(!HomeData().isRead)
     }
 }
