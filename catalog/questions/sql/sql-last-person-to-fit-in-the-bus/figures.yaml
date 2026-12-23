@@ -1,0 +1,327 @@
+format: 1
+tables:
+  dataset: example-1
+  queries:
+    line: |
+      SELECT queue_no, rider_name, weight_kg, CASE WHEN weight_kg <= 1000 THEN 'passes' ELSE 'fails' END
+      FROM bus_queue ORDER BY queue_no
+    everyone: SELECT COUNT(*), SUM(weight_kg) FROM bus_queue
+    alone_pick: |
+      SELECT rider_name, weight_kg FROM bus_queue
+      WHERE weight_kg <= 1000 ORDER BY queue_no DESC LIMIT 1
+    summed: |
+      SELECT queue_no, rider_name, weight_kg,
+             SUM(weight_kg) OVER (),
+             SUM(weight_kg) OVER (ORDER BY queue_no ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW),
+             GROUP_CONCAT(weight_kg, '+') OVER (ORDER BY queue_no ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
+      FROM bus_queue ORDER BY queue_no
+    fitting: |
+      WITH boarding AS (
+        SELECT queue_no, rider_name, SUM(weight_kg) OVER (
+                 ORDER BY queue_no ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS boarded_total_kg
+        FROM bus_queue
+      )
+      SELECT queue_no, rider_name, boarded_total_kg FROM boarding
+      WHERE boarded_total_kg <= 1000 ORDER BY queue_no DESC
+    kept: |
+      WITH boarding AS (
+        SELECT rider_name, queue_no, SUM(weight_kg) OVER (
+                 ORDER BY queue_no ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS boarded_total_kg
+        FROM bus_queue
+      )
+      SELECT rider_name, boarded_total_kg FROM boarding
+      WHERE boarded_total_kg <= 1000 ORDER BY queue_no DESC LIMIT 1
+    edge:
+      dataset: exact-limit-hit
+      sql: |
+        SELECT queue_no, rider_name,
+               SUM(weight_kg) OVER (ORDER BY queue_no ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
+        FROM bus_queue ORDER BY queue_no
+    edge_below:
+      dataset: exact-limit-hit
+      sql: |
+        WITH boarding AS (
+          SELECT rider_name, queue_no, SUM(weight_kg) OVER (
+                   ORDER BY queue_no ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS boarded_total_kg
+          FROM bus_queue
+        )
+        SELECT rider_name, boarded_total_kg FROM boarding
+        WHERE boarded_total_kg < 1000 ORDER BY queue_no DESC LIMIT 1
+    edge_atmost:
+      dataset: exact-limit-hit
+      sql: |
+        WITH boarding AS (
+          SELECT rider_name, queue_no, SUM(weight_kg) OVER (
+                   ORDER BY queue_no ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS boarded_total_kg
+          FROM bus_queue
+        )
+        SELECT rider_name, boarded_total_kg FROM boarding
+        WHERE boarded_total_kg <= 1000 ORDER BY queue_no DESC LIMIT 1
+    heavy:
+      dataset: first-too-heavy
+      sql: |
+        SELECT rider_name, weight_kg,
+               SUM(weight_kg) OVER (ORDER BY queue_no ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW),
+               CASE WHEN SUM(weight_kg) OVER (ORDER BY queue_no ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) <= 1000
+                    THEN 'kept' ELSE 'dropped' END
+        FROM bus_queue ORDER BY queue_no
+    limit_kg: {value: true, sql: "SELECT 1000"}
+    riders: {value: true, sql: "SELECT COUNT(*) FROM bus_queue"}
+    all_kg: {value: true, sql: "SELECT SUM(weight_kg) FROM bus_queue"}
+    top_kg: {value: true, sql: "SELECT MAX(weight_kg) FROM bus_queue"}
+    first: {value: true, sql: "SELECT rider_name FROM bus_queue ORDER BY queue_no LIMIT 1"}
+    pick: {value: true, sql: "SELECT rider_name FROM (SELECT rider_name, queue_no, SUM(weight_kg) OVER (ORDER BY queue_no) AS t FROM bus_queue) WHERE t <= 1000 ORDER BY queue_no DESC LIMIT 1"}
+    pick_no: {value: true, sql: "SELECT queue_no FROM (SELECT queue_no, SUM(weight_kg) OVER (ORDER BY queue_no) AS t FROM bus_queue) WHERE t <= 1000 ORDER BY queue_no DESC LIMIT 1"}
+    pick_kg: {value: true, sql: "SELECT MAX(t) FROM (SELECT SUM(weight_kg) OVER (ORDER BY queue_no) AS t FROM bus_queue) WHERE t <= 1000"}
+    over: {value: true, sql: "SELECT rider_name FROM (SELECT rider_name, queue_no, SUM(weight_kg) OVER (ORDER BY queue_no) AS t FROM bus_queue) WHERE t > 1000 ORDER BY queue_no LIMIT 1"}
+    over_own: {value: true, sql: "SELECT weight_kg FROM (SELECT weight_kg, queue_no, SUM(weight_kg) OVER (ORDER BY queue_no) AS t FROM bus_queue) WHERE t > 1000 ORDER BY queue_no LIMIT 1"}
+    over_kg: {value: true, sql: "SELECT MIN(t) FROM (SELECT SUM(weight_kg) OVER (ORDER BY queue_no) AS t FROM bus_queue) WHERE t > 1000"}
+    last: {value: true, sql: "SELECT rider_name FROM bus_queue ORDER BY queue_no DESC LIMIT 1"}
+    edge_a: {value: true, dataset: exact-limit-hit, sql: "SELECT rider_name FROM bus_queue WHERE queue_no = 1"}
+    edge_b: {value: true, dataset: exact-limit-hit, sql: "SELECT rider_name FROM bus_queue WHERE queue_no = 2"}
+    edge_c: {value: true, dataset: exact-limit-hit, sql: "SELECT rider_name FROM bus_queue WHERE queue_no = 3"}
+    edge_b_kg: {value: true, dataset: exact-limit-hit, sql: "SELECT SUM(weight_kg) FROM bus_queue WHERE queue_no <= 2"}
+    edge_c_kg: {value: true, dataset: exact-limit-hit, sql: "SELECT SUM(weight_kg) FROM bus_queue WHERE queue_no <= 3"}
+    heavy_a: {value: true, dataset: first-too-heavy, sql: "SELECT rider_name FROM bus_queue WHERE queue_no = 1"}
+    heavy_a_kg: {value: true, dataset: first-too-heavy, sql: "SELECT weight_kg FROM bus_queue WHERE queue_no = 1"}
+    heavy_b: {value: true, dataset: first-too-heavy, sql: "SELECT rider_name FROM bus_queue WHERE queue_no = 2"}
+    heavy_c: {value: true, dataset: first-too-heavy, sql: "SELECT rider_name FROM bus_queue WHERE queue_no = 3"}
+  answer: kept
+figures:
+  - id: queue
+    title: The riders in line and their weights
+    look: sketch
+    say:
+      stages:
+        line-up: "Riders board in queue_no order, {{given.first}} first. The bus holds {{given.limit_kg}} kg, and the heaviest rider weighs only {{given.top_kg}}."
+        together: "Together they weigh {{given.all_kg}} kg, over the {{given.limit_kg}} kg limit. So the line must be cut somewhere, and we want the last rider before the cut."
+    figures:
+      - id: line-rows
+        form: grid
+        title: bus_queue
+        reveal: [{id: line-up, role: setup, label: the riders in boarding order}]
+        grid:
+          style: table
+          columns: [queue_no, rider_name, weight_kg]
+          from: {each: "{{given.line}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: line-sum
+        form: grid
+        title: the whole line
+        reveal: [{id: together, role: setup, label: what they all weigh}]
+        grid:
+          style: table
+          columns: [riders, total_kg]
+          from: {each: "{{given.everyone}}", pick: ["[0]", "[1]"], tones: [{is: "{{given.all_kg}}", tone: bad}]}
+    rows: [[line-rows, line-sum]]
+
+  - id: alone
+    title: Each rider tested alone
+    look: sketch
+    say:
+      stages:
+        alone-test: "This filter looks at one rider at a time. No rider alone is over {{given.limit_kg}} kg, so all {{given.riders}} pass and nobody is cut."
+        alone-result: "Everyone passed, so the last rider kept is the end of the line, {{given.last}}. That is wrong: the test never adds the riders already aboard."
+    figures:
+      - id: alone-rows
+        form: grid
+        title: the line
+        reveal: [{id: alone-test, role: setup, label: a test on each rider's own weight}]
+        grid:
+          style: table
+          columns: [rider_name, weight_kg]
+          from: {each: "{{given.line}}", pick: ["[1]", "[2]"]}
+      - id: alone-checks
+        form: grid
+        title: "weight_kg <= {{given.limit_kg}}"
+        reveal: [{id: alone-test, role: setup, label: a test on each rider's own weight}]
+        grid:
+          style: table
+          columns: [test]
+          from: {each: "{{given.line}}", pick: ["[3]"]}
+      - id: alone-answer
+        form: grid
+        title: what it returns
+        reveal: [{id: alone-result, role: answer, label: the rider it returns}]
+        grid:
+          style: table
+          columns: [rider_name, weight_kg]
+          from: {each: "{{given.alone_pick}}", pick: ["[0]", "[1]"]}
+    rows: [[alone-rows, alone-checks], [alone-answer]]
+    marks:
+      - {id: wrong-rider, kind: highlight, at: ["alone-answer:0/*"], tone: bad, reveal: alone-result}
+
+  - id: sums
+    title: A sum beside every rider
+    look: sketch
+    say:
+      stages:
+        plain-line: "Each rider needs a total that covers other riders too, and each rider must keep a row."
+        same-sum: "SUM with an empty OVER () keeps every row, but adds the whole line each time. {{given.all_kg}} on every row can't say who goes over."
+        growing-sum: "ORDER BY queue_no inside OVER stops each sum at its own rider. {{given.pick}}'s {{given.pick_kg}} leaves out {{given.over}} and {{given.last}}, who stand behind."
+    figures:
+      - id: sums-rows
+        form: grid
+        title: the line
+        reveal: [{id: plain-line, role: setup, label: the riders in boarding order}]
+        grid:
+          style: table
+          columns: [rider_name, weight_kg]
+          from: {each: "{{given.summed}}", pick: ["[1]", "[2]"]}
+      - id: sums-whole
+        form: grid
+        title: OVER ()
+        reveal: [{id: same-sum, role: answer, label: one sum for everyone}]
+        grid:
+          style: table
+          columns: [sum]
+          from: {each: "{{given.summed}}", pick: ["[3]"], tones: [{is: "{{given.all_kg}}", tone: muted}]}
+      - id: sums-ordered
+        form: grid
+        title: with ORDER BY
+        reveal: [{id: growing-sum, role: answer, label: a sum that stops at each rider}]
+        grid:
+          style: table
+          columns: [sum]
+          from: {each: "{{given.summed}}", pick: ["[4]"]}
+    rows: [[sums-rows, sums-whole, sums-ordered]]
+    marks:
+      - {id: stops-here, kind: highlight, at: ["sums-ordered:2/*"], tone: good, reveal: growing-sum}
+
+  - id: parts
+    title: What each sum adds up
+    look: sketch
+    say:
+      stages:
+        weights-in: "Each rider's window runs from {{given.first}}, the front of the line, down to that rider. The rider's own weight is the last one in."
+        added: "Each total is the one above plus the rider's own weight. {{given.pick}} reaches {{given.pick_kg}}; {{given.over}} adds {{given.over_own}} and takes it to {{given.over_kg}}, over {{given.limit_kg}}."
+    figures:
+      - id: parts-rows
+        form: grid
+        title: the weights in each window
+        reveal: [{id: weights-in, role: setup, label: the weights each sum covers}]
+        grid:
+          style: table
+          columns: [rider_name, weights]
+          from: {each: "{{given.summed}}", pick: ["[1]", "[5]"]}
+      - id: parts-totals
+        form: grid
+        title: SUM
+        reveal: [{id: added, role: answer, label: the total on each row}]
+        grid:
+          style: table
+          columns: [total]
+          from: {each: "{{given.summed}}", pick: ["[4]"]}
+    rows: [[parts-rows, parts-totals]]
+    marks:
+      - {id: goes-over, kind: highlight, at: ["parts-totals:3/*"], tone: bad, reveal: added}
+
+  - id: cut
+    title: The totals, the filter and the last row
+    look: sketch
+    say:
+      stages:
+        totals-made: "A first query, named boarding, puts the total on every row. WHERE runs before a window's sum is made, so the filter has to wait for a second query."
+        over-limit: "WHERE drops {{given.over}}, the first rider over, and {{given.last}} behind. {{given.last}} is light, but {{given.last}}'s total counts {{given.over}}: weights only add, so no later total comes back under."
+        last-first: "The kept rows are exactly the riders who board. ORDER BY queue_no DESC puts the latest of them, {{given.pick}}, on top."
+        one-row: "LIMIT keeps that top row only: {{given.pick}}, number {{given.pick_no}} in line, with {{given.pick_kg}} kg aboard."
+    figures:
+      - id: cut-rows
+        form: grid
+        title: boarding
+        reveal: [{id: totals-made, role: setup, label: every rider with a total}]
+        grid:
+          style: table
+          columns: [queue_no, rider_name, boarded_total_kg]
+          from: {each: "{{given.summed}}", pick: ["[0]", "[1]", "[4]"]}
+      - id: cut-rule
+        form: card
+        title: the second query
+        reveal: [{id: over-limit, role: answer, label: the filter}]
+        card:
+          lines:
+            - {text: "WHERE boarded_total_kg <= {{given.limit_kg}}"}
+      - id: cut-kept
+        form: grid
+        title: kept, latest first
+        reveal: [{id: last-first, role: answer, label: the riders who board}]
+        grid:
+          style: table
+          columns: [queue_no, rider_name, boarded_total_kg]
+          from: {each: "{{given.fitting}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: cut-answer
+        form: grid
+        title: the answer
+        reveal: [{id: one-row, role: answer, label: the last rider who boards}]
+        grid:
+          style: table
+          columns: [rider_name, boarded_total_kg]
+          from: {each: "{{given.kept}}", pick: ["[0]", "[1]"]}
+    rows: [[cut-rows], [cut-rule], [cut-kept], [cut-answer]]
+    marks:
+      - {id: dropped, kind: highlight, at: ["cut-rows:3/*", "cut-rows:4/*"], tone: bad, reveal: over-limit}
+      - {id: top-row, kind: highlight, at: ["cut-kept:0/*"], tone: good, reveal: last-first}
+      - {id: answer-row, kind: highlight, at: ["cut-answer:0/*"], tone: good, reveal: one-row}
+
+  - id: edge
+    title: A total that lands on the limit
+    look: sketch
+    say:
+      stages:
+        edge-totals: "In another line, {{given.edge_b}} brings the total to exactly {{given.edge_b_kg}} kg, which the bus can hold. {{given.edge_c}} takes it to {{given.edge_c_kg}}, so {{given.edge_c}} stays behind."
+        edge-below: "With <, a total equal to the limit fails. {{given.edge_b}} is dropped, and {{given.edge_a}} is wrongly returned."
+        edge-atmost: "With <=, {{given.edge_b}} stays, so {{given.edge_b}} is the last to board. At most {{given.limit_kg}} includes {{given.limit_kg}}."
+    figures:
+      - id: edge-rows
+        form: grid
+        title: boarding
+        reveal: [{id: edge-totals, role: setup, label: a line that fills the bus exactly}]
+        grid:
+          style: table
+          columns: [queue_no, rider_name, boarded_total_kg]
+          from: {each: "{{given.edge}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: edge-less
+        form: grid
+        title: "with < {{given.limit_kg}}"
+        reveal: [{id: edge-below, role: answer, label: a filter that stops short of the limit}]
+        grid:
+          style: table
+          columns: [rider_name, total]
+          from: {each: "{{given.edge_below}}", pick: ["[0]", "[1]"]}
+      - id: edge-most
+        form: grid
+        title: "with <= {{given.limit_kg}}"
+        reveal: [{id: edge-atmost, role: answer, label: a filter that includes the limit}]
+        grid:
+          style: table
+          columns: [rider_name, total]
+          from: {each: "{{given.edge_atmost}}", pick: ["[0]", "[1]"]}
+    rows: [[edge-rows], [edge-less, edge-most]]
+    marks:
+      - {id: wrong-rider, kind: highlight, at: ["edge-less:0/*"], tone: bad, reveal: edge-below}
+      - {id: right-rider, kind: highlight, at: ["edge-most:0/*"], tone: good, reveal: edge-atmost}
+
+  - id: nobody
+    title: A first rider over the limit
+    look: sketch
+    say:
+      stages:
+        heavy-line: "{{given.heavy_a}} is first in line and weighs {{given.heavy_a_kg}} kg, more than the bus can hold."
+        heavy-test: "Every later total includes {{given.heavy_a}}, so {{given.heavy_b}} and {{given.heavy_c}} are over too. The filter keeps no row, and the answer is empty: nobody boards."
+    figures:
+      - id: heavy-rows
+        form: grid
+        title: the line
+        reveal: [{id: heavy-line, role: setup, label: a heavy rider at the front}]
+        grid:
+          style: table
+          columns: [rider_name, weight_kg]
+          from: {each: "{{given.heavy}}", pick: ["[0]", "[1]"]}
+      - id: heavy-totals
+        form: grid
+        title: "total <= {{given.limit_kg}}"
+        reveal: [{id: heavy-test, role: answer, label: every total is over}]
+        grid:
+          style: table
+          columns: [total, filter]
+          from: {each: "{{given.heavy}}", pick: ["[2]", "[3]"], tones: [{is: dropped, tone: bad}]}
+    rows: [[heavy-rows, heavy-totals]]
