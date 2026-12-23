@@ -4,25 +4,27 @@
  * @return {number}
  */
 function mostBooked(n, meetings) {
-    const sorted = meetings.slice().sort((a, b) => a[0] - b[0]);
+    const byStart = meetings.slice().sort((a, b) => a[0] - b[0]);
     const freeRooms = new MinHeap((a, b) => a < b);
     for (let r = 0; r < n; r++) freeRooms.push(r);
     // [finish time, room] for rooms in use, earliest finish first.
     const busy = new MinHeap((a, b) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]));
     const count = new Array(n).fill(0);
-    for (const [start, end] of sorted) {
+    for (const [start, end] of byStart) {
         while (busy.size > 0 && busy.peek()[0] <= start) {
             freeRooms.push(busy.pop()[1]);
         }
-        let room;
+        const length = end - start;
+        let begins, room;
         if (freeRooms.size > 0) {
+            begins = start;
             room = freeRooms.pop();
-            busy.push([end, room]);
         } else {
-            const [finish, r] = busy.pop();
-            room = r;
-            busy.push([finish + end - start, room]);
+            // Every room is busy: the meeting begins when the first one finishes.
+            [begins, room] = busy.pop();
         }
+        const finish = begins + length;
+        busy.push([finish, room]);
         count[room]++;
     }
     let best = 0;
