@@ -1,9 +1,10 @@
-A music school holds termly exams. Each row of `pupil_marks` says how one pupil did in one class. `pupil_id` is the pupil, `class_id` is the class, and `mark` is the mark the pupil got in that class. Each pupil has at most one row for each class.
+Each row of `pupil_marks` is one pupil in one class. `pupil_id` is the pupil, `class_id` is the class, and `mark` is the pupil's mark there. A pupil has at most one row for each class. `mark` is NULL when the class is not marked yet; no other column is ever NULL.
 
-A `mark` can be NULL. A NULL mark means the class has not been marked yet for that pupil. It is not a mark at all, so it must never count as the best mark.
+For each pupil, return the class where they got their highest mark, with that mark:
 
-For each pupil who has at least one real mark, return the class in which that pupil got their highest mark, together with that mark. If the highest mark is shared by several classes, return only the class with the smallest `class_id`. A pupil whose marks are all NULL is left out, and so is a pupil with no rows at all.
+- If several classes share the highest mark, return only the one with the smallest `class_id`.
+- A NULL is not a mark. A pupil whose marks are all NULL is left out.
 
 ## Output
 
-Three columns: `pupil_id`, `class_id`, `mark`. One row for each pupil who is returned, ordered by `pupil_id` ascending. Each pupil appears once in the result.
+Three columns: `pupil_id`, `class_id` and `mark`, with one row for each pupil returned. Order the rows by `pupil_id`, lowest first. If the table is empty, return no rows.

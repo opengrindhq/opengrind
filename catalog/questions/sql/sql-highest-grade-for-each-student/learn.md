@@ -1,31 +1,31 @@
 ## Pattern
 
-Choosing one best row per group, when the group's rows can be ordered and some values are missing.
+Choosing one best row for each group, when two rows can be equally good and some values are missing.
 
 ## Key insight
 
-Drop the missing marks first. Then order each pupil's real marks from highest to lowest, with the smaller class id breaking equal marks. The first row for each pupil is the answer.
+The answer is a whole row, so choose rows, not values. Drop the missing marks first. Then put each pupil's marks in order, highest first, with the smaller class id first when marks are equal. The first row of each list is the answer.
 
 ## Questions that lead there
 
-1. Take pupil 1 in the example. Which of their marks is the highest, and in which class?
-2. Pupil 2 has a NULL in class 3. Should that NULL be compared with 4.5, and why or why not?
-3. If a pupil has a NULL in one class and a real mark in another, which row should be the answer?
-4. Pupil 1 in the tie-across-classes dataset has 8.0 in classes 5 and 2. How many rows should this pupil give, and which class decides?
-5. How would you list each pupil's marks from best to worst, so the first one is the row you want?
-6. Once the marks are in that order, how do you keep only the first row for each pupil?
-7. What should happen to a pupil whose marks are all NULL? At which step would you remove them?
+1. Look at pupil 21's rows. Which one row should come back, and what about pupil 23? (picture: marks-by-hand)
+2. Say we take the smallest class and the highest mark of each pupil. Is the row we get for pupil 21 in the table? (picture: apart)
+3. Which rows can never be anyone's best mark? If they go first, what is left for pupil 23? (picture: real-only)
+4. What splits the rows into one list for each pupil, and what puts the best mark first? (picture: two-numberings)
+5. Pupil 21 has the top mark in two classes. If equal marks share a place, how many rows are in first place? (picture: two-numberings)
+6. What must the sort also say, so that exactly one of the tied classes comes first? (picture: two-numberings)
+7. Why can the filter on the number not sit in the query that makes the number? (picture: first-of-list)
+8. If the missing marks stay in, what is first in pupil 23's list? (picture: filter-forgotten)
 
 ## Traps
 
-- **Ties returned twice.** They keep every class that shares the top mark. Ask: if pupil 1 has 8.0 in two classes, how many rows should come back for that pupil? Run `tie-across-classes`.
-- **NULL taken as a mark.** They treat a NULL as if it were a mark, for example by sorting it as the highest. Ask: pupil 5 has NULL in two classes and a real mark in one. Which row should be kept? Run `null-mark`.
-- **Pupils with only NULLs.** They still return a row carrying a NULL mark. Ask: what should a pupil with no real mark show in the result? Run `all-null-pupil`.
-- **Sorting by class first.** They take the smallest class and forget the mark. Ask: pupil 10 has marks in classes 9, 3 and 6. Which class should the answer show, and why? Run `top-in-high-class`.
+- **Taking the class and the mark apart.** They return the smallest class id beside the highest mark. Ask: "Pupil 10 has marks in classes 3, 6 and 9, and the best is in class 9. Which class does your query give?" Let them run `top-in-high-class`.
+- **Keeping every tied class.** They use a rank where equal marks share a place, and keep first place. Ask: "Pupil 1 has 8.0 in classes 2 and 5. How many rows should come back?" Let them run `tie-across-classes`.
+- **Leaving the missing marks in.** They order all the rows and keep the first of each pupil. Ask: "Pupil 7 has only NULL marks. What is first in that pupil's list?" Let them run `all-null-pupil`.
 
 ## Prerequisites
 
-- Filtering out empty values with IS NOT NULL.
-- Ordering rows on two columns with ORDER BY, one ascending and one descending.
-- Numbering rows within each group.
-- Keeping one row per group.
+- Filtering out missing values with `IS NOT NULL`.
+- Ordering rows by two columns, one descending and one ascending.
+- Grouping rows, and why a group collapses them to one row.
+- What a window function is, at least in outline.

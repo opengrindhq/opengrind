@@ -1,0 +1,324 @@
+format: 1
+tables:
+  dataset: tie-beside-unmarked
+  queries:
+    marks: |
+      SELECT m.pupil_id, m.class_id, m.mark,
+             CASE WHEN m.mark IS NULL THEN 'not marked'
+                  WHEN m.mark < (SELECT MAX(o.mark) FROM pupil_marks o WHERE o.pupil_id = m.pupil_id) THEN 'lower'
+                  WHEN EXISTS (SELECT 1 FROM pupil_marks o
+                               WHERE o.pupil_id = m.pupil_id AND o.mark = m.mark AND o.class_id < m.class_id) THEN 'loses the tie'
+                  ELSE 'stays' END
+      FROM pupil_marks m ORDER BY m.pupil_id, m.class_id
+    one_pupil: SELECT class_id, mark FROM pupil_marks WHERE pupil_id = 21 ORDER BY class_id
+    highest_alone: SELECT MAX(mark) FROM pupil_marks WHERE mark IS NOT NULL AND pupil_id = 21 GROUP BY pupil_id
+    smallest_alone: SELECT MIN(class_id) FROM pupil_marks WHERE mark IS NOT NULL AND pupil_id = 21 GROUP BY pupil_id
+    glued_row: SELECT pupil_id, MIN(class_id), MAX(mark) FROM pupil_marks WHERE mark IS NOT NULL AND pupil_id = 21 GROUP BY pupil_id
+    real_marks: |
+      SELECT pupil_id, class_id, mark
+      FROM pupil_marks WHERE mark IS NOT NULL ORDER BY pupil_id, class_id
+    ordered: |
+      SELECT pupil_id, class_id, mark,
+             RANK() OVER (PARTITION BY pupil_id ORDER BY mark DESC),
+             ROW_NUMBER() OVER (PARTITION BY pupil_id ORDER BY mark DESC, class_id)
+      FROM pupil_marks WHERE mark IS NOT NULL
+      ORDER BY pupil_id, mark DESC, class_id
+    kept: |
+      SELECT pupil_id, class_id, mark
+      FROM (
+        SELECT pupil_id, class_id, mark,
+               ROW_NUMBER() OVER (PARTITION BY pupil_id ORDER BY mark DESC, class_id) AS rn
+        FROM pupil_marks
+        WHERE mark IS NOT NULL
+      ) AS ranked
+      WHERE rn = 1
+      ORDER BY pupil_id
+    unfiltered: |
+      SELECT pupil_id, class_id, mark,
+             ROW_NUMBER() OVER (PARTITION BY pupil_id ORDER BY mark DESC, class_id)
+      FROM pupil_marks ORDER BY pupil_id, mark DESC, class_id
+    too_many: |
+      SELECT pupil_id, class_id, mark
+      FROM (
+        SELECT pupil_id, class_id, mark,
+               ROW_NUMBER() OVER (PARTITION BY pupil_id ORDER BY mark DESC, class_id) AS rn
+        FROM pupil_marks
+      )
+      WHERE rn = 1 ORDER BY pupil_id
+    against_top: |
+      SELECT m.pupil_id, m.class_id, m.mark, t.top_mark,
+             CASE WHEN m.mark = t.top_mark THEN 'yes' ELSE 'no' END
+      FROM pupil_marks m
+      JOIN (SELECT pupil_id, MAX(mark) AS top_mark FROM pupil_marks GROUP BY pupil_id) t ON t.pupil_id = m.pupil_id
+      ORDER BY m.pupil_id, m.class_id
+    smallest_match: |
+      SELECT m.pupil_id, MIN(m.class_id), t.top_mark
+      FROM pupil_marks m
+      JOIN (SELECT pupil_id, MAX(mark) AS top_mark FROM pupil_marks GROUP BY pupil_id) t
+        ON t.pupil_id = m.pupil_id AND m.mark = t.top_mark
+      GROUP BY m.pupil_id, t.top_mark ORDER BY m.pupil_id
+    tied: {value: true, sql: "SELECT pupil_id FROM pupil_marks WHERE mark IS NOT NULL GROUP BY pupil_id, mark HAVING COUNT(*) > 1"}
+    mixed_pupil: {value: true, sql: "SELECT pupil_id FROM pupil_marks GROUP BY pupil_id HAVING COUNT(mark) BETWEEN 1 AND COUNT(*) - 1"}
+    unmarked: {value: true, sql: "SELECT pupil_id FROM pupil_marks GROUP BY pupil_id HAVING COUNT(mark) = 0"}
+    top: {value: true, sql: "SELECT MAX(mark) FROM pupil_marks WHERE pupil_id = 21"}
+    tie_low: {value: true, sql: "SELECT MIN(class_id) FROM pupil_marks WHERE pupil_id = 21 AND mark = (SELECT MAX(mark) FROM pupil_marks WHERE pupil_id = 21)"}
+    tie_high: {value: true, sql: "SELECT MAX(class_id) FROM pupil_marks WHERE pupil_id = 21 AND mark = (SELECT MAX(mark) FROM pupil_marks WHERE pupil_id = 21)"}
+    first_class: {value: true, sql: "SELECT MIN(class_id) FROM pupil_marks WHERE pupil_id = 21"}
+    first_mark: {value: true, sql: "SELECT mark FROM pupil_marks WHERE pupil_id = 21 ORDER BY class_id LIMIT 1"}
+    only_mark: {value: true, sql: "SELECT mark FROM pupil_marks WHERE pupil_id = 22 AND mark IS NOT NULL"}
+    only_class: {value: true, sql: "SELECT class_id FROM pupil_marks WHERE pupil_id = 22 AND mark IS NOT NULL"}
+    ghost_class: {value: true, sql: "SELECT MIN(class_id) FROM pupil_marks WHERE pupil_id = 23"}
+    first: {value: true, sql: "SELECT MIN(n) FROM (SELECT ROW_NUMBER() OVER (PARTITION BY pupil_id ORDER BY mark DESC) AS n FROM pupil_marks)"}
+    second: {value: true, sql: "SELECT n FROM (SELECT class_id, ROW_NUMBER() OVER (ORDER BY mark DESC, class_id) AS n FROM pupil_marks WHERE pupil_id = 21) WHERE class_id = 5"}
+  answer: kept
+figures:
+  - id: marks-by-hand
+    title: Three pupils and the row each should give
+    look: sketch
+    say:
+      stages:
+        rows-in: "Each colour is one pupil, and NULL means not marked yet. Pupil {{given.tied}} has the same top mark, {{given.top}}, twice, and pupil {{given.unmarked}} has no mark at all."
+        by-hand: "Pupil {{given.tied}}'s tie goes to the smaller class, {{given.tie_low}}, and pupil {{given.mixed_pupil}} keeps the only real mark, {{given.only_mark}}. Pupil {{given.unmarked}} has no real mark, so gives no row."
+    figures:
+      - id: all-marks
+        form: grid
+        title: pupil_marks
+        reveal: [{id: rows-in, role: setup, label: the marks}]
+        grid:
+          style: table
+          columns: [pupil_id, class_id, mark]
+          from: {each: "{{given.marks}}", pick: ["[0]", "[1]", "[2]"], tones: &pupil [{is: "{{given.tied}}", tone: c1}, {is: "{{given.mixed_pupil}}", tone: c2}, {is: "{{given.unmarked}}", tone: c3}, {is: "NULL", tone: muted}]}
+      - id: wish
+        form: grid
+        title: wanted
+        reveal: [{id: by-hand, role: answer, label: which row stays for each pupil}]
+        grid:
+          style: table
+          columns: [result]
+          from: {each: "{{given.marks}}", pick: ["[3]"], tones: [{is: stays, tone: good}, {is: lower, tone: muted}, {is: loses the tie, tone: muted}, {is: not marked, tone: muted}]}
+    rows: [[all-marks, wish]]
+
+  - id: apart
+    title: The highest mark and the smallest class, worked out apart
+    look: sketch
+    say:
+      stages:
+        one-pupil: "Pupil {{given.tied}}'s rows. The answer should be class {{given.tie_low}} with {{given.top}}: one whole row of this table."
+        highest: "A tempting query groups by pupil and takes MAX(mark). It rightly finds {{given.top}}, but it does not say which class that came from."
+        smallest: "So the query also takes MIN(class_id). That looks down the other column on its own and finds class {{given.first_class}}, where the mark is only {{given.first_mark}}."
+        glued: "The query puts the two side by side: class {{given.first_class}} with {{given.top}}. No row of the table says that, so we must choose a whole row, not two values."
+    figures:
+      - id: pupil-rows
+        form: grid
+        title: one pupil
+        reveal: [{id: one-pupil, role: setup, label: "one pupil's marks"}]
+        grid:
+          style: table
+          columns: [class_id, mark]
+          from: {each: "{{given.one_pupil}}", pick: ["[0]", "[1]"]}
+      - id: high
+        form: grid
+        title: MAX(mark)
+        reveal: [{id: highest, role: answer, label: the highest mark on its own}]
+        grid:
+          style: table
+          columns: [mark]
+          from: {each: "{{given.highest_alone}}", pick: ["[0]"]}
+      - id: low
+        form: grid
+        title: MIN(class_id)
+        reveal: [{id: smallest, role: answer, label: the smallest class on its own}]
+        grid:
+          style: table
+          columns: [class]
+          from: {each: "{{given.smallest_alone}}", pick: ["[0]"]}
+      - id: made-up
+        form: grid
+        title: what the query returns
+        reveal: [{id: glued, role: answer, label: the row that never existed}]
+        grid:
+          style: table
+          columns: [pupil_id, class_id, mark]
+          from: {each: "{{given.glued_row}}", pick: ["[0]", "[1]", "[2]"], tones: *pupil}
+    rows: [[pupil-rows, high, low], [made-up]]
+    marks:
+      - {id: top-cells, kind: highlight, at: ["pupil-rows:1/1", "pupil-rows:2/1", "high:0/*"], tone: good, reveal: highest}
+      - {id: wrong-class, kind: highlight, at: ["pupil-rows:0/0", "low:0/*"], tone: bad, reveal: smallest}
+      - {id: wrong-half, kind: highlight, at: ["made-up:0/1"], tone: bad, reveal: glued}
+      - {id: right-half, kind: highlight, at: ["made-up:0/2"], tone: good, reveal: glued}
+
+  - id: real-only
+    title: The rows with a real mark
+    look: sketch
+    say:
+      stages:
+        before-filter: "A NULL is a missing mark, so it can't be anyone's best. Pupil {{given.mixed_pupil}} has one beside a real mark, and pupil {{given.unmarked}} has nothing else."
+        after-filter: "WHERE mark IS NOT NULL drops the red rows before anything is ordered. Pupil {{given.mixed_pupil}} still has class {{given.only_class}}, but pupil {{given.unmarked}} has no rows left to choose from."
+    figures:
+      - id: every-row
+        form: grid
+        title: pupil_marks
+        reveal: [{id: before-filter, role: setup, label: every row}]
+        grid:
+          style: table
+          columns: [pupil_id, class_id, mark]
+          from: {each: "{{given.marks}}", pick: ["[0]", "[1]", "[2]"], tones: *pupil}
+      - id: still-in
+        form: grid
+        title: after WHERE
+        reveal: [{id: after-filter, role: answer, label: the rows WHERE keeps}]
+        grid:
+          style: table
+          columns: [pupil_id, class_id, mark]
+          from: {each: "{{given.real_marks}}", pick: ["[0]", "[1]", "[2]"], tones: *pupil}
+    rows: [[every-row, still-in]]
+    marks:
+      - {id: dropped, kind: highlight, at: ["every-row:3/*", "every-row:5/*", "every-row:6/*"], tone: bad, reveal: after-filter}
+
+  - id: two-numberings
+    title: Each pupil's list, numbered two ways
+    look: sketch
+    say:
+      stages:
+        own-lists: "PARTITION BY pupil_id gives each pupil a list, and ORDER BY mark DESC puts the best mark first. We want the first row of each list, but classes {{given.tie_low}} and {{given.tie_high}} tie."
+        shared-place: "RANK gives equal marks the same place, so classes {{given.tie_low}} and {{given.tie_high}} are both {{given.first}}. Keeping place {{given.first}} returns pupil {{given.tied}} twice, and class {{given.tie_high}} is wrongly in."
+        own-number: "ROW_NUMBER never repeats a number in a list. With class_id as a second sort, class {{given.tie_low}} gets {{given.first}} and class {{given.tie_high}} gets {{given.second}}, so each pupil has exactly one {{given.first}}."
+    figures:
+      - id: best-first
+        form: grid
+        title: best mark first
+        reveal: [{id: own-lists, role: setup, label: "each pupil's list, best mark first"}]
+        grid:
+          style: table
+          columns: [pupil_id, class_id, mark]
+          from: {each: "{{given.ordered}}", pick: ["[0]", "[1]", "[2]"], tones: *pupil}
+      - id: placed
+        form: grid
+        title: RANK
+        reveal: [{id: shared-place, role: answer, label: a place for each mark}]
+        grid:
+          style: table
+          columns: [place]
+          from: {each: "{{given.ordered}}", pick: ["[3]"]}
+      - id: numbered
+        form: grid
+        title: ROW_NUMBER
+        reveal: [{id: own-number, role: answer, label: a number for each row}]
+        grid:
+          style: table
+          columns: [rn]
+          from: {each: "{{given.ordered}}", pick: ["[4]"]}
+    rows: [[best-first, placed, numbered]]
+    marks:
+      - {id: extra-first, kind: highlight, at: ["placed:1/*"], tone: bad, reveal: shared-place}
+      - {id: one-first, kind: highlight, at: ["numbered:0/*", "numbered:3/*"], tone: good, reveal: own-number}
+
+  - id: first-of-list
+    title: The numbers, the filter and the result
+    look: sketch
+    say:
+      stages:
+        inner-rows: "An inner query, named ranked, gives every real mark its number. WHERE can't see a number made in its own query, so the cut has to wait for an outer query."
+        outer-filter: "The outer query reads ranked and keeps rn = {{given.first}}. The red rows go: class {{given.tie_high}} lost the tie, and class {{given.first_class}} has a lower mark."
+        final-rows: "Each row comes out whole, so its class and mark belong together. ORDER BY pupil_id sorts the result, and pupil {{given.unmarked}} is missing because no row of theirs was numbered."
+    figures:
+      - id: inner
+        form: grid
+        title: ranked
+        reveal: [{id: inner-rows, role: setup, label: the numbered marks}]
+        grid:
+          style: table
+          columns: [pupil_id, class_id, mark, rn]
+          from: {each: "{{given.ordered}}", pick: ["[0]", "[1]", "[2]", "[4]"], tones: *pupil}
+      - id: rule
+        form: card
+        title: the outer query
+        reveal: [{id: outer-filter, role: answer, label: the filter}]
+        card:
+          lines:
+            - {text: "FROM ranked"}
+            - {text: "WHERE rn = {{given.first}}"}
+      - id: result
+        form: grid
+        title: the result
+        reveal: [{id: final-rows, role: answer, label: one row for each pupil with a mark}]
+        grid:
+          style: table
+          columns: [pupil_id, class_id, mark]
+          from: {each: "{{given.kept}}", pick: ["[0]", "[1]", "[2]"], tones: *pupil}
+    rows: [[inner, rule], [result]]
+    marks:
+      - {id: cut, kind: highlight, at: ["inner:1/*", "inner:2/*"], tone: bad, reveal: outer-filter}
+
+  - id: filter-forgotten
+    title: The same query without the NULL filter
+    look: sketch
+    say:
+      stages:
+        all-numbered: "Without WHERE mark IS NOT NULL, the NULL rows get numbers too, and they sort last here. Pupil {{given.unmarked}}'s list is all NULL, so a NULL row gets number {{given.first}}."
+        ghost: "Keeping rn = {{given.first}} returns pupil {{given.unmarked}} with class {{given.ghost_class}} and no mark. That row is wrong."
+        right-rows: "With the filter, pupil {{given.unmarked}} has no rows to number, so nothing in that list can be first. Only the filter can empty a list; numbering never does."
+    figures:
+      - id: with-nulls
+        form: grid
+        title: every row numbered
+        reveal: [{id: all-numbered, role: setup, label: the numbers when NULLs stay}]
+        grid:
+          style: table
+          columns: [pupil_id, class_id, mark, rn]
+          from: {each: "{{given.unfiltered}}", pick: ["[0]", "[1]", "[2]", "[3]"], tones: *pupil}
+      - id: wrong-result
+        form: grid
+        title: wrong result
+        reveal: [{id: ghost, role: answer, label: the pupil who should not be there}]
+        grid:
+          style: table
+          columns: [pupil_id, class_id, mark]
+          from: {each: "{{given.too_many}}", pick: ["[0]", "[1]", "[2]"], tones: *pupil}
+      - id: right-result
+        form: grid
+        title: with the filter
+        reveal: [{id: right-rows, role: answer, label: the result when the filter is there}]
+        grid:
+          style: table
+          columns: [pupil_id, class_id, mark]
+          from: {each: "{{given.kept}}", pick: ["[0]", "[1]", "[2]"], tones: *pupil}
+    rows: [[with-nulls, wrong-result], [right-result]]
+    marks:
+      - {id: ghost-first, kind: highlight, at: ["with-nulls:5/3"], tone: bad, reveal: all-numbered}
+      - {id: ghost-row, kind: highlight, at: ["wrong-result:2/*"], tone: bad, reveal: ghost}
+
+  - id: match-top
+    title: The top mark first, then the classes that have it
+    look: sketch
+    say:
+      stages:
+        top-beside: "A grouped query finds each pupil's MAX(mark), and a join puts it beside every row of that pupil. MAX skips NULLs, but pupil {{given.unmarked}} has nothing else, so the top is NULL too."
+        matches: "Keep the rows whose mark equals the top: both of pupil {{given.tied}}'s tied classes match. NULL equals nothing, not even NULL, so pupil {{given.unmarked}} drops out."
+        smallest-class: "Now MIN(class_id) for each pupil is safe, because every row left holds that pupil's top mark. For pupil {{given.tied}} it picks class {{given.tie_low}} over class {{given.tie_high}}."
+    figures:
+      - id: beside-top
+        form: grid
+        title: each row and its pupil's top
+        reveal: [{id: top-beside, role: setup, label: the top mark beside each row}]
+        grid:
+          style: table
+          columns: [pupil_id, class_id, mark, top_mark]
+          from: {each: "{{given.against_top}}", pick: ["[0]", "[1]", "[2]", "[3]"], tones: *pupil}
+      - id: equal
+        form: grid
+        title: equal?
+        reveal: [{id: matches, role: answer, label: the rows that have the top mark}]
+        grid:
+          style: table
+          columns: [match]
+          from: {each: "{{given.against_top}}", pick: ["[4]"], tones: [{is: 'yes', tone: good}, {is: 'no', tone: muted}]}
+      - id: picked
+        form: grid
+        title: the result
+        reveal: [{id: smallest-class, role: answer, label: the smallest class of the matches}]
+        grid:
+          style: table
+          columns: [pupil_id, class_id, mark]
+          from: {each: "{{given.smallest_match}}", pick: ["[0]", "[1]", "[2]"], tones: *pupil}
+    rows: [[beside-top, equal], [picked]]
