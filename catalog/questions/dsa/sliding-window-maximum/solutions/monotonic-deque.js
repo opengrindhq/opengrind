@@ -11,6 +11,11 @@ function maxSlidingWindow(nums, k) {
         const start = Math.max(0, i - k + 1); // the window is start..i
         // The front has left the window.
         if (front < window.length && window[front] < start) front++;
+        // Now and then, cut off the places already left, so the list never holds more than 2k.
+        if (front === k) {
+            window.splice(0, front);
+            front = 0;
+        }
         // The back is no larger than the new number, and it leaves sooner.
         while (window.length > front && nums[window[window.length - 1]] <= nums[i]) window.pop();
         window.push(i);
