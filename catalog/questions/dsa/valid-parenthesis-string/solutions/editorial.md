@@ -12,7 +12,7 @@ It is correct, because no reading is skipped. But `k` stars make 3^k readings, a
 
 ## Track the range of open-bracket counts
 
-Look at the grid once every reading is marked. Many readings land on the same cell, and from there on they face the same characters. So which reading got there doesn't matter. Only the set of possible counts does.
+Look at the grid once every reading is marked. With several stars, many readings land on the same cell, and from there on they face the same characters. So which reading got there doesn't matter. Only the set of possible counts does.
 
 That set never has a gap. A bracket slides the whole row one step. A star lets each count go one left, stay, or go one right, so a block of counts only gets wider. A block is known by its two ends:
 
