@@ -200,7 +200,7 @@ public sealed partial class ListDetailView : UserControl
         if (hasTabs)
         {
             if (!tallies.Any(t => t.Round == round)) round = tallies[0].Round;
-            tabs.Show([.. tallies.Select(t => new RoundTab(t.Round, HomeFile.Shared.RoundOf(t.Round)?.Name ?? t.Round, $"{t.Done:N0} of {t.Questions:N0}"))], round!);
+            tabs.Show([.. tallies.Select(t => new RoundTab(t.Round, HomeFile.Shared.RoundOf(t.Round)?.Name ?? t.Round, $"{t.Done:N0} of {t.Questions.Count:N0}"))], round!);
             // One whose round isn't known is with the first, so no question is on no tab.
             placements = [.. placements.Where(p => (rounds.GetValueOrDefault(p.Item.Id) ?? tallies[0].Round) == round)];
         }
