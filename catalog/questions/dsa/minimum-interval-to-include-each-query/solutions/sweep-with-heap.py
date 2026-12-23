@@ -11,11 +11,12 @@ def min_interval(intervals: list[list[int]], queries: list[int]) -> list[int]:
         q = queries[i]
         while p < len(by_start) and by_start[p][0] <= q:
             left, right = by_start[p]
-            heapq.heappush(open_heap, (right - left + 1, right))
+            size = right - left + 1
+            heapq.heappush(open_heap, (size, right))
             p += 1
         # An interval that ended before q cannot contain any later query, so drop it.
         while open_heap and open_heap[0][1] < q:
-            heapq.heappop(open_heap)
+            expired = heapq.heappop(open_heap)
         if open_heap:
-            answers[i] = open_heap[0][0]
+            answers[i] = smallest = open_heap[0][0]
     return answers
