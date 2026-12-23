@@ -28,7 +28,7 @@ Now we have the right numbers to compare with. But grouping by kind has lost the
 
 ### Step 3: put the average beside each row
 
-We need the rows and the averages together. So we use step 2's query as a table inside `FROM`, and join it back to `venue_tallies` on `tally_kind`.
+We need the rows and the averages together. So we use step 2's query as a table inside `FROM`, and join it back to `venue_tallies` on `tally_kind`. An arrow leads from each average to the rows it belongs to.
 
 <figure data-figure="beside"></figure>
 

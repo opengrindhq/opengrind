@@ -1,4 +1,4 @@
-Each row of `venue_tallies` is one count for one venue. `venue_id` is the venue, which is a business. `tally_kind` is a kind of event, such as 'bookings' or 'complaints'. `tally_count` is how many times that kind was recorded there, a whole number of zero or more. No column is ever NULL.
+Each row of `venue_tallies` is one count for one venue. `venue_id` is the venue, which is a business. `tally_kind` says what was counted, such as 'bookings', 'complaints' or 'events'. `tally_count` is how many of them the venue had, a whole number of zero or more. No column is ever NULL.
 
 A venue has at most one row for each kind, and it may have no row for some kinds.
 
