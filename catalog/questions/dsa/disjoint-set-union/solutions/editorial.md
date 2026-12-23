@@ -1,13 +1,58 @@
+## Relabel the whole set on every union
+
+A union names two elements, but it joins everything already with them. So the hard part is all the elements the call doesn't name.
+
+The simplest way is to give every element a label that names its set. Two elements share a set when their labels are equal, so `find` compares two cells. A union has to rename one of the sets, or part of it would be left behind.
+
+The picture below runs the fourth example. Watch which labels each union changes.
+
+<figure data-figure="relabel"></figure>
+
+It is correct, because the elements of a set always carry the same label. But the labels don't say where a set's elements are. So every joining union reads all `n` labels. Up to `n - 1` unions can join something, and with 10,000 elements that is about 100 million reads.
+
+A join costs O(n) and a `find` costs O(1). The labels take O(n) space.
+
 ## Parent links with rank, size and path shortening
 
-Give each element a parent. At the start every element is its own parent, so each is a set of its own. An element that is its own parent is the representative of its set.
+The renaming is slow because each element holds its set's name itself. Let it hold a link instead: each element points at a parent in its set. One element per set is its own parent. That is the root, and it stands for the whole set.
 
-To find out which set an element is in, follow parent links until you reach a representative. While walking, point each element at its grandparent, which shortens the path for later searches. Two elements are in the same set when they reach the same representative.
+To name an element's set, climb the links to the root. **To join two sets, change one link: point one root at the other.** Everything under the moved root now climbs to the new one, with nothing renamed.
 
-To merge two sets, find both representatives. If they are the same, do nothing. Otherwise attach the smaller tree under the larger one. Union by rank compares ranks, which are upper bounds on tree height, and raises the rank only when the two are equal. Union by size compares the number of elements in each set. Both keep trees shallow, and both update the size and rank of the new representative.
+The link that moves has to be a root's. The picture below shows what goes wrong when a union moves the element itself.
 
-Each operation costs close to constant time. Precisely, it is `O(alpha(n))`, where alpha is the inverse Ackermann function, which grows so slowly that it is effectively constant. The space is `O(n)`.
+<figure data-figure="lost-link"></figure>
 
-## Walkthrough
+### Which root goes under the other
 
-Take the first example with 5 elements. Union 0 and 1: both have rank 0, so 1 goes under 0 and the rank of 0 becomes 1. Union 2 and 3: 3 goes under 2. Now find(0, 1) walks from 1 up to 0, and from 0 it stays at 0. Both give representative 0, so the answer is true. Find(1, 2) reaches 0 from 1, and 2 is its own representative, so the answer is false.
+Every link on the way up costs a step, so the trees should stay shallow. Two rules do that, and each needs one number at the root.
+
+- **By rank:** the root with the lower rank goes under the other. Rank is a ceiling on the longest climb in the tree. It starts at 0. Hanging a lower rank under a higher one keeps the ceiling true, so rank goes up by one only on a tie.
+- **By size:** the root of the smaller set goes under the other. An element gets one link further from its root only when its set at least doubles.
+
+The picture below runs both on the same example. Watch the arrows: a union adds one at most, however many elements it joins. The last call also shortens a path, which comes next.
+
+<figure data-figure="forest"></figure>
+
+### Shorten the path while climbing
+
+A climb passes elements that all lead to the same root. So the code moves each one it stops at up to its grandparent, then jumps there. This is called path halving, a form of path compression.
+
+The picture below asks for the same deep element three times.
+
+<figure data-figure="climb"></figure>
+
+The whole structure is called union-find, or a disjoint set union.
+
+### Why it is correct
+
+Joining roots moves a whole set at once, so nobody is left behind. Moving an element to its grandparent keeps it under the same root. So two elements reach one root exactly when unions have joined their sets.
+
+Three near-misses each fail a test:
+
+- **Comparing parents instead of roots.** On `direct-parent-trap`, the parents of 1 and 3 are 0 and 2, though both climb to 0.
+- **Moving the element instead of its root.** On `overwritten-link-trap`, 0 loses its link to 1, as the picture showed.
+- **Climbing once instead of looping.** On `deep-climb`, one jump to a grandparent stops at 4, not at the root 0.
+
+### Cost
+
+With one of the two rules and path halving, a call takes O(α(n)) time, averaged over all the calls. α is the inverse Ackermann function, which stays below 5 for any input that fits in a computer. If calls mix the two rules, a rank can fall behind the height of its tree. The answers stay right, and halving alone still keeps the average at O(log n). The three lists take O(n) space.

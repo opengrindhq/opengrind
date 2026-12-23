@@ -33,4 +33,5 @@ class DisjointSet:
             self.rank[ru] += 1
 
     def find(self, u: int, v: int) -> bool:
-        return self._root(u) == self._root(v)
+        ru, rv = self._root(u), self._root(v)
+        return ru == rv

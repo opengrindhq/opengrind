@@ -4,34 +4,35 @@ using namespace std;
 
 class DisjointSet {
 public:
-    DisjointSet(int n) : parent(n), rnk(n, 0), sz(n, 1) {
+    DisjointSet(int n) : parent(n), rank(n, 0), size(n, 1) {
         for (int i = 0; i < n; i++) parent[i] = i;
     }
 
     void unionByRank(int u, int v) {
         int ru = root(u), rv = root(v);
         if (ru == rv) return;
-        if (rnk[ru] < rnk[rv]) swap(ru, rv);
+        if (rank[ru] < rank[rv]) swap(ru, rv);
         parent[rv] = ru;
-        sz[ru] += sz[rv];
-        if (rnk[ru] == rnk[rv]) rnk[ru]++;
+        size[ru] += size[rv];
+        if (rank[ru] == rank[rv]) rank[ru]++;
     }
 
     void unionBySize(int u, int v) {
         int ru = root(u), rv = root(v);
         if (ru == rv) return;
-        if (sz[ru] < sz[rv]) swap(ru, rv);
+        if (size[ru] < size[rv]) swap(ru, rv);
         parent[rv] = ru;
-        sz[ru] += sz[rv];
-        if (rnk[ru] == rnk[rv]) rnk[ru]++;
+        size[ru] += size[rv];
+        if (rank[ru] == rank[rv]) rank[ru]++;
     }
 
     bool find(int u, int v) {
-        return root(u) == root(v);
+        int ru = root(u), rv = root(v);
+        return ru == rv;
     }
 
 private:
-    vector<int> parent, rnk, sz;
+    vector<int> parent, rank, size;
 
     int root(int x) {
         while (parent[x] != x) {
