@@ -1,25 +1,31 @@
 ## Pattern
 
-Use the search order of the tree to walk toward a value, and keep the last bigger node you pass.
+Walk down a search tree with one comparison per node, and keep the best candidate seen so far.
 
 ## Key insight
 
-A bigger value is always to the right, and a smaller one to the left. So a single walk from the root toward `p` visits the candidates in the right order, and the last bigger node you turned left at is the answer.
+A node bigger than `p` beats everything on its right, so keep it and look left for something smaller. A node that is not bigger than `p` is ruled out with everything on its left, so go right. The last node kept is the answer.
 
 ## Questions that lead there
 
-1. Where in the tree are the values bigger than `p`'s value?
-2. When you are at a node bigger than `p`, could it be the answer? Could something smaller and still bigger sit below it?
-3. If `p` has a right subtree, does the answer have to be its top node?
-4. If `p` has no right subtree, which node above it could be the answer?
+1. Show `question`. Which values are bigger than `p`'s value, and which of them is the smallest?
+2. If all the values were in order, where would the answer be?
+3. How does a search tree give you its values in order? Show `list-in-order`, then step through it.
+4. How many nodes did that visit to find one?
+5. Start at the root instead. It is bigger than `p`. Could it be the answer? Could anything on its right beat it?
+6. So where could something better be?
+7. Now you are at a node that is not bigger than `p`. What does that rule out, and where do you go?
+8. Show `keep-candidate`, then step through it. Why is a new candidate always smaller than the old one?
+9. What if `p` has no right side? Show `turned-left-above`, then step through it.
+10. What does the walk return when `p` is the largest value?
 
 ## Traps
 
-- **Ignoring p's right subtree.** The answer can sit inside it. Let them run `right-subtree-min`.
-- **Taking the right child.** The right child is not always the smallest value above p. Let them run `right-subtree-min` as well.
-- **Missing the largest value.** When nothing is bigger, the answer is null, not the last node visited. Let them run `largest-has-none`.
+- **Stopping at p.** The answer can be on p's right. Ask what the walk does when it reaches p. Let them run `right-subtree-min`.
+- **Taking p's right child.** Something smaller can sit on that child's left. Let them run `right-subtree-min` as well.
+- **Forgetting that there may be no answer.** When nothing is bigger, no candidate is kept and the answer is null. Let them run `largest-has-none`.
 
 ## Prerequisites
 
-- The search order of a binary search tree: left is smaller, right is bigger.
-- Walking down a tree with a loop, and keeping a value from the walk.
+- The order of a binary search tree: left is smaller, right is larger.
+- Walking down a tree with a loop.
