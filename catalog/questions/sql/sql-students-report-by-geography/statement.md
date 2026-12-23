@@ -1,4 +1,4 @@
-Each row of `pupils` is one pupil of a music school. No two pupils have the same `pupil_name`. `home_district` is always `harbour`, `hillside` or `riverside`, and a district can have no pupils. No column is ever NULL.
+Each row of `pupils` is one pupil of a music school. No two pupils have the same `pupil_name`. `home_district` is always `harbour`, `hillside` or `riverside`. No column is ever NULL.
 
 Make a report with one column for each district. Each column lists the names of that district's pupils, sorted by `pupil_name`. Row 1 holds the first name of each district, row 2 the second, and so on. The names on one row have nothing else in common.
 

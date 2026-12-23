@@ -10,7 +10,7 @@ The names on one row have nothing to do with each other. They share a row only b
 
 We need a number for each name that says how far down its own list it is. A window function computes a value for each row from a group of related rows, and it keeps every row.
 
-`PARTITION BY home_district` makes the groups, one list for each district. `ORDER BY pupil_name` inside `OVER` sorts each list, and `ROW_NUMBER` counts down it. We call the number `pos`.
+`PARTITION BY home_district` makes the groups, one list for each district. `ORDER BY pupil_name` inside `OVER` sorts each list, and `ROW_NUMBER` counts down it. We call the number `pos`. Names are unique, so there are no ties to break.
 
 <figure data-figure="numbering"></figure>
 
@@ -18,7 +18,7 @@ The order inside `OVER` decides everything here. Ordering by `pupil_id` gives nu
 
 ### Make one row for each position
 
-The report needs a row for position 1, one for position 2, and so on. We build them with a recursive query, one that keeps adding a row made from the last. It starts at 1 and adds one each time, up to the number of pupils.
+The report needs a row for position 1, one for position 2, and so on. We make those rows first, so that none depends on one district's list. We build them with a recursive query, one that keeps adding a row made from the last. It starts at 1 and adds one each time, up to the number of pupils.
 
 That is usually too many rows. The longest list decides how many we keep.
 
@@ -28,13 +28,13 @@ On an empty table there is no longest list, so the limit is `NULL`. No row passe
 
 ### Attach the names
 
-Now join each position to the names that carry its number.
+Now a `LEFT JOIN` gives each position the names that carry its number. In the query the `WHERE` comes after this join. It tests only `n`, so filtering first, as the pictures do, gives the same rows.
 
 <figure data-figure="match"></figure>
 
 ### Turn the districts into columns
 
-The join gives one row for each name, and we want one row for each position. Two steps do it. A `CASE` for each district puts the name in its own column. Then `GROUP BY` folds the rows of one position together.
+The join gives one row for each name, and we want one row for each position. Two steps do it. A `CASE` for each district puts the name in its own column, and gives `NULL` for a name from another district. Then `GROUP BY` folds the rows of one position together, and `ORDER BY` puts the positions in order.
 
 <figure data-figure="pivot"></figure>
 
@@ -54,7 +54,7 @@ The report must keep a column for a district even when nobody lives there.
 
 <figure data-figure="empty-district"></figure>
 
-Here is the whole query.
+### The whole query
 
 ```sql
 WITH RECURSIVE slots(n) AS (
@@ -105,9 +105,11 @@ This is the one to write in an interview, once you can say why no position is mi
 
 Say two things before you write. A name's row is its place inside its own district, and the longest list decides how many rows there are.
 
-Test it on small tables: ids that are not in name order, harbour as the shortest list, a district with nobody in it, one pupil, and no pupils. No column holds `NULL` and names are unique, so there are no ties to break.
+Test it on small tables: ids that are not in name order, harbour as the shortest list, a district with nobody in it, one pupil, and no pupils. No column holds `NULL` and no two names are equal, so neither needs a test.
 
-The numbering reads each pupil once and sorts them by district and name. An index on district and name gives them already in that order, which can remove the sort. A mid-level answer numbers each list and folds the rows with `MAX`. A senior answer also takes the row count from the longest list without being asked, and says when the list of positions can go.
+The numbering reads each pupil once and sorts them by district and name. An index on district and name gives them already in that order, which can remove the sort. The list of positions reads the table twice more to count pupils, and the shorter form avoids that.
+
+A mid-level answer numbers each list and folds the rows with `MAX`. A senior answer also takes the row count from the longest list without being asked, and says when the list of positions can go.
 
 ### Check yourself
 
@@ -120,7 +122,7 @@ The numbering reads each pupil once and sorts them by district and name. An inde
 
 ## Find the name at each position by counting
 
-A name's place can also come from a count. If two hillside names sort before a name, that name is third.
+We can also find a name's place without `ROW_NUMBER`, by counting. If two hillside names sort before a name, that name is third.
 
 <figure data-figure="counting"></figure>
 
