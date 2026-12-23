@@ -79,7 +79,7 @@ Test it on small tables:
 - two loaves with the same name and the same price at one shop, which must give two rows;
 - an empty table, which must return nothing.
 
-The query scans the table three times, once for each shop. The work grows with loaves times shops. An index on a price column helps only when few loaves have a price there, because otherwise most rows are read anyway.
+The query scans the table three times, once for each shop. The work grows with loaves times shops. An index on a price column helps when few loaves have a price there. Otherwise most rows are read anyway.
 
 A mid-level answer stacks the three blocks with the right filter. A senior answer also says why `UNION` would lose a loaf, and what a fourth shop costs. With this table, a new shop means a new column and a new block. A table with one row for each loaf and shop would need neither.
 
@@ -92,11 +92,13 @@ A mid-level answer stacks the three blocks with the right filter. A senior answe
 
 ## Pair with a shop list and pick the column
 
-We can also make all the rows first and choose the prices after. A `CROSS JOIN` pairs every row of one table with every row of another. Here it pairs each loaf with each of the three shop names.
+We can also make all the rows first and choose the prices after. The query writes a small list of the three shop names. A `CROSS JOIN`, which pairs every row of one table with every row of another, puts each loaf beside each name.
+
+<figure data-figure="shop-list"></figure>
+
+Each pair now needs its price. A `CASE` returns a different column for each shop name, and the filter is written once.
 
 <figure data-figure="pairs"></figure>
-
-The `CASE` returns a different column for each shop name, and the filter is written once.
 
 ```sql
 SELECT loaf_name, store_name, price
@@ -114,6 +116,6 @@ FROM (
 WHERE price IS NOT NULL;
 ```
 
-The filter sits outside because `price` has to be worked out before it can be tested. Some databases also want a name after the closing bracket, such as `AS picked`.
+The filter sits outside because a `WHERE` runs before the `SELECT` beside it. The inner query has to work out `price` before it can be tested. Some databases also want a name after the closing bracket, such as `AS picked`.
 
 This version can read the loaves once, which helps when `loaf_prices` is itself a slow query. But a shop name matched to the wrong column gives wrong prices and no error. For three shops, the stacked blocks are easier to read and check.

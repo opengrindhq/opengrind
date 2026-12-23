@@ -1,4 +1,4 @@
-A bakery sells loaves at three shops: Harbour, Hill and Mill. Each row of `loaf_prices` is one loaf, with its price at each shop in `price_harbour`, `price_hill` and `price_mill`. NULL means that the shop does not sell the loaf. A price of 0 is a real price: the loaf is free there.
+A bakery sells loaves at three shops: Harbour, Hill and Mill. Each row of `loaf_prices` is one loaf, with its own `loaf_id` and its price at each shop in `price_harbour`, `price_hill` and `price_mill`. NULL means that the shop does not sell the loaf. A price of 0 is a real price: the loaf is free there.
 
 `loaf_name` is never NULL. Two loaves can have the same name, and each keeps its own rows in the result.
 

@@ -30,6 +30,7 @@ tables:
       SELECT l.loaf_id, l.loaf_name, s.store_name
       FROM loaf_prices l CROSS JOIN (SELECT 'Harbour' AS store_name UNION ALL SELECT 'Hill' UNION ALL SELECT 'Mill') s
       ORDER BY l.loaf_id, s.store_name
+    shops: SELECT store_name FROM (SELECT 'Harbour' AS store_name UNION ALL SELECT 'Hill' UNION ALL SELECT 'Mill') ORDER BY store_name
     picked: |
       SELECT CASE s.store_name WHEN 'Harbour' THEN l.price_harbour WHEN 'Hill' THEN l.price_hill ELSE l.price_mill END
       FROM loaf_prices l CROSS JOIN (SELECT 'Harbour' AS store_name UNION ALL SELECT 'Hill' UNION ALL SELECT 'Mill') s
@@ -48,6 +49,8 @@ tables:
     n_prices: {value: true, sql: "SELECT COUNT(price_harbour) + COUNT(price_hill) + COUNT(price_mill) FROM loaf_prices"}
     n_merged: {value: true, sql: "SELECT COUNT(*) FROM (SELECT loaf_name, 'Harbour', price_harbour FROM loaf_prices WHERE price_harbour IS NOT NULL UNION SELECT loaf_name, 'Hill', price_hill FROM loaf_prices WHERE price_hill IS NOT NULL UNION SELECT loaf_name, 'Mill', price_mill FROM loaf_prices WHERE price_mill IS NOT NULL)"}
     n_loaves: {value: true, sql: "SELECT COUNT(*) FROM loaf_prices"}
+    n_shops: {value: true, sql: "SELECT COUNT(*) FROM (SELECT 'Harbour' UNION ALL SELECT 'Hill' UNION ALL SELECT 'Mill')"}
+    n_blank: {value: true, sql: "SELECT 3 * COUNT(*) - COUNT(price_harbour) - COUNT(price_hill) - COUNT(price_mill) FROM loaf_prices"}
     n_pairs: {value: true, sql: "SELECT COUNT(*) FROM loaf_prices CROSS JOIN (SELECT 'Harbour' UNION ALL SELECT 'Hill' UNION ALL SELECT 'Mill')"}
   answer: stacked
 figures:
@@ -96,7 +99,6 @@ figures:
         grid:
           style: table
           columns: [loaf_id, loaf_name, price_harbour]
-          tones: [{is: "NULL", tone: muted}]
           from: {each: "{{given.loaves}}", pick: ["[0]", "[1]", "[2]"]}
       - id: test
         form: card
@@ -133,7 +135,7 @@ figures:
     say:
       stages:
         mill: "Mill has a price of {{given.mill_price}}, a free loaf at {{given.free_price}}, and two loaves it doesn't sell. The first two must stay and the NULLs must go."
-        above: "Keeping prices above zero drops the NULLs. It also drops loaf {{given.free_id}}, the free {{given.free_name}}, which is wrong."
+        above: "A comparison with NULL is never true, so 'above zero' drops the NULLs. Zero isn't above zero either, so it wrongly drops loaf {{given.free_id}}, the free {{given.free_name}}."
         zeroed: "Turning NULL into zero and keeping every row is wrong too. Loaves {{given.mill_blank_id}} and {{given.unsold_id}} now look free, though Mill doesn't sell them."
         present: "IS NOT NULL asks only whether a price is there. {{given.free_price}} is a price, so loaf {{given.free_id}} stays, and only the NULLs go."
     figures:
@@ -253,14 +255,59 @@ figures:
       - {id: both-kept, kind: highlight, at: ["every:1/*", "every:2/*"], tone: accent, reveal: every}
       - {id: one-left, kind: highlight, at: ["merged:1/*"], tone: bad, reveal: merged}
 
-  - id: pairs
+  - id: shop-list
     title: Every loaf paired with every shop
     look: sketch
     say:
       stages:
-        paired: "Another way: pair each of the {{given.n_loaves}} loaves with each shop's name. That gives {{given.n_pairs}} rows, sold or not."
-        picked: "A CASE reads store_name and picks that shop's price column. {{given.free_name}} takes price_harbour in its first row and price_mill in its last."
-        cut: "One WHERE then drops every row whose picked price is NULL. The {{given.n_prices}} rows left are the same ones the three blocks gave."
+        names: "Another way starts from a list of shops. No table holds one, so the query writes its own: one short SELECT for each name."
+        paired: "CROSS JOIN puts every loaf beside every name in that list. {{given.n_loaves}} loaves and {{given.n_shops}} names give {{given.n_pairs}} rows, whether the shop sells the loaf or not."
+    figures:
+      - id: loaves
+        form: grid
+        title: loaf_prices
+        reveal: [{id: names, role: setup, label: the loaves and a list of shop names}]
+        grid:
+          style: table
+          columns: [loaf_id, loaf_name]
+          from: {each: "{{given.loaves}}", pick: ["[0]", "[1]"]}
+      - id: shops
+        form: grid
+        title: the shop list
+        reveal: [{id: names, role: setup, label: the loaves and a list of shop names}]
+        grid:
+          style: table
+          columns: [store_name]
+          tones: *shops
+          from: {each: "{{given.shops}}", pick: ["[0]"]}
+      - id: listed
+        form: card
+        title: how the query writes the list
+        reveal: [{id: names, role: setup, label: the loaves and a list of shop names}]
+        card:
+          lines:
+            - {text: "SELECT 'Harbour' AS store_name"}
+            - {text: "UNION ALL SELECT 'Hill'"}
+            - {text: "UNION ALL SELECT 'Mill'"}
+      - id: paired
+        form: grid
+        title: after the CROSS JOIN
+        reveal: [{id: paired, role: answer, label: a row for each loaf at each shop}]
+        grid:
+          style: table
+          columns: [loaf_id, loaf_name, store_name]
+          tones: *shops
+          from: {each: "{{given.pairs}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[loaves, shops], [listed], [paired]]
+
+  - id: pairs
+    title: One price picked for each pair
+    look: sketch
+    say:
+      stages:
+        paired: "Each pair needs one price: this loaf's price at this shop. It sits in a different column for each shop."
+        picked: "CASE reads store_name and returns that shop's price column. {{given.free_name}} gets price_harbour in its first row and price_mill in its third."
+        cut: "The CASE runs in an inner query, so the WHERE around it can test the picked price. It drops {{given.n_blank}} NULLs and leaves the same {{given.n_prices}} rows as before."
     figures:
       - id: paired
         form: grid
@@ -269,7 +316,6 @@ figures:
         grid:
           style: table
           columns: [loaf_id, loaf_name, store_name]
-          tones: *shops
           from: {each: "{{given.pairs}}", pick: ["[0]", "[1]", "[2]"]}
       - id: picked
         form: grid
@@ -278,16 +324,25 @@ figures:
         grid:
           style: table
           columns: [price]
-          tones: [{is: "NULL", tone: muted}]
           from: {each: "{{given.picked}}", pick: ["[0]"]}
+      - id: choose
+        form: card
+        title: "inner query: pick the price"
+        reveal: [{id: picked, role: answer, label: the price the CASE picks}]
+        card:
+          lines:
+            - {text: "CASE store_name"}
+            - {text: "WHEN 'Harbour' THEN price_harbour"}
+            - {text: "WHEN 'Hill' THEN price_hill"}
+            - {text: "ELSE price_mill END AS price"}
       - id: filter
         form: card
-        title: the filter, once
+        title: "around it: one filter"
         reveal: [{id: cut, role: answer, label: the rows with no price taken out}]
         card:
           lines:
             - {text: "WHERE price IS NOT NULL"}
-    rows: [[paired, picked], [filter]]
+    rows: [[paired, picked], [choose], [filter]]
     marks:
       - {id: gone-pair, kind: highlight, at: ["paired:1/*", "paired:4/*", "paired:8/*", "paired:9/*", "paired:10/*", "paired:11/*"], tone: bad, reveal: cut}
       - {id: gone, kind: highlight, at: ["picked:1/*", "picked:4/*", "picked:8/*", "picked:9/*", "picked:10/*", "picked:11/*"], tone: bad, reveal: cut}

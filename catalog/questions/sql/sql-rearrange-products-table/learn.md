@@ -13,11 +13,12 @@ Each filled price becomes a row, not each loaf. The shop's name is only a column
 3. Mill has a price, a free loaf and two empty prices (picture: blank-or-free). What does each test do to the free loaf and to the empty prices?
 4. You have a block that works for Harbour (picture: stack). What changes for Hill and for Mill, and how do the three blocks become one result?
 5. Two loaves called Plain cost the same at Harbour (picture: same-rows). What happens to them if the database removes repeated rows?
-6. Suppose you pair every loaf with every shop's name first (picture: pairs). How would each row find its price, and which rows go at the end?
+6. Suppose you pair every loaf with every shop's name first (picture: shop-list). Where does the list of names come from, and how many rows do you get?
+7. Each pair needs one price (picture: pairs). How does a row find the right column, and which rows go at the end?
 
 ## Traps
 
-- **Dropping the free loaf.** They keep only prices above zero. Ask: "Rye costs nothing at Mill. Does Mill sell Rye?" Let them run `zero-price`.
+- **Dropping the free loaf.** They keep only prices above zero. Ask: "A loaf costs nothing at one shop. Does that shop sell it?" Let them run `zero-price`.
 - **Merging two loaves.** They stack the blocks in the way that removes repeated rows. Ask: "Two loaves are called Plain and cost the same at Harbour. How many rows should there be?" Let them run `duplicate-rows`.
 - **Showing blanks as free.** They turn each NULL into zero and keep every row. Ask: "Bagel is sold nowhere. What does your result say it costs?" Let them run `all-prices-null`.
 
