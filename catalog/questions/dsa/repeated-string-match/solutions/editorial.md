@@ -18,13 +18,13 @@ When every start in the first copy fails, the answer is -1. Watch the last row i
 
 ### Cost
 
-There are `|a|` starts, and each may compare all of `b`. That is O(|a| × |b|) time, up to 100 million comparisons here. It stores a few numbers, so it is O(1) space. Strings such as `aaaa…` make it slow: each start agrees for a long way, then the next one reads the same letters again.
+There are `|a|` starts, and each may compare all of `b`. That is O(|a| × |b|) time, up to 100 million comparisons here. It stores a few numbers, so it is O(1) space. It is slow when `a` is all `a`'s and `b` is `a`'s ending in one `b`: every start agrees for a long way, then fails, and the next one reads the same letters again.
 
 ## Fewest long-enough copies, then one more
 
 We can leave the comparing to a substring search, if we know how many copies to join.
 
-Fewer letters than `b` can never hold `b`. So start from the fewest copies that are long enough: `|b| / |a|`, rounded up. Call it `copies`.
+A joined string shorter than `b` can never hold it. So start from the fewest copies that are long enough: `|b| / |a|`, rounded up. Call it `copies`.
 
 That may still be too few, because a late start pushes `b` past the end. But the start is inside the first copy, so it pushes `b` by less than one copy. **One more copy is room for every start.**
 
