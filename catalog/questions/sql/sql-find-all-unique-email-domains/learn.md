@@ -1,31 +1,32 @@
 ## Pattern
 
-Grouping text values where one value can be written in more than one way.
+Count rows by a piece of text cut from a longer one, when the same value can be typed in more than one way.
 
 ## Key insight
 
-Two spellings of one domain count as one only after you make them the same. Tidy the text first, then filter and count. Filtering or grouping on the raw text gives wrong counts.
+The database groups text that is exactly the same. So give each domain one spelling first: cut out the text after the at-sign and make it lower case. Every later step, the test for `.com`, the grouping and the sort, then reads that one spelling.
 
 ## Questions that lead there
 
-1. In the example, which members share a domain, and what do their addresses look like?
-2. Is there an address in the example that does not end in .com? Which member uses it, and should that member be counted?
-3. Suppose one member typed their domain in capitals. Would your query still put them with everyone else at the same domain?
-4. Does your query treat a subdomain and its parent as one domain? Should it?
-5. Which member has no address on file, and what does your query do with that row before counting?
-6. Once every domain is written the same way, how would you keep only the ones that end in .com and count each one?
-7. In what order should the rows come back, and can a domain appear twice?
+1. Six members have these addresses. Which domains should be in the answer, and who uses each one? (picture: members)
+2. How could you find where the domain starts in Ada's address? What happens to Tom, who has no address? (picture: cut)
+3. Ada, Mia and Zoe use one domain. If you group by the text as typed, how many rows do they give, and why? (picture: spellings)
+4. What could you do to the text so that all three fall into one group? (picture: spellings)
+5. Raj's domain has .com in the middle. How do you ask for .com at the very end? (picture: ending)
+6. Suppose the test for .com runs on the typed text and tells capitals from small letters. Whose row is lost? (picture: too-early)
+7. Four rows are left. What does each clause do to turn them into the answer? (picture: counted)
+8. Someone keeps only the last two parts of each domain. What happens to Leo? (picture: shorten)
 
 ## Traps
 
-- **Grouping the raw text.** They group the domain as typed, so one domain splits in two. Ask: Are two spellings that differ only in capitals the same domain? Run `uppercase-domain`.
-- **Testing the ending before tidying.** They check the ending on the capitals as typed, so a domain typed in capitals is dropped. Ask: Does a domain typed in capitals still end in .com for your test? Run `uppercase-domain`.
-- **Lookalike endings.** They match any domain that contains com. Ask: Does a domain with com in the middle but ending in .org count? Run `org-domain`.
-- **Merging subdomains.** They cut each domain down to its last two parts. Ask: Is a subdomain the same domain as its parent? Run `subdomain-domain`.
+- **Grouping the typed text.** The candidate groups by the domain as it was typed, so one domain comes back in several rows. Ask: "Two members typed the same domain with different capitals. How many rows should they give?" Let them run `uppercase-domain`.
+- **Testing the ending too early.** The candidate tests the typed text with a test that tells capitals from small letters, so an ending in capitals is lost. Ask: "Mo typed the whole domain in capitals. Does your test keep that row?" Let them run `uppercase-domain`.
+- **Looking for .com anywhere.** The candidate puts a wildcard after .com as well, so a domain that ends in .com.au passes. Ask: "What are the last letters of Raj's domain?" Let them run `one-of-each`.
+- **Merging subdomains.** The candidate keeps only the last two parts of each domain. Ask: "Dee and Eli have different domains. Does your result still show both?" Let them run `subdomain-domain`.
 
 ## Prerequisites
 
-- Reading part of a text column.
+- Finding a character in a text, and copying the text after it.
+- Testing text against a pattern with `LIKE`, where `%` stands for any text.
 - Grouping rows and counting each group.
-- Letter case can make two values look different.
-- Filtering rows with a test on text.
+- NULL: a function of NULL is NULL, and a test on it is never true.
