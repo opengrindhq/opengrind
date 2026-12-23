@@ -6,29 +6,41 @@ SCALES = [(1_000_000_000, "Billion"), (1_000_000, "Million"), (1_000, "Thousand"
 
 
 def below_thousand(n):
+    hundreds = n // 100
+    tail = n % 100
+    tens = tail // 10
+    ones = tail % 10
     words = []
-    if n >= 100:
-        words += [ONES[n // 100], "Hundred"]
-    rest = n % 100
-    if rest >= 20:
-        words.append(TENS[rest // 10])
-        if rest % 10:
-            words.append(ONES[rest % 10])
-    elif rest >= 10:
-        words.append(TEENS[rest - 10])
-    elif rest:
-        words.append(ONES[rest])
-    return words
+    if hundreds > 0:
+        words += [ONES[hundreds], "Hundred"]
+    if tail >= 20:
+        words.append(TENS[tens])
+        if ones > 0:
+            words.append(ONES[ones])
+    elif tail >= 10:
+        words.append(TEENS[ones])
+    elif tail > 0:
+        words.append(ONES[ones])
+    text = " ".join(words)
+    return text
 
 
 def number_to_words(num):
     if num == 0:
         return "Zero"
-    words = []
+    parts = []
+    rest = num
     for value, scale in SCALES:
-        group = num // value
-        if group:
-            words += below_thousand(group) + [scale]
-        num %= value
-    words += below_thousand(num)
-    return " ".join(words)
+        block = rest // value
+        rest %= value
+        if block > 0:
+            spelled = below_thousand(block)
+            said = spelled + " " + scale
+            parts.append(said)
+        else:
+            said = ""  # a block of zeros says nothing
+    block = rest
+    if block > 0:
+        last = below_thousand(block)  # no scale word
+        parts.append(last)
+    return " ".join(parts)
