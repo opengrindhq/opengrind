@@ -2,9 +2,11 @@ def pairs_with_sum(values: list[int], k: int) -> list[list[int]]:
     left, right = 0, len(values) - 1
     result = []
     while left < right:
-        total = values[left] + values[right]
+        low = values[left]
+        high = values[right]
+        total = low + high
         if total == k:
-            result.append([values[left], values[right]])
+            result.append([low, high])
             left += 1
             right -= 1
         elif total < k:
