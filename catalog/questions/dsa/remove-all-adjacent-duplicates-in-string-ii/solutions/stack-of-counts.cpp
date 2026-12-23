@@ -1,25 +1,27 @@
 #include <string>
-#include <utility>
 #include <vector>
 using namespace std;
 
 class Solution {
 public:
     string removeDuplicates(string s, int k) {
-        vector<pair<char, int>> runs;
+        vector<char> letters;
+        vector<int> counts;
         for (char ch : s) {
-            if (!runs.empty() && runs.back().first == ch) {
-                runs.back().second++;
-                if (runs.back().second == k) {
-                    runs.pop_back();
+            if (!letters.empty() && letters.back() == ch) {
+                counts.back()++;
+                if (counts.back() == k) {
+                    letters.pop_back();
+                    counts.pop_back();
                 }
             } else {
-                runs.push_back({ch, 1});
+                letters.push_back(ch);
+                counts.push_back(1);
             }
         }
         string out;
-        for (const auto& run : runs) {
-            out.append(run.second, run.first);
+        for (size_t i = 0; i < letters.size(); i++) {
+            out.append(counts[i], letters[i]);
         }
         return out;
     }

@@ -1,6 +1,10 @@
-You get a string `s` and a number `k`. One removal takes `k` equal letters that sit next to each other in `s`, deletes them, and joins the two sides together. Keep making removals until no `k` equal letters sit next to each other.
+You get a string `s` and an integer `k`. One removal deletes `k` equal letters that stand side by side in `s`, and joins the two ends.
 
-Return the string that is left. Any order of removals leads to the same final string.
+Keep making removals until no `k` equal letters stand side by side. Letters that a removal brings together count too.
+
+Return the string that is left. It may be empty. Any order of removals leaves the same string.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

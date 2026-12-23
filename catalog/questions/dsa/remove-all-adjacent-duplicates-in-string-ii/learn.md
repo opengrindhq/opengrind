@@ -1,25 +1,33 @@
 ## Pattern
 
-Read the string once and keep a record of the letters you have kept, grouped by how many copies sit in a row at the end.
+A stack of runs: each entry is a letter and how many of it stand in a row, and a run leaves when its count reaches k.
 
 ## Key insight
 
-Removing a group only joins the letters on either side of it, and those are the last kept letters. So you only ever need to check the end of what you have kept, and the groups there tell you whether a new run has formed.
+Deleting a run only joins the last letter kept with the next letter read. So the run on top of the stack is the only one that can grow, and every run needs to remember its own count.
 
 ## Questions that lead there
 
-1. If you delete one group, which letters end up next to each other?
-2. After a deletion, could the new neighbours form a group of k? Where are they in what you kept?
-3. How would you know how many copies of the last kept letter sit at the end?
-4. What should you record about each kept letter so that you know when to remove it?
-5. What does the record look like after a group of k is removed?
+1. Show `question`. Which letters can go here, and what stands side by side afterwards?
+2. What if you just do what the question says, one removal at a time? Show `delete-and-search`, then step through it.
+3. No three `a`'s touched at first. What made them neighbours?
+4. How much of the string does each pass read again? How many passes could 100,000 letters need when k is 2?
+5. Now read only once. A run has just been deleted: which two letters meet?
+6. So which part of what you kept can the next letter join?
+7. What must you remember about that part to know when it is full? Show `runs-on-stack`, then step through it.
+8. After the `b`'s go, how does the stack know that two `a`'s are waiting?
+9. What if the same letter waits lower down, with another run on top? Show `same-letter-below`, then step through it.
+10. Would one count for the whole string do? Show `count-forgotten`, then step through it.
+11. The string is over. How do you turn the stack into the answer?
 
 ## Traps
 
-- **Deleting runs from the original string.** Ask what happens when two short runs meet after a longer one goes. Let them run `merge-after-removal`.
-- **Forgetting the group left behind.** Ask how many equal letters sit at the end right after a group is removed. Let them run `nested-pair`.
+- **Handling each run of the original string once.** Ask: "After the b's go, what stands beside the first two a's?" Let them run `merge-after-removal`.
+- **Setting the count to zero after a removal.** Ask: "How many equal letters stand at the end now?" Let them run `nested-pair`.
+- **Deleting a whole long run.** Ask: "If seven equal letters stand in a row and k is 3, how many stay?" Let them run `one-long-run`.
+- **Writing each letter once at the end.** Ask what the count of a run that stays is for. Let them run `runs-too-short`.
 
 ## Prerequisites
 
-- Strings and walking through one in order.
-- Keeping a growing list and changing its end.
+- Strings and one pass over their letters.
+- A list you can add to and take from at one end.
