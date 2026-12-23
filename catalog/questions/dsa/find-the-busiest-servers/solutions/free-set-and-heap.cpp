@@ -11,7 +11,6 @@ public:
         // Fenwick tree over server numbers 1..k, counting the free servers.
         vector<int> tree(k + 1, 0);
         for (int i = 1; i <= k; i++) tree[i] = i & -i;
-        int freeTotal = k;
         int top = 1;
         while (top * 2 <= k) top *= 2;
 
@@ -37,25 +36,27 @@ public:
         priority_queue<pair<long long, int>, vector<pair<long long, int>>, greater<pair<long long, int>>> busy;
         vector<int> handled(k, 0);
         for (int i = 0; i < (int)arrival.size(); i++) {
+            int start = i % k;
             long long t = arrival[i];
             while (!busy.empty() && busy.top().first <= t) {
                 update(busy.top().second + 1, 1);
                 busy.pop();
-                freeTotal++;
             }
-            if (freeTotal == 0) continue;
-            int before = prefix(i % k);
-            int server = kthFree(freeTotal > before ? before + 1 : 1) - 1;
+            if ((int)busy.size() == k) continue;  // dropped: nobody takes it
+            int before = prefix(start);  // free servers numbered below the preferred one
+            // Skip those, or wrap to the lowest free server when none lies ahead.
+            int pick = k - (int)busy.size() > before ? before + 1 : 1;
+            int server = kthFree(pick) - 1;
             update(server + 1, -1);
-            freeTotal--;
-            busy.push({t + load[i], server});
+            long long finish = t + load[i];
+            busy.push({finish, server});
             handled[server]++;
         }
 
         int best = *max_element(handled.begin(), handled.end());
-        vector<int> result;
+        vector<int> busiest;
         for (int s = 0; s < k; s++)
-            if (handled[s] == best) result.push_back(s);
-        return result;
+            if (handled[s] == best) busiest.push_back(s);
+        return busiest;
     }
 };

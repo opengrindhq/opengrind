@@ -3,25 +3,26 @@ class Solution {
         // Fenwick tree over server numbers 1..k, counting the free servers.
         int[] tree = new int[k + 1];
         for (int i = 1; i <= k; i++) tree[i] = i & -i;
-        int freeTotal = k;
         int top = 1;
         while (top * 2 <= k) top *= 2;
 
         PriorityQueue<long[]> busy = new PriorityQueue<>((a, b) -> Long.compare(a[0], b[0]));
         int[] handled = new int[k];
         for (int i = 0; i < arrival.length; i++) {
+            int start = i % k;
             long t = arrival[i];
             while (!busy.isEmpty() && busy.peek()[0] <= t) {
                 long[] done = busy.poll();
                 update(tree, (int) done[1] + 1, 1);
-                freeTotal++;
             }
-            if (freeTotal == 0) continue;
-            int before = prefix(tree, i % k);
-            int server = kthFree(tree, top, freeTotal > before ? before + 1 : 1) - 1;
+            if (busy.size() == k) continue; // dropped: nobody takes it
+            int before = prefix(tree, start); // free servers numbered below the preferred one
+            // Skip those, or wrap to the lowest free server when none lies ahead.
+            int pick = k - busy.size() > before ? before + 1 : 1;
+            int server = kthFree(tree, top, pick) - 1;
             update(tree, server + 1, -1);
-            freeTotal--;
-            busy.add(new long[] {t + load[i], server});
+            long finish = t + load[i];
+            busy.add(new long[] {finish, server});
             handled[server]++;
         }
 
@@ -29,10 +30,10 @@ class Solution {
         for (int h : handled) best = Math.max(best, h);
         int count = 0;
         for (int h : handled) if (h == best) count++;
-        int[] result = new int[count];
+        int[] busiest = new int[count];
         int at = 0;
-        for (int s = 0; s < k; s++) if (handled[s] == best) result[at++] = s;
-        return result;
+        for (int s = 0; s < k; s++) if (handled[s] == best) busiest[at++] = s;
+        return busiest;
     }
 
     private static void update(int[] tree, int i, int delta) {

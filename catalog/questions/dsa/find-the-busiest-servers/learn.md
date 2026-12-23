@@ -1,28 +1,33 @@
 ## Pattern
 
-A simulation of jobs arriving on a ring of servers, where each arrival needs a fast answer about which servers are free.
+A simulation in arrival order, with a min-heap of busy servers by finish time and a Fenwick tree that counts the free servers by number.
 
 ## Key insight
 
-Each request needs two answers: which servers have finished by its arrival time, and which free server comes first from its preferred number, wrapping around if needed. Release finished servers in finish-time order as time moves on, and track free servers by number so the next one can be found quickly. Then no request has to check every server.
+Count the free servers numbered below the first choice. Skip that many, and the next free one is the server the walk would find. If none lies ahead, take the lowest free one.
 
 ## Questions that lead there
 
-1. If you handled one request at a time, how would you decide which server takes it? What would that cost with 100,000 requests and 100,000 servers?
-2. Before a request arrives, which servers could still be busy? Which ones are certainly free?
-3. When does a server become free again? How could you know that without rechecking every server each time?
-4. Once you know the free servers, how do you find the first one at or after the preferred number? What happens when none is above it?
-5. Which of those two lookups is slow in a plain list? What kind of structure answers how many free servers lie below a number?
-6. How would that structure change when a server becomes busy, and when it becomes free again?
+1. Show `question`. Who gets each request while every server is free?
+2. How would you find the server for one request with no cleverness? Show `walk`, then step through it.
+3. At the fifth request, every box in the column is filled. What happens to it?
+4. At the last request, the walk runs off the bottom. Where does it go on?
+5. With 50,000 servers, nearly all busy, how many does one request look at?
+6. Which servers have finished when a request arrives? What would tell you the next one to finish at once?
+7. In one column, suppose you know how many free servers are below the first choice. Which free server do you want, counting from the top?
+8. What if that count is every free server there is? Show `count`, then step through it.
+9. What can count the free servers below a number, and find free server number `r`, without looking at each one?
+10. Does a dropped request change who is offered the next one first? Look at the fifth and sixth requests in `count` again.
 
 ## Traps
 
-- **Strict release.** The candidate treats a server as free only once its finish time is strictly past. Ask: at the instant a request arrives, has the server's job already ended? Let them run `release-on-arrival`.
-- **No wrap.** The candidate searches upward from the preferred server and drops the request if nothing is free above it. Ask: what should happen when the preferred server is busy and the only free server has a lower number? Let them run `wrap-needed`.
-- **Counting turns by handled requests.** The candidate moves the preferred server using how many requests have been served so far. Ask: does a dropped request still have a place in the list? Let them run `dropped-keeps-turn`.
+- **Busy at the finish time.** Ask: "One request ends at 3 and another arrives at 3. Is the server free?" Let them run `release-on-arrival`.
+- **No wrap.** Ask: "The first choice is the last server, and it is busy. Where do you look next?" Let them run `wrap-needed`.
+- **Losing the turn of a dropped request.** Ask: "Request 2 was dropped. Who is offered request 3 first?" Let them run `dropped-keeps-turn`.
+- **Returning one server on a tie.** Ask: "Two servers handled the same number. What do you return?" Let them run `example-2`.
 
 ## Prerequisites
 
-- Processing events in time order with a priority queue.
-- Prefix counts over a list of 0 and 1 flags.
-- Modulo arithmetic for positions on a ring.
+- A min-heap: adding an item, and removing the smallest.
+- A Fenwick tree: a running count of 0s and 1s that can change, and finding the r-th 1.
+- The remainder `%` for places on a ring.

@@ -1,14 +1,16 @@
-A pool has `k` servers, numbered from `0` to `k - 1`. Requests arrive one after another. A server works on one request at a time, and each request needs a fixed amount of time to finish.
+You run `k` servers, numbered from `0` to `k - 1`. A server works on one request at a time.
 
-Request `i` arrives at time `arrival[i]` and needs `load[i]` time units, so it finishes at `arrival[i] + load[i]`. A server is free again at the exact moment its request finishes, so a request that arrives at that moment can use it.
+Request `i` arrives at time `arrival[i]` and needs `load[i]` units of time. The server that takes it is busy until `arrival[i] + load[i]`. At exactly that moment the server is free again, and can take a request arriving then.
 
-Each request is handled like this:
+Each request is given out like this:
 
-- It is first offered to server `i % k`.
-- If that server is busy, it goes to the next free server with a higher number. If there is none, the search wraps around and starts again from server `0`.
-- If every server is busy when the request arrives, the request is dropped and no server takes it.
+- It is offered to server `i % k` first.
+- If that server is busy, it goes to the next free server with a higher number. After server `k - 1`, the search goes on from server `0`.
+- If every server is busy, the request is dropped. No server takes it.
 
-Return the numbers of the servers that handled the most requests. You may return them in any order.
+Return the numbers of the servers that handled the most requests. If several tie, return all of them, in any order.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
