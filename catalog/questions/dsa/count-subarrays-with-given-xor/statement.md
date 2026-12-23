@@ -1,4 +1,10 @@
-You receive a list of integers, `arr`, and one integer, `target`. Look at every unbroken slice of the list and compute the exclusive-or of the values inside it. Report how many slices produce exactly `target`. A slice may be a single value on its own.
+You get a list of integers `arr` and an integer `target`. A subarray is one or more numbers that sit next to each other in the list. Count the subarrays whose numbers, XORed together, give exactly `target`, and return that count.
+
+XOR compares two numbers in binary, digit by digit: the result has a 1 where the two digits differ and a 0 where they match. The XOR of a single number is the number itself.
+
+Subarrays at different positions count separately, even when they hold the same numbers. If no subarray gives `target`, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
