@@ -1,27 +1,33 @@
 ## Pattern
 
-Binary search over matrix columns combined with 1D linear search for the column maximum.
+Binary search over the columns of a grid that isn't sorted. Each look keeps a side that is sure to hold an answer.
 
 ## Key insight
 
-In 1D peak finding, stepping toward a greater neighbor guarantees finding a peak. In 2D, if we select the global maximum of column mid, vertical neighbors are already dominated. If a horizontal neighbor is strictly larger, a path of increasing values cannot escape back across column mid, guaranteeing that a peak exists on that side.
+Find the middle column's largest cell. If a cell beside it is larger, that cell beats the whole column. So the largest cell on that side beats the column too, and it is a peak.
 
 ## Questions that lead there
 
-1. How do you find a peak in a 1D array in O(log n) time?
-2. If you pick an arbitrary cell in 2D and follow increasing neighbors, will you always reach a peak?
-3. If you fix a column, which entry is the safest candidate to test against horizontal neighbors?
-4. If the column maximum is smaller than its left neighbor, why can we discard the entire right half?
-5. What happens if you pick a local 1D peak of the column instead of its global maximum?
+1. Show `question`. What makes the two green cells peaks? How many neighbours does the corner one have to beat?
+2. Which one cell of any grid is sure to be a peak, and why? Show `scan`, then step through it.
+3. How many cells does that read in a 500 by 500 grid?
+4. Show `wall` up to the middle column. You have read one column. Which of its cells is sure to beat the ones above and below it?
+5. Show the orange cell. The 16 beats 14. What does that say about 16 and the rest of the column?
+6. Drop the column and everything to its right. Can the dropped column beat the largest cell on the left?
+7. So what do you know about that cell? Show the last part of `wall`.
+8. What do you do with the columns that are left? Show `halve`, then step through it.
+9. After the second step there is a crossed-out column on both sides. Why can't either one beat the largest cell left?
+10. The first step crosses out 20, a peak. Why is that fine?
 
 ## Traps
 
-- **Picking a local vertical peak instead of the column maximum.** Ascending paths could cross back across the column, failing `trap-local-column-peak`.
-- **Stepping toward the smaller neighbor.** Binary search must advance toward strictly larger values, or it fails `trap-wrong-direction`.
-- **Handling a single row or single column matrix.** Boundary checks on vertical or horizontal neighbors can throw index errors on `single-row` or `single-column`.
-- **Assuming the peak is always in the interior.** Corner cells with high values are valid peaks, as in `corner-peak-top-left`.
+- **Taking any bump in the column.** Ask: "Is there a larger cell further down that column?" Let them run `trap-local-column-peak`, then step through its picture, local-trap.
+- **Going towards the smaller neighbour.** Ask which side has a cell that beats the column. Let them run `trap-wrong-direction`.
+- **Reading outside the grid.** The first and last columns have a side with no neighbour, which counts as -1. Let them run `single-column` and `corner-peak-top-left`.
+- **Mixing up row and column.** The search moves over columns, but the answer is row first. Let them run `single-row`.
 
 ## Prerequisites
 
-- 1D binary search on peak elements.
-- Matrix traversal and orthogonal neighbor indexing.
+- Binary search on a list, with a low and a high end.
+- Finding a peak in a list by going towards the larger neighbour.
+- Reading a grid by row and column.

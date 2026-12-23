@@ -1,10 +1,14 @@
-In a matrix of numbers `mat` with `m` rows and `n` columns, a position is a peak when its number exceeds all existing orthogonal neighbors (up, down, left, right). Assume cells past the grid boundary hold `-1`.
+You are given a grid of integers `mat` with `m` rows and `n` columns. A cell is a peak when it is larger than every cell touching it: above, below, left and right. Cells outside the grid count as `-1`, so an edge cell only has to beat the neighbours it has.
 
-No two touching cells hold the same value.
+Two touching cells are never equal.
 
-Find any peak and return its row and column indices as a pair `[r, c]`, both counted from 0. When several peaks exist, any one of them is accepted.
+Find any peak and return its position as `[row, column]`, both counted from 0. If there are several peaks, any one is accepted.
 
-Time is limited: the work must be at most `O(n log(m))`, or alternatively `O(m log(n))`.
+The picture shows two of the peaks in the fourth example.
+
+<figure data-figure="question"></figure>
+
+Your solution must run in `O(m log n)` or `O(n log m)` time.
 
 ## Constraints
 
@@ -12,4 +16,4 @@ Time is limited: the work must be at most `O(n log(m))`, or alternatively `O(m l
 - `n == mat[i].length`
 - `1 <= m, n <= 500`
 - `1 <= mat[i][j] <= 10^5`
-- No two adjacent cells are equal.
+- No two touching cells are equal.
