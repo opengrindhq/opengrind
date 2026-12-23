@@ -1,24 +1,42 @@
 ## Try every block to remove
 
-Pick the block to cut out: every pair of positions `left` and `right` gives a block `arr[left:right]`. Cut it out, look at what is left, and check that it reads in order. Keep the shortest block that passes.
+Removing a block leaves two pieces: a left part and a right part. Each must be in order, and they must also fit where they meet. We don't know where either part should stop.
 
-This is correct because every possible answer is tried. It is slow: there are about n² blocks, and each check reads up to n values, so the total is O(n³) time and O(n) space. Fine for a short row, far too slow for 100,000 values.
+The simplest way is to try every block. Cut it out, check that what is left never goes down, and keep the shortest block that passes.
+
+The picture below runs this on the fourth example, `[2, 4, 8, 1, 5, 6]`. The grid has a cell for every cut. Its row is the last value kept on the left, and its column is the first value kept on the right. Each step fills one row.
+
+<figure data-figure="every-block"></figure>
+
+It is correct, because no block is skipped. But there are about n²/2 blocks, and checking one reads up to n values. That is O(n³) time, far too slow for 100,000 values. Each check also builds what is left, so it takes O(n) space.
+
+Look at the finished grid. In each row, the cuts fail up to some column and work from there on. That column never moves left as we go down. We only need to follow this edge.
 
 ## Join two runs
 
-Two facts shape the solution. The kept part is a sorted run from the left end, joined to a sorted run from the right end. And once the left run is fixed, the right run has to start at the first place whose value is at least the last kept left value.
+Start with the longest stretch at the right end that is in order. In the example it is `1, 5, 6`. A right part that starts any earlier goes down inside, so it can never work. Let `r` be where this stretch starts. Cutting everything before `r` works, so that is the first best length.
 
-First find the sorted run that reaches the right end. Let `r` be where it starts; the block `arr[0:r]` is always a valid answer, so start with that length.
+Now let the left part grow, one value at a time, for as long as it stays in order. Call its last value `last`. The right part can follow it only from the first value that is at least `last`.
 
-Then walk `left` forward while the left run stays sorted. Each time, move `r` forward until `arr[r]` is at least `arr[left]`. The block between `left` and `r` is then removed, with length `r - left - 1`. Keep the smallest one seen.
+**The next left value is never smaller, so a right value that is too small now stays too small.** So `r` only moves forward. Each time it stops, the block to cut is what lies between the two pointers: `r - left - 1` values.
 
-On the first example, `arr = [6, 2, 4, 1, 3]`:
+The picture below runs this on the same example. Watch `r`: it moves only when its value is too small. In the grid, one cut is measured in each row it reaches, and the other cells are ruled out without a check.
 
-| Left end kept | Right run starts at | Removed length | Best so far |
-|---|---|---|---|
-| nothing on the left | index 3 (value 1) | 3 | 3 |
-| index 0 (value 6) | index 5 (past the end) | 4 | 3 |
+<figure data-figure="join"></figure>
 
-At `left = 1`, the value 2 is smaller than 6, so the left run ends and the scan stops. The answer is 3.
+Two positions that both move forward like this are called two pointers. Brute force checked all 28 cuts. Here four are measured, and the shortest removes the 8 and the 1.
 
-Each pointer only moves forward, so the work is O(n) time and O(1) extra space.
+### Why nothing is missed
+
+Every cut that works keeps a left part that is in order, possibly empty. For each of those left parts, we stop at the earliest right start that works. A later start only removes more. So the shortest cut is always among those measured.
+
+Two mistakes come close:
+
+- **Not checking where the parts meet.** On `fit-trap`, `[2, 3, 9, 1, 4]`, both `2, 3, 9` and `1, 4` are in order, so it looks as if nothing must go. But 1 can't follow 9. The answer is 2.
+- **Treating equal values as out of order.** On `all-equal-row`, six 4s, the answer is 0. `r` moves only while its value is strictly smaller than `last`.
+
+If the whole list is in order, `r` reaches position 0. Then the best is 0 and the second loop never runs.
+
+### Cost
+
+Finding the right stretch reads each value at most once. After that, `left` and `r` only move forward, so each takes at most n steps. That is O(n) time. Only a few numbers are stored, so it is O(1) space.

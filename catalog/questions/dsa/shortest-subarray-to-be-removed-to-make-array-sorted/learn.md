@@ -1,26 +1,32 @@
 ## Pattern
 
-Keep a sorted run at the left end and a sorted run at the right end, and cut out what lies between them. Two pointers walk the join.
+Two pointers that both move forward: one ends the left part, the other starts the right part, and the block between them is cut out.
 
 ## Key insight
 
-The part you keep is a sorted run from the left end joined to a sorted run from the right end. For each left run you keep, the right run must start at the first place where its values are not smaller than the last kept left value. As the left run grows, that place only moves right, so one pass over both ends finds the best join.
+As the left part grows, its last value never gets smaller. A right value that was too small to follow it stays too small, so the start of the right part never moves back.
 
 ## Questions that lead there
 
-1. Which part of the row is already sorted when you read it from the right?
-2. If you keep that whole right part, how many values are removed?
-3. If you also keep some of the left part, what must be true where the two parts meet?
-4. As the left part gets longer, does the right part have to start earlier or later?
-5. So how many steps does one pass over both ends take?
+1. Show `question`. After one block is cut out, what pieces are left?
+2. What must be true inside each piece, and where the two meet?
+3. How would you find the shortest block with no cleverness at all? Show `every-block`, then step through it.
+4. How many blocks is that for 100,000 values, and what does checking one cost?
+5. Look at the finished grid. In each row that has a cut that works, where does the first one sit, compared with the row above?
+6. Start with an empty left part. How early can the right part start? Show the start of `join`.
+7. The left part now ends on 2. Can the right part still start at 1?
+8. When the left part grows to end on 4, could the 1 be of use again? Step through `join`.
+9. When does the left part have to stop growing?
+10. How many steps can the two pointers take in all?
 
 ## Traps
 
-- **Keeping only one sorted end.** Ask whether the left values can stay too. Let them run `prefix-trap`.
-- **Joining two runs without looking at the meeting values.** Ask what the last kept left value must be compared with. Let them run `fit-trap`.
-- **Calling equal neighbours out of order.** Ask whether a row of equal values needs any removal at all. Let them run `all-equal-row`.
+- **Keeping only the right part.** Ask whether some left values can stay too. Let them run `prefix-trap`.
+- **Joining the two parts without comparing the values where they meet.** Ask what the last kept left value must be compared with. Let them run `fit-trap`.
+- **Calling equal neighbours out of order.** Ask whether a list of equal values needs any cut at all. Let them run `all-equal-row`.
+- **Counting one value too many.** Both pointers sit on values that stay. Ask how many values lie strictly between them. Let them run `example-4`.
 
 ## Prerequisites
 
 - Scanning a list from either end.
-- Pointers that only move in one direction.
+- Checking that a list never goes down by comparing neighbours.
