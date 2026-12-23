@@ -1,11 +1,15 @@
 def num_distinct(s: str, t: str) -> int:
-    def count(i, j):
+    # From letter i of s on, with j letters of t already picked: how many ways finish t?
+    def count(i: int, j: int) -> int:
         if j == len(t):
             return 1
         if len(s) - i < len(t) - j:
             return 0
-        ways = count(i + 1, j)
+        skip = count(i + 1, j)
+        use = 0
         if s[i] == t[j]:
-            ways += count(i + 1, j + 1)
+            use = count(i + 1, j + 1)
+        ways = skip + use
         return ways
+
     return count(0, 0)
