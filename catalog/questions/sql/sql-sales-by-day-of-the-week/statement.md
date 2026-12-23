@@ -1,11 +1,11 @@
-A shop files each item in one category. Each row of `catalog_items` is one item, and `category` is the name of the category it is filed under. Every item has exactly one category. A category can have items that were never ordered.
+A shop files each of its items in one category. Each row of `catalog_items` is one item, and several items can share a `category`.
 
-Each row of `shop_orders` is one order line: `item_id` is the catalog item ordered, `ordered_on` is the day of the order as text such as '2026-03-02', and `quantity` is the number of units ordered on that line. Every `item_id` in `shop_orders` is a row of `catalog_items`. A day can have many order lines, and a weekday can have no order lines at all for a category. None of the columns is ever empty.
+Each row of `shop_orders` is one order line: `quantity` units of the item `item_id`, ordered on the day `ordered_on`. The day is text such as '2026-03-02'. Every `item_id` in `shop_orders` is in `catalog_items`, and no column is ever NULL.
 
-For each category in `catalog_items`, add up the `quantity` of all its order lines, separately for each day of the week, across every date in the table. The Monday column adds up every order line dated on any Monday, and the other day columns work the same way. A category with no order lines in the table still appears, with 0 in every day column. A weekday with no order lines for a category shows 0, not an empty value.
+For each category, add up the quantity ordered on each day of the week. Every Monday in the table counts towards Monday, whatever its date, and the other days work the same way.
 
-Return one row for each category in `catalog_items`. If `catalog_items` has no rows, return no rows.
+A weekday with no orders for a category shows 0. A category whose items were never ordered still gets a row, with 0 for every day.
 
 ## Output
 
-Eight columns: `category`, `monday`, `tuesday`, `wednesday`, `thursday`, `friday`, `saturday`, `sunday`. One row for each category, in ascending alphabetical order of `category`, compared as plain text. Each day column holds an integer total.
+Eight columns: `category`, `monday`, `tuesday`, `wednesday`, `thursday`, `friday`, `saturday`, `sunday`. One row for each category in `catalog_items`, in ascending alphabetical order of `category`, compared as plain text. Each day column holds an integer.
