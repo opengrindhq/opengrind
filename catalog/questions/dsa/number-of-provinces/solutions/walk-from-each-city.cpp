@@ -15,11 +15,14 @@ public:
             while (!stack.empty()) {
                 int current = stack.back();
                 stack.pop_back();
+                // Cities linked to this one that nobody marked yet are in the same province.
+                vector<int> found;
                 for (int nxt = 0; nxt < n; nxt++) {
-                    if (isConnected[current][nxt] && !seen[nxt]) {
-                        seen[nxt] = true;
-                        stack.push_back(nxt);
-                    }
+                    if (isConnected[current][nxt] && !seen[nxt]) found.push_back(nxt);
+                }
+                for (int nxt : found) {
+                    seen[nxt] = true;
+                    stack.push_back(nxt);
                 }
             }
         }
