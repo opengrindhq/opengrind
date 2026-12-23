@@ -394,6 +394,18 @@ public sealed partial class ExploreModel : Observable
         });
     }
 
+    /// A round's own list, from Home: every question of it, so the number beside See all is the number you find here.
+    public void Show(HomeFile.Round round)
+    {
+        Batch(() =>
+        {
+            ClearFilters();
+            Category = round.Category;
+            Track = round.Track;
+            WithAIOnly = false;
+        });
+    }
+
     /// The list is in best-match order: a search, and no column picked.
     public bool SortsByBestMatch => !IsBlank(Search) && !ColumnChosen;
 
@@ -641,6 +653,21 @@ public sealed partial class ExploreModel : Observable
         var listed = app?.Repo?.QuestionIDs(Table.Ids) ?? [];
         listedCache = listed;
         return listed;
+    }
+
+    /// What Random opened last, so that pressing it again after Back never brings the same one.
+    private string? lastRandom;
+
+    /// Random: opens one you haven't done from what the filters show, never the one just shown while there is another.
+    public string? OpenRandom()
+    {
+        if (app is null) return null;
+        var ids = ListedIDs();
+        if (HomeFile.Random(ids, app.IsDone, app.OpenCardID ?? lastRandom) is not { } id) return null;
+        lastRandom = id;
+        if (Kind == ExploreLayout.KindType.Questions) app.OpenQuestion(id);
+        else app.OpenRow(id, ids, CategoryName, toggles: false);
+        return id;
     }
 
     /// The questions listed now, as a random pick wants them: read in one go with each row's rooms, not one read per question.
