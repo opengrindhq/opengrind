@@ -1,0 +1,652 @@
+# Inference Batching on GPUs: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A number is an id in numbers.yaml; a picture
+# is an id in figures.yaml (map:<step> is the growing map's stage for that step; <figure>:<group> is
+# a staged figure shown up to that group).
+
+outline: 1
+question: aiinfra-inference-batching-on-gpus
+
+hard: >-
+  Sharing a pass is what makes the accelerator pay, and sharing is also what makes someone late. A pass can't be
+  stopped once it starts, one long text can cost every short one its deadline, and memory for a long text grows with
+  the square of its length. So a request's wait has to be bounded before it is let in, by work nobody has run yet.
+
+way_in:
+  main: grow-by-pressure
+  also: [compare-on-one-input]
+  why: >-
+    Every part of a batching layer exists because a number breaks the design before it. One short message spends nearly
+    its whole pass on a cost that has nothing to do with it, so messages share. Then a contract joins and all of them are
+    late. Then a burst of contracts breaks the ceiling, and the ones we let in break the memory. Starting with one
+    message on one accelerator lets each number push us to the next part. Where several rules compete, for when to
+    send, each is run on the same few arrivals side by side, because the usual first answer, a batch size and a timer,
+    sounds fine until it is drawn on a clock. Starting from a full design would hide why the timer isn't in it.
+
+example:
+  story: >-
+    A company runs one small model that reads a text and scores how likely it is to be a scam. Dozens of its services
+    call it. Ines sends a message in Chat, "running late, start without me", and Chat holds it until the score
+    comes back. Victor uploads a contract to Files, which needs a score too, and his text is as long as the model can
+    read. If no score comes in time, a service falls back to a simple word list. We follow Ines's message and
+    Victor's contract through one server, and later a burst of contracts from Files.
+  small: >-
+    Four messages reach an idle server at 0, 0.4, 0.9 and 1.4 ms, and a fifth at 5 ms. A pass takes {{fixed_ms}} and
+    {{msg_work}} for each message. Every rule for when to send is run on these five.
+  values:
+    message: Ines's, a dozen tokens, counted at {{first_edge}}
+    contract: Victor's, counted at {{max_len}}
+    callers: Chat, Files and Mail
+    burst: '{{doc_burst}} from Files at once'
+
+scope:
+  asks:
+    - you: What does a request ask of the model?
+      them: 'One text in, one score out, from one pass. The model is small, {{params}}. It doesn''t write text a token at a time.'
+    - you: How long are the texts?
+      them: 'Mostly short: more than half are at most {{first_edge}}. Each doubling of length is rarer, up to {{max_len}}, which is about one in a hundred. Longer ones are refused.'
+    - you: What is the ceiling, and what happens when we miss it?
+      them: '{{ceiling_ms}} inside the server, for every request. A later score is worth nothing, since the service has used its word list by then. A quick "busy" is better than a late score.'
+    - you: How much traffic, and how does it arrive?
+      them: '{{peak_rps}} at the peak, one text to a request. It comes in bursts: a few dozen in the same millisecond.'
+    - you: What does a server have?
+      them: 'One accelerator with {{acc_memory}}. We plan to use {{plan_pct}} of what a server can do, so a burst or a lost server has somewhere to go.'
+    - you: Does our runtime keep anything large in memory during a pass?
+      them: 'Yes. This model needs its own kind of attention, so the runtime writes out a score for every pair of tokens in a text. Go deeper looks at runtimes that don''t.'
+  must:
+    - Group waiting requests into passes, so the accelerator does more work a second.
+    - 'Answer every request it accepts within the ceiling, and say "busy" at once to the rest.'
+    - Never send a pass the accelerator's memory can't hold.
+    - Send every score to the caller that asked, and to nobody else.
+    - Show the gain on real traffic before anyone buys servers.
+  well:
+    - '{{ceiling_ms}} from reaching the server to the score leaving it.'
+    - 'At least {{in_time_pct}} of requests scored in time, at the rate we say a server can carry.'
+  not_now:
+    - Models that write text a token at a time. Go deeper says what changes.
+    - Overnight jobs with no deadline.
+    - Selling each service a fixed share of the fleet. Go deeper covers one service sending too much.
+    - Training the model.
+
+numbers_that_matter:
+  - n: fixed_ms
+    decides: 'What starting a pass costs, however little is in it. This is what sharing a pass saves.'
+  - n: ceiling_ms
+    decides: 'How long a request may wait for other passes and still have time for its own.'
+  - n: max_len
+    decides: 'How much one long text can cost everyone who shares a pass with it.'
+  - n: acc_memory
+    decides: 'How many long texts one pass can hold.'
+
+steps:
+  - id: alone
+    title: Score one message in one pass
+    reason:
+      kind: requirement
+      says: 'Ines presses send. Chat needs a score for her message before it delivers it, so we start with the simplest server that can give one.'
+    idea: >-
+      Give each request a pass of its own. A load balancer, which spreads requests over the servers, picks the one that last looked emptiest. There
+      an intake process holds Chat's connection open and cuts the text into tokens, the small pieces a model reads. The
+      accelerator runs the model over them once, which we call a pass, and intake sends the score back on the same
+      connection. The accelerator runs one pass at a time, and a pass can't be stopped once it starts. Its time has
+      two parts. One is fixed: starting the model's many small steps and copying the text over take {{fixed_ms}},
+      whatever the text. The other is the text's own work. We count every short text at {{first_edge}}, the top of what
+      "short" means here, and that is {{msg_work}}.
+    moves: [numbered-flow, cost-split]
+    worked: >-
+      Ines's message takes {{msg_alone}} on the accelerator. Almost all of that is the fixed cost. Over the whole mix
+      of texts, the fixed cost is {{fixed_pct}} of a request sent alone.
+    cost: 'Every request pays the whole fixed cost by itself, however short it is.'
+    leaves_open: 'At the peak that adds up to {{solo_servers}}, and most of what they do is starting passes.'
+    numbers: [fixed_ms, first_edge, msg_work, msg_alone, fixed_pct, solo_servers]
+    term: fixed-cost
+    pictures: ['one-pass:whole', 'one-pass:parts', map:alone]
+    ask: Ines's message is about a dozen tokens. Where does the time of its pass go?
+    wrong:
+      - says: Reading the message; longer texts take longer
+        breaks: 'her text is under a twentieth of the pass; the rest would be spent on an empty one'
+      - says: Use a faster accelerator
+        breaks: 'it speeds up the text''s own work, which is already the small part; starting the steps takes about as long as before'
+    exit: What are the two parts of a pass's time, and which one does a short message mostly pay?
+
+  - id: together
+    title: Put waiting messages into one pass
+    reason:
+      kind: number
+      n: solo_servers
+      says: 'Sent one at a time, the peak needs {{solo_servers}}. While Ines''s message runs, others are already waiting, and each will pay {{fixed_ms}} again.'
+    idea: >-
+      Let one pass carry many messages. Stack them as rows of one block, and the model works through all the rows
+      together. The fixed cost is paid once for the block, and each extra row adds only its own work. This is batching.
+      The messages wait in a queue, a line in the server's memory, until their pass starts. For now every message is
+      short, so we count each row the same.
+    moves: [deciding-number, tiny-example]
+    worked: >-
+      {{small_batch}}, all short, in one pass take {{batch_ms}}. The same messages one after another take
+      {{apart_ms}}.
+    cost: 'A pass with more rows takes a little longer, and every row in it is answered only when the whole pass ends.'
+    leaves_open: Messages don't arrive in groups. Something has to decide when a group is ready to go.
+    numbers: [solo_servers, fixed_ms, small_batch, batch_ms, apart_ms]
+    term: batching
+    pictures: ['share-start:apart', 'share-start:together', map:together]
+    ask: Many messages are waiting, and each would pay the fixed cost. How can they pay it once?
+    wrong:
+      - says: Run several passes on the accelerator at the same time
+        breaks: 'each pass still starts its own steps, so the fixed cost is paid as many times, and they slow each other down'
+      - says: Keep the scores of messages already seen
+        works_at_a_cost: 'a repeated message can skip the model, but most people''s messages are their own, so most still need a pass'
+    exit: Why do thirty-two messages in one pass cost little more than one?
+
+  - id: free
+    title: Send whenever the accelerator is free
+    reason:
+      kind: example
+      says: 'The usual rule is a batch size and a timer: go at four messages, or after ten milliseconds. Late at night a message arrives alone. The accelerator is idle, and the message sits beside it until the timer ends.'
+    idea: >-
+      Don't wait for company. A dispatcher, the part that decides what runs next, watches the accelerator. If it is
+      free and anything is waiting, it sends a pass at once with everything in the queue. While that pass runs, new
+      messages collect, and they are the next batch. So nobody picks a batch size. At a quiet hour a batch is one
+      message, and at a busy one it is however many arrived during the last pass. This is dynamic batching, with the
+      accelerator itself as the timer.
+    moves: [tiny-example, options-with-verdicts, wrong-answer-failing]
+    options:
+      - try: 'Each message alone, in order'
+        verdict: works at a cost
+        why: 'nobody waits for company, but the five need five passes, each paying the fixed cost, and at a busy hour the line only grows'
+      - try: 'Four messages or ten milliseconds, whichever comes first'
+        verdict: works at a cost
+        why: 'two passes for the five, but the fifth message waits ten milliseconds beside an idle accelerator, and that saves nothing we needed'
+      - try: Whatever is waiting, as soon as the accelerator is free
+        verdict: our pick
+        why: 'three passes, and no message waits while the accelerator is idle'
+    worked: >-
+      The five arrivals. We send the first at 0 ms, and its pass ends at 1.6. The three that came meanwhile go
+      together and end at 3.3. The fifth arrives at 5 and ends at 6.6. With four or ten milliseconds, the first four go at
+      1.4 and end at 3.2, but the fifth goes at 15 and ends at 16.6. One at a time, the fourth ends at 6.3 and the
+      fifth at 7.9.
+    cost: 'At a quiet hour passes hold one or two messages, so much of the accelerator''s time is fixed cost. Nobody else wanted that time.'
+    leaves_open: Everything in the queue now goes together, whatever its length. Then Victor uploads his contract.
+    numbers: []
+    term: dynamic-batching
+    pictures: ['send-when:alone', 'send-when:timer', 'send-when:free', map:free]
+    ask: A message arrives and the accelerator is idle. Should it go now, or wait a little for company?
+    wrong:
+      - says: Wait for a full batch
+        breaks: 'at night a full batch may never come, and the message waits with it'
+      - says: Wait a few milliseconds, always
+        works_at_a_cost: 'it is safe if the timer is short, but it adds the wait to every quiet hour and saves only idle time'
+    exit: What decides the size of a batch now, at a quiet hour and at a busy one?
+
+  - id: lengths
+    title: Give each range of lengths its own queue
+    reason:
+      kind: number
+      n: doc_work
+      against: msg_work
+      says: 'Victor''s contract arrives with a burst of short messages, and the dispatcher puts them all in one pass. Beside it, Ines''s message costs {{doc_work}} of the accelerator''s time in place of {{msg_work}}.'
+    idea: >-
+      A block has one width, so every row is filled out to the longest one with padding, empty tokens the model still
+      works through. So Ines's few tokens cost as much as Victor's whole contract. Texts of very different
+      lengths must not share a pass. Keep {{ranges}}, one for each range of lengths. The first takes texts up to
+      {{first_edge}}, and each next one goes up to twice the length of the last. A pass takes rows from one queue only, so no row is ever padded past the top of its range. This is length bucketing. Why it costs so much: every token is compared with
+      every other token of its row, so that part of the work grows with the square of the row's length.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'One queue, padded to the longest in each pass'
+        verdict: breaks
+        why: 'one contract makes every message in its pass cost as much as a contract'
+      - try: Wait a moment, sort what is waiting, and cut it into passes
+        verdict: works at a cost
+        why: 'neighbours are close in length, but every message pays the wait, and a contract still lands with whoever is nearest'
+      - try: 'A queue a range, each twice as long as the last'
+        verdict: our pick
+      - try: Twice as many, narrower ranges
+        verdict: works at a cost
+        why: 'less padding, but nearly twice as many passes, each with a fixed cost to pay'
+      - try: Lay the texts end to end in one long row, with no padding
+        verdict: works at a cost
+        why: 'our runtime writes out every pair in a row, so one long row of many texts fills memory with pairs nobody needs; Go deeper takes it up'
+    worked: >-
+      Apart, the {{waiting}} take {{messages_ms}} and Victor's contract {{contract_ms}}. Filled out to his length, their work
+      alone is {{joined_ms}}, over the ceiling before anyone has waited. Such a pass wouldn't fit in memory either; the memory step
+      takes that up.
+    cost: 'Some padding stays: an average text costs {{pad_factor}} what its own tokens would. And each queue with a text in it needs a pass, and a fixed cost, of its own.'
+    leaves_open: There are now {{ranges}} waiting for one accelerator. Which one goes first?
+    numbers: [doc_work, msg_work, waiting, contract_ms, joined_ms, ranges, first_edge, pad_factor]
+    term: length-bucketing
+    pictures: ['padded:apart', 'padded:joined', length-queues, map:lengths]
+    ask: Victor's contract lands in the queue beside Ines's message. What does her message cost if they share a pass?
+    wrong:
+      - says: 'A little more, since her message is still short'
+        breaks: 'her row is filled out to the contract''s length, and the model works through every empty token'
+      - says: Cut the contract into short pieces so it fits with the messages
+        breaks: 'the model compares each token with the whole text; scored in pieces, the contract gets a different score'
+    exit: What does padding do to a short text in a long pass, and what do the separate queues limit?
+
+  - id: rounds
+    title: Give every queue a turn in each round
+    reason:
+      kind: example
+      says: 'Sending the fullest queue first looks best, since it fills the passes. Victor''s contract is alone in its queue. Any queue holding two texts goes before it, and the short ones refill while they run.'
+    idea: >-
+      Work in rounds. When the accelerator frees up, the dispatcher takes everything waiting in every queue at that moment and
+      makes one pass for each queue that has any. It sends those passes in the order of their oldest text. Whatever
+      arrives while the round runs waits for the next one. So Victor's contract waits for at most the round under way,
+      then goes in the next, however full the message queue is.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: The fullest queue first
+        verdict: breaks
+        why: 'a lone contract can be passed over again and again'
+      - try: 'The queue with the oldest text first, one pass at a time'
+        verdict: works at a cost
+        why: 'about as quick as rounds, and nobody is passed over for good; but newcomers make the passes ahead of the contract longer, so we can''t say when it arrives how long it will wait'
+      - try: Rounds that take what is waiting now
+        verdict: our pick
+        why: 'no faster than the oldest first, but the wait has a limit: the round under way, then its own; the next step builds on it'
+    worked: >-
+      We simulated ten minutes of our mix of texts at {{server_plan}}, arriving at random, three times over. With
+      the fullest queue first, about one longest text in ten took over {{ceiling_ms}}, and in one run the worst took over a
+      second. With rounds, every text was in time, and the worst took about 210 ms.
+    cost: 'A contract alone in its queue still gets a whole pass, with a fixed cost shared by nobody. And a message that just missed a round waits for all of it.'
+    leaves_open: A text now waits for one round, then its own. Nothing yet says how long a round may be.
+    numbers: [ceiling_ms, server_plan]
+    term: starvation
+    pictures: ['turns:fullest', 'turns:rounds', map:rounds]
+    ask: The message queue is always the fullest. When does Victor's lone contract get its pass?
+    wrong:
+      - says: Send the contract first whenever there is one
+        breaks: 'a run of contracts then holds up every message, and the same thing happens the other way round'
+      - says: Hold the contract until a few more arrive
+        breaks: 'only about one text in a hundred is that long, so company may not come before its time is up'
+    exit: What goes into a round, and how many rounds can a text wait through?
+
+  - id: door
+    title: Refuse what the next round can't hold
+    reason:
+      kind: number
+      n: burst_ms
+      against: ceiling_ms
+      says: 'Files sends {{doc_burst}} at once. Our server last looked emptiest, so they all land on it, in the middle of a round. The next round now holds {{burst_ms}} of work. The last contracts are late, and so is each message that arrives just after the round starts.'
+    idea: >-
+      Work back from the ceiling. Reading the request and sending the reply take {{outside_ms}}. What is left must
+      cover the round under way and then the text's own round, so each may take half of it, {{round_max}}. Now hold
+      rounds to that. For the next round, intake keeps a running total: a fixed cost for each pass, and for each waiting text the cost of a row at the top of its range, the longest it can be padded to. If a new text would push the total past {{round_max}}, intake says "busy" at once. The balancer
+      tries one other server, and if that is busy too, the service uses its word list. This is admission control.
+      Checking the total and adding to it is one step, so two texts can't both take the last place.
+    moves: [deciding-number, tiny-example]
+    worked: >-
+      Files' {{doc_burst}} reach a server in the middle of a round, with nothing else waiting. {{doc_fit}} fit in the next round. The rest hear "busy" within
+      milliseconds. A message that arrives as that round starts waits {{round_max}} at most, then at most the same
+      again for its own round, plus {{outside_ms}}: {{ceiling_ms}}, just in time.
+    why_enough: >-
+      Every round is let in under the same limit, so a text that is accepted never waits behind more than one full
+      round and its own. Each row is counted at its range's top, so padding can't make a round longer than its total. It holds as long as passes take the time we predicted.
+    cost: 'In a burst some callers hear "busy" though a longer wait would have served them. And the ceiling is met only as well as we predict a pass''s time.'
+    leaves_open: The door counts only time. It just let {{doc_fit}} in together.
+    numbers: [doc_burst, burst_ms, ceiling_ms, outside_ms, round_max, doc_fit]
+    term: admission-control
+    pictures: ['two-rounds:budget', 'two-rounds:worst', door-total, map:door]
+    ask: A text may spend {{ceiling_ms}} in the server, and it may have to wait out one round first. How long may a round be?
+    wrong:
+      - says: 'The whole {{ceiling_ms}}, since that is the ceiling'
+        breaks: 'a text that just missed the round waits for all of it, then needs a round of its own'
+      - says: Accept everything, and drop what is late when its turn comes
+        breaks: 'the caller waits the whole ceiling to hear nothing; told at once, it could have tried another server'
+      - says: Limit how many requests may wait
+        breaks: 'one contract is over a hundred messages of work, so one limit is too strict for messages or too loose for contracts'
+    exit: Why may a round take only {{round_max}}, and what does intake add up before it says yes?
+
+  - id: memory
+    title: Count a pass's memory before sending it
+    reason:
+      kind: number
+      n: ten_memory
+      against: free_memory
+      says: 'The {{doc_fit}} the door let in fit the round''s time. In one pass they need {{ten_memory}}, and the accelerator has {{free_memory}} free. The pass would fail, and take every contract with it.'
+    idea: >-
+      A pass needs memory while it runs, and it can be worked out before it starts. The runtime and the weights are always there, and leave
+      {{free_memory}}. Then each token needs {{token_bytes}} of working room. And our runtime writes down attention scores for every pair of
+      tokens in a row, {{pair_bytes}} a pair, so that part grows with the square of the row's length. The dispatcher works out both from the rows and their padded length. If the
+      pass wouldn't fit, it takes the oldest rows that do, and the rest go in a second pass of the same round. The
+      door counts that second pass's fixed cost too. The longest text we accept is one that fits by itself.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: At most a set number of rows
+        verdict: breaks
+        why: 'a number that suits contracts wastes most of a pass on messages, and one that suits messages overflows on contracts'
+      - try: At most a set number of tokens
+        verdict: breaks
+        why: 'the pairs grow with the square of the length, so a limit big enough for a round of messages lets in {{token_docs}}, over three times the {{doc_cap}} that fit'
+      - try: 'Send it, and split it if it fails'
+        verdict: works at a cost
+        why: 'each failure throws away a pass''s time, and it happens in bursts, when time is shortest; worth keeping as the backstop'
+      - try: 'Work out the memory from the rows and their length, and split first'
+        verdict: our pick
+    worked: >-
+      Ines's row needs {{msg_memory}}. Victor's needs {{doc_memory}}: 64 times the length, about 2,500 times the memory. So {{doc_cap}} fit in
+      a pass. The {{doc_fit}} go as {{doc_cap}} and three, in the same round, and all make their time.
+    cost: 'A split pass pays a second fixed cost. And the room we count must be the real one: anything else on the accelerator makes the sum wrong.'
+    leaves_open: The door and this check both lean on predictions. So far those came from sums on paper.
+    numbers: [doc_fit, ten_memory, free_memory, token_bytes, pair_bytes, msg_memory, doc_memory, doc_cap]
+    term: attention-scores
+    pictures: ['row-memory:message', 'row-memory:contract', 'fits:one-pass', 'fits:split', map:memory]
+    ask: Time allows {{doc_fit}} in a round. What else decides how many may share one pass?
+    wrong:
+      - says: 'The model''s weights, which fill the memory'
+        breaks: 'this model''s weights are a tiny part of the accelerator; it is the work of the pass that fills it'
+      - says: Refuse the contracts that don't fit in the pass
+        breaks: 'the round still has time for them; only this one pass is full'
+    exit: Why does a contract need so much more memory than its length suggests, and what happens to the rows that don't fit?
+
+  - id: learn
+    title: Measure what each pass really costs
+    reason:
+      kind: number
+      n: slow_worst
+      against: ceiling_ms
+      says: 'A new runtime makes every pass a quarter slower than our sums. The door still lets in what it thinks is {{round_max}} of work. The worst text now takes {{slow_worst}}, past the ceiling, and nothing warned us.'
+    idea: >-
+      Replace the sums with measurements, taken on this server. Before a server takes traffic with a new model or
+      runtime, it warms up: it runs trial passes at each range's length with more and more rows, and records the time and
+      the peak memory. From those it keeps a small cost table: the fixed cost, and for each range the time and memory of one row at the range's top. The
+      door and the dispatcher read only that table. In service, every pass reports what it really took, and the table
+      moves up as soon as passes run over. It holds a time that nearly all recent passes stay under, not their average.
+    moves: [numbered-flow, wrong-answer-failing]
+    worked: >-
+      After the new runtime, trial passes show a contract's row costing {{slow_doc}} in place of {{doc_work}}. The door now stops at
+      fewer contracts, and a round is {{round_max}} again.
+    cost: 'Every new version waits for its trial passes before it serves. And a careful table refuses a few texts that would have made it.'
+    leaves_open: 'Passes now start on time and fit. A pass ends with one block of scores, and the block has no names on it.'
+    numbers: [round_max, slow_worst, ceiling_ms, doc_work, slow_doc]
+    term: warm-up
+    pictures: ['cost-table:trials', 'cost-table:service', map:learn]
+    ask: The door promises a time for passes that haven't run. Where should its numbers come from?
+    wrong:
+      - says: The accelerator's published speed
+        breaks: 'passes like these reach well under half of it, so every prediction would be far too short'
+      - says: The average of recent passes
+        breaks: 'many passes run over the average, and each one takes time from the rows behind it'
+    exit: When is the cost table filled, what changes it later, and who reads it?
+
+  - id: replies
+    title: Send each score to its own caller
+    reason:
+      kind: requirement
+      says: 'One pass carries texts from Chat, Mail and Files. Chat and Mail each count their requests from one, so both have a request 7 in it. Each score must reach the caller that asked, and nobody else.'
+    idea: >-
+      Keep a list beside every pass. Row 0 is Chat's request 7, row 1 is Mail's request 7, and so on, always the caller
+      and its id together. A reply router walks the block of scores with that list. For each row it checks that the
+      request is still waiting for this very pass, then hands the score to intake for that caller's connection. Inside the
+      model, an attention mask, a list of which tokens may be compared, keeps each row to its own real tokens. So no
+      text can change a neighbour's score.
+    moves: [tiny-example, numbered-flow]
+    worked: >-
+      Ines closes Chat while the pass runs. Her row is scored and dropped, and no other row moves. Had she closed it earlier, her text would have left the queue. To check all this, each server scores a few test texts among the real ones and compares each with the score it got alone.
+    cost: 'Work for callers who left mid-pass is wasted. And test texts notice a mix-up only when it touches one of them; the check on every row is what prevents it.'
+    leaves_open: Every row now stands alone on the way out. Inside the pass, one bad row can still take the others down.
+    numbers: []
+    term: attention-mask
+    pictures: ['whose-row:block', 'whose-row:list', map:replies]
+    ask: The accelerator hands back a block of scores with no names. How does Ines's reach Chat?
+    wrong:
+      - says: 'Match the scores to the requests in the order they arrived'
+        breaks: 'one cancelled or refused request shifts every score after it to the wrong caller'
+      - says: Look each score up by its request id
+        breaks: 'Chat and Mail both sent a request 7; the id is only unique with its caller'
+    exit: What does the list beside a pass hold, and what is checked before a score goes out?
+
+  - id: failures
+    title: Fail one row, not its whole pass
+    reason:
+      kind: example
+      says: 'One odd text from Mail makes the pass stop with an error. The simple server fails the whole pass, so all {{waiting}} callers lose their score, and for all but one the bad text wasn''t theirs.'
+    idea: >-
+      Keep a failure as small as its cause. If one row comes back as something that isn't a number, only that caller
+      gets an error. If the pass itself stops with an error, the dispatcher splits it in half and runs both halves,
+      and splits the failing half again until the bad row is alone. A pass that runs out of memory is halved the same way, and its range's memory goes up in the cost
+      table. And if a pass never returns, each caller hears "busy" when its own {{ceiling_ms}} runs out, and a watchdog, a timer on every pass,
+      gives up after {{stuck_after}}. No pass is predicted to take over {{round_max}}, so by then it is stuck, not slow; a limit close to the predicted
+      time would restart healthy servers at every small pause. The server takes no traffic until it has restarted, loaded the model and run its
+      trial passes, which can take a minute or more, and the other servers cover its share.
+    moves: [numbered-flow, wrong-answer-failing]
+    worked: >-
+      A pass of {{waiting}} with one bad one. It splits into 12 and 12, then 6 and 6, 3 and 3, and down to one. That is at most five splits, two small passes each,
+      about 18 ms in all. Everyone else gets a score, and Mail gets one error.
+    cost: 'The extra passes come out of the round''s time, so a text late in that round may run out. It hears "busy" when its time is up, and is not sent.'
+    leaves_open: The server now keeps its promises. Is it worth buying, and how many do we need?
+    numbers: [waiting]
+    term: watchdog
+    pictures: ['halves:whole', 'halves:found', no-return, map:failures]
+    ask: One text makes the whole pass fail. What do the other callers get?
+    wrong:
+      - says: An error, and they can all try again
+        breaks: 'the bad text comes back too, joins another pass and fails that one'
+      - says: Run every row again by itself
+        works_at_a_cost: 'it finds the bad row, with a full fixed cost for each of the others; halving needs far fewer passes'
+    exit: How is the bad row found, and what happens when a pass never returns?
+
+  - id: proof
+    title: Replay a real day to prove the gain
+    reason:
+      kind: number
+      n: servers_low
+      against: servers
+      says: 'On paper, batching needs {{servers}} where sending alone needs {{solo_servers}}. If passes reach only half the speed we assumed, it is {{servers_low}} against {{solo_low}}. Both sums assume full rounds and even arrivals, and real traffic comes in bursts.'
+    idea: >-
+      Count what a caller values: scores that arrive within the ceiling, each second. This is goodput. Intake already
+      sees every request, so it logs each one's time, caller and length, never its text. A replayer then sends a
+      recorded day to one server, each request at its recorded moment, whether or not earlier ones have been
+      answered. It uses made-up texts of the same lengths, since the work depends on length. Run it faster and faster, once with
+      batching and once without. The capacity is the highest rate where at least {{in_time_pct}} of requests are scored in
+      time, from the worst of three runs. Buy servers on {{plan_pct}} of that.
+    moves: [deciding-number, options-with-verdicts]
+    options:
+      - try: 'Clients that each wait for a score before sending the next'
+        verdict: breaks
+        why: 'when the server slows, the clients slow with it, so the line that real callers would form never shows'
+      - try: Requests at a steady rate
+        verdict: works at a cost
+        why: 'a slow server now shows, but there are no bursts and no runs of contracts, so the result is too good'
+      - try: A recorded day, sent on its own schedule
+        verdict: our pick
+    worked: >-
+      With the door off, {{test_clients}} that each wait for their score make a test report {{closed_rate}}. That looks
+      like a fast server. But each score took {{closed_wait}}, so every one was late and the goodput was zero. And we simulated a server at {{server_plan}} with the door on. With texts arriving
+      one by one, all were in time. With bursts of about a dozen texts of one length, about 98% were, short of the target. So {{servers}} is a first guess, and the replay sets
+      the number we buy.
+    why_enough: >-
+      An hour of one server's traffic is millions of requests, so one late in a thousand is thousands of cases, enough to
+      measure. The day must hold the peak and the bursts.
+    cost: 'It takes a spare server and a log of arrivals. And last week''s day can''t show a service that starts sending contracts tomorrow, so it is run again on fresh days.'
+    leaves_open: Nothing. This is the final design.
+    numbers: [servers, solo_servers, servers_low, solo_low, in_time_pct, test_clients, closed_wait, server_plan]
+    term: goodput
+    pictures: ['servers-needed', 'two-tests:waiting', 'two-tests:replay', map:proof]
+    ask: You say batching saves most of the servers. What would you measure to show it before we buy any?
+    wrong:
+      - says: The most requests a second it can be pushed to
+        breaks: 'that top speed comes with long lines, and a score after the ceiling is worth nothing'
+      - says: How busy the accelerator is
+        breaks: 'we send whenever it is free, so it looks busy long before it is full; more traffic just fills the passes'
+    exit: What is counted, and why must the replay send requests without waiting for answers?
+
+final:
+  picture: map:final
+  flows:
+    - id: flow-message
+      title: Ines's message, end to end
+      lines:
+        - Chat sends her message with its request id, and the balancer picks a server.
+        - Intake holds the connection, cuts the text into tokens and works out its cost from the cost table.
+        - The next round has room, so the message joins the queue for the shortest texts.
+        - 'The round under way ends, and the dispatcher takes what every queue holds.'
+        - Her pass fits in memory, so it goes, with a list of whose row is whose.
+        - The reply router checks her row against the list and hands her score to intake.
+        - 'Chat gets the score on the same connection, and delivers her message.'
+    - id: flow-burst
+      title: A burst of contracts from Files
+      lines:
+        - 'Files sends {{doc_burst}} at once, and they land on one server.'
+        - 'Intake adds each one to the next round''s total, and {{doc_fit}} fit.'
+        - 'The rest hear "busy" at once. The balancer tries one other server for each, and Files uses its word list for any still refused.'
+        - 'The dispatcher sees that only {{doc_cap}} fit in memory, and sends two passes.'
+        - Messages that arrive meanwhile wait for the next round, and are still in time.
+
+recap:
+  picture: map:final
+  check_yourself: from-exits
+
+go_deeper:
+  - id: no-padding
+    title: No padding, and no table of pairs
+    covers: 'many runtimes work through attention in tiles and never write out the pairs: a contract then needs about a hundredth of the memory, and time is the limit again; texts can lie end to end in one row, each kept to itself, with a limit on tokens; the square stays in the time; needs a model whose attention those runtimes support'
+    pictures: [end-to-end]
+  - id: short-deadline
+    title: A caller with only fifty milliseconds
+    covers: 'a round under way can''t be stopped, so accept only if the rest of it, one more pass and the time outside all fit; put the text first in the next round and count it in the total; tell the caller how many were refused; if that stays high, give it servers with shorter rounds, which hold fewer texts and cost more'
+  - id: heavy-caller
+    title: One service starts sending contracts
+    covers: 'a tenth of all traffic, and a tenth of that turns into contracts: only one request in a hundred changes, but the work grows by about a quarter; count each service in accelerator time, not requests; cap its share of a round when others are waiting; resize the fleet by work'
+    pictures: [work-share]
+  - id: fleet
+    title: Spreading requests over the servers
+    covers: 'always picking the emptiest server sends every balancer to the same one; of two servers picked at random, take the one with less waiting work, which spreads a burst; one retry only, and the replay sends it too; the same id asked again replaces the old connection; a lost server''s callers ask again; at {{plan_pct}} the rest can take its share'
+  - id: cheaper
+    title: Where the rest of the cost is
+    covers: 'dollars for a million requests, batched and alone; at a full round fixed costs are under a tenth, so halving them saves less than 5%, though it helps quiet hours; padding and the rare long texts are the larger part; fewer servers at night'
+  - id: two-models
+    title: Two models on one accelerator
+    covers: 'the round''s time and the free memory are shared, so one dispatcher must plan for both; costs measured with both loaded; a second model with its own dispatcher breaks both promises'
+  - id: tiny-differences
+    title: Why a score can change in its last digits
+    covers: 'the accelerator adds numbers in a different order for a different shape of pass, and rounding differs; compare batched and lone scores within a small tolerance in the trial passes; services should not treat a hair over a threshold as a change'
+  - id: writes-text
+    title: When the model writes text
+    covers: 'an answer takes hundreds of passes and nobody knows how many; the batch is made up again at every token, and each text keeps a cache between passes; the ceiling becomes a first-token wait and a pace; sharing the fixed cost and admitting by memory stay the same'
+
+pictures:
+  - id: question
+    shows: 'Texts of every length arrive one at a time; one accelerator, one ceiling; scores go back'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: map
+    shows: 'The system, a stage per step'
+    kind: 'growing system map'
+    look: sketch
+    where: every step
+    stages: [alone, together, free, lengths, rounds, door, memory, learn, replies, failures, proof]
+    note: 'It starts as services, balancer, intake and accelerator. Keep the rounds, the block of rows and the table''s contents in their own pictures.'
+  - id: one-pass
+    shows: 'Ines''s message in a pass of its own, then the pass split into its two parts'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: alone
+    stages: [whole, parts]
+  - id: share-start
+    shows: 'Messages in passes of their own, then as rows of one pass'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: together
+    stages: [apart, together]
+  - id: send-when
+    shows: 'The same five arrivals under three rules, on one clock'
+    kind: 'timeline, three stages'
+    look: sketch
+    where: free
+    stages: [alone, timer, free]
+  - id: padded
+    shows: 'Short rows in a pass of their own, then filled out to Victor''s contract'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: lengths
+    stages: [apart, joined]
+  - id: length-queues
+    shows: 'Queues by length, each up to twice the last, with who waits in each'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: lengths
+  - id: turns
+    shows: 'Victor''s lone contract with the fullest queue first, then with rounds'
+    kind: 'timeline, two stages'
+    look: sketch
+    where: rounds
+    stages: [fullest, rounds]
+  - id: two-rounds
+    shows: 'The ceiling cut into time outside and two rounds, then the worst-timed message on it'
+    kind: 'timeline to scale, two stages'
+    look: sketch
+    where: door
+    stages: [budget, worst]
+  - id: door-total
+    shows: 'The next round''s total as contracts arrive, up to the one that is refused'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: door
+  - id: row-memory
+    shows: 'The table of token pairs for a message, then for a contract'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: memory
+    stages: [message, contract]
+    note: 'Two squares. Say on the picture that they are not to scale.'
+  - id: fits
+    shows: 'The accelerator''s memory with every contract in one pass, then in two passes'
+    kind: 'hand-made drawing to scale, two stages'
+    look: sketch
+    where: memory
+    stages: [one-pass, split]
+  - id: cost-table
+    shows: 'Trial passes filling the table, then real passes correcting it'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: learn
+    stages: [trials, service]
+  - id: whose-row
+    shows: 'A block of scores with no names, then the list that says whose each row is'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: replies
+    stages: [block, list]
+  - id: halves
+    shows: 'A failing pass, then halved until the bad row is alone'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: failures
+    stages: [whole, found]
+  - id: no-return
+    shows: 'A pass that never returns, and when each caller hears busy'
+    kind: 'timeline'
+    look: sketch
+    where: failures
+  - id: servers-needed
+    shows: 'Servers for the peak: each request alone, batched, then both at half the assumed speed'
+    kind: 'bar chart'
+    look: clean
+    where: proof
+  - id: two-tests
+    shows: 'A slow moment on the server, tested by clients that wait, then by a recorded day'
+    kind: 'timeline, two stages'
+    look: sketch
+    where: proof
+    stages: [waiting, replay]
+  - id: flow-message
+    shows: 'Ines''s message, end to end'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: flow-burst
+    shows: 'A burst of contracts from Files'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: end-to-end
+    shows: 'Padded rows beside the same texts end to end in one row'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: no-padding
+  - id: work-share
+    shows: 'One request in a hundred, and its share of the accelerator''s work'
+    kind: 'bar chart'
+    look: clean
+    where: heavy-caller
