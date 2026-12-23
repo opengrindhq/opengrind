@@ -20,17 +20,17 @@ These rows still hold orders from every year.
 
 ### Step 2: put the year test in ON
 
-Most people write the year test in `WHERE` first, and that undoes step 1. The picture checks each order against 2019, then puts the test in each place.
+The year test looks as if it belongs in `WHERE`, but there it undoes step 1. The picture checks each order against 2019, then puts the test in each place.
 
 <figure data-figure="where-or-on"></figure>
 
 So the year test goes in `ON`, beside the match on `customer_id`. An order from another year is then ignored, and its customer stays.
 
-A common patch is to keep `WHERE` and add `OR o.order_id IS NULL`. That saves Dev, whose joined row is NULL. It does not save Ben, whose joined row holds a real order from 2020.
+A common patch is to keep `WHERE` and add `OR o.order_id IS NULL`. That saves Dev, whose joined row has NULL for the order. It does not save Ben, whose joined row holds a real order from 2020.
 
 ### Step 3: count orders, not rows
 
-Now each customer needs one row. `GROUP BY` collects a customer's rows into one group, and `COUNT` gives a number for the group. What we count matters.
+Now each customer needs one row. `GROUP BY` collects a customer's rows into one group, and `COUNT` gives a number for the group. We group by `customer_id`, because two customers may share a first name. What we count matters.
 
 <figure data-figure="count-orders"></figure>
 
@@ -43,6 +43,8 @@ Both 1 January and 31 December belong to 2019. A range is easy to write one day 
 <figure data-figure="year-ends"></figure>
 
 The dates are text. They still compare correctly, because the year comes first, then the month, then the day, each with a fixed width.
+
+`BETWEEN` two days is the same test as `>=` the first and `<=` the last. The query below writes it as two comparisons, so both ends are easy to see.
 
 ### The whole query
 

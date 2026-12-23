@@ -1,6 +1,6 @@
 A bakery keeps a loyalty list. Each row of `customers` is one customer, with a unique `customer_id`, a `first_name`, and `joined_on`, the date they joined.
 
-Each row of `orders` is one order. `customer_id` says who placed it, and `ordered_on` is the date it was placed. A customer can have many orders, several on the same day, or none.
+Each row of `orders` is one order, with a unique `order_id`. `customer_id` says who placed it, and `ordered_on` is the date it was placed. A customer can have many orders, several on the same day, or none.
 
 Dates are text such as '2019-07-09'. No column is ever NULL.
 
