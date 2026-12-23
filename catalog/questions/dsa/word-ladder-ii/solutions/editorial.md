@@ -1,23 +1,50 @@
 ## Search every chain, then keep the shortest
 
-Start from the begin word and try every one-letter change that lands on a word in the list. Keep the path so far, so a word is not used twice in one chain. When a chain reaches the end word, save it. At the end, keep only the saved chains that have the fewest words.
+Many words can come next, and several choices may lead to equally short chains. We need all of those chains, and none that is longer.
 
-This is correct, because every shortest chain is one of the chains saved. It is slow, though. A dense list has many routes, and the number of routes grows very fast, so with 500 words the search does not finish in time. The cost is O(paths) time.
+The simplest way is to follow every chain. Go from each word to every listed word one letter away, unless the chain already holds it. When a chain reaches `end_word`, save it and step back to try the other choices. This is depth-first search.
+
+The picture below follows every chain from `red` to `rod`. Watch the second branch: it reaches `rod` too, by a longer way.
+
+<figure data-figure="every-chain"></figure>
+
+Returning every saved chain would be wrong here. So when the search ends, keep only the shortest ones. That is right, because every shortest chain is one of the chains followed.
+
+### Cost
+
+The time grows with the number of chains, and that number explodes. In a list where every word has many neighbours, 500 words are far too many. The chain being built holds each word at most once, which is O(n × m) space for `n` words of `m` letters. The saved chains come on top.
+
+Most of that work is on chains that are already too long. We need to know how near each word is before we build any chain.
 
 ## Breadth-first rounds that record every parent
 
-Search in rounds. Before the first round, only the begin word has been reached. Each round, look at every word from the last round, try every one-letter change, and collect the ones on the list that have not been reached yet. Each such word gets the list of words from the last round that reached it. Words reached in the same round never count as parents of each other, which keeps every chain shortest.
+Search in rounds. Round 1 takes the start word and finds every word one step away. Round 2 takes those words and finds the new words one step from them. This is breadth-first search, and it reaches each word by the fewest steps.
 
-Stop after the round that reaches the end word. Then walk back from the end word through the parent lists, and each walk to the begin word gives one shortest chain.
+One word may be reached twice in the same round. Both ways are equally short, so note both. We call the words that reached it its **parents**.
 
-On `cat`, `dog` with the list `cot, dot, cog, dog`:
+The picture below runs this from `bat` to `cog`. Watch `cot`: `cat` reaches it first, then `bot` reaches it in the same round and is noted too.
 
-| Round | Words reached | Parents |
-|---|---|---|
-| 1 | cot | cat |
-| 2 | dot, cog | cot |
-| 3 | dog | dot, cog |
+<figure data-figure="rounds"></figure>
 
-Walking back from `dog` gives two chains: `cat, cot, dot, dog` and `cat, cot, cog, dog`.
+A chain is now a walk back from `end_word`, from parent to parent, until it meets `begin_word`. Where a word has two parents, the walk splits. The picture below follows every split.
 
-Each word is expanded once, with 26 changes at each of its letter positions. That is O(26 · n · m²) time for `n` words of length `m`, and O(n · m) space for the parent lists, plus the work of building the output itself.
+<figure data-figure="walk-back"></figure>
+
+### Why it finds all of them, and only them
+
+On a shortest chain, each word is reached one round after the word before it. So the word before it is always among its parents, and no shortest chain is lost.
+
+Every parent is exactly one round nearer the start. So each walk back takes the same number of steps, and none can get stuck or be longer.
+
+### Traps
+
+- **Keep every parent, not just the first.** With one parent for each word, `diamond` returns one chain, but there are four.
+- **Mark words as seen when the round ends.** Mark `cot` as soon as `cat` reaches it, and `bot` is never noted.
+- **Skip words from the same round.** `cat` and `hat` are one letter apart, but both are one step from `bat`. Going through both adds a step.
+- **The end word must be in the list.** If it isn't, return an empty list before searching.
+
+### Cost
+
+Each word is taken at most once. It makes 26 × m tries, and building and looking up each made word costs `m` steps. That is O(26 × n × m²) time for the search. Building the chains then adds time that depends on how many there are and how long they are.
+
+A word has at most 25 × m parents, each a word of `m` letters. So the notes take O(n × m²) space at most. The walk back and the returned chains come on top.
