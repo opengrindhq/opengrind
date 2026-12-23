@@ -178,7 +178,7 @@ Every value is now quick to read, and up to a day old. Mira's three clicks came 
 
 Clicks arrive on an event stream, a log of events in order of arrival. We read it with a job that never stops, shared by many workers. A worker is a process that runs one part of the job.
 
-A feature's clicks are split by whose feature it is. All of Mira's go to one worker, which counts them for her. All of the kettle's go to one worker too, for the kettle's own click count. So no two workers ever count the same thing.
+A feature's clicks are split by whose feature it is. All of Mira's go to one worker, which counts them for her. All of the kettle's go to one worker too, for the kettle's own click count. So each count has one worker.
 
 For each user, the worker keeps one count for each minute. We'll call it a slice; the standard name is a **time bucket**. Every {{flush_s}} it writes the slices that changed to both stores.
 
@@ -243,13 +243,13 @@ The live request read 3 and 5. The ranker would learn from values it can never h
 
 Store one more time with every offline record: when it became readable. For a slice, that is when the online store confirmed the write. For a nightly value, it's the time of the switch.
 
-Now take each label, and find the latest record that was readable at the label's moment. This is a **point-in-time join**. For `clicks_30m`, take each minute's latest such record, and add them up with the feature server's own library.
+Now take each label, and find the latest record that was readable at the label's moment. This is a **point-in-time join**. For `clicks_30m`, take each minute's latest such record, and add them up with the feature server's own library. If nothing was readable yet, the row gets the default, as live did.
 
 {{figure: one-in-the-morning}}
 
 The rug click reached us at 1:00:20, and its slice became readable at 1:00:22. That's after 1:00, so it's left out: 3 clicks. The run that says 6 became readable at 3:00 on Tuesday. So the row takes the run ready at 3:00 on Monday, which says 5. Both match what the live request read.
 
-The label's moment is when the ranker was asked, not when Mira bought. By 1:06 she had clicked the kettle because the ranker showed it. A row with that click would give the answer away.
+The label's moment is when the ranker was asked, not when Mira bought. By 1:06 she had clicked the kettle again, because the page showed it. A row with that click would give the answer away.
 
 How is it done for millions of labels? Sort the labels and the records by user and by time. One pass through both fills every row.
 
@@ -442,7 +442,7 @@ These are the pushes that come after the core.
 
 ### A replaced worker that wakes up {#late-worker}
 
-A worker pauses for a minute. We take it for dead, and give its users to another. Then the first one wakes up and finishes an old write. Mira's 12:58 slice goes back from 2 to 1.
+A worker pauses for a minute. We take it for dead, and give its work to another. Then the first one wakes up and finishes an old write. The kettle's 12:58 slice goes back from 12 clicks to 9.
 
 {{figure: old-write}}
 

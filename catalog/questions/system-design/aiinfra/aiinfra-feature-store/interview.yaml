@@ -1,0 +1,258 @@
+# The interviewer's notes for Feature Store, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: A shop app has hundreds of models, and each reads facts about users and items, such as a user's orders in the last 90 days.
+  Take Mira, who goes back to the home page at 1:00 in the night, where a model scores a kettle for her. Weeks later its owner trains
+  the next model on that same moment. Design one store that gives both their values.
+clarifications:
+- ask: How many things have features, and how many models read them?
+  answer: About {{entities}}, users, items and merchants. Each keeps about {{values_each}} at hand for live requests, at about
+    {{value_bytes}} each. Hundreds of models read them.
+  shows: question@ask
+- ask: How many live predictions, and how long may a lookup take?
+  answer: '{{peak_predictions}} at the peak. One prediction scores one item for one user, and a home page scores twenty or so. It reads
+    {{rows_each}}, four for the user, four for the item, four for its merchant. All within {{budget_ms}}, for 99 lookups in 100.'
+- ask: What machines do we have?
+  answer: Machines with {{machine_memory}} of memory. Each reads or writes {{machine_ops}} and costs {{machine_price}}. Fill about
+    {{fill_pct}} of the memory, and plan for {{plan_use}} of the speed. A small read from files on cheap storage takes about
+    {{file_read_ms}}.
+- ask: How fresh must a value be?
+  answer: Nightly features change once a day. A count from the event stream must be readable within {{fresh_target}} of the event
+    reaching us.
+- ask: Can an event come twice, or late?
+  answer: Both. Each event has its own id, the time it happened and the time it reached us. A phone in a lift can be minutes late.
+- ask: What does a training job bring?
+  answer: A table of labels. A label names a user and an item, the moment the model was asked, and what happened after. It may reach
+    back two years.
+- ask: What exactly did Mira do that night?
+  answer: She clicked a lamp at 12:41, a kettle in an advert at 12:52 and the kettle again at 12:58. She also clicked a rug at 12:59:40,
+    which reached us at 1:00:20. She had placed 7 orders and cancelled 2, and she placed one more on Monday afternoon. At 1:06 she
+    bought the kettle.
+  shows: her-evening
+- ask: When do the nightly runs finish?
+  answer: At about 3:00. The run ready on Monday says 5 orders for Mira, and the one ready on Tuesday says 6. The kettle was scored at
+    1:00 on Tuesday, between the two.
+- ask: Can we go back to the source data?
+  answer: Raw events are kept for {{raw_days}}. Each night's tables are kept for two years, as they were, with the time they arrived.
+- ask: Who decides when a model starts using a changed feature?
+  answer: The model's team, never the feature's author.
+- ask: May every team read every feature?
+  answer: No. Most are open to all, but some are private. You must be able to show who read them.
+- ask: What is left out?
+  answer: Training and running the models, making the labels, a search page for features, and large embeddings.
+path:
+- phase: Scope, who reads, how fast and how fresh
+  minutes: 5
+  steps: []
+- phase: One definition, two stores, and a lookup in time
+  minutes: 11
+  steps: [define, stores, shards, lookup]
+- phase: Counts from the stream, and repeats
+  minutes: 9
+  steps: [slices, once]
+- phase: The training row, a rebuilt feature, and checking
+  minutes: 11
+  steps: [as-of, rebuild, compare]
+- phase: Changing a feature, and private features
+  minutes: 9
+  steps: [versions, grants]
+probes:
+- step: define
+  first: The live service says Mira has 7 orders. The training query says 5. How does that happen, and what do you change?
+  push:
+  - Why isn't a test that compares the two enough?
+  - Which features can't be written your way?
+  good: Two programs, and one leaves out cancelled orders. Writes the feature once as data, with its source, whose it is, what to count,
+    over how long, and the default, and turns it into one job both sides read. Says a definition covers only counts, sums, averages and
+    the like, and an odd feature needs new support.
+- step: stores
+  first: One reader wants a row in milliseconds, and the other wants two years of rows. Where do the values live?
+  push:
+  - How does a new night appear to live requests? All at once?
+  good: One job writes the latest row to a store in memory and adds every night's row to files, never changing one. Files take about
+    {{file_read_ms}} a read, past the {{budget_ms}}. Loads a night beside the old one, switches readers once it's complete, and records
+    the time of the switch. A night is done only when both stores have it.
+- step: shards
+  first: How many machines does the fast store need?
+  push:
+  - What happens to your reads when a machine dies at the peak?
+  - What does one more feature cost?
+  good: 'Counts by memory and by reads and takes the larger. {{values_bytes}} at {{machine_room}} a machine is {{shards_memory}}.
+    {{peak_reads}}, with one copy of each lost, is {{shards_reads}}. Three copies of each shard. One nightly value for everyone costs
+    {{feature_cost}} online and {{feature_cost_files}} in files for two years, so unread features stay in files.'
+- step: lookup
+  first: One read in 100 takes {{slow_read_ms}} or more. Mira, the kettle and its merchant are on three machines. Do you meet your promise?
+  push:
+  - When exactly do you act on a slow read, and what does that cost?
+  - What does the model get if nothing answers?
+  good: 'No. {{any_late}} meet a slow read. Asks all three at once, and after {{ask_again_ms}}, when 99 reads in 100 are back, asks another
+    copy, which has usually answered by {{again_done_ms}}. At {{give_up_ms}} it sends the default, marked missing. Both copies are slow in
+    {{both_late}}, if they pause independently. About 1 read in 100 is sent twice.'
+- step: slices
+  first: Now the feature is Mira's clicks in the last half hour, fresh within {{fresh_target}}. How do you keep it?
+  push:
+  - How does a click leave the count?
+  - One front-page item gets {{busy_item_clicks}} in half an hour. Does your way still work?
+  - How many machines does that add?
+  good: 'A job on the event stream keeps one count a minute for each user and item, and writes changed ones every {{flush_s}}. The last
+    {{slices_kept}} are added when asked, so old ones drop out by themselves. Clicks are split by whose feature it is, so each count has
+    one worker. The edge moves a minute at a time. Adds {{slices_bytes}}, so the store is now {{shards_all}}.'
+- step: once
+  first: The stream hands over Mira's 12:41 click twice. Then the worker that counts her clicks dies. What is her count?
+  push:
+  - What do you save, and when, compared with the writes?
+  - How long are her counts stale after a crash?
+  - How long do you keep the ids?
+  good: 'Still 3. Skips ids it has counted, and writes whole counts, never "add 1". Every {{save_s}} saves its place, counts and ids
+    together, after both stores have the writes. The next worker reads again from the save and writes nothing until it has caught up: up to
+    {{stale_s}} at the peak. A minute closes {{late_allow}} after its time. Later clicks are dropped in both stores and counted.'
+- step: as-of
+  first: Weeks later, Omar builds the training row for Mira at 1:00. What does it say, and how do you find it?
+  push:
+  - The rug click happened before 1:00. Why isn't it in?
+  - Which nightly run do you take, and how do you know?
+  - How do you do this for a hundred million labels?
+  good: '3 clicks and 5 orders. Each offline record stores when it became readable: when the online store confirmed a slice, and when
+    readers were switched to a night. Takes the latest record readable at the moment the model was asked. The rug was readable at 1:00:22
+    and the 6 at 3:00 on Tuesday. Sorts labels and records by user and time, and fills all rows in one pass. Corrections are new
+    records.'
+- step: rebuild
+  first: Omar invents a feature today and wants it for the past {{raw_days}}. What do you give him?
+  push:
+  - Mira's cart add happened at 12:59:57 and reached us at 12:59:59. Does the row for 1:00 count it?
+  - When is your answer wrong?
+  good: 'Replays raw events through the same job in the order they arrived, writing as often as live does. Each record is stamped with its
+    latest event''s arrival plus {{freshness}}, {{ingest_s}} to read and {{flush_s}} to write. So the cart add is readable at 1:00:04, and
+    the row says 0. Usually a little staler than live, and early 1 time in 100. Labels older than the raw events get the default.'
+- step: compare
+  first: A month from now, how would you know that live and training values still agree?
+  push:
+  - You found no difference all day. What have you shown?
+  - Both sides agree, and both are wrong. Do you notice?
+  good: 'Keeps a sample of what live requests were given, with the moment and the copies that answered. An hour later builds the same rows
+    with the training join, and allows a few seconds. {{check_rows}} a day from each model. A clean day means fewer than 1 in
+    {{check_bound}} is wrong, at 95% confidence, never zero. Finds the copy that misses. A wrong definition agrees with itself, so
+    its author checks a few users against raw events.'
+- step: versions
+  first: The author of clicks_30m wants to stop counting clicks in adverts. Mira's 3 becomes 2. What happens tomorrow?
+  push:
+  - The new model does badly. What does the old one read when it comes back?
+  - When can you delete the old count?
+  good: Nothing changes for a model already live. The change is a new version with its own rows, rebuilt for the past and run live unused
+    while the checker compares it. Each model version lists the feature versions it was trained on, so its team moves by releasing a new
+    model, and going back brings back the old count. Deletes a version when no model that might still run lists it. Until then it costs
+    {{slice_feature_cost}} online.
+- step: grants
+  first: Payments keeps a feature for the Fraud team alone. How do you keep Home from reading it, and how do you show that?
+  push:
+  - Home's service says it is Fraud's model. What happens?
+  - Who else can open the stores?
+  good: The owner's permission is checked when a model's list is saved, when a live request names a model version, and when a training set is
+    built. The caller's credentials must match a version it may use. Only the feature server, the builder and the checker read the
+    stores. A test service without permission tries all three ways every minute, and the stores' access log shows any other reader.
+    Records what went into each training set.
+- step: late-worker
+  first: A worker pauses for a minute, you replace it, and then it wakes up and finishes its last write. What does the store say?
+  good: The old count, unless the store can refuse it. Every write carries a number that goes up when the work changes hands. The store
+    keeps the highest for each slice and refuses a lower one, checking and writing in one step. A refused write gets no offline record.
+- step: busy-item
+  first: One item is on every page, so every prediction reads it. What happens to its shard?
+  push:
+  - A page scores twenty items for Mira. Do you read her rows twenty times?
+  good: Each of its three copies is asked for {{hot_rows}}, all a machine can do. The feature server keeps busy items' rows, nightly ones
+    until the next switch, and slices for a second or two. A page goes in one call, so Mira is read once. That call waits for nearly
+    every shard, about {{wide_late}} meet a slow read, so asking another copy matters more.
+- step: longer-windows
+  first: A team wants clicks in the last seven days. What changes?
+  good: One-minute counts would be {{week_slices}} for each user. Keeps minutes for the last hour, hours for the last two days, and days
+    beyond, with an edge that moves in bigger steps. Counts of different items can't be added up, so keeps a small mergeable summary in
+    each slice and accepts a small error.
+- step: whole-cost
+  first: Finance asks you to cut the bill. Where do you look?
+  good: The online store, {{online_cost}} against {{files_cost}} for the files at most and {{stream_cost}} for the stream job. Moves features
+    no live model reads to files only, and retires old versions. Disks hold more but read fewer rows a second, so they suit rarely read
+    features.
+wrong_roads:
+- says: Sizes the fast store by reads a second alone
+  exposes: The machines hold little more than half of the values. Memory needs more machines than the reads do.
+- says: Adds one to a counter for every click
+  exposes: A click that comes twice counts twice, and so does every click read again after a crash.
+- says: Joins the training row on when things happened
+  exposes: The rug click happened before 1:00 and reached us after it, so the row holds a click the live request never saw.
+- says: Takes the nightly run by the day it counts
+  exposes: The run that counts Monday was ready at 3:00 on Tuesday, two hours after the request.
+- says: Stamps a rebuilt value with the time the event happened
+  exposes: Live needed seconds to receive, read and write it, so the row is fresher than live could ever be.
+- says: Edits the definition, so every model gets the better count
+  exposes: Models that learned from 3 are handed 2, with no old value to go back to.
+- says: Says both sides agree because one job writes them
+  exposes: A copy that is stuck keeps handing out old values, and nothing errors.
+- says: Lets the request say which model is asking, and believes it
+  exposes: Any service can name another team's model and read what only that team may.
+levels:
+  mid: Defines each feature once, keeps the latest values in memory and the history in files, and counts recent clicks from the stream. Knows
+    a training row must not hold anything from after the moment.
+  senior: Sizes the store by memory with three copies, and keeps a lookup in time when one machine is slow. Makes repeats and crashes
+    harmless. Joins on when a value became readable, and says why the time it happened is wrong. Gives each change its own version.
+  staff: Rebuilds a new feature's past with the delay live would have had, and says how that can still be wrong. Compares live answers with
+    the files, and says what a clean day proves. Prices a feature, and shows that a private one stays private.
+rubric:
+- dimension: requirements
+  strong: Asks how fresh each feature must be, whether events repeat or come late, what moment a label carries, and who decides when a model
+    takes a change.
+  weak: Treats it as a cache for models, with one latency number.
+  level:
+    mid: Separates live reads from training reads.
+    senior: Asks about late and repeated events, and how far back labels go.
+    staff: Asks how agreement and privacy will be shown, not just promised.
+- dimension: estimation
+  strong: Works out the memory for all values, the shards by memory and by reads, the share of lookups that meet a slow read, and a feature's
+    price.
+  weak: Sizes by requests a second, or gives no numbers.
+  level:
+    mid: Multiplies things, values and bytes to get the memory.
+    senior: Compares memory with reads, with a copy lost, and adds the counts from the stream.
+    staff: Turns memory into a price a feature, and a sample's size into what it proves.
+- dimension: architecture
+  strong: One definition makes the jobs. A store in memory, files for the history, a server for lookups, a builder for training sets, and a
+    checker between them.
+  weak: Separate pipelines for training and serving, joined by a promise.
+  level:
+    mid: Draws one job writing to two stores.
+    senior: Adds the stream job and the training builder, sharing one way to add up counts.
+    staff: Adds the checker, the versions and the permission checks.
+- dimension: deepDive
+  strong: Works Mira's row out on both sides, and explains which time decides each value, for live, late and rebuilt values.
+  weak: Says "no leakage" without naming the time that decides.
+  level:
+    mid: Knows a value from after the moment must stay out.
+    senior: Joins on when a value became readable, and handles the late nightly run.
+    staff: Handles many records for one minute, and the delay a rebuilt value must carry.
+- dimension: tradeoffs
+  strong: Says what each choice costs, twice the storage, a window edge that moves by the minute, stale counts after a crash, two versions paid
+    for.
+  weak: Presents each choice as free.
+  level:
+    mid: Names one cost per choice.
+    senior: Weighs exact windows against memory, and saving often against stale counts.
+    staff: Chooses late over early for a rebuilt value, and says why.
+- dimension: communication
+  strong: Follows one moment on both sides, and tests every choice against it.
+  weak: Lists parts of a data platform with no example.
+  level:
+    mid: Explains each part clearly.
+    senior: Uses Mira's clicks to show each problem.
+    staff: Leads to the training row early, and says what stays uncertain.
+notes: 'Save time for the training row. A candidate can spend the whole round on the fast store, which is the easier half. If they are still
+  sizing it at 20 minutes, move on.
+
+
+  Give the arrival time of the rug click only when they ask what Mira did or when events reach us. Then let them find for themselves that it matters.
+  Don''t say which time decides.
+
+
+  If they propose keeping live values and training only on those, agree that it is right by design, and ask about a feature nobody has
+  served yet. That leads to the rebuild.
+
+
+  Two ideas both fail for the order count: the day the run counts, and the time the orders were placed. Neither could work. The one that
+  works is when the run could first be read.'

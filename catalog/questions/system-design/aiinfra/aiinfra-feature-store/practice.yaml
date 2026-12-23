@@ -1,0 +1,159 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design one store of features for hundreds of models. A team defines a feature once. Live requests read it within {{budget_ms}},
+  at {{peak_predictions}}, and training jobs read it as it was at any past moment. Some features are worked out nightly, and some come
+  from an event stream and must be fresh within {{fresh_target}}. Say how you would notice if the two sides disagreed.
+plan:
+- part: 'Scope: who reads, how fast, how fresh, late events, who decides a change'
+  minutes: 5
+- part: One definition, two stores, and a lookup in time
+  minutes: 11
+- part: Counts from the event stream, and repeats
+  minutes: 9
+- part: The training row, a rebuilt feature, and checking both sides
+  minutes: 11
+- part: Changing a feature, and private features
+  minutes: 9
+checkpoints:
+- id: seven-or-five
+  case: Mira placed 7 orders and cancelled 2. The live service says 7 and the training query says 5. What stops this for the next feature?
+  passes: One definition, turned into one job. Both sides read what the job wrote, and nobody writes the count again.
+  steps: [define]
+  hints:
+  - How many programs work out this one number?
+  - Could the feature be written down as data, with no program of its own?
+  - Keep one definition in a registry, and turn it into a single job whose rows both sides read.
+- id: old-value
+  case: It's three weeks later, and Mira's online row says 9 orders. Where does Omar find the 5 that the ranker read?
+  passes: In the files, where every night's row is added and none is changed. The online store holds only the latest.
+  steps: [stores]
+  hints:
+  - Which store forgets, and which one keeps everything?
+  - One job can write each value to two places.
+  - Keep the latest in memory for live requests, and every night's row in files for training.
+- id: how-many-machines
+  case: The latest values take {{values_bytes}}, and {{peak_reads}} are read at the peak. How many shards, and why?
+  passes: '{{shards_memory}}, set by memory. Reads alone would need {{shards_reads}}, even with one copy of each lost.'
+  steps: [shards]
+  hints:
+  - Count the shards in two different ways.
+  - One machine has room for {{machine_room}} of values.
+  - Take the larger of what memory needs and what the reads need, then keep three copies of each shard.
+- id: lost-machine
+  case: One machine of the online store dies at the peak. What do lookups see?
+  passes: Nothing much. Its shard has two more copies, which hold the same rows and have the speed to take over its reads.
+  steps: [shards, lookup]
+  hints:
+  - Where else are its rows?
+  - The copies left must also be fast enough for the extra reads.
+  - Keep three copies on three machines, and size the reads with one of them lost.
+- id: paused-machine
+  case: The copy that holds the kettle pauses for {{slow_read_ms}}. Does the ranker get its values within {{budget_ms}}?
+  passes: Yes. After {{ask_again_ms}} the feature server asks another copy, which has usually answered by {{again_done_ms}}. If that
+    one is slow too, the default goes out, marked missing.
+  steps: [lookup]
+  hints:
+  - Who else holds the kettle's rows?
+  - How long do 99 reads in 100 take?
+  - Ask another copy once the first is later than that, and use the default if neither answers in time.
+- id: eleven-past
+  case: At 1:11, Mira's 12:41 click is half an hour old. What has to happen to take it out of her count?
+  passes: Nothing. Her count is the sum of the last {{slices_kept}}, one for each minute, and the 12:41 slice is no longer among them.
+  steps: [slices]
+  hints:
+  - What if the count were made of smaller counts?
+  - One count a minute, added up when asked.
+  - Old minutes are simply not added any more, and are deleted later.
+- id: same-click-twice
+  case: The stream sends the 12:41 click twice with one id. Mira also clicked the kettle twice, with two ids. What is her count?
+  passes: '3. The repeated id is skipped, and the two kettle clicks both count.'
+  steps: [once]
+  hints:
+  - What tells a repeat from a second real click?
+  - The worker can remember the ids it has counted.
+  - Skip a known id, and write each slice as a whole count.
+- id: dead-worker
+  case: A worker writes "12:58 is 1" to the online store and dies before it saves. What does Mira's 12:58 slice say afterwards?
+  passes: 'Still 1. The next worker loads the last save, reads the click again, and writes the same whole count. Until it has caught up,
+    up to {{stale_s}} at the peak, her counts stand still.'
+  steps: [once]
+  hints:
+  - Which clicks will the next worker read again?
+  - Would writing the same thing twice change it?
+  - Save the place, the counts and the ids together after the writes, and write whole counts.
+- id: rug-click
+  case: Mira clicked a rug at 12:59:40, and it reached us at 1:00:20. Is it in the training row for 1:00?
+  passes: No. Its slice became readable at 1:00:22, so the live request couldn't have read it. The row says 3 clicks.
+  steps: [as-of]
+  hints:
+  - What did the live request at 1:00 read?
+  - The time it happened isn't the time that matters.
+  - Store when each value became readable, and take only what was readable at the label's moment.
+- id: which-run
+  case: The run that counts Monday's orders is ready at 3:00 on Tuesday, and says 6. Which order count goes in the row for 1:00 on Tuesday?
+  passes: 5, from the run that was ready at 3:00 on Monday. The 6 wasn't readable for two more hours.
+  steps: [as-of]
+  hints:
+  - Which run was the online store holding at 1:00?
+  - A run's date says what it counts, not when it was ready.
+  - Join on the time readers were switched to the run.
+- id: no-past
+  case: cart_adds_30m is defined today. Mira's cart add reached us at 12:59:59 that night. What does the row for 1:00 say?
+  passes: 0. The rebuilt record is stamped 1:00:04, the time it reached us plus {{freshness}}, because live would have had it only then.
+  steps: [rebuild]
+  hints:
+  - If the feature had been live, when could a request have read this count?
+  - Live needs time to read an event and write the count.
+  - Replay the raw events, and stamp each record with its latest event's arrival plus live's own delay.
+- id: stuck-copy
+  case: One copy of a shard answers with old counts and reports itself healthy. How do you find out, and how do you know which copy?
+  passes: A sample of live answers is worked out again from the files. The misses all name the same copy, since each sample records
+    which copies answered.
+  steps: [compare]
+  hints:
+  - What did live requests really receive?
+  - You can build the same row again from the files.
+  - Compare the two for a sample from each model, and group the misses by the copy that answered.
+- id: fewer-clicks
+  case: clicks_30m should stop counting clicks in adverts. Ranker 8 is live. What does it read tomorrow, and what if ranker 9 does badly?
+  passes: Ranker 8 still reads 3, from version 1. Ranker 9 reads 2 from version 2. If it does badly, ranker 8 goes back and finds its 3.
+  steps: [versions]
+  hints:
+  - What did ranker 8 learn that 3 means?
+  - Both counts can be kept at once.
+  - Make the change a new version, and let each model list the versions it was trained on.
+- id: private-one
+  case: Omar's service asks for features and says it is Fraud's model. Does it get failed_payments_7d?
+  passes: No. The feature server checks the caller's credentials, sees that Home may not use Fraud's model version, and refuses.
+  steps: [grants]
+  hints:
+  - Anyone can type a name into a request.
+  - What can the caller prove about itself?
+  - Check from its credentials that it may use the version it names, then read only that version's list.
+self_check:
+  mid:
+  - I defined each feature once and turned it into one job.
+  - I kept the latest values in memory and the history in files.
+  - I counted recent clicks from a stream, not from the nightly job.
+  - I said that training must not see the future.
+  senior:
+  - I sized the online store by memory, with copies, and checked the reads.
+  - I kept the lookup in time when one machine was slow.
+  - I made repeated clicks and a dead worker harmless.
+  - I joined on when a value became readable, not on when it happened.
+  - I gave a changed feature a new version, listed by each model.
+  staff:
+  - I stamped rebuilt values with the time live would have had, and said when that is wrong.
+  - I compared a sample of live answers with the files, and said what a clean day proves.
+  - I put a price on each feature, and said which ones to keep in files only.
+  - I showed how a private feature stays private, live and in training.
+variants:
+- id: two-regions
+  title: Models on two continents
+  change: Live models now run in two regions, and each needs its lookups close by. Where is each count worked out, and what does "readable"
+    mean for a training row?
+- id: forget-me
+  title: A user asks to be forgotten
+  change: Mira asks for her data to be deleted. The files are never changed, and training sets have been built from them. What do you do?
+- id: big-vectors
+  title: Thousands of numbers for each item
+  change: Teams want to keep an embedding, thousands of numbers, for every item. What does that do to the shards, the price and the lookup?
