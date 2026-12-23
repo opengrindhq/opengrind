@@ -10,7 +10,7 @@ The picture below does this on the fourth example. Its grid has a cell for every
 
 This is correct, because it stops at the first warmer day and misses none before it. But notice column 4. Days 1, 2 and 3 all look ahead and find the same warm day, each on its own.
 
-On a list that only falls, every day looks all the way to the end. For 100,000 days that is about 5 billion looks. So this is O(n²) time, which is too slow. The list of answers takes O(n) space.
+On a list that never rises, every day looks all the way to the end. For 100,000 days that is about 5 billion looks. So this is O(n²) time, which is too slow. The list of answers takes O(n) space.
 
 ## Monotonic stack of waiting days
 

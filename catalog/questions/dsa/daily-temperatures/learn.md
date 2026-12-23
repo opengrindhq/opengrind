@@ -11,7 +11,7 @@ A day still waiting has met no warmer day yet. So the waiting days never get war
 1. Show `question`. How long does day 0 wait? How did you find out?
 2. What is the simplest way to do that for every day? Show `scan-each-day`, then step through it.
 3. Look at column 4 of the grid. How many days find day 4, each on its own?
-4. If the temperatures only fall, how many looks is that for 100,000 days?
+4. If the temperatures never rise, how many looks is that for 100,000 days?
 5. Turn it round. When day 4 arrives, which earlier days can it answer?
 6. Days 0, 1 and 2 are all still waiting. Could day 1 be warmer than day 0? Why not?
 7. So which waiting day should a new day check first, and when can it stop? Show `waiting-days`, then step through it.
