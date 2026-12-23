@@ -1,30 +1,37 @@
 ## Pattern
 
-Totals over rows that pass two tests, where each test compares a row with the other rows in the same table.
+Keep a row because of what the other rows of its own table say. For each row, search the same table once for a match that must be there and once for a match that must not be there. Then total the rows that are left.
 
 ## Key insight
 
-A row counts only if the other rows agree with it in the right way. Ask the question about each hive on its own, against all the others, then total only the hives that pass both tests.
+Each test is a yes or no question that one hive asks of all the other hives. The search must leave out the hive's own row, compare both coordinates in one go, and read the whole table. A hive that does not count can still be the match another hive needs.
 
 ## Questions that lead there
 
-1. In the example, which hives share a 2015 value with another hive? Name them.
-2. For hive 3, is there any other hive with the same 2015 value? What do you compare to decide that?
-3. Which hives share an apiary with another hive? Check both coordinates for each pair.
-4. In `one-coordinate-match`, take hives 1 and 2. Which of their coordinates agree? Do they stand at the same apiary?
-5. In `site-repeated`, if you drop the site test, which hives come back that should not?
-6. What is the total of the hives that pass both tests? What do you return when none pass?
-7. For each hive, how many other rows does your query look at? Does that change as the table grows?
+1. Look at Ada's row. Which other hives do you need to look at to say whether it counts? (picture: six-hives)
+2. For the first test, which rows have the same 2015 value as Ada's hive? And as Finn's? (picture: value-test)
+3. Finn's search finds one row. Whose row is it, and should it be allowed to help Finn? (picture: value-test)
+4. Which condition makes a hive skip its own row, and why is the keeper's name not safe for that? (picture: value-test)
+5. Ada's and Bob's hives have the same latitude. Do they stand on the same site? What must be equal for that? (picture: site-test)
+6. The second test passes when the search finds nothing. How is that different from the first test? (picture: site-test)
+7. Which hives pass both tests, and which test does each of the others fail? What is the total? (picture: total)
+8. Suppose you remove the hives on shared sites first, and only then look for equal values. What happens to Eve's hive, and is that right? (picture: site-first)
+9. In a table where no hive passes, what does a sum over no rows give, and what should the answer be? (picture: no-hive)
+10. Could you count each value and each site just once? Which counts would you keep in each list, and why are they not the same? (picture: count-groups)
+11. Why does keeping only the values with a count of exactly two go wrong? (picture: exactly-two)
 
 ## Traps
 
-- **Matching on one coordinate.** Two apiaries on the same latitude get treated as one site. Ask: "In `one-coordinate-match`, hives 1 and 2 have the same latitude. Do they stand at the same place?" Run `one-coordinate-match`.
-- **Testing the 2015 value for exactly two.** A value shared by three hives is missed. Ask: "How many hives share the 2015 value 40 in your dataset?" Run `value-shared-three`.
-- **Ignoring a repeated site.** Two hives on one apiary both get counted. Ask: "Hive 11 and hive 12 stand at the same place. Should either of them count?" Run `site-repeated`.
-- **Forgetting the empty total.** The total comes back as nothing instead of zero. Ask: "What does your query return when no hive passes?" Run `nothing-qualifies`.
+- **Matching on one coordinate.** Two sites on the same latitude are taken for one. Ask: "Eli's and Fay's hives have the same latitude. Do they stand at the same place?" Run `one-coordinate-match`.
+- **Letting a hive match itself.** The search for an equal 2015 value finds the hive's own row, so every hive passes. Ask: "There is one hive in the table. Which other hive has its value?" Run `single-row`.
+- **Asking for exactly two equal values.** A value that three hives share is missed. Ask: "How many hives have the value 40 here, and should they count?" Run `value-shared-three`.
+- **Running one test on what the other left.** The hives on shared sites are removed first, so a hive can lose its only match. Ask: "Dov's hive does not count. Is it still another hive with Eve's value?" Run `twin-at-shared-site`.
+- **Leaving the empty total as it is.** The answer comes back as NULL, not 0. Ask: "What does your query return when no hive passes?" Run `nothing-qualifies`.
 
 ## Prerequisites
 
-- Filtering rows with WHERE and a comparison.
-- Matching a row against other rows in the same table.
-- Summing a column and rounding the result.
+- Filtering rows with a condition, and joining two conditions with AND.
+- Reading the same table twice under two short names.
+- A query inside another query's condition.
+- Adding up a column and rounding the result.
+- NULL: what a sum over no rows gives, and how to put a default in its place.
