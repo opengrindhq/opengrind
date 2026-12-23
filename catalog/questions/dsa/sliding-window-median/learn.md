@@ -24,7 +24,7 @@ Only the numbers at the middle are ever read. Keep the smaller half with its lar
 
 - **Taking one middle value.** Ask: "What is the median of 2, 6, 4 and 8?" Let them run `even-window-mean`.
 - **Still counting a number that has left.** Ask: "The window moved on. Is the 10 still part of the answer?" Let them run `leaving-value`.
-- **Telling copies apart by value.** Ask: "Two copies of 5 are in a half and one leaves. How do you know which?" Let them run `repeated-values`.
+- **Telling copies apart by value.** Ask: "Two copies of 5 are in a half and one leaves. How do you know which?" Let them run `pairs-of-twos`.
 - **Trusting the heap's own size.** It also counts numbers that left the window. Ask what else could count the live ones.
 - **Adding the two middles in 32 bits.** In C++ and Java the sum overflows. Let them run `near-the-limits`.
 
