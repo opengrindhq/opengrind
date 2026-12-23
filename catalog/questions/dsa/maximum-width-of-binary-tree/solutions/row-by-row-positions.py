@@ -3,7 +3,9 @@ def width_of_binary_tree(root):
     row = [(root, 0)]
     while row:
         first = row[0][1]
-        best = max(best, row[-1][1] - first + 1)
+        last = row[-1][1]
+        width = last - first + 1
+        best = max(best, width)
         next_row = []
         for node, pos in row:
             # Positions are measured from this row's first node, so they stay small on deep trees.

@@ -10,7 +10,9 @@ public:
         vector<pair<TreeNode*, long long>> row = {{root, 0}};
         while (!row.empty()) {
             long long first = row.front().second;
-            best = max(best, row.back().second - first + 1);
+            long long last = row.back().second;
+            long long width = last - first + 1;
+            best = max(best, width);
             vector<pair<TreeNode*, long long>> nextRow;
             for (const auto& entry : row) {
                 TreeNode* node = entry.first;
