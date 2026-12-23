@@ -64,7 +64,7 @@ One case is left. With no tickets at all, the statement wants no rows.
 
 <figure data-figure="no-tickets"></figure>
 
-A `MIN` with nothing to read still returns one row, holding NULL. The check `WHERE days.sale_day IS NOT NULL` removes it, and changes nothing when there are tickets.
+A `MIN` with nothing to read still returns one row, holding NULL. The list stays at that one row, because comparing NULL with NULL is never true, so no day is added. The check `WHERE days.sale_day IS NOT NULL` removes it, and changes nothing when there are tickets.
 
 ### Step 7: count every ticket
 
