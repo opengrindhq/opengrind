@@ -25,7 +25,7 @@ Once full turns are taken off k, a rotation only changes which of two blocks com
 
 - **Leaving k as it is.** Ask what a k of 7 does to three values, and what "the first 7 values" would mean. Let them run `far-beyond-length`, then `double-wrap`.
 - **Writing into the list while still reading it.** Ask whether the value already at that place has been moved. Let them run `ordinary-shift`.
-- **Missing the last value of a stretch.** Both ends belong to the stretch, so the first block is positions 0 to k - 1. Let them run `two-values`.
+- **Missing the last value of a stretch.** Both ends belong to the stretch, so the first block is positions 0 to k - 1. Let them run `negatives`.
 - **Tripping on a k of zero.** The first block is empty, and its reversal must do nothing. Let them run `no-move`, then `full-turn`.
 
 ## Prerequisites

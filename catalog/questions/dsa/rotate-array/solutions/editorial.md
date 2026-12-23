@@ -28,7 +28,7 @@ It is tempting to drop the new list. The picture below tries it on `nums = [7, 3
 
 <figure data-figure="lost-values"></figure>
 
-The 7 lands on the 9 before the 9 has moved. From then on, the code copies 7 again. To work inside one list, no write may destroy a value we still need.
+The 7 lands on the 9 before the 9 has moved. When the code gets to that place, it copies 7 again, and the 9 is lost. To work inside one list, no write may destroy a value we still need.
 
 ## Reverse the whole list, then the two parts
 
