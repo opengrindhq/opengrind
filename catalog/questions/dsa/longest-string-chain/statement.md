@@ -1,8 +1,12 @@
-Each word is made only of lowercase letters. Call word `A` a *parent* of word `B` when `B` is exactly `A` with one extra letter inserted somewhere, and the other letters keep their order.
+Word `A` is a *parent* of word `B` when inserting exactly one letter somewhere in `A`, at the front, at the end or in between, gives `B`. The other letters keep their order.
 
-A *chain* is a list of words in which each word is a parent of the word after it. A single word is a chain of length one. Each entry in the input can be used at most once.
+A *chain* is a list of words in which each word is a parent of the next. A single word is a chain of length 1.
 
-Return the length of the longest chain that can be built from the given words.
+<figure data-figure="question"></figure>
+
+You are given a list `words`. Choose words from it to build a chain, in any order, using each entry at most once. The same word may appear more than once in the list.
+
+Return the length of the longest chain you can build.
 
 ## Constraints
 

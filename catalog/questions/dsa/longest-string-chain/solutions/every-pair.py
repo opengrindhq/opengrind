@@ -1,11 +1,13 @@
-def longest_str_chain(words):
-    ordered = sorted(set(words), key=len)
+def is_parent(shorter: str, longer: str) -> bool:
+    if len(shorter) != len(longer) - 1:
+        return False
+    return any(longer[:i] + longer[i + 1:] == shorter for i in range(len(longer)))
+
+
+def longest_str_chain(words: list[str]) -> int:
+    ordered = sorted(dict.fromkeys(words), key=len)  # each different word once, shortest first
     best = {}
-    for b in ordered:
-        parents = [
-            best[a]
-            for a in ordered
-            if len(a) == len(b) - 1 and any(b[:i] + b[i + 1:] == a for i in range(len(b)))
-        ]
-        best[b] = 1 + max(parents, default=0)
+    for word in ordered:
+        parents = [p for p, other in enumerate(ordered) if is_parent(other, word)]
+        best[word] = 1 + max((best[ordered[p]] for p in parents), default=0)
     return max(best.values())
