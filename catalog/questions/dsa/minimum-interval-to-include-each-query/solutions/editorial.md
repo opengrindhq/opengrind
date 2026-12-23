@@ -4,7 +4,7 @@ Many intervals may hold a query, and only the smallest one counts. Nothing in th
 
 The direct way is to look at them all. For each query, go through every interval, skip those that don't contain it, and keep the smallest size among the rest. If none contained it, the answer is -1.
 
-The picture below runs this on the fourth example. The orange stripe stands on the current query, and an interval contains it when its line crosses the stripe. Watch the grid: every query after the first fills its row with checks we have already made.
+The picture below runs this on the fourth example. The orange stripe stands on the current query, and an interval contains it when its line crosses the stripe. Watch the grid: every query after the first fills its row by looking at the same intervals again.
 
 <figure data-figure="every-check"></figure>
 
