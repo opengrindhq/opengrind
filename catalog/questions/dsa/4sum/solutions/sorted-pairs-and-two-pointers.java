@@ -2,39 +2,43 @@ import java.util.*;
 
 class Solution {
     public List<List<Integer>> fourSum(int[] nums, int target) {
-        Arrays.sort(nums);
-        int n = nums.length;
-        List<List<Integer>> result = new ArrayList<>();
+        int[] values = nums.clone();
+        Arrays.sort(values);
+        int n = values.length;
+        List<List<Integer>> answer = new ArrayList<>();
         for (int i = 0; i < n - 3; i++) {
-            if (i > 0 && nums[i] == nums[i - 1]) {
+            boolean repeat = i > 0 && values[i] == values[i - 1];
+            if (repeat) {  // every group that starts with this value is already found
                 continue;
             }
             for (int j = i + 1; j < n - 2; j++) {
-                if (j > i + 1 && nums[j] == nums[j - 1]) {
+                boolean repeatPair = j > i + 1 && values[j] == values[j - 1];
+                if (repeatPair) {  // every group with this fixed pair is already found
                     continue;
                 }
                 int left = j + 1, right = n - 1;
                 while (left < right) {
-                    long total = (long) nums[i] + nums[j] + nums[left] + nums[right];
+                    int low = values[left], high = values[right];
+                    long total = (long) values[i] + values[j] + low + high;
                     if (total < target) {
                         left++;
                     } else if (total > target) {
                         right--;
                     } else {
-                        result.add(Arrays.asList(nums[i], nums[j], nums[left], nums[right]));
+                        answer.add(Arrays.asList(values[i], values[j], low, high));
                         left++;
                         right--;
-                        // Skip repeated values so the same group is not reported twice.
-                        while (left < right && nums[left] == nums[left - 1]) {
+                        // Pass every copy of the two values just used.
+                        while (left < right && values[left] == values[left - 1]) {
                             left++;
                         }
-                        while (left < right && nums[right] == nums[right + 1]) {
+                        while (left < right && values[right] == values[right + 1]) {
                             right--;
                         }
                     }
                 }
             }
         }
-        return result;
+        return answer;
     }
 }

@@ -4,38 +4,41 @@
  * @return {number[][]}
  */
 function fourSum(nums, target) {
-    nums = [...nums].sort((a, b) => a - b);
-    const n = nums.length;
-    const result = [];
+    const values = [...nums].sort((a, b) => a - b);
+    const n = values.length;
+    const answer = [];
     for (let i = 0; i < n - 3; i++) {
-        if (i > 0 && nums[i] === nums[i - 1]) {
+        const repeat = i > 0 && values[i] === values[i - 1];
+        if (repeat) {  // every group that starts with this value is already found
             continue;
         }
         for (let j = i + 1; j < n - 2; j++) {
-            if (j > i + 1 && nums[j] === nums[j - 1]) {
+            const repeatPair = j > i + 1 && values[j] === values[j - 1];
+            if (repeatPair) {  // every group with this fixed pair is already found
                 continue;
             }
             let left = j + 1, right = n - 1;
             while (left < right) {
-                const total = nums[i] + nums[j] + nums[left] + nums[right];
+                const low = values[left], high = values[right];
+                const total = values[i] + values[j] + low + high;
                 if (total < target) {
                     left++;
                 } else if (total > target) {
                     right--;
                 } else {
-                    result.push([nums[i], nums[j], nums[left], nums[right]]);
+                    answer.push([values[i], values[j], low, high]);
                     left++;
                     right--;
-                    // Skip repeated values so the same group is not reported twice.
-                    while (left < right && nums[left] === nums[left - 1]) {
+                    // Pass every copy of the two values just used.
+                    while (left < right && values[left] === values[left - 1]) {
                         left++;
                     }
-                    while (left < right && nums[right] === nums[right + 1]) {
+                    while (left < right && values[right] === values[right + 1]) {
                         right--;
                     }
                 }
             }
         }
     }
-    return result;
+    return answer;
 }

@@ -1,6 +1,10 @@
-You get a list of integers, `nums`, and a number `target`. Find every group of four entries whose values add up to `target`. The four entries must come from four different positions in the list.
+You are given a list of integers `nums` and an integer `target`. Values may repeat, and any of them can be negative.
 
-Return each group as a list of its four values. Two groups are the same when they hold the same four values, whatever their positions, so each group appears only once. You may return the groups in any order, and the values inside a group in any order. If no group adds up to `target`, return an empty list.
+Find every group of four values that adds up to `target`. The four values must come from four different positions, so a group may hold equal values.
+
+<figure data-figure="question"></figure>
+
+Return each group as a list of its four values. List a group once, even if other positions give the same four values. The groups, and the values inside each one, may be in any order. If there are none, return an empty list.
 
 ## Constraints
 
