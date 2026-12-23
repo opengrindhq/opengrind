@@ -1,7 +1,7 @@
-A greenhouse records one temperature reading for each day it was checked. Each row of `greenhouse_readings` is one reading. `read_on` is the date as text, such as '2026-02-03', and `degrees` is the temperature that day in degrees Celsius. Neither column is ever NULL. Each date appears at most once, but some dates have no reading at all, and rows may be stored in any order.
+A greenhouse logs its temperature, at most once a day. Each row of `greenhouse_readings` is one reading: `reading_id` identifies it, `read_on` is the date, as text such as '2026-02-03', and `degrees` is the temperature in degrees Celsius. No column is ever NULL. Some dates have no reading, and the rows can be stored in any order.
 
-Return each date whose temperature was strictly higher than the temperature on the calendar day one day before it. The day before is found by its date, not by its place in the table. If the day before has no reading, the date is not reported. A date whose temperature equals the day before's temperature is not reported either. If the table is empty, or no date qualifies, the result is empty.
+Return each date that was strictly warmer than the calendar day before it. Leave out a date when the day before has no reading, even if an earlier reading was colder.
 
 ## Output
 
-One column, `warm_day`, holding the `read_on` date of each reported day. One row for each reported day, in ascending order of `warm_day`.
+One column, `warm_day`, holding the `read_on` of each such date, in ascending order. If no date qualifies, the result is empty.
