@@ -1,0 +1,643 @@
+# Traffic Signal Controller: the story's spine, written before any other file, from the question alone.
+# Every other file of the question names these step ids. A picture is an id in figures.yaml;
+# map:<step> is the class map (the figure `classes`) as it stands at that step, and
+# <figure>:<group> is a staged figure shown up to that group.
+# `stage` and `twist` name build.yaml's. A "code:" comment says which of the reference's
+# methods the step puts in, with {{code: Class.method}}; each appears once, in the step that finishes it.
+# Every light, second and return value here was printed by running the Python reference, or, where a
+# broken version is shown, the reference with that one thing changed. Unless a step says otherwise,
+# it starts from a fresh junction with green 4, yellow 2, clearance 1.
+#
+# The pushes interviewers make, and where each is answered: why not a class for each light or colour (light-groups,
+# step-end); why not a thread that sleeps, or a formula (step-end); the exact second a step ends (step-end, press-late);
+# a long silence between calls (catch-up, the long-silence deep dive); a button pressed again and again (press-late); why not switch at once
+# (walk, swap-plan); where the safety rule lives (safe-plan); two threads (the two-callers deep dive); how the lamps
+# change if nobody asks (catch-up: a loop asks every second, like any caller); an ambulance, night, arrows, sensors, another layout
+# (their deep dives).
+outline: 1
+question: lld-traffic-signal-controller
+
+hard: >-
+  Not the colours: they follow a clock. What's hard is changing something while the junction runs. A walker
+  presses a button, or the council sends a new order of greens, in the middle of a yellow, and no car may
+  meet a crossing car because of it. So the design needs one place that says which roads may go together, and one
+  moment when it is safe to change.
+
+way_in:
+  main: grow-by-requirement
+  also: [follow-one-thing]
+  why: >-
+    The plainest thing that works is a list of two groups of roads, with one group green. Each thing a driver or a
+    walker would notice then adds one rule: a car still inside when the lights flip, a question about second 5, a
+    question after a silence, a clock that never moves, a road that isn't there. The reader can check each by
+    pointing at one line of fourteen seconds. The button is the turn in the story: it asks when a change is safe, and the
+    answer, the end of the all-red moment, is used again for the new order of greens. The problem planted in the question, a press and a
+    new order in the same second of a yellow, is paid off last, when the reader knows every part of it.
+
+example:
+  story: >-
+    One junction, four roads: N, S, E and W. North and south go together, then east and west. Nora drives in from the
+    north, Eli waits on the east road, and Priya wants to cross on foot. Times are kept tiny so that every second fits on one line: green 4
+    seconds, yellow 2, and 1 second when every light is red. One lap is 14 seconds. Nora has green from second 0, yellow from 4, red
+    from 6. Eli's green starts at 7.
+  small: >-
+    The problem to keep in mind. It's second 5. Nora's light is yellow and she is driving through. In that same second Priya presses the
+    button, and the council sends a new order: north alone, then south alone, then east with west. What do the four lights show at
+    seconds 6, 7 and 17? Step 10 answers it: all red at 6; all red with walk showing at 7; only N green at 17.
+  values:
+    green: 4
+    yellow: 2
+    clearance: 1
+    walk: 10
+    first_lap: 'N,S green 0, yellow 4, all red 6; E,W green 7, yellow 11, all red 13; N,S green 14'
+    press_at_2: 'walk 7 to 17, then E,W green 17, yellow 21, all red 23; N,S green 24'
+    press_at_8: 'walk 14 to 24, then N,S green 24'
+    both_at_5: 'all red 6, walk 7 to 17, N alone green 17, yellow 21, all red 23, S alone green 24, E,W green 31'
+
+scope:
+  asks:
+    - you: What are the roads called, and which go together?
+      them: N, S, E and W, exactly as written. N and S go together, then E and W. Any other name gets the empty string.
+    - you: In what order do the lights change?
+      them: Green, then yellow, then every light is red for a moment, called the clearance. Then the other two roads do the same, and it repeats.
+    - you: Do I read a clock?
+      them: No. Every call brings the time, in whole seconds from 0. Calls come in time order.
+    - you: At the exact second a step ends, which light shows?
+      them: The next one. A step covers its first second but not its end.
+    - you: What if a length makes no sense?
+      them: A green or yellow under 1 counts as 1. A clearance under 0 counts as 0, and 0 is allowed.
+    - you: Will anything ever interrupt the cycle?
+      them: Yes. First a button for people on foot, with 10 seconds of walk, every car stopped, one request waiting at a time. Later a new order of greens while it runs, starting from its first group.
+    - you: Which orders of greens are allowed?
+      them: Each road named exactly once, and only opposite roads share a green. Any other is refused with false, and nothing changes.
+    - you: Can two calls arrive at once?
+      them: Design for one at a time. Then be ready to say what breaks with two.
+  must:
+    - Run each group of roads through green, yellow and an all-red moment, for ever.
+    - Say what one light, or all four, show at a given second.
+    - Let people on foot ask for a walk, and stop every car for it.
+    - Take a new order of greens while running, and refuse an unsafe one.
+  well:
+    - Two roads that cross never show green or yellow in the same second.
+    - Nothing that arrives while the junction runs can cut a yellow or a clearance short.
+    - An unknown road, a silly length or a bad plan never throws.
+  not_now:
+    - The real lamps, their wiring, and a loop that sets them.
+    - Sensors, turn arrows, ambulances and night mode. They come up as changes at the end.
+    - More than one junction, and lights timed to work together along a street.
+
+steps:
+  # code: Phase
+  - id: light-groups
+    stage: cycle
+    title: Give the green to a group of roads
+    reason:
+      kind: requirement
+      says: 'Nora comes from the north and Eli from the east. One of them must wait, and no code knows which.'
+    idea: >-
+      The first thought is four lights, each with its own colour. Then nothing stops N and E from both being green. So don't
+      store the colours. Store whose turn it is. Roads that go together make one group, called a phase: N with S, then E with W. A small class, Phase,
+      holds its roads and answers one question: is this road in it? A second class, Machine, holds the list of phases and which one is
+      running. A light is then worked out when someone asks: green if its road is in the running phase, red if not. Only one phase
+      runs at a time, so two phases can't both be green.
+    moves: [simplest-design, wrong-answer-failing]
+    cost: >-
+      This is only as safe as the groups. A phase holding both N and E would turn both green. For now we write the two phases ourselves.
+    leaves_open: When the turn passes to E and W, their light goes green in the same second that Nora's goes red.
+    numbers: []
+    term: phase
+    pictures: [map:light-groups, colours]
+    ask: 'What should the design store, so that N and E can''t both be green?'
+    wrong:
+      - says: 'A light object for each road, with its own colour'
+        works_at_a_cost: 'four free colours allow every bad mix, so each change must check the other lights first; and N and S must be kept the same by hand'
+      - says: 'One flag: is it the north and south turn?'
+        works_at_a_cost: 'safe for two turns, but the roads are now written into the code, and a third turn has no value to use'
+    exit: Why do we store the running phase, and not the colour of each light?
+
+  # code: none. A small table: step, the running phase's lights, the other lights. Machine.light goes in the next step.
+  - id: all-red
+    stage: cycle
+    title: Empty the junction before the next green
+    reason:
+      kind: example
+      says: 'The turn passes at second 4. Nora is in the middle of the junction, her light flips to red, and Eli gets green and drives at her.'
+    idea: >-
+      A turn needs an ending. So each phase goes through three steps: green, then yellow, which tells drivers to stop, then the clearance, a short
+      time when all four lights are red so the last car can get out. The machine now remembers two things: the phase, and the
+      step it's in. A light shows the step's colour if its road is in the running phase and the step is green or yellow. Otherwise it's
+      red. The clearance needs no rule of its own: no road is going, so all four are red.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Nora at N, Eli at E, phase N,S. Step green: N green, E red. Step yellow: N yellow, E red. Step clearance: N red, E red. Then
+      phase E,W, step green: N red, E green.
+    cost: 'Seconds when nobody starts: with the example''s times, 3 of the 7 in each turn are yellow or all red.'
+    leaves_open: The steps have an order but no times. Nothing says which step it is at second 5.
+    numbers: []
+    term: clearance
+    pictures: [map:all-red, crossing, step-lights]
+    ask: 'Nora is in the middle of the junction when her turn ends. What must happen before Eli gets green?'
+    wrong:
+      - says: 'A yellow is enough: go straight from yellow to the other road''s green'
+        works_at_a_cost: 'a car that enters on the last second of yellow is still inside when Eli starts; the rules allow a clearance of 0, but then that risk is taken on purpose'
+      - says: 'Make "all red" a third phase, with no roads in it'
+        works_at_a_cost: 'it shows the right lights, but the list of whose turn it is now holds an entry that is nobody''s turn, and that entry needs one step and not three'
+    exit: What do the four lights show during the clearance, and why does that need no rule of its own?
+
+  # code: Machine.light (its first line moves the machine forward; say so, and that the next step finishes that method)
+  - id: step-end
+    stage: cycle
+    title: Remember the step and when it ends
+    reason:
+      kind: example
+      says: 'Someone asks for Nora''s light at second 5. The machine knows it began on green, and has no idea that green is over.'
+    idea: >-
+      The caller brings the time, so the machine needs only one more fact: the second its step ends. It starts on green, ending at 4. When
+      a question comes at or after that second, move to the next step and add that step's length: yellow, ending at 6. The rule "at or after"
+      settles the exact second too. At second 4 the green is over and the yellow is already showing. A few named steps, and a rule for what comes
+      after each, is called a state machine. That is where the class gets its name.
+    moves: [tiny-example, options-with-verdicts]
+    options:
+      - try: 'A formula: one lap, a turn for each group, takes 14 seconds; divide the time by 14, and see where the remainder falls'
+        verdict: 'works at a cost'
+        why: 'short, and right for every second of this cycle; but it knows nothing except the time, and we were told that the cycle will be interrupted'
+      - try: 'A class for each step, each knowing what comes next (the State pattern)'
+        verdict: 'works at a cost'
+        why: 'it earns its place when steps behave differently; ours differ by a length and a colour, so it is three classes for a few lines'
+      - try: 'The step''s name, and the second it ends'
+        verdict: 'our pick'
+    worked: >-
+      Asked once a second. 0 to 3: green, ends 4. 4 and 5: yellow, ends 6. 6: clearance, ends 7. 7: the phase moves to E,W, green, ends 11. Nora's light at
+      second 5 is yellow.
+    cost: Asking for a light can now change the machine. A question is no longer only a read.
+    leaves_open: This works while someone asks every second. Nobody promised that.
+    numbers: []
+    term: state-machine
+    pictures: [map:step-end, 'lap:first', step-circle]
+    ask: 'A question arrives for second 5. What must the machine have remembered to answer it?'
+    wrong:
+      - says: 'A thread that sleeps 4 seconds, then changes the light'
+        breaks: 'no: the caller owns the time; ask for second 0 and then second 1000, and the thread is still asleep on its first green'
+      - says: 'A countdown that drops by one on each question'
+        breaks: 'no: four questions in second 0, one a road, use up the whole green, and N is yellow at second 1'
+    exit: 'At second 4 exactly, what does N show, and which rule decides it?'
+
+  # code: none from the reference: its loop also holds steps 7 and 10. Two fenced blocks, java then python: the while loop with
+  # green, yellow and clearance only. The whole method goes in at swap-plan.
+  - id: catch-up
+    stage: cycle
+    title: Catch up one step at a time
+    reason:
+      kind: example
+      says: >-
+        Someone asks at second 2, then not again until second 9. The green is long over, and so are the yellow and the clearance. Our code moves
+        one step for each question, and all four lights are asked in turn. It answers N yellow, S red, E green, W green.
+    idea: >-
+      A question moves through every step that has ended, before it answers. So the "if" becomes a loop: while the time is at or after the step's end, go
+      to the next step. Each step starts where the last one ended, never at "now". The machine lives through the silence exactly as it would have if someone had asked
+      every second. Only then does it read the light. A clearance of 0 needs nothing special: it ends in the second it starts, so the loop goes straight
+      through it.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Last asked at 2, now 9. Green ended at 4. Yellow ended at 6. Clearance ended at 7. E,W green ends at 11, and 9 is before that, so stop. N red, S red, E green, W green.
+    cost: >-
+      One round of the loop for each step missed. A silence of a million seconds is about 430,000 rounds, a small fraction of a second in memory. Go deeper shows how to skip whole laps.
+    leaves_open: The loop ends only if each lap moves the time forward. The three lengths are whatever the caller typed.
+    numbers: []
+    term: null
+    pictures: [map:catch-up, one-if, replay]
+    ask: 'The last question was at second 2, and this one is for second 9. How does the machine get to the right light?'
+    wrong:
+      - says: 'Move on one step, and let that step end its full length from now'
+        breaks: 'no: a question at 5 would make the yellow end at 7, not 6; every late question pushes the whole cycle later'
+      - says: 'Have someone ask every second, so that it never falls behind'
+        works_at_a_cost: 'it hides the fault: one missed second at the wrong moment, or a clearance of 0, still needs two moves in one question'
+    exit: 'The last question was at second 2. Which steps does the loop pass through to answer for second 9, and when did each end?'
+
+  # code: Timing (its `walk` line is for step 7: one short sentence says a later step uses it)
+  - id: lengths
+    stage: cycle
+    title: Fix lengths that stop the clock
+    reason:
+      kind: example
+      says: 'Someone sets up a junction with all three lengths 0. The first question never comes back. Each step ends in the second it starts, so the loop runs for ever.'
+    idea: >-
+      Fix the lengths once, on the way in, so the loop never has to wonder. A small class, Timing, holds them. A green or yellow under 1 becomes 1, and a
+      clearance under 0 becomes 0. Now every phase moves the time on by at least two seconds, so the loop always ends. Timing never changes after it's made, so the
+      check is needed only once.
+    moves: [wrong-answer-failing]
+    worked: 'Lengths 0, 0, 0 become 1, 1, 0. N,S green at 0, yellow at 1; E,W green at 2, yellow at 3; N,S green at 4.'
+    cost: Whoever typed 0 isn't told that it became 1. That was the rule we were given.
+    leaves_open: The lengths are safe now. The road's name also comes from the caller, and nobody checks it.
+    numbers: []
+    term: null
+    pictures: [map:lengths, 'zeros:raw', 'zeros:raised']
+    ask: 'All three lengths are 0. What does the loop do, and where would you fix it?'
+    wrong:
+      - says: 'Raise all three to at least 1'
+        breaks: 'no: a clearance of 0 is allowed, and means no all-red moment; raising it changes a junction that was set up correctly'
+      - says: 'Count the rounds of the loop and give up after many'
+        works_at_a_cost: 'it stops the hang, but then what does the light show? the bad length is still in there'
+    exit: Which lengths may be 0, and why does the loop always end?
+
+  # code: Junction.knows, Machine.snapshot, SignalController.light
+  - id: which-roads
+    stage: cycle
+    title: Give the roads a class of their own
+    reason:
+      kind: example
+      says: 'Someone asks for the light of road X. The machine says red. X isn''t in the running phase, so it looks like any road that is waiting.'
+    idea: >-
+      The machine follows the clock. Which roads there are never changes with the clock, so give that fact to a class
+      that never sees the time: Junction. It holds the list of roads, in the order they're shown, and says if a name is one of them.
+      In front of both stands SignalController, the one class callers use. It asks the
+      junction if the road exists, returns the empty string if not, and passes the call to the machine if so. A thin class in front of others is a
+      facade. The machine only borrows the list, in its order, to print all four lights in one line.
+    moves: [wrong-answer-failing, numbered-flow]
+    cost: Two more classes, and each call passes through the front.
+    leaves_open: The lap is right, for ever. But Priya is standing at the kerb, and in this junction nobody on foot ever gets a turn.
+    numbers: []
+    term: facade
+    pictures: [map:which-roads, ask-light]
+    ask: 'Someone asks for the light of road X. Who should notice, and what comes back?'
+    wrong:
+      - says: 'Red is a safe answer for any road'
+        breaks: 'no: a caller who types a small n would see red all day and never learn why; we were told an unknown name gets the empty string'
+      - says: 'Let the machine check the name'
+        works_at_a_cost: 'it works, and the class that follows the clock then also answers for names, so a rule about names opens the class where a mistake can hurt someone'
+    exit: Which class owns the list of roads, and which one owns the clock?
+
+  # code: Machine.walkOn. Before it two fenced blocks, java then python: the lines that run as a clearance ends, with the walk
+  # and without the waiting plan. The whole method goes in at swap-plan.
+  - id: walk
+    stage: pedestrian
+    title: Let people cross when every light is red
+    reason:
+      kind: requirement
+      says: 'Priya presses the button at second 2. Nora has two more seconds of green, then her yellow. When can Priya walk?'
+    idea: >-
+      Look along the lap for a moment when no car has a green or yellow, and the last one has had time to leave. There is one in every turn: the end
+      of the clearance. So a press doesn't change the lights. It leaves a note, walk waiting. The loop reads the note in one place only, as
+      a clearance ends. If it's set, clear it and go to a new step, walk, for 10 seconds. The next green comes after it, with its full
+      length. All lights are red in the walk with no new rule, because a light has a colour only in green and yellow.
+    moves: [options-with-verdicts, tiny-example]
+    options:
+      - try: 'Turn every light red the moment she presses'
+        verdict: breaks
+        why: 'at second 2 Nora''s green goes to red with no yellow, and Priya walks out in front of her'
+      - try: 'Wait for the end of the whole lap'
+        verdict: 'works at a cost'
+        why: 'just as safe, but Priya waits until second 14 when second 7 would do'
+      - try: 'Wait for the end of the next clearance'
+        verdict: 'our pick'
+    worked: >-
+      Press at 2. All red at 6. Walk from 7 up to 17. Eli's green runs from 17 to 21, not from 7 to 11. The next N,S green is at 24. The formula from step 3
+      would show N green at 17, and nobody told it about the walk.
+    cost: >-
+      Every car waits 10 seconds more. And it's only as safe as the clearance is long. The 10 seconds stand for the whole crossing: Eli goes at 17, so a real signal
+      stops inviting people early, or adds an all-red moment after the walk, one more step in Machine.
+    leaves_open: Priya pressed just after someone had asked for a light. A press after a silence finds the machine far behind.
+    numbers: []
+    term: null
+    pictures: [map:walk, 'gap:press', 'gap:walk', step-circle:walk]
+    ask: 'Priya presses at second 2, while Nora has green. At which second may she walk, and why then?'
+    wrong:
+      - says: 'As soon as the yellow ends, since every light is red'
+        breaks: 'no: the clearance is there because a car may still be inside; at second 6 Nora may not be out yet'
+      - says: 'Keep the formula, and add 10 seconds after a walk'
+        works_at_a_cost: 'it must remember every walk so far and when it began; that is remembering state again, spread over a sum'
+    exit: 'Why is the end of a clearance the moment to start a walk, and what happens to the green that was due?'
+
+  # code: Machine.requestWalk
+  - id: press-late
+    stage: pedestrian
+    title: Catch up before noting the press
+    reason:
+      kind: example
+      says: >-
+        Nobody has asked anything since second 2. Priya presses at 8, while Eli has green. The next question makes the loop catch up. It
+        finds her note at the clearance that ended at 7, and starts the walk in the past. Now all four lights are red at second 8, and Eli's green is gone with no yellow.
+    idea: >-
+      A note belongs to the second it was made. So a press does what a question does: catch up to now first, and only then write the note. At 8 the machine is in Eli's green, so the walk comes at the end
+      of his clearance, 14. The same order settles the close call. Press at 6, and the walk starts at 7. Press at 7, and the clearance is already over and Eli's green has begun,
+      so it waits until 14. The note is one flag, so a second press while it's set returns false and changes nothing.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      Asked at 2, press at 8. Catch up: 4, 6, 7, now E,W green until 11. Note the press, return true. Yellow 11, all red 13, walk 14 up to 24, N,S green 24.
+    cost: >-
+      A press at the wrong second waits for a whole turn. A press during a walk is a new request, served after one more turn of cars. So someone who keeps
+      pressing slows the cars but never blocks a road: each walk is followed by a full green.
+    leaves_open: Priya is served. Now the council writes. It wants north and south to have separate greens, without switching the junction off.
+    numbers: []
+    term: null
+    pictures: [map:press-late, 'late-press:before', 'late-press:after', close-call]
+    ask: 'The last question was at second 2. Priya presses at 8. What must the machine do before it writes that down?'
+    wrong:
+      - says: 'At second 7 the lights were red a moment ago, so serve a press at 7 at once'
+        breaks: 'no: the step that starts at 7 is Eli''s green; someone who asked at 7 has already been told E is green'
+      - says: 'Count the presses, and give one walk for each'
+        breaks: 'no: we were told one request waits at a time, and one walk serves everyone at the kerb'
+    exit: 'Priya presses at second 6, or at second 7. When does she walk in each case?'
+
+  # code: Junction.conflict, Junction.buildPlan
+  - id: safe-plan
+    stage: plans
+    title: Refuse an order that lets crossing roads meet
+    reason:
+      kind: example
+      says: 'The council''s list says N,E then S,W. Every road is there once, and it looks tidy. Run it, and Nora and Eli both get green.'
+    idea: >-
+      The turns were a list from the start, so a new order, called a plan, is only a new list. The question is whether to trust it. Step 1 wrote the
+      two phases by hand; now a stranger writes them. Which roads cross is a fact about the roads, so the junction checks. Think of a table, a row and a
+      column for each road, that says which pairs may share a green. That's a conflict matrix. Ours is so regular that one line says it: two roads conflict unless
+      they're opposite. The junction builds the phases only if every name is known, none comes twice, no pair in a phase conflicts, and all four are there. If not, it
+      builds nothing, and the caller gets false.
+    moves: [wrong-answer-failing, options-with-verdicts]
+    options:
+      - try: 'Check for a conflict each time a light is asked'
+        verdict: 'works at a cost'
+        why: 'the check runs for ever, and when it fails there is no good answer left, since the bad plan is already running'
+      - try: 'Trust the council, and write the rule in a comment'
+        verdict: breaks
+        why: 'N,E then S,W goes straight in, and two crossing roads turn green'
+      - try: 'Check once, before any phase is built'
+        verdict: 'our pick'
+    worked: >-
+      N,E then S,W: N and E conflict, false. N,S alone: E and W would never get a green, false. N,S then E: W is missing, false. N, then S, then E,W: true.
+    cost: The rule covers only our four roads and straight-ahead traffic. A different layout needs its own table.
+    leaves_open: We have a safe list. The junction is in the middle of running another one.
+    numbers: []
+    term: conflict-matrix
+    pictures: [map:safe-plan, 'pairs:header', 'pairs:marks', plan-check]
+    ask: 'The council sends N,E and then S,W. Who should say no, and when?'
+    wrong:
+      - says: 'If every road is named exactly once, the plan is safe'
+        breaks: 'no: N,E then S,W names each road once, and Nora and Eli meet in the middle'
+      - says: 'Allow a plan with a road left out, for a road that''s quiet'
+        breaks: 'no: with only N,S in the list, Eli''s light stays red for ever'
+    exit: 'What four things does the junction check in a plan, and which one catches N,E then S,W?'
+
+  # code: Machine.changePlan, Machine.advance (Python's is _advance; the whole loop, now that every line has been met), SignalController.setPlan
+  - id: swap-plan
+    stage: plans
+    twist: plans
+    title: Change the plan at the same safe moment
+    reason:
+      kind: example
+      says: >-
+        A plan that puts E,W first arrives at second 2, and we replace the list on the spot. The machine still says "first phase, green". But the
+        first phase is E,W now. Nora's green turns red with no yellow, and Eli's turns green, in the same second.
+    idea: >-
+      Each phase is safe, but the jump between two plans isn't. We already know the moment when a change is safe, so use it again. Catch up to now, then keep the new plan in a waiting slot.
+      As a clearance ends, the loop looks in the slot. If a plan is there, it takes over from its first phase. If not, the next phase of the old
+      plan runs. Then it looks for a waiting walk, as before. A later good plan replaces the one in the slot. A refused plan never reaches the machine, so it can't disturb the one waiting.
+    moves: [wrong-answer-failing, tiny-example]
+    worked: >-
+      The problem from the start. At second 5 N is yellow; Priya presses, true; the council sends N, then S, then E,W, true. 6: all red. 7: the clearance is over, so
+      the new plan takes over and the walk starts, all red. 17: the walk is over, and only N is green. 21: N yellow. 24: only S is green. 31: E and W are green.
+    cost: >-
+      A new plan starts at its first phase, whoever was next. With the walk, Eli was due at 17, and now goes at 31. A caller who sent a plan in every turn could keep Eli
+      waiting for ever. If that's a worry, agree a new rule first, such as one new plan a lap; ours says the last good plan wins.
+    leaves_open: Nothing. This is the final design.
+    numbers: []
+    term: null
+    pictures: [map:swap-plan, at-once, 'both:arrive', 'both:served']
+    ask: 'A safe plan arrives in the middle of Nora''s turn. When does it take over, and where does it start?'
+    wrong:
+      - says: 'At once, since the plan was checked and is safe'
+        breaks: 'no: the check covers roads inside one phase; the jump itself gives Eli green while Nora has had no yellow'
+      - says: 'At the clearance, but carry on counting phases from where the old plan was'
+        breaks: 'no: the old plan may have been on its third phase, and the new one may have only two; we were told it starts from its first'
+    exit: 'A press and a new plan both arrive at second 5. What do the lights show at 6, 7 and 17?'
+
+final:
+  picture: map
+  flows:
+    - id: press-walk
+      title: A press at second 2, and the walk
+      lines:
+        - Priya presses at second 2. SignalController passes the press to the machine.
+        - The machine catches up. The green ends at 4, so there's nothing to move through.
+        - No request is waiting, so it notes this one, and true goes back.
+        - At second 7 someone asks for all four lights. The machine catches up again.
+        - The green ended at 4, the yellow at 6 and the clearance at 7.
+        - No new plan is waiting, so the next phase is E,W.
+        - A walk is waiting. The machine clears the note and starts the walk, ending at 17.
+        - The step is walk, so no road has a colour, and all four lights are red.
+        - At second 17 the walk is over, and E and W get their full green, until 21.
+
+recap:
+  picture: map
+  check_yourself: from-exits      # one question per step, from each step's exit; the recap itself is one line a step
+
+go_deeper:
+  - id: two-callers
+    title: 'Two callers in the same second'
+    covers: >-
+      A lamp loop and a button on two threads. Last asked at 6; two questions at 7 both see the clearance over and both move the phase, so E,W's turn is skipped.
+      A snapshot for 5, overtaken by a call at 7, reads N yellow and E green. Fix: one lock in SignalController for each whole call.
+      Inside Machine, snapshot calls light, so that lock must allow retaking. The reference has none.
+    pictures: [race, race-locked]
+  - id: silence
+    title: 'A long silence, a late call and a restart'
+    covers: >-
+      Silence: once any waiting plan and walk are served, add whole laps to the end, then loop; same answers as the reference. Late
+      call: ask for 5 after 9 and you get second 9's lights; the machine never goes back. Restart: all is in memory, so a waiting press and the plan are lost.
+      Save each accepted plan. Start real lamps all red, since a car may be inside; ours starts green by the rules.
+    pictures: [skip-laps]
+  - id: ambulance
+    twist: emergency
+    title: 'An ambulance from the north'
+    covers: >-
+      Change: Machine (a waiting road, read first as a clearance ends, run as a phase of one, then the plan goes on), SignalController (one call). Same:
+      Junction, Phase, Timing. Ask if a green may be cut: called at 8, N goes at 14, or at 11 if E,W's green ends now. Never cut a yellow, a clearance or a walk. If
+      N is green already, hold it.
+    pictures: [twist-emergency]
+  - id: night
+    twist: night-flash
+    title: 'Flashing yellow at night'
+    covers: >-
+      Change: Machine (one more step, begun as a clearance ends, with no end until morning; light answers for it), SignalController (two calls). Same: the
+      other three. Asked at 2, it flashes from 7. Morning: a clearance first, then the phase that was next. Both roads show yellow, so
+      the safety rule needs an agreed exception. Real roadside control boxes also flash when a separate check sees a clash.
+    pictures: [twist-night-flash]
+  - id: arrows
+    twist: turn-arrows
+    title: 'Turn arrows, and other layouts'
+    covers: >-
+      A phase holds movements (north-left), not roads. Change: Junction (names, a real table of pairs, "at least once" for "exactly once"), Phase (what it
+      holds), SignalController (asks by movement), Machine's snapshot (lists movements). Machine's loop and Timing stay. A three-road junction: change the road list, the pairs (a road with no opposite) and
+      the starting plan. 
+    pictures: [twist-turn-arrows]
+  - id: sensors
+    twist: sensors
+    title: 'Greens that follow the traffic'
+    covers: >-
+      New: an interface for "how long is this green, and is it skipped?", with a fixed answer and a sensor answer. Change: Machine (asks as a green is
+      due, and as it ends), SignalController (sensor calls, which catch up first, like a press). Same: Junction, Phase. Needs a longest green, or one
+      road waits for ever. With no cars at all, stay put, or the loop never ends. Yellow and clearance never ask.
+    pictures: [twist-sensors]
+  - id: coding-round
+    formats: [machine-coding]
+    title: 'In a machine coding round'
+    covers: >-
+      A file for each job, in Java and Python. The time plan: the lap right at every second first, then the button, then plans, with time kept for a demo and a
+      live change. The demo prints two laps, a second a line, then the problem from the start. What the reviewer asks: where the safety rule is, why no thread, why no class for a
+      colour, where a new request goes, each with the step that answers it.
+  - id: stage-by-stage
+    formats: [implementation]
+    title: 'In an implementation round'
+    covers: >-
+      The cycle (steps 1 to 6), the button (7 and 8), plans (9 and 10): what each adds, what each call costs, and the tests that catch people: the second a step ends, a
+      clearance of 0, lengths under 1, names in small letters; a press as the gap ends, or in a walk; a trailing comma (Java's split drops it unless told not to), a
+      repeated road, a refused plan after a good one.
+
+pictures:
+  - id: map
+    shows: 'The classes, a step at a time; the last is the whole design, with fields and methods'
+    kind: 'class diagram, the growing map'
+    look: sketch
+    where: ['every step', final, recap]
+    stages: [light-groups, all-red, step-end, catch-up, lengths, which-roads, walk, press-late, safe-plan, swap-plan]
+    note: >-
+      Boxes: Machine and Phase at light-groups, Timing at lengths, Junction and SignalController at which-roads. Every other stage changes
+      a note: Machine's (whose turn; and which step; and when it ends; catches up; a walk waits; notes it on time; a plan waits), Junction's at safe-plan (knows what conflicts).
+  - id: junction
+    shows: 'The junction from above at second 5: Nora driving through on yellow, Eli waiting, Priya at the kerb'
+    kind: 'question picture'
+    look: sketch
+    where: question
+  - id: same-second
+    shows: 'Second 5 on a line of seconds: a press and a new order arrive during the yellow; 6, 7 and 17 are blank'
+    kind: 'hand-made drawing'
+    look: sketch
+    where: question
+  - id: colours
+    shows: 'Four lights with their own colours, N and E both green; then two groups, one of them running'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: light-groups
+  - id: crossing
+    shows: 'Nora inside the junction as the turn passes to Eli; then the same with a yellow and an all-red moment'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: all-red
+  - id: step-lights
+    shows: 'The three steps of one phase, and what N and E show in each'
+    kind: 'hand-made grid, a column at a time'
+    look: sketch
+    where: all-red
+  - id: lap
+    shows: 'One lap of fourteen seconds: the lights of N,S and E,W in each second, and the second each step ends'
+    kind: 'hand-made time line, two stages'
+    look: sketch
+    where: step-end
+    stages: [first, second]
+    note: 'first is the N,S turn, second adds the E,W turn. The step shows first, then the whole lap.'
+  - id: step-circle
+    shows: 'The steps and what follows each: green, yellow, clearance, and back; the walk joins later'
+    kind: 'state diagram, two stages'
+    look: sketch
+    where: [step-end, walk]
+    stages: [steps, walk]
+    note: 'step-end shows the group steps only.'
+  - id: one-if
+    shows: 'Asked at 2, then at 9: four lights asked in turn, the machine moving one step for each, and what each says'
+    kind: 'hand-made drawing, a frame at a time'
+    look: sketch
+    where: catch-up
+  - id: replay
+    shows: 'Asked at 2, then at 9: the loop passing the ends at 4, 6 and 7, and stopping before 11'
+    kind: 'hand-made drawing, a frame at a time'
+    look: sketch
+    where: catch-up
+  - id: zeros
+    shows: 'Lengths 0, 0, 0: every step ends at second 0; then the same lengths raised, and the seconds each step ends'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: lengths
+    stages: [raw, raised]
+  - id: ask-light
+    shows: 'Two questions, road X and road N: the front asks the junction, and only N reaches the machine'
+    kind: sequence
+    look: sketch
+    where: which-roads
+  - id: gap
+    shows: 'A press at second 2 on the line of seconds; then the walk from 7 to 17, and the greens after it'
+    kind: 'hand-made time line, two stages'
+    look: sketch
+    where: walk
+    stages: [press, walk]
+  - id: late-press
+    shows: 'Asked at 2, press at 8: the note written before catching up, and after, with the lights each gives'
+    kind: 'hand-made time line, two stages'
+    look: sketch
+    where: press-late
+    stages: [before, after]
+  - id: close-call
+    shows: 'A press at second 6 and a press at second 7, and when each one walks'
+    kind: 'side-by-side drawing, two stages'
+    look: sketch
+    where: press-late
+  - id: pairs
+    shows: 'A table of the four roads against each other: which pairs may share a green'
+    kind: 'hand-made grid, two stages'
+    look: sketch
+    where: safe-plan
+    stages: [header, marks]
+  - id: plan-check
+    shows: 'Four plans on their way in: crossing roads, a road left out, a road twice, and the one that is taken'
+    kind: 'hand-made drawing, a plan at a time'
+    look: sketch
+    where: safe-plan
+  - id: at-once
+    shows: 'A plan with E,W first put in at second 2: N and E one second before, and at that second'
+    kind: 'hand-made drawing, two stages'
+    look: sketch
+    where: swap-plan
+  - id: both
+    shows: 'A press and a plan at second 5, waiting; then the all red, the walk, and the first green of the new plan'
+    kind: 'hand-made time line, two stages'
+    look: sketch
+    where: swap-plan
+    stages: [arrive, served]
+  - id: press-walk
+    shows: 'Priya''s press at 2, then the questions at 7 and 17, through the classes'
+    kind: 'numbered sequence'
+    look: sketch
+    where: final
+  - id: race
+    shows: 'Two questions at second 7 with no lock: both move the phase on, and the E,W turn is skipped'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: race-locked
+    shows: 'The same two questions with one lock: the second waits, and both see E green'
+    kind: sequence
+    look: sketch
+    where: 'go deeper'
+  - id: skip-laps
+    shows: 'A silence of many laps: serve what waits, jump whole laps, then walk the last few steps'
+    kind: 'hand-made drawing, a frame at a time'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-emergency
+    shows: 'An ambulance from the north: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-night-flash
+    shows: 'Flashing yellow at night: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-turn-arrows
+    shows: 'Turn arrows: the classes that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
+  - id: twist-sensors
+    shows: 'Greens that follow the traffic: the class added, the ones that change and the ones that stay'
+    kind: 'hand-made map, two stages'
+    look: sketch
+    where: 'go deeper'
