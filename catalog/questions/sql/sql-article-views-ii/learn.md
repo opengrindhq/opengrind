@@ -1,31 +1,33 @@
 ## Pattern
 
-Grouping rows by two keys at once, then keeping the groups that hold two or more different values of a third column.
+Grouping by two columns at once, then keeping the groups that hold two or more different values of a third column.
 
 ## Key insight
 
-Each day is its own world for a visitor. A visitor qualifies when some single day holds two or more different stops. Repeats of one stop do not count, and stops on separate days never combine.
+One group is one visitor on one day. Inside it, count the different stops, not the plays. A visitor belongs in the answer when at least one of their days has two or more, and is listed once however many days pass.
 
 ## Questions that lead there
 
-1. Take visitor 1 in the example. Which plays would you put side by side to decide whether visitor 1 qualifies?
-2. Visitor 2 played A1 on two different days. Does that show two different stops on one day?
-3. If you counted each visitor's plays with no regard to the day, what would visitor 3 look like, and why would that be wrong?
-4. Suppose a visitor played A1 twice on one day and nothing else. Should the repeat add to the count of different stops?
-5. How could you make one group per visitor and per day, so each group holds only one day's plays?
-6. Inside one of those groups, what could you measure to tell whether the day qualifies?
-7. Once you have the qualifying groups, how do you get one row per visitor, in ascending order?
+1. Four visitors and ten plays: which visitors played two different stops on one day? Fill in each visitor's two days by hand. (picture: meet)
+2. Put all of visitor 23's plays in one group. How many different stops does it hold, and does that mean visitor 23 belongs in the answer? (picture: which-group)
+3. What did that group lose, and what would you add so that each group is one cell of the table you filled by hand? (picture: which-group)
+4. Look at visitor 22's group. How many plays are in it, and how many different stops? (picture: which-count)
+5. Which of those two numbers does the question ask about, and how do you get it? (picture: which-count)
+6. Each group now has its count. Which groups stay, and why can that test only run after the grouping? (picture: once-each)
+7. Visitor 21 is there twice now. What does each of the two rows stand for? (picture: once-each)
+8. How do you turn those rows into one row for each visitor, lowest number first? (picture: once-each)
+9. Could you find the same visitors with no counting, by matching each play to another play? What must be the same in the two plays, and what must differ? (picture: pairs)
 
 ## Traps
 
-- **Counting plays, not stops.** They count the rows in each visitor-day group, so one stop replayed counts as two. Ask: visitor number 1 plays the same stop three times on one day. How many different stops is that? Run `repeat-same-stop`.
-- **Grouping by visitor alone.** They merge all of a visitor's days, so plays on separate days look like one day. Ask: a visitor plays stop A1 on the tenth and stop B2 on the eleventh. Did they play two stops on one day? Run `cross-day-mix`.
-- **Repeat rows for many days.** They list a visitor once for every qualifying day. Ask: how many rows does visitor number 7 give if they qualify on three days? Run `many-qualifying-days`.
-- **Empty table.** They return a made-up row, or an error, when there are no plays. Ask: if there are no plays at all, what should the answer look like? Run `empty-table`.
+- **Grouping by visitor alone.** All of a visitor's days fall into one group, so stops from different days are counted together. Ask: "Visitor 5 played A1 one day and B2 the next. Did they play two stops on one day?" Let them run `cross-day-mix`.
+- **Counting plays, not stops.** The rows of each group are counted, so a stop played three times counts as three. Ask: "Visitor 1 played the same stop three times on one day. How many different stops is that?" Let them run `repeat-same-stop`.
+- **One row for each day that passes.** The days with two or more different stops are listed as they are, so a visitor with several of them is repeated. Ask: "Visitor 7 played two different stops on each of three days. How many rows should they get?" Let them run `many-qualifying-days`.
 
 ## Prerequisites
 
 - Grouping rows by more than one column.
-- Counting different values inside a group.
-- Filtering groups after grouping, compared with filtering rows before it.
-- Sorting a result and removing repeated rows.
+- Counting the different values in a group.
+- Testing a group after it is counted, and how that differs from testing a row.
+- Reading from a query placed inside another query.
+- Removing repeated rows and sorting a result.

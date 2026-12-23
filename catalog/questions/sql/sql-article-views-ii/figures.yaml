@@ -1,0 +1,221 @@
+format: 1
+tables:
+  dataset: every-case
+  queries:
+    plays: SELECT visitor_no, stop_code, played_on FROM audio_plays ORDER BY play_id
+    by_hand: |
+      SELECT v.visitor_no,
+             COALESCE((SELECT GROUP_CONCAT(stop_code, ', ') FROM (SELECT stop_code FROM audio_plays p WHERE p.visitor_no = v.visitor_no AND p.played_on = '2026-05-01' ORDER BY play_id)), 'none'),
+             COALESCE((SELECT GROUP_CONCAT(stop_code, ', ') FROM (SELECT stop_code FROM audio_plays p WHERE p.visitor_no = v.visitor_no AND p.played_on = '2026-05-02' ORDER BY play_id)), 'none'),
+             CASE WHEN EXISTS (SELECT 1 FROM audio_plays p WHERE p.visitor_no = v.visitor_no GROUP BY p.played_on HAVING COUNT(DISTINCT p.stop_code) > 1) THEN 'yes' ELSE 'no' END
+      FROM (SELECT DISTINCT visitor_no FROM audio_plays) v ORDER BY v.visitor_no
+    one_key: |
+      SELECT visitor_no, GROUP_CONCAT(stop_code, ', '), COUNT(DISTINCT stop_code)
+      FROM (SELECT visitor_no, stop_code FROM audio_plays ORDER BY visitor_no, play_id)
+      GROUP BY visitor_no ORDER BY visitor_no
+    two_keys: |
+      SELECT visitor_no, played_on, GROUP_CONCAT(stop_code, ', '), COUNT(*), COUNT(DISTINCT stop_code),
+             CASE WHEN COUNT(DISTINCT stop_code) > 1 THEN 'yes' ELSE 'no' END
+      FROM (SELECT visitor_no, played_on, stop_code FROM audio_plays ORDER BY visitor_no, played_on, play_id)
+      GROUP BY visitor_no, played_on ORDER BY visitor_no, played_on
+    kept: |
+      SELECT visitor_no, played_on FROM audio_plays
+      GROUP BY visitor_no, played_on HAVING COUNT(DISTINCT stop_code) > 1
+      ORDER BY visitor_no, played_on
+    partners: |
+      SELECT a.visitor_no, a.played_on, a.stop_code, COALESCE(b.stop_code, 'none')
+      FROM audio_plays a LEFT JOIN audio_plays b
+        ON b.visitor_no = a.visitor_no AND b.played_on = a.played_on AND b.stop_code <> a.stop_code
+      ORDER BY a.visitor_no, a.played_on, a.play_id
+    paired: |
+      SELECT a.visitor_no, a.played_on, a.stop_code, b.stop_code
+      FROM audio_plays a JOIN audio_plays b
+        ON b.visitor_no = a.visitor_no AND b.played_on = a.played_on AND b.stop_code <> a.stop_code
+      ORDER BY a.visitor_no, a.played_on, a.play_id
+    paired_n:
+      value: true
+      sql: |
+        SELECT COUNT(*) FROM audio_plays a JOIN audio_plays b
+          ON b.visitor_no = a.visitor_no AND b.played_on = a.played_on AND b.stop_code <> a.stop_code
+        WHERE a.visitor_no = 21
+    day_one: {value: true, sql: "SELECT CAST(strftime('%d', MIN(played_on)) AS INTEGER) || ' May' FROM audio_plays"}
+    day_two: {value: true, sql: "SELECT CAST(strftime('%d', MAX(played_on)) AS INTEGER) || ' May' FROM audio_plays"}
+    result: |
+      SELECT visitor_no
+      FROM (
+        SELECT visitor_no, played_on FROM audio_plays
+        GROUP BY visitor_no, played_on HAVING COUNT(DISTINCT stop_code) > 1
+      )
+      GROUP BY visitor_no ORDER BY visitor_no
+  answer: result
+figures:
+  - id: meet
+    title: Who played two different stops in one day?
+    look: sketch
+    say:
+      stages:
+        plays: "Each row is one play: a visitor, the stop they listened to, and the day. Each visitor has a colour."
+        by-hand: "We want visitors with two or more different stops on one day: {{given.by_hand[0][0]}} and {{given.by_hand[3][0]}}. {{given.by_hand[1][0]}} only repeats {{given.plays[2][1]}}, and {{given.by_hand[2][0]}}'s two stops are on different days."
+    figures:
+      - id: plays
+        form: grid
+        title: audio_plays
+        reveal: [{id: plays, role: setup, label: the plays of four visitors}]
+        grid:
+          style: table
+          columns: [visitor_no, stop_code, played_on]
+          tones: &tones [{is: "21", tone: c1}, {is: "22", tone: c2}, {is: "23", tone: c3}, {is: "24", tone: c4}, {is: "yes", tone: good}, {is: "no", tone: muted}, {is: none, tone: muted}]
+          from: {each: "{{given.plays}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: by-hand
+        form: grid
+        title: The stops of each day, by hand
+        reveal: [{id: by-hand, role: answer, label: each visitor's stops on each day}]
+        grid:
+          style: table
+          columns: [visitor_no, "{{given.day_one}}", "{{given.day_two}}", "listed?"]
+          tones: *tones
+          from: {each: "{{given.by_hand}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[plays], [by-hand]]
+
+  - id: which-group
+    title: Which plays belong together?
+    look: sketch
+    say:
+      stages:
+        by-visitor: "GROUP BY visitor_no loses the day. {{given.one_key[2][0]}} gets {{given.one_key[2][2]}} different stops and would be listed, but {{given.two_keys[3][2]}} was on {{given.day_one}} and {{given.two_keys[4][2]}} on {{given.day_two}}."
+        by-day: "GROUP BY visitor_no, played_on makes one group for each visitor on each day. {{given.one_key[2][0]}}'s two stops now sit in two groups, so they can't be counted together."
+    figures:
+      - id: by-visitor
+        form: grid
+        title: Grouped by visitor
+        reveal: [{id: by-visitor, role: setup, label: one group for each visitor}]
+        grid:
+          style: table
+          columns: [visitor_no, stops in the group, different stops]
+          tones: *tones
+          from: {each: "{{given.one_key}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: by-day
+        form: grid
+        title: Grouped by visitor and day
+        reveal: [{id: by-day, role: answer, label: one group for each visitor and day}]
+        grid:
+          style: table
+          columns: [visitor_no, played_on, stops in the group]
+          tones: *tones
+          from: {each: "{{given.two_keys}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[by-visitor], [by-day]]
+    marks:
+      - {id: merged-days, kind: highlight, at: ["by-visitor:2/1", "by-visitor:2/2"], tone: bad, reveal: by-visitor}
+      - {id: split-days, kind: highlight, at: ["by-day:3/2", "by-day:4/2"], tone: good, reveal: by-day}
+
+  - id: which-count
+    title: What do we count in each group?
+    look: sketch
+    say:
+      stages:
+        all-plays: "COUNT(*) counts rows, and each row is a play. {{given.two_keys[2][0]}} played {{given.plays[2][1]}} twice, so the count is {{given.two_keys[2][3]}} and {{given.two_keys[2][0]}} would wrongly be listed."
+        all-stops: "COUNT(DISTINCT stop_code) counts each stop once, however often it was played. {{given.two_keys[2][0]}} drops to {{given.two_keys[2][4]}}, and {{given.two_keys[0][0]}} and {{given.two_keys[5][0]}} keep {{given.two_keys[0][4]}}."
+    figures:
+      - id: all-plays
+        form: grid
+        title: COUNT(*)
+        reveal: [{id: all-plays, role: setup, label: the plays in each group}]
+        grid:
+          style: table
+          columns: [visitor_no, played_on, stops in the group, plays]
+          tones: *tones
+          from: {each: "{{given.two_keys}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: all-stops
+        form: grid
+        title: COUNT(DISTINCT stop_code)
+        reveal: [{id: all-stops, role: answer, label: the different stops in each group}]
+        grid:
+          style: table
+          columns: [visitor_no, played_on, stops in the group, different stops]
+          tones: *tones
+          from: {each: "{{given.two_keys}}", pick: ["[0]", "[1]", "[2]", "[4]"]}
+    rows: [[all-plays], [all-stops]]
+    marks:
+      - {id: repeat-counted, kind: highlight, at: ["all-plays:2/3"], tone: bad, reveal: all-plays}
+      - {id: repeat-folded, kind: highlight, at: ["all-stops:2/3"], tone: good, reveal: all-stops}
+
+  - id: once-each
+    title: From good days to a list of visitors
+    look: sketch
+    say:
+      stages:
+        tested: "HAVING tests each group after the counting. Groups with more than one different stop stay, and the greyed ones go."
+        good-days: "Each row left is one visitor on one day. {{given.kept[0][0]}} passed on both days, so {{given.kept[0][0]}} is here twice."
+        final: "An outer query reads the groups left and groups them again, by visitor_no alone. {{given.kept[0][0]}}'s two rows become one, and ORDER BY sorts the visitors."
+    figures:
+      - id: tested
+        form: grid
+        title: More than one different stop?
+        reveal: [{id: tested, role: setup, label: the test on each group}]
+        grid:
+          style: table
+          columns: [visitor_no, played_on, different stops, "kept?"]
+          tones: *tones
+          from: {each: "{{given.two_keys}}", pick: ["[0]", "[1]", "[4]", "[5]"]}
+      - id: good-days
+        form: grid
+        title: The groups left
+        reveal: [{id: good-days, role: setup, label: the visitor days that passed}]
+        grid:
+          style: table
+          columns: [visitor_no, played_on]
+          tones: *tones
+          from: {each: "{{given.kept}}", pick: ["[0]", "[1]"]}
+      - id: final
+        form: grid
+        title: The answer
+        reveal: [{id: final, role: answer, label: each visitor once}]
+        grid:
+          style: table
+          columns: [visitor_no]
+          tones: *tones
+          from: {each: "{{given.result}}", pick: ["[0]"]}
+    rows: [[tested], [good-days, final]]
+    marks:
+      - {id: dropped, kind: highlight, at: ["tested:2/*", "tested:3/*", "tested:4/*"], tone: muted, reveal: tested}
+      - {id: listed-twice, kind: highlight, at: ["good-days:0/1", "good-days:1/1"], tone: c1, reveal: good-days}
+
+  - id: pairs
+    title: Look for a second stop on the same day
+    look: sketch
+    say:
+      stages:
+        partners: "For each play, look for a play by the same visitor, on the same day, at another stop. {{given.partners[4][0]}} only repeats {{given.partners[4][2]}}, and {{given.partners[6][0]}}'s other stop is on another day, so they find none."
+        paired: "JOIN drops the plays with no match and gives one row for each match, so a play with two would be here twice. Each pair comes back from both sides, so {{given.paired[0][0]}} has {{given.paired_n}} rows over two days."
+        listed: "DISTINCT leaves each visitor once, and ORDER BY sorts them. The same two visitors come back as before."
+    figures:
+      - id: partners
+        form: grid
+        title: Each play, and another stop that day
+        reveal: [{id: partners, role: setup, label: each play with another stop on the same day}]
+        grid:
+          style: table
+          columns: [visitor_no, played_on, stop_code, other stop]
+          tones: *tones
+          from: {each: "{{given.partners}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: paired
+        form: grid
+        title: After JOIN
+        reveal: [{id: paired, role: setup, label: the pairs}]
+        grid:
+          style: table
+          columns: [visitor_no, played_on, stop_code, other stop]
+          tones: *tones
+          from: {each: "{{given.paired}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: listed
+        form: grid
+        title: The answer
+        reveal: [{id: listed, role: answer, label: each visitor once}]
+        grid:
+          style: table
+          columns: [visitor_no]
+          tones: *tones
+          from: {each: "{{given.result}}", pick: ["[0]"]}
+    rows: [[partners], [paired], [listed]]
+    marks:
+      - {id: no-partner, kind: highlight, at: ["partners:4/*", "partners:5/*", "partners:6/*", "partners:7/*"], tone: muted, reveal: paired}
