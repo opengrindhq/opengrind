@@ -1,0 +1,399 @@
+format: 1
+tables:
+  dataset: adjacent-one-gap
+  queries:
+    numbers: |
+      WITH RECURSIVE every(n) AS (
+        SELECT MIN(log_id) FROM logged_ids
+        UNION ALL
+        SELECT n + 1 FROM every WHERE n < (SELECT MAX(log_id) FROM logged_ids)
+      ),
+      named AS (
+        SELECT log_id, 'c' || DENSE_RANK() OVER (ORDER BY grp) AS tone
+        FROM (SELECT log_id, log_id - ROW_NUMBER() OVER (ORDER BY log_id) AS grp FROM logged_ids)
+      )
+      SELECT n, log_id, COALESCE(tone, 'muted') FROM every LEFT JOIN named ON log_id = n ORDER BY n
+    placed: |
+      SELECT log_id, place, log_id - place,
+             log_id - LAG(log_id) OVER (ORDER BY log_id),
+             place - LAG(place) OVER (ORDER BY log_id),
+             'c' || DENSE_RANK() OVER (ORDER BY log_id - place), station,
+             CASE WHEN log_id - LAG(log_id) OVER (ORDER BY log_id) > 2 THEN 'new run' ELSE 'same run' END
+      FROM (SELECT log_id, station, ROW_NUMBER() OVER (ORDER BY log_id) AS place FROM logged_ids)
+      ORDER BY log_id
+    grouped: |
+      SELECT grp, MIN(log_id), MAX(log_id), COUNT(*), 'c' || DENSE_RANK() OVER (ORDER BY grp)
+      FROM (SELECT log_id, log_id - ROW_NUMBER() OVER (ORDER BY log_id) AS grp FROM logged_ids)
+      GROUP BY grp ORDER BY grp
+    runs: |
+      SELECT MIN(log_id) AS range_start, MAX(log_id) AS range_end
+      FROM (SELECT log_id, log_id - ROW_NUMBER() OVER (ORDER BY log_id) AS grp FROM logged_ids)
+      GROUP BY grp ORDER BY range_start
+    merged: |
+      WITH marked AS (
+        SELECT log_id, CASE WHEN log_id - LAG(log_id) OVER (ORDER BY log_id) > 2 THEN 1 ELSE 0 END AS new_run
+        FROM logged_ids
+      ),
+      summed AS (SELECT log_id, SUM(new_run) OVER (ORDER BY log_id) AS grp FROM marked)
+      SELECT MIN(log_id) AS range_start, MAX(log_id) AS range_end FROM summed GROUP BY grp ORDER BY range_start
+    filtered: |
+      SELECT MIN(log_id) AS range_start, MAX(log_id) AS range_end
+      FROM (SELECT log_id, log_id - ROW_NUMBER() OVER (ORDER BY log_id) AS grp FROM logged_ids)
+      GROUP BY grp HAVING COUNT(*) > 1 ORDER BY range_start
+    walk:
+      dataset: one-long-run
+      sql: |
+        SELECT l.log_id, n.log_id,
+               CASE WHEN l.log_id - (SELECT MIN(log_id) FROM logged_ids) < 4 THEN 'goes on' ELSE 'stops' END
+        FROM logged_ids l LEFT JOIN logged_ids n ON n.log_id = l.log_id + 1
+        WHERE l.log_id - (SELECT MIN(log_id) FROM logged_ids) <= 4
+        ORDER BY l.log_id
+    long_ids:
+      dataset: one-long-run
+      sql: |
+        SELECT log_id FROM logged_ids ORDER BY log_id
+    capped:
+      dataset: one-long-run
+      sql: |
+        WITH RECURSIVE walk(range_start, cur) AS (
+          SELECT l.log_id, l.log_id FROM logged_ids l
+          WHERE NOT EXISTS (SELECT 1 FROM logged_ids p WHERE p.log_id = l.log_id - 1)
+          UNION ALL
+          SELECT w.range_start, w.cur + 1 FROM walk w
+          WHERE w.cur - w.range_start < 4 AND EXISTS (SELECT 1 FROM logged_ids n WHERE n.log_id = w.cur + 1)
+        )
+        SELECT range_start, MAX(cur) FROM walk GROUP BY range_start ORDER BY range_start
+    whole:
+      dataset: one-long-run
+      sql: |
+        SELECT MIN(log_id) AS range_start, MAX(log_id) AS range_end
+        FROM (SELECT log_id, log_id - ROW_NUMBER() OVER (ORDER BY log_id) AS grp FROM logged_ids)
+        GROUP BY grp ORDER BY range_start
+    beside: |
+      SELECT l.log_id, b.log_id, a.log_id
+      FROM logged_ids l
+      LEFT JOIN logged_ids b ON b.log_id = l.log_id - 1
+      LEFT JOIN logged_ids a ON a.log_id = l.log_id + 1
+      ORDER BY l.log_id
+    pairs: |
+      WITH starts AS (
+        SELECT a.log_id FROM logged_ids a WHERE NOT EXISTS (SELECT 1 FROM logged_ids b WHERE b.log_id = a.log_id - 1)
+      ),
+      ends AS (
+        SELECT a.log_id FROM logged_ids a WHERE NOT EXISTS (SELECT 1 FROM logged_ids b WHERE b.log_id = a.log_id + 1)
+      )
+      SELECT s.log_id, e.log_id,
+             CASE WHEN e.log_id = MIN(e.log_id) OVER (PARTITION BY s.log_id) THEN 'nearest' ELSE 'too far' END
+      FROM starts s JOIN ends e ON e.log_id >= s.log_id ORDER BY s.log_id, e.log_id
+    a_first: {value: true, sql: "SELECT MIN(log_id) FROM logged_ids"}
+    a_last: {value: true, sql: "SELECT MIN(log_id) FROM logged_ids WHERE log_id + 1 NOT IN (SELECT log_id FROM logged_ids)"}
+    gap_one: {value: true, sql: "SELECT MIN(log_id) + 1 FROM logged_ids WHERE log_id + 1 NOT IN (SELECT log_id FROM logged_ids)"}
+    b_first: {value: true, sql: "SELECT log_id FROM logged_ids WHERE log_id - 1 NOT IN (SELECT log_id FROM logged_ids) ORDER BY log_id LIMIT 1 OFFSET 1"}
+    b_last: {value: true, sql: "SELECT log_id FROM logged_ids WHERE log_id + 1 NOT IN (SELECT log_id FROM logged_ids) ORDER BY log_id LIMIT 1 OFFSET 1"}
+    gap_two: {value: true, sql: "SELECT log_id + 1 FROM logged_ids WHERE log_id + 1 NOT IN (SELECT log_id FROM logged_ids) ORDER BY log_id LIMIT 1 OFFSET 1"}
+    lone: {value: true, sql: "SELECT MAX(log_id) FROM logged_ids"}
+    b_place: {value: true, sql: "SELECT COUNT(*) FROM logged_ids WHERE log_id <= (SELECT log_id FROM logged_ids WHERE log_id - 1 NOT IN (SELECT log_id FROM logged_ids) ORDER BY log_id LIMIT 1 OFFSET 1)"}
+    step: {value: true, sql: "SELECT MIN(d) FROM (SELECT log_id - LAG(log_id) OVER (ORDER BY log_id) AS d FROM logged_ids)"}
+    jump: {value: true, sql: "SELECT MAX(d) FROM (SELECT log_id - LAG(log_id) OVER (ORDER BY log_id) AS d FROM logged_ids)"}
+    a_diff: {value: true, sql: "SELECT MIN(d) FROM (SELECT log_id - ROW_NUMBER() OVER (ORDER BY log_id) AS d FROM logged_ids)"}
+    b_diff: {value: true, sql: "SELECT DISTINCT d FROM (SELECT log_id - ROW_NUMBER() OVER (ORDER BY log_id) AS d FROM logged_ids) ORDER BY d LIMIT 1 OFFSET 1"}
+    c_diff: {value: true, sql: "SELECT MAX(d) FROM (SELECT log_id - ROW_NUMBER() OVER (ORDER BY log_id) AS d FROM logged_ids)"}
+    run_count: {value: true, sql: "SELECT COUNT(*) FROM logged_ids WHERE log_id - 1 NOT IN (SELECT log_id FROM logged_ids)"}
+    lone_count: {value: true, sql: "SELECT COUNT(*) FROM logged_ids WHERE log_id = (SELECT MAX(log_id) FROM logged_ids)"}
+    long_first: {value: true, dataset: one-long-run, sql: "SELECT MIN(log_id) FROM logged_ids"}
+    long_stop: {value: true, dataset: one-long-run, sql: "SELECT MIN(log_id) + 4 FROM logged_ids"}
+    long_next: {value: true, dataset: one-long-run, sql: "SELECT MIN(log_id) FROM logged_ids WHERE log_id > (SELECT MIN(log_id) + 4 FROM logged_ids)"}
+    long_last: {value: true, dataset: one-long-run, sql: "SELECT MAX(log_id) FROM logged_ids"}
+    walk_steps: {value: true, dataset: one-long-run, sql: "SELECT COUNT(*) FROM logged_ids WHERE log_id - (SELECT MIN(log_id) FROM logged_ids) <= 4"}
+  answer: runs
+figures:
+  - id: tables
+    title: The logged ids and the numbers between them
+    look: sketch
+    say:
+      stages:
+        logged: "A run is a block of ids with none missing. No column says which run a row belongs to."
+        numbered-line: "Count up from {{given.a_first}} to {{given.lone}}: {{given.gap_one}} and {{given.gap_two}} are not in the table. Each missing number is a break, so there are {{given.run_count}} runs, each in its own colour."
+    figures:
+      - id: logged
+        form: grid
+        title: logged_ids
+        reveal: [{id: logged, role: setup, label: the logged ids}]
+        grid:
+          style: table
+          columns: [log_id, station]
+          from: {each: "{{given.placed}}", pick: ["[0]", "[6]"]}
+      - id: line
+        form: grid
+        title: every number, first to last
+        reveal: [{id: numbered-line, role: setup, label: every number and the ids that are missing}]
+        grid:
+          style: table
+          columns: [number, log_id]
+          from: {each: "{{given.numbers}}", pick: ["[0]", "[1]"], tone: "{{.[2]}}", tones: &run [{is: c1, tone: c1}, {is: c2, tone: c2}, {is: c3, tone: c3}, {is: muted, tone: muted}]}
+    rows: [[logged, line]]
+
+  - id: places
+    title: Each id against its place in the list
+    look: sketch
+    say:
+      stages:
+        place-column: "ROW_NUMBER gives each id its place, counting only ids that exist. So {{given.b_first}} is at place {{given.b_place}}, because {{given.gap_one}} is missing."
+        rises: "The place always goes up by {{given.step}} from the row above; the first row has no row above it, so it is NULL. The query has no such column: it is here to show why the next step works."
+        jumps: "Now the same for the id. Inside a run it goes up by {{given.step}} too, but over the missing {{given.gap_one}} and the missing {{given.gap_two}} it goes up by {{given.jump}}."
+        difference: "So the query takes id minus place: it stays at {{given.a_diff}} along the first run, and each break pushes it up, to {{given.b_diff}} and then {{given.c_diff}}. It never comes down, so every run has its own value."
+    figures:
+      - id: listed
+        form: grid
+        title: ids in order
+        reveal: [{id: place-column, role: setup, label: the place of each id}]
+        grid:
+          style: table
+          columns: [log_id, place]
+          from: {each: "{{given.placed}}", pick: ["[0]", "[1]"]}
+      - id: place-climbs
+        form: grid
+        title: place rise
+        reveal: [{id: rises, role: answer, label: how far the place goes up}]
+        grid:
+          style: table
+          columns: [place_up]
+          tones: [{is: "NULL", tone: muted}]
+          from: {each: "{{given.placed}}", pick: ["[4]"]}
+      - id: climbs
+        form: grid
+        title: id rise
+        reveal: [{id: jumps, role: answer, label: how far the id goes up}]
+        grid:
+          style: table
+          columns: [id_up]
+          tones: [{is: "NULL", tone: muted}]
+          from: {each: "{{given.placed}}", pick: ["[3]"]}
+      - id: minus
+        form: grid
+        title: id - place
+        reveal: [{id: difference, role: answer, label: the id minus its place}]
+        grid:
+          style: table
+          columns: [difference]
+          from: {each: "{{given.placed}}", pick: ["[2]"], tone: "{{.[5]}}", tones: *run}
+    rows: [[listed, place-climbs, climbs, minus]]
+    marks:
+      - {id: jump-one, kind: highlight, at: ["climbs:3/0"], tone: bad, reveal: jumps}
+      - {id: jump-two, kind: highlight, at: ["climbs:5/0"], tone: bad, reveal: jumps}
+
+  - id: groups
+    title: From one row an id to one row a run
+    look: sketch
+    say:
+      stages:
+        labelled: "Colour shows the runs. Every row of a run has the same difference, and no other run has it, so we can group by it."
+        collapsed: "GROUP BY makes one row for each difference. MIN is the run's first id and MAX its last, and SELECT returns only those two."
+    figures:
+      - id: labels
+        form: grid
+        title: ids
+        reveal: [{id: labelled, role: setup, label: the ids and their difference}]
+        grid:
+          style: table
+          columns: [log_id]
+          from: {each: "{{given.placed}}", pick: ["[0]"], tone: "{{.[5]}}", tones: *run}
+      - id: marked
+        form: grid
+        title: id - place
+        reveal: [{id: labelled, role: setup, label: the ids and their difference}]
+        grid:
+          style: table
+          columns: [difference]
+          from: {each: "{{given.placed}}", pick: ["[2]"], tone: "{{.[5]}}", tones: *run}
+      - id: keys
+        form: grid
+        title: GROUP BY
+        reveal: [{id: collapsed, role: answer, label: one row for each difference}]
+        grid:
+          style: table
+          columns: [difference]
+          from: {each: "{{given.grouped}}", pick: ["[0]"], tone: "{{.[4]}}", tones: *run}
+      - id: gathered
+        form: grid
+        title: MIN and MAX
+        reveal: [{id: collapsed, role: answer, label: one row for each difference}]
+        grid:
+          style: table
+          columns: [range_start, range_end]
+          from: {each: "{{given.grouped}}", pick: ["[1]", "[2]"], tone: "{{.[4]}}", tones: *run}
+    rows: [[labels, marked], [keys, gathered]]
+
+  - id: wide-test
+    title: A break test that misses a single missing id
+    look: sketch
+    say:
+      stages:
+        rise-column: "Another way to find a break is the rise from the id above: one missing id gives a rise of {{given.jump}}. The first id has nothing above it, so its rise is NULL."
+        wide-column: "This test starts a new run only when the rise is more than {{given.jump}}. A rise of exactly {{given.jump}} does not meet it, and neither does NULL, so every row says same run."
+        one-row: "All the ids fall into one run, {{given.a_first}} to {{given.lone}}, though {{given.gap_one}} and {{given.gap_two}} are missing. The test must be more than {{given.step}}: any missing id is a break."
+    figures:
+      - id: climbing
+        form: grid
+        title: the ids
+        reveal: [{id: rise-column, role: setup, label: the rise from the id above}]
+        grid:
+          style: table
+          columns: [log_id, id_up]
+          tones: [{is: "NULL", tone: muted}]
+          from: {each: "{{given.placed}}", pick: ["[0]", "[3]"]}
+      - id: verdicts
+        form: grid
+        title: "id_up > {{given.jump}}"
+        reveal: [{id: wide-column, role: answer, label: what the test says}]
+        grid:
+          style: table
+          columns: [verdict]
+          from: {each: "{{given.placed}}", pick: ["[7]"]}
+      - id: joined
+        form: grid
+        title: wrong
+        reveal: [{id: one-row, role: answer, label: the wrong run beside the right ones}]
+        grid:
+          style: table
+          columns: [range_start, range_end]
+          from: {each: "{{given.merged}}", pick: ["[0]", "[1]"]}
+      - id: split
+        form: grid
+        title: right
+        reveal: [{id: one-row, role: answer, label: the wrong run beside the right ones}]
+        grid:
+          style: table
+          columns: [range_start, range_end]
+          from: {each: "{{given.runs}}", pick: ["[0]", "[1]"]}
+    rows: [[climbing, verdicts], [joined, split]]
+    marks:
+      - {id: missed-one, kind: highlight, at: ["climbing:3/1", "verdicts:3/0"], tone: bad, reveal: wide-column}
+      - {id: missed-two, kind: highlight, at: ["climbing:5/1", "verdicts:5/0"], tone: bad, reveal: wide-column}
+      - {id: merged-row, kind: highlight, at: ["joined:0/*"], tone: bad, reveal: one-row}
+
+  - id: alone
+    title: An id that stands alone
+    look: sketch
+    say:
+      stages:
+        counted: "Count the ids in each group. {{given.lone}} has no neighbour, so its group holds only {{given.lone_count}} id."
+        dropped: "A filter that keeps only groups of more than {{given.lone_count}} id throws {{given.lone}} away. But an id on its own is a run too, so the right query has no HAVING."
+    figures:
+      - id: sizes
+        form: grid
+        title: one row a group
+        reveal: [{id: counted, role: setup, label: how many ids each group holds}]
+        grid:
+          style: table
+          columns: [range_start, range_end]
+          from: {each: "{{given.grouped}}", pick: ["[1]", "[2]"], tone: "{{.[4]}}", tones: *run}
+      - id: held
+        form: grid
+        title: COUNT(*)
+        reveal: [{id: counted, role: setup, label: how many ids each group holds}]
+        grid:
+          style: table
+          columns: [ids]
+          from: {each: "{{given.grouped}}", pick: ["[3]"]}
+      - id: filter
+        form: card
+        title: the wrong filter
+        reveal: [{id: dropped, role: answer, label: what the filter keeps}]
+        card:
+          lines:
+            - {text: "HAVING COUNT(*) > {{given.lone_count}}"}
+      - id: left
+        form: grid
+        title: what the filter keeps
+        reveal: [{id: dropped, role: answer, label: what the filter keeps}]
+        grid:
+          style: table
+          columns: [range_start, range_end]
+          from: {each: "{{given.filtered}}", pick: ["[0]", "[1]"]}
+    rows: [[sizes, held], [filter, left]]
+    marks:
+      - {id: lost-run, kind: highlight, at: ["sizes:2/*", "held:2/*"], tone: bad, reveal: dropped}
+
+  - id: limit
+    title: A walk with a limit on a long run
+    look: sketch
+    say:
+      stages:
+        whole-table: "Now another table: it holds every id from {{given.long_first}} to {{given.long_last}}, so it is one run."
+        steps: "A wrong query walks up from {{given.long_first}}, but may visit only {{given.walk_steps}} ids. It stops at {{given.long_stop}}, though {{given.long_next}} is in the table, and never reaches the red ids."
+        short-row: "So it reports {{given.long_stop}} as the end, and the run really ends at {{given.long_last}}. Grouping has no limit: a run of any length shares one difference."
+    figures:
+      - id: long-table
+        form: grid
+        title: logged_ids
+        reveal: [{id: whole-table, role: setup, label: a table with one long run}]
+        grid:
+          style: table
+          columns: [log_id]
+          from: {each: "{{given.long_ids}}", pick: ["[0]"]}
+      - id: walked
+        form: grid
+        title: the walk
+        reveal: [{id: steps, role: answer, label: the ids the walk visits}]
+        grid:
+          style: table
+          columns: [log_id, next_id, walk]
+          from: {each: "{{given.walk}}", pick: ["[0]", "[1]", "[2]"], tones: [{is: "stops", tone: bad}]}
+      - id: short
+        form: grid
+        title: wrong
+        reveal: [{id: short-row, role: answer, label: the run cut short beside the whole run}]
+        grid:
+          style: table
+          columns: [range_start, range_end]
+          from: {each: "{{given.capped}}", pick: ["[0]", "[1]"]}
+      - id: whole
+        form: grid
+        title: right
+        reveal: [{id: short-row, role: answer, label: the run cut short beside the whole run}]
+        grid:
+          style: table
+          columns: [range_start, range_end]
+          from: {each: "{{given.whole}}", pick: ["[0]", "[1]"]}
+    rows: [[long-table, walked], [short, whole]]
+    marks:
+      - {id: unreached, kind: highlight, at: ["long-table:5/0", "long-table:6/0", "long-table:7/0", "long-table:8/0", "long-table:9/0", "long-table:10/0"], tone: bad, reveal: steps}
+      - {id: unreached-too, kind: highlight, at: ["long-table:11/0", "long-table:12/0", "long-table:13/0", "long-table:14/0", "long-table:15/0"], tone: bad, reveal: steps}
+      - {id: cut-end, kind: highlight, at: ["short:0/1"], tone: bad, reveal: short-row}
+
+  - id: pairing
+    title: Starts, ends and the nearest end
+    look: sketch
+    say:
+      stages:
+        neighbours: "A second way to the same runs: look for the number just before and just after each id. NULL before means a run starts here; NULL after means it ends here."
+        candidates: "Pair each start with every end at or after it. {{given.a_first}} meets {{given.a_last}} first, so that is its own end; {{given.b_last}} and {{given.lone}} end later runs."
+        nearest: "MIN keeps the nearest end for each start. {{given.lone}} is both a start and an end, and the rule says at or after, so it pairs with itself."
+    figures:
+      - id: around
+        form: grid
+        title: the ids beside each id
+        reveal: [{id: neighbours, role: setup, label: the id before and the id after}]
+        grid:
+          style: table
+          columns: [log_id, before, after]
+          tones: [{is: "NULL", tone: accent}]
+          from: {each: "{{given.beside}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: meets
+        form: grid
+        title: each start with its ends
+        reveal: [{id: candidates, role: answer, label: every end at or after each start}]
+        grid:
+          style: table
+          columns: [start, end, which]
+          from: {each: "{{given.pairs}}", pick: ["[0]", "[1]", "[2]"], tones: [{is: "nearest", tone: good}, {is: "too far", tone: muted}]}
+      - id: chosen
+        form: grid
+        title: the answer
+        reveal: [{id: nearest, role: answer, label: the nearest end for each start}]
+        grid:
+          style: table
+          columns: [range_start, range_end]
+          from: {each: "{{given.runs}}", pick: ["[0]", "[1]"]}
+    rows: [[around, meets], [chosen]]

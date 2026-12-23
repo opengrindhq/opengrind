@@ -1,30 +1,32 @@
 ## Pattern
 
-Collapsing a list of numbers into the blocks where they run on without a break.
+Gaps and islands: turning a sorted list with breaks into one row for each unbroken run.
 
 ## Key insight
 
-Inside one block, each id is one more than the id before it. So the id minus its place in the list stays the same across the block. A missing id shifts that number, and the block breaks there.
+Along a run, the id goes up by one and so does its place in the sorted list. So the id minus its place stays the same. A missing id makes the id jump while the place does not, and the difference goes up. It never comes back down, so every run has its own value to group by.
 
 ## Questions that lead there
 
-1. Look at the example table. Which ids sit next to each other with no gap between them?
-2. Where does the first block end, and what is the next id in the table?
-3. Take the ids 7, 8, 9 and 10. How far is each one from the id before it?
-4. Take the ids 1, 2 and 3, and give each one its place in the list. What is the id minus its place for each?
-5. Now do the same for 7 to 10. Is the difference the same for all four ids, and how does it compare with the first block?
-6. Once every id has a difference, what would you group by to get one row per block?
-7. What does your query return when one id is alone, such as 5 with 4 and 6 missing?
+1. Count up from the first id to the last. Which numbers are missing, and how many runs do they leave? (picture: tables)
+2. Give each id its place in the sorted list. Why is 5 not at place 5? (picture: places)
+3. Move down one row inside a run. How far does the id go up, and how far does the place go up? Now do the same across a missing id. (picture: places)
+4. So what happens to the id minus its place along a run, and at a break? (picture: places)
+5. Could two different runs ever end up with the same difference? Why not? (picture: places)
+6. Every id now carries a value that names its run. How do you get one row for each run, with its first and last id? (picture: groups)
+7. Suppose we start a new run only when the id rises by more than two. What happens at one missing id? (picture: wide-test)
+8. The id 8 has no neighbour. What should its row look like, and which clause would lose it? (picture: alone)
+9. A walk visits at most five ids of a run. What does it report for a run of sixteen? (picture: limit)
+10. How could you find only the first ids, and only the last ids? Which end belongs to each start? (picture: pairing)
 
 ## Traps
 
-- **Dropping the lone ids.** They keep only blocks with two or more ids. Ask: "What does the block containing 5 look like when 4 and 6 are missing?" Run `lone-ids`.
-- **Joining across one missing id.** They treat a gap of one as no gap. Ask: "Is 4 in the table, and what does that mean for the block 1, 2, 3 and the block 5, 6?" Run `adjacent-one-gap`.
-- **Stopping the block too soon.** They cap how far a block can reach. Ask: "What is the end of the block that starts at 100, and how many ids did your query count?" Run `one-long-run`.
+- **Joining across one missing id.** The candidate starts a new run only when the rise is more than two. Ask: "Is 4 in the table, and what does that mean for 3 and 5?" Let them run `adjacent-one-gap`.
+- **Dropping the id that stands alone.** The candidate keeps only groups with more than one id. Ask: "Is an id with no neighbours a run?" Let them run `lone-ids`.
+- **Stopping a long run too soon.** The candidate walks up a run with a limit on the steps. Ask: "Your walk stopped at 104. Is 105 in the table?" Let them run `one-long-run`.
 
 ## Prerequisites
 
-- Selecting rows with WHERE and a comparison.
-- Grouping rows and taking MIN and MAX of a group.
-- The idea that a window function numbers rows in order.
-- Reading a list of ids and spotting where it breaks.
+- Grouping rows, and taking `MIN` and `MAX` of a group.
+- What a window function is, at least in outline.
+- Reading from an inner query.
