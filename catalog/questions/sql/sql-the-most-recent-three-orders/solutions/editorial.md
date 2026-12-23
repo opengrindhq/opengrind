@@ -32,7 +32,7 @@ The statement gives the rule: the higher `booking_id` is the more recent. So `bo
 
 ### Keep the first three numbers
 
-`WHERE` can't see the number, because the database applies `WHERE` before it computes window functions. So we compute the number in a `WITH`, a named step that comes first, and filter in the query that reads it.
+`WHERE` can't see the number, because the database applies `WHERE` before it computes window functions. So we compute the number in a `WITH`, a named query that comes first. We name it `ranked`, and filter in the query that reads it.
 
 <figure data-figure="cut"></figure>
 
@@ -42,7 +42,7 @@ It is tempting to first keep only passengers with three bookings or more. That l
 
 <figure data-figure="busy"></figure>
 
-Here is the whole query. The last `ORDER BY` sorts the result. The one inside `OVER` only decides the numbers.
+Here is the whole query. The `ORDER BY` inside `OVER` only decides the numbers. The last `ORDER BY` sorts the result, and without it no order is promised.
 
 ```sql
 WITH ranked AS (
@@ -89,7 +89,7 @@ Instead of numbering, ask each booking a question: how many of the same passenge
 
 <figure data-figure="newer"></figure>
 
-The rule for a shared day moves into the condition that decides what newer means.
+The query in brackets runs for each booking `b` and counts the newer ones. The rule for a shared day moves into its condition.
 
 ```sql
 SELECT b.passenger_id, b.booking_id, b.booked_on

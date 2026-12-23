@@ -1,4 +1,4 @@
-A ferry company keeps one row in `ferry_bookings` for each booking. `passenger_id` is the passenger who made it. `booked_on` is the day it was made, as text such as '2026-02-03'. `fare` is the price paid. No column is ever NULL.
+A ferry company keeps one row in `ferry_bookings` for each booking. `booking_id` is unique. `passenger_id` is the passenger who made it. `booked_on` is the day it was made, as text such as '2026-02-03'. `fare` is the price paid. No column is ever NULL.
 
 For each passenger, return their three most recent bookings:
 
