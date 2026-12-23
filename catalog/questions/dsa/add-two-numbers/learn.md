@@ -25,7 +25,7 @@ The lists start at the ones digit, which is where addition starts. So each colum
 - **Dropping the last carry.** Ask what is still in hand when both lists have ended. Let them run `final-carry-trap`.
 - **Losing the carry between columns.** Ask where the carry from the first column goes. Let them run `carry-chain-trap`.
 - **Stopping at the shorter list.** Ask what happens to the digits left in the longer one. Let them run `uneven-trap`.
-- **Returning the spare.** Ask what the first digit of the answer is if the code returns dummy.
+- **Returning the spare.** Ask what the first digit of the answer is if the code returns dummy. Let them run `example-1`.
 
 ## Prerequisites
 
