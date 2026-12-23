@@ -1,0 +1,347 @@
+format: 1
+tables:
+  dataset: three-shop-sizes
+  queries:
+    stored: |
+      SELECT tech_id, shop, monthly_pay,
+             CASE shop WHEN 'Alder' THEN 'c1' WHEN 'Birch' THEN 'c2' ELSE 'c3' END
+      FROM technicians ORDER BY tech_id
+    goal: |
+      SELECT shop, COUNT(*), 2 - COUNT(*) % 2
+      FROM technicians GROUP BY shop ORDER BY shop
+    lines: |
+      SELECT shop, tech_id, monthly_pay,
+             ROW_NUMBER() OVER (PARTITION BY shop ORDER BY monthly_pay, tech_id),
+             COUNT(*) OVER (PARTITION BY shop),
+             CASE shop WHEN 'Alder' THEN 'c1' WHEN 'Birch' THEN 'c2' ELSE 'c3' END
+      FROM technicians ORDER BY shop, monthly_pay, tech_id
+    wanted: |
+      WITH ranked AS (
+        SELECT shop, ROW_NUMBER() OVER (PARTITION BY shop ORDER BY monthly_pay, tech_id) AS place,
+               COUNT(*) OVER (PARTITION BY shop) AS headcount
+        FROM technicians
+      )
+      SELECT headcount, group_concat(place, ' and ')
+      FROM (SELECT headcount, place FROM ranked
+            WHERE ABS((place - 1) - (headcount - place)) <= 1 ORDER BY headcount, place)
+      GROUP BY headcount ORDER BY headcount
+    halves: |
+      SELECT n, n || ' / 2 = ' || (n / 2), (n / 2) || ' + 1 = ' || (n / 2 + 1)
+      FROM (SELECT COUNT(*) AS n FROM technicians GROUP BY shop) ORDER BY n
+    pairs: |
+      SELECT n,
+             (n + 1) || ' / 2 = ' || ((n + 1) / 2),
+             (n + 2) || ' / 2 = ' || ((n + 2) / 2)
+      FROM (SELECT COUNT(*) AS n FROM technicians GROUP BY shop) ORDER BY n
+    tested: |
+      WITH ranked AS (
+        SELECT shop, tech_id, monthly_pay,
+               ROW_NUMBER() OVER (PARTITION BY shop ORDER BY monthly_pay, tech_id) AS place,
+               COUNT(*) OVER (PARTITION BY shop) AS headcount
+        FROM technicians
+      )
+      SELECT shop, tech_id, monthly_pay, place, headcount,
+             CASE WHEN headcount % 2 = 1 THEN '' || ((headcount + 1) / 2)
+                  ELSE ((headcount + 1) / 2) || ', ' || ((headcount + 2) / 2) END
+      FROM ranked ORDER BY shop, monthly_pay, tech_id
+    kept: |
+      WITH ranked AS (
+        SELECT shop, tech_id, monthly_pay,
+               ROW_NUMBER() OVER (PARTITION BY shop ORDER BY monthly_pay, tech_id) AS place,
+               COUNT(*) OVER (PARTITION BY shop) AS headcount
+        FROM technicians
+      )
+      SELECT shop, tech_id, monthly_pay
+      FROM ranked
+      WHERE place IN ((headcount + 1) / 2, (headcount + 2) / 2)
+      ORDER BY shop, monthly_pay, tech_id
+    alder: |
+      SELECT tech_id, monthly_pay,
+             ROW_NUMBER() OVER (ORDER BY monthly_pay, tech_id),
+             RANK() OVER (ORDER BY monthly_pay)
+      FROM technicians WHERE shop = 'Alder' ORDER BY monthly_pay, tech_id
+    same_pay: |
+      WITH ranked AS (
+        SELECT shop, monthly_pay,
+               ROW_NUMBER() OVER (PARTITION BY shop ORDER BY monthly_pay, tech_id) AS place,
+               COUNT(*) OVER (PARTITION BY shop) AS headcount
+        FROM technicians
+      ),
+      middle_pay AS (
+        SELECT shop, monthly_pay FROM ranked
+        WHERE place IN ((headcount + 1) / 2, (headcount + 2) / 2)
+      )
+      SELECT t.tech_id, t.monthly_pay
+      FROM technicians AS t
+      JOIN middle_pay AS m ON m.shop = t.shop AND m.monthly_pay = t.monthly_pay
+      WHERE t.shop = 'Alder' ORDER BY t.monthly_pay, t.tech_id
+    unsettled: |
+      WITH line AS (
+        SELECT tech_id, monthly_pay, ROW_NUMBER() OVER (ORDER BY monthly_pay, tech_id) AS place
+        FROM technicians WHERE shop = 'Alder'
+      )
+      SELECT place, (SELECT group_concat(tech_id, ' or ')
+                     FROM (SELECT tech_id FROM line b WHERE b.monthly_pay = a.monthly_pay ORDER BY tech_id))
+      FROM line a ORDER BY place
+    ahead: |
+      SELECT tech_id, ahead, 1 + ahead
+      FROM (SELECT t.shop, t.tech_id, t.monthly_pay,
+                   (SELECT COUNT(*) FROM technicians u
+                    WHERE u.shop = t.shop
+                      AND (u.monthly_pay < t.monthly_pay
+                           OR (u.monthly_pay = t.monthly_pay AND u.tech_id < t.tech_id))) AS ahead
+            FROM technicians t)
+      ORDER BY shop, monthly_pay, tech_id
+    ahead_pay: |
+      SELECT tech_id, ahead, 1 + ahead
+      FROM (SELECT t.tech_id, t.monthly_pay,
+                   (SELECT COUNT(*) FROM technicians u
+                    WHERE u.shop = t.shop AND u.monthly_pay < t.monthly_pay) AS ahead
+            FROM technicians t WHERE t.shop = 'Alder')
+      ORDER BY monthly_pay, tech_id
+    forms: "SELECT '(n + 1) / 2', '(n + 2) / 2', 'n / 2', 'n / 2 + 1'"
+    three: {value: true, sql: "SELECT COUNT(*) FROM technicians WHERE shop = 'Alder'"}
+    four: {value: true, sql: "SELECT COUNT(*) FROM technicians WHERE shop = 'Birch'"}
+    lowest: {value: true, sql: "SELECT tech_id FROM technicians WHERE shop = 'Alder' ORDER BY monthly_pay, tech_id LIMIT 1"}
+    tie_a: {value: true, sql: "SELECT tech_id FROM technicians WHERE shop = 'Alder' ORDER BY monthly_pay, tech_id LIMIT 1 OFFSET 1"}
+    tie_b: {value: true, sql: "SELECT tech_id FROM technicians WHERE shop = 'Alder' ORDER BY monthly_pay, tech_id LIMIT 1 OFFSET 2"}
+    tie_pay: {value: true, sql: "SELECT monthly_pay FROM technicians WHERE shop = 'Alder' GROUP BY monthly_pay HAVING COUNT(*) > 1"}
+    mid_three: {value: true, sql: "SELECT (COUNT(*) + 1) / 2 FROM technicians WHERE shop = 'Alder'"}
+    low_four: {value: true, sql: "SELECT (COUNT(*) + 1) / 2 FROM technicians WHERE shop = 'Birch'"}
+    before_low: {value: true, sql: "SELECT (COUNT(*) + 1) / 2 - 1 FROM technicians WHERE shop = 'Birch'"}
+    after_low: {value: true, sql: "SELECT COUNT(*) - (COUNT(*) + 1) / 2 FROM technicians WHERE shop = 'Birch'"}
+    three_exact: {value: true, sql: "SELECT COUNT(*) / 2.0 FROM technicians WHERE shop = 'Alder'"}
+    three_cut: {value: true, sql: "SELECT COUNT(*) / 2 FROM technicians WHERE shop = 'Alder'"}
+    one_cut: {value: true, sql: "SELECT COUNT(*) / 2 FROM technicians WHERE shop = 'Cedar'"}
+    last_place: {value: true, sql: "SELECT MAX(p) FROM (SELECT ROW_NUMBER() OVER (ORDER BY monthly_pay, tech_id) AS p FROM technicians WHERE shop = 'Alder')"}
+    ahead_b: {value: true, sql: "SELECT COUNT(*) - 1 FROM technicians WHERE shop = 'Alder'"}
+    ahead_wrong: {value: true, sql: "SELECT COUNT(*) FROM technicians WHERE shop = 'Alder' AND monthly_pay < (SELECT MAX(monthly_pay) FROM technicians WHERE shop = 'Alder')"}
+  answer: kept
+figures:
+  - id: staff
+    title: The technicians and their shops
+    look: sketch
+    say:
+      stages:
+        stored: "Each row is one technician, coloured by shop. The shops are mixed together, and the rows are not in pay order."
+        goal: "We want the technician in the middle of each shop's pay. A shop with an odd number has one. A shop with an even number has two, and we return both."
+    figures:
+      - id: stored
+        form: grid
+        title: technicians
+        reveal: [{id: stored, role: setup, label: the technicians as stored}]
+        grid:
+          style: table
+          columns: [tech_id, shop, monthly_pay]
+          from: {each: "{{given.stored}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}", tones: &shop [{is: c1, tone: c1}, {is: c2, tone: c2}, {is: c3, tone: c3}]}
+      - id: goal
+        form: grid
+        title: rows to return
+        reveal: [{id: goal, role: setup, label: how many each shop gives back}]
+        grid:
+          style: table
+          columns: [shop, size, return]
+          from: {each: "{{given.goal}}", pick: ["[0]", "[1]", "[2]"], tones: [{is: Alder, tone: c1}, {is: Birch, tone: c2}, {is: Cedar, tone: c3}]}
+    rows: [[stored, goal]]
+
+  - id: lines
+    title: A pay line for each shop
+    look: sketch
+    say:
+      stages:
+        sorted: "PARTITION BY shop gives each shop its own line. ORDER BY monthly_pay, tech_id sorts inside it: lowest pay first, and on equal pay the lower tech_id. Every row stays."
+        numbered: "ROW_NUMBER counts along each line and starts again in the next shop. No two technicians in a shop share a place."
+        tied: "Why tech_id is there: {{given.tie_a}} and {{given.tie_b}} both earn {{given.tie_pay}}. By pay alone, either one could take place {{given.mid_three}}, the middle of this line, so the answer would not be fixed."
+    figures:
+      - id: sorted
+        form: grid
+        title: technicians, one line for each shop
+        reveal: [{id: sorted, role: setup, label: "each shop's line, lowest pay first"}]
+        grid:
+          style: table
+          columns: [shop, tech_id, monthly_pay]
+          from: {each: "{{given.lines}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[5]}}", tones: *shop}
+      - id: numbered
+        form: grid
+        title: ROW_NUMBER
+        reveal: [{id: numbered, role: answer, label: the place in the line}]
+        grid:
+          style: table
+          columns: [place]
+          from: {each: "{{given.lines}}", pick: ["[3]"]}
+      - id: unsettled
+        form: grid
+        title: "Alder, sorted by pay alone"
+        reveal: [{id: tied, role: answer, label: the places a tie leaves open}]
+        grid:
+          style: table
+          columns: [place, tech_id]
+          from: {each: "{{given.unsettled}}", pick: ["[0]", "[1]"]}
+    rows: [[sorted, numbered], [unsettled]]
+    marks:
+      - {id: tie, kind: highlight, at: ["sorted:1/*", "sorted:2/*"], tone: accent, reveal: tied}
+      - {id: open-places, kind: highlight, at: ["unsettled:1/*", "unsettled:2/*"], tone: bad, reveal: tied}
+
+  - id: middle
+    title: Which places are the middle
+    look: sketch
+    say:
+      stages:
+        wanted: "n is a shop's number of technicians. A middle place has equal numbers on each side, or as near as it can: in a shop of {{given.four}}, place {{given.low_four}} has {{given.before_low}} before it and {{given.after_low}} after. The next place has the reverse."
+        halved: "Half of n and the next place fit a shop of {{given.four}}. But {{given.three}} / 2 is {{given.three_exact}}, cut to {{given.three_cut}} in whole-number division, so a shop of {{given.three}} wrongly keeps place {{given.three_cut}} too. Place {{given.one_cut}} does no harm: nobody holds it."
+        fixed: "Add before halving. For a shop of {{given.three}}, both sums give place {{given.mid_three}}, so one row. For a shop of {{given.four}}, they give {{given.wanted[2][1]}}, both middle places. The dropped half now does no harm."
+    figures:
+      - id: wanted
+        form: grid
+        title: what we need
+        reveal: [{id: wanted, role: setup, label: the middle places by size}]
+        grid:
+          style: table
+          columns: [n, middle places]
+          from: {each: "{{given.wanted}}", pick: ["[0]", "[1]"]}
+      - id: halved
+        form: grid
+        title: half of n, and the next
+        reveal: [{id: halved, role: answer, label: half of the size and the next place}]
+        grid:
+          style: table
+          columns: ["{{given.forms[0][2]}}", "{{given.forms[0][3]}}"]
+          from: {each: "{{given.halves}}", pick: ["[1]", "[2]"]}
+      - id: fixed
+        form: grid
+        title: add first, then halve
+        reveal: [{id: fixed, role: answer, label: a pair that fits every size}]
+        grid:
+          style: table
+          columns: [n, "{{given.forms[0][0]}}", "{{given.forms[0][1]}}"]
+          from: {each: "{{given.pairs}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[wanted, halved], [fixed]]
+    marks:
+      - {id: extra, kind: highlight, at: ["halved:1/0"], tone: bad, reveal: halved}
+      - {id: right-pair, kind: highlight, at: ["fixed:0/*", "fixed:1/*", "fixed:2/*"], tone: good, reveal: fixed}
+
+  - id: cut
+    title: The middle places, kept
+    look: sketch
+    say:
+      stages:
+        placed: "The WITH step, a query named ranked, writes two new columns on every row. ROW_NUMBER gives place, and COUNT(*) OVER (PARTITION BY shop) gives n, the shop's size."
+        outer: "A second SELECT reads ranked and filters it. The filter can't sit inside ranked: there, WHERE runs before the window functions, so place and n would not exist yet."
+        compared: "For each row, the filter works out the middle places from n. A row stays if its place is one of them, and the red rows go. Tech {{given.tie_b}} earns the middle pay too, but holds place {{given.last_place}}."
+        returned: "One row is left from each odd shop and two from Birch. ORDER BY sorts them by shop, then pay, then tech_id."
+    figures:
+      - id: ranked
+        form: grid
+        title: ranked
+        reveal: [{id: placed, role: setup, label: "the shops' lines with places and sizes"}]
+        grid:
+          style: table
+          columns: [shop, tech_id, monthly_pay, place, n]
+          from: {each: "{{given.tested}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"], tones: [{is: Alder, tone: c1}, {is: Birch, tone: c2}, {is: Cedar, tone: c3}]}
+      - id: filter
+        form: card
+        title: the query that reads ranked
+        reveal: [{id: outer, role: answer, label: the filter}]
+        card:
+          lines:
+            - {text: "FROM ranked WHERE place IN"}
+            - {text: "({{given.forms[0][0]}}, {{given.forms[0][1]}})"}
+      - id: targets
+        form: grid
+        title: middle
+        reveal: [{id: compared, role: answer, label: "the middle places for each row's shop, and the rows that go"}]
+        grid:
+          style: table
+          columns: [places]
+          from: {each: "{{given.tested}}", pick: ["[5]"]}
+      - id: result
+        form: grid
+        title: the result
+        reveal: [{id: returned, role: answer, label: the rows returned}]
+        grid:
+          style: table
+          columns: [shop, tech_id, monthly_pay]
+          from: {each: "{{given.kept}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[0]}}", tones: [{is: Alder, tone: c1}, {is: Birch, tone: c2}, {is: Cedar, tone: c3}]}
+    rows: [[ranked, targets], [filter], [result]]
+    marks:
+      - {id: gone, kind: highlight, at: ["ranked:0/*", "ranked:2/*", "ranked:3/*", "ranked:6/*"], tone: bad, reveal: compared}
+
+  - id: shared-pay
+    title: Alder's line, with two technicians on one pay
+    look: sketch
+    say:
+      stages:
+        right: "Alder has {{given.three}} technicians, so the middle is place {{given.mid_three}}. ROW_NUMBER, ordered by monthly_pay then tech_id, gives that place to tech {{given.tie_a}} alone."
+        by-pay: "Wrong turn: find the middle pay, {{given.tie_pay}}, then return everyone who earns it. Tech {{given.tie_b}} comes back too, though {{given.tie_b}} is last in line."
+        by-rank: "RANK with ORDER BY monthly_pay alone gives equal pays the same place. {{given.tie_a}} and {{given.tie_b}} both get {{given.mid_three}}, so the filter keeps both. ROW_NUMBER with tech_id in its order gives each one a place of their own."
+    figures:
+      - id: line
+        form: grid
+        title: ROW_NUMBER
+        reveal: [{id: right, role: setup, label: "Alder's places"}]
+        grid:
+          style: table
+          columns: [tech_id, monthly_pay, place]
+          from: {each: "{{given.alder}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: matched
+        form: grid
+        title: on the middle pay
+        reveal: [{id: by-pay, role: answer, label: the rows that match the middle pay}]
+        grid:
+          style: table
+          columns: [tech_id, monthly_pay]
+          from: {each: "{{given.same_pay}}", pick: ["[0]", "[1]"]}
+      - id: ranks
+        form: grid
+        title: "RANK, ordered by pay alone"
+        reveal: [{id: by-rank, role: answer, label: equal pays share a place}]
+        grid:
+          style: table
+          columns: [tech_id, monthly_pay, place]
+          from: {each: "{{given.alder}}", pick: ["[0]", "[1]", "[3]"]}
+    rows: [[line, matched], [ranks]]
+    marks:
+      - {id: right-row, kind: highlight, at: ["line:1/*"], tone: good, reveal: right}
+      - {id: extra-row, kind: highlight, at: ["matched:1/*"], tone: bad, reveal: by-pay}
+      - {id: shared-rank, kind: highlight, at: ["ranks:2/*"], tone: bad, reveal: by-rank}
+
+  - id: ahead
+    title: Each technician's place, by counting
+    look: sketch
+    say:
+      stages:
+        one-tech: "Another way, with no ROW_NUMBER. Tech {{given.tie_b}} has {{given.ahead_b}} colleagues ahead in Alder's line: {{given.lowest}} on lower pay, and {{given.tie_a}} on equal pay with a lower tech_id."
+        all-techs: "Do the same for everyone: an inner SELECT, run once for each technician, counts the colleagues ahead. Add one and we have the place, the same as ROW_NUMBER gave. The middle places are kept as before."
+        pay-only: "Leave out the tech_id test and {{given.tie_b}} has only {{given.ahead_wrong}} ahead. Then {{given.tie_a}} and {{given.tie_b}} both hold place {{given.mid_three}}, so {{given.tie_b}} comes back by mistake."
+    figures:
+      - id: versus
+        form: grid
+        title: technicians
+        reveal: [{id: one-tech, role: setup, label: the colleagues ahead of one technician}]
+        grid:
+          style: table
+          columns: [shop, tech_id, monthly_pay]
+          from: {each: "{{given.lines}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: tally
+        form: grid
+        title: count, add one
+        reveal: [{id: all-techs, role: answer, label: the count ahead of each technician}]
+        grid:
+          style: table
+          columns: [ahead, place]
+          from: {each: "{{given.ahead}}", pick: ["[1]", "[2]"]}
+      - id: loose
+        form: grid
+        title: "Alder, counting lower pay only"
+        reveal: [{id: pay-only, role: answer, label: the count without the tie-break}]
+        grid:
+          style: table
+          columns: [tech_id, ahead, place]
+          from: {each: "{{given.ahead_pay}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[versus, tally], [loose]]
+    marks:
+      - {id: before-it, kind: highlight, at: ["versus:0/*", "versus:1/*"], tone: c1, reveal: one-tech}
+      - {id: itself, kind: highlight, at: ["versus:2/*"], tone: c4, reveal: one-tech}
+      - {id: same-one, kind: highlight, at: ["tally:2/*"], tone: c4, reveal: all-techs}
+      - {id: other-shops, kind: highlight, at: ["versus:3/*", "versus:4/*", "versus:5/*", "versus:6/*", "versus:7/*"], tone: muted, reveal: one-tech}
+      - {id: shared-place, kind: highlight, at: ["loose:2/*"], tone: bad, reveal: pay-only}

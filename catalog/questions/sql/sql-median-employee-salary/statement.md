@@ -1,8 +1,8 @@
-A bicycle repair chain runs several shops. Each row of `technicians` is one technician. `shop` is the name of the shop where the technician works, and `monthly_pay` is that technician's pay for a month, as a whole number. No column is ever NULL. A shop with no technicians has no rows.
+A bicycle repair chain runs several shops. Each row of `technicians` is one technician, with a unique `tech_id`, the `shop` where they work, and `monthly_pay`, a whole number. No column is ever `NULL`.
 
-For each shop, line up its technicians from the lowest `monthly_pay` to the highest. When two technicians have the same pay, the one with the lower `tech_id` comes first. Every technician then holds a place in that line: the first place, the second place, and so on up to the number of technicians in the shop.
+In each shop, line up the technicians from the lowest `monthly_pay` to the highest. If two have the same pay, the one with the lower `tech_id` comes first.
 
-Return the technician who holds the middle place. If the shop has an odd number of technicians, that is one technician. If it has an even number, return the two technicians who hold the two middle places. Return the values as stored. Do not round or average anything.
+Return the technician in the middle of each shop's line. A shop with an odd number of technicians has one in the middle. A shop with an even number has two, so return both. Give each pay as stored, with no averaging.
 
 ## Output
 
