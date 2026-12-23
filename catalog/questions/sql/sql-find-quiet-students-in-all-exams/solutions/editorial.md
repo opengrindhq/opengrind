@@ -10,7 +10,7 @@ Judging one sitting is easy. The hard part is "in every exam they sat". That is 
 
 ### Step 1: find two marks for each exam
 
-A mark means nothing until we know its exam's highest and lowest marks. So we find those first. `GROUP BY exam_code` makes one group for each exam, and `MAX` and `MIN` give one row for each group.
+A mark means nothing until we know its exam's highest and lowest marks, the exam's extremes. So we find those first. `GROUP BY exam_code` makes one group for each exam, and `MAX` and `MIN` give one row for each group.
 
 <figure data-figure="extremes"></figure>
 
@@ -37,6 +37,10 @@ The rule is about the mark, not about a place in a list. So we compare with the 
 An exam with one or two sittings looks like a special case. Some queries skip it, because it has no middle. That loses the flags it should give.
 
 <figure data-figure="small-exams"></figure>
+
+With one sitting, there is only one mark to compare with.
+
+<figure data-figure="lone-sitting"></figure>
 
 An exam where everyone got the same mark works the same way. That mark is both the highest and the lowest, so every pupil in it is flagged.
 
@@ -117,4 +121,4 @@ HAVING SUM(CASE WHEN s.mark = b.top_mark OR s.mark = b.low_mark THEN 1 ELSE 0 EN
 
 `HAVING` filters groups after they are added up, so it can test the total. A pupil who sat nothing matches no sitting in the join and has no group, so no second test is needed.
 
-It is shorter, and it is the better choice when the rule is about how many: "at most one highest or lowest mark" only changes the last number. The first query says the rule more directly, and each part can be run and checked on its own.
+It is shorter, and it is the better choice when the rule is about how many: "at most one highest or lowest mark" only changes the last test, from `= 0` to `<= 1`. The first query says the rule more directly, and each part can be run and checked on its own.

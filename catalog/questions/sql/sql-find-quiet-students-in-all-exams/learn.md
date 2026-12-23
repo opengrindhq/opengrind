@@ -14,9 +14,10 @@ Keep the people for whom something never happened in any of their rows: find eac
 4. Cleo has 70 in ART1, and 70 is the highest mark in GEO1. Should Cleo be flagged? (picture: own-exam)
 5. Asha and Bram both have the highest mark. If you sort the exam and take the first row, who is missed? (picture: shared-top)
 6. GEO1 has two sittings. Who is the highest there, who is the lowest, and is anyone left? (picture: small-exams)
-7. Dina is between the two marks in ART1. Is that enough to keep Dina? (picture: whole-pupil)
-8. Which is easier to show with one row: that a pupil was never flagged, or that a pupil was flagged once? So which list do you build? (picture: whole-pupil)
-9. Faye sat nothing. Is Faye on the flagged list? Should Faye be returned? (picture: two-tests)
+7. Bea is the only pupil in DRAMA1. Which of the two marks does Bea have? (picture: lone-sitting)
+8. Dina is between the two marks in ART1. Is that enough to keep Dina? (picture: whole-pupil)
+9. Which is easier to show with one row: that a pupil was never flagged, or that a pupil was flagged once? So which list do you build? (picture: whole-pupil)
+10. Faye sat nothing. Is Faye on the flagged list? Should Faye be returned? (picture: two-tests)
 
 ## Traps
 
