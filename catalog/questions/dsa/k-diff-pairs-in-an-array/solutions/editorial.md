@@ -1,28 +1,43 @@
 ## Check every pair of positions
 
-Take every two positions in the list. If their values differ by exactly `k`, the pair is good. Store each good pair as its two values, smaller first, in a set, so that repeats are dropped. The size of the set is the answer. This is correct, because it looks at every pair of positions.
+Finding two numbers that are `k` apart is easy. The hard part is counting each pair of values once, when a number may appear many times.
 
-It is also slow for the largest input. With 10,000 numbers there are about 50 million pairs of positions, and each one is checked. O(n²) time, and up to O(n²) space for the stored pairs.
+The simplest way is to compare every two positions. If their gap is `k`, put the two values in a set, smaller first. A set keeps one copy of each entry, so a repeated pair changes nothing. Its size is the answer.
+
+The picture below walks the first example, `nums = [1, 9, 4, 6, 9]` with `k = 3`. Each step measures one pair. Watch the last one: 6 and the second 9 have the right gap, but the set already holds (6, 9).
+
+<figure data-figure="every-pair"></figure>
+
+It is correct, because no pair is skipped. But 10,000 numbers make about 50 million pairs, so this is O(n²) time. The set takes O(n) space: each value can be the smaller one of only one pair.
 
 ## Count each value once
 
-Count how many times each value appears. Then a pair is found by its smaller value: for a gap of `k` above zero, a value `x` makes a pair exactly when `x + k` is also in the list. Each value needs one look-up, and each pair is found once, from its smaller value.
+That last fact is the way out. If 6 is the smaller value of a pair with gap 3, the larger one must be 9. No other number will do. So each value has one question to ask: is the number `k` above me in the list?
 
-Zero is the special case. A value is its own partner when `k` is zero, so the pair is only real when the value appears at least twice.
+First walk the list and count how often each value appears, in a table from value to count. A table that finds an entry by its key like this is called a hash map. Now a repeated value has one entry, so it asks once.
 
-Take `[1, 9, 4, 6, 9]` with `k` of 3. The counts are 1, 4, 6 once each, and 9 twice. Check each value:
+Then, for each value in the table, look up `value + k`. If it is there, count one pair.
 
-- 1: 1 + 3 = 4, which is in the list. One pair: (1, 4).
-- 4: 4 + 3 = 7, not in the list.
-- 6: 6 + 3 = 9, which is in the list. One pair: (6, 9).
-- 9: 9 + 3 = 12, not in the list.
+The picture below runs this on the same list. Watch how 4 and 9 find nothing above them. Their pairs are counted from below, at 1 and at 6.
 
-The answer is 2. The second 9 changes nothing, because each value is looked at once.
+<figure data-figure="look-up"></figure>
 
-The steps are:
+Four look-ups did the work of ten comparisons.
 
-1. Count each value.
-2. If `k` is zero, count the values that appear at least twice.
-3. Otherwise, count each value whose value plus `k` is also counted.
+### When the gap is zero
 
-The time is O(n), one pass to count and one pass over the distinct values. The space is O(n) for the counts.
+With `k = 0`, the number `k` above a value is the value itself. The look-up always succeeds, even when there is only one copy. But a pair needs two positions.
+
+So this case asks a different question: does the value appear at least twice? The count already has the answer. The picture below runs the third example, `nums = [5, 5, 3, 8, 1]`.
+
+<figure data-figure="zero-gap"></figure>
+
+### Why nothing is missed
+
+When `k` is above zero, every pair has one smaller value, and that value asks for exactly the other one. So each pair is found, and only once. Looking both up and down would count it twice.
+
+When `k` is zero, a value makes one pair if it has two or more copies, and none otherwise. Skip this case, and `[6, 8, 6, 2]` with `k = 0` returns 3. The answer is 1, because only 6 has a second copy.
+
+### Cost
+
+One pass counts the numbers, and one pass asks for each different value. A look-up takes constant time on average, so this is O(n) time. The table holds at most one entry for each number, so it is O(n) space.

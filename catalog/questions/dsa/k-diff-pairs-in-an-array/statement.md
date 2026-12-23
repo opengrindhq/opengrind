@@ -1,8 +1,10 @@
 You get a list of integers, `nums`, and an integer `k`.
 
-A pair counts when it is two numbers taken from two different positions in the list, and their gap is exactly `k`. The gap is the difference with the sign ignored. Two pairs are the same pair when they hold the same two values, so each pair of values counts once, however many times it appears in the list.
+A pair is two numbers from two different positions in the list. Its gap is the larger number minus the smaller one.
 
-Return the number of different pairs that have gap `k`.
+Return how many different pairs have a gap of exactly `k`. Two pairs with the same two values are the same pair, so each counts once, however often its values repeat. If no pair has that gap, return 0.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

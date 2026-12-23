@@ -1,7 +1,11 @@
 def find_pairs(nums: list[int], k: int) -> int:
-    pairs = set()
-    for i in range(len(nums)):
+    pairs: set[tuple[int, int]] = set()
+    for i in range(len(nums) - 1):
         for j in range(i + 1, len(nums)):
-            if abs(nums[i] - nums[j]) == k:
-                pairs.add((min(nums[i], nums[j]), max(nums[i], nums[j])))
+            low = min(nums[i], nums[j])
+            high = max(nums[i], nums[j])
+            gap = high - low
+            if gap == k:
+                # Smaller value first, so a repeat is the same entry and the set drops it.
+                pairs.add((low, high))
     return len(pairs)

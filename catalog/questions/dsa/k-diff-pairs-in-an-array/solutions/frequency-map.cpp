@@ -10,13 +10,19 @@ public:
             counts[x]++;
         }
         int pairs = 0;
-        for (auto& kv : counts) {
+        for (auto& entry : counts) {
+            int value = entry.first;
+            int count = entry.second;
             if (k == 0) {
-                if (kv.second > 1) {
+                // The partner is the same value, so it has to appear twice.
+                if (count > 1) {
                     pairs++;
                 }
-            } else if (counts.count(kv.first + k)) {
-                pairs++;
+            } else {
+                int partner = value + k;
+                if (counts.count(partner)) {
+                    pairs++;
+                }
             }
         }
         return pairs;
