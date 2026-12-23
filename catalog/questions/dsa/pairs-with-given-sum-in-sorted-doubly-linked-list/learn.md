@@ -22,7 +22,7 @@ Add the smallest and the largest value still in play. If the sum is too big, the
 ## Traps
 
 - **Pairing a node with itself.** Ask what they are adding when both pointers stand on one node. Let them run `middle-self-trap`.
-- **Moving the wrong pointer.** Ask which way the sum has to change, and which pointer changes it that way. Let them run `powers-of-ten`.
+- **Moving the wrong pointer.** Ask which way the sum has to change, and which pointer changes it that way. Let them run `small-sum` and `powers-of-ten`.
 - **Stopping at the first match.** Ask whether there could be a second pair. Let them run `one-to-ten`.
 - **Reading an end that isn't there.** Ask what the first and last values of an empty list are. Let them run `empty-list`.
 
