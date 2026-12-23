@@ -33,7 +33,7 @@ Every shared piece ends at some pair of letters, and every pair has a cell. The 
 
 ### The traps
 
-A substring can't skip letters. If a cell keeps an old value when the letters differ, the code finds the longest common subsequence, a different question. On `abxcd` and `acdxy` that gives 3, for `acd`. The answer is 2, for `cd`.
+A substring can't skip letters. If a cell takes the larger of the cells above and to its left when the letters differ, the code finds the longest common subsequence, a different question. On `abxcd` and `acdxy` that gives 3, for `acd`. The answer is 2, for `cd`.
 
 Comparing only letters at the same position misses pieces that are shifted. On `xabc` and `abcy` it finds 0, but `abc` is in both.
 

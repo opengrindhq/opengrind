@@ -10,10 +10,8 @@ def longest_common_substring(str1: str, str2: str) -> int:
             b = str2[j - 1]
             before = prev[j - 1]  # the run ending one letter earlier in both strings
             if a == b:
-                run = before + 1
-                cur[j] = run
-                if run > best:
-                    best = run
+                cur[j] = before + 1
+                best = max(best, cur[j])
             # Otherwise cur[j] stays 0: no shared run ends at two different letters.
         prev = cur
     return best
