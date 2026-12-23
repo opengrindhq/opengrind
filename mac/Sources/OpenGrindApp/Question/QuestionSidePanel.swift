@@ -186,9 +186,7 @@ struct QuestionListsSection: View {
         let short = QuestionListOrder.shortList(lists)
         let shown = showsAllLists ? lists : short
         VStack(alignment: .leading, spacing: 8) {
-            RailHeading(title: "In lists") {
-                AddToListMenu(app: app, id: entry.id)
-            }
+            SectionLabel("In lists")
             if lists.isEmpty {
                 Text("Not in a list yet.")
                     .font(.ui(12.5))
@@ -218,11 +216,98 @@ struct QuestionListsSection: View {
                     .padding(.top, 5)
                 }
             }
+            AddToListButton(app: app, id: entry.id).padding(.top, 6)
         }
     }
 }
 
-/// "Add to list ⌄": puts a question on one of your lists, or on a new one.
+/// "Add to list" on a question's page: a card of your lists, ticked where the question is. A tick puts it in or takes it out at once.
+struct AddToListButton: View {
+    @Bindable var app: AppModel
+    let id: String
+    @State private var isOpen = false
+
+    var body: some View {
+        Button { isOpen.toggle() } label: {
+            HStack(spacing: 7) {
+                Text("Add to list")
+                Image(systemName: "chevron.down").font(.ui(9, .bold)).foregroundStyle(Palette.accentText)
+            }
+        }
+        .buttonStyle(.opengrind(isOpen ? .open : .secondary, .page))
+        // A list can't be saved while progress is read-only.
+        .disabled(app.progressIsReadOnly)
+        .cardPopover(isPresented: $isOpen) { AddToListCard(app: app, id: id) { isOpen = false } }
+    }
+}
+
+struct AddToListCard: View {
+    @Bindable var app: AppModel
+    let id: String
+    let close: () -> Void
+    private static let rowHeight: CGFloat = 34
+    /// How many lists show before the card scrolls.
+    private static let shown = 8
+
+    var body: some View {
+        let lists = app.progress.myLists
+        VStack(alignment: .leading, spacing: 0) {
+            if !lists.isEmpty {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(lists) { list in
+                            let has = list.allItems.contains { $0.id == id }
+                            CheckLine(title: list.name, isOn: has) { app.setInMyList(list.id, question: id, !has) }.help(list.name)
+                        }
+                    }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: CGFloat(min(lists.count, Self.shown)) * Self.rowHeight)
+                CardMenuRule()
+            }
+            NewListLine {
+                close()
+                app.listSheet = .newList(adding: id)
+            }
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 6)
+        .frame(width: 232)
+    }
+
+    private struct NewListLine: View {
+        let action: () -> Void
+        @State private var hovering = false
+
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+            Button(action: action) {
+                HStack(spacing: 10) {
+                    Image(systemName: "plus").font(.ui(11.5, .bold)).frame(width: 17)
+                    Text("New list…").font(.ui(13.5, .medium))
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(Palette.accentText)
+                .padding(.horizontal, 8)
+                .frame(height: AddToListCard.rowHeight)
+                .background(hovering ? Palette.fill : .clear, in: shape)
+                .contentShape(shape)
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+        }
+    }
+}
+
+extension AppModel {
+    /// A tick on Add to list: the question goes into the list or comes out of it.
+    func setInMyList(_ list: String, question: String, _ isIn: Bool) {
+        guard !progressIsReadOnly else { return }
+        if isIn { addToMyList(list, question: question) } else { removeFromMyList(list, question: question) }
+    }
+}
+
+/// "Add to list ⌄" at the top of an open card, where there is no room for a page's button.
 struct AddToListMenu: View {
     @Bindable var app: AppModel
     let id: String

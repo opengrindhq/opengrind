@@ -179,7 +179,7 @@ struct OpenListScreenTests {
     }
 
     /// A list of yours with no sections and several kinds of work in its one run, as adding one question at a time made it before
-    /// such an add followed Add more lists' rules. Lists like it are still on people's Macs.
+    /// such an add followed Bring in another list's rules. Lists like it are still on people's Macs.
     private func olderFlatList(_ app: AppModel, named name: String, _ ids: [String]) throws -> String {
         let list = app.createList(named: name)
         let index = try #require(app.progress.myLists.firstIndex { $0.id == list })
