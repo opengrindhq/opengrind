@@ -6,7 +6,7 @@ class Solution {
         for (int i = 0; i < order.length; i++) order[i] = i;
         Arrays.sort(order, (a, b) -> Integer.compare(queries[a], queries[b]));
         // {size, right} of the intervals that have started by the current query, smallest size on top.
-        PriorityQueue<int[]> open = new PriorityQueue<>((a, b) ->
+        PriorityQueue<int[]> openHeap = new PriorityQueue<>((a, b) ->
                 a[0] != b[0] ? Integer.compare(a[0], b[0]) : Integer.compare(a[1], b[1]));
         int[] answers = new int[queries.length];
         Arrays.fill(answers, -1);
@@ -15,11 +15,16 @@ class Solution {
             int q = queries[i];
             while (p < byStart.length && byStart[p][0] <= q) {
                 int left = byStart[p][0], right = byStart[p][1];
-                open.add(new int[]{right - left + 1, right});
+                int size = right - left + 1;
+                openHeap.add(new int[]{size, right});
                 p++;
             }
-            while (!open.isEmpty() && open.peek()[1] < q) open.poll();
-            if (!open.isEmpty()) answers[i] = open.peek()[0];
+            // An interval that ended before q cannot contain any later query, so drop it.
+            while (!openHeap.isEmpty() && openHeap.peek()[1] < q) openHeap.poll();
+            if (!openHeap.isEmpty()) {
+                int smallest = openHeap.peek()[0];
+                answers[i] = smallest;
+            }
         }
         return answers;
     }
