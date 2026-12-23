@@ -12,7 +12,8 @@ def permute_unique(nums):
             if used[i]:
                 continue
             # An equal value just before this one, still unused, means this branch was already tried.
-            if i > 0 and nums[i] == nums[i - 1] and not used[i - 1]:
+            repeat = i > 0 and nums[i] == nums[i - 1] and not used[i - 1]
+            if repeat:
                 continue
             used[i] = True
             current.append(nums[i])
