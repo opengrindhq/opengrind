@@ -2,6 +2,7 @@ class Microblog {
     private int clock = 0;
     // user id -> {clock, post id} pairs, oldest first
     private final Map<Integer, List<int[]>> posts = new HashMap<>();
+    // user id -> set of followed user ids
     private final Map<Integer, Set<Integer>> follows = new HashMap<>();
 
     public void publishPost(int userId, int postId) {
@@ -16,7 +17,8 @@ class Microblog {
         List<int[]> candidates = new ArrayList<>();
         for (int source : sources) {
             List<int[]> own = posts.getOrDefault(source, Collections.emptyList());
-            candidates.addAll(own.subList(Math.max(0, own.size() - 10), own.size()));
+            int start = Math.max(0, own.size() - 10);  // nothing before an account's last ten can be shown
+            candidates.addAll(own.subList(start, own.size()));
         }
         candidates.sort((a, b) -> Integer.compare(b[0], a[0]));
         List<Integer> feed = new ArrayList<>();

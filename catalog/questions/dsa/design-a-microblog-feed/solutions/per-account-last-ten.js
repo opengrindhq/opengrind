@@ -17,10 +17,12 @@ class Microblog {
         const candidates = [];
         for (const source of sources) {
             const own = this.posts.get(source) || [];
-            candidates.push(...own.slice(-10));
+            const start = Math.max(0, own.length - 10); // nothing before an account's last ten can be shown
+            candidates.push(...own.slice(start));
         }
         candidates.sort((a, b) => b[0] - a[0]);
-        return candidates.slice(0, 10).map(([, postId]) => postId);
+        const feed = candidates.slice(0, 10).map(([, postId]) => postId);
+        return feed;
     }
 
     follow(followerId, followeeId) {

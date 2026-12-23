@@ -15,7 +15,8 @@ class Microblog:
         for source in sources:
             candidates.extend(self.posts.get(source, []))
         candidates.sort()
-        return [post_id for _, post_id in reversed(candidates[:10])]
+        feed = [post_id for _, post_id in reversed(candidates[:10])]
+        return feed
 
     def follow(self, follower_id, followee_id):
         self.follows.setdefault(follower_id, set()).add(followee_id)
