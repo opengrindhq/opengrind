@@ -1,0 +1,288 @@
+format: 1
+tables:
+  dataset: shared-top-and-second
+  queries:
+    deckhands: SELECT deckhand_id, name, hourly_rate FROM deckhands ORDER BY deckhand_id
+    places: |
+      SELECT ROW_NUMBER() OVER (ORDER BY hourly_rate DESC), hourly_rate, GROUP_CONCAT(name, ', ')
+      FROM (SELECT * FROM deckhands ORDER BY deckhand_id)
+      GROUP BY hourly_rate ORDER BY hourly_rate DESC
+    sorted: SELECT name, hourly_rate FROM deckhands ORDER BY hourly_rate DESC, deckhand_id
+    people_left: SELECT name, hourly_rate FROM deckhands ORDER BY hourly_rate DESC, deckhand_id LIMIT -1 OFFSET 1
+    person_skip: SELECT (SELECT hourly_rate FROM deckhands ORDER BY hourly_rate DESC LIMIT 1 OFFSET 1) AS second_rate
+    amounts: SELECT DISTINCT hourly_rate FROM deckhands ORDER BY hourly_rate DESC
+    amounts_left: SELECT DISTINCT hourly_rate FROM deckhands ORDER BY hourly_rate DESC LIMIT -1 OFFSET 1
+    result: SELECT (SELECT DISTINCT hourly_rate FROM deckhands ORDER BY hourly_rate DESC LIMIT 1 OFFSET 1) AS second_rate
+    people: {value: true, sql: SELECT COUNT(*) FROM deckhands}
+    different: {value: true, sql: SELECT COUNT(DISTINCT hourly_rate) FROM deckhands}
+    same_people: {dataset: all-equal-rates, sql: "SELECT name, hourly_rate FROM deckhands ORDER BY deckhand_id"}
+    same_amounts: {dataset: all-equal-rates, sql: SELECT DISTINCT hourly_rate FROM deckhands ORDER BY hourly_rate DESC}
+    alone:
+      dataset: all-equal-rates
+      sql: |
+        WITH inner_query AS (SELECT DISTINCT hourly_rate FROM deckhands ORDER BY hourly_rate DESC LIMIT 1 OFFSET 1)
+        SELECT (SELECT COUNT(*) FROM inner_query),
+               CASE WHEN EXISTS (SELECT 1 FROM inner_query) THEN 'a rate' ELSE 'no row' END
+    wrapped:
+      dataset: all-equal-rates
+      sql: |
+        WITH outer_query AS (SELECT (SELECT DISTINCT hourly_rate FROM deckhands ORDER BY hourly_rate DESC LIMIT 1 OFFSET 1) AS second_rate)
+        SELECT (SELECT COUNT(*) FROM outer_query), second_rate FROM outer_query
+    numbered: |
+      SELECT name, hourly_rate, RANK() OVER (ORDER BY hourly_rate DESC), DENSE_RANK() OVER (ORDER BY hourly_rate DESC)
+      FROM deckhands ORDER BY hourly_rate DESC, deckhand_id
+    second_place: |
+      SELECT name, hourly_rate, place
+      FROM (SELECT deckhand_id, name, hourly_rate, DENSE_RANK() OVER (ORDER BY hourly_rate DESC) AS place FROM deckhands)
+      WHERE place = 2 ORDER BY deckhand_id
+    largest: |
+      SELECT MAX(hourly_rate)
+      FROM (SELECT hourly_rate, DENSE_RANK() OVER (ORDER BY hourly_rate DESC) AS place FROM deckhands)
+      WHERE place = 2
+  answer: result
+figures:
+  - id: meet
+    title: Which rate is in second place?
+    look: sketch
+    say:
+      stages:
+        crew: "Each row is one deckhand, coloured by rate. {{given.sorted[0][0]}} and {{given.sorted[1][0]}} are both paid {{given.sorted[0][1]}}, the top rate."
+        podium: "A place is an amount, not a person, so {{given.places[0][1]}} takes only first place. The next lower amount, {{given.places[1][1]}}, is second, and that is the answer we want."
+    figures:
+      - id: crew
+        form: grid
+        title: deckhands
+        reveal: [{id: crew, role: setup, label: the deckhands}]
+        grid:
+          style: table
+          columns: [deckhand_id, name, hourly_rate]
+          from: {each: "{{given.deckhands}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[2]}}", tones: &rates [{is: "22", tone: c1}, {is: "17", tone: c2}, {is: "13", tone: c3}, {is: "12", tone: c4}]}
+      - id: podium
+        form: grid
+        title: The places
+        reveal: [{id: podium, role: answer, label: one place for each amount}]
+        grid:
+          style: table
+          columns: [place, rate, paid to]
+          from: {each: "{{given.places}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[1]}}", tones: *rates}
+    rows: [[crew, podium]]
+    marks:
+      - {id: wanted, kind: highlight, at: ["podium:1/*"], tone: c2, reveal: podium}
+
+  - id: skip-person
+    title: Skipping one deckhand
+    look: sketch
+    say:
+      stages:
+        line-up: "A first try works on the deckhands' own rows. ORDER BY hourly_rate DESC puts the highest rate first; {{given.sorted[0][0]}} and {{given.sorted[1][0]}} tie, so either one may come first."
+        skipped: "OFFSET skips one row. That row is {{given.sorted[0][0]}}, only one of the two deckhands on the top rate."
+        taken: "LIMIT keeps the next row and drops the rest. That is {{given.sorted[1][0]}}, who is paid {{given.sorted[1][1]}} too: the top rate again, because we skipped a person, not a place."
+    figures:
+      - id: line-up
+        form: grid
+        title: "Deckhands, highest rate first"
+        reveal: [{id: line-up, role: setup, label: the sorted deckhands}]
+        grid:
+          style: table
+          columns: [name, hourly_rate]
+          from: {each: "{{given.sorted}}", pick: ["[0]", "[1]"], tone: "{{.[1]}}", tones: *rates}
+      - id: people-left
+        form: grid
+        title: After OFFSET
+        reveal: [{id: skipped, role: answer, label: the rows left after the skip}]
+        grid:
+          style: table
+          columns: [name, hourly_rate]
+          from: {each: "{{given.people_left}}", pick: ["[0]", "[1]"], tone: "{{.[1]}}", tones: *rates}
+      - id: wrong-rate
+        form: grid
+        title: Wrong result
+        reveal: [{id: taken, role: answer, label: the row that is taken}]
+        grid:
+          style: table
+          columns: [second_rate]
+          from: {each: "{{given.person_skip}}", pick: ["[0]"], tone: "{{.[0]}}", tones: *rates}
+    rows: [[line-up, people-left, wrong-rate]]
+    marks:
+      - {id: one-gone, kind: highlight, at: ["line-up:0/*"], tone: muted, reveal: skipped}
+      - {id: next-one, kind: highlight, at: ["people-left:0/*", "wrong-rate:0/0"], tone: bad, reveal: taken}
+      - {id: not-taken-a, kind: highlight, at: ["people-left:1/*"], tone: muted, reveal: taken}
+      - {id: not-taken-b, kind: highlight, at: ["people-left:2/*"], tone: muted, reveal: taken}
+      - {id: not-taken-c, kind: highlight, at: ["people-left:3/*"], tone: muted, reveal: taken}
+
+  - id: skip-amount
+    title: Skipping one amount
+    look: sketch
+    say:
+      stages:
+        crew-again: "The same deckhands again. This time we fold equal rates together before we skip anything."
+        amounts: "DISTINCT keeps one row for each different rate, so {{given.people}} rows become {{given.different}}, still highest first. Now one row is one place."
+        first-gone: "OFFSET still skips one row, but now that row is the whole first place: {{given.sorted[0][0]}} and {{given.sorted[1][0]}} together."
+        second-kept: "LIMIT keeps the next row, {{given.amounts[1][0]}}, and drops {{given.amounts[2][0]}} below it. {{given.result[0][0]}} is the second amount, so it is the right answer."
+    figures:
+      - id: crew-again
+        form: grid
+        title: "Deckhands, highest rate first"
+        reveal: [{id: crew-again, role: setup, label: the sorted deckhands}]
+        grid:
+          style: table
+          columns: [name, hourly_rate]
+          from: {each: "{{given.sorted}}", pick: ["[0]", "[1]"], tone: "{{.[1]}}", tones: *rates}
+      - id: amounts
+        form: grid
+        title: After DISTINCT
+        reveal: [{id: amounts, role: answer, label: one row for each different rate}]
+        grid:
+          style: table
+          columns: [hourly_rate]
+          from: {each: "{{given.amounts}}", pick: ["[0]"], tone: "{{.[0]}}", tones: *rates}
+      - id: amounts-left
+        form: grid
+        title: After OFFSET
+        reveal: [{id: first-gone, role: answer, label: the amounts left after the skip}]
+        grid:
+          style: table
+          columns: [hourly_rate]
+          from: {each: "{{given.amounts_left}}", pick: ["[0]"], tone: "{{.[0]}}", tones: *rates}
+      - id: right-rate
+        form: grid
+        title: Result
+        reveal: [{id: second-kept, role: answer, label: the second amount}]
+        grid:
+          style: table
+          columns: [second_rate]
+          from: {each: "{{given.result}}", pick: ["[0]"], tone: "{{.[0]}}", tones: *rates}
+    joins:
+      - {from: crew-again, to: amounts, "on": {from: hourly_rate, to: hourly_rate}}
+    rows: [[crew-again, amounts, amounts-left, right-rate]]
+    marks:
+      - {id: top-gone, kind: highlight, at: ["amounts:0/*"], tone: muted, reveal: first-gone}
+      - {id: rest-gone, kind: highlight, at: ["amounts-left:1/*"], tone: muted, reveal: second-kept}
+      - {id: second-one, kind: highlight, at: ["amounts-left:0/*", "right-rate:0/0"], tone: c2, reveal: second-kept}
+
+  - id: nothing-left
+    title: When there is no second place
+    look: sketch
+    say:
+      stages:
+        same-crew: "Another table: all of these deckhands are paid {{given.same_people[0][1]}}. DISTINCT leaves one row, so there is a first place and no second."
+        alone: "OFFSET skips that one row, so nothing is left for LIMIT to keep. The query returns {{given.alone[0][0]}} rows, which is wrong: we must return one row holding NULL."
+        wrapped: "So we put it in brackets inside an outer SELECT, where it stands for one value. That SELECT always makes one row, and when the query finds nothing, its value is NULL."
+    figures:
+      - id: same-crew
+        form: grid
+        title: deckhands
+        reveal: [{id: same-crew, role: setup, label: four deckhands on one rate}]
+        grid:
+          style: table
+          columns: [name, hourly_rate]
+          from: {each: "{{given.same_people}}", pick: ["[0]", "[1]"], tone: "{{.[1]}}", tones: *rates}
+      - id: one-amount
+        form: grid
+        title: After DISTINCT
+        reveal: [{id: same-crew, role: setup, label: four deckhands on one rate}]
+        grid:
+          style: table
+          columns: [hourly_rate]
+          from: {each: "{{given.same_amounts}}", pick: ["[0]"], tone: "{{.[0]}}", tones: *rates}
+      - id: alone
+        form: grid
+        title: The query on its own
+        reveal: [{id: alone, role: answer, label: what the query returns on its own}]
+        grid:
+          style: table
+          columns: [rows returned, hourly_rate]
+          tones: [{is: no row, tone: bad}]
+          from: {each: "{{given.alone}}", pick: ["[0]", "[1]"]}
+      - id: wrapped
+        form: grid
+        title: "SELECT ( the query )"
+        reveal: [{id: wrapped, role: answer, label: what the outer SELECT returns}]
+        grid:
+          style: table
+          columns: [rows returned, second_rate]
+          tones: [{is: "NULL", tone: good}]
+          from: {each: "{{given.wrapped}}", pick: ["[0]", "[1]"]}
+    joins:
+      - {from: same-crew, to: one-amount, "on": {from: hourly_rate, to: hourly_rate}}
+    rows: [[same-crew, one-amount], [alone, wrapped]]
+    marks:
+      - {id: only-one-gone, kind: highlight, at: ["one-amount:0/*"], tone: muted, reveal: alone}
+
+  - id: numbered
+    title: "Another way: number the places"
+    look: sketch
+    say:
+      stages:
+        ranked-crew: "Another way to write it: keep every deckhand and put a place number beside each rate, highest first."
+        gaps: "RANK is one more than the number of people paid more. {{given.numbered[0][0]}} and {{given.numbered[1][0]}} are paid more than {{given.numbered[2][0]}}, so {{given.numbered[2][0]}} gets place {{given.numbered[2][2]}} and nobody is in second place."
+        no-gaps: "DENSE_RANK is one more than the number of different rates above. Only {{given.numbered[0][1]}} is above {{given.numbered[2][1]}}, so {{given.numbered[2][0]}} and {{given.numbered[3][0]}} get place {{given.numbered[2][3]}}."
+    figures:
+      - id: ranked-crew
+        form: grid
+        title: Deckhands
+        reveal: [{id: ranked-crew, role: setup, label: the sorted deckhands}]
+        grid:
+          style: table
+          columns: [name, hourly_rate]
+          from: {each: "{{given.numbered}}", pick: ["[0]", "[1]"], tone: "{{.[1]}}", tones: *rates}
+      - id: gaps
+        form: grid
+        title: RANK
+        reveal: [{id: gaps, role: answer, label: places with a gap after a tie}]
+        grid:
+          style: table
+          columns: [place]
+          from: {each: "{{given.numbered}}", pick: ["[2]"]}
+      - id: no-gaps
+        form: grid
+        title: DENSE_RANK
+        reveal: [{id: no-gaps, role: answer, label: places with no gap}]
+        grid:
+          style: table
+          columns: [place]
+          from: {each: "{{given.numbered}}", pick: ["[3]"]}
+    rows: [[ranked-crew, gaps, no-gaps]]
+    marks:
+      - {id: jump, kind: highlight, at: ["gaps:2/0", "gaps:3/0"], tone: bad, reveal: gaps}
+      - {id: right-place, kind: highlight, at: ["no-gaps:2/0", "no-gaps:3/0"], tone: accent, reveal: no-gaps}
+
+  - id: keep-second
+    title: From places to one rate
+    look: sketch
+    say:
+      stages:
+        placed: "Each deckhand now has a place from DENSE_RANK. We want the rate in second place, once."
+        second-only: "WHERE keeps the rows in second place, and drops the rest. {{given.second_place[0][0]}} and {{given.second_place[1][0]}} share it, so there are two rows, and we want one."
+        folded: "MAX turns those rows into one: {{given.largest[0][0]}}. With no row in second place, MAX still returns one row, holding NULL."
+    figures:
+      - id: placed
+        form: grid
+        title: Deckhands and places
+        reveal: [{id: placed, role: setup, label: the numbered deckhands}]
+        grid:
+          style: table
+          columns: [name, hourly_rate, place]
+          from: {each: "{{given.numbered}}", pick: ["[0]", "[1]", "[3]"], tone: "{{.[1]}}", tones: *rates}
+      - id: second-only
+        form: grid
+        title: Rows in second place
+        reveal: [{id: second-only, role: answer, label: the rows the filter keeps}]
+        grid:
+          style: table
+          columns: [name, hourly_rate, place]
+          from: {each: "{{given.second_place}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[1]}}", tones: *rates}
+      - id: folded
+        form: grid
+        title: MAX of the rates
+        reveal: [{id: folded, role: answer, label: one row for the answer}]
+        grid:
+          style: table
+          columns: [second_rate]
+          from: {each: "{{given.largest}}", pick: ["[0]"], tone: "{{.[0]}}", tones: *rates}
+    rows: [[placed, second-only, folded]]
+    marks:
+      - {id: first-out, kind: highlight, at: ["placed:0/*"], tone: muted, reveal: second-only}
+      - {id: first-out-too, kind: highlight, at: ["placed:1/*"], tone: muted, reveal: second-only}
+      - {id: third-out, kind: highlight, at: ["placed:4/*"], tone: muted, reveal: second-only}
+      - {id: one-rate, kind: highlight, at: ["folded:0/0"], tone: c2, reveal: folded}
