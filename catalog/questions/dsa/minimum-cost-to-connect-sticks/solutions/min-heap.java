@@ -4,10 +4,11 @@ class Solution {
         for (int s : sticks) heap.add((long) s);
         long total = 0;
         while (heap.size() > 1) {
-            long a = heap.poll();
-            long b = heap.poll();
-            total += a + b;
-            heap.add(a + b);
+            long shorter = heap.poll();
+            long longer = heap.poll();
+            long joined = shorter + longer;
+            total += joined;
+            heap.add(joined);
         }
         return total;
     }

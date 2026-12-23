@@ -3,11 +3,12 @@ import heapq
 
 def connect_sticks(sticks):
     heap = list(sticks)
-    heapq.heapify(heap)
+    heapq.heapify(heap)  # a min-heap: heap[0] is always the shortest stick
     total = 0
     while len(heap) > 1:
-        a = heapq.heappop(heap)
-        b = heapq.heappop(heap)
-        total += a + b
-        heapq.heappush(heap, a + b)
+        shorter = heapq.heappop(heap)
+        longer = heapq.heappop(heap)
+        joined = shorter + longer
+        total += joined
+        heapq.heappush(heap, joined)
     return total

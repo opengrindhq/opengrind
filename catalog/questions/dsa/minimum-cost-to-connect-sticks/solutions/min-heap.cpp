@@ -10,12 +10,13 @@ public:
         for (int s : sticks) heap.push(s);
         long long total = 0;
         while (heap.size() > 1) {
-            long long a = heap.top();
+            long long shorter = heap.top();
             heap.pop();
-            long long b = heap.top();
+            long long longer = heap.top();
             heap.pop();
-            total += a + b;
-            heap.push(a + b);
+            long long joined = shorter + longer;
+            total += joined;
+            heap.push(joined);
         }
         return total;
     }

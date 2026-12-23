@@ -1,8 +1,14 @@
-You have some sticks, each with a positive whole-number length. You can join any two sticks into one longer stick. Joining costs the sum of the two lengths.
+You have some sticks. `sticks[i]` is the length of one stick, and lengths can repeat.
 
-Join all the sticks into one stick. Return the minimum total cost of doing so.
+You can join any two sticks into one longer stick. A join costs the sum of the two lengths, and the new stick is that long. It can be joined again.
+
+Keep joining until one stick is left. Return the smallest total cost. If you start with one stick, the cost is 0.
+
+The picture below shows the sticks of the fourth example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- The number of sticks is between 1 and 10,000.
-- Each stick length is between 1 and 10,000.
+- `1 <= sticks.length <= 10,000`
+- `1 <= sticks[i] <= 10,000`
