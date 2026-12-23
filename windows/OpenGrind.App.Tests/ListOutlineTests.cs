@@ -108,6 +108,20 @@ public class ListOutlineTests
         Assert.Empty(QuestionFinder.Taking(4, []));
     }
 
+    [Fact]
+    public void ATabOffersItsOwnQuestions()
+    {
+        var file = HomeFile.Shared;
+        var held = new HashSet<string> { "a" };
+        var coding = file.RoundOf("coding")!;
+        var (heading, ids) = QuestionFinder.More(coding, held, 2, () => ["a", "b", "c", "d"], () => throw new InvalidOperationException("not read while the lead has some"));
+        Assert.Equal((coding.Heading, "b c"), (heading, string.Join(' ', ids)));
+        // All of the lead is in the list already, or the round leads with nothing: any other of its questions.
+        Assert.Equal(["z"], QuestionFinder.More(coding, held, 2, () => ["a"], () => ["a", "z"]).Ids);
+        (heading, ids) = QuestionFinder.More(file.RoundOf("behavioural")!, held, 2, () => throw new InvalidOperationException("has no lead"), () => ["a", "s"]);
+        Assert.Equal(("More in behavioural", "s"), (heading, string.Join(' ', ids)));
+    }
+
     /// Hard with stories among the rows: a story has no level, and pages of them aren't hard.
     [Fact]
     public void AChosenDifficultyKeepsOnlyRowsThatHaveIt()

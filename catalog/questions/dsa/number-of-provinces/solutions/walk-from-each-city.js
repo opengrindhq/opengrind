@@ -9,11 +9,14 @@ function findCircleNum(isConnected) {
         const stack = [city];
         while (stack.length > 0) {
             const current = stack.pop();
+            // Cities linked to this one that nobody marked yet are in the same province.
+            const found = [];
             for (let nxt = 0; nxt < n; nxt++) {
-                if (isConnected[current][nxt] === 1 && !seen[nxt]) {
-                    seen[nxt] = true;
-                    stack.push(nxt);
-                }
+                if (isConnected[current][nxt] === 1 && !seen[nxt]) found.push(nxt);
+            }
+            for (const nxt of found) {
+                seen[nxt] = true;
+                stack.push(nxt);
             }
         }
     }

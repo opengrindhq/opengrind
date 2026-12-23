@@ -192,7 +192,12 @@ public sealed partial class ListDetailView : UserControl
             if (!list.IsMine) { body.Content = new EmptyNote("square.stack.3d.up", "No questions in this list", EmptyCatalogListNote); return; }
             // While the catalog opens, a list of yours that has questions only looks empty.
             if (app.IsCatalogOpening && list.Items.Count > 0) { body.Content = null; return; }
-            empty ??= new EmptyOwnList(app, id);
+            if (empty is null)
+            {
+                // The last question was taken out: what was typed to find more stays.
+                empty = new EmptyOwnList(app, id, adding is { HasWords: true } ? adding : null);
+                SetFinding(false);
+            }
             empty.Update(NameOf(list), app.Progress.Goal?.List == id ? AboutLine(list) : null);
             if (!ReferenceEquals(body.Content, empty)) body.Content = empty;
             return;
@@ -272,8 +277,8 @@ public sealed partial class ListDetailView : UserControl
         var tally = app.Tally(list);
         totals.Text = $"{tally.Done:N0} of {tally.Total:N0} done" + (Tiers(list) is { } tiers ? $" · {tiers}" : "");
         totals.Visibility = When(layout.ShowsTotals);
-        side.Show(tally.Done, tally.Total, Tiers(list), whole, [.. sections.Select(s => s.Title).OfType<string>()], layout);
-        adding?.ShowAdded();
+        side.Show(tally.Done, tally.Total, Tiers(list), whole, [.. sections.Select(s => s.Title).OfType<string>()], showsDifficulty, layout);
+        if (!isPutting) adding?.Follow();
         LightTopic();
     }
 
@@ -367,6 +372,13 @@ public sealed partial class ListDetailView : UserControl
         menu = CardPopover.Open(difficultyPill, new CardMenu([Item("Any", null), Item("Easy", Difficulty.Easy), Item("Medium", Difficulty.Medium), Item("Hard", Difficulty.Hard)], 160));
     }
 
+    private void ClearFilters()
+    {
+        (coreOnly, hideDone, lessonsOnly, difficulty) = (false, false, false, null);
+        foreach (var key in new[] { CoreMemo, HideDoneMemo, LessonsMemo, DifficultyMemo }) app.SetMemo(key, null);
+        Show();
+    }
+
     private void Chose(string key, string? value)
     {
         app.SetMemo(key, value);
@@ -429,7 +441,7 @@ public sealed partial class ListDetailView : UserControl
     {
         if (app.List(id) is not { IsMine: true } || finds == isFinding) return;
         isFinding = finds;
-        adding = finds ? new QuestionFinderView(app, id, isAlone: false, RoundsHeld, CloseFinder, before) { Margin = new Thickness(0, 16, 0, 0) } : null;
+        adding = finds ? new QuestionFinderView(app, id, isAlone: false, () => tabs.Visibility == Visibility.Visible ? round : null, Put, GoToRow, CloseFinder, before) { Margin = new Thickness(0, 16, 0, 0) } : null;
         finder.Content = adding;
         if (addButton is not null) addButton.Stands = finds ? OpenGrindButton.Standing.Held : OpenGrindButton.Standing.Rest;
         if (adding is not { } box) return;
@@ -442,9 +454,54 @@ public sealed partial class ListDetailView : UserControl
         addButton?.Focus(FocusState.Programmatic);
     }
 
-    /// The rounds the list has questions of.
-    private IEnumerable<string> RoundsHeld() =>
-        RoundTally.Of(app.List(id)?.Items.Select(i => i.Id) ?? [], q => app.RoundsOfCatalog.GetValueOrDefault(q), _ => false).Select(t => t.Round);
+    /// A question is going in, and the finder's rows stay though the page goes to another tab.
+    private bool isPutting;
+
+    /// Adds what the finder found. It is first in its tab (`ListMaking.AddingQuestion`), right under the finder.
+    private void Put(string question)
+    {
+        Uncover(question);
+        isPutting = true;
+        app.AddToMyList(id, question);
+        isPutting = false;
+        adding?.Stands();
+    }
+
+    /// A question the finder says is in the list already: its row, in the middle of the page.
+    private void GoToRow(string question)
+    {
+        Uncover(question);
+        isPutting = true;
+        Show();
+        isPutting = false;
+        adding?.Stands();
+        scroller.UpdateLayout();
+        if (!placeOf.TryGetValue(question, out var y)) return;
+        var offset = Math.Clamp(RowsTop + y - (scroller.ViewportHeight - ListItemRow.RowHeight) / 2, 0, scroller.ScrollableHeight);
+        rows.Reach(offset - RowsTop, offset - RowsTop + scroller.ViewportHeight);
+        scroller.ChangeView(null, offset, null);
+    }
+
+    /// The page goes to the question's tab, and a filter that would hide it goes off.
+    private void Uncover(string question)
+    {
+        void Off(ref bool filter, string key)
+        {
+            filter = false;
+            app.SetMemo(key, null);
+        }
+        if (coreOnly && app.List(id)?.Items.FirstOrDefault(i => i.Id == question)?.ResolvedTier == CatalogLists.Tier.Stretch) Off(ref coreOnly, CoreMemo);
+        if (hideDone && app.IsDone(question)) Off(ref hideDone, HideDoneMemo);
+        if (lessonsOnly && !app.OpensLessons(question)) Off(ref lessonsOnly, LessonsMemo);
+        if (!Meets(difficulty, app.WorkKindOf(question), () => app.RowDifficulty(question)))
+        {
+            difficulty = null;
+            app.SetMemo(DifficultyMemo, null);
+        }
+        if (app.RoundsOfCatalog.GetValueOrDefault(question) is not { } its) return;
+        round = its;
+        app.SetMemo(RoundMemo, its);
+    }
 
     // Rows
 
@@ -485,9 +542,15 @@ public sealed partial class ListDetailView : UserControl
         }
         if (sections.Count == 0)
         {
-            var words = Ui.Text(hideDone && ids.All(app.IsDone) ? "All done here." : "No questions match these filters.", 13, Palette.Label2);
-            words.Margin = new Thickness(ListItemRow.Inset, 20, 0, 0);
-            Add(60, () => words);
+            var isAllDone = hideDone && ids.All(app.IsDone);
+            Add(60, () =>
+            {
+                var line = Ui.Row(12, Ui.Text(isAllDone ? "All done here." : "No questions match these filters.", 13, Palette.Label2),
+                    isAllDone ? new HomeLink("Show done", () => { hideDone = false; Chose(HideDoneMemo, null); }) : new HomeLink("Clear filters", ClearFilters));
+                line.Margin = new Thickness(ListItemRow.Inset, 20, 0, 0);
+                line.VerticalAlignment = VerticalAlignment.Top;
+                return line;
+            });
         }
         rows.Show(views);
         Reach();

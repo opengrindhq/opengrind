@@ -86,11 +86,11 @@ public sealed partial class ListHeader : UserControl
         pin.IsEnabled = make.IsEnabled = !app.ProgressIsReadOnly;
     }
 
-    private void Open(OpenGrindButton button, UIElement body)
+    private void Open(OpenGrindButton button, UIElement body, Control? first = null)
     {
         var rest = button.Stands;
         if (rest == OpenGrindButton.Standing.Rest) button.Stands = OpenGrindButton.Standing.Held;
-        card = CardPopover.Open(button, body, CardPopover.Edge.Trailing, closed: () => { if (button.Stands == OpenGrindButton.Standing.Held) button.Stands = rest; });
+        card = CardPopover.Open(button, body, CardPopover.Edge.Trailing, first: first, closed: () => { if (button.Stands == OpenGrindButton.Standing.Held) button.Stands = rest; });
         if (card is null) button.Stands = rest;
     }
 
@@ -98,7 +98,8 @@ public sealed partial class ListHeader : UserControl
     {
         void Shut() => card?.Close();
         if (app.List(id) is not { } list) return;
-        if (app.Progress.Goal is { } now && now.List == id) Open(button, GoalCard.Yours(app, now, Shut)); else Open(button, GoalCard.Make(app, list, Shut));
+        var body = app.Progress.Goal is { } now && now.List == id ? GoalCard.Yours(app, now, Shut) : GoalCard.Make(app, list, Shut);
+        Open(button, body, body.Main);
     }
 
     private void ShowMenu()
