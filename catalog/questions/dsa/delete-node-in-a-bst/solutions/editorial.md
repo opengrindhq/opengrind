@@ -1,13 +1,43 @@
 ## Search, then splice the node out
 
-Walk down from the root. At each node, compare the key with the node's value and go left or right. The walk ends at the node holding the key, or at an empty spot, in which case the tree stays as it is.
+Finding the node is the easy part. The hard part is the hole it leaves: whatever was below it needs a parent, and the values must stay in search order.
 
-When the key is found, there are three cases:
+### One child, or none
 
-- No left child: the right subtree takes the node's place.
-- No right child: the left subtree takes the node's place.
-- Two children: the smallest value on the right is just above every value on the left and below the rest of the right side. Copy it into this node, then remove that value from the right subtree. Removing it is a walk down the left edge of the right subtree, and the node it was in is replaced by its own right child.
+The order of the values finds the node. Compare the key with the current value. If the key is smaller, it can only be on the left, so go left. If it is larger, go right. Each comparison skips one whole side.
 
-On the first example, `root = [8, 4, 12, 2, 6, 10, 14]` with `key = 4`, the node 4 has two children. The smallest value on its right is 6, which has no left child. Copy 6 into the node, then remove the old 6, which is a leaf. The result is `[8, 6, 12, 2, null, 10, 14]`.
+If the node has only one child, that child moves up into its place, with everything below it. The picture below removes 12, whose only child is 14. Watch the last step: 14 lands under 16, where 12 was.
 
-Each step goes down one level, so the time is O(h), where h is the height of the tree. The recursion holds one frame per level, so the extra space is O(h). For a balanced tree of n nodes, h is about log n.
+<figure data-figure="one-child"></figure>
+
+The code does this with one line for each side. With nothing on the left, it returns the right child. With nothing on the right, it returns the left child. A leaf, a node with no children, needs no case of its own: its right child is empty, so empty takes its place.
+
+What a call returns is the new top of its part of the tree. The caller stores it: `root.left = delete_node(root.left, key)`. That is how 16 gets its new child.
+
+### Two children
+
+Now remove 10, at the top of the same tree. Both its children need a parent, and only one node can stand in its place.
+
+A new value there must be larger than the whole left side and smaller than the rest of the right side. The next value after 10 in sorted order is both. It is called the in-order successor. It is always the smallest value on the right side.
+
+<figure data-figure="next-larger"></figure>
+
+To find it, go right once, then left until there is no left child. Copy its value into the node being removed. That value is now in the tree twice, so delete it from the right side with the same function. The successor has no left child, so the second delete is the easy case from before.
+
+<figure data-figure="two-children"></figure>
+
+### When the key isn't there
+
+The search then reaches an empty place. That call returns empty, which is what was there already. Each call above stores the same child it had, so nothing changes. The picture below looks for 6 in the second example.
+
+<figure data-figure="no-key"></figure>
+
+### Why it stays a search tree
+
+A child that moves up stays on the same side of every node above it, so its order with them holds. In the two-child case, the successor is larger than the whole left side, and smaller than everything else on the right.
+
+Two near-misses break this. The first replaces a node that has two children with its left child. On `keeps-right-subtree`, removing 3 then loses the 5 on its right. The second copies the successor up and forgets the second delete. On `successor-copy`, 12 is then in the tree twice.
+
+### Cost
+
+Every step goes down one level. The search goes down to the node, the loop to its successor, and the second delete walks to that successor again. No level is visited more than twice, so the time is O(h), where h is the height of the tree. That is about log n on a balanced tree, and n on a tree that is one long chain. Each call waits for the one below it, so the recursion takes O(h) space.
