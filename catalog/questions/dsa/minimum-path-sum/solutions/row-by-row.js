@@ -7,11 +7,15 @@ function minPathSum(grid) {
             if (r === 0 && c === 0) {
                 best[c] = grid[0][0];
             } else if (r === 0) {
-                best[c] = best[c - 1] + grid[r][c];
+                const left = best[c - 1];
+                best[c] = left + grid[r][c];
             } else if (c === 0) {
-                best[c] = best[c] + grid[r][c];
+                const above = best[c];
+                best[c] = above + grid[r][c];
             } else {
-                best[c] = Math.min(best[c], best[c - 1]) + grid[r][c];
+                const above = best[c];  // not written in this row yet: still the row above's total
+                const left = best[c - 1];  // just written: this row's total
+                best[c] = Math.min(above, left) + grid[r][c];
             }
         }
     }

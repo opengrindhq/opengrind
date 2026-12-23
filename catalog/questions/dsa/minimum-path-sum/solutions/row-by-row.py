@@ -7,9 +7,13 @@ def min_path_sum(grid: list[list[int]]) -> int:
             if r == 0 and c == 0:
                 best[c] = grid[0][0]
             elif r == 0:
-                best[c] = best[c - 1] + grid[r][c]
+                left = best[c - 1]
+                best[c] = left + grid[r][c]
             elif c == 0:
-                best[c] = best[c] + grid[r][c]
+                above = best[c]
+                best[c] = above + grid[r][c]
             else:
-                best[c] = min(best[c], best[c - 1]) + grid[r][c]
+                above = best[c]  # not written in this row yet: still the row above's total
+                left = best[c - 1]  # just written: this row's total
+                best[c] = min(above, left) + grid[r][c]
     return best[cols - 1]
