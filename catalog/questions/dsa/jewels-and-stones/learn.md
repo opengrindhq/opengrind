@@ -1,26 +1,29 @@
 ## Pattern
 
-Prepare a lookup table once, from the small input, so that each item from the large input is a quick check.
+Put the values you will ask about into a set once, then settle each item with one lookup.
 
 ## Key insight
 
-Each stone needs one question: is this letter a jewel? Asking that by searching the jewels text repeats the same work for every stone. Collecting the jewels into a set first makes each question a single lookup.
+Every stone asks "is this letter a jewel?", and the jewels never change. Put them in a set first, and each stone needs one lookup instead of a walk along all the jewels.
 
 ## Questions that lead there
 
-1. How many character comparisons does one search of the jewels text cost?
-2. How many times is that search repeated, and does the jewels text change between searches?
-3. What could you build once, before the stones, so that each question is quick?
-4. Does a stone that repeats an earlier stone count again?
-5. Are a capital A and a lower-case a the same stone type here?
-6. What should the lookup collection hold, and what should you count?
+1. Show `question`. How would you decide whether one stone is a jewel, with no cleverness at all?
+2. Show `search-each`, then step through it. When can a search stop early, and when must it compare the stone with every jewel?
+3. Look at the two R stones. What did the second search learn that the first one hadn't?
+4. If there were many more jewels and stones, how would the number of comparisons grow?
+5. The jewels are the same for every stone. What could you prepare once, before looking at any stone?
+6. Show `ask-the-set`, then step through it. What do the first four steps pay for?
+7. When the set says no, which comparisons does that one answer settle?
+8. The second R stone is the same type as the first. Should it count again?
+9. Why does the t get a no, when T is a jewel?
 
 ## Traps
 
-- **Lower-casing both strings.** Ask whether the statement treats capitals and small letters as one type. Let them run `case-trap`.
-- **Counting kinds instead of stones.** Ask what happens to two stones of the same type. Let them run `count-not-kinds`.
+- **Lower-casing both strings.** Ask: "Is a capital A the same type as a small a here?" Let them run `case-trap`.
+- **Counting types instead of stones.** Ask: "If you put the stones in a set too, what happens to three stones of one type?" Let them run `count-not-kinds`.
 
 ## Prerequisites
 
-- Strings as sequences of letters.
-- Sets, and checking whether a value is in one.
+- Walking a string letter by letter.
+- Sets: adding a value, and asking whether a value is in one.

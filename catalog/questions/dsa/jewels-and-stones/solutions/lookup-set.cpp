@@ -5,10 +5,16 @@ using namespace std;
 class Solution {
 public:
     int numJewelsInStones(string jewels, string stones) {
-        unordered_set<char> jewelTypes(jewels.begin(), jewels.end());
         int count = 0;
-        for (char c : stones) {
-            if (jewelTypes.count(c)) count++;
+        unordered_set<char> jewelTypes;
+        for (char jewel : jewels) {
+            jewelTypes.insert(jewel);
+        }
+        for (int i = 0; i < (int)stones.size(); i++) {
+            char stone = stones[i];
+            if (jewelTypes.count(stone)) {
+                count++;
+            }
         }
         return count;
     }

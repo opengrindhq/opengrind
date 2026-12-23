@@ -1,10 +1,18 @@
+import java.util.HashSet;
+
 class Solution {
     public int numJewelsInStones(String jewels, String stones) {
-        Set<Character> jewelTypes = new HashSet<>();
-        for (char c : jewels.toCharArray()) jewelTypes.add(c);
         int count = 0;
-        for (char c : stones.toCharArray()) {
-            if (jewelTypes.contains(c)) count++;
+        HashSet<Character> jewelTypes = new HashSet<>();
+        for (int j = 0; j < jewels.length(); j++) {
+            char jewel = jewels.charAt(j);
+            jewelTypes.add(jewel);
+        }
+        for (int i = 0; i < stones.length(); i++) {
+            char stone = stones.charAt(i);
+            if (jewelTypes.contains(stone)) {
+                count++;
+            }
         }
         return count;
     }

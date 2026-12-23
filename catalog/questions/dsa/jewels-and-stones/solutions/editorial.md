@@ -1,11 +1,38 @@
 ## Search the jewels text for each stone
 
-Take each stone in turn, and search the jewels string for the same letter. Count the stones that are found. This is correct, and at fifty letters each it is fast enough, so it is a fair first answer. The search is repeated for every stone, though, so the work is about the product of the two lengths, O(J x S) time with O(1) extra space.
+Every stone asks the same kind of question: is this letter one of the jewels? The answer sits somewhere in `jewels`, but we don't know where, or whether it is there at all.
+
+The simplest way is to look. Take one stone and compare it with the jewels from left to right. If one matches, add one to the count and stop. If none does, the stone is not a jewel.
+
+The picture below walks the fourth example, `jewels = "bTkR"` and `stones = "RtRxb"`. The grid has a cell for every stone and jewel that could be compared. Watch the two R stones: the second search repeats every comparison of the first.
+
+<figure data-figure="search-each"></figure>
+
+It is correct, because a stone is only given up after every jewel has been compared with it. At 50 letters each, that is at most 2,500 comparisons, which is quick.
+
+Still, the work grows with the two lengths multiplied: O(J × S) time, where J is the number of jewels and S the number of stones. It takes O(1) space. We walk along the same jewels for every stone, and the jewels never change.
 
 ## Put the jewels in a set, then check each stone
 
-The jewels never change, so collect them once. Put every letter of `jewels` into a set. Then go through `stones`, and count each letter that is in the set. Each check is a single lookup.
+Because the jewels never change, we can prepare them once. Put each one in a set, a collection that can tell you whether it holds a value without walking through everything in it.
 
-This takes O(J + S) time, and O(J) space for the set. Upper and lower case are kept apart, because the letters are used as they are.
+Then walk the stones. For each one, ask the set whether it holds that letter. If so, add one to the count.
 
-For `jewels` = `mk` and `stones` = `kkkmmx`, the set holds m and k. The first three stones, k, k and k, are all jewels, so the count reaches 3. The next two, m and m, bring it to 5. The x is not in the set, so the answer is 5.
+The picture below runs this on the same strings. The first four steps only fill the set. Then watch the grid: each lookup settles a whole row, whether the stone is a jewel or not.
+
+<figure data-figure="ask-the-set"></figure>
+
+A set like this finds a value by its hash, a number worked out from the value itself. It is called a hash set.
+
+### Why the count is right
+
+The set holds exactly the letters of `jewels`, so asking it gives the same answer as searching the string. Each stone is asked about once and adds at most one.
+
+Two shortcuts break this:
+
+- **Putting the stones in a set too.** A set keeps one of each letter, so repeated stones vanish. On `jewels = "xy"` and `stones = "xxxy"` that gives 2, but four stones are jewels.
+- **Lower-casing both strings.** That turns `A` into `a`, two different types here. On `jewels = "a"` and `stones = "AAa"` it gives 3, but only the last stone is a jewel.
+
+### Cost
+
+Each jewel is added once and each stone is looked up once. Both take constant time on average, so the total is O(J + S) time. The set holds one entry for each jewel, so it is O(J) space. With only English letters, that is never more than 52 entries.
