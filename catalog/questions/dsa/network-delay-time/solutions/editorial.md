@@ -20,7 +20,7 @@ It isn't the one reached by the fewest links. A breadth-first search assumes tha
 
 <figure data-figure="first-time"></figure>
 
-The waiting node with the smallest known time is final. Any other way into it must first pass through another waiting node. That node's time is the same or later, and no link takes less than 0. So the other way can't arrive sooner.
+Call a node waiting until its time is final. The waiting node with the smallest known time is final. Any other way into it must first pass through another waiting node. That node's time is the same or later, and no link takes less than 0. So the other way can't arrive sooner.
 
 Settle that node and try its links, which may lower the times of waiting nodes. Then pick the smallest waiting time again. The picture below runs the same fourth example. Compare its table with the one above: node 5 passes its time on only when it is right, at 6.
 
