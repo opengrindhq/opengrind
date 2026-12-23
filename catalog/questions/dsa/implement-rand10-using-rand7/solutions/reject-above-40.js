@@ -3,8 +3,10 @@ class Solution {
 
     rand10() {
         for (;;) {
-            const x = (rand7() - 1) * 7 + rand7();
-            if (x <= 40) return (x - 1) % 10 + 1;
+            const a = rand7();
+            const b = rand7();
+            const x = (a - 1) * 7 + b; // every number from 1 to 49 is equally likely
+            if (x <= 40) return (x - 1) % 10 + 1; // four full rows of ten
         }
     }
 }

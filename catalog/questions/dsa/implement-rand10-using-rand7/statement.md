@@ -1,11 +1,14 @@
-A helper `rand7()` returns a whole number from 1 to 7, and each of the seven values is equally likely. It is the only source of randomness you may use. Do not use any built-in random number generator.
+You are given a function `rand7()` that returns a random integer from 1 to 7. Each of the seven values is equally likely.
 
-Write a class `Solution` with a method `rand10()` that returns a whole number from 1 to 10. Every value from 1 to 10 must be equally likely. You may call `rand7()` as many times as you need, but you may not call anything else that makes random choices.
+Write a class `Solution` with a method `rand10()` that returns a random integer from 1 to 10. Each of the ten values must be equally likely.
 
-Each test gives `Solution` a seed for `rand7()`, then calls `rand10()` a number of times. The answers are checked for range and, over long runs, for an even spread.
+<figure data-figure="question"></figure>
+
+You may call `rand7()` as many times as you need. It is your only source of randomness: do not use a built-in random number generator.
+
+Each test starts `rand7()` from its own seed, then calls `rand10()` one or more times. Many different answers are correct. Every answer must be an integer from 1 to 10, and over a long run the ten values must come up evenly.
 
 ## Constraints
 
-- The number of calls to `rand10()` in one test is between 1 and 10^5.
-- Each answer is a whole number from 1 to 10.
-- Over a long run, each value from 1 to 10 should come up about one tenth of the time.
+- One test makes between 1 and 10^5 calls to `rand10()`.
+- In a test with 50,000 calls or more, each value must come up within 6% of its fair share, which is one tenth of the calls.
