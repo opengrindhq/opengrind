@@ -22,7 +22,7 @@ In pre-order, a node's right subtree is read after everything in its left subtre
 
 - **Losing the right subtree.** Ask: "Where does the right subtree go once the left one takes its place?" Let them run `balanced-full`.
 - **Leaving left links behind.** Ask: "What should a node's left child be in the finished chain?" Let them run `left-chain`.
-- **Looking for the last node in pre-order instead of the rightmost.** Ask what is still on that node's left, and when it is read. Let them run `example-4`.
+- **Thinking you need the last node read.** That works too, but the rightmost node is easier to find and just as safe. Ask what is still on its left, and when that is read.
 - **Clearing the left link too early.** Ask which link still leads to the left subtree at that moment.
 
 ## Prerequisites
