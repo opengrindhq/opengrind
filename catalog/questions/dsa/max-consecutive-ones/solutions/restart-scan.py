@@ -4,5 +4,6 @@ def find_max_consecutive_ones(nums: list[int]) -> int:
         end = start
         while end < len(nums) and nums[end] == 1:
             end += 1
-        best = max(best, end - start)
+        length = end - start
+        best = max(best, length)
     return best
