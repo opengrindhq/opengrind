@@ -348,7 +348,8 @@ final class AppModel {
     @ObservationIgnored var marksRevision = 0
     @ObservationIgnored var workFactsMemo: (key: [Int], facts: WorkFacts)?
     @ObservationIgnored var workKindsMemo: (revision: Int, kinds: [String: WorkKind])?
-    @ObservationIgnored var questionTraitsMemo: (revision: Int, traits: [String: CatalogRepository.QuestionTraits])?
+    @ObservationIgnored var questionRoundsMemo: (revision: Int, rounds: [String: String])?
+    @ObservationIgnored var questionTraitsMemo:(revision: Int, traits: [String: CatalogRepository.QuestionTraits])?
     /// How many times the traits were read whole: once per catalog.
     @ObservationIgnored var questionTraitsReads = 0
     /// Nil until detection finishes (it runs `python3 --version` and friends, ~0.5 s).

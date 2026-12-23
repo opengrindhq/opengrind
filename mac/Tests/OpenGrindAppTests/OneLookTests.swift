@@ -176,7 +176,7 @@ struct OneLookTests {
 
     @Test("Long names can be read in full, and pages say only what helps")
     func smallWords() throws {
-        #expect(try source("ListsView.swift").contains(".lineLimit(2).help(list.name)"))
+        #expect(try source("ListsView.swift").contains(".lineLimit(2).help(name)"))
         let post = try source("ExperienceView.swift")
         #expect(post.components(separatedBy: ".lineLimit(2).help(full)").count == 3)
         #expect(post.contains(".help(hoverText(app.entry(id)))") && !post.contains("Open the question"))
@@ -186,7 +186,6 @@ struct OneLookTests {
         #expect(try !source("HistoryView.swift").contains("Nothing here yet"))
         #expect(try !source("SamPane.swift").contains("The transcript appears here"))
         #expect(try source("StoryPage.swift").contains("Hairline().padding(.horizontal, Metrics.pageMargin)"), "the header's rule stops at the column, as a question's does")
-        #expect(try !source("ListDetailView.swift").contains("else { DifficultyPill(difficulty: entry.difficulty) }\n                    if !entry.isPlayable"), "difficulty is a column, not straight after the title")
     }
 
     @Test("Difficulty is one pill, whether a row knows a difficulty or Explore's level")

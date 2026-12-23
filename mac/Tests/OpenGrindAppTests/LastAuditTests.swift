@@ -334,9 +334,9 @@ struct LastAuditTests {
 
     // MARK: Double-clicks
 
-    @Test("A heading acts once on a double-click")
+    @Test("A filter chip acts once on a double-click")
     func doubleClicksActOnce() throws {
-        #expect(try source("Lists/ListsView.swift").contains("Button { RowClick.onFirst(toggle) }"))
+        #expect(try source("Lists/ListDetailView.swift").contains("Button { RowClick.onFirst(toggle) }"))
     }
 
     // MARK: The feed with nothing to show

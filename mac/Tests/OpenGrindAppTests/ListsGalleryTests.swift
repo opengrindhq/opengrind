@@ -29,11 +29,12 @@ struct ListsGalleryTests {
     @Test func aListOfYoursShowsNoDescriptionAndACuratedOneShowsItsOwn() {
         let saved = "DSA 100 and SQL, combined into one list.\nA copy made when you created it."
         let mine = ListView(list: .init(id: "m", name: "Mine", kind: .mine, description: saved), members: nil, isMine: true)
-        #expect(ListDetailView.shownDescription(mine) == nil, "text saved on an older list stays saved and isn't shown")
+        #expect(ListAbout.words(mine, rounds: ["Coding", "System design"]) == "Your list · Coding and system design", "text saved on an older list stays saved and isn't shown")
+        #expect(ListAbout.words(mine, rounds: []) == "Your list")
         let curated = ListView(list: .init(id: "c", name: "Curated", kind: .path, description: "The core patterns."), members: nil, isMine: false)
-        #expect(ListDetailView.shownDescription(curated) == "The core patterns.")
+        #expect(ListAbout.words(curated, rounds: ["Coding"]) == "The core patterns.")
         let bare = ListView(list: .init(id: "b", name: "Bare", kind: .path, description: ""), members: nil, isMine: false)
-        #expect(ListDetailView.shownDescription(bare) == nil)
+        #expect(ListAbout.words(bare, rounds: ["Coding"]) == nil)
     }
 
     @Test func kindsOfWorkComeInTheGallerysOrder() {
@@ -177,32 +178,37 @@ struct ListsGalleryTests {
         #expect(draft.name == "C copy", "an emptied name goes back to following")
     }
 
-    @Test func fundamentalsStartsFoldedAndAClickIsRemembered() throws {
-        #expect(!ListsGallery.startsOpen(.category("fundamentals")))
-        #expect(ListsGallery.startsOpen(.category("dsa")) && ListsGallery.startsOpen(.mine))
-        let name = "lists-gallery-" + UUID().uuidString
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-        let memory = ListFoldMemory.gallery(defaults: defaults)
-        var folds = memory.load()
-        let key = ListGroup.category("fundamentals").memo
-        #expect(!folds.isOpen(key, default: false))
-        folds.set(key, open: true, default: false)
-        memory.save(folds)
-        #expect(memory.load().isOpen(key, default: false), "remembered across a load")
-        #expect(memory.load().isOpen("mine", default: true), "others keep their default")
+    @Test func theLineUnderForYouSaysWhoseListsComeFirst() {
+        let pick = HomeFile.Card(id: "a", kind: .pick), mine = HomeFile.Card(id: "b", kind: .mine), goal = HomeFile.Card(id: "c", kind: .goal)
+        #expect(ListsView.line([pick]) == "One list for each of your rounds")
+        #expect(ListsView.line([mine, pick]) == "Your lists first, then our picks for your rounds")
+        #expect(ListsView.line([goal, mine, pick]) == "Your goal first, then pinned lists, then lists you made")
+        #expect(ListsView.cardColumns(width: 719) == 2 && ListsView.cardColumns(width: 720) == 3)
+    }
+
+    @Test func squaresRunOverSeveralLinesAndNeverPastFour() {
+        let grid = ListCard.grid(count: 75)
+        #expect(grid.perLine(width: 333) == 28 && grid.lines(count: 75, width: 333) == 3)
+        #expect(grid.height(count: 75, width: 333) == CGFloat(33), "three squares and the two gaps between them")
+        #expect(ListCard.grid(count: 50).size == 13 && ListCard.grid(count: 51).size == 9)
+        for count in [0, 1, 112, 113, 500, 1_000, 5_000] {
+            #expect(ListCard.grid(count: count).lines(count: count, width: 333) <= 5, "\(count) questions")
+        }
+        #expect(grid.height(count: 0, width: 333) == 0)
+        #expect(SquareGrid().questionsPerSquare(count: 1_000, width: 100) == 1, "only a card has a limit")
+    }
+
+    @Test func inAVeryLongListOneSquareStandsForSeveralQuestions() {
+        let grid = SquareGrid(size: 9, gap: 3, maxLines: 1)
+        let marks = [SquareMark(strength: .easy, isDone: true), .init(strength: .hard, isDone: false), .init(strength: .hard, isDone: true), .init(strength: .medium, isDone: false)]
+        #expect(grid.squares(marks, width: 21) == [ListSquare(strength: .hard, done: 0.5), ListSquare(strength: .hard, done: 0.5)],
+                "the harder on a tie, and green over the share that is done")
+        #expect(grid.squares(marks, width: 60).map(\.done) == [1, 0, 1, 0], "one each while they fit")
     }
 
     @Test func deletingAListSaysItIsTheGoalOnlyWhenItIs() {
         #expect(DeleteListWords.message(isGoal: true).contains("This list is your goal."))
         #expect(!DeleteListWords.message(isGoal: false).contains("goal"))
-    }
-
-    @Test func theFilterIsKeptAsWordsAndReadBack() {
-        for group in [ListGroup.mine, .category("system-design")] {
-            #expect(ListGroup(memo: group.memo) == group)
-        }
-        #expect(ListGroup(memo: "path") == nil, "an old filter name starts at All")
     }
 
     @Test func oneOfAThingIsNeverPlural() {
@@ -253,12 +259,6 @@ struct ListsGalleryTests {
         #expect(SheetKeys.confirm(searchHasFocus: true, query: "amazon", rowPicked: true) == .defaultAction, "a row was picked, which ended the search and left the box ready")
         #expect(SheetKeys.confirm(searchHasFocus: false, query: "amazon", rowPicked: false) == .defaultAction, "the focus is elsewhere in the sheet")
         #expect(SheetKeys.confirm(searchHasFocus: true, query: " ", rowPicked: false) == .defaultAction, "nothing to search for: Make this my goal opens here")
-    }
-
-    @Test func aListGettingMoreQuestionsOpensAroundItsNextOne() {
-        #expect(ListDetailView.holdsNextAgain(questionsWere: 0, questionsAre: 40), "an empty list that had a list added")
-        #expect(ListDetailView.holdsNextAgain(questionsWere: 40, questionsAre: 75), "a finished list that got more")
-        #expect(!ListDetailView.holdsNextAgain(questionsWere: 40, questionsAre: 39), "taking one out moves nothing")
     }
 
     @Test func noScreenSaysLearningPath() throws {

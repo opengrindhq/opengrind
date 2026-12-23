@@ -69,6 +69,18 @@ final class Hosted {
         return count
     }
 
+    /// The lines of pixels with something dark between two places across the page. A lit row's tint is too light to count.
+    func inkedLines(from left: CGFloat, to right: CGFloat) throws -> [Int] {
+        let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsWide) / view.bounds.width
+        return (0..<rep.pixelsHigh).filter { y in
+            (Int(left * scale)..<Int(right * scale)).contains { x in
+                rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB).map { ($0.redComponent + $0.greenComponent + $0.blueComponent) / 3 < 0.84 } ?? false
+            }
+        }
+    }
+
     /// The scroll view with the most in it: a page's list, not the empty panel beside it.
     var mainScroll: NSScrollView? {
         views(of: NSScrollView.self).max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }
@@ -170,27 +182,6 @@ private struct SwapPage: View {
     let name: String
     let gone: Seen<String>
     var body: some View { Text(name).onDisappear { gone.values.append(name) } }
-}
-
-@MainActor
-@Suite("Folds and the open card")
-struct CardFoldTests {
-    @Test("A section holding the open card is open, whatever was folded, and that stores nothing")
-    func holdsCard() {
-        var folding = ListFolding(remembered: ListFolds(), all: nil)
-        folding.set("/B", open: false, rule: false)
-        folding.set("/B", open: false, rule: true)
-        #expect(!folding.isOpen("/B", rule: false))
-        let stored = folding
-        #expect(folding.isOpen("/B", rule: false, holdsCard: true))
-        #expect(folding == stored)
-
-        folding.foldAll(open: false)
-        #expect(!folding.isOpen("/B", rule: true))
-        #expect(folding.isOpen("/B", rule: true, holdsCard: true), "Collapse all doesn't hide the card you stepped to")
-        #expect(folding.allOpen(["/B"], rule: { _ in false }, holdsCard: { _ in true }))
-        #expect(!folding.allOpen(["/B", "/C"], rule: { _ in false }, holdsCard: { $0 == "/B" }))
-    }
 }
 
 @MainActor
@@ -551,18 +542,25 @@ struct CardPanelScreenTests {
         #expect(app.deck(for: review[1]).ids == review, "Review doesn't reorder while you mark")
     }
 
+    /// Cards of one round, so they are all under one tab of a list.
+    private func basics(_ app: AppModel, limit: Int) throws -> [String] {
+        let round = try #require(HomeFile.shared.rounds.first { $0.name == "CS basics" }).id
+        let found = try questions(app, in: "fundamentals", limit: nil).filter { app.round(of: $0) == round }
+        try #require(found.count >= limit)
+        return Array(found.prefix(limit))
+    }
+
     @Test("On the Goal page's rows the open card's row stays in sight as the panel steps")
     func goalRowInSight() async throws {
         let (app, temp) = try await app()
         _ = temp
-        let cards = try questions(app, in: "fundamentals", limit: 60)
+        let cards = try basics(app, limit: 60)
         let list = app.createList(named: "Goal")
         for card in cards { app.addToMyList(list, question: card) }
         app.setGoal(title: "Onsite", list: list)
         app.go(.lists)
         app.open(.list(list))
-        let goal = try #require(app.progress.goal)
-        let hosted = Hosted(GoalPage(app: app, goal: goal))
+        let hosted = Hosted(ListDetailView(app: app, id: list))
         app.openRow(cards[0], among: cards, title: "Onsite")
         hosted.settle()
         let scroll = try #require(hosted.mainScroll)
@@ -579,32 +577,12 @@ struct CardPanelScreenTests {
         try await hosted.settle(until: "the lit row is far down the list") { (hosted.mainScroll?.contentView.bounds.origin.y ?? 0) > 1000 }
     }
 
-    @Test("Closing the panel leaves open the sections the card stepped into")
-    func closingKeepsSections() async throws {
-        let (app, temp) = try await app()
-        _ = temp
-        let cards = try questions(app, in: "fundamentals", limit: 4)
-        let mine = app.createList(named: "Mine", sections: [("First", Array(cards[0..<2])), ("Second", Array(cards[2..<4]))])
-        app.open(.list(mine), in: .lists)
-        let hosted = Hosted(ListDetailView(app: app, id: mine))
-        func height() throws -> CGFloat { try #require(hosted.mainScroll?.documentView?.frame.height) }
-        let folded = try height()
-        app.openListRow(cards[2], listID: mine, among: cards, title: "Mine")
-        hosted.settle()
-        let stepped = try height()
-        #expect(stepped > folded, "stepping into a folded section opens it")
-        app.closeCard()
-        hosted.settle()
-        #expect(try height() == stepped, "the row you were on stays where it is")
-    }
-
-    /// `flat`: a list with no sections, whose rows are numbered. The number's column must not move a row either.
-    @Test("Opening a card moves no row, at any width, with and without a goal's tiles, with and without sections",
+    @Test("Opening a card moves no row, at any width, with and without a goal, with and without sections",
           arguments: [863, 1100, 1500] as [CGFloat], [false, true])
     func openingMovesNoRow(width: CGFloat, flat: Bool) async throws {
         let (app, temp) = try await app()
         _ = temp
-        let cards = try questions(app, in: "fundamentals", limit: 40)
+        let cards = try basics(app, limit: 40)
         var others: [String] = []
         for category in ["dsa", "system-design", "sql", "behavioural"] { others += try questions(app, in: category, limit: 1) }
         let name = "A combined list with a fairly long name"
@@ -612,27 +590,23 @@ struct CardPanelScreenTests {
         // One run of several kinds, as a list of yours could hold before a question added on its own went under its category's heading.
         if flat, let index = app.progress.myLists.firstIndex(where: { $0.id == mine }) { app.progress.myLists[index].items = (others + cards).map { .init(id: $0) } }
         app.open(.list(mine), in: .lists)
+        // The tab the cards are under: the list has five.
+        app.setMemo(ListDetailView.roundMemo, try #require(app.round(of: cards[0])))
 
         for isGoal in [false, true] {
-            // The Goal page draws the goal's heading and a tile for each of its five kinds where the list has its header.
             if isGoal { app.setGoal(title: "Onsite", list: mine) }
-            let goal = app.progress.goal
-            let hosted = isGoal ? Hosted(GoalPage(app: app, goal: try #require(goal)), width: width) : Hosted(ListDetailView(app: app, id: mine), width: width)
-            func height() throws -> CGFloat { try #require(hosted.mainScroll?.documentView?.frame.height) }
-            // The rows are in a lazy stack, whose height is an estimate until they have been made: make the ones on screen before measuring.
-            app.openListRow(cards[0], listID: mine, among: cards, title: "Mine")
-            hosted.settle()
-            app.closeCard()
-            hosted.settle()
-            let shut = try height()
-            #expect(shut > 700, "taller than the window, so its height is the page's own")
+            let hosted = Hosted(ListDetailView(app: app, id: mine), width: width)
+            // Where the rows' circles are, looked at and not worked out: the page's height is a lazy stack's guess, which changes with
+            // how many rows it has made.
+            let shut = try hosted.inkedLines(from: 28, to: 44)
+            #expect(shut.count > 100, "the circles are there to see")
             app.openListRow(cards[0], listID: mine, among: cards, title: "Mine")
             hosted.settle()
             #expect(app.openCardID == cards[0])
-            #expect(try height() == shut, "every row stays under the pointer")
+            #expect(try hosted.inkedLines(from: 28, to: 44) == shut, "every row stays under the pointer")
             app.closeCard()
             hosted.settle()
-            #expect(try height() == shut)
+            #expect(try hosted.inkedLines(from: 28, to: 44) == shut)
         }
     }
 

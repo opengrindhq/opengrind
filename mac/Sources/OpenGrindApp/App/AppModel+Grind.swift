@@ -226,7 +226,6 @@ extension AppModel {
             if progress.goal?.list == id { progress.goal = nil; show(.home) } else { back() }
         }
         forget(.list(id))
-        ListFoldMemory.list(id).forget()
         progress.myLists.removeAll { $0.id == id }
         progress.pinnedLists.removeAll { $0 == id }
         // Not `clearGoal`: that would keep this list, now gone, as the last one worked in.
