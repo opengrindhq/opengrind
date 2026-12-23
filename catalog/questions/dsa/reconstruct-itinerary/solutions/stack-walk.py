@@ -9,5 +9,6 @@ def find_itinerary(tickets: list[list[str]]) -> list[str]:
         if graph.get(top):
             stack.append(graph[top].pop())
         else:
+            # No ticket left: everything after this stop is already recorded.
             route.append(stack.pop())
     return route[::-1]
