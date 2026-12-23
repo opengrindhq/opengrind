@@ -14,7 +14,11 @@ public:
         for (int i = 0; i < block; i++) current += cardPoints[i];
         int cheapest = current;
         for (int right = block; right < n; right++) {
-            current += cardPoints[right] - cardPoints[right - block];
+            // The block slides one card on, to cover start..right.
+            int start = right - block + 1;
+            int entering = cardPoints[right];
+            int leaving = cardPoints[start - 1];
+            current += entering - leaving;
             cheapest = min(cheapest, current);
         }
         return total - cheapest;
