@@ -1,13 +1,45 @@
 ## Insert each node into a sorted chain
 
-Start with an empty chain that is already sorted. Take each node of the input in turn, and splice it into the chain after the last node whose value is at most its own. Only links change, so no values are moved.
+Values can't be changed here, so it is not enough to count the 0s, 1s and 2s and write them back. The nodes themselves must move, and a node is reached only through a link.
 
-This is correct, but finding the spot for each node means walking most of the sorted chain. In the worst case, every new node goes at the end, so the work is about n squared divided by two steps: O(n^2) time, O(1) space. With 100,000 nodes that is far too slow.
+The plainest plan grows a second chain that is always sorted. Take the nodes one at a time. For each, walk the chain while the next value is not larger, then link the node in there. A node smaller than the chain's first goes in front.
 
-## Three chains, joined in order
+In the picture below, watch the grey nodes in the chain: each step looks at them to find the place.
 
-Keep a head and a tail for each value: one for the 0s, one for the 1s, one for the 2s. Walk the list once. Detach each node, set its next link to nothing, and attach it to the end of the chain for its value. Then join the chains in order: the 0 chain, the 1 chain, the 2 chain. Skip any chain that is empty, and remember the last node of the last chain you joined.
+<figure data-figure="insertion"></figure>
 
-Take the first example, `[1, 0, 2, 1, 0]`. The 0 chain collects the 0 at position 1, then the 0 at position 4. The 1 chain collects the 1 at position 0, then the 1 at position 3. The 2 chain has the single 2 at position 2. Joining them gives `0, 0, 1, 1, 2`.
+It is correct, because the chain is sorted after every step. But a node that belongs at the end walks past every node placed before it. In a list of 100,000 equal values, every node does that, which is about 5 billion links followed. So the time is O(n²). The space is O(1), since only links change.
 
-Each node is touched a constant number of times, so the time is O(n), and the space is O(1) because only six pointers are kept.
+## Collect three chains and join them
+
+The walk looks for the end of a group of equal values. There are only three such groups, so we can remember where each one ends.
+
+Keep three chains, one for each value. Each has a `head`, its first node, and a `tail`, its last. Read the list once. Cut each node off, and link it after the tail of its own chain. The picture below does this for the first example. No step walks a chain.
+
+<figure data-figure="collect"></figure>
+
+Now each chain holds equal values, so each is already sorted. Join them in order. `out_tail` is the last node joined so far, and one link from it to the next chain's head brings in that whole chain.
+
+<figure data-figure="join"></figure>
+
+### When a value is missing
+
+Some chains may be empty. The next picture runs the join on the second example, 2, 2, 0, which has no 1s.
+
+<figure data-figure="skip"></figure>
+
+An empty chain is skipped, and `out_tail` stays where it was. If the chain of 0s is empty, the answer starts at the first chain that has nodes. If all three are empty, so was the list, and the answer is empty too.
+
+### Why it is correct
+
+Every node goes into exactly one chain, the one for its value. The join takes every chain that has nodes, with the 0s before the 1s and the 1s before the 2s. So no node is lost, and none is out of order.
+
+### Two traps
+
+**An old link left in place.** In the first example, the 2 first links to the second 1. The answer ends on that 2. If its old link stays, the last 1 leads to the 2 and the 2 leads back to that 1, forever. That is why each node's link is cleared when it is cut off. Save the next node first, or the rest of the list is lost.
+
+**Forgetting the 1s.** Putting the 0s in front and the 2s at the end does not place the 1s. On the hidden test `ones-then-zero`, the list 1, 0, joining only the outer chains returns 0 and drops the 1.
+
+### Cost
+
+Each node is moved once, with a fixed amount of work, and the join looks at three chains. That is O(n) time. Three heads, three tails and a few other pointers are all it keeps, so the extra space is O(1). Splitting the nodes into three groups this way is a three-way partition.
