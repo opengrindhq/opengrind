@@ -68,6 +68,8 @@ public sealed partial class InterviewComing : UserControl
             if (e.PropertyName == nameof(AppModel.CatalogRevision)) ShowChips();
             if (e.PropertyName is nameof(AppModel.CatalogRevision) or nameof(AppModel.Progress)) without.IsEnabled = !app.ProgressIsReadOnly;
         });
+        // The first screen covers the page while a new install's companies come ready.
+        Loaded += (_, _) => { if (chips.Children.Count == 0) ShowChips(); without.IsEnabled = !app.ProgressIsReadOnly; };
         HomeTourRequest.Shared.Follow(this, box =>
         {
             var asked = (box as HomeTourRequest.BoxType.Company)?.Text ?? "";

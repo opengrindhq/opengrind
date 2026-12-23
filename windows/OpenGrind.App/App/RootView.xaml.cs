@@ -744,6 +744,7 @@ public sealed partial class ShareButton : UserControl
         var button = new OpenGrindButton(Ui.Row(7, plus, words), OpenGrindButton.Kind.Secondary, OpenGrindButton.Size.Medium) { HorizontalAlignment = HorizontalAlignment.Stretch };
         button.Click += (_, _) => action();
         button.Help("Share the questions you were asked");
+        AutomationProperties.SetName(button, "Share your interview");
         Content = button;
         IsTabStop = false;
     }
