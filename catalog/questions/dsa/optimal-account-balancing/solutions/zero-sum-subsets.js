@@ -11,6 +11,7 @@ function minTransactions(transactions) {
   const debts = balance.filter((b) => b !== 0);
   const k = debts.length;
   const size = 1 << k;
+  const everyone = size - 1;
   const total = new Array(size).fill(0);
   const best = new Array(size).fill(0);
   for (let mask = 1; mask < size; mask++) {
@@ -19,9 +20,12 @@ function minTransactions(transactions) {
   }
   for (let mask = 1; mask < size; mask++) {
     for (let i = 0; i < k; i++) {
-      if ((mask >> i) & 1) best[mask] = Math.max(best[mask], best[mask ^ (1 << i)]);
+      if ((mask >> i) & 1) {
+        const smaller = mask ^ (1 << i);
+        if (best[smaller] > best[mask]) best[mask] = best[smaller];
+      }
     }
     if (total[mask] === 0) best[mask] += 1;
   }
-  return k - best[size - 1];
+  return k - best[everyone];
 }

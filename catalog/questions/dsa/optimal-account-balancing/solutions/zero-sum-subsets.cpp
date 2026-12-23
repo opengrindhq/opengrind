@@ -1,5 +1,4 @@
 #include <vector>
-#include <algorithm>
 using namespace std;
 
 class Solution {
@@ -15,6 +14,7 @@ public:
             if (b != 0) debts.push_back(b);
         int k = debts.size();
         int size = 1 << k;
+        int everyone = size - 1;
         vector<int> total(size, 0), best(size, 0);
         for (int mask = 1; mask < size; mask++) {
             int low = mask & -mask;
@@ -22,9 +22,12 @@ public:
         }
         for (int mask = 1; mask < size; mask++) {
             for (int i = 0; i < k; i++)
-                if (mask >> i & 1) best[mask] = max(best[mask], best[mask ^ (1 << i)]);
+                if (mask >> i & 1) {
+                    int smaller = mask ^ (1 << i);
+                    if (best[smaller] > best[mask]) best[mask] = best[smaller];
+                }
             if (total[mask] == 0) best[mask]++;
         }
-        return k - best[size - 1];
+        return k - best[everyone];
     }
 };
