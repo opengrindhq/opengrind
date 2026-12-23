@@ -1,9 +1,9 @@
-Each row of `regatta_crews` is one crew. `crew_id` is unique and never NULL. `crew_name` is the name printed on the fixture list, and two crews may share the same name. Neither column is ever NULL.
+Each row of `regatta_crews` is one crew in a rowing league. `crew_id` is unique. `crew_name` is the crew's name, and two crews may share the same name. Neither column is ever NULL.
 
-Build every fixture of the league. A fixture is a pair of two different crews, where one crew plays at home and the other is away. Every pair of crews gives two fixtures, one with each crew at home. A crew never plays itself. Two different crews with the same name still play each other both ways.
+Every crew plays every other crew twice: once at home and once away. Each of these matches is a fixture. A crew never plays itself. Two different crews with the same name still play each other.
 
-Return the home crew's name as `home_crew` and the away crew's name as `away_crew`. If there is only one crew, or the table is empty, there are no fixtures and nothing is returned.
+Return every fixture, with the names of its two crews. If the table has fewer than two crews, return no rows.
 
 ## Output
 
-Two columns, `home_crew` then `away_crew`, with one row for each fixture. Order the rows by the home crew's id number ascending, then by the away crew's id number ascending. Names are not used for ordering.
+Two columns: `home_crew`, the name of the crew at home, then `away_crew`, the name of the other crew. One row for each fixture, ordered by the home crew's `crew_id` ascending, then by the away crew's `crew_id` ascending.
