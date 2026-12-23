@@ -5,12 +5,14 @@ using namespace std;
 class Solution {
 public:
     int minCostClimbingStairs(vector<int>& cost) {
+        // The least paid to stand two steps below and one step below the step being worked out.
         int belowTwo = 0, belowOne = 0;
         for (int i = 2; i <= (int)cost.size(); i++) {
-            // The cheapest total to reach step i comes from the step below it or the one below that.
-            int next = min(belowOne + cost[i - 1], belowTwo + cost[i - 2]);
+            int fromOne = belowOne + cost[i - 1];
+            int fromTwo = belowTwo + cost[i - 2];
+            int total = min(fromOne, fromTwo);
             belowTwo = belowOne;
-            belowOne = next;
+            belowOne = total;
         }
         return belowOne;
     }

@@ -1,11 +1,13 @@
 class Solution {
     public int minCostClimbingStairs(int[] cost) {
+        // The least paid to stand two steps below and one step below the step being worked out.
         int belowTwo = 0, belowOne = 0;
         for (int i = 2; i <= cost.length; i++) {
-            // The cheapest total to reach step i comes from the step below it or the one below that.
-            int next = Math.min(belowOne + cost[i - 1], belowTwo + cost[i - 2]);
+            int fromOne = belowOne + cost[i - 1];
+            int fromTwo = belowTwo + cost[i - 2];
+            int total = Math.min(fromOne, fromTwo);
             belowTwo = belowOne;
-            belowOne = next;
+            belowOne = total;
         }
         return belowOne;
     }

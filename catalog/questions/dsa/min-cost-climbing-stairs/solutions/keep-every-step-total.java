@@ -1,0 +1,15 @@
+class Solution {
+    public int minCostClimbingStairs(int[] cost) {
+        int n = cost.length;
+        // best[i] is the least paid to stand on step i, before its own fee. Steps 0 and 1 are free starts.
+        int[] best = new int[n + 1];
+        for (int i = 2; i <= n; i++) {
+            int oneDown = i - 1;
+            int twoDown = i - 2;
+            int fromOne = best[oneDown] + cost[oneDown];
+            int fromTwo = best[twoDown] + cost[twoDown];
+            best[i] = Math.min(fromOne, fromTwo);
+        }
+        return best[n];
+    }
+}
