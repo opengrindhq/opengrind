@@ -95,4 +95,4 @@ Repeated visits to one piece never multiply its row. `DISTINCT` is still needed,
 
 Both conditions stay inside the subquery. Leave out `v.piece_id = p.piece_id` and writer 2 comes back.
 
-This form is the better choice when popular pieces are opened by their own writers thousands of times: the join makes a row for each self-visit, and this stops at the first one. For a small log the join is as good, and shorter.
+This form is the better choice when popular pieces are opened by their own writers thousands of times: the join makes a row for each self-visit, and with that index this stops at the first one. For a small log the join is as good, and shorter.
