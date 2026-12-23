@@ -1,26 +1,32 @@
 ## Pattern
 
-Find the bar that each leading group of values sets, then take the highest bar.
+Prefix sums: find the level each leading group forces, and keep the highest.
 
 ## Key insight
 
-Units only move left. So the first few values always hold the same total between them, and that total cannot be spread thinner than its average. The largest of those rounded-up averages is the answer.
+Units only move left, so no unit ever leaves the first few values. One of them must reach the group's average, rounded up. The highest of those levels is the answer.
 
 ## Questions that lead there
 
-1. The first value can never give anything away. What is the least the answer can be?
-2. Take the first two values as a group. What is the least their larger value could be?
-3. Do the same for the first three values, and so on. Which group sets the highest bar?
-4. Why can the bar not be lower than that group's rounded-up average?
-5. So what do you compute for each group, and what do you do with the results?
+1. Show `question`. Which value can never give a unit away? What does that say about the answer?
+2. Take the first two values as a group. Which moves change their total, and can any make it smaller?
+3. Pick a target that no value may pass. When do the first `k` values fit under it?
+4. How would you find the lowest target that works, with nothing clever? Show `try-targets`, then step through it.
+5. If one target works, what about every higher one? Show `halve-targets`, then step through it.
+6. Can one group tell you its lowest level without any guessing? Show `closed-group`, one part at a time.
+7. Which group decides the answer? Show `leading-groups`, then step through it.
+8. After the third value the level falls. Why does `best` stay where it is?
+9. How do we know `best` can really be reached? Show `push-left`, one part at a time.
 
 ## Traps
 
-- **Using the whole array's average.** Ask: "Can the first value give anything away?" Let them run `front-heavy-trap`, and `tail-units`.
+- **Using the whole array's average.** Ask: "Can the first value give anything away?" Let them run `front-heavy-trap`, then `tail-units`.
 - **Rounding down.** Ask: "Can two values share 3 units with both at most 1?" Let them run `pair-floor-trap`.
-- **Taking the largest value.** Ask: "Can units move right into the place of a big value?" Let them run `zeros-then-spike`.
+- **Returning the largest value.** Ask: "Can a tall value at the end pass units to the zeros before it?" Let them run `zeros-then-spike`.
+- **A 32-bit total.** Ask how large the total of a hundred thousand values can get. Let them run `max-full`.
 
 ## Prerequisites
 
 - Running totals over an array.
 - Rounding a division up.
+- Binary search, for the second approach only.
