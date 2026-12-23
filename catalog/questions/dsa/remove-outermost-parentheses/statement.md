@@ -8,5 +8,5 @@ Remove the first and last bracket of every block. Return the brackets that are l
 
 ## Constraints
 
-- `1 <= s.length <= 10^5`
+- `2 <= s.length <= 10^5`
 - `s` is a balanced string made only of `(` and `)`.
