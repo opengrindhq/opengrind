@@ -1,26 +1,30 @@
 ## Pattern
 
-Split the plane into two separate questions, one for each axis, and combine the answers.
+Test for the opposite. Overlapping has many shapes, but being apart has only four, so rule those out one direction at a time.
 
 ## Key insight
 
-Two rectangles share positive area exactly when their spans overlap by a positive length on the x-axis and also on the y-axis. Two spans overlap by a positive length when each starts strictly before the other ends. That gives four strict comparisons, and no area or intersection needs to be built.
+Two rectangles are apart only when one lies wholly left, right, below or above the other. If none of the four holds, they share a stretch across and a stretch up, and the block where the two meet is shared area.
 
 ## Questions that lead there
 
-1. What does it mean for two spans on a line to overlap by some length?
-2. If one span is entirely left of the other, what is true about their ends?
-3. How do you say "neither span is entirely to one side of the other" in terms of ends?
-4. Why does the test have to be strict? What happens when two spans only share an end point?
-5. Do the same check on the y-axis. Why do you need both checks?
+1. Show `question`. Which part of the plane is in both rectangles?
+2. How would you spot an overlap in code? If they say "a corner inside the other", show `corners-tried`, then step through it.
+3. How many different shapes can an overlap have? Now, how many ways can two rectangles be apart?
+4. Show `rule-out` at its start. If orange is wholly to the left of blue, which two edges tell you that?
+5. Step through `rule-out`. At each grey strip, ask whether orange fits wholly inside it.
+6. After the left and right checks, what do the two rectangles share across? Is that enough to say they overlap?
+7. After all four checks, why must there be a block with area?
+8. What if orange starts exactly where blue ends? Show `touching`, then step to the right side.
 
 ## Traps
 
-- **Counting edge touching as overlap.** Ask: "Is a shared edge a region with positive area?" Let them run `edge-touch`.
-- **Missing a cross.** Ask: "Can two rectangles overlap if no corner of one lies inside the other?" Let them run `cross-shape`.
-- **Corners at the limit.** Ask: "What happens at the largest coordinates when two rectangles only touch at a corner?" Let them run `limit-corner-touch`.
+- **Counting a shared edge as overlap.** Ask: "How much area does a line have?" Let them run `edge-touch`.
+- **Looking only for corners.** Ask: "Can two rectangles overlap with no corner of either inside the other?" Let them run `cross-shape`.
+- **Checking one direction only.** Ask: "Two boxes are stacked with a gap between them. What does your check say?" Let them run `stacked-gap`.
+- **Comparing left with left.** Ask which edge of the other rectangle orange has to stay clear of. Let them run `offset-overlap`.
 
 ## Prerequisites
 
-- Comparing numbers on a line.
-- Reasoning about open and closed intervals, at least informally.
+- Reading points on an x and y plane.
+- Joining comparisons with "and".

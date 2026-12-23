@@ -1,5 +1,16 @@
 class Solution {
+    private boolean shareStretch(int start1, int end1, int start2, int end2) {
+        // The second span may lie wholly before the first, or wholly after it. Meeting at one point counts as apart.
+        boolean notBefore = start1 < end2;
+        boolean notAfter = start2 < end1;
+        return notBefore && notAfter;
+    }
+
     public boolean isRectangleOverlap(int[] rec1, int[] rec2) {
-        return rec1[0] < rec2[2] && rec2[0] < rec1[2] && rec1[1] < rec2[3] && rec2[1] < rec1[3];
+        int left1 = rec1[0], bottom1 = rec1[1], right1 = rec1[2], top1 = rec1[3];
+        int left2 = rec2[0], bottom2 = rec2[1], right2 = rec2[2], top2 = rec2[3];
+        boolean across = shareStretch(left1, right1, left2, right2);
+        boolean up = shareStretch(bottom1, top1, bottom2, top2);
+        return across && up;
     }
 }
