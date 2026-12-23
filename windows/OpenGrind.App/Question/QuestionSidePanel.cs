@@ -328,7 +328,7 @@ public sealed partial class AddToListMenu : UserControl
     private void Toggle()
     {
         if (card is { IsOpen: true }) { card.Close(); return; }
-        card = CardPopover.Open(button, Body(), closed: () => { opened?.Invoke(false); Paint(); });
+        card = CardPopover.Open(button, Body(), face is null ? CardPopover.Edge.Trailing : CardPopover.Edge.Leading, closed: () => { opened?.Invoke(false); Paint(); });
         if (card is null) return;
         opened?.Invoke(true);
         Paint();
