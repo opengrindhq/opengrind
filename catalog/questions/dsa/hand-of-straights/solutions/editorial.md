@@ -2,7 +2,7 @@
 
 A card in the middle of the hand could be the first, second or last card of a group. The hard part is knowing which.
 
-The plain way is to try every choice. Put a card in one group, see if the rest works out, and take it back if it doesn't. The choices multiply with every card, so even a small hand takes far too long.
+The plain way is to try every choice. Put a card in one group, see if the rest works out, and take it back if it doesn't. The choices multiply with every card, so a hand of a few dozen cards can already take far too long.
 
 Look for a card that has no choice. The smallest number in the hand is one. Nothing lower is there to come before it, so it can only be the first card of a group. If three cards show that number, three groups must start there.
 
@@ -38,4 +38,4 @@ It is tempting to keep the numbers in a set and cross them off. A set holds each
 
 ### Cost
 
-Say the hand has `n` cards. Counting them takes O(n). Sorting the different numbers takes O(n log n) at most. The sweep visits each number once, and no card is taken twice, so the sweep is O(n). Together that is O(n log n) time. The counts hold at most `n` numbers, which is O(n) space.
+Say the hand has `n` cards. Counting them with a hash map takes O(n). Sorting the different numbers takes O(n log n) at most. The sweep visits each number once, and no card is taken twice, so the sweep is O(n). Together that is O(n log n) time. The counts hold at most `n` numbers, which is O(n) space.
