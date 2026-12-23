@@ -1,24 +1,49 @@
 ## Sequential greedy group assignment
 
-Sort the intervals by their start positions. For each interval, inspect all currently formed groups. If a group's latest interval ends strictly before the new interval begins, place the interval into that group. Otherwise, start a new group.
+Two intervals can share a group only if one ends before the other starts. With many intervals, it is hard to see who should share with whom.
 
-While correct, if `k` groups are formed, scanning every group takes O(n * k) time. In the worst case where all `100,000` intervals mutually overlap, this performs `100,000 * 100,001 / 2 ≈ 5 * 10^9` comparisons, timing out.
+So decide one interval at a time, in start order. For each one, look down the groups for one that is free. If there is one, join it. If not, open a new group.
+
+All we keep for a group is the end of its latest interval. A group is free when that end is before the new start. Equal is not enough, because both intervals would contain that number.
+
+The picture below runs this on the fourth example, `[[6, 9], [1, 6], [2, 3], [8, 10], [5, 7]]`. Each row of the grid is a group. Watch what is true each time a new group is opened.
+
+<figure data-figure="groups"></figure>
+
+A new group is opened only when every open group covers the new start. At that moment all those intervals contain one same number, so each needs a group of its own. No plan could use fewer.
+
+But each interval may look at every group. With `k` groups that is O(n × k) time, after an O(n log n) sort, and O(n) space. If 100,000 intervals all overlap, that is about 5 billion looks, which is too slow.
 
 ## Two pointers over sorted starts and ends
 
-If `k` intervals overlap simultaneously at any point `x`, they pairwise intersect, so no two can share a group. Thus, at least `k` groups are mandatory. Conversely, we can always schedule intervals using exactly `max_overlap` groups (as in the classic Meeting Rooms problem). The problem is therefore equivalent to finding the maximum number of concurrent intervals.
+The grid also showed what the answer is: the largest number of intervals that contain one same number. To find it, we don't need to know which group an interval is in. We only need to count.
 
-Sort all start points and all end points independently into two arrays:
-1. Maintain two pointers: `s` for `starts` and `e` for `ends`.
-2. If `starts[s] <= ends[e]`, an interval has begun before an earlier one finished. Increment the active count `cur` and update `ans = max(ans, cur)`.
-3. Otherwise, an interval has concluded. Decrement `cur` and advance `e`.
+A start opens one more interval. An end closes one, and it makes no difference whose end it is. So the starts and the ends can be pulled apart. The picture below shows the same intervals, then only their starts and ends.
 
-Consider `intervals = [[1, 4], [2, 6], [8, 9]]`:
-- `starts = [1, 2, 8]`, `ends = [4, 6, 9]`.
-- At start `1 <= 4`: active count becomes 1, maximum is 1.
-- At start `2 <= 4`: active count becomes 2, maximum is 2.
-- At start `8 > 4`: end `4` expires, active count drops to 1.
-- At start `8 > 6`: end `6` expires, active count drops to 0.
-- At start `8 <= 9`: active count becomes 1.
+<figure data-figure="starts-and-ends"></figure>
 
-Sorting both lists dominates: O(n log n) time and O(n) space.
+The intervals that contain a number are the starts up to it, less the ends before it. That count can only grow at a start, so the starts are the only numbers worth checking.
+
+So sort the starts and the ends separately, and walk the two lists together. Always take the smaller of the next start and the next end. Count up for a start, down for an end, and remember the highest count. Walking along a line of events like this is called a sweep line.
+
+The picture below runs it on the same intervals. Pointer `s` is on the next start and `e` on the next end.
+
+<figure data-figure="sweep"></figure>
+
+The walk stops after the last start. The ends still waiting can only lower the count, so they are never looked at.
+
+### When a start and an end fall on the same number
+
+An interval contains its own end. So at a shared number the old interval is still there when the new one starts, and the two must be counted together. The start goes first. In the code, that is why the test is `start <= end`, and not `start < end`.
+
+The picture below gets this wrong on `[[1, 3], [3, 5]]`. Watch the count at 3.
+
+<figure data-figure="touch"></figure>
+
+It returns 1, but both intervals contain 3, so they need 2 groups.
+
+### Cost
+
+Sorting the two lists takes O(n log n) time. The walk takes each start and each end at most once, so it adds only O(n). The two sorted lists take O(n) space.
+
+Another common answer keeps the first approach, but holds the groups' latest ends in a min-heap, which always has the smallest one on top. If that group isn't free, no group is. This is also O(n log n), and it helps when you must say which group each interval gets.

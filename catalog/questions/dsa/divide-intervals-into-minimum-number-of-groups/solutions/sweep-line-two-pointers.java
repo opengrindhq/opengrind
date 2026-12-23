@@ -13,7 +13,8 @@ class Solution {
         int s = 0, e = 0;
         int cur = 0, ans = 0;
         while (s < n) {
-            if (starts[s] <= ends[e]) {
+            int start = starts[s], end = ends[e];
+            if (start <= end) { // at a tie the start goes first
                 cur++;
                 if (cur > ans) {
                     ans = cur;

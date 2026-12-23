@@ -15,7 +15,9 @@ function minGroups(intervals) {
   let ans = 0;
 
   while (s < n) {
-    if (starts[s] <= ends[e]) {
+    const start = starts[s];
+    const end = ends[e];
+    if (start <= end) { // at a tie the start goes first
       cur++;
       if (cur > ans) {
         ans = cur;

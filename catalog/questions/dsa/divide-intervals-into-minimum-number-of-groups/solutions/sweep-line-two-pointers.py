@@ -7,7 +7,8 @@ def min_groups(intervals: list[list[int]]) -> int:
     cur = 0
     ans = 0
     while s < n:
-        if starts[s] <= ends[e]:
+        start, end = starts[s], ends[e]
+        if start <= end:  # at a tie the start goes first
             cur += 1
             if cur > ans:
                 ans = cur
