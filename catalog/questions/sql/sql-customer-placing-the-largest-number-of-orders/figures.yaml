@@ -1,0 +1,305 @@
+format: 1
+tables:
+  dataset: tie-for-first
+  queries:
+    pickups: SELECT pickup_id, buyer, picked_on FROM bakery_pickups ORDER BY pickup_id
+    gathered: SELECT buyer, pickup_id FROM bakery_pickups ORDER BY buyer, pickup_id
+    grouped: |
+      SELECT buyer, GROUP_CONCAT(pickup_id, ', '), COUNT(*)
+      FROM (SELECT buyer, pickup_id FROM bakery_pickups ORDER BY buyer, pickup_id)
+      GROUP BY buyer ORDER BY buyer
+    counts: SELECT buyer, COUNT(*) FROM bakery_pickups GROUP BY buyer ORDER BY buyer
+    in_order: SELECT buyer, COUNT(*) FROM bakery_pickups GROUP BY buyer ORDER BY COUNT(*) DESC, buyer
+    first_line: SELECT buyer, COUNT(*) FROM bakery_pickups GROUP BY buyer ORDER BY COUNT(*) DESC, buyer LIMIT 1
+    largest: SELECT MAX(c) FROM (SELECT COUNT(*) AS c FROM bakery_pickups GROUP BY buyer)
+    tested: |
+      WITH counts AS (SELECT buyer, COUNT(*) AS c FROM bakery_pickups GROUP BY buyer)
+      SELECT buyer, c, (SELECT MAX(c) FROM counts),
+             CASE WHEN c = (SELECT MAX(c) FROM counts) THEN 'yes' ELSE 'no' END
+      FROM counts ORDER BY buyer
+    result: |
+      WITH counts AS (
+        SELECT buyer, COUNT(*) AS pickup_count
+        FROM bakery_pickups
+        GROUP BY buyer
+      )
+      SELECT buyer, pickup_count
+      FROM counts
+      WHERE pickup_count = (SELECT MAX(pickup_count) FROM counts)
+      ORDER BY buyer
+    busy_day:
+      dataset: same-day-pickups
+      sql: SELECT pickup_id, buyer, picked_on FROM bakery_pickups ORDER BY pickup_id
+    by_rows:
+      dataset: same-day-pickups
+      sql: SELECT buyer, COUNT(*) FROM bakery_pickups GROUP BY buyer ORDER BY buyer
+    by_days:
+      dataset: same-day-pickups
+      sql: SELECT buyer, COUNT(DISTINCT picked_on) FROM bakery_pickups GROUP BY buyer ORDER BY buyer
+    lone_pickup:
+      dataset: single-pickup
+      sql: SELECT pickup_id, buyer, picked_on FROM bakery_pickups ORDER BY pickup_id
+    lone:
+      dataset: single-pickup
+      sql: |
+        WITH counts AS (SELECT buyer, COUNT(*) AS c FROM bakery_pickups GROUP BY buyer)
+        SELECT buyer, c, (SELECT MAX(c) FROM counts),
+               CASE WHEN c = (SELECT MAX(c) FROM counts) THEN 'yes' ELSE 'no' END
+        FROM counts ORDER BY buyer
+    lone_extra:
+      dataset: single-pickup
+      sql: |
+        SELECT buyer, COUNT(*), CASE WHEN COUNT(*) > 1 THEN 'yes' ELSE 'no' END
+        FROM bakery_pickups GROUP BY buyer ORDER BY buyer
+    ranked: |
+      SELECT buyer, COUNT(*), RANK() OVER (ORDER BY COUNT(*) DESC)
+      FROM bakery_pickups GROUP BY buyer ORDER BY COUNT(*) DESC, buyer
+    numbered: |
+      SELECT buyer, COUNT(*), ROW_NUMBER() OVER (ORDER BY COUNT(*) DESC, buyer)
+      FROM bakery_pickups GROUP BY buyer ORDER BY COUNT(*) DESC, buyer
+  answer: result
+figures:
+  - id: meet
+    title: Who picked up most often?
+    look: sketch
+    say:
+      stages:
+        pickups: "Each row is one pickup, and each buyer has a colour. {{given.pickups[0][1]}} is on {{given.counts[0][1]}} rows, one for each time {{given.pickups[0][1]}} came."
+        wanted: "{{given.result[0][0]}} and {{given.result[1][0]}} share the largest number of pickups, {{given.largest[0][0]}}, so both come back. {{given.counts[2][0]}} has only {{given.counts[2][1]}}, so {{given.counts[2][0]}} does not."
+    figures:
+      - id: pickups
+        form: grid
+        title: bakery_pickups
+        reveal: [{id: pickups, role: setup, label: the pickups}]
+        grid:
+          style: table
+          columns: [pickup_id, buyer, picked_on]
+          tones: &tones [{is: Ana, tone: c1}, {is: Ben, tone: c2}, {is: Cal, tone: c3}, {is: Eli, tone: c4}, {is: Fay, tone: c5}, {is: Gus, tone: c6}, {is: "yes", tone: good}, {is: "no", tone: muted}]
+          from: {each: "{{given.pickups}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: wanted
+        form: grid
+        title: What we want back
+        reveal: [{id: wanted, role: answer, label: the buyers who belong in the answer}]
+        grid:
+          style: table
+          columns: [buyer, pickup_count]
+          tones: *tones
+          from: {each: "{{given.result}}", pick: ["[0]", "[1]"]}
+    rows: [[pickups, wanted]]
+    marks:
+      - {id: below-top, kind: highlight, at: ["pickups:3/0", "pickups:3/1", "pickups:3/2"], tone: muted, reveal: wanted}
+
+  - id: count-each
+    title: From pickups to one row a buyer
+    look: sketch
+    say:
+      stages:
+        gathered: "The question is about buyers, but each row is a pickup. So we first bring each buyer's rows together."
+        grouped: "GROUP BY buyer turns each colour into one row, and COUNT(*) counts the rows that went in. {{given.grouped[0][0]}}'s row was made from pickups {{given.grouped[0][1]}}, so the count is {{given.grouped[0][2]}}."
+    figures:
+      - id: gathered
+        form: grid
+        title: Pickups, by buyer
+        reveal: [{id: gathered, role: setup, label: the pickups gathered by buyer}]
+        grid:
+          style: table
+          columns: [buyer, pickup_id]
+          tones: *tones
+          from: {each: "{{given.gathered}}", pick: ["[0]", "[1]"]}
+      - id: grouped
+        form: grid
+        title: After GROUP BY
+        reveal: [{id: grouped, role: answer, label: "one row for each buyer, with the rows it counted"}]
+        grid:
+          style: table
+          columns: [buyer, rows counted, pickup_count]
+          tones: *tones
+          from: {each: "{{given.grouped}}", pick: ["[0]", "[1]", "[2]"]}
+    joins:
+      - {from: gathered, to: grouped, "on": {from: buyer, to: buyer}}
+    rows: [[gathered, grouped]]
+
+  - id: first-line
+    title: Why not take the first line?
+    look: sketch
+    say:
+      stages:
+        sorted: "A tempting finish is to sort the counts, largest first. {{given.in_order[0][0]}} and {{given.in_order[1][0]}} have the same count, but one of them has to be written first."
+        cut: "LIMIT then keeps the first line only. {{given.in_order[1][0]}} is lost with the same {{given.in_order[1][1]}} pickups as {{given.in_order[0][0]}}, so this answer is wrong."
+    figures:
+      - id: sorted
+        form: grid
+        title: Counts, largest first
+        reveal: [{id: sorted, role: setup, label: the counts in order}]
+        grid:
+          style: table
+          columns: [buyer, pickup_count]
+          tones: *tones
+          from: {each: "{{given.in_order}}", pick: ["[0]", "[1]"]}
+      - id: cut
+        form: grid
+        title: Only the first line
+        reveal: [{id: cut, role: answer, label: "what the first line alone gives, and the buyer it loses"}]
+        grid:
+          style: table
+          columns: [buyer, pickup_count]
+          tones: *tones
+          from: {each: "{{given.first_line}}", pick: ["[0]", "[1]"]}
+    rows: [[sorted, cut]]
+    marks:
+      - {id: lost-buyer, kind: highlight, at: ["sorted:1/*"], tone: bad, reveal: cut}
+      - {id: rightly-out, kind: highlight, at: ["sorted:2/*"], tone: muted, reveal: cut}
+
+  - id: compare
+    title: Compare every buyer with the largest count
+    look: sketch
+    say:
+      stages:
+        counts: "Go back to the counts, one row for each buyer. We need the largest number here, not the first line."
+        largest: "MAX reads down pickup_count and gives one number, {{given.largest[0][0]}}. It says how many pickups the top is, not who has them."
+        tested: "WHERE compares each count with that number, which a query inside it works out. {{given.tested[0][0]}} and {{given.tested[1][0]}} have {{given.largest[0][0]}} and stay; {{given.tested[2][0]}} has only {{given.tested[2][1]}} and goes."
+    figures:
+      - id: counts
+        form: grid
+        title: counts
+        reveal: [{id: counts, role: setup, label: the count for each buyer}]
+        grid:
+          style: table
+          columns: [buyer, pickup_count]
+          tones: *tones
+          from: {each: "{{given.counts}}", pick: ["[0]", "[1]"]}
+      - id: largest
+        form: grid
+        title: MAX of the counts
+        reveal: [{id: largest, role: setup, label: one number for the whole table}]
+        grid:
+          style: table
+          columns: [largest]
+          from: {each: "{{given.largest}}", pick: ["[0]"]}
+      - id: tested
+        form: grid
+        title: Is the count equal to the largest?
+        reveal: [{id: tested, role: answer, label: the test on every buyer}]
+        grid:
+          style: table
+          columns: [buyer, pickup_count, largest, "kept?"]
+          tones: *tones
+          from: {each: "{{given.tested}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[counts, largest], [tested]]
+    marks:
+      - {id: top-counts, kind: highlight, at: ["counts:0/1", "counts:1/1", "largest:0/0"], tone: accent, reveal: largest}
+      - {id: gone, kind: highlight, at: ["tested:2/*"], tone: muted, reveal: tested}
+
+  - id: rows-or-days
+    title: Count the pickups, not the days
+    look: sketch
+    say:
+      stages:
+        busy: "In another table, {{given.busy_day[0][1]}} came {{given.by_rows[0][1]}} times on one day, and {{given.busy_day[3][1]}} came on {{given.by_days[1][1]}} different days."
+        pickups: "COUNT(*) counts rows, and each row is a pickup. {{given.by_rows[0][0]}} has {{given.by_rows[0][1]}}, the largest count, which is right."
+        days: "COUNT(DISTINCT picked_on) counts each date once, so {{given.by_days[0][0]}} drops to {{given.by_days[0][1]}}. {{given.by_days[1][0]}} would win with fewer pickups, which is wrong."
+    figures:
+      - id: busy
+        form: grid
+        title: bakery_pickups
+        reveal: [{id: busy, role: setup, label: a table with a busy day}]
+        grid:
+          style: table
+          columns: [pickup_id, buyer, picked_on]
+          tones: *tones
+          from: {each: "{{given.busy_day}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: pickups
+        form: grid
+        title: Counting rows
+        reveal: [{id: pickups, role: answer, label: every pickup counted}]
+        grid:
+          style: table
+          columns: [buyer, pickup_count]
+          tones: *tones
+          from: {each: "{{given.by_rows}}", pick: ["[0]", "[1]"]}
+      - id: days
+        form: grid
+        title: Counting dates
+        reveal: [{id: days, role: answer, label: every date counted once}]
+        grid:
+          style: table
+          columns: [buyer, days]
+          tones: *tones
+          from: {each: "{{given.by_days}}", pick: ["[0]", "[1]"]}
+    rows: [[busy], [pickups, days]]
+    marks:
+      - {id: right-top, kind: highlight, at: ["pickups:0/1"], tone: good, reveal: pickups}
+      - {id: wrong-top, kind: highlight, at: ["days:1/1"], tone: bad, reveal: days}
+
+  - id: one-pickup
+    title: When the largest count is small
+    look: sketch
+    say:
+      stages:
+        single: "This table holds a single pickup, by {{given.lone_pickup[0][1]}}. Should {{given.lone_pickup[0][1]}} come back?"
+        lone: "Run the same test as before. The largest count is {{given.lone[0][2]}}, and {{given.lone[0][0]}} has it, so {{given.lone[0][0]}} comes back."
+        extra: "Suppose we also ask for more than one pickup. {{given.lone_extra[0][0]}} fails and nobody comes back, which is wrong: the question sets no smallest count."
+    figures:
+      - id: single
+        form: grid
+        title: bakery_pickups
+        reveal: [{id: single, role: setup, label: a table with a single pickup}]
+        grid:
+          style: table
+          columns: [pickup_id, buyer, picked_on]
+          tones: *tones
+          from: {each: "{{given.lone_pickup}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: lone
+        form: grid
+        title: Equal to the largest
+        reveal: [{id: lone, role: answer, label: the test from before}]
+        grid:
+          style: table
+          columns: [buyer, pickup_count, largest, "kept?"]
+          tones: *tones
+          from: {each: "{{given.lone}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: extra
+        form: grid
+        title: Equal to the largest, and more than one
+        reveal: [{id: extra, role: answer, label: a rule the question never gave}]
+        grid:
+          style: table
+          columns: [buyer, pickup_count, "kept?"]
+          tones: *tones
+          from: {each: "{{given.lone_extra}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[single], [lone], [extra]]
+    marks:
+      - {id: wrongly-out, kind: highlight, at: ["extra:0/2"], tone: bad, reveal: extra}
+
+  - id: places
+    title: Two ways to number the counts
+    look: sketch
+    say:
+      stages:
+        ranked: "Equal counts share a place, so keeping place {{given.ranked[0][2]}} keeps {{given.ranked[0][0]}} and {{given.ranked[1][0]}}. Both are ahead of {{given.ranked[2][0]}}, so {{given.ranked[2][0]}} is in place {{given.ranked[2][2]}} and goes."
+        numbered: "ROW_NUMBER never repeats a number, even for equal counts. {{given.numbered[1][0]}} becomes {{given.numbered[1][2]}} and is lost, the same mistake as taking the first line."
+    figures:
+      - id: ranked
+        form: grid
+        title: RANK, largest count first
+        reveal: [{id: ranked, role: answer, label: equal counts share a place}]
+        grid:
+          style: table
+          columns: [buyer, pickup_count, place]
+          tones: *tones
+          from: {each: "{{given.ranked}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: numbered
+        form: grid
+        title: ROW_NUMBER
+        reveal: [{id: numbered, role: answer, label: every row gets its own number}]
+        grid:
+          style: table
+          columns: [buyer, number]
+          tones: *tones
+          from: {each: "{{given.numbered}}", pick: ["[0]", "[2]"]}
+    rows: [[ranked, numbered]]
+    marks:
+      - {id: both-first, kind: highlight, at: ["ranked:0/2", "ranked:1/2"], tone: good, reveal: ranked}
+      - {id: past-first, kind: highlight, at: ["ranked:2/*"], tone: muted, reveal: ranked}
+      - {id: tie-broken, kind: highlight, at: ["numbered:1/1"], tone: bad, reveal: numbered}
+      - {id: past-first-too, kind: highlight, at: ["numbered:2/*"], tone: muted, reveal: numbered}
