@@ -37,6 +37,8 @@ struct ListSideColumn: View {
     let list: ListView
     /// The sections of the tab on screen, whatever the filters hide.
     let tree: ListOutline.Node
+    /// Off where no question shows a difficulty: a tab of stories or cards.
+    var showsLevels = true
     /// The sections with a row on the page: only those can be scrolled to.
     let reachable: Set<String>
     let place: ListPlace
@@ -48,7 +50,7 @@ struct ListSideColumn: View {
             VStack(alignment: .leading, spacing: 0) {
                 ListDoneCount(app: app, list: list).padding(.bottom, 12)
                 if tree.children.isEmpty { squares } else { map }
-                SquareKey().padding(.top, 18)
+                SquareKey(showsLevels: showsLevels).padding(.top, 18)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 26)
@@ -153,11 +155,12 @@ struct ListDoneCount: View {
 
 /// What the squares' colours mean.
 struct SquareKey: View {
+    var showsLevels = true
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         HStack(spacing: 15) {
-            ForEach(SquareMark.Strength.allCases, id: \.self) { strength in
+            ForEach(showsLevels ? SquareMark.Strength.allCases : [], id: \.self) { strength in
                 part(["Easy", "Medium", "Hard"][strength.rawValue], Palette.accentStroke.opacity(SquareInk.opacity(strength, isDark: scheme == .dark)))
             }
             part("Done", Palette.positive)

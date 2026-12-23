@@ -1,8 +1,12 @@
-You get a list of integers, `numbers`, sorted from smallest to largest, and a number `target`.
+You get a list of integers, `numbers`, sorted from smallest to largest, and an integer, `target`. Values can repeat.
 
-Find two different positions in the list whose values add up to `target`. Positions start at 1. Return the two positions as `[index1, index2]`, where `index1` is smaller than `index2`.
+Find two different positions whose values add up to `target`. Exactly one pair of positions works.
 
-A position can't be used twice. Each input has exactly one such pair. Your solution must use only constant extra space.
+<figure data-figure="question"></figure>
+
+Positions start at 1. Return the two as `[index1, index2]`, the smaller position first.
+
+Use only constant extra space.
 
 ## Constraints
 
@@ -10,3 +14,4 @@ A position can't be used twice. Each input has exactly one such pair. Your solut
 - `-1000 <= numbers[i] <= 1000`
 - `numbers` is sorted in non-decreasing order.
 - `-1000 <= target <= 1000`
+- Exactly one pair of positions adds up to `target`.

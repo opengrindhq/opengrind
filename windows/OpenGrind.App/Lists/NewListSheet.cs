@@ -93,7 +93,7 @@ public sealed partial class CombineListsSheet : UserControl, ISheetView
         if (!IsAdding)
         {
             goalLine = SheetCheck.Make("Make this my goal", false, () => { this.makeGoal = !this.makeGoal; ShowFooter(); });
-            var dateField = new OptionalDateField { Width = 150 };
+            var dateField = new OptionalDateField(onPage: true) { Width = 150 };
             dateField.Changed += value => date = value;
             dateRow = Ui.Row(10, new SectionLabel("Interview date") { VerticalAlignment = VerticalAlignment.Center }, dateField);
             dateRow.VerticalAlignment = VerticalAlignment.Center;
