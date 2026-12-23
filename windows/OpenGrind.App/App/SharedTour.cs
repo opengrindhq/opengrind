@@ -95,11 +95,10 @@ public static partial class SharedTour
                     await Task.Delay(250);
                     await WindowSnapshot.Save(window.Root, picture, (int)file.Width, (int)file.Height, dim: RootView.SheetDim);
                     window.Root.Dim(false);
-                    // The welcome sheet at its own fixed size; the account's sheets at the size they take.
-                    var (width, height) = sheet is Microsoft.UI.Xaml.FrameworkElement { ActualWidth: > 0 } drawn and not OnboardingView
-                        ? ((int)Math.Ceiling(drawn.ActualWidth), (int)Math.Ceiling(drawn.ActualHeight))
-                        : ((int)OnboardingView.SheetWidth, (int)OnboardingView.SheetHeight);
-                    await WindowSnapshot.Save(sheet, System.IO.Path.Combine(directory, $"{stop.Id}-{name}-2.png"), width, height);
+                    // At the size it takes.
+                    if (sheet is Microsoft.UI.Xaml.FrameworkElement { ActualWidth: > 0 } drawn)
+                        await WindowSnapshot.Save(sheet, System.IO.Path.Combine(directory, $"{stop.Id}-{name}-2.png"), (int)Math.Ceiling(drawn.ActualWidth), (int)Math.Ceiling(drawn.ActualHeight));
+                    else notes.Add($"{stop.Id}: the sheet had no size, so it has no picture");
                     AccountSheets.Close();
                     await Task.Delay(800);
                 }
@@ -187,10 +186,11 @@ public static partial class SharedTour
         }
     }
 
-    /// After a stop: a start sheet closed and a practice room left without saving, so the next stop opens on the library.
+    /// After a stop: the first screen or a start sheet closed and a practice room left without saving, so the next stop opens on the library.
     private static async Task LeaveRoom(AppModel app)
     {
         DemoFailures.Scenario = DemoFailures.ScenarioType.None;
+        app.IsOnboardingPresented = false;
         LeaveShare(app);
         await SampleAccount.Dismiss(app);
         await LeaveAssessment(app);
