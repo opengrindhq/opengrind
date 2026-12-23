@@ -3,9 +3,10 @@ def minimize_array_value(nums):
     while True:
         total = 0
         fits = True
-        for i, value in enumerate(nums):
+        for size, value in enumerate(nums, 1):
             total += value
-            if total > target * (i + 1):
+            room = target * size  # the most the first `size` values may hold between them
+            if total > room:
                 fits = False
                 break
         if fits:
