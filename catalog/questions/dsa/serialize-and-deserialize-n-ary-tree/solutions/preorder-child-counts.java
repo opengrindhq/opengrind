@@ -7,35 +7,38 @@ class Codec {
             Node node = stack.pop();
             if (out.length() > 0) out.append(',');
             out.append(node.val).append(':').append(node.children.size());
+            // Last child first, so the first child ends up on top.
             for (int i = node.children.size() - 1; i >= 0; i--) stack.push(node.children.get(i));
         }
         return out.toString();
     }
 
     public Node deserialize(String data) {
-        Node root = null;
-        Deque<Node> open = new ArrayDeque<>();
-        Deque<Integer> left = new ArrayDeque<>();
-        for (String token : data.split(",")) {
+        Node rebuilt = null;
+        Deque<Node> openNodes = new ArrayDeque<>();
+        Deque<Integer> left = new ArrayDeque<>();  // for each open node, its children still to read
+        String[] tokens = data.split(",");
+        for (String token : tokens) {
             String[] parts = token.split(":");
-            Node node = new Node(Integer.parseInt(parts[0]), new ArrayList<>());
+            int value = Integer.parseInt(parts[0]);
             int count = Integer.parseInt(parts[1]);
-            if (open.isEmpty()) {
-                root = node;
+            Node node = new Node(value, new ArrayList<>());
+            if (openNodes.isEmpty()) {
+                rebuilt = node;
             } else {
-                open.peek().children.add(node);
+                openNodes.peek().children.add(node);
                 int remaining = left.pop() - 1;
                 if (remaining == 0) {
-                    open.pop();
+                    openNodes.pop();
                 } else {
                     left.push(remaining);
                 }
             }
             if (count > 0) {
-                open.push(node);
+                openNodes.push(node);
                 left.push(count);
             }
         }
-        return root;
+        return rebuilt;
     }
 }
