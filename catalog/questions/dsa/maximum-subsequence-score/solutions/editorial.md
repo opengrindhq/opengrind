@@ -30,11 +30,11 @@ The picture below runs this on the same example. The pink band is as high as the
 
 ### Why nothing is missed
 
-Every position sets the limit once, just as before, and the heap holds the same `k` values the sort would find. So the scores are the same, met in a different order.
+Every position sets the limit once, just as before, and the heap holds the same `k` values the sort would find. When `nums2` values are equal, that is true at the last of them. So the best score is the same, met in a different order.
 
 Sometimes the new value itself leaves, as 1 does in the picture. Then the limit is lower than every `nums2` value actually chosen. The product is too low, never too high, and the same values already scored with a higher limit.
 
-The trap is scoring before `k` values are held. With `nums1 = [0, 5, 0, 7]`, `nums2 = [2, 0, 3, 4]` and `k = 2`, the first position alone gives 7 × 4 = 28. The answer is 21, because two positions must be chosen.
+The trap is scoring before `k` values are held. With `nums1 = [0, 5, 0, 7]`, `nums2 = [2, 0, 3, 4]` and `k = 2`, the first position taken, position 3, gives 7 × 4 = 28 alone. The answer is 21, because two positions must be chosen.
 
 The score can reach 10¹⁵, so use a 64-bit integer in C++ and Java.
 
