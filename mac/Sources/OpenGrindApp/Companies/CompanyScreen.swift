@@ -114,10 +114,7 @@ struct CompanyScreen: View {
             family = start.families.first { id in ladder.contains { $0.family.id == id } } ?? ladder.first?.family.id
             band = nil
         }
-        // Else mid level when the ladder has it: the level most people ask about.
-        if !rungs.contains(where: { $0.band == band }) {
-            band = [start.band, "mid"].compactMap(\.self).first { band in rungs.contains { $0.band == band } } ?? rungs.first?.band
-        }
+        if !rungs.contains(where: { $0.band == band }) { band = HomeFile.level(near: start.band, of: rungs.map(\.band)) }
         readPage()
         readQuestions()
         readPosts()

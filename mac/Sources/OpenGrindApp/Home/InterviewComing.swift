@@ -60,6 +60,7 @@ struct InterviewComing: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.ui(12)).foregroundStyle(Palette.label3)
                 PromptedField("Find a company", text: $query, prompt: "Find a company", well: false)
+                    .accessibilityLabel("Find a company")
                     .focused($focused)
                     .onSubmit { if found.indices.contains(lit) { open(found[lit]) } }
                     .onKeyPress(.downArrow) { move(1) }

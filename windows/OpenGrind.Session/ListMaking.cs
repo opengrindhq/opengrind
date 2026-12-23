@@ -205,10 +205,45 @@ public static class ListMaking
         return @out;
     }
 
-    /// One question added on its own, from its menu or its page, as a source. It goes where a list's question of its category would:
-    /// into the run of a list with no sections, under its category's heading, or into a section named "Added" on a list of its
-    /// category with sections, rather than above them with no heading.
-    public static Source Question(string id) => new("Added", [new CatalogLists.Item(id)]);
+    /// The section one question goes into on a list whose sections are all something else.
+    private const string OwnSection = "Added";
+
+    /// `list` with one question put in on its own, from its menu, its page or the list's finder. It goes where a list's question of its
+    /// category would: into the run of a list with no sections, under its category's heading, or into a section of its own ("Added") beside
+    /// topics. And it goes first there, so it is at the top of the page for whoever just added it: at the end of a long list it looked lost.
+    /// The list given is not changed.
+    public static CatalogLists.List AddingQuestion(string id, CatalogLists.List list, Func<string, string?>? categoryOf)
+    {
+        if (list.AllItems.Any(i => i.Id == id)) return list;
+        var @out = Adding([new Source(OwnSection, [new CatalogLists.Item(id)])], list, categoryOf);
+        if (@out.Items is { } run && run.FindIndex(i => i.Id == id) is >= 0 and var place)
+        {
+            var item = run[place];
+            run.RemoveAt(place);
+            run.Insert(0, item);
+            return @out;
+        }
+        if (@out.Groups is not { } groups || groups.FindIndex(g => g.Items?.Any(i => i.Id == id) == true) is var at && at < 0) return @out;
+        var group = groups[at];
+        groups.RemoveAt(at);
+        var added = new CatalogLists.Item(id);
+        group.Items!.RemoveAll(i => i.Id == id);
+        if (group.Groups is { Count: > 0 } topics)
+        {
+            // Beside topics a question with none would stand last, under "Other questions".
+            var own = topics.Find(g => g.Name == OwnSection) ?? new CatalogLists.Group(OwnSection);
+            topics.Remove(own);
+            own.Items = [added, .. own.Items ?? []];
+            topics.Insert(0, own);
+            if (group.Items.Count == 0) group.Items = null;
+        }
+        else group.Items.Insert(0, added);
+        // A section made for it, or for others like it, goes before the first that holds its category. No other section moves.
+        var isOwn = group.Name == OwnSection || group.AllItems.Count() == 1;
+        var first = isOwn && categoryOf?.Invoke(id) is { } category ? groups.FindIndex(g => g.AllItems.Any(i => categoryOf(i.Id) == category)) : -1;
+        groups.Insert(first >= 0 && first < at ? first : at, group);
+        return @out;
+    }
 
     /// A new category heading goes before the first heading that comes after it in the categories' order, whatever order the lists were picked in.
     /// A section that isn't a category has no place in that order, and nothing already in the list moves.

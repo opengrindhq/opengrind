@@ -292,26 +292,41 @@ public class GoalAndListsTests
     {
         // A run of System Design, then an SQL question: both under their category's heading, as adding a list of SQL does.
         var copy = ListMaking.Adding([new ListMaking.Source("HLD Core copy", [Item("d1"), Item("d2")])], Empty);
-        var sql = ListMaking.Adding([ListMaking.Question("s")], copy, Category);
+        var sql = ListMaking.AddingQuestion("s", copy, Category);
         AssertSame(ListMaking.Adding([new ListMaking.Source("SQL", [Item("s")])], copy, Category), sql);
         Assert.Null(sql.Items);
         Assert.Equal(S("System design", "SQL"), GroupNames(sql.Groups));
-        // Its own category: the end of the run.
-        var more = ListMaking.Adding([ListMaking.Question("d3")], copy, id => id == "d3" ? "System design" : Category(id));
+        // Its own category: the start of the run, and once however often it is asked for.
+        var more = ListMaking.AddingQuestion("d3", copy, id => id == "d3" ? "System design" : Category(id));
         Assert.Null(more.Groups);
-        Assert.Equal(S("d1", "d2", "d3"), Ids(more.Items));
+        Assert.Equal(S("d3", "d1", "d2"), Ids(more.Items));
+        AssertSame(more, ListMaking.AddingQuestion("d3", more, Category));
         // A list of its category with sections: a section of its own, never a loose row above them.
         var sectioned = ListMaking.Adding([new ListMaking.Source("Blind 75", groups: [Group("Arrays", [Item("x")])])], Empty);
-        var one = ListMaking.Adding([ListMaking.Question("y")], sectioned, Category);
+        var one = ListMaking.AddingQuestion("y", sectioned, Category);
         Assert.Null(one.Items);
-        Assert.Equal(S("Arrays", "Added"), GroupNames(one.Groups));
-        Assert.Equal(S("y", "z"), Ids(ListMaking.Adding([ListMaking.Question("z")], one, Category).Groups![^1].Items));
+        Assert.Equal(S("Added", "Arrays"), GroupNames(one.Groups));
+        Assert.Equal(S("z", "y"), Ids(ListMaking.AddingQuestion("z", one, Category).Groups![0].Items));
+        // Added at the end by an earlier version: the section comes up with what is in it.
+        one.Groups!.Reverse();
+        Assert.Equal([S("z", "y"), S("x")], Runs(ListMaking.AddingQuestion("z", one, Category).Groups));
         // A company's list: the section named for its category.
         var company = Empty;
         company.Groups = [Group("Coding", [Item("x")])];
-        Assert.Equal([S("x", "y")], Runs(ListMaking.Adding([ListMaking.Question("y")], company, Category).Groups));
+        Assert.Equal([S("y", "x")], Runs(ListMaking.AddingQuestion("y", company, Category).Groups));
+        // Topics under a category's heading, as combined lists have: beside them, never loose after them.
+        var combined = Empty;
+        combined.Groups = [Group("Coding", null, [Group("Arrays", [Item("x")])]), Group("SQL", [Item("s")])];
+        var beside = ListMaking.AddingQuestion("y", combined, Category);
+        Assert.Equal(S("Coding", "SQL"), GroupNames(beside.Groups));
+        Assert.Null(beside.Groups![0].Items);
+        Assert.Equal(S("Added", "Arrays"), GroupNames(beside.Groups[0].Groups));
+        // Topics of several categories with no headings: before the first of its category.
+        var topics = Empty;
+        topics.Groups = [Group("Joins", [Item("s")]), Group("Arrays", [Item("x")])];
+        Assert.Equal([S("s"), S("y"), S("x")], Runs(ListMaking.AddingQuestion("y", topics, Category).Groups));
         // An empty list starts a run.
-        Assert.Equal(S("s"), Ids(ListMaking.Adding([ListMaking.Question("s")], Empty, Category).Items));
+        Assert.Equal(S("s"), Ids(ListMaking.AddingQuestion("s", Empty, Category).Items));
     }
 
     [Fact]
