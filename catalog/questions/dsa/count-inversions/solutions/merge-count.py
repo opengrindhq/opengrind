@@ -16,7 +16,8 @@ def count_inversions(nums):
                 else:
                     buf[k] = a[j]
                     j += 1
-                    count += mid - i
+                    waiting = mid - i  # sorted run: a[i] and every value after it is bigger
+                    count += waiting
                 k += 1
             while i < mid:
                 buf[k] = a[i]
