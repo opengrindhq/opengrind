@@ -5,19 +5,19 @@
  */
 function getPermutation(n, k) {
     const fact = [1];
+    const digits = []; // digits not used yet, in order
     for (let i = 1; i <= n; i++) {
-        fact[i] = fact[i - 1] * i;
-    }
-    const digits = [];
-    for (let i = 1; i <= n; i++) {
+        fact.push(fact[i - 1] * i);
         digits.push(i);
     }
-    let out = "";
-    k--;
+    let skip = k - 1; // arrangements that come before the answer
+    const out = [];
     for (let size = n; size >= 1; size--) {
-        const index = Math.floor(k / fact[size - 1]);
-        k %= fact[size - 1];
-        out += digits.splice(index, 1)[0];
+        const block = fact[size - 1]; // arrangements behind each choice of digit
+        const index = Math.floor(skip / block); // whole blocks to pass
+        skip %= block;
+        const digit = digits.splice(index, 1)[0];
+        out.push(digit);
     }
-    return out;
+    return out.join("");
 }

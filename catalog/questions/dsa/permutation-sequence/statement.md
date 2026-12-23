@@ -1,8 +1,12 @@
-Take the digits 1 to n, each used once. Every way of writing them in a row is an arrangement, and there are n! of them. Sort the arrangements from smallest to largest, comparing digit by digit from the left. Each arrangement is then a position in that sorted list, counting from 1.
+Take the digits 1 to `n`. Writing them in a row, each used once, makes an arrangement. List every arrangement in order from smallest to largest, and count positions from 1.
 
-Given n and a position k, return the arrangement at position k as a string of digits.
+Given `n` and a position `k`, return the arrangement at position `k` as a string of digits. That position always exists.
+
+The picture shows the list for `n = 3` and marks position `k = 5`. The answer there is `"312"`.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= n <= 9`
-- `1 <= k <= n!`
+- `1 <= k <= n!`, the number of arrangements
