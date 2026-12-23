@@ -1,6 +1,6 @@
 Students flag notes on a school noticeboard, and moderators remove some of them. For each day, we want the share of that day's spam-flagged notes that were removed that day or later. The answer is the average of those shares.
 
-Take one week with seven flags and four removals.
+Take one week with seven flags and four removals. `post_id` names the note, and the pictures write 1 September as 09-01.
 
 <figure data-figure="the-board"></figure>
 
@@ -14,7 +14,7 @@ Only spam flags count, so `WHERE reason = 'spam'` comes first. What is left can 
 
 <figure data-figure="one-row-a-note"></figure>
 
-The pair matters. `DISTINCT` on the note alone would keep note 11 for one day and lose it on the other.
+The pair matters. `DISTINCT` on the note alone would give note 11 one row, though it was flagged on two days.
 
 We call this result `spam`, in a `WITH`, a named step the rest of the query can read.
 
@@ -32,7 +32,7 @@ It is easy to write a test that is almost right. Here are three, on the same fiv
 
 <figure data-figure="three-wrong-tests"></figure>
 
-The last one is what a join does. Joining `spam` to the removals gives a row for each match, so a note removed twice has two rows. `EXISTS` never adds a row.
+The last one is what a join does. Joining `spam` to the removals gives a row for each match, so note 10 would have two rows. `EXISTS` never adds a row.
 
 ### Step 4: one share for each day
 
@@ -90,9 +90,9 @@ Say first what you count: a note, once for each day it was flagged as spam. Then
 
 Test small tables by hand: a note flagged twice in a day, a note removed twice, a removal before the flag, a day with only abuse flags, and no flags at all. No column here can be NULL, so the only NULL is the answer when no day takes part.
 
-The query scans the flags once and sorts or hashes them for `DISTINCT`. It then looks for a removal once for each row of `spam`. An index on `board_takedowns(post_id, taken_down_on)` finds the note and then the date directly. Without one, each check may read the whole removals table.
+The query scans the flags once, then sorts or hashes the spam rows for `DISTINCT` and again for `GROUP BY`. It looks for a removal once for each row of `spam`. An index on `board_takedowns(post_id, taken_down_on)` finds the note and then the date directly. Without one, each check may read the whole removals table.
 
-At mid level, count each note once and average the days. At senior level, also explain why a join can count a note twice, and name another way to test a removal. A note has a removal on or after the flag exactly when its latest removal is on or after the flag. So `MAX(taken_down_on)` for each note gives one row a note, which is safe to join.
+At mid level, count each note once and average the days. At senior level, also explain why a join can count a note twice, and name another way to test a removal. A note has a removal on or after the flag exactly when its latest removal is on or after the flag. So `MAX(taken_down_on)` for each note gives one row a note, which is safe to join. It must be a `LEFT JOIN`, or a note that was never removed drops out of its day.
 
 ### Check yourself
 
