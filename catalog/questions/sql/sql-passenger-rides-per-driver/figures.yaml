@@ -1,0 +1,399 @@
+format: 1
+tables:
+  dataset: every-role
+  queries:
+    lifts: SELECT lift_id, driver_member, passenger_member FROM club_lifts ORDER BY lift_id
+    by_hand: |
+      WITH members AS (SELECT driver_member AS m FROM club_lifts UNION SELECT passenger_member FROM club_lifts)
+      SELECT m,
+             COALESCE((SELECT GROUP_CONCAT(lift_id, ', ') FROM (SELECT lift_id FROM club_lifts WHERE driver_member = m ORDER BY lift_id)), 'none'),
+             COALESCE((SELECT GROUP_CONCAT(lift_id, ', ') FROM (SELECT lift_id FROM club_lifts WHERE passenger_member = m ORDER BY lift_id)), 'none'),
+             CASE WHEN EXISTS (SELECT 1 FROM club_lifts WHERE driver_member = m)
+                  THEN (SELECT COUNT(*) FROM club_lifts WHERE passenger_member = m) ELSE 'not listed' END
+      FROM members ORDER BY m
+    busy_driven: |
+      SELECT lift_id, driver_member FROM club_lifts
+      WHERE driver_member = (SELECT driver_member FROM club_lifts GROUP BY driver_member ORDER BY COUNT(*) DESC LIMIT 1)
+      ORDER BY lift_id
+    busy_taken: |
+      SELECT lift_id, passenger_member FROM club_lifts
+      WHERE passenger_member = (SELECT driver_member FROM club_lifts GROUP BY driver_member ORDER BY COUNT(*) DESC LIMIT 1)
+      ORDER BY lift_id
+    busy_matched: |
+      SELECT d.lift_id, p.lift_id
+      FROM club_lifts d JOIN club_lifts p ON p.passenger_member = d.driver_member
+      WHERE d.driver_member = (SELECT driver_member FROM club_lifts GROUP BY driver_member ORDER BY COUNT(*) DESC LIMIT 1)
+      ORDER BY d.lift_id, p.lift_id
+    multiplied: |
+      SELECT d.driver_member, COUNT(DISTINCT d.lift_id), COUNT(DISTINCT p.lift_id), COUNT(p.lift_id)
+      FROM club_lifts d LEFT JOIN club_lifts p ON p.passenger_member = d.driver_member
+      GROUP BY d.driver_member ORDER BY d.driver_member
+    wheel: SELECT lift_id, driver_member FROM club_lifts ORDER BY driver_member, lift_id
+    drivers: SELECT DISTINCT driver_member FROM club_lifts ORDER BY driver_member
+    seats: SELECT passenger_member, driver_member, lift_id FROM club_lifts ORDER BY passenger_member, lift_id
+    seat_counts: SELECT passenger_member, COUNT(*) FROM club_lifts GROUP BY passenger_member ORDER BY passenger_member
+    no_self: |
+      SELECT passenger_member, COUNT(*) FROM club_lifts WHERE passenger_member <> driver_member
+      GROUP BY passenger_member ORDER BY passenger_member
+    plain_rows: |
+      SELECT d.person_id, COALESCE(s.lifts_taken, 'no row')
+      FROM (SELECT DISTINCT driver_member AS person_id FROM club_lifts) d
+      LEFT JOIN (SELECT passenger_member AS person_id, COUNT(*) AS lifts_taken FROM club_lifts GROUP BY passenger_member) s
+        ON s.person_id = d.person_id
+      ORDER BY d.person_id
+    left_rows: |
+      SELECT d.person_id, s.lifts_taken
+      FROM (SELECT DISTINCT driver_member AS person_id FROM club_lifts) d
+      LEFT JOIN (SELECT passenger_member AS person_id, COUNT(*) AS lifts_taken FROM club_lifts GROUP BY passenger_member) s
+        ON s.person_id = d.person_id
+      ORDER BY d.person_id
+    result: |
+      WITH drivers AS (
+        SELECT DISTINCT driver_member AS person_id FROM club_lifts
+      ),
+      seat_counts AS (
+        SELECT passenger_member AS person_id, COUNT(*) AS lifts_taken FROM club_lifts GROUP BY passenger_member
+      )
+      SELECT d.person_id AS person_id, COALESCE(s.lifts_taken, 0) AS passenger_rides
+      FROM drivers d
+      LEFT JOIN seat_counts s ON s.person_id = d.person_id
+      ORDER BY d.person_id
+    asked: |
+      SELECT d.person_id,
+             COALESCE((SELECT GROUP_CONCAT(lift_id, ', ') FROM (SELECT lift_id FROM club_lifts WHERE passenger_member = d.person_id ORDER BY lift_id)), 'none'),
+             (SELECT COUNT(*) FROM club_lifts p WHERE p.passenger_member = d.person_id)
+      FROM (SELECT DISTINCT driver_member AS person_id FROM club_lifts) d ORDER BY d.person_id
+    kept_lifts: |
+      SELECT d.person_id, p.lift_id
+      FROM (SELECT DISTINCT driver_member AS person_id FROM club_lifts) d
+      LEFT JOIN club_lifts p ON p.passenger_member = d.person_id
+      ORDER BY d.person_id, p.lift_id
+    two_counts: |
+      SELECT d.person_id, COUNT(*), COUNT(p.lift_id)
+      FROM (SELECT DISTINCT driver_member AS person_id FROM club_lifts) d
+      LEFT JOIN club_lifts p ON p.passenger_member = d.person_id
+      GROUP BY d.person_id ORDER BY d.person_id
+    roles: |
+      SELECT person_id, lift_id, drove, sat FROM (
+        SELECT driver_member AS person_id, lift_id, 1 AS drove, 0 AS sat FROM club_lifts
+        UNION ALL
+        SELECT passenger_member, lift_id, 0, 1 FROM club_lifts
+      ) ORDER BY person_id, drove DESC, lift_id
+    role_totals: |
+      SELECT person_id, MAX(drove), SUM(sat), CASE WHEN MAX(drove) = 1 THEN 'kept' ELSE 'dropped' END FROM (
+        SELECT driver_member AS person_id, 1 AS drove, 0 AS sat FROM club_lifts
+        UNION ALL
+        SELECT passenger_member, 0, 1 FROM club_lifts
+      ) GROUP BY person_id ORDER BY person_id
+    busy: {value: true, sql: "SELECT driver_member FROM club_lifts GROUP BY driver_member ORDER BY COUNT(*) DESC LIMIT 1"}
+    busy_drove: {value: true, sql: "SELECT COUNT(*) FROM club_lifts GROUP BY driver_member ORDER BY COUNT(*) DESC LIMIT 1"}
+    busy_sat: {value: true, sql: "SELECT COUNT(*) FROM club_lifts WHERE passenger_member = (SELECT driver_member FROM club_lifts GROUP BY driver_member ORDER BY COUNT(*) DESC LIMIT 1)"}
+    busy_rows: {value: true, sql: "SELECT COUNT(*) FROM club_lifts d JOIN club_lifts p ON p.passenger_member = d.driver_member GROUP BY d.driver_member ORDER BY COUNT(DISTINCT d.lift_id) DESC LIMIT 1"}
+    quiet: {value: true, sql: "SELECT DISTINCT driver_member FROM club_lifts WHERE driver_member NOT IN (SELECT passenger_member FROM club_lifts)"}
+    quiet_sat: {value: true, sql: "SELECT COUNT(*) FROM club_lifts WHERE passenger_member = (SELECT DISTINCT driver_member FROM club_lifts WHERE driver_member NOT IN (SELECT passenger_member FROM club_lifts))"}
+    quiet_star: {value: true, sql: "SELECT COUNT(*) FROM (SELECT DISTINCT driver_member AS m FROM club_lifts) d LEFT JOIN club_lifts p ON p.passenger_member = d.m WHERE p.lift_id IS NULL"}
+    both: {value: true, sql: "SELECT driver_member FROM club_lifts WHERE driver_member = passenger_member"}
+    both_lift: {value: true, sql: "SELECT lift_id FROM club_lifts WHERE driver_member = passenger_member"}
+    both_sat: {value: true, sql: "SELECT COUNT(*) FROM club_lifts WHERE passenger_member = (SELECT driver_member FROM club_lifts WHERE driver_member = passenger_member)"}
+    both_short: {value: true, sql: "SELECT COUNT(*) FROM club_lifts WHERE driver_member <> passenger_member AND passenger_member = (SELECT driver_member FROM club_lifts WHERE driver_member = passenger_member)"}
+    rider: {value: true, sql: "SELECT DISTINCT passenger_member FROM club_lifts WHERE passenger_member NOT IN (SELECT driver_member FROM club_lifts)"}
+    first_lift: {value: true, sql: "SELECT MIN(lift_id) FROM club_lifts"}
+  answer: result
+figures:
+  - id: meet
+    title: Six lifts, and the answer by hand
+    look: sketch
+    say:
+      stages:
+        log: "Each row is one lift: a driver and a passenger. We want every member who drove, with the number of lifts they took as the passenger."
+        by-hand: "{{given.quiet}} drove but took no lift, so the answer is {{given.quiet_sat}}. {{given.rider}} never drove, so {{given.rider}} is not listed. In lift {{given.both_lift}}, {{given.both}} is both driver and passenger, and that lift counts."
+    figures:
+      - id: log
+        form: grid
+        title: club_lifts
+        reveal: [{id: log, role: setup, label: the lifts}]
+        grid:
+          style: table
+          columns: [lift_id, driver_member, passenger_member]
+          tones: &tones [{is: "21", tone: c1}, {is: "34", tone: c2}, {is: "47", tone: c3}, {is: "60", tone: c4}, {is: "NULL", tone: muted}, {is: none, tone: muted}, {is: not listed, tone: bad}, {is: no row, tone: bad}, {is: kept, tone: good}, {is: dropped, tone: bad}]
+          from: {each: "{{given.lifts}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: by-hand
+        form: grid
+        title: By hand
+        reveal: [{id: by-hand, role: answer, label: "each member's lifts, and the answer"}]
+        grid:
+          style: table
+          columns: [member, lifts driven, lifts taken, answer]
+          tones: *tones
+          from: {each: "{{given.by_hand}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[log], [by-hand]]
+
+  - id: multiplied
+    title: Matching lifts driven to lifts taken
+    look: sketch
+    say:
+      stages:
+        driven: "A tempting start is to match each lift a member drove to the lifts they took, then count. Try it on {{given.busy}}, who drove {{given.busy_drove}} lifts."
+        taken: "These rows are from the same table, now by passenger. {{given.busy}} took {{given.busy_sat}} lifts, so the answer must be {{given.busy_sat}}, but each lift driven has an arrow to both."
+        matched: "{{given.busy_drove}} lifts driven times {{given.busy_sat}} lifts taken makes {{given.busy_rows}} rows. Each lift taken is there {{given.busy_drove}} times, so the count is {{given.busy_rows}}, not {{given.busy_sat}}."
+        everyone: "If we also keep drivers with no match, each count is drove times took. {{given.both}} is right only because {{given.both}} drove once, so each driver needs one row before we match."
+    figures:
+      - id: driven
+        form: grid
+        title: Lifts driven
+        reveal: [{id: driven, role: setup, label: the lifts one member drove}]
+        grid:
+          style: table
+          columns: [lift_id, driver_member]
+          tones: *tones
+          from: {each: "{{given.busy_driven}}", pick: ["[0]", "[1]"]}
+      - id: taken
+        form: grid
+        title: Lifts taken
+        reveal: [{id: taken, role: setup, label: "the lifts the same member took, with an arrow for each match"}]
+        grid:
+          style: table
+          columns: [lift_id, passenger_member]
+          tones: *tones
+          from: {each: "{{given.busy_taken}}", pick: ["[0]", "[1]"]}
+      - id: matched
+        form: grid
+        title: Matched rows
+        reveal: [{id: matched, role: answer, label: one row for each match}]
+        grid:
+          style: table
+          columns: [driven, taken]
+          from: {each: "{{given.busy_matched}}", pick: ["[0]", "[1]"]}
+      - id: everyone
+        form: grid
+        title: Every driver
+        reveal: [{id: everyone, role: answer, label: the same match for every driver}]
+        grid:
+          style: table
+          columns: [member, drove, took, counted]
+          tones: *tones
+          from: {each: "{{given.multiplied}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    joins:
+      - {from: driven, to: taken, "on": {from: driver_member, to: passenger_member}}
+    rows: [[driven, taken], [matched, everyone]]
+    marks:
+      - {id: too-many, kind: highlight, at: ["everyone:0/3"], tone: bad, reveal: everyone}
+      - {id: by-luck, kind: highlight, at: ["everyone:2/3"], tone: good, reveal: everyone}
+
+  - id: who-drove
+    title: Who is listed
+    look: sketch
+    say:
+      stages:
+        wheel: "Only driver_member decides who is listed, so the lifts are sorted by it here. {{given.rider}} is not in this column, so {{given.rider}} is already out."
+        once: "DISTINCT keeps each value once, so {{given.busy}}'s {{given.busy_drove}} rows become one. However often a member drives, they now have one row."
+    figures:
+      - id: wheel
+        form: grid
+        title: club_lifts
+        reveal: [{id: wheel, role: setup, label: "the driver of each lift, sorted by driver"}]
+        grid:
+          style: table
+          columns: [lift_id, driver_member]
+          tones: *tones
+          from: {each: "{{given.wheel}}", pick: ["[0]", "[1]"]}
+      - id: once
+        form: grid
+        title: drivers
+        reveal: [{id: once, role: answer, label: each driver once}]
+        grid:
+          style: table
+          columns: [person_id]
+          tones: *tones
+          from: {each: "{{given.drivers}}", pick: ["[0]"]}
+    joins:
+      - {from: wheel, to: once, "on": {from: driver_member, to: person_id}}
+    rows: [[wheel, once]]
+
+  - id: count-seats
+    title: How many lifts each member took
+    look: sketch
+    say:
+      stages:
+        seats: "Now only passenger_member matters. The same lifts are sorted by passenger, so each passenger's rows sit together."
+        totals: "GROUP BY makes one row per passenger, and COUNT(*) counts the lifts in it. {{given.both}} has {{given.both_sat}}, lift {{given.both_lift}} included. Nobody's driving is in these counts."
+        no-self: "Leaving out lift {{given.both_lift}}, because its driver is also its passenger, gives {{given.both}} only {{given.both_short}}. The task counts that lift, so we need no such test."
+    figures:
+      - id: seats
+        form: grid
+        title: club_lifts
+        reveal: [{id: seats, role: setup, label: "the lifts, sorted by passenger"}]
+        grid:
+          style: table
+          columns: [passenger_member, driver_member, lift_id]
+          tones: *tones
+          from: {each: "{{given.seats}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: totals
+        form: grid
+        title: seat_counts
+        reveal: [{id: totals, role: answer, label: one count for each passenger}]
+        grid:
+          style: table
+          columns: [person_id, lifts_taken]
+          tones: *tones
+          from: {each: "{{given.seat_counts}}", pick: ["[0]", "[1]"]}
+      - id: no-self
+        form: grid
+        title: Without the self-lift
+        reveal: [{id: no-self, role: answer, label: the counts if a lift with one member in both seats is left out}]
+        grid:
+          style: table
+          columns: [person_id, lifts_taken]
+          tones: *tones
+          from: {each: "{{given.no_self}}", pick: ["[0]", "[1]"]}
+    rows: [[seats], [totals, no-self]]
+    marks:
+      - {id: self-lift, kind: highlight, at: ["seats:4/2"], tone: accent, reveal: totals}
+      - {id: short, kind: highlight, at: ["no-self:1/1"], tone: bad, reveal: no-self}
+
+  - id: attach
+    title: Match the counts to the drivers
+    look: sketch
+    say:
+      stages:
+        once: "The drivers, one row each. These are exactly the members to list."
+        totals: "An arrow joins each driver to their count. {{given.quiet}} took no lift, so there is no count to match. {{given.rider}} has a count but is no driver."
+        plain: "A plain join keeps only the pairs with an arrow. {{given.rider}} goes, which is right, but {{given.quiet}} goes too, and {{given.quiet}} drove."
+    figures:
+      - id: once
+        form: grid
+        title: drivers
+        reveal: [{id: once, role: setup, label: the drivers}]
+        grid:
+          style: table
+          columns: [person_id]
+          tones: *tones
+          from: {each: "{{given.drivers}}", pick: ["[0]"]}
+      - id: totals
+        form: grid
+        title: seat_counts
+        reveal: [{id: totals, role: setup, label: "the counts, with an arrow where person_id matches"}]
+        grid:
+          style: table
+          columns: [person_id, lifts_taken]
+          tones: *tones
+          from: {each: "{{given.seat_counts}}", pick: ["[0]", "[1]"]}
+      - id: plain
+        form: grid
+        title: Plain join
+        reveal: [{id: plain, role: answer, label: only the drivers with a count}]
+        grid:
+          style: table
+          columns: [person_id, lifts_taken]
+          tones: *tones
+          from: {each: "{{given.plain_rows}}", pick: ["[0]", "[1]"]}
+    joins:
+      - {from: once, to: totals, "on": {from: person_id, to: person_id}}
+    rows: [[once, totals], [plain]]
+    marks:
+      - {id: right-out, kind: highlight, at: ["totals:2/*"], tone: muted, reveal: plain}
+      - {id: lost, kind: highlight, at: ["plain:1/*"], tone: bad, reveal: plain}
+
+  - id: zeros
+    title: Keep every driver, then fill the gap
+    look: sketch
+    say:
+      stages:
+        kept: "A left join keeps every driver, matched or not. {{given.quiet}} stays, with NULL where the count would be. {{given.rider}} is no driver, so {{given.rider}} still gets no row."
+        filled: "COALESCE turns NULL into {{given.quiet_sat}} and leaves the other counts alone. Every driver is here once, with the count we found by hand."
+    figures:
+      - id: kept
+        form: grid
+        title: Left join
+        reveal: [{id: kept, role: setup, label: every driver kept}]
+        grid:
+          style: table
+          columns: [person_id, lifts_taken]
+          tones: *tones
+          from: {each: "{{given.left_rows}}", pick: ["[0]", "[1]"]}
+      - id: filled
+        form: grid
+        title: With COALESCE
+        reveal: [{id: filled, role: answer, label: a missing count becomes zero}]
+        grid:
+          style: table
+          columns: [person_id, passenger_rides]
+          tones: *tones
+          from: {each: "{{given.result}}", pick: ["[0]", "[1]"]}
+    rows: [[kept, filled]]
+    marks:
+      - {id: gap, kind: highlight, at: ["kept:1/1"], tone: accent, reveal: kept}
+      - {id: filled-gap, kind: highlight, at: ["filled:1/1"], tone: good, reveal: filled}
+
+  - id: nothing-to-count
+    title: Another way, one count for each driver
+    look: sketch
+    say:
+      stages:
+        asked: "For each driver, a subquery counts the lifts where that driver is the passenger. For {{given.quiet}} it finds none, and COUNT(*) over no rows is {{given.quiet_sat}}. No join, so no NULL to fill."
+        joined: "Compare a left join from the drivers straight to the lifts. To keep {{given.quiet}}, the join makes a row with NULL for lift_id."
+        counted: "COUNT(*) counts that row too, so {{given.quiet}} gets {{given.quiet_star}}, which is wrong. COUNT(lift_id) skips NULL and gives {{given.quiet_sat}}."
+    figures:
+      - id: asked
+        form: grid
+        title: A subquery for each driver
+        reveal: [{id: asked, role: setup, label: the lifts each subquery finds and their count}]
+        grid:
+          style: table
+          columns: [person_id, lifts found, "COUNT(*)"]
+          tones: *tones
+          from: {each: "{{given.asked}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: joined
+        form: grid
+        title: Left join to the lifts
+        reveal: [{id: joined, role: setup, label: the same drivers joined to the lifts they took}]
+        grid:
+          style: table
+          columns: [person_id, lift_id]
+          tones: *tones
+          from: {each: "{{given.kept_lifts}}", pick: ["[0]", "[1]"]}
+      - id: counted
+        form: grid
+        title: Two ways to count
+        reveal: [{id: counted, role: answer, label: counting rows against counting lift ids}]
+        grid:
+          style: table
+          columns: [person_id, "COUNT(*)", "COUNT(lift_id)"]
+          tones: *tones
+          from: {each: "{{given.two_counts}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[asked], [joined, counted]]
+    marks:
+      - {id: free-zero, kind: highlight, at: ["asked:1/2"], tone: good, reveal: asked}
+      - {id: empty-row, kind: highlight, at: ["joined:2/*"], tone: accent, reveal: joined}
+      - {id: counted-row, kind: highlight, at: ["counted:1/1"], tone: bad, reveal: counted}
+      - {id: skipped-row, kind: highlight, at: ["counted:1/2"], tone: good, reveal: counted}
+
+  - id: role-rows
+    title: Another way, two rows for each lift
+    look: sketch
+    say:
+      stages:
+        split: "Take every lift twice, once from driver_member and once from passenger_member, and stack the rows. Lift {{given.first_lift}} gives {{given.busy}} a row with drove {{given.roles[0][2]}}, and {{given.rider}} a row with sat {{given.roles[11][3]}}."
+        grouped: "SUM(sat) counts the lifts each member took, and driver rows add nothing to it. Keep the members whose MAX(drove) is {{given.role_totals[0][1]}}: {{given.rider}} has no driver row, so {{given.rider}} is dropped."
+    figures:
+      - id: split
+        form: grid
+        title: One row per seat
+        reveal: [{id: split, role: setup, label: "two rows for each lift, sorted by member"}]
+        grid:
+          style: table
+          columns: [person_id, lift_id, drove, sat]
+          tones: *tones
+          from: {each: "{{given.roles}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: grouped
+        form: grid
+        title: One row per member
+        reveal: [{id: grouped, role: answer, label: "each member's totals, and who is kept"}]
+        grid:
+          style: table
+          columns: [person_id, MAX(drove), SUM(sat), verdict]
+          tones: *tones
+          from: {each: "{{given.role_totals}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[split], [grouped]]
+    marks:
+      - {id: one-lift, kind: highlight, at: ["split:0/*", "split:11/*"], tone: accent, reveal: split}
