@@ -23,7 +23,7 @@ Ask before you design. These answers shape everything after.
 | Do we have items whose right answer is known? | You can ask experts to label some with care. They are few, and their time is dear. |
 | May everyone see everything? | No. Some items hold personal details, and only named staff may open those. You must be able to show that nobody else did. |
 
-A **label** is the answer we settle on for an item, such as toxic or fine. A **batch** is a set of items a manager uploads and later releases together.
+A **label** is the answer we settle on for an item. A **batch** is a set of items a manager uploads and later releases together.
 
 The platform does four things:
 
@@ -64,7 +64,7 @@ Call each piece of work a **task**: one item shown to one person, about {{judge_
 
 Ben shouldn't own a task, he should borrow it. A **lease** is a loan that runs out by itself unless it is renewed. While the task is open on his screen, his app renews the lease every few seconds. When he closes the laptop the renewals stop, and {{lease_s}} later anyone may take the task.
 
-Two people may ask for work at the same moment. So finding a free task and putting a name on it is one atomic update in the task store: it happens whole or not at all, and only one of them gets the task.
+Two people may ask for work at the same moment. So finding a free task and putting a name on it is one atomic update in the task store. It happens whole or not at all, so only one of them gets the task.
 
 What about Ben's late answer? Each loan of a task has a number, counting up. An answer must bring the number of the latest loan.
 
@@ -98,7 +98,9 @@ So make two tasks for each comment, and add a third only when the first two diff
 
 {{figure: votes@agree}}
 
-Ben and Mei both call "This made my morning" fine, and it's done. This time Ben also finishes "Nice work, genius". He says fine, and Mei says toxic. A third task opens, and Ines happens to be next. She says toxic, so toxic is the label.
+Ben and Mei both call "This made my morning" fine, and it's done.
+
+This time Ben also finishes "Nice work, genius". He says fine, and Mei says toxic. A third task opens, and Ines happens to be next. She says toxic, so toxic is the label.
 
 {{figure: votes}}
 
@@ -170,9 +172,9 @@ The decider now works by confidence, not by votes. It closes a comment once the 
 
 Try it on what we've seen:
 
-- **The two careless people agree on fine.** That's 5.4 to 1, under the line, so their agreement no longer closes a comment. Ines is asked, and then one more person, since 6 to 1 is under the line too.
-- **Ben and Mei agree.** They count 81 to 1, which is {{pair_sure}} sure. Nobody else is asked.
-- **Ben and Mei split on "Nice work, genius".** They cancel out, and Ines carries it past the line alone.
+- The two careless people agree on fine. That's under the line, so it no longer closes the comment. Ines is asked, and then one more person, since 6 to 1 is under the line too.
+- Ben and Mei agree. They count 81 to 1, which is {{pair_sure}} sure. Nobody else is asked.
+- Ben and Mei split on "Nice work, genius". They cancel out, and Ines carries it past the line alone.
 
 When the steadiest people settle the splits, typical pairs end up wrong on {{routed_err}} of comments, for the same number of answers as before.
 
@@ -206,10 +208,10 @@ The 80 comments they differ on are jokes, like "Nice work, genius". The written 
 
 So the platform works out kappa for each project and each version of its guideline. Where it's low tells us who has to act:
 
-- **Low across nearly every pair of people:** the rules are unclear.
-- **Low only in pairs with one person:** look at that person.
+- Low across nearly every pair of people: the rules are unclear.
+- Low only in pairs with one person: look at that person.
 
-Nadia's project has set its bar for kappa at {{kappa_bar}}. The new batch is under it, so the batch stops. Nadia writes version 2, with a rule for sarcasm. The comments that rule touches are asked again. Experts make new gold items from the live site too, since the old ones held no such jokes.
+Nadia's project has set its bar for kappa at {{kappa_bar}}. The new batch is under it, so it stops. Nadia writes version 2, with a rule for sarcasm, and the comments that rule touches are asked again. Experts make new gold items like them, since the old ones held no such jokes.
 
 A thousand comments put kappa within about 0.1 either way, nine times in ten, so this one is under the bar and not just unlucky. A class seen only a few dozen times gives no verdict yet.
 
@@ -229,7 +231,7 @@ That last rule matters most. Without it, a good month would push the count far b
 
 {{figure: points@good}}
 
-At nine in ten, Ben loses about half a point an item on average, so he hovers near zero. Right only three times in four, he gains half a point an item, and climbs. At {{flag_points}} the platform flags him.
+At nine in ten, Ben loses a little under half a point an item on average, so he hovers near zero. Right only three times in four, he gains half a point an item, and climbs. At {{flag_points}} the platform flags him.
 
 {{figure: points}}
 
@@ -267,9 +269,9 @@ So weigh them again. The day his count last stood at zero says roughly when the 
 
 Right {{slip_right}} of the time, his answer now counts 3 to 1 instead of 9 to 1:
 
-1. **He and Mei agreed.** 27 to 1 is still over the line, so the label stays.
-2. **Mei and Ines outvoted him.** His vote against them now counts for less, so the label is safer than before.
-3. **He and Ines outvoted Mei.** It's now 11 to 1, under the line. This comment is asked again.
+1. He and Mei agreed. 27 to 1 is still over the line, so the label stays.
+2. Mei and Ines outvoted him. His vote against them now counts for less, so the label is safer than before.
+3. He and Ines outvoted Mei. It's now 11 to 1, under the line. This comment is asked again.
 
 {{figure: touched}}
 
@@ -279,7 +281,7 @@ It's this few only because he fell to three in four. At two in three, even a pai
 
 This works because of what we keep. An answer is never overwritten. And every label has its **lineage**, the record of what it rests on: which answers, whose, when, and under which guideline version. That's how the decider finds every comment Ben touched.
 
-The cost: batches that were nearly done open again and finish later. The start is also an estimate. About one time in six, the count last touches zero after the first bad day, and that day keeps its old weight.
+The cost: nearly finished batches open again. The start is also an estimate. About one time in six, the count last touches zero after the first bad day, and that day keeps its old weight.
 
 Every comment in Nadia's batch now has a label we're fairly sure of. She has to say whether the batch is good.
 
@@ -314,9 +316,11 @@ A batch as good as we expect passes about nine times in ten. A batch right at th
 
 The sample costs {{review_share}} of the time the labelling took.
 
-When a batch fails, its errors show where to look. One kind of comment means the guideline. One person means their score. A thin spread means the least sure comments are asked once more. Then the gate draws a new sample, because the old one's comments were just fixed. After two failures, the batch goes back to the project to find the cause.
+When a batch fails, its errors show where to look. One kind of comment means the guideline, and one person means their score. If they're spread thin, the least sure comments are asked once more.
 
-The expected error assumes that people make mistakes separately. On hard comments they make the same ones, so the real figure is higher. If Nadia's batches really run at {{hard_err}} wrong, this sample passes them only about half the time. The right one is then {{stress_sample}}. So each project's sample is sized from the error its last batches showed.
+Then the gate draws a new sample, because the old one's comments were just fixed. After two failures, the batch goes back to the project to find the cause.
+
+The expected error assumes that people make mistakes separately. On hard comments they make the same ones, so the real figure is higher. If Nadia's batches really run at {{hard_err}} wrong, this sample passes them only about half the time, and the right one is {{stress_sample}}. So each project's sample is sized from the error its last batches showed.
 
 The cost: a batch waits for its reviewers. The promise is also about the batch as a whole, and a rare class inside it can be much worse and still pass. And reviewers miss things, so they are tested too. Go deeper has both.
 
@@ -356,7 +360,7 @@ Street photos asks for a box round every car, {{box_s}} a photo. If the two proj
 
 {{figure: turns@tasks}}
 
-Count what is scarce: people's hours. Each project is given a share of them. When someone is free, the task service looks at the projects they may work on. It takes the next task from the one furthest below its share. This is **fair-share scheduling**.
+Count what is scarce: people's hours. Each project gets a share of them. When someone is free, the task service takes the next task from the project furthest below its share, among those they may work on. This is **fair-share scheduling**.
 
 {{figure: turns}}
 
@@ -395,7 +399,7 @@ A copy keeps its level too. A gold item, a review task or a released version mad
 
 {{figure: paths}}
 
-At noon, Mei loses her clearance for internal items while one is on her screen. The same change ends her leases on internal tasks. Her next read is refused, and the task goes to someone else. An answer sent from the old loan is refused too. What she had already seen, she has seen.
+At noon, Mei loses her clearance for internal items while one is on her screen. The same change ends her leases on internal tasks. Her next read is refused, and so is an answer from the old loan. What she had already seen, she has seen.
 
 | Option | Verdict |
 |---|---|
@@ -478,13 +482,11 @@ Fifty people in one firm meet {{firm_gold}} between them. If the project keeps 3
 
 So cut the pool into slices, one for each firm. A leak then spoils one slice, and the others still work. Retire a gold item after a set number of uses, and keep some back that nobody has seen.
 
-How would we notice? A firm that shares answers looks brilliant on gold items and ordinary everywhere else. So compare its gold score with how often its people agree with other firms on live comments. A large gap flags the firm. Its slice is replaced, and its recent answers are weighed again, as in step 7.
+How would we notice? A firm that shares answers looks brilliant on gold items and ordinary everywhere else. So compare its gold score with how often its people agree with other firms on live comments. After a large gap, the firm's slice is replaced and its recent answers are weighed again, as in step 7.
 
 ### When one answer is rare {#rare}
 
 On the live site, nine comments in ten are fine. Before anyone answers, the odds are already 9 to 1 for fine. Say Ben and Mei both say toxic. Their 81 to 1 has to be divided by that 9, which leaves 9 to 1. That's under the line, so a third person is asked.
-
-This is right: among so many fine comments, a double mistake is no longer so rare beside a truly toxic one.
 
 A single score also hides something. Someone may call too many things toxic, and be right nearly always when they say fine. So keep a score for each class, and use the one that fits the answer they gave. That needs more gold items of the rare class than chance would bring.
 
