@@ -1,0 +1,330 @@
+format: 1
+tables:
+  dataset: every-break
+  queries:
+    log_rows: SELECT day_no, on_date, visitors FROM reading_room_log ORDER BY day_no
+    calendar: |
+      WITH RECURSIVE days(d) AS (
+        SELECT MIN(day_no) FROM reading_room_log
+        UNION ALL
+        SELECT d + 1 FROM days WHERE d < (SELECT MAX(day_no) FROM reading_room_log)
+      )
+      SELECT d,
+             CASE WHEN r.day_no IS NULL THEN 'not logged'
+                  WHEN r.visitors IS NULL THEN 'no count'
+                  WHEN r.visitors >= 100 THEN 'busy'
+                  ELSE 'quiet' END
+      FROM days LEFT JOIN reading_room_log r ON r.day_no = d
+      ORDER BY d
+    tested: |
+      SELECT day_no, visitors,
+             CASE WHEN visitors >= 100 THEN 'yes' WHEN visitors < 100 THEN 'no' ELSE 'unknown' END,
+             CASE WHEN visitors > 100 THEN 'yes' WHEN visitors <= 100 THEN 'no' ELSE 'unknown' END
+      FROM reading_room_log ORDER BY day_no
+    keyed: |
+      WITH hot AS (
+        SELECT day_no, on_date, visitors, ROW_NUMBER() OVER (ORDER BY day_no) AS n
+        FROM reading_room_log WHERE visitors >= 100
+      ),
+      gone AS (
+        WITH RECURSIVE days(d) AS (
+          SELECT 1 UNION ALL SELECT d + 1 FROM days WHERE d < (SELECT MAX(day_no) FROM reading_room_log)
+        )
+        SELECT d FROM days WHERE d NOT IN (SELECT day_no FROM hot)
+      )
+      SELECT day_no, visitors, n, day_no - n,
+             'k' || (day_no - n),
+             COALESCE((SELECT CASE COUNT(*) WHEN 0 THEN NULL WHEN 1 THEN 'day ' ELSE 'days ' END || group_concat(d, ', ') FROM gone WHERE d < hot.day_no), 'none')
+      FROM hot ORDER BY day_no
+    misses: |
+      WITH placed AS (
+        SELECT day_no, visitors, ROW_NUMBER() OVER (ORDER BY day_no) AS place FROM reading_room_log
+      )
+      SELECT day_no, place, ROW_NUMBER() OVER (ORDER BY day_no),
+             place - ROW_NUMBER() OVER (ORDER BY day_no),
+             day_no - place
+      FROM placed WHERE visitors >= 100 ORDER BY day_no
+    grouped: |
+      WITH hot AS (
+        SELECT day_no, day_no - ROW_NUMBER() OVER (ORDER BY day_no) AS run_key
+        FROM reading_room_log WHERE visitors >= 100
+      )
+      SELECT run_key, COUNT(*)
+      FROM hot GROUP BY run_key ORDER BY run_key
+    survivors: |
+      WITH hot AS (
+        SELECT day_no, day_no - ROW_NUMBER() OVER (ORDER BY day_no) AS run_key
+        FROM reading_room_log WHERE visitors >= 100
+      )
+      SELECT run_key, 'k' || run_key FROM hot GROUP BY run_key HAVING COUNT(*) >= 3 ORDER BY run_key
+    kept: |
+      WITH hot AS (
+        SELECT day_no, on_date, visitors, day_no - ROW_NUMBER() OVER (ORDER BY day_no) AS run_key
+        FROM reading_room_log WHERE visitors >= 100
+      ),
+      long_runs AS (SELECT run_key FROM hot GROUP BY run_key HAVING COUNT(*) >= 3)
+      SELECT hot.day_no, hot.on_date, hot.visitors
+      FROM hot JOIN long_runs USING (run_key) ORDER BY hot.day_no
+    limit_n: {value: true, sql: "SELECT 100"}
+    need: {value: true, sql: "SELECT 3"}
+    missing: {value: true, sql: "SELECT a.day_no + 1 FROM reading_room_log a WHERE a.day_no + 1 NOT IN (SELECT day_no FROM reading_room_log) AND a.day_no < (SELECT MAX(day_no) FROM reading_room_log)"}
+    before_gap: {value: true, sql: "SELECT a.day_no FROM reading_room_log a WHERE a.day_no + 1 NOT IN (SELECT day_no FROM reading_room_log) AND a.day_no < (SELECT MAX(day_no) FROM reading_room_log)"}
+    first_day: {value: true, sql: "SELECT MIN(day_no) FROM reading_room_log"}
+    quiet: {value: true, sql: "SELECT day_no FROM reading_room_log WHERE visitors < 100"}
+    quiet_n: {value: true, sql: "SELECT visitors FROM reading_room_log WHERE visitors < 100"}
+    broken: {value: true, sql: "SELECT day_no FROM reading_room_log WHERE visitors IS NULL"}
+    exact: {value: true, sql: "SELECT day_no FROM reading_room_log WHERE visitors = 100"}
+    run_a: {value: true, sql: "SELECT a.day_no FROM reading_room_log a JOIN reading_room_log b ON b.day_no = a.day_no + 1 JOIN reading_room_log c ON c.day_no = a.day_no + 2 WHERE a.visitors >= 100 AND b.visitors >= 100 AND c.visitors >= 100"}
+    run_z: {value: true, sql: "SELECT c.day_no FROM reading_room_log a JOIN reading_room_log b ON b.day_no = a.day_no + 1 JOIN reading_room_log c ON c.day_no = a.day_no + 2 WHERE a.visitors >= 100 AND b.visitors >= 100 AND c.visitors >= 100"}
+    lone_a: {value: true, sql: "SELECT day_no + 1 FROM reading_room_log WHERE visitors < 100"}
+    lone_b: {value: true, sql: "SELECT MAX(day_no) FROM reading_room_log"}
+    key_a: {value: true, sql: "SELECT MIN(k) FROM (SELECT day_no - ROW_NUMBER() OVER (ORDER BY day_no) AS k FROM reading_room_log WHERE visitors >= 100)"}
+    key_b: {value: true, sql: "SELECT k FROM (SELECT day_no - ROW_NUMBER() OVER (ORDER BY day_no) AS k FROM reading_room_log WHERE visitors >= 100) GROUP BY k HAVING COUNT(*) >= 3"}
+    busy_n: {value: true, sql: "SELECT COUNT(*) FROM reading_room_log WHERE visitors >= 100"}
+    n_gap_a: {value: true, sql: "SELECT COUNT(*) FROM reading_room_log WHERE visitors >= 100 AND day_no <= 2"}
+    n_gap_b: {value: true, sql: "SELECT COUNT(*) FROM reading_room_log WHERE visitors >= 100 AND day_no <= 4"}
+    run_n: {value: true, sql: "SELECT COUNT(*) FROM (SELECT day_no - ROW_NUMBER() OVER (ORDER BY day_no) AS k FROM reading_room_log WHERE visitors >= 100) GROUP BY k HAVING COUNT(*) >= 3"}
+    place_n: {value: true, sql: "SELECT COUNT(*) FROM (SELECT place - ROW_NUMBER() OVER (ORDER BY day_no) AS k FROM (SELECT day_no, visitors, ROW_NUMBER() OVER (ORDER BY day_no) AS place FROM reading_room_log) WHERE visitors >= 100) GROUP BY k HAVING COUNT(*) >= 3"}
+    day_n: {value: true, sql: "SELECT COUNT(*) FROM (SELECT day_no, visitors, day_no - ROW_NUMBER() OVER (ORDER BY day_no) AS k FROM reading_room_log) WHERE visitors >= 100 GROUP BY k HAVING COUNT(*) >= 3"}
+  answer: kept
+figures:
+  - id: log
+    title: The log, and every day it covers
+    look: sketch
+    say:
+      stages:
+        logged: "Each row is one logged day, and a day is busy when it has at least {{given.limit_n}} visitors. We want every day that is part of a stretch of {{given.need}} or more busy days in a row."
+        by-day: "Nobody logged day {{given.missing}}, day {{given.quiet}} is quiet, with fewer than {{given.limit_n}} visitors, and day {{given.broken}} has no count. Each one ends a stretch, so only days {{given.run_a}} to {{given.run_z}} are {{given.need}} busy days in a row."
+    figures:
+      - id: rows
+        form: grid
+        title: reading_room_log
+        reveal: [{id: logged, role: setup, label: the logged days}]
+        grid:
+          style: table
+          columns: [day_no, on_date, visitors]
+          tones: [{is: "NULL", tone: muted}]
+          from: {each: "{{given.log_rows}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: days
+        form: grid
+        title: every day
+        reveal: [{id: by-day, role: answer, label: what each day was}]
+        grid:
+          style: table
+          columns: [day, what it was]
+          from: {each: "{{given.calendar}}", pick: ["[0]", "[1]"], tones: [{is: busy, tone: good}, {is: quiet, tone: bad}, {is: not logged, tone: bad}, {is: no count, tone: bad}]}
+    rows: [[rows, days]]
+
+  - id: busy-days
+    title: Which days count as busy
+    look: sketch
+    say:
+      stages:
+        counts: "First we ask each row one question: were there at least {{given.limit_n}} visitors?"
+        at-least: "Day {{given.quiet}} has only {{given.quiet_n}}, so it goes. NULL compared with {{given.limit_n}} is unknown, not yes, so WHERE drops day {{given.broken}} too."
+        more-than: "Asking for more than {{given.limit_n}} is wrong: day {{given.exact}} has exactly {{given.limit_n}} and would go too. That would cut days {{given.run_a}} to {{given.run_z}} in the middle, and no three busy days in a row would be left."
+    figures:
+      - id: counted
+        form: grid
+        title: reading_room_log
+        reveal: [{id: counts, role: setup, label: the count of each day}]
+        grid:
+          style: table
+          columns: [day_no, visitors]
+          tones: [{is: "NULL", tone: muted}]
+          from: {each: "{{given.tested}}", pick: ["[0]", "[1]"]}
+      - id: at-least
+        form: grid
+        title: right test
+        reveal: [{id: at-least, role: answer, label: the test that keeps the limit itself}]
+        grid:
+          style: table
+          columns: [">= {{given.limit_n}}"]
+          from: {each: "{{given.tested}}", pick: ["[2]"], tones: &tests [{is: "yes", tone: good}, {is: "no", tone: muted}, {is: unknown, tone: muted}]}
+      - id: more-than
+        form: grid
+        title: wrong test
+        reveal: [{id: more-than, role: answer, label: the test that loses the limit itself}]
+        grid:
+          style: table
+          columns: ["> {{given.limit_n}}"]
+          from: {each: "{{given.tested}}", pick: ["[3]"], tones: *tests}
+    rows: [[counted, at-least, more-than]]
+    marks:
+      - {id: lost-day, kind: highlight, at: ["more-than:3/*"], tone: bad, reveal: more-than}
+
+  - id: run-key
+    title: Day number minus busy count
+    look: sketch
+    say:
+      stages:
+        only-busy: "{{given.busy_n}} busy rows are left, one colour for each stretch we want to find. Days {{given.before_gap}} and {{given.run_a}} now sit next to each other, so we need a number that shows the break between them."
+        numbered: "ROW_NUMBER counts the busy rows in day order. From day {{given.before_gap}} to day {{given.run_a}} the day goes up by two, but the count only by one, from {{given.n_gap_a}} to {{given.n_gap_b}}."
+        subtracted: "Subtract the count from the day. Inside a stretch both go up by one, so the result, run_key, stays the same. It is {{given.key_a}} for days {{given.first_day}} and {{given.before_gap}}, and {{given.key_b}} for days {{given.run_a}} to {{given.run_z}}."
+        left-out: "Why it works: run_key is how many days were left out so far, and each quiet, missing or uncounted day adds one. Two days share a key only when no day between them was left out."
+    figures:
+      - id: hot
+        form: grid
+        title: busy
+        reveal: [{id: only-busy, role: setup, label: the busy days}]
+        grid:
+          style: table
+          columns: [day_no]
+          from: {each: "{{given.keyed}}", pick: ["[0]"], tone: "{{.[4]}}", tones: &key [{is: k0, tone: c1}, {is: k1, tone: c2}, {is: k2, tone: c3}, {is: k3, tone: c4}]}
+      - id: number
+        form: grid
+        title: counted
+        reveal: [{id: numbered, role: answer, label: the count of busy rows}]
+        grid:
+          style: table
+          columns: [count]
+          from: {each: "{{given.keyed}}", pick: ["[2]"]}
+      - id: difference
+        form: grid
+        title: day - count
+        reveal: [{id: subtracted, role: answer, label: the day minus the count}]
+        grid:
+          style: table
+          columns: [run_key]
+          from: {each: "{{given.keyed}}", pick: ["[3]"], tone: "{{.[4]}}", tones: *key}
+      - id: skipped
+        form: grid
+        title: left out
+        reveal: [{id: left-out, role: answer, label: the days left out before each busy day}]
+        grid:
+          style: table
+          columns: [so far]
+          from: {each: "{{given.keyed}}", pick: ["[5]"], tone: "{{.[4]}}", tones: *key}
+    rows: [[hot, number, difference, skipped]]
+
+  - id: wrong-pairs
+    title: Two subtractions that miss a break
+    look: sketch
+    say:
+      stages:
+        three-numbers: "Each busy day has three numbers: its day, its place among all the logged rows, and its count among the busy rows. Days {{given.run_a}} to {{given.run_z}}, in green, are the right answer, and day minus count found them; now we try the other two pairs."
+        place-count: "Place minus count cannot see day {{given.missing}}, because a day with no row takes no place. Days {{given.first_day}} and {{given.before_gap}} get the same key as days {{given.run_a}} to {{given.run_z}}, so {{given.place_n}} days come back, not {{given.run_n}}."
+        day-place: "Day minus place cannot see days {{given.quiet}} and {{given.broken}}: they have rows, so day and place both go up across them. Days {{given.lone_a}} and {{given.lone_b}} wrongly join days {{given.run_a}} to {{given.run_z}}, so {{given.day_n}} days come back, not {{given.run_n}}."
+    figures:
+      - id: numbers
+        form: grid
+        title: busy rows
+        reveal: [{id: three-numbers, role: setup, label: the three numbers of each busy day}]
+        grid:
+          style: table
+          columns: [day_no, place, count]
+          from: {each: "{{given.misses}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: by-place
+        form: grid
+        title: wrong
+        reveal: [{id: place-count, role: answer, label: the place minus the count}]
+        grid:
+          style: table
+          columns: [place - count]
+          from: {each: "{{given.misses}}", pick: ["[3]"]}
+      - id: by-day
+        form: grid
+        title: wrong
+        reveal: [{id: day-place, role: answer, label: the day minus the place}]
+        grid:
+          style: table
+          columns: [day - place]
+          from: {each: "{{given.misses}}", pick: ["[4]"]}
+    rows: [[numbers, by-place, by-day]]
+    marks:
+      - {id: true-run, kind: highlight, at: ["numbers:2/0", "numbers:3/0", "numbers:4/0"], tone: good, reveal: three-numbers}
+      - {id: true-place, kind: highlight, at: ["by-place:2/*", "by-place:3/*", "by-place:4/*"], tone: good, reveal: place-count}
+      - {id: joined-place, kind: highlight, at: ["by-place:0/*", "by-place:1/*"], tone: bad, reveal: place-count}
+      - {id: true-day, kind: highlight, at: ["by-day:2/*", "by-day:3/*", "by-day:4/*"], tone: good, reveal: day-place}
+      - {id: joined-day, kind: highlight, at: ["by-day:5/*", "by-day:6/*"], tone: bad, reveal: day-place}
+
+  - id: long-runs
+    title: One row for each stretch
+    look: sketch
+    say:
+      stages:
+        same-key: "Each run_key is one stretch, but no row says how long its stretch is. So next we count the rows that share a key."
+        sizes: "GROUP BY run_key turns each stretch into one row, and COUNT(*) says how many days it has."
+        having: "HAVING keeps a stretch only if it has at least {{given.need}} days. That leaves key {{given.key_b}}; the pair and the two single days, in red, go."
+    figures:
+      - id: coloured
+        form: grid
+        title: busy rows
+        reveal: [{id: same-key, role: setup, label: the busy days with their keys}]
+        grid:
+          style: table
+          columns: [day_no]
+          from: {each: "{{given.keyed}}", pick: ["[0]"], tone: "{{.[4]}}", tones: *key}
+      - id: labels
+        form: grid
+        title: day - count
+        reveal: [{id: same-key, role: setup, label: the busy days with their keys}]
+        grid:
+          style: table
+          columns: [run_key]
+          from: {each: "{{given.keyed}}", pick: ["[3]"], tone: "{{.[4]}}", tones: *key}
+      - id: sizes
+        form: grid
+        title: GROUP BY run_key
+        reveal: [{id: sizes, role: answer, label: the size of each stretch}]
+        grid:
+          style: table
+          columns: [run_key, COUNT(*)]
+          from: {each: "{{given.grouped}}", pick: ["[0]", "[1]"]}
+      - id: verdict
+        form: card
+        title: the filter on groups
+        reveal: [{id: having, role: answer, label: which stretches are long enough}]
+        card:
+          lines:
+            - {text: "HAVING COUNT(*) >= {{given.need}}"}
+    rows: [[coloured, labels, sizes], [verdict]]
+    marks:
+      - {id: too-short, kind: highlight, at: ["sizes:0/*", "sizes:2/*", "sizes:3/*"], tone: bad, reveal: having}
+      - {id: long-enough, kind: highlight, at: ["sizes:1/*"], tone: good, reveal: having}
+
+  - id: answer
+    title: Back from stretches to days
+    look: sketch
+    say:
+      stages:
+        need-days: "The question wants days, but grouping left only the key, {{given.key_b}}. The busy rows still have the days."
+        joined: "So we join them on run_key to the one key that stayed, which finds the days of its stretch. The rows in red match no key, so they go."
+        result: "These {{given.run_n}} days are the answer, in day order. Day {{given.exact}} is in with exactly {{given.limit_n}}, and no day from another stretch came along."
+    figures:
+      - id: hot-rows
+        form: grid
+        title: busy rows
+        reveal: [{id: need-days, role: setup, label: the busy rows with their keys}]
+        grid:
+          style: table
+          columns: [day_no, visitors]
+          from: {each: "{{given.keyed}}", pick: ["[0]", "[1]"], tone: "{{.[4]}}", tones: *key}
+      - id: hot-keys
+        form: grid
+        title: their keys
+        reveal: [{id: need-days, role: setup, label: the busy rows with their keys}]
+        grid:
+          style: table
+          columns: [run_key]
+          from: {each: "{{given.keyed}}", pick: ["[3]"], tone: "{{.[4]}}", tones: *key}
+      - id: survivor
+        form: grid
+        title: long stretches
+        reveal: [{id: joined, role: answer, label: the long stretch and its days}]
+        grid:
+          style: table
+          columns: [run_key]
+          from: {each: "{{given.survivors}}", pick: ["[0]"], tone: "{{.[1]}}", tones: *key}
+      - id: result
+        form: grid
+        title: the answer
+        reveal: [{id: result, role: answer, label: the days of the long stretch}]
+        grid:
+          style: table
+          columns: [day_no, on_date, visitors]
+          from: {each: "{{given.kept}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[hot-rows, hot-keys, survivor], [result]]
+    joins: [{from: hot-keys, to: survivor, "on": {from: run_key, to: run_key}}]
+    marks:
+      - {id: unmatched, kind: highlight, at: ["hot-rows:0/*", "hot-rows:1/*", "hot-rows:5/*", "hot-rows:6/*", "hot-keys:0/*", "hot-keys:1/*", "hot-keys:5/*", "hot-keys:6/*"], tone: bad, reveal: joined}
