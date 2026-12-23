@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <functional>
 #include <queue>
 #include <tuple>
@@ -15,22 +16,20 @@ public:
             heap.push({nums[i][0], i, 0});
             high = max(high, nums[i][0]);
         }
-        int bestWidth = 0, bestLow = 0, bestHigh = 0;
-        bool found = false;
+        // {width, low, high} of the narrowest range so far.
+        vector<int> best;
         while (true) {
             auto [low, i, j] = heap.top();
             int width = high - low;
-            if (!found || width < bestWidth || (width == bestWidth && low < bestLow)) {
-                found = true;
-                bestWidth = width;
-                bestLow = low;
-                bestHigh = high;
+            if (best.empty() || width < best[0] || (width == best[0] && low < best[1])) {
+                best = {width, low, high};
             }
             if (j + 1 == (int)nums[i].size()) break;
-            high = max(high, nums[i][j + 1]);
+            int nxt = nums[i][j + 1];
+            high = max(high, nxt);
             heap.pop();
-            heap.push({nums[i][j + 1], i, j + 1});
+            heap.push({nxt, i, j + 1});
         }
-        return {bestLow, bestHigh};
+        return {best[1], best[2]};
     }
 };

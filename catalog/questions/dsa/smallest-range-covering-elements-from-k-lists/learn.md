@@ -1,28 +1,34 @@
 ## Pattern
 
-Walk all the lists together, always moving the one that holds the smallest current number.
+A k-way merge: keep one current number from each sorted list, and always move the list that holds the smallest.
 
 ## Key insight
 
-A range's width is its top minus its bottom. To make the range narrower, you have to raise the bottom, which means moving past the smallest current number. Only that list needs to move. Keep the largest current number as the top, and the range is always the smallest current number to the largest.
+Start at the first number of every list, and the top is as low as it can be. Only raising the bottom can narrow the range. The bottom is the smallest current number, so only that list has to move.
 
 ## Questions that lead there
 
-1. Each list offers a choice. Which number could be the bottom of the best range?
-2. If you move a pointer that is not on the smallest number, does the bottom change?
-3. Which list should you move to raise the bottom, and what happens when that list runs out?
-4. How would you find the smallest of k current numbers without checking all k each time?
-5. When is it safe to stop?
-6. Two ranges have the same width. Which one should you keep?
+1. Show `question`. Can you find a range that holds a number from every list? What makes it narrow?
+2. Suppose the range starts at 4. Which number would you take from each list, and why not a later one?
+3. Could the best range start at a value that is in no list?
+4. Show `every-bottom` at its start, then step through it. What decides the top each time?
+5. Step to the bottom of 7. Why does no range from here work?
+6. Go back to the bottoms 1 and 2. Which picks changed? What were the other searches for?
+7. Show `move-smallest` at its start. Can the top go any lower? So which end has to move?
+8. Ask before stepping: "What if we move list 2 instead?" The bottom stays at 1, so the range can't get narrower.
+9. Step through it. Why is it safe to cross out the smallest number for good?
+10. With 3500 lists, how do you find the smallest current number quickly? Look at the row under the grid.
+11. Look at the last step. List 0 and list 2 are not the ones that ran out. Why can we stop?
 
 ## Traps
 
-- **Only trying the first list.** Ask which list holds the bottom of the best range. Let them run `start-in-middle`.
-- **Breaking ties by taking the later range.** Ask which range the statement prefers when widths match. Let them run `tied-widths`.
-- **Running past the end of a list.** Ask what should happen when a list has no more numbers. Let them run `two-singletons`.
+- **Trying bottoms from the first list only.** Ask which list holds the bottom of the best range. Let them run `start-in-middle`.
+- **Letting a later range win a tie.** Ask which range the statement prefers when widths match. Let them run `tied-widths`.
+- **Moving past the end of a list.** Ask what a list with no next number means for every later range. Let them run `two-singletons`.
+- **Forgetting to raise the top.** Ask what happens to the top when a list moves on to a number above it. Let them run `example-1`.
 
 ## Prerequisites
 
-- Merging sorted lists, and what a heap of current heads gives you.
-- Sliding a window over sorted data: moving the start forward to narrow it.
-- Thinking about tie-breaking rules explicitly.
+- Binary search for the first number at or above a value.
+- Min-heaps: put a value in, take the smallest out.
+- Merging sorted lists.

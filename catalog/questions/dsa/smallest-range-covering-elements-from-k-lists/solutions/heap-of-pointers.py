@@ -9,9 +9,9 @@ def smallest_range(nums: list[list[int]]) -> list[int]:
     best = None
     while True:
         low, i, j = heap[0]
-        candidate = (high - low, low, high)
-        if best is None or candidate < best:
-            best = candidate
+        width = high - low
+        if best is None or (width, low) < (best[0], best[1]):
+            best = (width, low, high)
         if j + 1 == len(nums[i]):
             return [best[1], best[2]]
         nxt = nums[i][j + 1]

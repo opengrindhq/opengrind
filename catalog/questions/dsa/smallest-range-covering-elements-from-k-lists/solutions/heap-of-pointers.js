@@ -36,6 +36,7 @@ function smallestRange(nums) {
         push([nums[i][0], i, 0]);
         high = Math.max(high, nums[i][0]);
     }
+    // [width, low, high] of the narrowest range so far.
     let best = null;
     for (;;) {
         const [low, i, j] = heap[0];
@@ -44,8 +45,9 @@ function smallestRange(nums) {
             best = [width, low, high];
         }
         if (j + 1 === nums[i].length) break;
-        high = Math.max(high, nums[i][j + 1]);
-        replaceTop([nums[i][j + 1], i, j + 1]);
+        const nxt = nums[i][j + 1];
+        high = Math.max(high, nxt);
+        replaceTop([nxt, i, j + 1]);
     }
     return [best[1], best[2]];
 }
