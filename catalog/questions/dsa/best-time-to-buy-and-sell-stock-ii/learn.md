@@ -22,7 +22,7 @@ Holding a share over a night earns that night's change in price. So any plan ear
 
 - **Looking for one best trade.** Ask: "What if the price climbs, falls, then climbs again?" Let them run `two-swings`.
 - **Stopping at the first fall.** Ask: "After a fall, can you still buy?" Let them run `stop-trap`.
-- **Thinking a long climb must be one trade.** Ask what selling and buying back on the same day costs. Let them run `rising`.
+- **Thinking a long climb must be one trade.** Ask what selling and buying back on the same day costs. Let them run `rising`: one trade and five daily ones both earn 7.
 - **Missing the last climb.** Code that sells only when the price falls never sells at the end. Let them run `early-dip`.
 
 ## Prerequisites

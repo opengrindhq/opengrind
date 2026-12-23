@@ -4,7 +4,7 @@ We may trade as often as we like, so there is no single best day to buy. Choosin
 
 The sure way is to try every plan. Each day has two choices. Wait, or make the one move that is open: buy with no share in hand, sell with one. One move a day is enough, since selling and buying back at the same price changes nothing.
 
-The picture below tries every plan on the prices 3, 1, 5. Each box fills in the most money that its day and the later ones can add. Watch how a box takes the better of the two boxes under it.
+The picture below tries every plan on the prices 3, 1, 5. Each box fills in the most money that its day and the later ones can add. Watch how a box takes the better of its two lines, after a buy takes the price off or a sale adds it.
 
 <figure data-figure="every-plan"></figure>
 
