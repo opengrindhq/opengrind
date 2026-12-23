@@ -1,8 +1,10 @@
-A string is nearly a palindrome when it reads the same forwards and backwards after you remove at most one of its letters. Given a string `s`, decide whether it is nearly a palindrome.
+You are given a string `s`. You may remove at most one letter from it, from any position. The other letters stay in order.
 
-A string that already reads the same both ways needs no removal, so it is nearly a palindrome too.
+Return `true` if the result can be a palindrome, meaning it reads the same forwards and backwards. Otherwise return `false`.
 
-Return `true` if `s` is nearly a palindrome, and `false` otherwise.
+<figure data-figure="question"></figure>
+
+If `s` is already a palindrome, return `true`: you don't have to remove a letter.
 
 ## Constraints
 

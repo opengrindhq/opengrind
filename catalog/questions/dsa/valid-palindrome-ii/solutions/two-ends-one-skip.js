@@ -1,19 +1,24 @@
 function validPalindrome(s) {
-    const readsSameBetween = (l, r) => {
-        while (l < r) {
-            if (s[l] !== s[r]) {
-                return false;
+    const readsSame = (lo, hi) => {
+        while (lo < hi) {
+            const a = s[lo], b = s[hi];
+            if (a !== b) {
+                return false; // the one removal is already used
             }
-            l++;
-            r--;
+            lo++;
+            hi--;
         }
         return true;
     };
-    let l = 0, r = s.length - 1;
-    while (l < r && s[l] === s[r]) {
-        l++;
-        r--;
+    let left = 0, right = s.length - 1;
+    while (left < right) {
+        const first = s[left], last = s[right];
+        if (first !== last) {
+            // Only removing one of these two letters can help: drop the left one, or the right one.
+            return readsSame(left + 1, right) || readsSame(left, right - 1);
+        }
+        left++;
+        right--;
     }
-    // One removal can only fix the first mismatch: drop the left letter or the right letter.
-    return l >= r || readsSameBetween(l + 1, r) || readsSameBetween(l, r - 1);
+    return true;
 }
