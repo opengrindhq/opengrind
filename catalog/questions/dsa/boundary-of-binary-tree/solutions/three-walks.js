@@ -2,31 +2,33 @@ function boundaryOfBinaryTree(root) {
     if (!root) return [];
     const result = [root.val];
 
-    const isLeaf = (n) => !n.left && !n.right;
-
-    let node = root.left;
-    while (node && !isLeaf(node)) {
-        result.push(node.val);
-        node = node.left ? node.left : node.right;
+    // The left side, top down, up to its first leaf.
+    let leftNode = root.left;
+    while (leftNode && (leftNode.left || leftNode.right)) {
+        result.push(leftNode.val);
+        leftNode = leftNode.left ? leftNode.left : leftNode.right;
     }
 
-    function collect(n) {
-        if (!n) return;
-        if (isLeaf(n)) {
-            result.push(n.val);
+    // The leaves, left to right. Starting below the root keeps a lone root from counting as a leaf.
+    function collectLeaves(node) {
+        if (!node) return;
+        const leaf = !node.left && !node.right;
+        if (leaf) {
+            result.push(node.val);
             return;
         }
-        collect(n.left);
-        collect(n.right);
+        collectLeaves(node.left);
+        collectLeaves(node.right);
     }
-    collect(root.left);
-    collect(root.right);
+    collectLeaves(root.left);
+    collectLeaves(root.right);
 
+    // The right side is met top down, so it is held in a list of its own and added in reverse.
     const right = [];
-    node = root.right;
-    while (node && !isLeaf(node)) {
-        right.push(node.val);
-        node = node.right ? node.right : node.left;
+    let rightNode = root.right;
+    while (rightNode && (rightNode.left || rightNode.right)) {
+        right.push(rightNode.val);
+        rightNode = rightNode.right ? rightNode.right : rightNode.left;
     }
     result.push(...right.reverse());
     return result;

@@ -1,10 +1,21 @@
-Picture the outline of a binary tree as four strips, read in sequence: first the top node, then a chain running down the left side, then every bottom node from left to right, and finally a chain running up the right side.
+A binary tree is given by its root node. Each node holds an integer and may have a left child and a right child. Values may repeat. A leaf is a node with no children.
 
-The top node never counts as a bottom node, even when it has no children. The left chain begins at the top node's left child, and it keeps going through nodes that have children. At each such node the chain moves to the left child, or to the right child when the left one is missing. Bottom nodes never join a chain. The right chain is built alike, starting at the top node's right child, but at each node it moves to the right child first, or to the left child when the right one is missing. It is read from its far end back toward the top.
+The tree is written as a list, one level at a time from the top, each level left to right. The first entry is the root. Then come the two child slots of each node in turn, with `null` for a missing child. A missing node has no slots of its own, and trailing `null` entries are left out.
 
-Return the values of the outline, in order, for the tree whose top node is `root`.
+The boundary of the tree has four parts, read in this order:
+
+1. **The root.** It is never counted as a leaf, even when it has no children.
+2. **The left side, top down.** Start at the root's left child. From each node, go to its left child, or to its right child if it has no left one. Stop at the first leaf, which is not part of the side.
+3. **The leaves, left to right.** These are all the leaves of the tree, at any depth.
+4. **The right side, bottom up.** Start at the root's right child. From each node, go to its right child, or to its left child if it has no right one. Stop at the first leaf, which is not part of the side. List these nodes from the lowest up.
+
+If the root has no left child, there is no left side. If it has no right child, there is no right side.
+
+Return the values of the boundary, in that order.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `1 <= number of nodes <= 10000`
-- `-1000 <= Node.val <= 1000`
+- The tree has between 1 and 10,000 nodes.
+- Each value is between -1000 and 1000, inclusive.
