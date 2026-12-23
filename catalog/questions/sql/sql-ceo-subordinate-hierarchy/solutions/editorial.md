@@ -1,6 +1,6 @@
 A ferry line keeps its crew in one table. Each row names the member's superior in `reports_to`. The top member has none.
 
-Here are the six rows we follow through the whole story.
+Here are the rows we follow through the whole story.
 
 <figure data-figure="crew"></figure>
 
@@ -10,7 +10,7 @@ We want each member's depth, and the pay of everyone from the top down to them. 
 
 ### Add up one chain by hand
 
-Take Lu, the deepest member. Four people stand on the path from Ines down to Lu.
+Take Lu, the deepest member, and follow the path from Ines down to Lu.
 
 <figure data-figure="one-chain"></figure>
 
@@ -26,7 +26,7 @@ An id says who a member is, not where they stand. So we test `reports_to IS NULL
 
 ### One join a level
 
-To go down a level, we can join the table to itself. One join gives the members right under Ines. A second join gives the level below.
+To go down a level, we can join the table to itself. One join gives the members right under Ines, and we add the two pays. A second join gives the level below, with one more pay to add.
 
 <figure data-figure="fixed-joins"></figure>
 
@@ -70,7 +70,9 @@ The walk carries ids, because two members can share a name. The last step joins 
 
 <figure data-figure="outcome"></figure>
 
-Ines had to be in the walk, since every total starts with that pay. Ines leaves only at the end.
+Ines had to be in the walk, since every total starts with that pay. The answer is only for members below the top, so Ines leaves at the end.
+
+The two members named Bea give equal rows. Adding `DISTINCT` to be safe would merge them and lose a member. The rows can come in any order, so the query needs no `ORDER BY`.
 
 ### The whole query
 
@@ -108,9 +110,10 @@ A mid-level candidate gets the repeated step right and carries the total. A seni
 
 ### Check yourself
 
-1. Lu's superior has a chain total of 160. What else do you need for Lu's total?
+1. You know the chain total of Lu's superior. What else do you need for Lu's total?
 2. Why is `reports_to IS NULL` a safer start than the smallest id?
 3. How many joins reach Lu? How many would a chart one level deeper need?
 4. Which rows does round two read, and what makes the walk stop?
 5. Why do both members named Bea belong in the answer, though nobody reports to them?
 6. Why does the top stay in the walk until the last step?
+7. What would `DISTINCT` do to the two rows for Bea?
