@@ -29,6 +29,8 @@ public sealed partial class HomeScreen : UserControl
     private readonly StackPanel shortLists = new() { Spacing = 8 };
     private readonly ContentPresenter alsoHere = new() { Margin = new Thickness(0, 26, 0, 0) };
     private List<HomeQuestionRow> rows = [];
+    /// The questions as they stood when the page last read them.
+    private (int Revision, CatalogWait? Wait) readAt;
 
     public HomeScreen(AppModel app)
     {
@@ -52,6 +54,7 @@ public sealed partial class HomeScreen : UserControl
         scroller.Keeps(app, "scrollY.home");
         Content = scroller;
         WhileShown.Attach(this, app, Changed);
+        Loaded += (_, _) => CatchUp();
         ShowTabs();
         Read();
     }
@@ -90,6 +93,14 @@ public sealed partial class HomeScreen : UserControl
         }
     }
 
+    /// The first screen covers this page as it is made, and nothing is heard until the page shows: what was chosen there, and the questions
+    /// coming ready meanwhile, are read as it does.
+    private void CatchUp()
+    {
+        Changed(this, new PropertyChangedEventArgs(nameof(AppModel.Settings)));
+        if (readAt != (app.CatalogRevision, app.CatalogWait)) Read();
+    }
+
     private void Choose(string id)
     {
         if (id == round.Id) return;
@@ -101,6 +112,7 @@ public sealed partial class HomeScreen : UserControl
 
     private void Read()
     {
+        readAt = (app.CatalogRevision, app.CatalogWait);
         data = HomeData.Read(app, round);
         random.IsEnabled = data.Rows.Count > 0;
         ShowNotices();

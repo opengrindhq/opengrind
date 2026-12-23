@@ -33,6 +33,8 @@ public sealed partial class PreparingLine : UserControl
         row.Children.Add(change);
         Content = row;
         WhileShown.Attach(this, app, (_, e) => { if (e.PropertyName == nameof(AppModel.Settings)) Show(); });
+        // What was chosen on the first screen, which covers this line until it is done with.
+        Loaded += (_, _) => Show();
         HomeTourRequest.Shared.Follow(this, box => Toggle(box is HomeTourRequest.BoxType.Change));
         Show();
     }
