@@ -16,7 +16,7 @@ One read from the left tells how many `)` and how many `(` must go, but not whic
 6. Must it be that `)` that goes, or could it be an earlier one?
 7. What do the two counts at the end say about every answer?
 8. Now go through the string deciding on each parenthesis. When may you remove one? When may you keep a `)`? Show `search`, then step through it.
-9. Pick a crossed-out box. Which rule refused it?
+9. Pick a crossed-out circle. Which rule refused it?
 10. Two paths end in the same string. What should happen to the second one?
 
 ## Traps

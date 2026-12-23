@@ -27,7 +27,7 @@ Now search for the choices. At each parenthesis, two rules decide what is allowe
 - **Remove it** only while one of its kind is still left to remove.
 - **Keep a `)`** only when a `(` is open for it to close.
 
-A `(` can always be kept, for now. The picture below runs the search. Watch the crossed-out boxes: those choices are refused, and nothing grows under them.
+A `(` can always be kept, for now. The picture below runs the search. Watch the crossed-out circles: those choices are refused, and nothing grows under them.
 
 <figure data-figure="search"></figure>
 
