@@ -6,11 +6,11 @@ class Solution {
 public:
     vector<int> oceanViewBuildings(vector<int>& heights) {
         vector<int> result;
-        int tallest = 0;
+        int tallestRight = 0;
         for (int i = (int)heights.size() - 1; i >= 0; i--) {
-            if (heights[i] > tallest) {
+            if (heights[i] > tallestRight) {
                 result.push_back(i);
-                tallest = heights[i];
+                tallestRight = heights[i];
             }
         }
         reverse(result.begin(), result.end());

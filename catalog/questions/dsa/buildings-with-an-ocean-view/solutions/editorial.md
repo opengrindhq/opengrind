@@ -1,24 +1,45 @@
 ## Check every building to the right
 
-Take each building in turn. Look at every building after it, and keep the building only if all of them are strictly shorter. Each check is simple, and the answer is right.
+A building that is taller than its neighbour may still be blocked, by a taller one far down the row. So looking next door is not enough.
 
-But a long row with a falling skyline makes every building check all the buildings after it. With 100,000 buildings that is about five billion comparisons. Time is O(n^2), and space is O(n) for the answer.
+The simplest way is to look at all of them. For each building, go through the buildings to its right in order. Stop at the first one that is at least as tall, because it blocks the view. If there is none, keep the building's position.
+
+The picture below does this on the fourth example. Its grid has a cell for every pair of buildings, and each step fills one row.
+
+<figure data-figure="check-each"></figure>
+
+This is correct, because a building is kept only after everything to its right turned out shorter.
+
+But look at row 0. A building with a view has to look all the way to the end. If the heights fall from left to right, every building does that. For 100,000 buildings that is about 5 billion looks. So this is O(n²) time, which is too slow. The list of positions takes O(n) space.
 
 ## Scan from the right, keeping the tallest so far
 
-Only the tallest building to the right of each position matters. So walk from the last building to the first, and keep the height of the tallest building seen so far, starting from 0.
+**A building that rises above the tallest one to its right rises above all of them. One that doesn't is blocked by that tallest one.** So each building needs a single comparison.
 
-A building has a view exactly when it is taller than that height. If it is, add its position to the answer and raise the height. Positions come out in reverse order, so reverse them at the end.
+How do we know the tallest one to the right? Walk from the last building to the first and remember the tallest height passed so far. It starts at 0, so the last building always has a view.
 
-Take `[4, 2, 3, 1]`:
+At each building, compare its height with that number. If it is taller, collect its position and make its height the new tallest. If not, move on. This remembered number is called a running maximum.
 
-| Position | Height | Tallest to its right | View? |
-|---|---|---|---|
-| 3 | 1 | 0 | yes |
-| 2 | 3 | 1 | yes |
-| 1 | 2 | 3 | no |
-| 0 | 4 | 3 | yes |
+In the picture below, the shading reaches the height to clear. Watch for the buildings that rise above it.
 
-The collected positions are 3, 2, 0. Reversed, the answer is 0, 2, 3.
+<figure data-figure="clear-the-tallest"></figure>
 
-Each building is visited once, so time is O(n). The only extra memory is the answer, so space is O(n) for the output and O(1) besides.
+We walk from right to left, so the positions come out from largest to smallest. Reverse the list at the end.
+
+### Why nothing is missed
+
+When we reach a building, we have passed everything to its right and nothing else. So the number we remember is exactly the height it has to clear.
+
+The last picture runs the same code beside the grid of pairs. Each row has one coloured cell at most, and every other pair in it is crossed out.
+
+<figure data-figure="skipped-pairs"></figure>
+
+Three slips break this:
+
+- **Looking only at the next building.** On `[3, 1, 4]`, building 0 is taller than building 1, but building 2 blocks it. The answer is `[2]`.
+- **Counting an equal height as a view.** Writing `>=` in place of `>` keeps both buildings of `[4, 4]`. Only building 1 has a view.
+- **Forgetting to reverse.** On `[9, 2]` the walk collects 1, then 0. The answer is `[0, 1]`.
+
+### Cost
+
+Each building is visited once and compared once, and reversing the list takes at most `n` more steps. So this is O(n) time. The list of positions can hold every building, so it is O(n) space. Besides that list, we keep only one number and the current position.
