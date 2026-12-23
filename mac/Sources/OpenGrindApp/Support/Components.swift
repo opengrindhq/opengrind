@@ -257,6 +257,14 @@ struct Chip<Label: View>: View {
     }
 }
 
+extension View {
+    /// A pill's fill and hairline. A rounded rectangle and not `Capsule`, whose stroked border leaves a short upright line at each end.
+    func pillSurface(_ fill: Color, border: Color, height: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: height / 2, style: .circular)
+        return background(fill, in: shape).overlay(shape.strokeBorder(border, lineWidth: 1)).contentShape(shape)
+    }
+}
+
 /// A chip that picks or jumps to one of several: a name, its count, and the choice tinted. The same pill wherever one does that.
 struct PillChip: View {
     let name: String
@@ -276,9 +284,7 @@ struct PillChip: View {
         .foregroundStyle(isOn ? Palette.accentText : Palette.label2)
         .padding(.horizontal, 11)
         .frame(height: 26)
-        .background(isOn ? Palette.accentTint : .clear, in: Capsule())
-        .overlay(Capsule().strokeBorder(isOn ? .clear : Palette.line2, lineWidth: 1))
-        .contentShape(Capsule())
+        .pillSurface(isOn ? Palette.accentTint : .clear, border: isOn ? .clear : Palette.line2, height: 26)
     }
 }
 
@@ -307,6 +313,8 @@ struct ChoiceTrack<Value: Hashable>: View {
     var compact = false
     /// Options with the violet sparkles before their name: a Codebase question's With AI formats.
     var marked: (Value) -> Bool = { _ in false }
+    /// The segments share the whole width in equal parts.
+    var fills = false
     @Namespace private var namespace
 
     var body: some View {
@@ -314,7 +322,7 @@ struct ChoiceTrack<Value: Hashable>: View {
             ForEach(options, id: \.self) { option in
                 Segment(
                     title: title(option), selected: option == selection, enabled: isEnabled(option),
-                    compact: compact, marked: marked(option), namespace: namespace
+                    compact: compact, marked: marked(option), fills: fills, namespace: namespace
                 ) {
                     RowClick.onFirst { withAnimation(.spring(duration: 0.3, bounce: 0.12)) { selection = option } }
                 }
@@ -323,7 +331,7 @@ struct ChoiceTrack<Value: Hashable>: View {
             }
         }
         // A choice whose name is cut can't be read, so a tight row wraps what is beside the track instead.
-        .fixedSize(horizontal: true, vertical: false)
+        .fixedSize(horizontal: !fills, vertical: false)
         .padding(3)
         .background(Palette.sunken, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Palette.line, lineWidth: 1))
@@ -335,6 +343,7 @@ struct ChoiceTrack<Value: Hashable>: View {
         let enabled: Bool
         let compact: Bool
         var marked = false
+        var fills = false
         let namespace: Namespace.ID
         let action: () -> Void
         @State private var hovering = false
@@ -347,7 +356,8 @@ struct ChoiceTrack<Value: Hashable>: View {
                 }
                     .font(.ui(12.5, selected ? .semibold : .medium))
                     .foregroundStyle(!enabled ? Palette.label3.opacity(0.6) : selected || hovering ? Palette.label : Palette.label2)
-                    .padding(.horizontal, compact ? 10 : 14)
+                    .padding(.horizontal, compact || fills ? 10 : 14)
+                    .frame(maxWidth: fills ? .infinity : nil)
                     .frame(height: Metrics.filterHeight - 6)     // inside the track's own 3 pt inset
                     .background {
                         if selected {
@@ -420,16 +430,18 @@ struct Banner: View {
 /// Hover brightens, a press sinks by 3%, disabled fades.
 struct OpenGrindButtonStyle: ButtonStyle {
     enum Kind { case primary, secondary, ghost, danger }
+    /// `page` is a page's own tools: Random question, New list, Add questions.
     enum Size {
-        case small, regular, medium, large
+        case small, regular, page, medium, large
 
         /// From the button's edge to its words.
         var inset: CGFloat {
             switch self {
             case .small: 9
             case .regular: 12
+            case .page: 13
             case .medium: 14
-            case .large: 18
+            case .large: 20
             }
         }
     }
@@ -532,6 +544,7 @@ struct OpenGrindButtonFace<Label: View>: View {
         switch size {
         case .small: 26
         case .regular: 30
+        case .page: 32
         case .medium: 36
         case .large: 40
         }
@@ -541,7 +554,7 @@ struct OpenGrindButtonFace<Label: View>: View {
         switch size {
         case .small: 7
         case .regular: 8
-        case .medium: 9
+        case .page, .medium: 9
         case .large: 10
         }
     }
@@ -550,7 +563,7 @@ struct OpenGrindButtonFace<Label: View>: View {
         switch size {
         case .small: 12
         case .regular: 12.5
-        case .medium: 13
+        case .page, .medium: 13
         case .large: 14
         }
     }
@@ -900,21 +913,23 @@ struct FieldChrome<Content: View>: View {
     var height: CGFloat = Metrics.fieldHeight
     /// A field that grows by lines keeps its text off the well's top and bottom edges. A one-line field is centred by the height.
     var isMultiline = false
+    /// On a page or a raised card a field is taller, rounder and the panel's colour; in a form it is a sunken well.
+    var onPage = false
     @ViewBuilder var content: Content
     @FocusState private var focused: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: onPage ? 9 : 7, style: .continuous)
         content
             .textFieldStyle(.plain)
             .font(.ui(13))
             // What was typed is the value, in the strongest text colour, whatever row the field sits in.
             .foregroundStyle(Palette.label)
             .focused($focused)
-            .padding(.horizontal, 9)
+            .padding(.horizontal, onPage ? 11 : 9)
             .padding(.vertical, isMultiline ? 6 : 0)
             .frame(minHeight: height)
-            .focusRing(shape, fill: Palette.sunken, active: focused)
+            .focusRing(shape, fill: onPage ? Palette.panel : Palette.sunken, active: focused)
             .animation(.easeOut(duration: 0.15), value: focused)
     }
 }
