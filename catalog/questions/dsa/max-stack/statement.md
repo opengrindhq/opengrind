@@ -1,16 +1,22 @@
-Design a stack of integers that can also report and remove its largest value. Implement the class `MaxStack`.
+Write a class `MaxStack`: a stack of integers that can also report and remove its largest value.
 
-- `MaxStack()` creates an empty stack.
-- `push(x)` puts `x` on the top of the stack.
-- `pop()` removes the value on the top and returns it.
-- `top()` returns the value on the top without removing it.
-- `peekMax()` returns the largest value in the stack without removing it.
-- `popMax()` removes the largest value and returns it. If several entries share that largest value, remove the one nearest the top.
+- `MaxStack()` makes an empty stack.
+- `push(x)` puts `x` on top of the stack and returns nothing.
+- `pop()` removes the value on top and returns it.
+- `top()` returns the value on top and leaves it there.
+- `peek_max()` returns the largest value in the stack and leaves it there.
+- `pop_max()` removes the largest value and returns it. If the largest value is in the stack more than once, it removes the copy nearest the top.
 
-Every `top` call must take constant time. Every other call must take at most `O(log n)` time, where `n` is the number of values in the stack.
+Values can be negative and can repeat.
+
+Let `n` be the number of values pushed so far. Averaged over all the calls, `top` must take O(1) time, and every other call at most O(log n).
+
+A test's first call makes the `MaxStack`. Then it calls its methods in order and checks what each call returns. The picture below shows the calls of the first example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
-- `-10^7 <= x <= 10^7`.
-- At most `10^5` calls in total are made to `push`, `pop`, `top`, `peekMax` and `popMax`.
-- `pop`, `top`, `peekMax` and `popMax` are only called when the stack holds at least one value.
+- `-10^7 <= x <= 10^7`
+- At most `10^5` calls in total to `push`, `pop`, `top`, `peek_max` and `pop_max`.
+- `pop`, `top`, `peek_max` and `pop_max` are only called when the stack holds at least one value.

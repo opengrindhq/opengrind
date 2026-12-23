@@ -16,5 +16,7 @@ class MaxStack:
 
     def pop_max(self):
         best = max(self.items)
-        offset = self.items[::-1].index(best)
-        return self.items.pop(len(self.items) - 1 - offset)
+        at = len(self.items) - 1
+        while self.items[at] != best:  # from the top down, so the copy nearest the top is found first
+            at -= 1
+        return self.items.pop(at)
