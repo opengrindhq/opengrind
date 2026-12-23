@@ -1,15 +1,52 @@
 ## Add up every piece
 
-Take each start position in turn, and add the numbers one at a time. Each running total that equals k is one piece, so count it. Every piece starts at some position and ends at some later one, so this checks them all.
+A piece can start anywhere and end anywhere after that. The numbers can be negative, so a sum can go up, come back down, and reach `k` more than once.
 
-It is correct but slow. A list of 20,000 numbers has about 200 million pieces, and each one takes a step to check: O(n^2) time, O(1) space. On short lists it is fine. At the largest limit it is too slow.
+The simplest way is to try every piece. Fix a start, then take in one number at a time. After each number, compare the sum with `k`.
 
-## Count earlier running totals
+The picture below runs this on `nums = [2, 1, -1, 3]` with `k = 3`. The grid beside the list has a cell for every piece: the row is its start, the column its end. Each step fills one cell, and a sum of 3 turns green.
 
-Keep a running total from the start of the list. A piece from just after some earlier position to the current one sums to the current total minus that earlier total. So the piece sums to k exactly when the earlier total was the current total minus k.
+<figure data-figure="every-piece"></figure>
 
-Keep a count of each running total seen so far, with the empty start (total 0) counted once. At each number, add the count of the earlier totals equal to the current total minus k to the answer. Then count the current total, so that a piece is never matched with itself.
+It is correct, because no piece is skipped. But 20,000 numbers make about 200 million pieces. That is O(n²) time and O(1) space, which is too slow. We need a way to settle many pieces at once.
 
-Take nums = 4, -1, 2, 3, 1 with k = 5. The running totals are 0, 4, 3, 5, 8, 9. At 5, the total minus k is 0, which came up once: the piece 4, -1, 2. At 8, the total minus k is 3: the piece 2, 3. At 9, it is 4: the piece -1, 2, 3, 1. That is three pieces.
+## Count earlier running totals in a map
 
-The list is read once, and each step does a constant amount of map work: O(n) time, and the map holds up to n + 1 totals, so O(n) space.
+Keep one running total from the front of the list. In `[2, 1, -1, 3]` it goes 2, 3, 2, 5.
+
+Look at the piece `1, -1, 3`. The total at its end is 5. The total just before it was 2. The piece is what was added in between: 5 − 2 = 3.
+
+So a piece sums to `k` exactly when the total before it was the current total minus `k`. We don't need to add up any piece. We only ask how many times that earlier total came up.
+
+Keep a table from each running total to the number of times it came up. It starts with total 0 counted once, for pieces that start at the front. For each number:
+
+1. Add it to the running total.
+2. Work out the total needed: the running total minus `k`.
+3. Add that total's count in the table to the answer.
+4. Count the running total in the table.
+
+The picture below runs this on the same list. Each row of the grid is now labelled with the total before its pieces. Watch the last step: the needed total 2 came up twice, so one look finds two pieces.
+
+<figure data-figure="running-totals"></figure>
+
+A running total like this is called a prefix sum. The table is a hash map.
+
+### Why nothing is missed
+
+Every piece has one end, and one total just before its start. When we reach that end, the earlier total is already in the table. So each piece is judged once, at its end, and the table counts every start that works.
+
+The count matters. A table that only remembers whether a total was seen finds one piece at that last step, not two.
+
+The order matters too: look up first, then count the new total. If `k` is 0, the needed total is the current one. Counting it first would add an empty piece.
+
+### Why not a sliding window
+
+A sliding window grows to the right and drops numbers from the left when its sum is too big. That works when every number is positive, and `k` too. The picture below shows it on our list.
+
+<figure data-figure="window"></figure>
+
+The window tries one start for each end. With a negative number or a zero, several starts can work for the same end.
+
+### Cost
+
+Each number costs one lookup and one update, which take constant time on average. So this is O(n) time. The table can hold up to `n + 1` different totals, so it is O(n) space.

@@ -11,8 +11,10 @@ public:
         int total = 0, count = 0;
         for (int x : nums) {
             total += x;
-            auto it = seen.find(total - k);
-            if (it != seen.end()) count += it->second;
+            int need = total - k;  // the total just before a piece that ends here and sums to k
+            auto it = seen.find(need);
+            int found = it != seen.end() ? it->second : 0;
+            count += found;
             seen[total]++;
         }
         return count;
