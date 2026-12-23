@@ -24,7 +24,7 @@ The clock only moves forward, so each task joins the waiting pool once and leave
 - **Ignoring release times.** Ask: "Can the short task start before it is released?" Let them run `short-late-trap`.
 - **Losing the tie-break.** Ask: "Two waiting tasks are equally short. Which goes first, and what in your code decides it?" Let them run `tie-index-trap`.
 - **Missing a task released at that very moment.** Ask: "One task ends at 3 and another is released at 3. Is it waiting?" Let them run `release-at-finish`.
-- **A clock that overflows.** In C++ or Java, ask: "How late can the clock get?" Let them run `max-clock`.
+- **A clock that overflows.** In C++ or Java, ask: "How late can the clock get, and does that fit in 32 bits?"
 
 ## Prerequisites
 

@@ -39,7 +39,7 @@ When we remove a task, the pool holds every task that is released and has not ru
 - **Running in release order.** On `[[1, 10], [2, 9], [3, 1]]`, tasks 1 and 2 are both waiting at time 11. Task 2 is shorter, so the order is 0, 2, 1.
 - **Leaving out the jump.** With an empty pool and an old clock, no task can join. The loop then has nothing to remove.
 - **Adding too few tasks.** A task released at exactly the clock's time is waiting, so compare with `<=`. On `[[1, 2], [3, 1], [2, 5]]`, task 1 is released just as task 0 ends, and it goes before task 2.
-- **A clock that is too small.** The durations can add up to 10¹⁴, so use a 64-bit integer in C++ and Java.
+- **A clock that is too small.** The durations can add up to 10¹⁴, past what 32 bits hold. No task joins that late, so the order may still come out right, but the times are wrong. Use a 64-bit integer in C++ and Java.
 
 ### Cost
 
