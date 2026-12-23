@@ -14,7 +14,7 @@ We start with the company average, because every crew is compared with it. `GROU
 
 <figure data-figure="month-figure"></figure>
 
-It is tempting to skip the grouping and take one average over the whole table. Run both on the same crews.
+It is tempting to skip the grouping and take one average over the whole table. Run both on the same crews. Here `crew_avg` is the average of the crew's own slips in the month; step 4 builds it.
 
 <figure data-figure="one-for-all"></figure>
 
