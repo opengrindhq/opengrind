@@ -21,8 +21,8 @@ function findPaths(grid) {
             seen[nr][nc] = true;
             route.push(name);
             walk(nr, nc);
+            seen[nr][nc] = false; // free the cell, so another route can use it
             route.pop();
-            seen[nr][nc] = false;
         }
     }
 

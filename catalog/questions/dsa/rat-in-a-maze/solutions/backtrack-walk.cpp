@@ -20,8 +20,8 @@ public:
             seen[nr][nc] = true;
             route.push_back(name[k]);
             walk(nr, nc, n, grid, seen, route, routes);
+            seen[nr][nc] = false;  // free the cell, so another route can use it
             route.pop_back();
-            seen[nr][nc] = false;
         }
     }
 

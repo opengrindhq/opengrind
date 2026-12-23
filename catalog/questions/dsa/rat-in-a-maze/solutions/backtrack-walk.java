@@ -15,8 +15,8 @@ class Solution {
             seen[nr][nc] = true;
             route.append(NAME[k]);
             walk(nr, nc, n, grid, seen, route, routes);
+            seen[nr][nc] = false;  // free the cell, so another route can use it
             route.deleteCharAt(route.length() - 1);
-            seen[nr][nc] = false;
         }
     }
 
