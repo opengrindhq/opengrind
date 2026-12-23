@@ -1,31 +1,30 @@
 ## Pattern
 
-Finding rows in one table that have no partner in another, where some values are empty.
+Finding rows in one table that have no partner in another, when NULL can appear on both sides. The running example is a cooking school with three pupils. Ana's group exists, Ben's number is in no group row, and Cal has no group yet. One of the two course groups is a draft with no number.
 
 ## Key insight
 
-A pupil comes back when their group number is filled in and no course group carries that number. An empty number never equals anything, so it has to be handled on purpose on both sides.
+To show that something is missing, look for it and check that nothing was found. A NULL is never equal to anything, so a draft group hides nobody. For the same reason a pupil with no number also finds nothing, and needs a test of their own.
 
 ## Questions that lead there
 
-1. In the example, which pupils should come back? Name one and give the group number that shows it.
-2. Cal has no group number yet. Should he come back, and what in the statement tells you?
-3. Ben is in group 3. Is there a course group row numbered 3, and how would you check for one?
-4. A draft course group has no number. Could a pupil ever be placed in it, and could its empty number ever equal a pupil's number?
-5. Suppose you test each pupil's number against the list of all course group numbers. Run that on a table with a draft group. What do you get, and is it what you expected?
-6. For one pupil, how could you tell whether the course groups hold their number? What should happen for a pupil whose number is filled in but found nowhere?
-7. Two pupils are called Max. What in the answer tells them apart, and why should each one be judged on their own number?
+1. Look at the two tables (picture: find-lost). Which pupil should come back, and why not Cal?
+2. Suppose we join the tables on `group_id` (picture: plain-join). Which pupils are left, and could a later filter bring Ben back?
+3. Take one pupil at a time and compare their number with every group (picture: compare-numbers). What does a comparison with NULL give? How many groups does each pupil find?
+4. Ben and Cal both find no group (picture: both-tests). What is different about them, and which test tells them apart?
+5. Now put all the group numbers in one list and ask whether Ben's is not in it (picture: list-test). What does the NULL in the list do to the answer?
+6. Take the NULL out of the list (picture: mended-list). Is it right now? What happens in a school whose only group is a draft?
+7. Keep every pupil and put the matching group beside them (picture: left-rows). Which column shows that no group matched, and which pupil still has to go?
 
 ## Traps
 
-- **Testing against a list.** They compare each pupil's number to every group number in one list. Ask: "What does a comparison with an empty value give, and what does one empty value do to a whole list?" Run `null-group-in-list`.
-- **Unplaced pupils returned.** They return every pupil with no matching group, including pupils who have no number. Ask: "Cal's number is empty. Does he have a group that is missing?" Run `unplaced-pupils`.
-- **Orphans hidden by a join.** They join pupils to course groups and keep only the matches. Ask: "When a pupil's number has no course group row, what does a join keep for that pupil?" Run `dangling-reference`.
-- **Names mistaken for pupils.** They deduplicate or filter on the name. Ask: "Two pupils share a name. Which one has the missing group?" Run `repeated-name`.
+- **Keeping only matches.** They join the tables with a plain join, then look for a missing group. Ask: "When a pupil's number has no course group row, does the join keep that pupil?" Let them run `dangling-reference`.
+- **Returning unplaced pupils.** They return every pupil who finds no group. Ask: "This pupil has no number. Is their group missing, or were they never placed?" Let them run `unplaced-pupils`.
+- **Testing against a list.** They check that the number is not in the list of all group numbers. Ask: "One item in the list is NULL. Can SQL say that the number differs from it?" Let them run `null-group-in-list`.
+- **Mending only the list.** They take the NULLs out of the list but never check the pupil's own number. Ask: "If no group has a number, the list is empty. What does the test give for a pupil with no number?" Let them run `only-draft-groups`.
 
 ## Prerequisites
 
-- Matching rows across two tables on a shared column.
-- How a comparison with an empty value comes out.
-- Keeping rows by a test on one table's column.
-- Reading the rows that a join keeps or drops.
+- Matching rows of two tables on a shared column.
+- Knowing that a comparison with NULL gives NULL, and that `WHERE` keeps a row only when its test is true.
+- Reading a query that sits inside another query's `WHERE`.
