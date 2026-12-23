@@ -23,7 +23,10 @@ public:
                 long long outer = values[left] * values[right];
                 long long top = 0;
                 for (int mid = left + 1; mid < right; mid++) {
-                    long long coins = best[left][mid] + byRight[right][mid] + outer * values[mid];
+                    long long before = best[left][mid];
+                    long long after = byRight[right][mid];
+                    long long burst = outer * values[mid];
+                    long long coins = before + burst + after;
                     top = max(top, coins);
                 }
                 best[left][right] = top;
