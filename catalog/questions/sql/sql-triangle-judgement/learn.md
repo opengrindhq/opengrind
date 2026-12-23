@@ -4,7 +4,7 @@ A Yes or No for every row, decided from that row's own numbers: one expression w
 
 ## Key insight
 
-The longest stick decides, because the other two must reach past each other to close the shape. It can be in any column, so give each side the same test: strictly less than the other two added together. All three tests must be true. A side level with the other two together fails, and equal sides pass.
+The longest stick decides, because the other two must reach past each other to close the shape. It can be in any column, so give each side the same test: strictly less than the other two added together. All three tests must be true. A side level with the other two together fails, and equal sides pass. A side of 0 always fails too, because each of the other two would have to be shorter than the other.
 
 ## Questions that lead there
 
@@ -17,8 +17,9 @@ The longest stick decides, because the other two must reach past each other to c
 7. How many of the tests must be true for a Yes? What would the answers be if one were enough? (picture: and-or)
 8. Would less than or equal give the same answers? Try kits 3 and 4. (picture: level)
 9. If every side must also be above 0, which of those two kits is put right? (picture: level)
-10. Read the final rows aloud. Why do the kits that fail still have a row? (picture: answer)
-11. If you could pick out the longest side of each kit, how many tests would you need? (picture: longest-only)
+10. Take a kit with a side of 0. What do the strict tests ask of its other two sides, and can both be true? (picture: zero-side)
+11. Read the final rows aloud. Why do the kits that fail still have a row? (picture: answer)
+12. If you could pick out the longest side of each kit, how many tests would you need? (picture: longest-only)
 
 ## Traps
 

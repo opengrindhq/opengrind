@@ -14,7 +14,7 @@ Before any SQL, build the kits by hand. Lay the longest stick on the table, and 
 
 <figure data-figure="lay-flat"></figure>
 
-The two short sticks must reach past each other, so together they must be longer than the longest one. Level is not enough. Neither is a kit with a zero side, because it has only two sticks.
+The two short sticks must reach past each other, so together they must be longer than the longest one. Level is not enough. A kit with a zero side has only two sticks, so it fails too.
 
 ### Step 2: try one test
 
@@ -42,7 +42,11 @@ The statement says a side level with the other two together is not shorter. So `
 
 <figure data-figure="level"></figure>
 
-With `<`, the three tests already turn away a zero side. If one side is 0, the longer of the other two is never less than the shorter plus 0. So `side_a > 0` and its two partners change no answer here. We still write them, because the statement names that rule, and a reader sees it at once.
+The rule also says every side must be above 0. The three strict tests cover that already, as these kits with a zero side show.
+
+<figure data-figure="zero-side"></figure>
+
+So `side_a > 0` and its two partners change no answer here. We still write them, because the statement names that rule, and a reader sees it at once.
 
 ### The whole query
 
@@ -87,6 +91,7 @@ A mid-level answer has three strict tests joined with `AND`. A senior answer als
 2. In step 2, why does the test on `side_a` say Yes to kit 2?
 3. In step 3, which test catches kit 3, and why does `OR` let it through?
 4. In step 4, which kit does the zero check stop under `<=`, and which kit still gets a wrong Yes?
+5. In step 4, why can a kit with a zero side never pass all three tests with `<`?
 
 ## Compare the longest side with the total
 
@@ -94,7 +99,7 @@ Step 1 needed only one comparison, because we could see which stick was longest.
 
 <figure data-figure="longest-only"></figure>
 
-`MIN` with several values gives the smallest, so one test covers the zero rule.
+`MIN` with several values gives the smallest, so one test covers the zero rule. As before, `<` already refuses a zero side, and this test only states the rule.
 
 ```sql
 SELECT kit_id,
