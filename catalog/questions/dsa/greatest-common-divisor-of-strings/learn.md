@@ -1,25 +1,30 @@
 ## Pattern
 
-Test a candidate by building it back up, and let the lengths decide the answer.
+One comparison to see whether an answer exists, then Euclid's algorithm on the lengths to find how long it is.
 
 ## Key insight
 
-Two strings are repetitions of one common piece exactly when joining them in either order gives the same text. The longest such piece has the greatest common divisor of the two lengths as its length.
+Some string divides both exactly when joining them in either order gives the same text. The longest one then has the greatest common divisor of the two lengths as its length.
 
 ## Questions that lead there
 
-1. Which short strings can build ABABAB, and which can build ABAB?
-2. If a piece builds both strings, what happens to the length of each string?
-3. Why is a shared start not enough? Find two strings with a shared start and no shared piece.
-4. What does joining the two strings in both orders tell you?
-5. Once you know a common piece exists, how do you find the longest one from the two lengths?
+1. Show `question`. Can you find a string that fills both rows exactly? Is there a longer one?
+2. If a string divides both, where in `str1` can you read it off? So what is the only thing left to find?
+3. How would you find it with no cleverness? Show `every-length`, then step through it. Why does each red length fail?
+4. Suppose one string builds both. What does `str1` followed by `str2` look like? And the other order? Show `orders-match`, then step through it.
+5. ABAB and ABA start the same way. Does any string divide both? Show `shared-start`, then step through it.
+6. The orders match. What do you know about the start of the longer string?
+7. Cut the shorter string off the front. Must a string that fills both also fill what is left?
+8. What do you do with the two pieces you have now, and when do you stop? Show `cut-down`, then step through it.
+9. What does the code need to keep: the pieces, or only their lengths?
 
 ## Traps
 
-- **Shared start only.** Ask whether the common prefix has to fill each string exactly. Let them run `prefix-not-divisor`.
-- **Same length, different letters.** Ask what the lengths alone can and cannot tell you. Let them run `same-length-mismatch`.
+- **Returning the shared start.** Ask whether the shared start fills each string exactly. Let them run `prefix-not-divisor`.
+- **Trusting the lengths alone.** Ask what the lengths say about the letters. Let them run `same-length-mismatch`.
+- **Returning the shorter string.** It has to fill the longer one too. Let them run `example-1`.
 
 ## Prerequisites
 
-- Repeating a string in code.
-- Greatest common divisor by the Euclidean method.
+- Joining strings, and taking the first few letters of one.
+- The remainder of a division.

@@ -4,14 +4,16 @@ using namespace std;
 class Solution {
 public:
     string gcdOfStrings(string str1, string str2) {
-        if (str1 + str2 != str2 + str1) {
+        string forward = str1 + str2;
+        string backward = str2 + str1;
+        if (forward != backward) {
             return "";
         }
         int a = (int)str1.size(), b = (int)str2.size();
         while (b != 0) {
-            int t = a % b;
+            int left = a % b;
             a = b;
-            b = t;
+            b = left;
         }
         return str1.substr(0, a);
     }
