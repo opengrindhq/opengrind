@@ -1,4 +1,6 @@
-Divide one integer, `dividend`, by another, `divisor`, without using multiplication, division or a remainder operator. Every other tool in the language is fine.
+Divide the integer `dividend` by the integer `divisor` and return the quotient. Do not use multiplication, division or remainder operators.
+
+<figure data-figure="question"></figure>
 
 The quotient rounds toward zero: any fraction is dropped. So 100 divided by -7 gives -14, and -7 divided by 2 gives -3.
 

@@ -9,10 +9,10 @@ def divide(dividend: int, divisor: int) -> int:
         value <<= 1
         count <<= 1
     quotient = 0
-    for value, count in reversed(chunks):
-        if a >= value:
-            a -= value
-            quotient += count
-    if negative:
-        quotient = -quotient
-    return max(-2**31, min(2**31 - 1, quotient))
+    left = a
+    for chunk, copies in reversed(chunks):
+        if left >= chunk:
+            left -= chunk
+            quotient += copies
+    answer = -quotient if negative else quotient
+    return max(-2**31, min(2**31 - 1, answer))
