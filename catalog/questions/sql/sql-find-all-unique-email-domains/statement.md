@@ -1,9 +1,13 @@
-A choir keeps one row for each member in `choir_members`. Each row is one member. `contact_email` is the member's email address, or NULL when no address is on file. Every stored address has exactly one @ sign and no spaces. The domain of an address is the text after its @ sign.
+A choir keeps one row in `choir_members` for each member. `contact_email` is the member's email address, or NULL if the choir has none. Every address has exactly one `@` and no spaces.
 
-Domains do not depend on capitals. A domain typed in capitals and the same domain typed in lower case are one domain. Write every domain in lower case. A domain can have more than two parts. A subdomain, with an extra part in front of its parent's name, is a different domain from the parent, so never merge the two.
+The domain of an address is the text after the `@`. Find every domain that ends in `.com`, and count the members whose address is at that domain.
 
-Return each domain that ends in `.com`, with the number of addresses that use it. Leave out members with a NULL address, and leave out every domain that does not end in `.com`, such as any domain ending in `.org`, or a domain that only has the letters com in the middle. If no domain qualifies, return no rows.
+- Capitals make no difference. A domain typed with capitals is the same domain as the one in lower case, and the result shows it in lower case.
+- A subdomain is another domain with a part added in front, such as `mail.`. It is a different domain, with its own count.
+- `.com` must be the end of the domain. A domain with `com` only earlier in it, such as one that ends in `.com.au`, is left out.
+
+If no domain ends in `.com`, return no rows.
 
 ## Output
 
-Two columns: `domain`, the lower-case domain, and `address_count`, the number of addresses that use it. One row for each domain, in ascending order of `domain`. Each domain appears once.
+Two columns, in this order: `domain`, in lower case, and `address_count`, the number of members with an address at that domain. One row for each domain, ordered by `domain` from A to Z.
