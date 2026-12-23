@@ -12,9 +12,11 @@ def bst_from_preorder(preorder):
                 b = mid
             else:
                 a = mid + 1
+        # The right block starts here. When no value is above the root, this is the end of the piece.
+        split = a
         node = TreeNode(root)
-        node.left = build(lo + 1, a)
-        node.right = build(a, hi)
+        node.left = build(lo + 1, split)
+        node.right = build(split, hi)
         return node
 
     return build(0, len(preorder))
