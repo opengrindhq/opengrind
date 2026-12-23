@@ -69,8 +69,12 @@ struct ListsView: View {
     }
 
     static func line(_ cards: [HomeFile.Card]) -> String {
-        if cards.contains(where: { $0.kind == .goal }) { return "Your goal first, then pinned lists, then lists you made" }
-        return cards.contains { $0.kind != .pick } ? "Your lists first, then our picks for your rounds" : "One list for each of your rounds"
+        let hasPicks = cards.contains { $0.kind == .pick }, hasOwn = cards.contains { $0.kind != .pick && $0.kind != .goal }
+        guard cards.contains(where: { $0.kind == .goal }) else {
+            return !hasOwn ? "One list for each of your rounds" : hasPicks ? "Your lists first, then our picks for your rounds" : "Pinned lists first, then lists you made"
+        }
+        guard hasPicks else { return "Your goal first, then pinned lists, then lists you made" }
+        return hasOwn ? "Your goal first, then your lists and our picks" : "Your goal first, then our picks for your rounds"
     }
 
     /// How many cards stand side by side.

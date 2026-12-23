@@ -27,6 +27,7 @@ public sealed partial class RootView : UserControl
         Screen = new LibraryScreen(app);
         Library.Content = Screen;
         TopRowItem.Content = Screen.SidebarToggle;
+        Root.GotFocus += (_, e) => { if (e.OriginalSource is DependencyObject on) Screen.KeyboardMoved(on); };
         if (app.IsRecovery) ShowRecovery(); else if (app.IsOnboardingPresented) ShowRoom();
         app.PropertyChanged += (_, e) =>
         {
@@ -195,9 +196,8 @@ public sealed partial class RootView : UserControl
     {
         SearchLayer.Content = App.SearchBox is { } box ? new SearchBox(App, box) : null;
         if (App.SearchBox is not null) return;
-        // Closed, the field's focus goes to the first control in the window, the sidebar's Search, which would answer Space and Enter itself. A
-        // page with keys of its own takes it instead, a question's or one with a card open: the one under the box now, and the one its row
-        // opens, which comes after the box has gone.
+        // Closed, the field's focus goes to the first control in the window, the sidebar's Search, which would answer Space and Enter itself. The
+        // page takes it instead: the one under the box now, and the one its row opens, which comes after the box has gone.
         Screen.GiveKeyboardToPage();
         DispatcherQueue.TryEnqueue(Screen.GiveKeyboardToPage);
     }
@@ -280,7 +280,11 @@ public sealed partial class LibraryScreen : Grid
 
     private void Changed(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(AppModel.Place)) ShowSection();
+        if (e.PropertyName is nameof(AppModel.Place))
+        {
+            ShowSection();
+            keyboard.Rename(app.PageTitle);
+        }
         // The catalog opened, or a tour's stop holds the page loading: the page, or its skeleton, in its place.
         if (e.PropertyName is nameof(AppModel.CatalogWait) && (section.Content is CatalogWaitView || app.CatalogWait is not null && WaitingShape() is not null)) ShowSection();
         if (e.PropertyName is nameof(AppModel.UserNotice) or nameof(AppModel.UpdateStatus) or nameof(AppModel.UpdateBannerDismissed) or nameof(AppModel.LinkNote)) ShowNotices();
@@ -307,12 +311,11 @@ public sealed partial class LibraryScreen : Grid
 
     public void ToggleSidebarFromKeyboard() => ToggleSidebar();
 
-    /// The keyboard to the page on screen, a question's or one with a card open, when nothing is over it.
+    /// The keyboard to the page on screen, when nothing is over it.
     public void GiveKeyboardToPage()
     {
         if (app.IsPageCovered || app.FullSolution is not null || !app.CanStartSomethingNew) return;
-        var id = app.IsOnQuestionPage ? app.Path[^1] switch { AppModel.Route.Question q => q.Id, AppModel.Route.SystemDesignQuestion q => q.Id, _ => "" } : app.OpenCardID;
-        if (id is not null) keyboard.Take(app.Entry(id)?.Title ?? "Question");
+        keyboard.Take(app.OpenCardID is { } card && !app.IsOnQuestionPage && app.Entry(card) is { } entry ? entry.Title : app.PageTitle);
     }
 
     /// The page a dialog came up over.
@@ -322,12 +325,11 @@ public sealed partial class LibraryScreen : Grid
     /// window's first control, a sidebar button. The page it opened has it instead, once the dialog has let go.
     private void SheetGone()
     {
-        if (ReferenceEquals(section.Content, pageUnderSheet)) return;
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            if (!app.IsPageCovered && app.FullSolution is null && app.CanStartSomethingNew) keyboard.Take(app.PageTitle);
-        });
+        if (!ReferenceEquals(section.Content, pageUnderSheet)) DispatcherQueue.TryEnqueue(GiveKeyboardToPage);
     }
+
+    /// The control that has the keyboard changed. One that went with a row or a page leaves it to the page.
+    public void KeyboardMoved(DependencyObject to) { if (keyboard.WasLeft(to)) GiveKeyboardToPage(); }
 
     /// The notices that concern the whole app: your progress file, and a newer version.
     private void ShowNotices()
