@@ -556,7 +556,7 @@ public sealed partial class AppModel : Observable
         if (before.AsSpan().SequenceEqual(after)) return;
         SaveSettings();
         if ((settings.Recognition.Model != recogniser || settings.Voice.Engine != engine) && speechDownloadsTracker is { } downloads) ForgetUnneededVoiceModels(downloads);
-        if (settings.Appearance != appearance && Options.Appearance is null) Appearance = settings.Appearance;
+        if (settings.Appearance != appearance && Options.Appearance is null && !Options.IsTour) Appearance = settings.Appearance;
         if (Options.Accent is null && settings.Accent != colorTheme.Id && ColorTheme.All.Any(t => t.Id == settings.Accent)) ColorTheme = ColorTheme.Named(settings.Accent);
         Motion.SetReduced(ReducesAnimations);
         BoardMotion.Reduced = ReducesAnimations;
