@@ -18,6 +18,7 @@ public:
                 parent[rootU] = rootV;
                 total += cost;
                 joined++;
+                if (joined == n - 1) break;
             }
         }
         return joined == n - 1 ? total : -1;

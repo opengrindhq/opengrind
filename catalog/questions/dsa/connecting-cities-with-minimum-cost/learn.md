@@ -24,7 +24,7 @@ The cheapest road that joins two groups is always safe to build. Any full plan w
 - **Adding up the cheapest roads.** Ask: "Do three cheap roads always reach all four cities?" Let them run `trap-cheap-cycle`.
 - **Treating a road as one-way.** Ask whether a road listed from 2 to 1 can be used from city 1. Let them run `trap-reverse-listed`.
 - **Returning a total for cities that can't connect.** Ask what is left when one city has no road. Let them run `edge-impossible-pair`.
-- **Joining the cities and not their roots.** Ask: "If you change the parent of a city that isn't a root, who gets left behind?" Use the last road built in the sorted walk: city 4 is not a root, and city 5 is.
+- **Joining the cities and not their roots.** Ask: "If you change the parent of a city that isn't a root, who gets left behind?" Use three cities and the roads 1-2, 1-3 and 2-3, cheapest first. If the second road moves city 1 under 3, city 2 is left behind, and the road 2-3 is built for nothing.
 
 ## Prerequisites
 
