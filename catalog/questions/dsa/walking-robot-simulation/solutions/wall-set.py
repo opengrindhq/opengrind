@@ -9,10 +9,11 @@ def robot_sim(commands: list[int], obstacles: list[list[int]]) -> int:
         elif cmd == -1:  # turn right
             dx, dy = dy, -dx
         else:
-            for _ in range(cmd):
+            for step in range(cmd):
                 nx, ny = x + dx, y + dy
                 if (nx, ny) in walls:
                     break
                 x, y = nx, ny
-                best = max(best, x * x + y * y)
+                dist = x * x + y * y
+                best = max(best, dist)
     return best

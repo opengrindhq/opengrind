@@ -1,14 +1,18 @@
-A robot stands at the origin of an endless grid and faces north, which is the +Y direction. It carries out a list of commands in order. Each command is one of these:
+A robot stands on the origin, cell `(0, 0)`, of an endless grid. It faces north. North is +Y, east is +X, south is -Y and west is -X.
+
+The robot carries out `commands` in order. Each command is one of these:
 
 - `-2`: turn 90 degrees to the left.
 - `-1`: turn 90 degrees to the right.
 - a number `k` from 1 to 9: step forward `k` cells, one cell at a time.
 
-Compass directions follow the usual map: north is +Y, east is +X, south is -Y and west is -X.
+Each pair `[x, y]` in `obstacles` is a cell that holds a wall. If the next step would enter a wall, the robot stays where it is and drops the rest of that move. It then goes on with the next command.
 
-Some cells hold walls. If the robot's next step would enter a wall cell, it stays where it is, drops the rest of that move, and carries on with the next command, which starts from the cell it stopped in. A wall may sit on the origin. That wall does nothing until the robot has left the origin, and after that it blocks any return to the origin. Walls may be listed more than once.
+<figure data-figure="question"></figure>
 
-Return the largest squared distance from the origin, `x * x + y * y`, that the robot occupies at any moment during its walk. The origin itself counts, so the answer is never negative.
+The same wall may be listed twice. A wall may also be on the origin. The robot still starts there, but once it has left it can't come back in.
+
+Return the largest squared distance from the origin, `x * x + y * y`, over every cell the robot stands on. The origin counts, so the answer is at least 0.
 
 ## Constraints
 

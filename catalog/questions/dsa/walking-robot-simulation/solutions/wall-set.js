@@ -14,7 +14,8 @@ function robotSim(commands, obstacles) {
                 if (walls.has(`${nx},${ny}`)) break;
                 x = nx;
                 y = ny;
-                best = Math.max(best, x * x + y * y);
+                const dist = x * x + y * y;
+                best = Math.max(best, dist);
             }
         }
     }
