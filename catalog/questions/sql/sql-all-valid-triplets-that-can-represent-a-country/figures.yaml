@@ -54,7 +54,22 @@ tables:
                CASE WHEN lower(trim(n.delegate_name)) <> lower(trim(s.delegate_name)) AND lower(trim(n.delegate_name)) <> lower(trim(r.delegate_name)) AND lower(trim(s.delegate_name)) <> lower(trim(r.delegate_name)) THEN 'keep' WHEN n.delegate_name <> s.delegate_name AND n.delegate_name <> r.delegate_name AND s.delegate_name <> r.delegate_name THEN 'lost' ELSE 'drop' END
         FROM north_delegates n CROSS JOIN south_delegates s CROSS JOIN reserve_delegates r
         ORDER BY n.delegate_name, s.delegate_name, r.delegate_name
-    kit_north: {dataset: repeated-name, sql: "SELECT entry_id, delegate_name FROM north_delegates ORDER BY entry_id"}
+    spelled:
+      dataset: case-and-space
+      sql: |
+        SELECT list, quote(delegate_name) FROM (
+          SELECT 1 AS place, 'north' AS list, entry_id, delegate_name FROM north_delegates
+          UNION ALL SELECT 2, 'south', entry_id, delegate_name FROM south_delegates
+          UNION ALL SELECT 3, 'reserve', entry_id, delegate_name FROM reserve_delegates)
+        ORDER BY place, entry_id
+    kit_lists:
+      dataset: repeated-name
+      sql: |
+        SELECT list, entry_id, delegate_name FROM (
+          SELECT 1 AS place, 'north' AS list, entry_id, delegate_name FROM north_delegates
+          UNION ALL SELECT 2, 'south', entry_id, delegate_name FROM south_delegates
+          UNION ALL SELECT 3, 'reserve', entry_id, delegate_name FROM reserve_delegates)
+        ORDER BY place, entry_id
     kit_rows:
       dataset: repeated-name
       sql: |
@@ -78,12 +93,11 @@ tables:
     kept_n: {value: true, sql: "SELECT COUNT(*) FROM north_delegates n, south_delegates s, reserve_delegates r WHERE n.delegate_name <> s.delegate_name AND n.delegate_name <> r.delegate_name AND s.delegate_name <> r.delegate_name"}
     two_n: {value: true, sql: "SELECT COUNT(*) FROM north_delegates n, south_delegates s, reserve_delegates r WHERE n.delegate_name <> s.delegate_name AND s.delegate_name <> r.delegate_name"}
     entry_n: {value: true, sql: "SELECT COUNT(*) FROM north_delegates n JOIN south_delegates s ON s.entry_id = n.entry_id JOIN reserve_delegates r ON r.entry_id = n.entry_id"}
-    left_n: {value: true, sql: "SELECT COUNT(*) FROM north_delegates n JOIN south_delegates s ON n.delegate_name <> s.delegate_name"}
     early_n: {value: true, sql: "SELECT COUNT(*) FROM north_delegates n JOIN south_delegates s ON n.delegate_name <> s.delegate_name CROSS JOIN reserve_delegates r"}
     lee: {value: true, dataset: case-and-space, sql: "SELECT s.delegate_name FROM south_delegates s JOIN reserve_delegates r ON r.delegate_name = s.delegate_name"}
     spaced: {value: true, dataset: case-and-space, sql: "SELECT quote(delegate_name) FROM south_delegates WHERE delegate_name <> trim(delegate_name)"}
     tidy: {value: true, dataset: case-and-space, sql: "SELECT DISTINCT quote(lower(trim(delegate_name))) FROM north_delegates"}
-    exact_drop: {value: true, dataset: case-and-space, sql: "SELECT COUNT(*) FROM north_delegates n, south_delegates s, reserve_delegates r WHERE n.delegate_name = s.delegate_name OR n.delegate_name = r.delegate_name OR s.delegate_name = r.delegate_name"}
+    tidy_n: {value: true, dataset: case-and-space, sql: "SELECT COUNT(DISTINCT delegate_name) FROM (SELECT delegate_name FROM north_delegates UNION SELECT delegate_name FROM south_delegates UNION SELECT delegate_name FROM reserve_delegates) WHERE lower(trim(delegate_name)) IN (SELECT lower(trim(delegate_name)) FROM north_delegates)"}
     exact_n: {value: true, dataset: case-and-space, sql: "SELECT COUNT(*) FROM north_delegates n, south_delegates s, reserve_delegates r WHERE n.delegate_name <> s.delegate_name AND n.delegate_name <> r.delegate_name AND s.delegate_name <> r.delegate_name"}
     kit: {value: true, dataset: repeated-name, sql: "SELECT DISTINCT delegate_name FROM north_delegates"}
     kit_n: {value: true, dataset: repeated-name, sql: "SELECT COUNT(*) FROM north_delegates"}
@@ -153,7 +167,7 @@ figures:
         built: "Here are the {{given.all_n}} choices again. Three names make three pairs: north and south, north and reserve, south and reserve."
         tested: "<> asks if two names differ, and each pair gets its own test. The query calls the lists n, s and r. In the top row n <> r is false: north and reserve are both {{given.ada}}."
         decided: "WHERE joins the three tests with AND, so one false is enough to drop a choice. Only {{given.kept_n}} of the {{given.all_n}} pass every test."
-        sorted: "ORDER BY sorts by north_name, then south_name, then reserve_name. These are the same {{given.kept_n}} choices we found by hand."
+        sorted: "SELECT names the three columns, and ORDER BY sorts by them, left to right. These {{given.kept_n}} rows were in order already, and they are the choices we found by hand."
     figures:
       - id: before
         form: grid
@@ -222,35 +236,41 @@ figures:
     look: sketch
     say:
       stages:
-        as-stored: "Other lists, with quote marks drawn so that a space shows: {{given.spaced}} ends in one. <> compares every character, so the only name in two lists is {{given.lee}}. {{given.exact_drop}} choices go, {{given.exact_n}} stay."
-        tidied: "LOWER makes the letters small and TRIM cuts spaces at the ends. Four different names all turn into {{given.tidy}}, so every choice repeats a name and the {{given.exact_n}} valid ones are lost."
+        spelled: "Here are other lists. The quote marks are drawn so that a space shows: {{given.spaced}} ends in one."
+        as-stored: "Our <> compares every character, so {{given.lee}} is the only name in two lists. The choices with {{given.lee}} twice go, and {{given.exact_n}} stay."
+        tidied: "Now add LOWER (small letters) and TRIM (no spaces at the ends), which our query doesn't have. {{given.tidy_n}} different names turn into {{given.tidy}}, so all {{given.exact_n}} valid choices are lost."
     figures:
+      - id: spellings
+        form: grid
+        title: the three lists
+        reveal: [{id: spelled, role: setup, label: the stored names}]
+        grid: {style: table, columns: [list, name], from: {each: "{{given.spelled}}", pick: ["[0]", "[1]"]}}
       - id: raw
         form: grid
         title: compared as stored
-        reveal: [{id: as-stored, role: setup, label: the stored names}]
+        reveal: [{id: as-stored, role: answer, label: the choices our query keeps}]
         grid: {style: table, columns: [north, south, reserve, result], from: {each: "{{given.stored}}", pick: ["[0]", "[1]", "[2]", "[3]"], tones: *verdict}}
       - id: cleaned
         form: grid
         title: after LOWER and TRIM
         reveal: [{id: tidied, role: answer, label: the tidied names}]
         grid: {style: table, columns: [north, south, reserve, result], from: {each: "{{given.stored}}", pick: ["[4]", "[5]", "[6]", "[7]"], tones: [{is: lost, tone: bad}, {is: drop, tone: muted}]}}
-    rows: [[raw, cleaned]]
+    rows: [[spellings, raw], [cleaned]]
 
   - id: twice
     title: One name entered twice
     look: sketch
     say:
       stages:
-        two-entries: "In these lists {{given.kit}} has {{given.kit_n}} rows in north. South and reserve have one row each. We pick entries, and each row is one."
+        two-entries: "Here are other lists. {{given.kit}} has {{given.kit_n}} rows in north, and each row is its own entry. We pick entries, so either row can go into a choice."
         both-kept: "Each {{given.kit}} row makes its own choice, so {{given.kit_n}} rows come back. They look the same, and both belong in the answer."
         one-lost: "DISTINCT keeps one row of each kind, so it throws away a valid choice."
     figures:
-      - id: knorth
+      - id: klists
         form: grid
-        title: north_delegates
+        title: the three lists
         reveal: [{id: two-entries, role: setup, label: a name with two rows}]
-        grid: {style: table, columns: [entry_id, delegate_name], from: {each: "{{given.kit_north}}", pick: ["[0]", "[1]"], tones: &kits [{is: Kit, tone: c1}]}}
+        grid: {style: table, columns: [list, entry_id, name], from: {each: "{{given.kit_lists}}", pick: ["[0]", "[1]", "[2]"], tones: &kits [{is: Kit, tone: c1}]}}
       - id: both
         form: grid
         title: our query
@@ -261,7 +281,7 @@ figures:
         title: with DISTINCT
         reveal: [{id: one-lost, role: answer, label: the repeat removed}]
         grid: {style: table, columns: [north, south, reserve], from: {each: "{{given.kit_once}}", pick: ["[0]", "[1]", "[2]"], tones: *kits}}
-    rows: [[knorth, both, once]]
+    rows: [[klists, both], [once]]
     marks:
       - {id: short-one, kind: highlight, at: ["once:0/*"], tone: bad, reveal: one-lost}
 
@@ -270,8 +290,8 @@ figures:
     look: sketch
     say:
       stages:
-        first-join: "The first ON tests north against south. {{given.ben}} with {{given.ben}} fails, so that pair goes before any reserve name joins it."
-        second-join: "The {{given.left_n}} pairs left meet {{given.list_n}} reserve rows each, so {{given.early_n}} choices are tested, not {{given.all_n}}. The second ON holds the other two tests, and the same {{given.kept_n}} choices pass."
+        first-join: "Another way to write the query puts the tests in ON. The first ON tests north against south, so {{given.ben}} with {{given.ben}} goes before any reserve name joins it."
+        second-join: "The pairs left meet {{given.list_n}} reserve rows each, so {{given.early_n}} choices are tested, not {{given.all_n}}. The second ON holds the other two tests, and the same {{given.kept_n}} choices pass."
     figures:
       - id: ptwo
         form: grid

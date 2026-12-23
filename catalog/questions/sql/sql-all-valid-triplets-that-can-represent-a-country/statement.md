@@ -1,6 +1,6 @@
 A council picks three delegates for a meeting, one from each of three lists: `north_delegates`, `south_delegates` and `reserve_delegates`. Each row is one entry, and `delegate_name` is never NULL.
 
-Return every way to pick one entry from each list so that the three names are all different. No two of them may be the same.
+Return every way to pick one entry from each list so that no two of the three names are the same.
 
 - Names are compared exactly as stored. `'Ada'`, `'ada'` and `'Ada '` with a space at the end are three different names.
 - A name can be in one list more than once. Each entry counts on its own, so the same three names can come back in more than one row.
