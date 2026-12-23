@@ -1,0 +1,160 @@
+# Practice on your own: the plan, and the checkpoints a design must pass, three hints each.
+brief: Design a lock service that many applications use to decide which one of them may touch a shared thing. Two holders at once is never acceptable, even while the network is split. A crashed holder's lock frees itself within about half a minute. At peak there are {{locks_held}}, and {{grant_rate}}.
+plan:
+- part: 'Scope: wait or let someone in, and what the lock protects'
+  minutes: 5
+- part: One server, and a holder that crashes
+  minutes: 7
+- part: Slow replies, late writes and repeats
+  minutes: 12
+- part: A dead server, a split network and a new leader
+  minutes: 12
+- part: Size, and handing the lock over
+  minutes: 9
+checkpoints:
+- id: same-moment
+  case: Ash and Birch ask for "prices" at the same moment. What does each one hear?
+  passes: One gets the lock and the other hears that it's held, because the check and the write are one step.
+  steps:
+  - one-server
+  hints:
+  - What if both look before either one writes?
+  - Make the check and the write one step, in one place.
+  - Add the row for "prices" only if there isn't one. Whoever adds it has the lock.
+- id: power-loss
+  case: Ash takes "prices" and its machine loses power. When can Birch have the lock, and who has to act?
+  passes: After a fixed time without a renewal, such as {{lease_s}}, and nobody has to act.
+  steps:
+  - lease
+  hints:
+  - Nobody can tell the service that Ash is gone.
+  - The lock has to end by itself.
+  - Give it for a short time, and let a live holder renew it.
+- id: long-job
+  case: The job runs for three hours. Does it keep its lock the whole time?
+  passes: Yes. It renews every few seconds, and one lost renewal does no harm.
+  steps:
+  - lease
+  hints:
+  - Does the worker know in advance how long it needs?
+  - A holder can ask for more time while it works.
+  - Renew every {{renew_s}}, with a limit of {{lease_s}}.
+- id: slow-answer
+  case: The service's answer takes 4 seconds to reach Ash. At what second does Ash stop, if no renewal is answered?
+  passes: At second 12, counting from when it sent the request. Never at second 19.
+  steps:
+  - stop-early
+  hints:
+  - Which came first, Ash's send or the service's count?
+  - Count from the send, not from the answer.
+  - Take the lock's {{lease_s}} from the send, and stop {{margin_s}} early.
+- id: frozen-machine
+  case: Ash freezes at second 4, wakes at second 24, and sends its write. Birch has the lock. What happens to the write?
+  passes: The price store refuses it, because Ash's number is below Birch's.
+  steps:
+  - fence
+  hints:
+  - Can Ash, or the lock service, stop a write that's already on its way?
+  - The store needs a way to tell an old holder from a new one.
+  - Number the grants upward, send the number with each write, and refuse a smaller one.
+- id: first-act
+  case: Birch has just got the lock. What does it do before it reads the prices, and why?
+  passes: It saves its number in the store, so an old write is either already there to be read, or refused.
+  steps:
+  - fence
+  - read-then-write
+  hints:
+  - When does the store first hear about Birch?
+  - Think of Ash's write landing between Birch's read and Birch's write.
+  - Save the number first, then read.
+- id: late-copy
+  case: Ash releases its lock twice, and the second copy arrives after Birch has the lock. Does Birch keep it?
+  passes: Yes. The release names Ash's grant, and the row has Birch's number.
+  steps:
+  - safe-retry
+  hints:
+  - What does your release say, exactly?
+  - A lock's name isn't enough, and neither is a worker's.
+  - Put the grant's number on every release and renewal.
+- id: lost-grant
+  case: The leader gives Birch the lock and dies at once. Does the next leader know, and what number does it give out next?
+  passes: It knows, and its next number is higher than Birch's.
+  steps:
+  - majority
+  hints:
+  - Where was the grant saved when Birch got its answer?
+  - One disk isn't enough, and neither is a copy made a moment later.
+  - Answer only when two of the three copies have saved it.
+- id: cut-off
+  case: The leader is cut off from both other copies, and Ash asks it to renew. What does it answer?
+  passes: That it's unavailable. Ash stops at its stop point.
+  steps:
+  - split
+  hints:
+  - What might the other two have done?
+  - It can't save anything on a second copy.
+  - Without a majority, it answers no one.
+- id: takeover
+  case: Ash renews at second 10. The leader dies at 11, and Copy 2 leads from 13. What's the earliest second at which Birch can get "prices", if Ash is silent?
+  passes: Second 28, a full {{lease_s}} after Copy 2 started to lead.
+  steps:
+  - new-leader
+  hints:
+  - Does Copy 2 know how much time Ash has left?
+  - Assume the most it could be.
+  - Start a full lease on Copy 2's own clock at second 13.
+- id: heaviest-work
+  case: With {{locks_held}}, what does your service do most often, and does it go to disk?
+  passes: Renewals, at {{renew_rate}}, and they stay in memory.
+  steps:
+  - renewals
+  hints:
+  - How often does each holder renew?
+  - Would a new leader ever read the last renewal?
+  - Keep renewals in memory, after checking with a majority that you still lead.
+- id: one-lock-one-group
+  case: You split the locks over groups. Can Ash and Birch ever ask two different groups for "prices"?
+  passes: No. The lock's name picks the group. If a lock moves, its old group stops first.
+  steps:
+  - groups
+  - move-locks
+  hints:
+  - What decides which group a request goes to?
+  - It must be something Ash and Birch have in common.
+  - Hash the lock's name.
+- id: crowd
+  case: 1,000 workers wait for one lock, and it comes free. How many requests arrive?
+  passes: One. Only the first in line is told, and it sends a fresh request.
+  steps:
+  - waiting
+  hints:
+  - How many of them can win?
+  - Telling all of them wakes 999 for nothing.
+  - Keep a line for each lock, and tell the first. If it doesn't ask soon, tell the next.
+self_check:
+  mid:
+  - I made the check and the write one step.
+  - I made the lock run out, and let a live holder renew it.
+  - I said what the holder does when its renewals get no answer.
+  - I kept more than one copy of the table.
+  senior:
+  - I brought up the frozen holder, and had the store refuse its write.
+  - I made every request safe to send twice.
+  - I answered only once two of three copies had saved the change.
+  - I explained why a cut-off leader must refuse.
+  - I worked out the renewals a second.
+  staff:
+  - I showed why a new leader waits a full lease, and summed the worst wait.
+  - I kept renewals off the disk without letting a replaced leader answer.
+  - I put each copy on its own machine, and said how to add a group.
+  - I covered a stuck job, and many locks ending at once.
+variants:
+- id: leader-of-a-job
+  title: Pick one leader among many workers
+  change: A hundred workers must agree on which one of them leads, and all must know who it is. What changes, and what stays the same?
+- id: shared-locks
+  title: Many readers or one writer
+  change: Many readers may hold a lock together, and a writer needs it alone. What does the row hold, and how do you keep writers from waiting for ever?
+- id: small-shop
+  title: One database and fifty workers
+  change: The shop has one database and fifty workers, and no time to run a new service. How much of this do you still need?

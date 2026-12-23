@@ -20,19 +20,16 @@ given:
   count_end: 25
   birch_from: 25
   axis_end: 32
+  died_at: 11
   elected_at: 13
   fresh_end: 28
   crowd: 1000
-  ash_takes: takes the lock
-  birch_takes: takes the lock
-  birch_first: reads the prices
-  ash_writes: writes its old prices
   worker_note: Ash and Birch
-  table_note: name and holder
   store_note: what the lock protects
   ask: 'take, release'
   write: 'read, write'
-  leader_note: puts changes in order
+  leader_name: Lock server
+  leader_note: 'a row: name, holder'
   sync: each change
 
 figures:
@@ -65,7 +62,7 @@ figures:
   - id: lease
     role: answer
     label: a lock ends unless it's renewed
-    given: {table_note: 'holder, time left', ask: 'take, renew, release'}
+    given: {leader_note: 'holder, time left', ask: 'take, renew, release'}
   - id: stop-early
     role: answer
     label: workers count from the send and stop early
@@ -73,55 +70,45 @@ figures:
   - id: fence
     role: answer
     label: each grant has a number, and the store checks it
-    given: {table_note: 'holder, number, time', store_note: refuses smaller numbers, write: write with a number}
+    given: {leader_note: 'holder, number, time', store_note: refuses smaller numbers, write: write with a number}
   - id: majority
     role: answer
     label: three copies in place of one server
-    drop: [server, table]
+    given: {leader_name: 'Copy 1, leader', leader_note: orders the changes}
   - id: renewals
     role: answer
     label: renewals stay in the leader's memory
-    given: {leader_note: lease ends in memory, sync: 'changes, checks'}
+    given: {leader_note: times in memory, sync: 'save, check'}
   - id: groups
     role: answer
     label: the locks split by name over groups
   - id: waiting
     role: answer
     label: the leader keeps a line for each lock
-    given: {leader_note: 'lease ends, waiting line', ask: 'take, renew, wait'}
+    given: {leader_note: times and waiting lines, ask: 'take, renew, wait'}
   network:
     style: system
     nodes:
     - {id: workers, label: Workers, kind: client, note: '{{given.worker_note}}', layer: 0}
-    - {id: server, label: Lock server, kind: service, lane: write, note: one answer for a lock, layer: 1}
-    - {id: table, label: Lock table, kind: database, note: '{{given.table_note}}', layer: 2}
     - {id: others, label: The other groups, kind: service, lane: write, note: other lock names, reveal: groups, layer: 1}
-    - {id: leader, label: '{{given.copy_a}}, the leader', kind: service, lane: write, note: '{{given.leader_note}}', reveal: majority, layer: 1}
+    - {id: leader, label: '{{given.leader_name}}', kind: service, lane: write, note: '{{given.leader_note}}', layer: 1}
     - {id: second, label: '{{given.copy_b}}', kind: service, lane: write, note: saves each change, reveal: majority, layer: 2}
     - {id: third, label: '{{given.copy_c}}', kind: service, lane: write, note: saves each change, reveal: majority, layer: 2}
     - {id: store, label: Price store, kind: database, note: '{{given.store_note}}', layer: 1}
     edges:
-    - {from: workers, to: server, label: '{{given.ask}}'}
-    - {from: server, to: table, label: check and write}
     - {from: workers, to: store, label: '{{given.write}}'}
-    - {from: workers, to: leader, label: '{{given.ask}}', reveal: majority}
+    - {from: workers, to: leader, label: '{{given.ask}}'}
     - {from: leader, to: second, label: '{{given.sync}}', reveal: majority}
     - {from: leader, to: third, label: '{{given.sync}}', reveal: majority}
     - {from: workers, to: others, label: other names, reveal: groups}
     - {from: workers, to: second, label: 'who leads?', reveal: groups}
-  marks:
-  - {kind: cross, at: [server], reveal: majority}
 
 - id: late-write
   form: sequence
-  title: Ash pauses, and Birch takes over
+  title: "Ash pauses, and Birch takes over"
   look: sketch
   reveal:
-  - {id: problem, role: example, label: 'Ash wakes and sends the write it was about to send'}
-  - id: refused
-    role: answer
-    label: each grant has a number, and the store checks it
-    given: {ash_takes: 'gets number 33', birch_takes: 'gets number 41', birch_first: 'saves 41, then reads', ash_writes: 'old prices, with 33'}
+  - {id: problem, role: example, label: Ash wakes and sends the write it was about to send}
   sequence:
     actors:
     - {id: ash, label: Ash, kind: client}
@@ -129,14 +116,35 @@ figures:
     - {id: birch, label: Birch, kind: client}
     - {id: prices, label: Prices, kind: database}
     messages:
-    - {from: ash, to: lock, label: '{{given.ash_takes}}'}
+    - {from: ash, to: lock, label: takes the lock}
     - {from: ash, label: 'pauses at second {{given.pause_at}}'}
     - {from: lock, label: "Ash's time ends at second {{given.end_at}}"}
-    - {from: birch, to: lock, label: '{{given.birch_takes}}'}
-    - {from: birch, to: prices, label: '{{given.birch_first}}'}
+    - {from: birch, to: lock, label: takes the lock}
+    - {from: birch, to: prices, label: reads the prices}
     - {from: ash, label: 'wakes at second {{given.wake_at}}'}
-    - {from: ash, to: prices, label: '{{given.ash_writes}}', tone: bad}
-    - {from: prices, to: ash, label: 'refused: {{given.ash_no}} is below {{given.birch_no}}', reply: true, tone: good, reveal: refused}
+    - {from: ash, to: prices, label: writes its old prices, tone: bad}
+
+- id: numbered-write
+  form: sequence
+  title: The same pause, with a number on each grant
+  look: sketch
+  reveal:
+  - {id: refused, role: answer, label: "each grant has a number, and the store checks it"}
+  sequence:
+    actors:
+    - {id: ash, label: Ash, kind: client}
+    - {id: lock, label: Lock service, kind: service}
+    - {id: birch, label: Birch, kind: client}
+    - {id: prices, label: Prices, kind: database}
+    messages:
+    - {from: ash, to: lock, label: 'gets number {{given.ash_no}}'}
+    - {from: ash, label: 'pauses at second {{given.pause_at}}'}
+    - {from: lock, label: "Ash's time ends at second {{given.end_at}}"}
+    - {from: birch, to: lock, label: 'gets number {{given.birch_no}}'}
+    - {from: birch, to: prices, label: 'saves {{given.birch_no}}, then reads'}
+    - {from: ash, label: 'wakes at second {{given.wake_at}}'}
+    - {from: ash, to: prices, label: 'old prices, with {{given.ash_no}}', tone: bad}
+    - {from: prices, to: ash, label: 'refused: {{given.ash_no}} is below {{given.birch_no}}', reply: true, tone: good}
 
 - id: two-asks
   form: sequence
@@ -171,10 +179,6 @@ figures:
   look: clean
   reveal:
   - {id: lease, role: answer, label: 'the last renewal, and the time that follows it'}
-  - id: new-leader
-    role: answer
-    label: the leader dies and another starts a full count
-    given: {count_end: 11, birch_from: 28}
   chart:
     x: {kind: number, label: seconds}
     bands:
@@ -189,17 +193,42 @@ figures:
       tone: accent
       spans:
       - {start: '{{given.zero}}', end: '{{given.count_end}}'}
+    - id: birch
+      label: 'Birch can have it, if Ash is gone'
+      tone: good
+      spans:
+      - {start: '{{given.birch_from}}', end: '{{given.axis_end}}'}
+
+- id: leader-line
+  form: chart
+  title: '"prices" when its leader dies too'
+  look: clean
+  reveal:
+  - {id: new-leader, role: answer, label: 'the old leader''s count, and the new one''s'}
+  chart:
+    x: {kind: number, label: seconds}
+    bands:
+    - id: asks
+      label: Ash asks, then renews
+      spans:
+      - {start: '{{given.renew_at[0]}}', end: '{{given.renew_at[0]}}'}
+      - {start: '{{given.renew_at[1]}}', end: '{{given.renew_at[1]}}'}
+      - {start: '{{given.renew_at[2]}}', end: '{{given.renew_at[2]}}'}
+    - id: count
+      label: The old leader keeps it
+      tone: accent
+      spans:
+      - {start: '{{given.zero}}', end: '{{given.died_at}}'}
     - id: fresh
       label: The new leader keeps it
       tone: accent
-      reveal: new-leader
       spans:
       - {start: '{{given.elected_at}}', end: '{{given.fresh_end}}'}
     - id: birch
       label: 'Birch can have it, if Ash is gone'
       tone: good
       spans:
-      - {start: '{{given.birch_from}}', end: '{{given.axis_end}}'}
+      - {start: '{{given.fresh_end}}', end: '{{given.axis_end}}'}
 
 - id: slow-reply
   form: chart
@@ -246,8 +275,8 @@ figures:
     - {from: ash, label: sends it again}
     - {from: birch, to: lock, label: 'may I have "prices"?'}
     - {from: lock, to: birch, label: 'yes, {{given.birch_no}}', reply: true}
-    - {from: ash, to: lock, label: 'release {{given.ash_no}}, late', async: true, reveal: late}
-    - {from: lock, label: 'the row says {{given.birch_no}}: do nothing', tone: good, reveal: late}
+    - {from: ash, to: lock, label: 'release {{given.ash_no}}', async: true, reveal: late}
+    - {from: lock, label: 'late, and the row says {{given.birch_no}}: ignore', tone: good, reveal: late}
 
 - id: lost-grant
   form: row
@@ -303,42 +332,42 @@ figures:
         name: '{{given.copy_a}} and Ash'
         shapes:
         - 'rect 20 40 130 56 round'
-        - 'text 40 74 15 {{given.copy_a}}'
+        - 'text 56 58 15 {{given.copy_a}}'
         - 'rect 20 200 130 50 round'
-        - 'text 66 230 15 Ash'
+        - 'text 66 215 15 Ash'
         - 'arrow 84 200 84 98'
-        - 'text 94 152 13 renew?'
+        - 'text 94 140 13 renew?'
       - id: cut
         name: the split
         tone: bad
         shapes:
-        - 'line 214 20 200 60 220 100 202 140 220 180 202 220 214 266 dashed'
-        - 'text 166 290 13 no messages cross'
+        - 'line 214 40 200 70 220 100 202 140 220 180 202 220 214 266 dashed'
+        - 'text 160 278 13 no messages cross'
       - id: right
         name: Copies 2 and 3 and Birch
         shapes:
         - 'rect 280 40 130 56 round'
-        - 'text 300 74 15 {{given.copy_b}}'
+        - 'text 316 58 15 {{given.copy_b}}'
         - 'rect 480 40 130 56 round'
-        - 'text 500 74 15 {{given.copy_c}}'
+        - 'text 516 58 15 {{given.copy_c}}'
         - 'rect 280 200 130 50 round'
-        - 'text 322 230 15 Birch'
+        - 'text 322 215 15 Birch'
         - 'arrow 344 200 344 98'
-        - 'text 354 152 13 may I have a lock?'
+        - 'text 354 140 13 may I have a lock?'
       - id: vote
         name: '{{given.copy_c}}''s vote'
         reveal: votes
         tone: good
         shapes:
         - 'arrow 478 68 414 68'
-        - 'text 424 54 13 a vote'
-        - 'text 280 26 14 leads: two of three'
+        - 'text 422 44 13 a vote'
+        - 'text 270 12 14 leads: two of three'
       - id: refused
         name: '{{given.copy_a}} can''t save'
         reveal: votes
         tone: bad
         shapes:
-        - 'text 20 26 14 saves nothing: one of three'
+        - 'text 6 12 14 saves nothing: one of three'
 
 - id: write-load
   form: chart
@@ -381,37 +410,37 @@ figures:
         - 'circle 82 150 6 fill'
         - 'circle 56 174 6 fill'
         - 'arrow 100 138 146 138'
-        - 'text 12 80 13 about {{renewals_per_check}}'
+        - 'text 4 72 13 about {{renewals_per_check}}'
       - id: leader
         name: the leader
         shapes:
         - 'rect 150 92 140 92 round'
-        - 'text 168 124 15 the leader'
-        - 'text 168 150 13 holds them'
+        - 'text 178 112 15 the leader'
+        - 'text 184 140 13 holds them'
       - id: ask
         name: the check
         reveal: check
         tone: accent
         shapes:
         - 'arrow 292 114 456 114'
-        - 'text 296 102 13 am I still your leader?'
+        - 'text 300 88 13 am I still your leader?'
       - id: copies
         name: the other copies
         reveal: check
         shapes:
         - 'rect 460 72 130 56 round'
-        - 'text 490 106 15 {{given.copy_b}}'
+        - 'text 500 90 15 {{given.copy_b}}'
         - 'rect 460 152 130 56 round'
-        - 'text 490 186 15 {{given.copy_c}}'
+        - 'text 500 170 15 {{given.copy_c}}'
       - id: 'yes'
         name: the answer
         reveal: answer
         tone: good
         shapes:
         - 'arrow 456 166 294 166'
-        - 'text 346 156 13 yes'
+        - 'text 362 142 13 yes'
         - 'arrow 220 188 220 232'
-        - 'text 130 254 14 every one of them is renewed'
+        - 'text 120 238 14 every one of them is renewed'
 
 - id: next-in-line
   form: picture
@@ -428,7 +457,7 @@ figures:
         shapes:
         - 'text 20 30 15 Tell everyone'
         - 'rect 20 90 90 60 round'
-        - 'text 38 125 14 leader'
+        - 'text 44 111 14 leader'
         - 'arrow 112 104 206 62'
         - 'arrow 112 114 206 98'
         - 'arrow 112 122 206 134'
@@ -447,14 +476,14 @@ figures:
         - 'line 330 20 330 220 dashed'
         - 'text 360 30 15 Tell the first in line'
         - 'rect 360 90 90 60 round'
-        - 'text 378 125 14 leader'
+        - 'text 384 111 14 leader'
         - 'arrow 452 120 494 120'
         - 'circle 510 120 9 fill'
-        - 'text 490 98 13 Birch'
+        - 'text 494 84 13 Birch'
         - 'circle 540 120 9'
         - 'circle 568 120 9'
         - 'circle 596 120 9'
-        - 'text 534 154 13 keep waiting'
+        - 'text 528 138 13 keep waiting'
         - 'text 360 214 13 one asks, and gets it'
 
 - id: flow-write
@@ -570,8 +599,8 @@ figures:
   - {id: saves-first, role: answer, label: Birch saves its number and then reads}
   sequence:
     frames:
-    - {id: before, label: Birch reads first}
-    - {id: after, label: Birch saves its number first}
+    - {id: before, label: read first}
+    - {id: after, label: save first}
     actors:
     - {id: ash, label: Ash, kind: client}
     - {id: prices, label: Prices, kind: database}
@@ -599,36 +628,35 @@ figures:
         name: the old group
         shapes:
         - 'rect 20 50 200 130 round'
-        - 'text 40 80 15 the old group'
+        - 'text 40 62 15 the old group'
         - 'rect 40 96 70 60'
-        - 'text 52 131 13 stays'
+        - 'text 58 117 13 stays'
       - id: range
         name: the names that move
         shapes:
         - 'rect 124 96 76 60'
-        - 'text 136 122 13 these'
-        - 'text 136 140 13 names'
+        - 'text 142 108 13 these'
+        - 'text 142 126 13 names'
       - id: stop
         name: the stop
         reveal: stopped
         tone: bad
         shapes:
-        - 'line 124 96 200 156'
-        - 'line 200 96 124 156'
-        - 'text 20 210 14 stops, and saves that first'
+        - 'rect 118 90 88 72 dashed'
+        - 'text 20 196 14 stops, and saves that first'
       - id: go
         name: the rows on their way
         reveal: moved
         shapes:
         - 'arrow 224 126 396 126'
-        - 'text 232 112 13 rows and last number'
+        - 'text 232 98 13 rows and last number'
       - id: new
         name: the new group
         reveal: moved
         shapes:
         - 'rect 400 50 200 130 round'
-        - 'text 420 80 15 the new group'
+        - 'text 420 62 15 the new group'
         - 'rect 420 96 160 60 fill'
-        - 'text 432 122 13 these names,'
-        - 'text 432 140 13 fresh leases'
-        - 'text 400 210 14 counts on from there'
+        - 'text 446 108 13 these names,'
+        - 'text 446 126 13 fresh leases'
+        - 'text 400 196 14 counts on from there'

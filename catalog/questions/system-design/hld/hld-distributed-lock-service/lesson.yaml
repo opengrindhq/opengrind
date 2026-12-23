@@ -1,0 +1,311 @@
+# Sam's lesson for the lock service: one entry per outline step, in its order, written ahead for speech.
+# Numbers are {{id}} from numbers.yaml; a board is a figure, figure@group, or map@step.
+steps:
+- step: one-server
+  frame: A price job reads a shop's prices, works out new ones and writes them back. It runs on two machines, Ash and Birch. If both run it at once, the second write wipes out the first.
+  ask: Ash and Birch both want to run the price job. What's the simplest way to let only one of them in?
+  answers:
+    right:
+    - One lock server with a table. A worker asks it to add a row for "prices" if there isn't one, and the row holds the lock.
+    - Something both can reach, which checks that nobody has the lock and records the holder in one step.
+    wrong:
+    - says: Read the row, and if it's empty, write your name in it
+      breaks: Both can read an empty row before either writes, and both go in.
+      shows: two-asks@apart
+    - says: A lock inside the job's own code
+      breaks: Ash and Birch are different machines, and neither sees the other's memory.
+    - says: Run the job on one machine only
+      breaks: Then nothing takes over when that machine dies, which is why there are two.
+  hint: They're on two machines. What could both of them ask, and what does it need to write down?
+  beats:
+  - say: Put one lock server between them, with a table. Each lock that's held has a row, with its name and its holder.
+    board: map@one-server
+    note: 'one row: the lock and its holder'
+  - say: To take "prices", a worker asks the server to add the row, if there isn't one yet. To release it, the row is deleted.
+  - say: Say each worker reads first and writes after. Both read no row, both write, and both go in.
+    board: two-asks@apart
+  - say: So the server does the check and the write as one step. Ash's row is added, and Birch is told it's held. The row is on disk before the server answers.
+    board: two-asks@together
+    note: check and write in one step
+  - say: 'That promise has a name: mutual exclusion. Only one worker is let in at a time.'
+    note: mutual exclusion
+  - say: For now, a worker that's refused asks again every second. We follow this one lock through every failure first, and count how many there are later.
+  term: mutual-exclusion
+- step: lease
+  frame: Ash takes "prices", and its machine loses power. The row stays, and Birch waits for ever.
+  ask: Ash crashes while it holds the lock. How does Birch ever get it?
+  answers:
+    right:
+    - The lock runs out by itself after a while, unless the holder keeps renewing it.
+    - Give it a time limit, and let a live holder extend it.
+    wrong:
+    - says: Free it as soon as one renewal is missed
+      breaks: One lost message takes the lock from a healthy worker.
+    - says: Ask Ash if it's still alive
+      breaks: No answer doesn't tell a crash from a slow network.
+    - says: Give it a limit of an hour
+      breaks: A crash blocks the job for up to an hour, and a job that runs longer still loses its lock.
+  hint: Nobody can tell the server that Ash is gone. What could happen without anyone saying anything?
+  beats:
+  - say: The lock has to end by itself. A lock that ends unless its holder renews it is called a lease.
+    note: 'lease: ends unless renewed'
+  - say: Ours lasts {{lease_s}}. A holder renews every {{renew_s}} for as long as it works, and each renewal starts the {{lease_s}} again.
+    board: map@lease
+  - say: Here Ash asks at second 0, renews at 5 and 10, and then dies. The server keeps the lock for it until second 25. Then Birch can have it.
+    board: lease-line
+  - say: The length is a trade. A shorter lease frees a dead holder's lock sooner. But it sends more renewals, and a healthy holder loses its lock over a smaller hiccup.
+  - say: One warning. A job that hangs while something beside it keeps renewing would hold the lock for ever. So renew only while the job makes progress, and set a longest hold.
+  term: lease
+- step: stop-early
+  frame: The server ends the lease on its own clock. So the holder has to know when to stop, before Birch is let in.
+  ask: The reply that gives Ash its lease took 4 seconds to arrive. When should Ash stop working?
+  answers:
+    right:
+    - A little before the lease's length has passed since it sent the request.
+    - It counts from the send, not from the reply, and stops early to be safe.
+    wrong:
+    - says: When the lease's time has passed since the reply
+      breaks: The server started counting before the reply left. Ash would work until second 19, and Birch can be in from second 15.
+      shows: slow-reply@reply
+    - says: At the clock time the server sends back
+      breaks: Clocks on two machines disagree. If Ash's is behind, it stops too late.
+    - says: Let whatever the lock protects refuse Ash's write
+      breaks: Not yet as the only answer. It may well catch a late write, and we get there next. But a healthy worker shouldn't still be working when Birch starts.
+  hint: Ash doesn't know when the server started counting. What moment does it know for sure came earlier?
+  beats:
+  - say: Ash sends its request at second 0, and the reply comes at second 4. If it counts {{lease_s}} from the reply, it works until second 19. The server may have given the lock away at 15.
+    board: slow-reply@reply
+  - say: So Ash counts from the moment it sent the request. The server can only have started later, so Ash's count runs out first.
+    note: count from the send
+  - say: 'It also stops {{margin_s}} early. That''s its safety margin: time to finish the write it''s in, and to cover clocks that run at slightly different speeds.'
+    note: 'safety margin: {{margin_s}}'
+  - say: So Ash stops at second 12. Before then it has two tries at a renewal, at seconds 5 and 10. Each answered one moves the stop point to {{stop_after_s}} after that send.
+    board: slow-reply@send
+  - say: If no renewal is answered, Ash stops, even if the server is fine. It may give up a lock it still holds, and that's the cost.
+    board: map@stop-early
+  term: safety-margin
+- step: fence
+  frame: All that works only while Ash is running. Say its whole machine pauses at second 4 and wakes at 24. Ash doesn't know any time has passed, and its next instruction is the write.
+  ask: Ash wakes from a long pause and sends its write. Who can stop that write, and what do they need to know?
+  answers:
+    right:
+    - The price store. Give each grant a number that only goes up, send it with every write, and let the store refuse a smaller one.
+    - The store itself, if it can tell an older holder from a newer one.
+    wrong:
+    - says: Ash checks its clock just before it writes
+      breaks: The pause can fall right after the check.
+      shows: late-write
+    - says: Ash asks the lock server just before it writes
+      breaks: It's the same gap. And the write itself can be held up on the network.
+    - says: Make the lease longer than any pause
+      breaks: A pause has no upper limit, and every crash would block the job for longer.
+  hint: Ash can't stop itself, and the lock server never sees the write. Who does?
+  beats:
+  - say: Here's the pause again. Ash's lock ends at second 15 and Birch takes over. At 24, Ash sends its old prices. Neither Ash nor the lock server can stop that.
+    board: late-write
+  - say: The price store can. So the lock server numbers its grants, with one counter that only goes up. Ash gets 33, and Birch, later, gets 41.
+    note: a later grant, a bigger number
+  - say: Every write carries its number. The store keeps the highest it has seen for this lock, and refuses a smaller one. It checks and writes in one step. 33 is below 41, so Ash's write is refused.
+    board: numbered-write
+  - say: That number is called a fencing token.
+    note: fencing token
+  - say: The store only knows about Birch once it has seen 41. So Birch's first act is to save its number in every store it will write to. Only then does it read the prices.
+    note: save the number, then read
+  - say: The cost falls on whatever the lock protects. It has to keep a number and check it. An outside email service can't, so it isn't safe from a late call.
+    board: map@fence
+  term: fencing-token
+- step: safe-retry
+  frame: So far, every message got through. Now the server gives Ash the lock and the reply is lost. Ash asks again, and is told the lock is held. It's held by Ash.
+  ask: Ash's release got no reply, so Ash sends it again. What could go wrong, and what should the release say?
+  answers:
+    right:
+    - The second release could arrive after Birch has the lock. It must carry Ash's number, so that it frees only that grant.
+    - It should name the exact grant. Then a late copy does nothing.
+    wrong:
+    - says: Put the worker's name on it
+      breaks: That isn't enough. If Ash itself has the lock again by then, its own old release frees it.
+    - says: Never retry, and wait for the lease to run out
+      breaks: Each lost reply then blocks the job for a whole lease.
+    - says: If the same worker asks again, let it in
+      breaks: Two jobs on Ash's machine would both get in, and neither would know.
+  hint: The network may hold on to that second copy for a while. Who could have the lock when it lands?
+  beats:
+  - say: Ash releases 33 and the reply is lost, so it sends it again. The network holds on to that copy. Meanwhile Birch takes the lock as 41.
+    board: late-release@sent
+  - say: Then the old copy lands. It says release 33, and the row says 41. So nothing happens. If it had said only "prices", Birch would have lost its lock.
+    board: late-release@late
+    note: name the grant, not the lock
+  - say: Renewals carry the number too. An acquire, the request that takes a lock, has no number yet. So it carries an id that Ash made up, and the row keeps it. The same id again gets the same grant back.
+  - say: 'A request like that is idempotent: safe to send twice, because the second copy changes nothing. Ash still counts its time from the first send.'
+    note: 'idempotent: safe to send twice'
+  term: idempotent
+- step: majority
+  frame: The lock now survives anything a worker or a message can do. But every fact about it is on one machine.
+  ask: The lock server dies right after it gives Birch the lock. What must be true for the next server to know?
+  answers:
+    right:
+    - The grant must be saved on another machine before the server answers.
+    - Keep three copies, and answer only when two have saved the change.
+    wrong:
+    - says: A standby that copies the table every second
+      breaks: A grant from the last second is lost. Cedar, a third worker, gets the same lock, with the same number.
+      shows: lost-grant@standby
+    - says: Restart the server and read its disk
+      breaks: Every holder has to stop until the machine is back. And if the disk is gone, so is every grant.
+    - says: One standby that must save every change too
+      breaks: Nothing is lost, but if either machine stops, no lock can be granted.
+  hint: When does Birch start relying on its grant? What should already have happened by then?
+  beats:
+  - say: Take a standby that copies the table a moment late. The server gives Birch 41 and dies. The standby thinks "prices" is free, and gives Cedar 41 as well. The store can't tell them apart.
+    board: lost-grant@standby
+  - say: So keep {{copies}}, one in each zone. One is the leader. It puts the changes in order and sends each to the others.
+    board: map@majority
+  - say: A change counts only when {{quorum}} of the {{copies}} have it on disk, the leader included. Only then does the leader answer.
+    note: two of three, then answer
+  - say: Now lose any one copy. At least one that's left has every grant ever answered.
+    board: lost-grant@two-saved
+  - say: 'Enough copies to decide are called a quorum. Ours is a majority, and any two majorities share a copy. That''s why nothing slips between them.'
+    note: 'quorum: here, two of three'
+  - say: The cost is a wait for a disk in another zone, and three machines to survive the loss of one. If two are lost, the service stops rather than guess.
+  term: quorum
+- step: split
+  frame: Now the network splits. Copy 1, the leader, is on one side with Ash. Copies 2 and 3 are on the other, with Birch. Copy 1 is healthy, and still gets requests.
+  ask: The leader is cut off from the other two copies, but Ash can still reach it. Should it renew Ash's lease?
+  answers:
+    right:
+    - No. The other two may have picked a new leader, which would never hear of it.
+    - No. It can't save the renewal on a second copy, so it must not answer.
+    wrong:
+    - says: Yes, it's still the leader and it's healthy
+      breaks: The other two may have chosen a new leader that never hears of the renewal.
+      shows: split-network@cut
+    - says: A copy that can't reach the leader takes over by itself
+      breaks: It may be the one that's cut off, and then there are two leaders.
+  hint: What might Copies 2 and 3 have done by now, and would Copy 1 know?
+  beats:
+  - say: Copy 1 gets Ash's renewal, and can't save it on a second copy. So it says it's unavailable, and Ash stops at its stop point.
+    board: split-network@cut
+  - say: Leading takes a majority too. Copy 2 hears nothing from the leader, so it asks for votes. Copy 3's vote and its own make two of three, and it leads.
+    board: split-network@votes
+  - say: Each election has a higher number. A copy that has voted in a newer one refuses an older leader's changes. So Copy 1 can't get anything saved on Copy 3.
+    note: newer election wins
+  - say: And a copy votes only for one whose list of changes is at least as complete as its own. So the new leader has every grant that was answered.
+  - say: 'Machines agreeing on one order this way is called consensus. Raft is one well-known method. Name one, explain these rules, and don''t build your own.'
+    note: consensus
+  - say: The smaller side stops, and even the larger side stops for about {{election_s}}. A holder has up to {{stop_after_s}}, so a leader change alone stops nobody's work.
+  term: consensus
+- step: new-leader
+  frame: One thing is still open. Ash renews at second 10. The leader dies at 11, and Copy 2 leads from 13. The old leader timed Ash's lease on its own clock, and that clock is gone.
+  ask: Copy 2 has just become leader. It knows Ash holds "prices", but not since when. When may it give the lock to Birch?
+  answers:
+    right:
+    - After a full lease on its own clock, counted from when it became leader.
+    - It assumes every holder has just renewed, and waits the whole time again.
+    wrong:
+    - says: At once, since the old leader is gone
+      breaks: Ash is alive and still inside its lease.
+    - says: When the end time saved by the old leader has passed
+      breaks: A new leader whose clock runs ahead frees the lock early. It's safe only if every machine's clock is watched.
+  hint: Copy 2 doesn't know how much of Ash's time is left. What's the most it could be?
+  beats:
+  - say: Assume the best for every holder. Copy 2 starts a full {{lease_s}} for each lock in the table, on its own clock. Free locks can go out at once.
+    note: a full lease for everyone
+  - say: Is it safe? Any renewal the old leader answered was sent before the new one was elected. So Ash's own count started earlier, and runs out first.
+  - say: Look at the times. Copy 2 leads from second 13, so "prices" is kept until 28. If Ash is alive, it renews by second 22 and never notices. If it's dead, Birch waits until 28, not 25.
+    board: leader-line
+  - say: This wait is called a grace period.
+    note: grace period
+  - say: 'So who pays? Whoever waits for a dead holder. At worst it''s one lease, an election, and another lease: {{worst_wait}}. That''s with one leader change.'
+  term: grace-period
+- step: renewals
+  frame: One lock is now safe through every failure we listed. But we hold a million, and each one is renewed every {{renew_s}}. That's {{renew_rate}}, all saved on two disks.
+  ask: Renewals come at up to {{renew_rate}}, and one leader can save {{ordered_writes}}. What would we lose if we didn't save them?
+  answers:
+    right:
+    - Nothing we use. A new leader gives everyone a full lease anyway, so it never needs the last renewal's time.
+    - Only the time each lease ends, and a new leader ignores that. So keep it in memory.
+    wrong:
+    - says: Renew in memory, without asking anyone
+      breaks: A leader that was cut off would renew Ash's lease while the new leader gives the lock away.
+    - says: Add more copies
+      breaks: The leader still has to get every change saved, on more machines.
+    - says: Renew less often, with a longer lease
+      breaks: Four times longer still fills all the room there is, and a crash blocks a lock for a minute.
+    - says: Split the locks over several leaders
+      breaks: Not first. It would work, and we'll need it soon. But look at whether these saves are needed at all before we buy machines for them.
+  hint: When a new leader takes over, what does it do with the time of Ash's last renewal?
+  beats:
+  - say: Here they are to scale. The leader saves in order, so {{ordered_writes}} is all it gets.
+    board: write-load@renewals
+  - say: But a new leader gives every held lock a full lease. It never looks at the last renewal. So don't save renewals. Keep the end of each lease in the leader's memory.
+    board: map@renewals
+    note: renewals stay in memory
+  - say: One danger is left. A leader that was replaced mustn't renew. So first it asks the other copies, am I still your leader? It answers once a majority says yes.
+    board: one-check@check
+  - say: One check covers every renewal that arrived before it. With a check every {{check_ms}}, that's about {{renewals_per_check}} at a time, and nothing goes to disk.
+    board: one-check@answer
+    note: one check, many renewals
+  - say: A renewal now waits a few hundredths of a second at most. And the full wait after a leader change is no longer a choice, since the end times aren't written anywhere.
+- step: groups
+  frame: Grants still have to be saved. And every grant ends once, by a release or by running out. So {{grant_rate}} means {{saved_rate}}.
+  ask: Grants and their endings come to {{saved_rate}}, twice what one leader can save. How do we split the work without ever having two answers for one lock?
+  answers:
+    right:
+    - Split the locks by name. Each part has its own three copies and its own leader, so one lock always has one leader.
+    - Hash the lock's name to pick a group.
+    wrong:
+    - says: Let every copy grant locks
+      breaks: Two copies can give the same lock to two workers.
+    - says: Send each request to the least busy group
+      breaks: Ash and Birch would ask different groups for "prices", and both would get it.
+  hint: Does it matter whether "prices" was taken before "invoices"? What does have to stay in one place?
+  beats:
+  - say: Here's what's left against one leader. It's twice too much.
+    board: write-load@ends
+  - say: Two different locks never need one order. So split them by name into parts called shards, each with its own {{copies}} and its own leader.
+    board: map@groups
+    note: 'shard: some of the locks'
+  - say: A hash turns the name into a number, and that picks the group. So everyone who wants "prices" asks the same group.
+  - say: We plan for {{group_plan}} in a group, to leave room. So we need {{groups}}, and each saves about {{group_rate}}.
+    board: write-load@split
+  - say: Each copy has its own machine, so that's {{machines}}. On shared machines, each disk would still save every change. Each leader also hears {{group_renewals}}, but those cost no disk.
+  - say: Workers know a group's three addresses, and any copy says who leads. Each group has its own counter, and that's fine. A store only compares numbers for one lock.
+  - say: 'One cost to remember: a worker that needs two locks must take them in the same order as everyone else, such as by name. Or two workers can each hold one and wait for the other.'
+    note: always the same order
+  term: shard
+- step: waiting
+  frame: Last thing. Birch still asks every second whether "prices" is free. So the lock can sit free for up to a second, and whoever asks first gets it.
+  ask: 1,000 workers are waiting for "prices", and Ash releases it. Who should hear about it?
+  answers:
+    right:
+    - Only the first in line. The leader keeps a line for each lock.
+    - The one that has waited longest, and it then asks for the lock.
+    wrong:
+    - says: Everyone, and the fastest wins
+      breaks: 1,000 workers ask at once, 999 are refused, and one may never win.
+      shows: next-in-line@everyone
+    - says: Grant it straight to the first in line, without asking
+      breaks: Birch may be gone, and the lock sits idle for a lease. If it's there, it has no fresh send to count from.
+    - says: Let them ask more often
+      breaks: The gap is shorter, but nearly all of those requests are refused.
+  hint: Only one of them can win. What do the other 999 do if you tell them?
+  beats:
+  - say: Tell everyone, and 1,000 requests arrive together for one winner. That rush is called a thundering herd.
+    board: next-in-line@everyone
+    note: thundering herd
+  - say: So the leader keeps a line for each lock, in memory. Each waiter keeps a connection open. When "prices" is free, only the first in line is told.
+    board: next-in-line@first
+  - say: Birch then sends a normal request for the lock, so it counts its time from a fresh send. If it doesn't ask within {{turn_s}}, the leader tells the next.
+    board: map@waiting
+    note: told, then asks
+  - say: The line isn't saved. After a leader change the waiters ask again, and may stand in a new order. That's not fair to everyone, but it's safe.
+  term: thundering-herd
+recap:
+- say: Here's the whole system. We started with two workers and one table, and broke it one way at a time.
+  board: map
+- say: A dead holder gave us a lock that runs out. A slow reply made the holder count from its send. A pause gave us a number that the store checks.
+  board: flow-write
+- say: A dead server gave us three copies, with two that must save. A split network gave us votes, and a new leader gives everyone a full lease.
+  board: flow-leader
+- say: Then the sizes. Renewals stay in memory, the locks are split by name, and only the first in line hears that a lock is free.
+- say: If you remember one thing, make it this. The lock service can't stop a paused worker. What the lock protects has to refuse it.

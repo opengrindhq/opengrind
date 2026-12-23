@@ -1,0 +1,195 @@
+# The interviewer's notes for the lock service, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: Let's design a lock service. Many applications use it to agree on which one of them may touch a shared thing right now, such as one job that runs on two machines. How would you build it?
+clarifications:
+- ask: If we can't be sure who holds a lock, do we wait, or let someone in?
+  answer: Wait. Two holders at once is never acceptable. A short wait is.
+- ask: What do the locks protect? Can that thing check something on each write?
+  answer: Databases and services we control. Yes, they can check a number.
+- ask: What if a holder crashes?
+  answer: The lock must free itself, within about half a minute. A holder that finishes should free it at once.
+- ask: How long do workers hold a lock?
+  answer: Mostly seconds, sometimes hours. The worker can't always say in advance.
+- ask: How many locks are held at once?
+  answer: About {{locks_held}} at peak.
+  shows: question
+- ask: How many are handed out?
+  answer: About {{grant_rate}} at peak.
+- ask: One region, or many?
+  answer: One region with three zones. Losing one zone must not stop the service.
+- ask: Do we need locks that many readers can share?
+  answer: Not now. One holder at a time.
+- ask: How many changes can one machine save in order?
+  answer: Take about {{ordered_writes}}.
+path:
+- phase: Scope, and what must never happen
+  minutes: 5
+  steps: []
+- phase: 'A first design: one server, and a holder that crashes'
+  minutes: 7
+  steps:
+  - one-server
+  - lease
+- phase: 'Holders that are slow, paused or repeated'
+  minutes: 12
+  steps:
+  - stop-early
+  - fence
+  - safe-retry
+- phase: 'The service itself fails: a dead server, a split, a new leader'
+  minutes: 12
+  steps:
+  - majority
+  - split
+  - new-leader
+- phase: Size, and handing over
+  minutes: 9
+  steps:
+  - renewals
+  - groups
+  - waiting
+probes:
+- step: one-server
+  first: Two workers ask for the same lock at the same moment. What happens, step by step?
+  push:
+  - What if both look before either one writes?
+  good: One place holds a row for each lock, and the check and the write are one step. A refused worker is told the lock is held.
+- step: lease
+  first: A worker takes the lock and its machine loses power. What happens to everyone else?
+  push:
+  - How long do they wait, and what changes if you halve that time?
+  - The job runs for three hours. Does it keep its lock?
+  good: The lock runs out after a fixed time, such as {{lease_s}}, unless the holder renews it, such as every {{renew_s}}. Says that a shorter time frees sooner, costs more renewals, and loses the lock over a smaller hiccup.
+- step: stop-early
+  first: The answer to a worker's request takes 4 seconds to arrive. Until when may it work?
+  push:
+  - Whose clock are you using?
+  good: The holder counts from when it sent the request, on its own clock, and stops early by a margin, such as {{margin_s}}. So it stops before the service can let anyone else in.
+- step: fence
+  first: The holder's machine freezes for a minute, wakes up, and sends the write it was about to send. What happens?
+  push:
+  - It checks the time just before it writes. Is that enough?
+  - What exactly does the store compare, and when does it first learn about the new holder?
+  good: Sees that neither the worker nor the lock service can stop the write. Each grant carries a number that only goes up, and the store refuses one lower than the highest it has seen, in one step with the write. The new holder saves its number in the store before it reads.
+- step: safe-retry
+  first: A worker releases its lock, gets no answer, and sends the release again. What can go wrong?
+  push:
+  - The second copy arrives a while later. Who holds the lock by then?
+  good: A release and a renewal name the exact grant, so a late copy does nothing. A request for a lock carries an id, so asking again returns the same grant.
+- step: majority
+  first: The machine that hands out locks dies right after it hands one out. What does its replacement know?
+  push:
+  - Your replacement was copied a moment earlier. Walk me through what it does next.
+  good: Keeps three copies in three zones, and answers only when two have saved the change. So any one copy can be lost. Says that the service stops when two are lost.
+- step: split
+  first: The network splits. The machine in charge is alone on one side, and workers still reach it. What does it answer?
+  push:
+  - How does the other side decide who's in charge?
+  - Could both sides ever hand out the same lock?
+  good: The cut-off machine can't save on a second copy, so it refuses. The other side elects a new leader with two of three votes, and a newer election beats an older one. The elected copy has every grant that was answered.
+- step: new-leader
+  first: A new machine takes charge. It sees that a lock is held. When may it hand that lock to someone else?
+  push:
+  - What does it know about how much time the holder has left?
+  - What's the longest a dead worker can block a lock now?
+  good: Gives every held lock the full time again, on its own clock. That's safe because the holder's own count started earlier. The worst wait is about {{worst_wait}} with one leader change.
+- step: renewals
+  first: There are {{locks_held}}. What does your system do most often, and does one machine keep up?
+  push:
+  - What would you lose if you didn't write those down?
+  - The machine in charge was replaced a moment ago and doesn't know. Can it still renew?
+  good: Works out {{renew_rate}} against {{ordered_writes}}. Keeps renewals in memory, since a new leader gives everyone the full time anyway, and first checks with a majority that it still leads. One check covers many renewals.
+- step: groups
+  first: We hand out {{grant_rate}}. What still has to be written, and how much is that?
+  push:
+  - Does it help to put more copies on the machines you have?
+  - A worker needs two locks at once. What can go wrong?
+  good: Counts a grant and its end, {{saved_rate}}. Splits the locks by name over groups with their own leaders and their own machines, with room to spare. Takes several locks in one agreed order.
+- step: waiting
+  first: A thousand workers wait for one lock, and it comes free. What happens in the next second?
+  push:
+  - The one you pick has gone away. What then?
+  good: Keeps a line for each lock and tells only the first. That worker sends a fresh request, and after a short wait, such as {{turn_s}}, the next one is told.
+- step: read-then-write
+  first: The old holder's write arrives after the new grant, but before the store has heard of the new holder. Is that safe?
+  good: Yes, if the new holder saves its number before it reads. The old write then counts as if it came before the takeover, and the new holder reads it.
+- step: no-check
+  first: What if the lock guards something that can't check anything, such as an outside email service?
+  good: Puts a service in front that checks, and says what that can't promise once a call has left. Sends an id for each piece of work, so that repeats can be dropped.
+- step: stuck-holder
+  first: The job is stuck in a loop, but it keeps renewing. Who notices?
+  good: Renews only while the job reports progress, sets a longest hold, and lets an operator end a grant. The store then refuses the old holder if it wakes.
+- step: clocks
+  first: Which clocks does your design rely on, and what if one of them is wrong?
+  good: Only on clocks that count time passing, never on two machines agreeing on the date. The margin covers small drift. A frozen machine is caught by the store.
+- step: ends-together
+  first: A group was down for a minute and comes back. What happens in the next half minute?
+  good: Every held lock gets the full time again, and the abandoned ones all end together while waiters come back. Saves many ends as one change, and spreads the retries out.
+- step: move-locks
+  first: You add a group. How do you make sure two groups never both own one lock?
+  good: The old group stops first and saves that it has. Then the new one takes the rows, counts on from the old number, and gives every held lock the full time.
+wrong_roads:
+- says: Check whether the lock is free, then write your name in it
+  exposes: Two workers can both see it free before either writes.
+  shows: two-asks@apart
+- says: The lock runs out, so two workers can never overlap
+  exposes: A worker that was frozen doesn't know its time has passed, and still sends its write.
+  shows: late-write
+- says: Keep a standby that copies the table a moment later
+  exposes: The last grants are lost, and the same lock and number go out twice.
+  shows: lost-grant@standby
+- says: Let the machine in charge go on alone when it's cut off
+  exposes: The other side picks a new one, and both answer for the same lock.
+  shows: split-network@cut
+- says: Add copies to handle more traffic
+  exposes: Every copy saves every change, so more copies add work and no room.
+- says: Use a cache entry with a time limit, on one cache or on five
+  exposes: A failover or a restart can forget an entry, and there's no rising number for the store to check. It suits a lock that only saves work.
+levels:
+  mid: Builds one server with a one-step check, and a lock that runs out unless it's renewed. Sees the late write once shown it, and fixes it with a number. Keeps more than one copy, with help on when to answer.
+  senior: Brings up the paused holder without a push, and has the store refuse its write. Makes every request safe to repeat. Answers only when two of three copies have saved, and explains why a cut-off leader must refuse. Works out that renewals are most of the load.
+  staff: Shows why a new leader's full wait is safe, and what it costs in the worst case. Keeps renewals off the disk without letting a replaced leader answer. Covers stuck jobs, clocks, many locks ending at once, and adding a group.
+rubric:
+- dimension: requirements
+  strong: Asks whether to wait or let someone in when unsure, what the lock protects, and how fast a dead holder's lock must free itself.
+  weak: Starts drawing without asking what happens when two workers hold one lock.
+  level:
+    mid: Asks what happens when a holder crashes.
+    senior: Settles that waiting beats two holders, and asks what the lock protects.
+    staff: Also asks whether the protected thing can check a number, and what losing a zone must not break.
+- dimension: estimation
+  strong: Finds that renewals, not grants, are most of the load, and compares both with what one leader can save.
+  weak: Counts only new locks, or sizes nothing.
+  level:
+    mid: Compares the grants a second with one machine.
+    senior: Works out the renewals a second without being asked.
+    staff: Counts the end of each grant too, leaves room for a busy moment, and sums the worst wait.
+- dimension: architecture
+  strong: Groups of three copies with a leader each, locks split by name, renewals in memory, and a store that checks numbers.
+  weak: One cache entry with a time limit, and nothing behind it.
+  level:
+    mid: Reaches a lock server with copies and locks that run out.
+    senior: Has a majority save each change, and the store refuse old numbers.
+    staff: Splits by name onto separate machines, and says how groups are added.
+- dimension: deepDive
+  strong: Explains why no check on the worker's side can stop a late write, and why a cut-off leader can't answer.
+  weak: Says that the time limit alone makes it safe.
+  level:
+    mid: Follows the late write on a timeline once shown it.
+    senior: Finds the late write alone, and explains what the store compares.
+    staff: Argues why the new leader's wait is safe, and why unsaved renewals don't break that.
+- dimension: tradeoffs
+  strong: 'Says what each choice costs: a longer time limit blocks longer, a majority waits for a second disk, a line is lost with its leader.'
+  weak: Presents every choice as free.
+  level:
+    mid: Names what a longer or shorter time limit changes.
+    senior: Says what stops working when two copies are lost, and why that's right here.
+    staff: Says when a simple lock in a database or a cache is enough.
+- dimension: communication
+  strong: Follows two named workers through each failure, and says what each one believes at each moment.
+  weak: Names well-known tools in place of explaining what they do.
+  level:
+    mid: Explains each part when asked.
+    senior: Draws the timeline of the late write without being asked.
+    staff: Keeps time across phases, and steers toward the riskiest failure.
+notes: Never hand over a fix. When a candidate is stuck, ask what one of the workers believes at that moment. The good answers above are for judging, not for saying. Listen for the claim that a time limit alone keeps two workers apart, which is where most candidates stop. If it isn't found by the end of the second phase, tell the story of the frozen machine and let them react. A candidate who names a well-known service is fine; ask what it does when it's cut off, and what the store does. Checking the clock before the write and asking the lock service before the write both fail for the same reason, so don't say that either could work. Judge by what the candidate reached alone. A step reached only after a nudge counts a level lower. Keep to the phase minutes, so every phase gets asked.
