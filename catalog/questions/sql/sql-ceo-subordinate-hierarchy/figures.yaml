@@ -1,0 +1,421 @@
+# CEO Subordinate Hierarchy: the crew as a table and a chart, one chain added up by hand, then the walk down from the top, a level a round.
+format: 1
+tables:
+  dataset: twins-and-a-deep-chain
+  queries:
+    crew: |
+      SELECT member_id, member_name, reports_to, pay_per_shift
+      FROM crew_members ORDER BY member_id
+    top: {value: true, sql: "SELECT member_name FROM crew_members WHERE reports_to IS NULL"}
+    top_id: {value: true, sql: "SELECT member_id FROM crew_members WHERE reports_to IS NULL"}
+    top_pay: {value: true, sql: "SELECT pay_per_shift FROM crew_members WHERE reports_to IS NULL"}
+    first: {value: true, sql: "SELECT member_name FROM crew_members ORDER BY member_id LIMIT 1"}
+    first_id: {value: true, sql: "SELECT MIN(member_id) FROM crew_members"}
+    twin: {value: true, sql: "SELECT member_name FROM crew_members GROUP BY member_name HAVING COUNT(*) > 1"}
+    deep:
+      value: true
+      sql: |
+        WITH RECURSIVE chain(member_id, depth_level, above, chain_pay_total) AS (
+          SELECT member_id, 0, NULL, pay_per_shift FROM crew_members WHERE reports_to IS NULL
+          UNION ALL
+          SELECT c.member_id, ch.depth_level + 1, ch.chain_pay_total, ch.chain_pay_total + c.pay_per_shift
+          FROM crew_members c JOIN chain ch ON c.reports_to = ch.member_id
+        )
+        SELECT m.member_name FROM chain ch JOIN crew_members m ON m.member_id = ch.member_id ORDER BY ch.depth_level DESC LIMIT 1
+    deep_boss:
+      value: true
+      sql: |
+        WITH RECURSIVE chain(member_id, depth_level, above, chain_pay_total) AS (
+          SELECT member_id, 0, NULL, pay_per_shift FROM crew_members WHERE reports_to IS NULL
+          UNION ALL
+          SELECT c.member_id, ch.depth_level + 1, ch.chain_pay_total, ch.chain_pay_total + c.pay_per_shift
+          FROM crew_members c JOIN chain ch ON c.reports_to = ch.member_id
+        )
+        SELECT b.member_name FROM chain ch JOIN crew_members m ON m.member_id = ch.member_id JOIN crew_members b ON b.member_id = m.reports_to
+        ORDER BY ch.depth_level DESC LIMIT 1
+    deep_pay:
+      value: true
+      sql: |
+        WITH RECURSIVE chain(member_id, depth_level, above, chain_pay_total) AS (
+          SELECT member_id, 0, NULL, pay_per_shift FROM crew_members WHERE reports_to IS NULL
+          UNION ALL
+          SELECT c.member_id, ch.depth_level + 1, ch.chain_pay_total, ch.chain_pay_total + c.pay_per_shift
+          FROM crew_members c JOIN chain ch ON c.reports_to = ch.member_id
+        )
+        SELECT m.pay_per_shift FROM chain ch JOIN crew_members m ON m.member_id = ch.member_id ORDER BY ch.depth_level DESC LIMIT 1
+    deep_above:
+      value: true
+      sql: |
+        WITH RECURSIVE chain(member_id, depth_level, above, chain_pay_total) AS (
+          SELECT member_id, 0, NULL, pay_per_shift FROM crew_members WHERE reports_to IS NULL
+          UNION ALL
+          SELECT c.member_id, ch.depth_level + 1, ch.chain_pay_total, ch.chain_pay_total + c.pay_per_shift
+          FROM crew_members c JOIN chain ch ON c.reports_to = ch.member_id
+        )
+        SELECT above FROM chain ORDER BY depth_level DESC LIMIT 1
+    deep_total:
+      value: true
+      sql: |
+        WITH RECURSIVE chain(member_id, depth_level, above, chain_pay_total) AS (
+          SELECT member_id, 0, NULL, pay_per_shift FROM crew_members WHERE reports_to IS NULL
+          UNION ALL
+          SELECT c.member_id, ch.depth_level + 1, ch.chain_pay_total, ch.chain_pay_total + c.pay_per_shift
+          FROM crew_members c JOIN chain ch ON c.reports_to = ch.member_id
+        )
+        SELECT chain_pay_total FROM chain ORDER BY depth_level DESC LIMIT 1
+    deep_depth:
+      value: true
+      sql: |
+        WITH RECURSIVE chain(member_id, depth_level, above, chain_pay_total) AS (
+          SELECT member_id, 0, NULL, pay_per_shift FROM crew_members WHERE reports_to IS NULL
+          UNION ALL
+          SELECT c.member_id, ch.depth_level + 1, ch.chain_pay_total, ch.chain_pay_total + c.pay_per_shift
+          FROM crew_members c JOIN chain ch ON c.reports_to = ch.member_id
+        )
+        SELECT MAX(depth_level) FROM chain
+    zero: {value: true, sql: "SELECT 0"}
+    chainrows: |
+      WITH RECURSIVE chain(member_id, depth_level, above, chain_pay_total) AS (
+        SELECT member_id, 0, NULL, pay_per_shift FROM crew_members WHERE reports_to IS NULL
+        UNION ALL
+        SELECT c.member_id, ch.depth_level + 1, ch.chain_pay_total, ch.chain_pay_total + c.pay_per_shift
+        FROM crew_members c JOIN chain ch ON c.reports_to = ch.member_id
+      ),
+      up(member_id, reports_to) AS (
+        SELECT member_id, reports_to FROM crew_members WHERE member_name = 'Lu'
+        UNION ALL
+        SELECT c.member_id, c.reports_to FROM crew_members c JOIN up ON c.member_id = up.reports_to
+      )
+      SELECT m.member_name, ch.depth_level, m.pay_per_shift, COALESCE(ch.above, '-'), ch.chain_pay_total
+      FROM up JOIN chain ch ON ch.member_id = up.member_id JOIN crew_members m ON m.member_id = ch.member_id
+      ORDER BY ch.depth_level
+    base: SELECT member_name, 0, pay_per_shift FROM crew_members WHERE reports_to IS NULL
+    minwalk: |
+      WITH RECURSIVE w(member_id, depth_level, chain_pay_total) AS (
+        SELECT member_id, 0, pay_per_shift FROM crew_members WHERE member_id = (SELECT MIN(member_id) FROM crew_members)
+        UNION ALL
+        SELECT c.member_id, w.depth_level + 1, w.chain_pay_total + c.pay_per_shift FROM crew_members c JOIN w ON c.reports_to = w.member_id
+      )
+      SELECT m.member_name, w.depth_level, w.chain_pay_total FROM w JOIN crew_members m ON m.member_id = w.member_id ORDER BY w.depth_level
+    twojoins: |
+      SELECT member_name, depth_level, chain_pay_total, CASE depth_level WHEN 1 THEN 'one' ELSE 'two' END FROM (
+        SELECT c.member_id, c.member_name, 1 AS depth_level, c.pay_per_shift + m.pay_per_shift AS chain_pay_total
+        FROM crew_members c JOIN crew_members m ON m.member_id = c.reports_to WHERE m.reports_to IS NULL
+        UNION ALL
+        SELECT c.member_id, c.member_name, 2, c.pay_per_shift + m.pay_per_shift + t.pay_per_shift
+        FROM crew_members c JOIN crew_members m ON m.member_id = c.reports_to JOIN crew_members t ON t.member_id = m.reports_to
+        WHERE t.reports_to IS NULL
+      ) ORDER BY depth_level, member_id
+    joinsmiss: |
+      WITH RECURSIVE chain(member_id, depth_level, above, chain_pay_total) AS (
+        SELECT member_id, 0, NULL, pay_per_shift FROM crew_members WHERE reports_to IS NULL
+        UNION ALL
+        SELECT c.member_id, ch.depth_level + 1, ch.chain_pay_total, ch.chain_pay_total + c.pay_per_shift
+        FROM crew_members c JOIN chain ch ON c.reports_to = ch.member_id
+      )
+      SELECT m.member_name, ch.depth_level, ch.chain_pay_total, CASE ch.depth_level WHEN 1 THEN 'one' WHEN 2 THEN 'two' ELSE 'missed' END
+      FROM chain ch JOIN crew_members m ON m.member_id = ch.member_id WHERE ch.depth_level > 0 ORDER BY ch.depth_level, ch.member_id
+    round1: |
+      WITH RECURSIVE chain(member_id, depth_level, above, chain_pay_total) AS (
+        SELECT member_id, 0, NULL, pay_per_shift FROM crew_members WHERE reports_to IS NULL
+        UNION ALL
+        SELECT c.member_id, ch.depth_level + 1, ch.chain_pay_total, ch.chain_pay_total + c.pay_per_shift
+        FROM crew_members c JOIN chain ch ON c.reports_to = ch.member_id
+      )
+      SELECT m.member_name, COALESCE(b.member_name, 'NULL'), ch.depth_level, COALESCE(ch.above, '-'), m.pay_per_shift, ch.chain_pay_total, 'r1'
+      FROM chain ch JOIN crew_members m ON m.member_id = ch.member_id LEFT JOIN crew_members b ON b.member_id = m.reports_to
+      WHERE ch.depth_level = 1 ORDER BY m.member_id
+    round2: |
+      WITH RECURSIVE chain(member_id, depth_level, above, chain_pay_total) AS (
+        SELECT member_id, 0, NULL, pay_per_shift FROM crew_members WHERE reports_to IS NULL
+        UNION ALL
+        SELECT c.member_id, ch.depth_level + 1, ch.chain_pay_total, ch.chain_pay_total + c.pay_per_shift
+        FROM crew_members c JOIN chain ch ON c.reports_to = ch.member_id
+      )
+      SELECT m.member_name, COALESCE(b.member_name, 'NULL'), ch.depth_level, COALESCE(ch.above, '-'), m.pay_per_shift, ch.chain_pay_total, 'r2'
+      FROM chain ch JOIN crew_members m ON m.member_id = ch.member_id LEFT JOIN crew_members b ON b.member_id = m.reports_to
+      WHERE ch.depth_level = 2 ORDER BY m.member_id
+    round3: |
+      WITH RECURSIVE chain(member_id, depth_level, above, chain_pay_total) AS (
+        SELECT member_id, 0, NULL, pay_per_shift FROM crew_members WHERE reports_to IS NULL
+        UNION ALL
+        SELECT c.member_id, ch.depth_level + 1, ch.chain_pay_total, ch.chain_pay_total + c.pay_per_shift
+        FROM crew_members c JOIN chain ch ON c.reports_to = ch.member_id
+      )
+      SELECT m.member_name, COALESCE(b.member_name, 'NULL'), ch.depth_level, COALESCE(ch.above, '-'), m.pay_per_shift, ch.chain_pay_total, 'r3'
+      FROM chain ch JOIN crew_members m ON m.member_id = ch.member_id LEFT JOIN crew_members b ON b.member_id = m.reports_to
+      WHERE ch.depth_level = 3 ORDER BY m.member_id
+    second: {value: true, sql: "SELECT c.member_name FROM crew_members c JOIN crew_members b ON b.member_id = c.reports_to JOIN crew_members t ON t.member_id = b.reports_to WHERE t.reports_to IS NULL"}
+    second_boss: {value: true, sql: "SELECT b.member_name FROM crew_members c JOIN crew_members b ON b.member_id = c.reports_to JOIN crew_members t ON t.member_id = b.reports_to WHERE t.reports_to IS NULL"}
+    second_above: {value: true, sql: "SELECT b.pay_per_shift + t.pay_per_shift FROM crew_members c JOIN crew_members b ON b.member_id = c.reports_to JOIN crew_members t ON t.member_id = b.reports_to WHERE t.reports_to IS NULL"}
+    directs: |
+      SELECT c.member_id, c.member_name, (SELECT COUNT(*) FROM crew_members r WHERE r.reports_to = c.member_id),
+        CASE WHEN c.member_id IN (SELECT reports_to FROM crew_members) THEN 'manager' ELSE 'leaf' END
+      FROM crew_members c JOIN crew_members t ON t.member_id = c.reports_to WHERE t.reports_to IS NULL ORDER BY c.member_id
+    leafmiss: |
+      WITH RECURSIVE chain(member_id, depth_level, above, chain_pay_total) AS (
+        SELECT member_id, 0, NULL, pay_per_shift FROM crew_members WHERE reports_to IS NULL
+        UNION ALL
+        SELECT c.member_id, ch.depth_level + 1, ch.chain_pay_total, ch.chain_pay_total + c.pay_per_shift
+        FROM crew_members c JOIN chain ch ON c.reports_to = ch.member_id
+      ),
+      kept(member_id) AS (
+        SELECT c.member_id FROM crew_members c JOIN crew_members t ON t.member_id = c.reports_to
+        WHERE t.reports_to IS NULL AND c.member_id IN (SELECT reports_to FROM crew_members WHERE reports_to IS NOT NULL)
+        UNION ALL
+        SELECT c.member_id FROM crew_members c JOIN kept k ON c.reports_to = k.member_id
+      )
+      SELECT m.member_id, m.member_name, ch.chain_pay_total, CASE WHEN k.member_id IS NULL THEN 'lost' ELSE 'found' END
+      FROM chain ch JOIN crew_members m ON m.member_id = ch.member_id LEFT JOIN kept k ON k.member_id = ch.member_id
+      WHERE ch.depth_level > 0 ORDER BY ch.depth_level, ch.member_id
+    walked: |
+      WITH RECURSIVE chain(member_id, depth_level, above, chain_pay_total) AS (
+        SELECT member_id, 0, NULL, pay_per_shift FROM crew_members WHERE reports_to IS NULL
+        UNION ALL
+        SELECT c.member_id, ch.depth_level + 1, ch.chain_pay_total, ch.chain_pay_total + c.pay_per_shift
+        FROM crew_members c JOIN chain ch ON c.reports_to = ch.member_id
+      )
+      SELECT member_id, depth_level, chain_pay_total FROM chain ORDER BY member_id
+    names: SELECT member_id, member_name FROM crew_members ORDER BY member_id
+    answer: |
+      WITH RECURSIVE chain(member_id, depth_level, above, chain_pay_total) AS (
+        SELECT member_id, 0, NULL, pay_per_shift FROM crew_members WHERE reports_to IS NULL
+        UNION ALL
+        SELECT c.member_id, ch.depth_level + 1, ch.chain_pay_total, ch.chain_pay_total + c.pay_per_shift
+        FROM crew_members c JOIN chain ch ON c.reports_to = ch.member_id
+      )
+      SELECT m.member_name, ch.depth_level, ch.chain_pay_total
+      FROM chain ch JOIN crew_members m ON m.member_id = ch.member_id WHERE ch.depth_level > 0 ORDER BY ch.depth_level, ch.member_id
+  answer: answer
+figures:
+  - id: crew
+    title: The crew, as a table and as a chart
+    look: sketch
+    say:
+      stages:
+        rows: "{{given.top}}, id {{given.top_id}}, has NULL in reports_to: {{given.top}} reports to nobody and is the top. Every other row names its superior by id."
+        chart: "The same rows as a chart, with each member's pay. A line joins each member to the superior in reports_to, and some branches run deeper than others."
+    figures:
+      - id: people
+        form: grid
+        title: crew_members
+        reveal: [{id: rows, role: setup, label: the crew's rows}]
+        grid:
+          style: table
+          columns: [member_id, member_name, reports_to, pay_per_shift]
+          from: {each: "{{given.crew}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: tree
+        form: tree
+        title: Who reports to whom
+        reveal: [{id: chart, role: setup, label: the same rows as a chart}]
+        tree:
+          style: general
+          nodes:
+            - {id: ines, label: "{{given.crew[4][1]}}", value: "{{given.crew[4][3]}}", tone: accent}
+            - {id: tomas, label: "{{given.crew[0][1]}}", value: "{{given.crew[0][3]}}", parent: ines}
+            - {id: bea-one, label: "{{given.crew[1][1]}}", value: "{{given.crew[1][3]}}", parent: ines}
+            - {id: bea-two, label: "{{given.crew[5][1]}}", value: "{{given.crew[5][3]}}", parent: ines}
+            - {id: kofi, label: "{{given.crew[2][1]}}", value: "{{given.crew[2][3]}}", parent: tomas}
+            - {id: lu, label: "{{given.crew[3][1]}}", value: "{{given.crew[3][3]}}", parent: kofi}
+    rows: [[people], [tree]]
+    marks:
+      - {id: top-row, kind: highlight, at: ["people:4/*"], tone: accent, reveal: rows}
+
+  - id: one-chain
+    title: One chain, added up from the top
+    look: sketch
+    say:
+      stages:
+        path: "This is the path from {{given.top}} down to {{given.deep}}. Depth counts the steps down from {{given.top}}, who is at {{given.zero}}."
+        sums: "Each total is the total one row up, in the same colour, plus own pay. {{given.deep}} gets {{given.deep_above}} from {{given.deep_boss}} and adds {{given.deep_pay}}: {{given.deep_total}}."
+    figures:
+      - id: path
+        form: grid
+        title: The path down
+        reveal: [{id: path, role: setup, label: the members on one path}]
+        grid:
+          style: table
+          columns: [name, depth, own pay]
+          from: {each: "{{given.chainrows}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: sums
+        form: grid
+        title: The running total
+        reveal: [{id: sums, role: answer, label: the total at each step down}]
+        grid:
+          style: table
+          columns: [from above, chain total]
+          from: {each: "{{given.chainrows}}", pick: ["[3]", "[4]"], tones: [{is: "{{given.chainrows[0][4]}}", tone: c1}, {is: "{{given.chainrows[1][4]}}", tone: c2}, {is: "{{given.chainrows[2][4]}}", tone: c3}, {is: "{{given.chainrows[3][4]}}", tone: c4}]}
+    rows: [[path, sums]]
+
+  - id: start
+    title: Where the walk starts
+    look: sketch
+    say:
+      stages:
+        find: "Only {{given.top}}'s row has NULL in reports_to. That marks the top, whatever the id is."
+        base: "The walk starts with that one row: depth {{given.zero}}, and a total of {{given.top}}'s own pay."
+        smallest: "A tempting start is the smallest id, {{given.first_id}}. But {{given.first}} reports to {{given.top}}, so this walk never meets {{given.top}} or either {{given.twin}}, and its depths and totals are too small."
+    figures:
+      - id: everyone
+        form: grid
+        title: crew_members
+        reveal: [{id: find, role: setup, label: the row with no superior}]
+        grid:
+          style: table
+          columns: [member_id, member_name, reports_to]
+          from: {each: "{{given.crew}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: right
+        form: grid
+        title: Start at the NULL
+        reveal: [{id: base, role: answer, label: the first row of the walk}]
+        grid:
+          style: table
+          columns: [name, depth, total]
+          from: {each: "{{given.base}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[1]}}", tones: [{is: "{{given.zero}}", tone: c1}]}
+      - id: wrong
+        form: grid
+        title: 'Wrong: start at the smallest id'
+        reveal: [{id: smallest, role: answer, label: the walk from the smallest id}]
+        grid:
+          style: table
+          columns: [name, depth, total]
+          from: {each: "{{given.minwalk}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[everyone], [right, wrong]]
+    marks:
+      - {id: top-row, kind: highlight, at: ["everyone:4/*"], tone: c1, reveal: find}
+      - {id: wrong-walk, kind: highlight, at: ["wrong:*/*"], tone: bad, reveal: smallest}
+
+  - id: fixed-joins
+    title: One join for each level
+    look: sketch
+    say:
+      stages:
+        reached: "One join to the superior finds the members right under {{given.top}}. A second join finds {{given.second}}, one level lower."
+        whole: "{{given.deep}} is at depth {{given.deep_depth}}, so these joins lose {{given.deep}}. Each extra level needs another join, and nobody says how many levels there are."
+    figures:
+      - id: reached
+        form: grid
+        title: What the joins give
+        reveal: [{id: reached, role: setup, label: the rows the joins reach}]
+        grid:
+          style: table
+          columns: [name, depth, total]
+          from: {each: "{{given.twojoins}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}", tones: [{is: one, tone: c2}, {is: two, tone: c3}]}
+      - id: whole
+        form: grid
+        title: Everyone below the top
+        reveal: [{id: whole, role: answer, label: 'every member below the top, with the row the joins lose'}]
+        grid:
+          style: table
+          columns: [name, depth, total]
+          from: {each: "{{given.joinsmiss}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}", tones: [{is: one, tone: c2}, {is: two, tone: c3}, {is: missed, tone: bad}]}
+    rows: [[reached, whole]]
+
+  - id: rounds
+    title: The walk, round by round
+    look: sketch
+    say:
+      stages:
+        first: "The first row holds {{given.top}} with a total of {{given.top_pay}}. Round one finds everyone who reports to {{given.top}}: each takes that {{given.top_pay}} and adds their own pay."
+        second: "Round two looks under the members of round one. It finds {{given.second}}, who takes {{given.second_boss}}'s total, {{given.second_above}}, and adds {{given.second}}'s own pay; nobody reports to either {{given.twin}}."
+        third: "Round three finds {{given.deep}} under {{given.deep_boss}}. The step is the same each time: one deeper, own pay added."
+        stop: "Nobody reports to {{given.deep}}, so round four finds no rows and the walk ends. No level count was needed."
+    figures:
+      - id: one
+        form: grid
+        title: Round one
+        reveal: [{id: first, role: setup, label: who reports to the top}]
+        grid:
+          style: table
+          columns: [found, reports to, depth, from above, own pay, total]
+          from: {each: "{{given.round1}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]", "[5]"], tone: "{{.[6]}}", tones: [{is: r1, tone: c2}]}
+      - id: two
+        form: grid
+        title: Round two
+        reveal: [{id: second, role: answer, label: who reports to round one}]
+        grid:
+          style: table
+          columns: [found, reports to, depth, from above, own pay, total]
+          from: {each: "{{given.round2}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]", "[5]"], tone: "{{.[6]}}", tones: [{is: r2, tone: c3}]}
+      - id: three
+        form: grid
+        title: Round three
+        reveal: [{id: third, role: answer, label: who reports to round two}]
+        grid:
+          style: table
+          columns: [found, reports to, depth, from above, own pay, total]
+          from: {each: "{{given.round3}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]", "[5]"], tone: "{{.[6]}}", tones: [{is: r3, tone: c4}]}
+      - id: four
+        form: grid
+        title: Round four
+        reveal: [{id: stop, role: answer, label: 'a round that finds nobody, so the walk ends'}]
+        grid:
+          style: table
+          columns: [found, reports to, depth, from above, own pay, total]
+          cells: [["(none)", "", "", "", "", ""]]
+    rows: [[one], [two], [three], [four]]
+
+  - id: leaves
+    title: Starting only from those who manage someone
+    look: sketch
+    say:
+      stages:
+        who: "Another tempting start takes only {{given.top}}'s direct reports who manage someone. That is {{given.first}} alone, because nobody reports to either {{given.twin}}."
+        lost: "Walking down from {{given.first}} never reaches the two rows named {{given.twin}}. They are below the top, so they belong in the answer: start at {{given.top}} and take every direct report."
+    figures:
+      - id: directs
+        form: grid
+        title: Direct reports of the top
+        reveal: [{id: who, role: setup, label: how many people each direct report manages}]
+        grid:
+          style: table
+          columns: [id, name, manages]
+          from: {each: "{{given.directs}}", pick: ["[0]", "[1]", "[2]"], tone: "{{.[3]}}", tones: [{is: manager, tone: c2}, {is: leaf, tone: muted}]}
+      - id: result
+        form: grid
+        title: Found and lost
+        reveal: [{id: lost, role: answer, label: the members this start loses}]
+        grid:
+          style: table
+          columns: [id, name, this walk]
+          from: {each: "{{given.leafmiss}}", pick: ["[0]", "[1]", "[3]"], tone: "{{.[3]}}", tones: [{is: lost, tone: bad}]}
+    rows: [[directs, result]]
+
+  - id: outcome
+    title: Names back, top left out
+    look: sketch
+    say:
+      stages:
+        walked: "The walk carried only ids, depths and totals. It holds every member once, {{given.top}} included."
+        matched: "Joining on member_id brings each name back. Ids tell the two rows named {{given.twin}} apart; names could not."
+        final: "WHERE depth_level > {{given.zero}} drops {{given.top}}, now red. The two {{given.twin}} rows are equal but stand for two people, so both stay; DISTINCT would lose one."
+    figures:
+      - id: walked
+        form: grid
+        title: chain
+        reveal: [{id: walked, role: setup, label: what the walk collected}]
+        grid:
+          style: table
+          columns: [member_id, depth, total]
+          from: {each: "{{given.walked}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: people
+        form: grid
+        title: crew_members
+        reveal: [{id: matched, role: setup, label: 'the names, matched by id'}]
+        grid:
+          style: table
+          columns: [member_id, member_name]
+          from: {each: "{{given.names}}", pick: ["[0]", "[1]"]}
+      - id: final
+        form: grid
+        title: The answer
+        reveal: [{id: final, role: answer, label: every member below the top}]
+        grid:
+          style: table
+          columns: [member_name, depth_level, chain_pay_total]
+          from: {each: "{{given.answer}}", pick: ["[0]", "[1]", "[2]"], tones: [{is: "{{given.twin}}", tone: good}]}
+    joins:
+      - {from: walked, to: people, "on": {from: member_id, to: member_id}}
+    rows: [[walked, people], [final]]
+    marks:
+      - {id: top-goes, kind: highlight, at: ["walked:4/*"], tone: bad, reveal: final}
