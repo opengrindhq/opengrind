@@ -52,13 +52,13 @@ SELECT COUNT(CASE WHEN strftime('%w', submitted_at) IN ('0', '6') THEN 1 END) AS
 FROM repair_jobs;
 ```
 
-On our six jobs it gives 2 weekend jobs and 4 working jobs, as we found by hand.
+On our six jobs it gives the same two numbers we found by hand.
 
 ### In the interview
 
 Say the rule back first: the date decides, so late on Friday is still a working day. Then ask what a group with no jobs should show.
 
-Test the edges of the weekend: the last second of Friday, the first second of Saturday, the last second of Sunday and the first of Monday. Then try a table with no weekend job, and an empty table. `submitted_at` is never NULL here. If it could be, that job's code would be NULL, both tests would fail, and neither count would include it.
+Test the edges of the weekend: the last second of Friday, the first second of Saturday, the last second of Sunday and the first of Monday. Then try a table with no weekend job, and an empty table. `submitted_at` is never NULL here. If it could be, that job's code would be NULL, neither test would be true, and neither count would include it.
 
 The query reads every row once, so its cost grows with the table. An index on `submitted_at` can't skip rows, because every job lands in one of the two counts. Day codes differ between databases: some start at 1 for Sunday, others start at Monday. Say you would check that before relying on 0 and 6.
 
@@ -74,7 +74,7 @@ At mid level, get the day test right and return 0 for an empty group. At senior 
 
 ## Label each job, then count the labels
 
-We can also split the work in two. A named query, `tagged`, gives each job a label. Two small queries then count one label each.
+We can also split the work in two. A named query, `tagged`, gives each job a label. Two small queries then count one label each. The outer `SELECT` uses each small query as one of its columns, which puts both counts on one row.
 
 <figure data-figure="labels"></figure>
 
@@ -86,5 +86,7 @@ WITH tagged AS (
 SELECT (SELECT COUNT(*) FROM tagged WHERE kind = 'weekend') AS weekend_tasks,
        (SELECT COUNT(*) FROM tagged WHERE kind = 'working') AS working_tasks;
 ```
+
+Each small query has no `GROUP BY`, so it still gives 0 when no job has its label.
 
 The day rule is written once here, so it is easier to change. It beats the main query when the rule is long, such as one that also checks public holidays. The price is that the jobs are usually read twice, once for each count.

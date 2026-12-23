@@ -17,7 +17,7 @@ The date decides the day, and the clock never does. Give each group a column of 
 7. What should a job put in the column it doesn't belong to, so that the count passes over it? (picture: two-counts)
 8. Now every job is on a working day. What does grouping by the kind return, and what is missing? (picture: no-weekend)
 9. The table has no rows. What does adding up ones and zeros give, and what does counting give? (picture: empty)
-10. Can you write the day rule once, as a label, and count the labels afterwards? (picture: labels)
+10. Can you write the day rule once, as a label, and count the labels afterwards? How do the two counts end up on one row? (picture: labels)
 
 ## Traps
 
