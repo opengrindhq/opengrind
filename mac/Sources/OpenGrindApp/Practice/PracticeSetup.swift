@@ -257,7 +257,8 @@ struct SessionStartStrip: View {
             case .solution: .accented
             case .learn, .interview: .ai
             }
-            Button(action: action) {
+            // The page can open under a double-click on a question's row, and the second click lands here.
+            Button { RowClick.onFirst(action) } label: {
                 SessionTileContent(symbol: tile.symbol, title: title, detail: detail, layout: .strip, tone: tone) {
                     if hasAI { WithAIMark(short: true, help: tile.aiHelp(facts)) }
                     if isOpening {
