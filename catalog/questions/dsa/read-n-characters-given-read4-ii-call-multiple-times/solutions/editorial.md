@@ -1,13 +1,38 @@
 ## Keep what read4 gave you, and hand it out in order
 
-read4 always gives up to four characters, but a caller may ask for one. Whatever is left over from the last chunk has to wait for the next call. The object keeps the chunk and a position in it between calls.
+`read4` gives four characters at a time, but a call may ask for two. The other two have already left the file, and `read4` never goes back. Where do they go?
 
-Each read copies characters from the chunk into the buffer. When the chunk runs out, read4 is called for the next one, and the position goes back to the start of it. The loop stops when n characters are copied, or when read4 returns 0 because the file has ended.
+The simplest version calls `read4`, copies what this call needs, and forgets the rest. That works when `read` is called only once. The picture below runs it on `example-4`, where the calls ask for 2, 3, 4 and 1 characters. Watch the end of the first chunk, the piece `read4` gives.
 
-After the end of the file, read4 keeps returning 0. The object then stops with the characters it has, and later calls return 0 without losing track.
+<figure data-figure="drop-rest"></figure>
 
-Time is O(n) for a call that copies n characters, and each character is copied once. Space is constant: one chunk of four and a position.
+The first call copies `ab` and drops `cd`. The second should return `cde`, but it gets only `ef`.
 
-Walk through example-3, the text `abcdefghijkl`. The first call asks for one character. read4 gives `abcd`, the call copies `a`, and `bcd` waits in the chunk. The second call asks for two and gets `bc`, leaving `d`. The third call asks for seven. It takes `d` from the chunk, then reads `efgh`, then `ij`, and returns `defghij`, leaving `kl`. The last call asks for five, takes `kl`, finds the file has ended, and returns `kl`.
+So those characters must outlive the call. A variable inside `read` is gone when it returns, but a field of the object stays. The object keeps two fields:
 
-Each read4 call moves the file on by four characters, so the number of read4 calls is about a quarter of the characters read, plus one for the end of the file.
+- `chunk`, the characters from the last `read4`;
+- `at`, the place in `chunk` of the next unused character.
+
+Each call takes characters from the chunk first. It calls `read4` only when the chunk is used up. A chunk of characters held between a source and its reader is called a buffer.
+
+The picture below runs this on the same calls. Each step hands over one character, until the file ends. Watch `c` and `d`: they wait in the chunk after the first call, and the second call starts with them.
+
+<figure data-figure="keep-rest"></figure>
+
+Calls and chunks no longer have to line up. The first chunk serves two calls, and the second call takes from two chunks.
+
+### Why nothing is lost or repeated
+
+A new chunk replaces the old one only when every character of the old one was handed over. So nothing is lost. `at` moves on by one with each character, so nothing is given twice. The chunks come in the file's order, and so do the characters inside each one.
+
+The loop stops for two reasons only: the call has its `n` characters, or `read4` returned 0. So a short answer always means the file has ended.
+
+### The traps
+
+- **Stopping after one chunk.** `larger-than-file` asks for 20 characters from a file of 7. One `read4` gives only 4, so the call must keep going.
+- **Trusting the chunk to be full.** The last one may hold fewer than four characters. Use the count that `read4` returned.
+- **Forgetting to move `at` back to 0** when a new chunk arrives. Otherwise the object starts in the wrong place of the new chunk, or past its end.
+
+### Cost
+
+Each character handed over takes constant work, so a call that asks for `n` takes O(n) time. The object calls `read4` about once for every four characters. After the file ends, each further call that asks for characters makes one more `read4`, which returns 0. The chunk holds at most four characters, so the extra space is O(1).

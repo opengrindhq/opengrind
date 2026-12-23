@@ -1,24 +1,31 @@
 ## Pattern
 
-A stream that hands out data in fixed chunks, read by a caller that asks for any number of characters. The object sits between the two and makes the chunks look like one continuous stream.
+A buffer: a small store between a source that gives data in fixed pieces and a caller that asks for any amount. It is kept in the object, so it lasts from one call to the next.
 
 ## Key insight
 
-The chunk is bigger than what one call may need. What is left over is still owed to the caller, so it has to be kept, with a note of how far through it the caller has got.
+read4 may give more than this call needs, and it never goes back. So the unused characters stay in the object, with the place of the next one, and the next call starts with them.
 
 ## Questions that lead there
 
-- What does read4 give you on one call, and what does the caller ask for?
-- If the caller asks for less than the chunk holds, where does the rest of the chunk go?
-- What does a second call to the same object need to know about the first?
-- How do you tell that the file has ended, and what should later calls return?
+1. Show `question`. How many characters does one read4 take from the file, and how many does the first call want?
+2. What would you write if read were called only once? What happens to the characters it doesn't need?
+3. Show `drop-rest`, then step through it. What should the second call have returned?
+4. Can we ask read4 for the lost characters again? So who has to hold them?
+5. A variable inside read is gone when the call ends. Where can something live between two calls?
+6. Besides the characters, what else must the object know to continue at the right one?
+7. Show `keep-rest`, then step through it. At the start of each call, where does the first character come from?
+8. When exactly is read4 called? What would go wrong if it were called earlier?
+9. How does a call know that the file has ended, and what do later calls return?
 
 ## Traps
 
-- `leftovers-survive`: a version that throws away the unused part of a chunk skips characters on the next call.
-- `larger-than-file`: a version that returns one chunk per call returns too few characters when the caller asks for more than four.
-- `empty-file`: a version that reads the file again after the end can return characters it should not.
+- **Throwing away the end of a chunk.** Let them run `leftovers-survive`: the second call skips two characters.
+- **One chunk for each call.** Let them run `larger-than-file`: a call for 20 characters returns only 4 of the 7.
+- **Never checking for 0.** On `empty-file`, read4 gives nothing on the first call. A loop that waits for every character it was asked for never ends.
+- **Not moving the place back to the front.** Ask where the next unused character is right after a new chunk arrives. `exact-chunk` doesn't catch this, but `example-4` does.
 
 ## Prerequisites
 
-Buffers and queues, reading from a stream in fixed-size blocks, and keeping state between method calls.
+- Arrays and an index that moves along one.
+- A class with fields that keep their values between method calls.
