@@ -3,6 +3,7 @@ def valid_palindrome(s: str) -> bool:
         return True
     for i in range(len(s)):
         rest = s[:i] + s[i + 1:]
-        if rest == rest[::-1]:
+        backwards = rest[::-1]
+        if rest == backwards:
             return True
     return False

@@ -1,21 +1,26 @@
 class Solution {
     public boolean validPalindrome(String s) {
-        int l = 0, r = s.length() - 1;
-        while (l < r && s.charAt(l) == s.charAt(r)) {
-            l++;
-            r--;
+        int left = 0, right = s.length() - 1;
+        while (left < right) {
+            char first = s.charAt(left), last = s.charAt(right);
+            if (first != last) {
+                // Only removing one of these two letters can help: drop the left one, or the right one.
+                return readsSame(s, left + 1, right) || readsSame(s, left, right - 1);
+            }
+            left++;
+            right--;
         }
-        // One removal can only fix the first mismatch: drop the left letter or the right letter.
-        return l >= r || readsSameBetween(s, l + 1, r) || readsSameBetween(s, l, r - 1);
+        return true;
     }
 
-    private boolean readsSameBetween(String s, int l, int r) {
-        while (l < r) {
-            if (s.charAt(l) != s.charAt(r)) {
-                return false;
+    private boolean readsSame(String s, int lo, int hi) {
+        while (lo < hi) {
+            char a = s.charAt(lo), b = s.charAt(hi);
+            if (a != b) {
+                return false;  // the one removal is already used
             }
-            l++;
-            r--;
+            lo++;
+            hi--;
         }
         return true;
     }

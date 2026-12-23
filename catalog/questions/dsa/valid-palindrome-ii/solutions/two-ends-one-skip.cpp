@@ -4,23 +4,28 @@ using namespace std;
 class Solution {
 public:
     bool validPalindrome(string s) {
-        int l = 0, r = (int)s.size() - 1;
-        while (l < r && s[l] == s[r]) {
-            l++;
-            r--;
+        int left = 0, right = (int)s.size() - 1;
+        while (left < right) {
+            char first = s[left], last = s[right];
+            if (first != last) {
+                // Only removing one of these two letters can help: drop the left one, or the right one.
+                return readsSame(s, left + 1, right) || readsSame(s, left, right - 1);
+            }
+            left++;
+            right--;
         }
-        // One removal can only fix the first mismatch: drop the left letter or the right letter.
-        return l >= r || readsSameBetween(s, l + 1, r) || readsSameBetween(s, l, r - 1);
+        return true;
     }
 
 private:
-    bool readsSameBetween(const string& s, int l, int r) {
-        while (l < r) {
-            if (s[l] != s[r]) {
-                return false;
+    bool readsSame(const string& s, int lo, int hi) {
+        while (lo < hi) {
+            char a = s[lo], b = s[hi];
+            if (a != b) {
+                return false;  // the one removal is already used
             }
-            l++;
-            r--;
+            lo++;
+            hi--;
         }
         return true;
     }
