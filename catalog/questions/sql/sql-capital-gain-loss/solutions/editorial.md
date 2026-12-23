@@ -93,4 +93,4 @@ ORDER BY c.crate_code;
 
 Without an index, each lookup reads the whole table again, so many crates make it slow. An index on `crate_moves(crate_code, move_kind)` lets each lookup go straight to its rows.
 
-The signed sum is the better answer here. Separate lookups fit when sales and purchases live in two different tables, or when you need only a few crates.
+The signed sum is the better answer here. Separate lookups fit when sales and purchases live in two different tables.
