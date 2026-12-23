@@ -1,31 +1,30 @@
 ## Pattern
 
-Finding the members of one group who have no match in a later group, such as customers who stopped coming back.
+Finding the members of one group who are missing from another, such as customers who stopped coming back. The running example has four customers. Ana bought in both halves, Ben twice in the first half, and Cleo only in the second. Dev bought in the first half and again in 2027.
 
 ## Key insight
 
-Think in whole customers, not sales. Take the customers who bought in the first half, then drop every customer who also bought in the second half. Each customer should come out once, however many sales they made.
+"Never bought in the second half" is about a customer, not about one sale. A test on a single row can't see the customer's other rows. So make a list of names for each half, and take the second list away from the first. Each name comes out once, however many sales it had.
 
 ## Questions that lead there
 
-1. In the example table, which customers bought at least once between 1 January and 30 June?
-2. Ann bought in that window. Did she also buy between 1 July and 31 December?
-3. Should Ann be in the answer? Why or why not?
-4. Cal has a sale in the second half and none in the first. Is Cal in your first list at all?
-5. Dee made one sale in the first half. How many rows should Dee contribute to the answer?
-6. If you join the sales table to itself on the buyer, how many rows does Ann produce, and how many of them are useful?
-7. Which words in SQL take one list of values away from another list?
+1. Look at the sales and the half each falls in (picture: bakery). Who bought in the first half and never in the second? What about Dev's sale in 2027?
+2. Suppose one `WHERE` asks for "first half and not second half" (picture: row-by-row). Which of Ana's sales passes, and is Ana in the result?
+3. Which names bought in the first half, and which in the second (picture: two-lists)? Which list is a sale on 30 June on, and one on 1 July?
+4. Take the second list away from the first (picture: take-away). Who goes, who stays, and how many times should Ben appear?
+5. Swap the two lists (picture: which-first). Who comes back now, and is that a lapsed customer?
+6. Would it be enough to check each customer's latest sale (picture: latest-sale)? What happens to Dev?
+7. Now take one first-half sale at a time and ask whether that buyer has a second-half sale (picture: ask-each). Which rows stay, and why is Ben there twice?
 
 ## Traps
 
-- **Keeping customers who bought in both halves.** They filter to the first half and stop there. Ask: "Is Ann still in your result, and should she be?" Run `both-halves`.
-- **Returning customers who only bought later.** They swap the two halves by mistake. Ask: "Which half does a customer who only bought in August belong to?" Run `only-second-half`.
-- **Repeating customers who bought often.** Each first-half sale gives a row. Ask: "How many rows does a customer with three sales in the first half give?" Run `many-in-first`.
-- **Misreading the edge days.** A sale on 30 June and one on 1 July sit on either side of the split. Ask: "Which half does a sale on 30 June fall in, and which does one on 1 July fall in?" Run `boundary-dates`.
+- **Keeping customers who bought in both halves.** They filter to the first half and stop, or test both halves on one sale. Ask: "Is the customer with a sale in each half still in your result?" Let them run `both-halves`.
+- **Repeating customers who bought often.** They keep one row for each first-half sale. Ask: "How many rows does a customer with three first-half sales give?" Let them run `many-in-first`.
+- **Swapping the halves.** They take the first half away from the second. Ask: "Is a customer who bought only in August lapsed, or new?" Let them run `only-second-half`.
+- **Trusting the latest sale.** They keep a customer whose latest sale is in the first half. Ask: "What if the latest sale is in 2027?" Let them run `repeat-and-next-year`.
 
 ## Prerequisites
 
-- Filtering rows by a date range.
-- Working with a list of names, one name per row.
-- Comparing two lists to find what they share, or what one has that the other lacks.
-- Reading a table where one customer appears on several rows.
+- Filtering rows by a range of dates with `BETWEEN`, which includes both ends.
+- Reading a table where one customer has several rows.
+- Knowing that `WHERE` tests one row at a time.
