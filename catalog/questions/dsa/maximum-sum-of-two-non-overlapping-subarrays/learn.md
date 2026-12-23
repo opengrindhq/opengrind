@@ -24,7 +24,7 @@ The later run adds the same amount whichever earlier run goes with it. So only t
 - **Only one order.** Ask which length may come first. Let them run `later-first-window`.
 - **Leaving a gap.** Ask what happens when one run ends right where the next begins. Let them run `touching-windows`.
 - **Taking the best run of each length on its own.** Ask what happens when both want the same numbers. Let them run `shared-position`.
-- **Adding up every pair.** Ask how much work `ramp-long` takes, with a thousand numbers and runs of 500.
+- **Adding up every pair.** Ask how much work `random-long` takes, with a thousand numbers and runs of 300 and 400.
 
 ## Prerequisites
 
