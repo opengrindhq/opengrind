@@ -38,7 +38,7 @@ So we keep every row, and give each one a mark that we can add up. `CASE WHEN st
 
 <figure data-figure="poor"></figure>
 
-Every phrase in the table has at least one row, so `COUNT(*)` is never 0. The division is always safe.
+The sum of the marks, times 100, divided by `COUNT(*)` is the percentage. Every phrase in the table has at least one row, so `COUNT(*)` is never 0. The division is always safe.
 
 ### Step 5: keep the fraction in the percentage
 
@@ -50,7 +50,7 @@ We write `100.0`, not `100`, and round last. Rounding the share before multiplyi
 
 ### Step 6: count repeated rows
 
-Several customers can see the same result and give it the same rating. The rows then look the same, apart from `hit_id`.
+Several customers can see the same result and give it the same rating. The rows then look the same, apart from `hit_id`. Merging them with `DISTINCT` changes the number of rows we divide by.
 
 <figure data-figure="repeats"></figure>
 
