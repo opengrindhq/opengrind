@@ -7,46 +7,48 @@
  */
 function findMaximizedCapital(k, w, profits, capital) {
     const n = profits.length;
-    const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => capital[a] - capital[b]);
-    const heap = [];  // max-heap of profits
+    const projects = capital.map((need, i) => [need, profits[i]]).sort((a, b) => a[0] - b[0]);  // least cash needed first
+    const affordable = [];  // a max-heap of profits: the largest is at the front
     const push = (value) => {
-        heap.push(value);
-        let i = heap.length - 1;
+        affordable.push(value);
+        let i = affordable.length - 1;
         while (i > 0) {
             const parent = (i - 1) >> 1;
-            if (heap[parent] >= heap[i]) break;
-            [heap[parent], heap[i]] = [heap[i], heap[parent]];
+            if (affordable[parent] >= affordable[i]) break;
+            [affordable[parent], affordable[i]] = [affordable[i], affordable[parent]];
             i = parent;
         }
     };
     const pop = () => {
-        const top = heap[0];
-        const last = heap.pop();
-        if (heap.length > 0) {
-            heap[0] = last;
+        const top = affordable[0];
+        const last = affordable.pop();
+        if (affordable.length > 0) {
+            affordable[0] = last;
             let i = 0;
             for (;;) {
                 const l = 2 * i + 1;
                 const r = l + 1;
                 let big = i;
-                if (l < heap.length && heap[l] > heap[big]) big = l;
-                if (r < heap.length && heap[r] > heap[big]) big = r;
+                if (l < affordable.length && affordable[l] > affordable[big]) big = l;
+                if (r < affordable.length && affordable[r] > affordable[big]) big = r;
                 if (big === i) break;
-                [heap[big], heap[i]] = [heap[i], heap[big]];
+                [affordable[big], affordable[i]] = [affordable[i], affordable[big]];
                 i = big;
             }
         }
         return top;
     };
+    let joined = 0;  // how many projects have joined the heap so far
     let cash = w;
-    let next = 0;
     for (let round = 0; round < k; round++) {
-        while (next < n && capital[order[next]] <= cash) {
-            push(profits[order[next]]);
-            next++;
+        while (joined < n && projects[joined][0] <= cash) {
+            const profit = projects[joined][1];
+            push(profit);
+            joined++;
         }
-        if (heap.length === 0) break;
-        cash += pop();
+        if (affordable.length === 0) break;
+        const best = pop();
+        cash += best;
     }
     return cash;
 }

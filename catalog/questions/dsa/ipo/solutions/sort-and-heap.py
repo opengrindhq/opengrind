@@ -2,15 +2,18 @@ import heapq
 
 
 def find_maximized_capital(k, w, profits, capital):
-    projects = sorted(zip(capital, profits))
+    projects = sorted(zip(capital, profits))  # least cash needed first
     n = len(projects)
-    affordable = []  # max-heap of profits, stored negated for heapq
-    i = 0
+    affordable = []  # a max-heap: heapq puts the smallest first, so each profit goes in behind its negative
+    joined = 0  # how many projects have joined the heap so far
+    cash = w
     for _ in range(k):
-        while i < n and projects[i][0] <= w:
-            heapq.heappush(affordable, -projects[i][1])
-            i += 1
+        while joined < n and projects[joined][0] <= cash:
+            profit = projects[joined][1]
+            heapq.heappush(affordable, (-profit, profit))
+            joined += 1
         if not affordable:
             break
-        w += -heapq.heappop(affordable)
-    return w
+        best = heapq.heappop(affordable)[1]
+        cash += best
+    return cash

@@ -1,19 +1,21 @@
 class Solution {
     public int findMaximizedCapital(int k, int w, int[] profits, int[] capital) {
         int n = profits.length;
-        Integer[] order = new Integer[n];
-        for (int i = 0; i < n; i++) order[i] = i;
-        Arrays.sort(order, (a, b) -> Integer.compare(capital[a], capital[b]));
-        PriorityQueue<Integer> affordable = new PriorityQueue<>(Collections.reverseOrder());
+        int[][] projects = new int[n][];
+        for (int i = 0; i < n; i++) projects[i] = new int[]{capital[i], profits[i]};
+        Arrays.sort(projects, (a, b) -> Integer.compare(a[0], b[0]));  // least cash needed first
+        PriorityQueue<Integer> affordable = new PriorityQueue<>(Collections.reverseOrder());  // largest profit on top
+        int joined = 0;  // how many projects have joined the heap so far
         long cash = w;
-        int next = 0;
         for (int round = 0; round < k; round++) {
-            while (next < n && capital[order[next]] <= cash) {
-                affordable.offer(profits[order[next]]);
-                next++;
+            while (joined < n && projects[joined][0] <= cash) {
+                int profit = projects[joined][1];
+                affordable.offer(profit);
+                joined++;
             }
             if (affordable.isEmpty()) break;
-            cash += affordable.poll();
+            int best = affordable.poll();
+            cash += best;
         }
         return (int) cash;
     }
