@@ -14,9 +14,14 @@ function addOperators(num, target) {
             if (start === 0) {
                 extend(end, digits, operand, operand);
             } else {
-                extend(end, expr + "+" + digits, value + operand, operand);
-                extend(end, expr + "-" + digits, value - operand, -operand);
-                extend(end, expr + "*" + digits, value - last + last * operand, last * operand);
+                const plus = value + operand;
+                const minus = value - operand;
+                const rest = value - last; // the total without its last term
+                const product = last * operand;
+                const times = rest + product;
+                extend(end, expr + "+" + digits, plus, operand);
+                extend(end, expr + "-" + digits, minus, -operand);
+                extend(end, expr + "*" + digits, times, product);
             }
         }
     };

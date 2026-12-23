@@ -28,9 +28,14 @@ class Solution {
             if (start == 0) {
                 extend(end, digits, operand, operand);
             } else {
-                extend(end, expr + "+" + digits, value + operand, operand);
-                extend(end, expr + "-" + digits, value - operand, -operand);
-                extend(end, expr + "*" + digits, value - last + last * operand, last * operand);
+                long plus = value + operand;
+                long minus = value - operand;
+                long rest = value - last; // the total without its last term
+                long product = last * operand;
+                long times = rest + product;
+                extend(end, expr + "+" + digits, plus, operand);
+                extend(end, expr + "-" + digits, minus, -operand);
+                extend(end, expr + "*" + digits, times, product);
             }
         }
     }
