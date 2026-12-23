@@ -1,29 +1,32 @@
 ## Pattern
 
-A search tree with a target value. Follow one path from the root, and use the ordering to skip the other side.
+Binary search on a search tree: walk one path down from the root, keeping the closest value seen.
 
 ## Key insight
 
-The ordering tells you which way the target lies at every node, so you never need to visit the far side. The closest stored value lies on the search path, so keeping the best one seen along that path is enough.
+At any node, every value on the side away from the target is farther from the target than the node itself. So measure the node, skip that whole side, and the closest value is always one of the nodes on the walk.
 
 ## Questions that lead there
 
-1. At one node, which side of the tree can hold values near the target? Can the other side hold any?
-2. If you follow the path toward the target, which nodes do you pass?
-3. Are the closest values all on that path, or could one hide somewhere else?
-4. At the end of the path, is the node you reached always the closest one you saw?
-5. If two stored values are equally close, which one does the statement want?
-6. What is the work per step, and how many steps does a chain of 10,000 nodes take?
+1. Show `question`. The target is 17, and it isn't in the tree. How far away is each of 12 and 22? Which one should be returned?
+2. How would you answer with no cleverness at all? Show `every-node`, then step through it.
+3. Look at 50 and 60. Once the root, 40, was measured, could either of them have been the answer?
+4. At 40, the target is smaller. What do you know about every value to the right of 40? How does its distance compare with 40's?
+5. So what can you skip, and where do you go? Show `one-path`, then step through it.
+6. At 12 the target is larger. Which side is ruled out now, and why?
+7. 30 is farther away than 12. Why did the walk go there at all?
+8. The walk ends at 22. Why is the answer 12?
+9. What if the target equals a node's value? Can anything on either side do better?
+10. How many nodes does the walk measure at most? What is that on a balanced tree, and on a chain of 10,000 nodes?
 
 ## Traps
 
-- **Returning the last node reached** (`last-node-trap`). Ask: "Is the last node always the closest? Check the earlier ones."
-- **Keeping the larger value on a tie** (`tie-smaller-wins`). Ask which of two equally close values the statement wants.
-- **Single node** (`single-node-above`). A tree with one node always answers with that node.
-- **Recursion on a chain.** A tree of 10,000 nodes in a line goes 10,000 levels deep. Ask whether a loop would be safer (`right-chain-large`).
+- **Returning the last node reached.** Ask: "Does each step always get you closer?" Let them run `last-node-trap`.
+- **Keeping the larger value on a tie.** Ask which of two equally close values the question wants. Let them run `tie-smaller-wins`.
+- **Recursion on a chain.** A tree of 10,000 nodes in a line makes the calls 10,000 deep. Ask what a loop would keep instead.
 
 ## Prerequisites
 
-- Binary search tree ordering: smaller values to the left, larger to the right.
-- Following a path down a tree with one pointer.
-- Absolute difference between two numbers.
+- Search trees: which side holds the smaller values.
+- Following a path down a tree with a loop.
+- The absolute difference between two numbers.
