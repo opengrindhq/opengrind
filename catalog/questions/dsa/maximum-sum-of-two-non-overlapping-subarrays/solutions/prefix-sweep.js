@@ -6,8 +6,11 @@ function maxSumTwoNoOverlap(nums, firstLen, secondLen) {
     for (const [a, b] of [[firstLen, secondLen], [secondLen, firstLen]]) {
         let bestA = -Infinity;
         for (let s = a; s <= n - b; s++) {
-            bestA = Math.max(bestA, prefix[s] - prefix[s - a]);
-            best = Math.max(best, bestA + prefix[s + b] - prefix[s]);
+            const earlier = prefix[s] - prefix[s - a];
+            bestA = Math.max(bestA, earlier);
+            const later = prefix[s + b] - prefix[s];
+            const total = bestA + later;
+            best = Math.max(best, total);
         }
     }
     return best;

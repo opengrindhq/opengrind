@@ -4,14 +4,15 @@ def max_sum_two_no_overlap(nums: list[int], first_len: int, second_len: int) -> 
     for v in nums:
         prefix.append(prefix[-1] + v)
 
-    def best_in_order(a: int, b: int) -> int:
-        # The run of length a comes first, the run of length b starts at s, and s is at least a.
+    best = float("-inf")
+    # The run of length a comes first and the run of length b later: one sweep for each order.
+    for a, b in ((first_len, second_len), (second_len, first_len)):
         best_a = float("-inf")
-        best = float("-inf")
         for s in range(a, n - b + 1):
-            # The run of length a that ends just before s is now available.
-            best_a = max(best_a, prefix[s] - prefix[s - a])
-            best = max(best, best_a + prefix[s + b] - prefix[s])
-        return best
-
-    return int(max(best_in_order(first_len, second_len), best_in_order(second_len, first_len)))
+            # The later run starts at s, so the run of length a that ends just before s is now available.
+            earlier = prefix[s] - prefix[s - a]
+            best_a = max(best_a, earlier)
+            later = prefix[s + b] - prefix[s]
+            total = best_a + later
+            best = max(best, total)
+    return int(best)
