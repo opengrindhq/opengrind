@@ -12,7 +12,7 @@ The picture below makes `at` and `it` equal. Each box is one call. Each line say
 
 <figure data-figure="both-ways"></figure>
 
-This is correct, because it tries both deletions wherever the letters differ. Keeping a match never loses either. Say a plan deletes one of the two equal letters, and pairs the other with a later copy. It could pair the two front letters instead and delete the later copy, for the same count.
+This is correct, because it tries both deletions wherever the letters differ. Keeping a match never loses either. Say a plan deletes one of the two equal letters, and pairs the other with a later copy. It could pair the two front letters instead and delete the later copy, for the same count. A plan that deletes both takes two steps more than keeping them.
 
 But deleting `a` then `i` leaves the same tails as deleting `i` then `a`, and both are solved from scratch. In longer words these repeats pile up. With words of `n` and `m` letters, the time grows up to O(2^(n + m)). The space is O(n + m), for the calls still open.
 
