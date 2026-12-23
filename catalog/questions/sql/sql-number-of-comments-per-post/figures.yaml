@@ -1,0 +1,380 @@
+format: 1
+tables:
+  dataset: busy-and-quiet
+  queries:
+    records: SELECT item_id, parent_id FROM submissions ORDER BY record_id
+    kinds: |
+      SELECT CASE WHEN s.parent_id IS NULL THEN 'post ' || s.item_id
+                  WHEN s.parent_id IN (SELECT item_id FROM submissions WHERE parent_id IS NULL) THEN 'comment on ' || s.parent_id
+                  ELSE 'reply to ' || s.parent_id END
+             || CASE WHEN EXISTS (SELECT 1 FROM submissions e WHERE e.item_id = s.item_id AND e.record_id < s.record_id)
+                     THEN ', again' ELSE '' END
+      FROM submissions s ORDER BY s.record_id
+    grouped: |
+      SELECT parent_id, COUNT(DISTINCT item_id)
+      FROM submissions WHERE parent_id IS NOT NULL
+      GROUP BY parent_id ORDER BY parent_id
+    post_records: SELECT record_id, item_id FROM submissions WHERE parent_id IS NULL ORDER BY record_id
+    child_records: SELECT record_id, item_id, parent_id FROM submissions WHERE parent_id IS NOT NULL ORDER BY record_id
+    pairs: |
+      SELECT p.item_id, COUNT(c.record_id), COUNT(DISTINCT c.item_id)
+      FROM submissions p LEFT JOIN submissions c ON c.parent_id = p.item_id
+      WHERE p.parent_id IS NULL
+      GROUP BY p.item_id ORDER BY p.item_id
+    posts: SELECT DISTINCT item_id FROM submissions WHERE parent_id IS NULL ORDER BY item_id
+    comments: SELECT DISTINCT item_id, parent_id FROM submissions WHERE parent_id IS NOT NULL ORDER BY item_id
+    plain_rows: |
+      SELECT p.item_id,
+             CASE WHEN c.item_id IS NULL THEN 'no row' ELSE c.item_id END
+      FROM (SELECT DISTINCT item_id FROM submissions WHERE parent_id IS NULL) p
+      LEFT JOIN (SELECT DISTINCT item_id, parent_id FROM submissions WHERE parent_id IS NOT NULL) c ON c.parent_id = p.item_id
+      ORDER BY p.item_id, c.item_id
+    left_rows: |
+      SELECT p.item_id, c.item_id
+      FROM (SELECT DISTINCT item_id FROM submissions WHERE parent_id IS NULL) p
+      LEFT JOIN (SELECT DISTINCT item_id, parent_id FROM submissions WHERE parent_id IS NOT NULL) c ON c.parent_id = p.item_id
+      ORDER BY p.item_id, c.item_id
+    row_counts: |
+      SELECT p.item_id, COUNT(*)
+      FROM (SELECT DISTINCT item_id FROM submissions WHERE parent_id IS NULL) p
+      LEFT JOIN (SELECT DISTINCT item_id, parent_id FROM submissions WHERE parent_id IS NOT NULL) c ON c.parent_id = p.item_id
+      GROUP BY p.item_id ORDER BY p.item_id
+    result: |
+      SELECT p.item_id AS post_id, COUNT(c.item_id) AS comment_count
+      FROM (SELECT DISTINCT item_id FROM submissions WHERE parent_id IS NULL) p
+      LEFT JOIN (SELECT DISTINCT item_id, parent_id FROM submissions WHERE parent_id IS NOT NULL) c ON c.parent_id = p.item_id
+      GROUP BY p.item_id ORDER BY p.item_id
+    found: |
+      SELECT p.item_id, CASE WHEN c.item_id IS NULL THEN 'nothing' ELSE c.item_id END
+      FROM (SELECT DISTINCT item_id FROM submissions WHERE parent_id IS NULL) p
+      LEFT JOIN submissions c ON c.parent_id = p.item_id
+      ORDER BY p.item_id, c.record_id
+    busy: {value: true, sql: "SELECT parent_id FROM submissions WHERE parent_id IN (SELECT item_id FROM submissions WHERE parent_id IS NULL) LIMIT 1"}
+    quiet: {value: true, sql: "SELECT item_id FROM submissions WHERE parent_id IS NULL AND item_id NOT IN (SELECT parent_id FROM submissions WHERE parent_id IS NOT NULL)"}
+    lone: {value: true, sql: "SELECT parent_id FROM submissions WHERE parent_id IN (SELECT item_id FROM submissions WHERE parent_id IS NOT NULL)"}
+    twice: {value: true, sql: "SELECT item_id FROM submissions WHERE parent_id IS NOT NULL GROUP BY item_id HAVING COUNT(*) > 1"}
+    reply: {value: true, sql: "SELECT item_id FROM submissions WHERE parent_id IN (SELECT item_id FROM submissions WHERE parent_id IS NOT NULL)"}
+    busy_records: {value: true, sql: "SELECT COUNT(*) FROM submissions WHERE parent_id IS NULL GROUP BY item_id HAVING COUNT(*) > 1"}
+    busy_children: {value: true, sql: "SELECT COUNT(*) FROM submissions WHERE parent_id IN (SELECT item_id FROM submissions WHERE parent_id IS NULL)"}
+    busy_pairs: {value: true, sql: "SELECT COUNT(*) FROM submissions p JOIN submissions c ON c.parent_id = p.item_id WHERE p.parent_id IS NULL"}
+    busy_count: {value: true, sql: "SELECT COUNT(DISTINCT item_id) FROM submissions WHERE parent_id IN (SELECT item_id FROM submissions WHERE parent_id IS NULL)"}
+    quiet_rows: {value: true, sql: "SELECT COUNT(*) FROM (SELECT DISTINCT item_id FROM submissions WHERE parent_id IS NULL) p LEFT JOIN submissions c ON c.parent_id = p.item_id WHERE c.item_id IS NULL"}
+    quiet_count: {value: true, sql: "SELECT COUNT(c.item_id) FROM (SELECT DISTINCT item_id FROM submissions WHERE parent_id IS NULL) p LEFT JOIN submissions c ON c.parent_id = p.item_id WHERE c.item_id IS NULL"}
+  answer: result
+figures:
+  - id: meet
+    title: What each record is
+    look: sketch
+    say:
+      stages:
+        records: "One table holds everything. A NULL in parent_id marks a post; any other parent_id says which item the record was written on."
+        kinds: "{{given.lone}} and {{given.twice}} are comments on post {{given.busy}}. {{given.reply}} replies to a comment, so it does not count for any post. Items {{given.busy}} and {{given.twice}} are each stored twice, and nobody commented on {{given.quiet}}."
+    figures:
+      - id: records
+        form: grid
+        title: submissions
+        reveal: [{id: records, role: setup, label: the records}]
+        grid:
+          style: table
+          columns: [item_id, parent_id]
+          from:
+            each: "{{given.records}}"
+            pick: ["[0]", "[1]"]
+            tones: [{is: "NULL", tone: muted}]
+      - id: kinds
+        form: grid
+        title: What each row is
+        reveal: [{id: kinds, role: setup, label: "what each record is, in words"}]
+        grid:
+          style: table
+          columns: [in words]
+          from:
+            each: "{{given.kinds}}"
+            pick: ["[0]"]
+            tones: [{is: "post {{given.busy}}", tone: c1}, {is: "post {{given.busy}}, again", tone: c1}, {is: "post {{given.quiet}}", tone: c2}]
+    rows: [[records, kinds]]
+  - id: by-parent
+    title: Grouping the comments by their parent
+    look: sketch
+    say:
+      stages:
+        parents: "The first idea: keep the records that have a parent, and group them by it. The grey post records have none, so they are dropped, and {{given.quiet}} goes with them."
+        grouped: "Each parent_id gets a row, and each different item under it counts once. {{given.lone}} is listed because {{given.reply}} replies to it, but {{given.lone}} is a comment, not a post."
+        wanted: "The answer needs the posts and only the posts. {{given.quiet}} belongs there with {{given.quiet_count}}, so the posts, not the comments, must decide which rows come out."
+    figures:
+      - id: parents
+        form: grid
+        title: submissions
+        reveal: [{id: parents, role: setup, label: "the records, with the ones that have no parent dropped"}]
+        grid:
+          style: table
+          columns: [item_id, parent_id]
+          from:
+            each: "{{given.records}}"
+            pick: ["[0]", "[1]"]
+      - id: grouped
+        form: grid
+        title: One row per parent
+        reveal: [{id: grouped, role: answer, label: the comments counted for each parent}]
+        grid:
+          style: table
+          columns: [parent_id, items]
+          from:
+            each: "{{given.grouped}}"
+            pick: ["[0]", "[1]"]
+      - id: wanted
+        form: grid
+        title: What was asked
+        reveal: [{id: wanted, role: answer, label: the answer we want}]
+        grid:
+          style: table
+          columns: [post_id, comments]
+          from:
+            each: "{{given.result}}"
+            pick: ["[0]", "[1]"]
+    rows: [[parents, grouped, wanted]]
+    marks:
+      - {id: no-parent, kind: highlight, at: ["parents:0/*", "parents:1/*", "parents:2/*"], tone: muted, reveal: parents}
+      - {id: not-a-post, kind: highlight, at: ["grouped:1/*"], tone: bad, reveal: grouped}
+      - {id: was-missing, kind: highlight, at: ["wanted:1/*"], tone: accent, reveal: wanted}
+  - id: doubled
+    title: Matching the raw records
+    look: sketch
+    say:
+      stages:
+        postrecords: "So start from the posts. Post {{given.busy}} comes as {{given.busy_records}} records, and record_id, the number of each record, tells them apart."
+        childrecords: "An arrow joins a post record to each record written on it, so both records of {{given.busy}} match all {{given.busy_children}} of its comment records. Grey {{given.reply}} has no arrow: its parent is comment {{given.lone}}, not a post."
+        paircount: "Counting the arrows gives post {{given.busy}} a count of {{given.busy_pairs}}: {{given.busy_records}} post records times {{given.busy_children}} comment records. It really has only {{given.busy_count}} comments."
+    figures:
+      - id: postrecords
+        form: grid
+        title: Post records
+        reveal: [{id: postrecords, role: setup, label: "every post record, repeats included"}]
+        grid:
+          style: table
+          columns: [record_id, item_id]
+          from:
+            each: "{{given.post_records}}"
+            pick: ["[0]", "[1]"]
+      - id: childrecords
+        form: grid
+        title: Records with a parent
+        reveal: [{id: childrecords, role: setup, label: "every record with a parent, and an arrow from the post it was written on"}]
+        grid:
+          style: table
+          columns: [item_id, parent_id]
+          from:
+            each: "{{given.child_records}}"
+            pick: ["[1]", "[2]"]
+      - id: paircount
+        form: grid
+        title: Pairs counted
+        reveal: [{id: paircount, role: answer, label: the pairs counted for each post}]
+        grid:
+          style: table
+          columns: [post_id, pairs, real comments]
+          from:
+            each: "{{given.pairs}}"
+            pick: ["[0]", "[1]", "[2]"]
+    joins:
+      - {from: postrecords, to: childrecords, "on": {from: item_id, to: parent_id}}
+    rows: [[postrecords, childrecords], [paircount]]
+    marks:
+      - {id: reply-unmatched, kind: highlight, at: ["childrecords:3/*"], tone: muted, reveal: childrecords}
+      - {id: too-many, kind: highlight, at: ["paircount:0/1"], tone: bad, reveal: paircount}
+  - id: once-each
+    title: Each post once, each comment once
+    look: sketch
+    say:
+      stages:
+        source: "Every record again, in one table. We take two lists from it, and DISTINCT leaves the repeats out of both."
+        postlist: "The records with a NULL parent_id give the posts. The red record repeats post {{given.busy}}, so DISTINCT leaves it out."
+        commentlist: "The records with a parent give the comments, replies included. The second record of {{given.twice}} is left out too, so {{given.twice}} can only count once."
+    figures:
+      - id: source
+        form: grid
+        title: submissions
+        reveal: [{id: source, role: setup, label: the records}]
+        grid:
+          style: table
+          columns: [item_id, parent_id]
+          from:
+            each: "{{given.records}}"
+            pick: ["[0]", "[1]"]
+      - id: postlist
+        form: grid
+        title: Posts
+        reveal: [{id: postlist, role: answer, label: each post once}]
+        grid:
+          style: table
+          columns: [post_id]
+          from:
+            each: "{{given.posts}}"
+            pick: ["[0]"]
+            tones: [{is: "{{given.busy}}", tone: c1}, {is: "{{given.quiet}}", tone: c2}]
+      - id: commentlist
+        form: grid
+        title: Comments
+        reveal: [{id: commentlist, role: answer, label: each comment once}]
+        grid:
+          style: table
+          columns: [item_id, parent_id]
+          from:
+            each: "{{given.comments}}"
+            pick: ["[0]", "[1]"]
+            tones: [{is: "{{given.busy}}", tone: c1}]
+    rows: [[source, postlist, commentlist]]
+    marks:
+      - {id: post-again, kind: highlight, at: ["source:1/*"], tone: bad, reveal: postlist}
+      - {id: comment-again, kind: highlight, at: ["source:5/*"], tone: bad, reveal: commentlist}
+  - id: match
+    title: Matching the two lists
+    look: sketch
+    say:
+      stages:
+        left: "The two lists meet where a comment's parent_id equals a post_id."
+        right: "Post {{given.busy}} matches {{given.lone}} and {{given.twice}}, once each now. {{given.reply}} has a comment as its parent, so no post matches it and it is never counted."
+        plain: "A plain join keeps only the pairs. The red row marks what it loses: post {{given.quiet}} has no arrow, so it gets no row."
+        kept: "A left join keeps every post. The plain join returned nothing for {{given.quiet}}; here {{given.quiet}} has a row, with NULL where a comment would be."
+    figures:
+      - id: left
+        form: grid
+        title: Posts
+        reveal: [{id: left, role: setup, label: the posts}]
+        grid:
+          style: table
+          columns: [post_id]
+          from:
+            each: "{{given.posts}}"
+            pick: ["[0]"]
+            tones: [{is: "{{given.busy}}", tone: c1}, {is: "{{given.quiet}}", tone: c2}]
+      - id: right
+        form: grid
+        title: Comments
+        reveal: [{id: right, role: setup, label: "the comments, with an arrow from the post each was written on"}]
+        grid:
+          style: table
+          columns: [parent_id, item_id]
+          from:
+            each: "{{given.comments}}"
+            pick: ["[1]", "[0]"]
+            tones: [{is: "{{given.busy}}", tone: c1}]
+      - id: plain
+        form: grid
+        title: Plain join
+        reveal: [{id: plain, role: answer, label: only the pairs that match}]
+        grid:
+          style: table
+          columns: [post_id, item_id]
+          from:
+            each: "{{given.plain_rows}}"
+            pick: ["[0]", "[1]"]
+            tones: [{is: "{{given.busy}}", tone: c1}]
+      - id: kept
+        form: grid
+        title: Left join
+        reveal: [{id: kept, role: answer, label: every post kept}]
+        grid:
+          style: table
+          columns: [post_id, item_id]
+          from:
+            each: "{{given.left_rows}}"
+            pick: ["[0]", "[1]"]
+            tones: [{is: "{{given.busy}}", tone: c1}, {is: "{{given.quiet}}", tone: c2}, {is: "NULL", tone: muted}]
+    joins:
+      - {from: left, to: right, "on": {from: post_id, to: parent_id}}
+    rows: [[left, right], [plain, kept]]
+    marks:
+      - {id: no-post, kind: highlight, at: ["right:2/*"], tone: muted, reveal: right}
+      - {id: dropped, kind: highlight, at: ["plain:2/*"], tone: bad, reveal: plain}
+  - id: count
+    title: What to count
+    look: sketch
+    say:
+      stages:
+        joined: "These are the rows of the left join. GROUP BY turns each post's rows into one row, so we must choose what to count in them."
+        byrow: "COUNT(*) counts rows. {{given.quiet}} has {{given.quiet_rows}} row, the one the left join kept, so it would show {{given.quiet_rows}} comment that nobody wrote."
+        byid: "COUNT(item_id) skips NULL. {{given.quiet}} has no comment id to count and shows {{given.quiet_count}}; {{given.busy}} has {{given.lone}} and {{given.twice}} and shows {{given.busy_count}}."
+    figures:
+      - id: joined
+        form: grid
+        title: After the left join
+        reveal: [{id: joined, role: setup, label: the joined rows}]
+        grid:
+          style: table
+          columns: [post_id, item_id]
+          from:
+            each: "{{given.left_rows}}"
+            pick: ["[0]", "[1]"]
+            tones: [{is: "{{given.busy}}", tone: c1}, {is: "{{given.quiet}}", tone: c2}, {is: "NULL", tone: muted}]
+      - id: byrow
+        form: grid
+        title: Rows counted
+        reveal: [{id: byrow, role: answer, label: the rows counted for each post}]
+        grid:
+          style: table
+          columns: [post_id, "COUNT(*)"]
+          from:
+            each: "{{given.row_counts}}"
+            pick: ["[0]", "[1]"]
+            tones: [{is: "{{given.busy}}", tone: c1}, {is: "{{given.quiet}}", tone: c2}]
+      - id: byid
+        form: grid
+        title: Comment ids counted
+        reveal: [{id: byid, role: answer, label: the comment ids counted for each post}]
+        grid:
+          style: table
+          columns: [post_id, comment_count]
+          from:
+            each: "{{given.result}}"
+            pick: ["[0]", "[1]"]
+            tones: [{is: "{{given.busy}}", tone: c1}, {is: "{{given.quiet}}", tone: c2}]
+    rows: [[joined, byrow, byid]]
+    marks:
+      - {id: phantom, kind: highlight, at: ["byrow:1/1"], tone: bad, reveal: byrow}
+      - {id: true-zero, kind: highlight, at: ["byid:1/1"], tone: good, reveal: byid}
+  - id: per-post
+    title: One small count for each post
+    look: sketch
+    say:
+      stages:
+        outer: "Another way to the same answer: list each post once. Then, for each post, a subquery looks for the records written on it."
+        found: "For {{given.busy}} the subquery finds {{given.busy_children}} records, with {{given.twice}} among them twice. For {{given.quiet}} it finds nothing."
+        tally: "COUNT(DISTINCT item_id) counts {{given.twice}} once, so {{given.busy}} gets {{given.busy_count}}. A count over no records is {{given.quiet_count}}, so {{given.quiet}} keeps its row without any join."
+    figures:
+      - id: outer
+        form: grid
+        title: Posts
+        reveal: [{id: outer, role: setup, label: each post once}]
+        grid:
+          style: table
+          columns: [post_id]
+          from:
+            each: "{{given.posts}}"
+            pick: ["[0]"]
+            tones: [{is: "{{given.busy}}", tone: c1}, {is: "{{given.quiet}}", tone: c2}]
+      - id: found
+        form: grid
+        title: Records found
+        reveal: [{id: found, role: answer, label: the records the subquery finds for each post}]
+        grid:
+          style: table
+          columns: [post_id, item_id]
+          from:
+            each: "{{given.found}}"
+            pick: ["[0]", "[1]"]
+            tones: [{is: "{{given.busy}}", tone: c1}, {is: "{{given.quiet}}", tone: c2}, {is: "nothing", tone: muted}]
+      - id: tally
+        form: grid
+        title: Counted
+        reveal: [{id: tally, role: answer, label: the distinct comments counted for each post}]
+        grid:
+          style: table
+          columns: [post_id, comment_count]
+          from:
+            each: "{{given.result}}"
+            pick: ["[0]", "[1]"]
+            tones: [{is: "{{given.busy}}", tone: c1}, {is: "{{given.quiet}}", tone: c2}]
+    rows: [[outer, found, tally]]
+    marks:
+      - {id: same-comment, kind: highlight, at: ["found:1/1", "found:2/1"], tone: accent, reveal: tally}
