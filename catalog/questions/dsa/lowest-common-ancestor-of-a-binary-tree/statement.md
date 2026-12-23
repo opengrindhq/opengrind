@@ -1,12 +1,13 @@
-A binary tree stores one value in each node, and each node has at most a left child and a right child. Every value in the tree is different.
+You are given the root of a binary tree and two of its nodes, `p` and `q`. Every node holds a different value. The values are in no particular order.
 
-Given the root and two nodes `p` and `q` in the tree, return their lowest common ancestor: the node that is nearest the bottom of the tree and has both `p` and `q` beneath it. A node counts as beneath itself. So if one of the two is an ancestor of the other, that one is the answer.
+Return the lowest common ancestor of `p` and `q`: the lowest node in the tree that has both of them beneath it. A node counts as beneath itself, so if one of the two is above the other, the upper one is the answer.
 
-The nodes `p` and `q` are different, and both appear in the tree.
+<figure data-figure="question"></figure>
+
+Return the node itself, not its value.
 
 ## Constraints
 
 - The tree has between 2 and 10^5 nodes.
-- Each value is between -10^9 and 10^9.
-- All values are unique.
-- `p` and `q` are different, and both appear in the tree.
+- Each value is an integer between -10^9 and 10^9.
+- `p` and `q` are different nodes, and both are in the tree.
