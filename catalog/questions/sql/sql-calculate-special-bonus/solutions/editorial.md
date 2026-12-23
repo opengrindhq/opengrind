@@ -22,7 +22,7 @@ Many people reach for `LIKE 'M%'`, the usual way to ask how a text begins. Watch
 
 <figure data-figure="find-m"></figure>
 
-The rule names one place, the first letter, and one letter, the capital M. `substr(given_name, 1, 1) = 'M'` checks exactly those two things. We want bakers who are *not* caught, so the query uses `<> 'M'`.
+In SQLite, `LIKE` ignores case for the letters A to Z, while `=` does not. The rule names one place, the first letter, and one letter, the capital M. `substr(given_name, 1, 1)` starts at place 1 and takes 1 letter, and `= 'M'` compares it with the capital. We want bakers who are *not* caught, so the query uses `<> 'M'`.
 
 ### Step 3: turn two tests into one bonus
 
