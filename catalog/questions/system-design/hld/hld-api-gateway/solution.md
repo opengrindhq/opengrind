@@ -333,13 +333,14 @@ Three flows run through it. The first is Meera's order, end to end.
 
 {{figure: flow-request}}
 
-1. Meera's app sends GET /v1/orders/812 with her token. A load balancer passes it to a node in any healthy zone.
-2. The node walks its tree, and finds the route for GET /v1/orders/{id}.
-3. It checks the token's signature, its end time, and that it allows this route.
-4. It counts the request against her limit, in memory.
-5. It checks that calls to orders aren't stopped, and takes one of orders' places.
-6. It drops any identity headers from outside, writes its own, and picks a running copy of orders.
-7. Orders checks that order 812 is Meera's, and answers. The node gives the place back and passes the answer on.
+1. Meera's app sends GET /v1/orders/812 with her token.
+2. A load balancer passes it to a node in any healthy zone.
+3. The node walks its tree, and finds the route for GET /v1/orders/{id}.
+4. It checks the token's signature, its end time, and that it allows this route.
+5. It counts the request against her limit, in memory.
+6. It checks that calls to orders aren't stopped, and takes one of orders' places.
+7. It drops any identity headers from outside, writes its own, and picks a running copy of orders.
+8. Orders checks that order 812 is Meera's, and answers. The node gives the place back and passes the answer on.
 
 Does all that fit in {{budget_ms}}? {{fig:budget}} takes a request slow enough that 99 in 100 are faster.
 
@@ -363,10 +364,12 @@ The third is the evening from the start: the catalog hangs at peak.
 {{figure: flow-hang}}
 
 1. Calls to the catalog stop coming back. Its places on each node fill in under a second.
-2. The node refuses more catalog calls at once, and catalog pages show an error. Meera's order still opens.
-3. The calls that got in reach their timeout and count as failures. After about ten seconds, the breaker stops all calls to the catalog.
-4. Ten seconds later, each node sends five trial calls. While the catalog hangs, those take {{catalog_timeout}} to fail, and the wait starts again.
-5. The catalog recovers, five trials work, and calls come back a growing share at a time.
+2. The node refuses more catalog calls at once, and catalog pages show an error.
+3. Orders has its own places, so Meera's order still opens.
+4. The calls that got in reach their timeout and count as failures. After about ten seconds, the breaker stops all calls to the catalog.
+5. Ten seconds later, each node sends five trial calls. They take {{catalog_timeout}} to fail, and the wait starts again.
+6. The catalog recovers, and the next five trials work.
+7. Calls come back, a growing share at a time.
 
 Here's what each node holds, and what it does when a source is down.
 

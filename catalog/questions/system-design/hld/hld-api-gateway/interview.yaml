@@ -1,0 +1,176 @@
+# The interviewer's notes for API Gateway, in a real interview's order.
+# Held-back terms (terms.yaml) stay out of everything the interviewer says.
+opening: A shopping company runs about sixty services. Its app and website should see one front door. Design that door, the API gateway. It takes every request and sends each to the right service, and teams add their own routes. Where would you start?
+clarifications:
+- ask: How much traffic is there?
+  answer: '{{peak_rps}} at the evening peak, from the apps and the website together.'
+  shows: question@ask
+- ask: How many services are there, and who writes their routes?
+  answer: About sixty services, owned by dozens of teams, with {{routes}} between them. Teams make about {{publishes_day}} to their routes in a day.
+- ask: How do people prove who they are?
+  answer: They sign in with our identity service, and the app sends a token with every request. What's in the token is up to you.
+- ask: Does the gateway build a screen by calling several services?
+  answer: No. One request goes to one service.
+- ask: How much time may the gateway add?
+  answer: '{{budget_ms}} of its own, even for the slowest request in a hundred. The service''s time doesn''t count.'
+- ask: What may fail?
+  answer: Any machine, and any one of three data centers, even at peak. About ten seconds of errors while traffic moves is fine.
+- ask: How much can one gateway machine take?
+  answer: About {{node_rps}} comfortably, and it can hold {{node_open}} at a time.
+- ask: How fast do the services answer?
+  answer: In about {{answer_ms}} when healthy. The gateway waits {{catalog_timeout}} for the catalog before it gives up.
+- ask: How soon must a new route be live?
+  answer: Within about ten minutes. Undoing a bad one should take seconds.
+- ask: Do calls between services go through it?
+  answer: No, only requests from outside.
+path:
+- phase: Scope, and the numbers that matter
+  minutes: 5
+  steps: []
+- phase: One request, from the client to a service
+  minutes: 10
+  steps: [one-door, match, identity, trusted-headers]
+- phase: 'Many machines: copies, zones and counting'
+  minutes: 10
+  steps: [copies, fleet, limits]
+- phase: A service in trouble
+  minutes: 12
+  steps: [caps, breaker]
+- phase: Teams changing routes
+  minutes: 8
+  steps: [publish, canary]
+probes:
+- step: match
+  first: One team owns GET /v1/orders/{id}. Another adds GET /v1/orders/search. Where does a request for /v1/orders/search go?
+  push:
+  - And /v1/orders/812/invoice, which belongs to a third team?
+  - What if two teams publish patterns with the same shape?
+  good: Decides by the path's shape, one part at a time, with fixed words before parameters, whatever the order of publishing. Refuses a second route of the same shape when it's published.
+- step: identity
+  first: Every request carries a token. How do you check it?
+  push:
+  - What does that cost at {{peak_rps}}?
+  - The identity service goes down. Who can still use the app?
+  good: Checks a signature with a public key held in memory, the end time, and what the token allows. No call on each request. Tokens last {{token_life}}, so signed-in people carry on until theirs end. Says a token can't be taken back until then.
+- step: trusted-headers
+  first: How does the orders service know who is asking?
+  push:
+  - What could a client do to that, with a good token of their own?
+  - Who checks that the order belongs to the person asking?
+  good: The gateway removes identity headers from outside and writes its own from the checked token. Orders accepts them only from the gateway, on a connection where both sides prove who they are. Orders itself checks who owns the order.
+- step: copies
+  first: Orders runs on forty machines and redeploys at noon. How does your gateway keep up?
+  push:
+  - What if the thing that tells it goes down?
+  good: Copies add themselves to a list and report every few seconds. The gateway holds the list in memory, and goes on with it when the source is down. Says a copy that just crashed still gets a few requests.
+- step: fleet
+  first: How many gateway machines do you run?
+  push:
+  - A whole data center goes at eight in the evening. Walk me through the next minute.
+  good: Gets {{nodes_peak}} for the peak, then {{nodes}} so any two of three zones carry it. Says what moves phones off a lost zone, such as one address announced from every zone, and that it takes about {{move_s}}. Has clients come back after a random wait.
+- step: limits
+  first: A partner, Kite, may send {{kite_limit}}, and its requests reach all your machines. How do you hold it to that?
+  push:
+  - What does that add to each request?
+  - By how much could it go over?
+  good: Sees that counting alone allows {{limit_alone}}. Counts on the node and swaps with a shared store about once a second, so no request waits. Says the slip is about a second of the client's requests, more in a flood, and bounds it.
+- step: caps
+  first: The catalog stops answering at peak. What happens to someone opening an order?
+  push:
+  - How many requests is one machine holding by then?
+  - You mentioned a timeout. Is that enough?
+  good: One machine gets {{catalog_node}} for the catalog, each held {{catalog_timeout}}. That's {{open_hung}} against {{node_open}}, full in {{fill_s}}, and orders fail with it. Caps what each service may have open, at about {{catalog_cap}} for the catalog, and refuses the rest at once.
+- step: breaker
+  first: Now the catalog answers every call with an error in {{error_ms}}. What does your gateway do?
+  push:
+  - When does it start calling again, and how fast?
+  - Which failures do you count?
+  good: Stops calling after about half of recent calls fail, with a minimum count. Waits ten seconds, tries a few, and grows back a share at a time. Doesn't count its own refusals.
+- step: publish
+  first: Teams change routes about {{publishes_day}} times a day. How does a change get live?
+  push:
+  - What does a request see while a machine is changing over?
+  - What stops working if that system is down?
+  good: Routes are data, checked and saved as numbered whole versions. Each machine loads one into memory, builds it beside the old one, and swaps at once. Requests don't depend on the publishing side.
+- step: canary
+  first: A team types a timeout of 50 instead of 500, and every check passes. Who is hurt, and for how long?
+  push:
+  - What do you compare a brand-new route with?
+  - Ten other teams have changes waiting. What happens to them?
+  good: Tries each version on a few machines, compares the changed route with the others, and goes back to the version in memory. A new route needs a fixed bar and test requests. Waiting changes go together, and only the failing one is dropped. Gives a time for a trial, such as {{trial_min}}.
+- step: retries
+  first: A request to buy something times out. Does your gateway send it again?
+  good: Not a purchase, since it may have been done. Repeats only reads, or calls that never connected, once, with a limit on the share of retries. The app may repeat a purchase with an id that orders remembers.
+- step: one-bad-copy
+  first: One machine of forty fails every call in {{error_ms}}. What share of calls does it get?
+  good: Sees that a fast failure looks free, so picking the least busy sends it more. Sets a copy aside after a few failures in a row, but never more than about a third of them.
+- step: limit-store-down
+  first: The shared count for your limits stops answering. Who gets in?
+  good: After a few missed swaps, each machine allows an equal share of the limit. Some clients are refused early, and says why that beats no limit or refusing all.
+- step: cut-off
+  first: A token is stolen. How fast can you cut it off?
+  good: Sends a short list of cancelled token ids to every machine, so within seconds. Ids leave the list when the token would have ended.
+- step: own-release
+  first: You have a new build of the gateway itself. How does it go out?
+  good: One machine, then one zone, then the others. Each finishes its open requests before stopping. No release while a zone is down.
+wrong_roads:
+- says: Check every token with the identity service
+  exposes: That service must then take {{peak_rps}} too, and everyone is locked out when it's down.
+- says: Let every machine count a client's limit on its own
+  exposes: Each allows the full limit, so Kite gets {{limit_alone}}.
+- says: Rely on the timeout when a service hangs
+  exposes: Until it runs out, a machine must hold {{open_hung}}, and it can hold {{node_open}}.
+- says: Retry failed calls on another copy, always
+  exposes: When all copies share a dead database, it doubles the calls. And a repeated purchase buys twice.
+- says: Read routes from a database on each request
+  exposes: A round trip out of {{budget_ms}}, and a new single point that stops everything.
+- says: Send route changes to every machine at once
+  exposes: A bad change that passes the checks breaks its route everywhere within seconds.
+levels:
+  mid: Puts one entry in front of the services with a route table, checks tokens there, and runs several machines behind a load balancer. Finds that a hung service holds requests open once asked, and proposes a timeout and then a cap.
+  senior: 'Works out, without help, how fast a hung service fills a machine, and caps each service. Sizes the fleet for a lost zone. Keeps every check in memory, and says what each source being down costs. Treats routes as versioned data.'
+  staff: Joins the failures into one picture, from the cap to the stop and the slow return, and says why each is needed. Tries route changes on a few machines, and works out how long a trial takes and what waits behind it. Names how limits slip, how a zone's clients move, and how the gateway's own release can go wrong.
+rubric:
+- dimension: requirements
+  strong: Asks for the peak, the time the gateway may add, who owns the routes, and what may fail. Leaves combining answers and signing in to others.
+  weak: Lists gateway features without asking what this company needs.
+  level:
+    mid: Asks about traffic and who the clients are.
+    senior: Asks how much time may be added, and what must survive.
+    staff: Also asks how often teams change routes, and how fast a change must be live and undone.
+- dimension: estimation
+  strong: 'Does two sums where they decide something: machines with a zone gone, and requests open when a service hangs.'
+  weak: Divides the peak by one machine's rate and stops, or never sizes a hung service.
+  level:
+    mid: Works out the machines for the peak.
+    senior: Adds a lost zone, and works out how fast a hung service fills a machine.
+    staff: Also bounds how far a client can pass its limit, and how long a trial of a change takes.
+- dimension: architecture
+  strong: Every decision about a request is made from memory on one machine. The systems that feed that memory can stop without stopping requests.
+  weak: Each request calls an identity service, a database and a counter before it's passed on.
+  level:
+    mid: Reaches a route table, token checks and a fleet of machines.
+    senior: Keeps routes, keys and addresses in memory, fed from outside.
+    staff: Says how old each piece may be, and what happens when its source is down.
+- dimension: deepDive
+  strong: Explains why a hang and a fast failure need different answers, with the numbers for one machine.
+  weak: Names patterns for failures without saying what each one catches.
+  level:
+    mid: Sees that waiting requests use up a machine once pushed.
+    senior: Sizes a cap for each service, and stops calling one that keeps failing.
+    staff: Says what counts as a failure, how calls return, and why the machines mustn't return together.
+- dimension: tradeoffs
+  strong: 'Names each cost: tokens that can''t be taken back, limits that slip, honest requests refused at a cap, a wait before a route is live.'
+  weak: Presents each choice as free.
+  level:
+    mid: Names a cost when asked.
+    senior: Weighs an exact count against a nearly right one, and picks.
+    staff: Names a cost for every choice, and what they would watch.
+- dimension: communication
+  strong: Follows one request through the design, and says what is stuck before adding each part.
+  weak: Draws every box first, and can't say why each is there.
+  level:
+    mid: Explains each part when asked.
+    senior: Leads with one request, and names the problem before the fix.
+    staff: Keeps time, and steers to the failures that matter most.
+notes: Never hand over a fix. When a candidate is stuck, ask a smaller question about one machine, such as how many requests it is holding. Don't describe a mechanism or give its sizes. The good answers are for judging, not for saying. The heart of this round is a service that hangs against one that fails fast. Many candidates give one answer for both, so ask about each. If they shorten the timeout, accept that it helps, then ask about slow but honest answers. An exact shared count for limits is a fair choice if they say what it adds to each request and what happens when the store is slow. A load balancer in front of each service is fair too, at the cost of one more stop. Judge by what the candidate reached alone. A step reached only after a nudge counts a level lower. Keep to the phase minutes, and leave time for the route changes, which many never reach.
