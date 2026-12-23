@@ -1,19 +1,21 @@
 def eval_r_p_n(tokens):
-    values = []  # operands waiting for an operator
-    for t in tokens:
-        if t in ("+", "-", "*", "/"):
-            b = values.pop()
-            a = values.pop()
-            if t == "+":
-                values.append(a + b)
-            elif t == "-":
-                values.append(a - b)
-            elif t == "*":
-                values.append(a * b)
+    values = []  # finished values still waiting for an operator, the newest last
+    for token in tokens:
+        if token in ("+", "-", "*", "/"):
+            right = values.pop()  # finished last, so it is on top
+            left = values.pop()
+            if token == "+":
+                result = left + right
+            elif token == "-":
+                result = left - right
+            elif token == "*":
+                result = left * right
             else:
                 # Truncate toward zero. Python's // rounds down, which is wrong for negative results.
-                q = abs(a) // abs(b)
-                values.append(q if (a < 0) == (b < 0) else -q)
+                result = abs(left) // abs(right)
+                if (left < 0) != (right < 0):
+                    result = -result
+            values.append(result)
         else:
-            values.append(int(t))
+            values.append(int(token))
     return values[-1]
