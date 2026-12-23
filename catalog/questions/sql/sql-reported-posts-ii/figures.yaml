@@ -1,0 +1,679 @@
+format: 1
+tables:
+  dataset: busy-and-quiet-days
+  queries:
+    flags: SELECT post_id, SUBSTR(flagged_on, 6), reason FROM board_flags ORDER BY flag_id
+    takedowns: SELECT post_id, SUBSTR(taken_down_on, 6) FROM board_takedowns ORDER BY takedown_id
+    by_note: SELECT post_id, SUBSTR(taken_down_on, 6) FROM board_takedowns ORDER BY post_id, taken_down_on
+    filtered: SELECT SUBSTR(flagged_on, 6), post_id, reason, CASE WHEN reason = 'spam' THEN 'stays' ELSE 'dropped' END FROM board_flags ORDER BY flag_id
+    spam: WITH spam AS (SELECT DISTINCT post_id, flagged_on FROM board_flags WHERE reason = 'spam') SELECT SUBSTR(flagged_on, 6), post_id FROM spam ORDER BY flagged_on, post_id
+    left: WITH spam AS (SELECT DISTINCT post_id, flagged_on FROM board_flags WHERE reason = 'spam') SELECT SUBSTR(s.flagged_on, 6), s.post_id, COALESCE((SELECT group_concat(d, ', ') FROM (SELECT SUBSTR(t.taken_down_on, 6) AS d FROM board_takedowns t WHERE t.post_id = s.post_id AND t.taken_down_on >= s.flagged_on ORDER BY t.taken_down_on)), 'none'), CASE WHEN EXISTS (SELECT 1 FROM board_takedowns t WHERE t.post_id = s.post_id AND t.taken_down_on >= s.flagged_on) THEN 1 ELSE 0 END FROM spam s ORDER BY s.flagged_on, s.post_id
+    wrongs: "WITH spam AS (SELECT DISTINCT post_id, flagged_on FROM board_flags WHERE reason = 'spam') SELECT SUBSTR(s.flagged_on, 6), s.post_id, CASE WHEN EXISTS (SELECT 1 FROM board_takedowns t WHERE t.post_id = s.post_id AND t.taken_down_on >= s.flagged_on) THEN 1 ELSE 0 END,\n CASE WHEN EXISTS (SELECT 1 FROM board_takedowns t WHERE t.taken_down_on >= s.flagged_on) THEN 1 ELSE 0 END,\n CASE WHEN EXISTS (SELECT 1 FROM board_takedowns t WHERE t.post_id = s.post_id) THEN 1 ELSE 0 END,\n (SELECT COUNT(*) FROM board_takedowns t WHERE t.post_id = s.post_id AND t.taken_down_on >= s.flagged_on)\n FROM spam s ORDER BY s.flagged_on, s.post_id"
+    daily: WITH spam AS (SELECT DISTINCT post_id, flagged_on FROM board_flags WHERE reason = 'spam'), daily AS (SELECT s.flagged_on AS day, COUNT(*) AS notes, SUM(CASE WHEN EXISTS (SELECT 1 FROM board_takedowns t WHERE t.post_id = s.post_id AND t.taken_down_on >= s.flagged_on) THEN 1 ELSE 0 END) AS removed FROM spam s GROUP BY s.flagged_on) SELECT SUBSTR(day, 6), notes, removed, printf('%.2f', 100.0 * removed / notes) FROM daily ORDER BY day
+    by_flag: SELECT SUBSTR(day, 6), notes, removed, printf('%.2f', 100.0 * removed / notes) FROM (SELECT s.flagged_on AS day, COUNT(*) AS notes, SUM(CASE WHEN EXISTS (SELECT 1 FROM board_takedowns t WHERE t.post_id = s.post_id AND t.taken_down_on >= s.flagged_on) THEN 1 ELSE 0 END) AS removed FROM board_flags s WHERE s.reason = 'spam' GROUP BY s.flagged_on) ORDER BY day
+    pooled: WITH spam AS (SELECT DISTINCT post_id, flagged_on FROM board_flags WHERE reason = 'spam'), daily AS (SELECT s.flagged_on AS day, COUNT(*) AS notes, SUM(CASE WHEN EXISTS (SELECT 1 FROM board_takedowns t WHERE t.post_id = s.post_id AND t.taken_down_on >= s.flagged_on) THEN 1 ELSE 0 END) AS removed FROM spam s GROUP BY s.flagged_on) SELECT SUM(notes), SUM(removed), printf('%.2f', 100.0 * SUM(removed) / SUM(notes)) FROM daily
+    with_quiet: WITH spam AS (SELECT DISTINCT post_id, flagged_on FROM board_flags WHERE reason = 'spam'), daily AS (SELECT s.flagged_on AS day, COUNT(*) AS notes, SUM(CASE WHEN EXISTS (SELECT 1 FROM board_takedowns t WHERE t.post_id = s.post_id AND t.taken_down_on >= s.flagged_on) THEN 1 ELSE 0 END) AS removed FROM spam s GROUP BY s.flagged_on) SELECT SUBSTR(day, 6), printf('%.2f', share) FROM (SELECT f.day AS day, COALESCE(100.0 * d.removed / d.notes, 0.0) AS share FROM (SELECT DISTINCT flagged_on AS day FROM board_flags) f LEFT JOIN daily d ON d.day = f.day) ORDER BY day
+    quiet_mean: WITH spam AS (SELECT DISTINCT post_id, flagged_on FROM board_flags WHERE reason = 'spam'), daily AS (SELECT s.flagged_on AS day, COUNT(*) AS notes, SUM(CASE WHEN EXISTS (SELECT 1 FROM board_takedowns t WHERE t.post_id = s.post_id AND t.taken_down_on >= s.flagged_on) THEN 1 ELSE 0 END) AS removed FROM spam s GROUP BY s.flagged_on) SELECT printf('%.2f', AVG(share)) FROM (SELECT f.day AS day, COALESCE(100.0 * d.removed / d.notes, 0.0) AS share FROM (SELECT DISTINCT flagged_on AS day FROM board_flags) f LEFT JOIN daily d ON d.day = f.day)
+    result: WITH spam AS (SELECT DISTINCT post_id, flagged_on FROM board_flags WHERE reason = 'spam'), daily AS (SELECT s.flagged_on AS day, COUNT(*) AS notes, SUM(CASE WHEN EXISTS (SELECT 1 FROM board_takedowns t WHERE t.post_id = s.post_id AND t.taken_down_on >= s.flagged_on) THEN 1 ELSE 0 END) AS removed FROM spam s GROUP BY s.flagged_on) SELECT ROUND(AVG(100.0 * removed / notes), 2) AS avg_removed_pct FROM daily
+    quiet:
+      value: true
+      sql: SELECT SUBSTR(flagged_on, 6) FROM board_flags GROUP BY flagged_on HAVING SUM(reason = 'spam') = 0
+    twice:
+      value: true
+      sql: SELECT post_id FROM board_flags WHERE reason = 'spam' GROUP BY post_id, flagged_on HAVING COUNT(*) > 1
+    back:
+      value: true
+      sql: SELECT post_id FROM board_flags WHERE reason = 'spam' GROUP BY post_id HAVING COUNT(DISTINCT flagged_on) > 1
+    never:
+      value: true
+      sql: SELECT post_id FROM board_flags WHERE reason = 'spam' AND post_id NOT IN (SELECT post_id FROM board_takedowns)
+    same:
+      value: true
+      sql: SELECT f.post_id FROM board_flags f JOIN board_takedowns t ON t.post_id = f.post_id AND t.taken_down_on = f.flagged_on
+    back_off:
+      value: true
+      sql: SELECT SUBSTR(taken_down_on, 6) FROM board_takedowns WHERE post_id = (SELECT post_id FROM board_flags WHERE reason = 'spam' GROUP BY post_id HAVING COUNT(DISTINCT flagged_on) > 1)
+    day_count:
+      value: true
+      sql: WITH spam AS (SELECT DISTINCT post_id, flagged_on FROM board_flags WHERE reason = 'spam'), daily AS (SELECT s.flagged_on AS day, COUNT(*) AS notes, SUM(CASE WHEN EXISTS (SELECT 1 FROM board_takedowns t WHERE t.post_id = s.post_id AND t.taken_down_on >= s.flagged_on) THEN 1 ELSE 0 END) AS removed FROM spam s GROUP BY s.flagged_on) SELECT COUNT(*) FROM daily
+  answer: result
+figures:
+- id: the-board
+  title: A week on the noticeboard
+  look: sketch
+  say:
+    stages:
+      raised: Each row is one flag on the note that post_id names. Each colour marks one day with spam flags, and {{given.quiet}} has none.
+      removals: Each row here is one removal. For each coloured day, what share of the notes flagged as spam was removed that day or later? The answer is the average of those shares.
+  figures:
+  - id: raised
+    form: grid
+    title: board_flags
+    reveal:
+    - id: raised
+      role: setup
+      label: the flags
+    grid:
+      style: table
+      columns:
+      - post_id
+      - flagged_on
+      - reason
+      from:
+        each: '{{given.flags}}'
+        pick:
+        - '[0]'
+        - '[1]'
+        - '[2]'
+        tones:
+        - is: '{{given.daily[0][0]}}'
+          tone: c1
+        - is: '{{given.daily[1][0]}}'
+          tone: c2
+        - is: '{{given.daily[2][0]}}'
+          tone: c3
+  - id: removals
+    form: grid
+    title: board_takedowns
+    reveal:
+    - id: removals
+      role: setup
+      label: the removals
+    grid:
+      style: table
+      columns:
+      - post_id
+      - taken_down_on
+      from:
+        each: '{{given.takedowns}}'
+        pick:
+        - '[0]'
+        - '[1]'
+  rows:
+  - - raised
+    - removals
+- id: one-row-a-note
+  title: One row for each note on each day
+  look: sketch
+  say:
+    stages:
+      sorted-out: WHERE keeps only spam. {{given.quiet}} had one flag, for abuse, so that day goes. It will not be in the average at all.
+      repeats: DISTINCT keeps each pair of day and note once, so note {{given.twice}}'s two flags on {{given.daily[0][0]}} become one row. Note {{given.back}} was flagged on two different days, so both its rows stay.
+  figures:
+  - id: sorted-out
+    form: grid
+    title: WHERE reason = 'spam'
+    reveal:
+    - id: sorted-out
+      role: setup
+      label: each flag, and whether the filter keeps it
+    grid:
+      style: table
+      columns:
+      - day
+      - post_id
+      - reason
+      - filter
+      from:
+        each: '{{given.filtered}}'
+        pick:
+        - '[0]'
+        - '[1]'
+        - '[2]'
+        - '[3]'
+        tones:
+        - is: '{{given.daily[0][0]}}'
+          tone: c1
+        - is: '{{given.daily[1][0]}}'
+          tone: c2
+        - is: '{{given.daily[2][0]}}'
+          tone: c3
+  - id: repeats
+    form: grid
+    title: DISTINCT
+    reveal:
+    - id: repeats
+      role: answer
+      label: one row for a note on a day
+    grid:
+      style: table
+      columns:
+      - day
+      - post_id
+      from:
+        each: '{{given.spam}}'
+        pick:
+        - '[0]'
+        - '[1]'
+        tones:
+        - is: '{{given.daily[0][0]}}'
+          tone: c1
+        - is: '{{given.daily[1][0]}}'
+          tone: c2
+        - is: '{{given.daily[2][0]}}'
+          tone: c3
+  rows:
+  - - sorted-out
+    - repeats
+  marks:
+  - id: abuse-goes
+    kind: highlight
+    at:
+    - sorted-out:4/*
+    tone: muted
+    reveal: sorted-out
+  - id: same-row
+    kind: highlight
+    at:
+    - sorted-out:0/1
+    - sorted-out:1/1
+    - repeats:0/1
+    tone: accent
+    reveal: repeats
+  - id: both-stay
+    kind: highlight
+    at:
+    - sorted-out:2/1
+    - sorted-out:5/1
+    - repeats:1/1
+    - repeats:3/1
+    tone: good
+    reveal: repeats
+- id: was-it-removed
+  title: Was this note removed on or after its flag?
+  look: sketch
+  say:
+    stages:
+      asked: 'One row for each note on each day. Each needs a yes or a no: was this note removed on that day or later?'
+      found: First, the note must match. A line joins each row to the removals of the same note. Note {{given.never}} has none.
+      checked: Next, keep only the removals on the flag day or later, so note {{given.same}}'s, on the same day, stays. Note {{given.back}}'s, on {{given.back_off}}, fits its flag on {{given.daily[0][0]}} but is too early for its flag on {{given.daily[1][0]}}.
+      answered: EXISTS asks if any removal is left, and CASE writes a one for yes and a zero for no. Note {{given.twice}} has {{given.wrongs[0][5]}} left, but the answer is still a single one.
+  figures:
+  - id: asked
+    form: grid
+    title: spam notes
+    reveal:
+    - id: asked
+      role: setup
+      label: the notes flagged as spam each day
+    grid:
+      style: table
+      columns:
+      - day
+      - post_id
+      from:
+        each: '{{given.spam}}'
+        pick:
+        - '[0]'
+        - '[1]'
+        tones:
+        - is: '{{given.daily[0][0]}}'
+          tone: c1
+        - is: '{{given.daily[1][0]}}'
+          tone: c2
+        - is: '{{given.daily[2][0]}}'
+          tone: c3
+  - id: found
+    form: grid
+    title: removals, sorted by note
+    reveal:
+    - id: found
+      role: setup
+      label: the removals, with a line where the note matches
+    grid:
+      style: table
+      columns:
+      - post_id
+      - removed on
+      from:
+        each: '{{given.by_note}}'
+        pick:
+        - '[0]'
+        - '[1]'
+  - id: checked
+    form: grid
+    title: on the flag day or later
+    reveal:
+    - id: checked
+      role: answer
+      label: the removals on the flag day or later
+    grid:
+      style: table
+      columns:
+      - day
+      - post_id
+      - removals left
+      from:
+        each: '{{given.left}}'
+        pick:
+        - '[0]'
+        - '[1]'
+        - '[2]'
+        tones:
+        - is: '{{given.daily[0][0]}}'
+          tone: c1
+        - is: '{{given.daily[1][0]}}'
+          tone: c2
+        - is: '{{given.daily[2][0]}}'
+          tone: c3
+        - is: none
+          tone: muted
+  - id: answered
+    form: grid
+    title: EXISTS
+    reveal:
+    - id: answered
+      role: answer
+      label: a one for each note with a removal left
+    grid:
+      style: table
+      columns:
+      - removed?
+      from:
+        each: '{{given.left}}'
+        pick:
+        - '[3]'
+  joins:
+  - from: asked
+    to: found
+    'on':
+      from: post_id
+      to: post_id
+  rows:
+  - - asked
+    - found
+  - - checked
+    - answered
+  marks:
+  - id: counts-once
+    kind: highlight
+    at:
+    - checked:0/1
+    - checked:0/2
+    - answered:0/*
+    tone: good
+    reveal: answered
+- id: three-wrong-tests
+  title: Three wrong tests on the same notes
+  look: sketch
+  say:
+    stages:
+      right: 'This test is right: it asks for the same note, and for a removal on the flag day or later. Each test we add next is wrong.'
+      any-note: Leave out the note, and any removal will do. The red rows get a one from another note's removal, though note {{given.never}} was never removed.
+      any-date: Leave out the date, and note {{given.back}} gets a one on {{given.daily[1][0]}}. Its only removal was on {{given.back_off}}, before that flag.
+      row-count: Count the removals instead of asking yes or no, and note {{given.twice}} gives {{given.wrongs[0][5]}}. One note would count as two.
+  figures:
+  - id: right
+    form: grid
+    title: the right test
+    reveal:
+    - id: right
+      role: setup
+      label: each note with the right test
+    grid:
+      style: table
+      columns:
+      - day
+      - post_id
+      - removed?
+      from:
+        each: '{{given.wrongs}}'
+        pick:
+        - '[0]'
+        - '[1]'
+        - '[2]'
+        tones:
+        - is: '{{given.daily[0][0]}}'
+          tone: c1
+        - is: '{{given.daily[1][0]}}'
+          tone: c2
+        - is: '{{given.daily[2][0]}}'
+          tone: c3
+  - id: any-note
+    form: grid
+    title: any note
+    reveal:
+    - id: any-note
+      role: answer
+      label: any note's removal
+    grid:
+      style: table
+      columns:
+      - removed?
+      from:
+        each: '{{given.wrongs}}'
+        pick:
+        - '[3]'
+  - id: any-date
+    form: grid
+    title: any date
+    reveal:
+    - id: any-date
+      role: answer
+      label: a removal on any date
+    grid:
+      style: table
+      columns:
+      - removed?
+      from:
+        each: '{{given.wrongs}}'
+        pick:
+        - '[4]'
+  - id: row-count
+    form: grid
+    title: 'wrong: removals counted'
+    reveal:
+    - id: row-count
+      role: answer
+      label: the removals counted
+    grid:
+      style: table
+      columns:
+      - day
+      - post_id
+      - removals
+      from:
+        each: '{{given.wrongs}}'
+        pick:
+        - '[0]'
+        - '[1]'
+        - '[5]'
+        tones:
+        - is: '{{given.daily[0][0]}}'
+          tone: c1
+        - is: '{{given.daily[1][0]}}'
+          tone: c2
+        - is: '{{given.daily[2][0]}}'
+          tone: c3
+  rows:
+  - - right
+    - any-note
+    - any-date
+  - - row-count
+  marks:
+  - id: not-its-own
+    kind: highlight
+    at:
+    - any-note:2/*
+    - any-note:3/*
+    tone: bad
+    reveal: any-note
+  - id: too-early
+    kind: highlight
+    at:
+    - any-date:3/*
+    tone: bad
+    reveal: any-date
+  - id: two-for-one
+    kind: highlight
+    at:
+    - row-count:0/*
+    tone: bad
+    reveal: row-count
+- id: share-of-a-day
+  title: One share for each day
+  look: sketch
+  say:
+    stages:
+      flagged: Each note has its one or zero. The colours show the days, which are the groups.
+      shares: GROUP BY makes one row a day. {{given.daily[0][0]}} has {{given.daily[0][1]}} notes and its ones add up to {{given.daily[0][2]}}, so its share is {{given.daily[0][2]}} of {{given.daily[0][1]}}, or {{given.daily[0][3]}}%.
+      all-flags: Without DISTINCT, note {{given.twice}}'s second flag counts too. {{given.daily[0][0]}} becomes {{given.by_flag[0][2]}} of {{given.by_flag[0][1]}}, or {{given.by_flag[0][3]}}%, because one note was flagged again.
+  figures:
+  - id: flagged
+    form: grid
+    title: spam notes
+    reveal:
+    - id: flagged
+      role: setup
+      label: the notes with their ones and zeros
+    grid:
+      style: table
+      columns:
+      - day
+      - post_id
+      - removed?
+      from:
+        each: '{{given.wrongs}}'
+        pick:
+        - '[0]'
+        - '[1]'
+        - '[2]'
+        tones:
+        - is: '{{given.daily[0][0]}}'
+          tone: c1
+        - is: '{{given.daily[1][0]}}'
+          tone: c2
+        - is: '{{given.daily[2][0]}}'
+          tone: c3
+  - id: shares
+    form: grid
+    title: after GROUP BY day
+    reveal:
+    - id: shares
+      role: answer
+      label: the counts and the share of each day
+    grid:
+      style: table
+      columns:
+      - day
+      - notes
+      - removed
+      - share %
+      from:
+        each: '{{given.daily}}'
+        pick:
+        - '[0]'
+        - '[1]'
+        - '[2]'
+        - '[3]'
+        tones:
+        - is: '{{given.daily[0][0]}}'
+          tone: c1
+        - is: '{{given.daily[1][0]}}'
+          tone: c2
+        - is: '{{given.daily[2][0]}}'
+          tone: c3
+  - id: all-flags
+    form: grid
+    title: 'wrong: every flag counted'
+    reveal:
+    - id: all-flags
+      role: answer
+      label: the same counts with every flag
+    grid:
+      style: table
+      columns:
+      - day
+      - flags
+      - removed
+      - share %
+      from:
+        each: '{{given.by_flag}}'
+        pick:
+        - '[0]'
+        - '[1]'
+        - '[2]'
+        - '[3]'
+        tones:
+        - is: '{{given.daily[0][0]}}'
+          tone: c1
+        - is: '{{given.daily[1][0]}}'
+          tone: c2
+        - is: '{{given.daily[2][0]}}'
+          tone: c3
+  rows:
+  - - flagged
+    - shares
+  - - all-flags
+  marks:
+  - id: doubled
+    kind: highlight
+    at:
+    - all-flags:0/*
+    tone: bad
+    reveal: all-flags
+- id: average-the-days
+  title: The average of the day shares
+  look: sketch
+  say:
+    stages:
+      each-day: One row is left for each day with spam, so {{given.quiet}} is not here. The shares are shown with two decimals, but the query keeps them in full.
+      mean: AVG adds the shares and divides by {{given.day_count}}, the number of days, so each day counts equally. ROUND comes last, keeps two decimals and gives {{given.result[0][0]}}.
+  figures:
+  - id: each-day
+    form: grid
+    title: day shares
+    reveal:
+    - id: each-day
+      role: setup
+      label: the share of each day
+    grid:
+      style: table
+      columns:
+      - day
+      - share %
+      from:
+        each: '{{given.daily}}'
+        pick:
+        - '[0]'
+        - '[3]'
+        tones:
+        - is: '{{given.daily[0][0]}}'
+          tone: c1
+        - is: '{{given.daily[1][0]}}'
+          tone: c2
+        - is: '{{given.daily[2][0]}}'
+          tone: c3
+  - id: mean
+    form: grid
+    title: AVG, then ROUND
+    reveal:
+    - id: mean
+      role: answer
+      label: the average, rounded
+    grid:
+      style: table
+      columns:
+      - avg_removed_pct
+      from:
+        each: '{{given.result}}'
+        pick:
+        - '[0]'
+  rows:
+  - - each-day
+    - mean
+- id: two-wrong-averages
+  title: Two wrong averages
+  look: sketch
+  say:
+    stages:
+      true-days: These are the day shares again. Their average is {{given.result[0][0]}}, with every day counted equally.
+      all-together: Divide all removed notes by all flagged notes, and we get {{given.pooled[0][1]}} of {{given.pooled[0][0]}}, or {{given.pooled[0][2]}}%. {{given.daily[0][0]}} brings {{given.daily[0][1]}} of those notes, so it weighs {{given.daily[0][1]}} times as much as {{given.daily[2][0]}}.
+      quiet-in: Take the days from every flag, and {{given.quiet}} comes in with a share of zero. It had no spam to remove, yet it pulls the average down to {{given.quiet_mean[0][0]}}.
+  figures:
+  - id: true-days
+    form: grid
+    title: 'right: day shares'
+    reveal:
+    - id: true-days
+      role: setup
+      label: the share of each day
+    grid:
+      style: table
+      columns:
+      - day
+      - notes
+      - removed
+      - share %
+      from:
+        each: '{{given.daily}}'
+        pick:
+        - '[0]'
+        - '[1]'
+        - '[2]'
+        - '[3]'
+        tones:
+        - is: '{{given.daily[0][0]}}'
+          tone: c1
+        - is: '{{given.daily[1][0]}}'
+          tone: c2
+        - is: '{{given.daily[2][0]}}'
+          tone: c3
+  - id: all-together
+    form: grid
+    title: 'wrong: one share for all'
+    reveal:
+    - id: all-together
+      role: answer
+      label: all the notes together
+    grid:
+      style: table
+      columns:
+      - notes
+      - removed
+      - share %
+      from:
+        each: '{{given.pooled}}'
+        pick:
+        - '[0]'
+        - '[1]'
+        - '[2]'
+  - id: quiet-in
+    form: grid
+    title: 'wrong: a quiet day as zero'
+    reveal:
+    - id: quiet-in
+      role: answer
+      label: the days taken from every flag
+    grid:
+      style: table
+      columns:
+      - day
+      - share %
+      from:
+        each: '{{given.with_quiet}}'
+        pick:
+        - '[0]'
+        - '[1]'
+        tones:
+        - is: '{{given.daily[0][0]}}'
+          tone: c1
+        - is: '{{given.daily[1][0]}}'
+          tone: c2
+        - is: '{{given.daily[2][0]}}'
+          tone: c3
+  - id: quiet-avg
+    form: grid
+    title: its average
+    reveal:
+    - id: quiet-in
+      role: answer
+      label: the days taken from every flag
+    grid:
+      style: table
+      columns:
+      - average
+      from:
+        each: '{{given.quiet_mean}}'
+        pick:
+        - '[0]'
+  rows:
+  - - true-days
+  - - all-together
+  - - quiet-in
+    - quiet-avg
+  marks:
+  - id: busy-heavy
+    kind: highlight
+    at:
+    - true-days:0/1
+    - all-together:0/*
+    tone: bad
+    reveal: all-together
+  - id: quiet-row
+    kind: highlight
+    at:
+    - quiet-in:1/*
+    - quiet-avg:0/*
+    tone: bad
+    reveal: quiet-in
