@@ -1,9 +1,12 @@
-A studio runs an internal phone line. Each row of `intercom_calls` is one call that one staff member made to another. `dialled_by` is the staff member who dialled, and `reached` is the staff member who was called. Neither column is ever NULL, and nobody dials themselves. A name is always spelled the same way.
+A studio has an internal phone line. Each row of `intercom_calls` is one call: `dialled_by` is the staff member who dialled, `reached` is the staff member who was called, and `seconds` is how long it lasted. No column is ever NULL, and nobody dials themselves.
 
-Two staff members form a pair. A pair is the same pair whichever of them dialled. So a call from Ana to Ben and a call from Ben to Ana both belong to the pair of Ana and Ben.
+Two staff members are one pair, whichever of them dialled. A call from Ana to Ben and a call from Ben to Ana both belong to the pair of Ana and Ben.
 
-For each pair that has at least one call, return the two names, the number of calls between them in either direction, and the total of their `seconds`. In each row, `person_a` is the name that comes first in plain text order, and `person_b` is the other name. Names are compared with the default SQLite text order, which is case-sensitive. Pairs with no calls are not returned.
+For each pair with at least one call, return the two names, the number of calls between them and the total of their `seconds`.
 
 ## Output
 
-Four columns: `person_a`, `person_b`, `call_count`, `total_seconds`. One row for each pair, ordered by `person_a` then `person_b`, both ascending. Each pair appears exactly once, and `person_a` is always the smaller name.
+Four columns, in this order: `person_a`, `person_b`, `call_count` and `total_seconds`.
+
+- `person_a` is the pair's name that comes first in SQLite's default text order, which is case-sensitive. `person_b` is the other name.
+- Order the rows by `person_a`, then `person_b`, both ascending.

@@ -1,0 +1,345 @@
+format: 1
+tables:
+  dataset: hub-person
+  queries:
+    calls: |
+      SELECT call_id, dialled_by, reached, seconds
+      FROM intercom_calls ORDER BY call_id
+    plain: |
+      SELECT dialled_by, reached, COUNT(*), SUM(seconds)
+      FROM intercom_calls GROUP BY dialled_by, reached
+      ORDER BY MIN(call_id)
+    filtered: |
+      SELECT p.person_a, p.person_b, COALESCE(f.n, 'no row'), COALESCE(f.total, 'no row')
+      FROM (SELECT DISTINCT MIN(dialled_by, reached) AS person_a, MAX(dialled_by, reached) AS person_b
+            FROM intercom_calls) p
+      LEFT JOIN (SELECT dialled_by, reached, COUNT(*) AS n, SUM(seconds) AS total
+                 FROM intercom_calls WHERE dialled_by < reached
+                 GROUP BY dialled_by, reached) f
+        ON f.dialled_by = p.person_a AND f.reached = p.person_b
+      ORDER BY p.person_a, p.person_b
+    ordered: |
+      SELECT MIN(dialled_by, reached), MAX(dialled_by, reached), seconds
+      FROM intercom_calls ORDER BY call_id
+    result: |
+      WITH pairs AS (
+        SELECT MIN(dialled_by, reached) AS person_a,
+               MAX(dialled_by, reached) AS person_b,
+               seconds
+        FROM intercom_calls
+      )
+      SELECT person_a, person_b, COUNT(*) AS call_count, SUM(seconds) AS total_seconds
+      FROM pairs
+      GROUP BY person_a, person_b
+      ORDER BY person_a, person_b
+    lengths: |
+      SELECT person_a, person_b, GROUP_CONCAT(seconds, ', '), GROUP_CONCAT(seconds, ' + '), SUM(seconds)
+      FROM (SELECT MIN(dialled_by, reached) AS person_a, MAX(dialled_by, reached) AS person_b, seconds
+            FROM intercom_calls ORDER BY call_id)
+      GROUP BY person_a, person_b ORDER BY person_a, person_b
+    lengths_once: |
+      SELECT person_a, person_b, GROUP_CONCAT(seconds, ' + '), SUM(seconds)
+      FROM (SELECT DISTINCT MIN(dialled_by, reached) AS person_a, MAX(dialled_by, reached) AS person_b, seconds
+            FROM intercom_calls)
+      GROUP BY person_a, person_b ORDER BY person_a, person_b
+    in_order: |
+      SELECT dialled_by || ', ' || reached, seconds FROM intercom_calls
+      WHERE dialled_by < reached ORDER BY call_id
+    swapped: |
+      SELECT reached || ', ' || dialled_by, seconds FROM intercom_calls
+      WHERE reached < dialled_by ORDER BY call_id
+    merged: |
+      SELECT dialled_by || ', ' || reached AS pair, seconds FROM intercom_calls WHERE dialled_by < reached
+      UNION
+      SELECT reached || ', ' || dialled_by, seconds FROM intercom_calls WHERE reached < dialled_by
+      ORDER BY pair
+    stacked: |
+      SELECT dialled_by || ', ' || reached AS pair, seconds FROM intercom_calls WHERE dialled_by < reached
+      UNION ALL
+      SELECT reached || ', ' || dialled_by, seconds FROM intercom_calls WHERE reached < dialled_by
+      ORDER BY pair
+    spoke: |
+      SELECT MIN(dialled_by, reached) || ' and ' || MAX(dialled_by, reached)
+      FROM intercom_calls ORDER BY call_id
+    call_total: {value: true, sql: "SELECT COUNT(*) FROM intercom_calls"}
+    late:
+      value: true
+      sql: |
+        SELECT dialled_by FROM intercom_calls c WHERE dialled_by > reached
+        AND NOT EXISTS (SELECT 1 FROM intercom_calls r WHERE r.dialled_by = c.reached AND r.reached = c.dialled_by)
+    early:
+      value: true
+      sql: |
+        SELECT reached FROM intercom_calls c WHERE dialled_by > reached
+        AND NOT EXISTS (SELECT 1 FROM intercom_calls r WHERE r.dialled_by = c.reached AND r.reached = c.dialled_by)
+    both_a:
+      value: true
+      sql: |
+        SELECT dialled_by FROM intercom_calls c WHERE dialled_by < reached
+        AND EXISTS (SELECT 1 FROM intercom_calls r WHERE r.dialled_by = c.reached AND r.reached = c.dialled_by)
+    both_b:
+      value: true
+      sql: |
+        SELECT reached FROM intercom_calls c WHERE dialled_by < reached
+        AND EXISTS (SELECT 1 FROM intercom_calls r WHERE r.dialled_by = c.reached AND r.reached = c.dialled_by)
+    both_secs:
+      value: true
+      sql: |
+        SELECT seconds FROM intercom_calls c WHERE dialled_by < reached
+        AND EXISTS (SELECT 1 FROM intercom_calls r WHERE r.dialled_by = c.reached AND r.reached = c.dialled_by)
+    both_n:
+      value: true
+      sql: |
+        SELECT COUNT(*) FROM intercom_calls
+        GROUP BY MIN(dialled_by, reached), MAX(dialled_by, reached) HAVING COUNT(*) > 1
+    both_total:
+      value: true
+      sql: |
+        SELECT SUM(seconds) FROM intercom_calls
+        GROUP BY MIN(dialled_by, reached), MAX(dialled_by, reached) HAVING COUNT(*) > 1
+    both_kept:
+      value: true
+      sql: |
+        SELECT COUNT(*) FROM intercom_calls c WHERE dialled_by < reached
+        AND EXISTS (SELECT 1 FROM intercom_calls r WHERE r.dialled_by = c.reached AND r.reached = c.dialled_by)
+  answer: result
+figures:
+  - id: calls
+    title: Four calls on the internal line
+    look: sketch
+    say:
+      stages:
+        table: "Each row is one call: who dialled, who was reached, and how many seconds it lasted."
+        who-spoke: "Leave out who dialled, and list only the two people. The marked calls, one each way, are both between {{given.both_a}} and {{given.both_b}}, so they belong to one pair."
+    figures:
+      - id: table
+        form: grid
+        title: intercom_calls
+        reveal: [{id: table, role: setup, label: the calls}]
+        grid:
+          style: table
+          columns: [dialled_by, reached, seconds]
+          from: {each: "{{given.calls}}", pick: ["[1]", "[2]", "[3]"]}
+      - id: who-spoke
+        form: grid
+        title: who spoke
+        reveal: [{id: who-spoke, role: answer, label: the two people in each call}]
+        grid:
+          style: table
+          columns: [the two people]
+          from: {each: "{{given.spoke}}", pick: ["[0]"]}
+    rows: [[table, who-spoke]]
+    marks:
+      - {id: one-pair, kind: highlight, at: ["table:2/*", "table:3/*", "who-spoke:2/*", "who-spoke:3/*"], tone: accent, reveal: who-spoke}
+
+  - id: as-dialled
+    title: Grouping by the two columns as they are
+    look: sketch
+    say:
+      stages:
+        by-colour: "{{given.both_a}} is in every call, so the other name's colour marks the pair. There are three colours, so we want three rows."
+        by-column: "GROUP BY compares names column by column. {{given.both_a}}, {{given.both_b}} and {{given.both_b}}, {{given.both_a}} don't match, so that pair wrongly gets a row for each direction."
+    figures:
+      - id: by-colour
+        form: grid
+        title: intercom_calls
+        reveal: [{id: by-colour, role: setup, label: "the calls, one colour a pair"}]
+        grid:
+          style: table
+          columns: [dialled_by, reached, seconds]
+          from: {each: "{{given.calls}}", pick: ["[1]", "[2]", "[3]"]}
+          tones: &who [{is: Ina, tone: c1}, {is: Jo, tone: c2}, {is: Kit, tone: c3}]
+      - id: by-column
+        form: grid
+        title: GROUP BY dialled_by, reached
+        reveal: [{id: by-column, role: answer, label: one row for each direction}]
+        grid:
+          style: table
+          columns: [dialled_by, reached, calls, total]
+          from: {each: "{{given.plain}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+          tones: *who
+    rows: [[by-colour], [by-column]]
+    marks:
+      - {id: split-pair, kind: highlight, at: ["by-column:2/2", "by-column:2/3", "by-column:3/2", "by-column:3/3"], tone: bad, reveal: by-column}
+
+  - id: one-way
+    title: Keeping only the calls the earlier name dialled
+    look: sketch
+    say:
+      stages:
+        dropped: "A tempting fix: keep a call only when the earlier name in text order dialled. The marked rows fail that test and are dropped."
+        lost: "{{given.late}} dialled the only call with {{given.early}}, so that pair is gone. {{given.both_a}} and {{given.both_b}} show {{given.both_kept}} call instead of {{given.both_n}}."
+    figures:
+      - id: dropped
+        form: grid
+        title: WHERE dialled_by < reached
+        reveal: [{id: dropped, role: setup, label: "the calls, with the dropped ones marked"}]
+        grid:
+          style: table
+          columns: [dialled_by, reached, seconds]
+          from: {each: "{{given.calls}}", pick: ["[1]", "[2]", "[3]"]}
+      - id: lost
+        form: grid
+        title: after grouping what is left
+        reveal: [{id: lost, role: answer, label: "each pair after the filter, one of them missing"}]
+        grid:
+          style: table
+          columns: [earlier, later, calls, total]
+          from: {each: "{{given.filtered}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+          tones: *who
+    rows: [[dropped], [lost]]
+    marks:
+      - {id: fails-test, kind: highlight, at: ["dropped:1/*", "dropped:3/*"], tone: bad, reveal: dropped}
+      - {id: gone-or-short, kind: highlight, at: ["lost:1/2", "lost:1/3", "lost:2/2", "lost:2/3"], tone: bad, reveal: lost}
+
+  - id: reorder
+    title: One order for the two names
+    look: sketch
+    say:
+      stages:
+        raw: "Keep every call this time. In the marked rows the later name comes first, so those two need swapping."
+        fixed: "In each row, MIN of the two names is the earlier one and goes in person_a. MAX is the later one and goes in person_b, so {{given.late}}, {{given.early}} becomes {{given.early}}, {{given.late}}."
+    figures:
+      - id: raw
+        form: grid
+        title: intercom_calls
+        reveal: [{id: raw, role: setup, label: "the calls, with the ones to swap marked"}]
+        grid:
+          style: table
+          columns: [dialled_by, reached]
+          from: {each: "{{given.calls}}", pick: ["[1]", "[2]"]}
+      - id: fixed
+        form: grid
+        title: pairs
+        reveal: [{id: fixed, role: answer, label: the same calls with their names in order}]
+        grid:
+          style: table
+          columns: [person_a, person_b]
+          from: {each: "{{given.ordered}}", pick: ["[0]", "[1]"]}
+    rows: [[raw, fixed]]
+    marks:
+      - {id: to-swap, kind: highlight, at: ["raw:1/*", "raw:3/*"], tone: accent, reveal: raw}
+      - {id: were-swapped, kind: highlight, at: ["fixed:1/*", "fixed:3/*"], tone: accent, reveal: fixed}
+
+  - id: bucket
+    title: From one row a call to one row a pair
+    look: sketch
+    say:
+      stages:
+        ready: "The calls with their names in order, each with its seconds. The marked calls now have the same two names in the same columns, so they match."
+        folded: "GROUP BY person_a, person_b folds each pair's rows into one. For {{given.both_a}} and {{given.both_b}}, COUNT(*) gives {{given.both_n}} calls and SUM(seconds) adds {{given.both_secs}} + {{given.both_secs}} to get {{given.both_total}}."
+    figures:
+      - id: ready
+        form: grid
+        title: pairs
+        reveal: [{id: ready, role: setup, label: the calls with ordered names}]
+        grid:
+          style: table
+          columns: [person_a, person_b, seconds]
+          from: {each: "{{given.ordered}}", pick: ["[0]", "[1]", "[2]"]}
+          tones: *who
+      - id: folded
+        form: grid
+        title: the answer
+        reveal: [{id: folded, role: answer, label: one row for each pair}]
+        grid:
+          style: table
+          columns: [person_a, person_b, call_count, total_seconds]
+          from: {each: "{{given.result}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+          tones: *who
+    rows: [[ready], [folded]]
+    marks:
+      - {id: now-same, kind: highlight, at: ["ready:2/*", "ready:3/*"], tone: good, reveal: ready}
+      - {id: one-row, kind: highlight, at: ["folded:2/*"], tone: good, reveal: folded}
+
+  - id: lengths
+    title: Two calls of the same length
+    look: sketch
+    say:
+      stages:
+        held: "The call lengths inside each pair. {{given.both_a}} and {{given.both_b}} spoke twice, for {{given.both_secs}} seconds each time."
+        once: "SUM(DISTINCT seconds) adds each different length once. The second {{given.both_secs}} is skipped, so a whole call is missing from the total."
+        every: "SUM(seconds) adds every call, equal or not, so the total is {{given.both_total}}."
+    figures:
+      - id: held
+        form: grid
+        title: in each pair
+        reveal: [{id: held, role: setup, label: the lengths in each pair}]
+        grid:
+          style: table
+          columns: [person_a, person_b, lengths]
+          from: {each: "{{given.lengths}}", pick: ["[0]", "[1]", "[2]"]}
+          tones: *who
+      - id: once
+        form: grid
+        title: each length once
+        reveal: [{id: once, role: answer, label: each length added once}]
+        grid:
+          style: table
+          columns: [person_b, adds, total]
+          from: {each: "{{given.lengths_once}}", pick: ["[1]", "[2]", "[3]"]}
+          tones: *who
+      - id: every
+        form: grid
+        title: every call
+        reveal: [{id: every, role: answer, label: every call added}]
+        grid:
+          style: table
+          columns: [person_b, adds, total]
+          from: {each: "{{given.lengths}}", pick: ["[1]", "[3]", "[4]"]}
+          tones: *who
+    rows: [[held], [once, every]]
+    marks:
+      - {id: short-total, kind: highlight, at: ["once:2/1", "once:2/2"], tone: bad, reveal: once}
+      - {id: full-total, kind: highlight, at: ["every:2/1", "every:2/2"], tone: good, reveal: every}
+
+  - id: stack
+    title: Two halves, stacked
+    look: sketch
+    say:
+      stages:
+        half-kept: "Another way to put the names in order, without MIN and MAX. First half: the calls where dialled_by < reached, which are in order already."
+        half-swapped: "Second half: the calls where reached < dialled_by, with the two names swapped. {{given.late}}, {{given.early}} becomes {{given.early}}, {{given.late}}. Every call is in exactly one half."
+        merged: "UNION removes repeated rows as it stacks. The two calls between {{given.both_a}} and {{given.both_b}} now look identical, so one is wrongly lost."
+        stacked: "UNION ALL removes nothing. All {{given.call_total}} calls are here, ready for the same grouping by pair."
+    figures:
+      - id: half-kept
+        form: grid
+        title: already in order
+        reveal: [{id: half-kept, role: setup, label: calls already in order}]
+        grid:
+          style: table
+          columns: [pair, seconds]
+          from: {each: "{{given.in_order}}", pick: ["[0]", "[1]"]}
+          tones: [{is: "Hal, Ina", tone: c1}, {is: "Hal, Jo", tone: c2}, {is: "Hal, Kit", tone: c3}]
+      - id: half-swapped
+        form: grid
+        title: names swapped
+        reveal: [{id: half-swapped, role: setup, label: the other calls with their names swapped}]
+        grid:
+          style: table
+          columns: [pair, seconds]
+          from: {each: "{{given.swapped}}", pick: ["[0]", "[1]"]}
+          tones: [{is: "Hal, Ina", tone: c1}, {is: "Hal, Jo", tone: c2}, {is: "Hal, Kit", tone: c3}]
+      - id: merged
+        form: grid
+        title: UNION
+        reveal: [{id: merged, role: answer, label: the halves stacked with repeats removed}]
+        grid:
+          style: table
+          columns: [pair, seconds]
+          from: {each: "{{given.merged}}", pick: ["[0]", "[1]"]}
+          tones: [{is: "Hal, Ina", tone: c1}, {is: "Hal, Jo", tone: c2}, {is: "Hal, Kit", tone: c3}]
+      - id: stacked
+        form: grid
+        title: UNION ALL
+        reveal: [{id: stacked, role: answer, label: the halves stacked with every row kept}]
+        grid:
+          style: table
+          columns: [pair, seconds]
+          from: {each: "{{given.stacked}}", pick: ["[0]", "[1]"]}
+          tones: [{is: "Hal, Ina", tone: c1}, {is: "Hal, Jo", tone: c2}, {is: "Hal, Kit", tone: c3}]
+    rows: [[half-kept, half-swapped], [merged, stacked]]
+    marks:
+      - {id: one-left, kind: highlight, at: ["merged:2/1"], tone: bad, reveal: merged}
+      - {id: both-left, kind: highlight, at: ["stacked:2/1", "stacked:3/1"], tone: good, reveal: stacked}
