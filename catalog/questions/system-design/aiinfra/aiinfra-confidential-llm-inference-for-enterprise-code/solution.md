@@ -47,11 +47,13 @@ Four numbers shape this design.
 
 ## Step 1: Hold Mei's context between pauses {#context}
 
-Start with an ordinary service. Each accelerator holds one whole copy of the model. A **router**, our front door, takes every request and picks a copy to answer it. Mei pauses every few seconds, and nearly all of each request repeats the last one.
+Start simple. Each accelerator holds one whole copy of the model. A **router**, our front door, takes every request and picks a copy to answer it. Mei pauses every few seconds, and nearly all of each request repeats the last one.
 
 > Think first: Mei pauses again after typing one line. What does the copy have to read?
 
-Her request carries {{prompt_tokens}} of code, called her context. Only about {{new_tokens}} are new since her last pause. As the model reads, it makes two short lists of numbers for each token, a *key* and a *value*. Later tokens look back at these. Together they are the **KV cache**: the keys and values of every token read so far, kept so they needn't be made again.
+Her request carries {{prompt_tokens}} of code, called her context. Only about {{new_tokens}} are new since her last pause.
+
+As the model reads, it makes two short lists of numbers for each token, a *key* and a *value*. Together they are the **KV cache**: the keys and values of every token read so far, kept so they needn't be made again.
 
 We leave Mei's KV cache on the accelerator after her answer ends. The copy also keeps the list of tokens it was made from, in the machine's own memory. It compares the next request with that list, and reads only what comes after the first token that differs.
 
