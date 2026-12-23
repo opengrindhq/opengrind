@@ -1,6 +1,12 @@
-You get a grid of `0`s and `1`s. A square block is a square area of cells in which every cell is `1`. A single `1` is a square block of side 1. Four `1`s that form a 2 by 2 area make a square block of side 2, and so on.
+You are given `matrix`, a grid in which every cell is `0` or `1`.
 
-Count every square block of `1`s in the grid, across all sizes, and return the total.
+A square block is a square of cells that are all `1`. A single `1` is a block of side 1. Four `1`s in a 2 by 2 square make a block of side 2, and so on. Blocks may overlap, and each one counts.
+
+Return the number of square blocks in the grid, of every size. If there are none, return 0.
+
+The picture below shows three of the blocks in the third example.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 

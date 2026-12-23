@@ -9,7 +9,10 @@ class Solution {
                 if (r == 0 || c == 0) {
                     best[r][c] = 1;
                 } else {
-                    best[r][c] = 1 + Math.min(best[r - 1][c], Math.min(best[r][c - 1], best[r - 1][c - 1]));
+                    int above = best[r - 1][c], left = best[r][c - 1];
+                    int diagonal = best[r - 1][c - 1];
+                    int smallest = Math.min(above, Math.min(left, diagonal));
+                    best[r][c] = 1 + smallest;
                 }
                 total += best[r][c];
             }
