@@ -17,6 +17,6 @@ def accounts_merge(accounts: list[list[str]]) -> list[list[str]]:
             if first != other:
                 parent[other] = first
     groups = {}
-    for email in parent:
-        groups.setdefault(find(email), []).append(email)
+    for member in parent:
+        groups.setdefault(find(member), []).append(member)
     return [[owner[root]] + sorted(emails) for root, emails in groups.items()]
