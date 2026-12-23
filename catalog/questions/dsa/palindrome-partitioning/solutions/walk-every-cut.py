@@ -1,14 +1,16 @@
 def partition(s):
     result = []
-    current = []
+    current = []  # the pieces taken so far, shared by every call
 
     def walk(start):
         if start == len(s):
-            result.append(list(current))
+            cut = list(current)  # a copy: current keeps changing
+            result.append(cut)
             return
         for end in range(start + 1, len(s) + 1):
             piece = s[start:end]
-            if piece == piece[::-1]:
+            mirrored = piece[::-1]
+            if piece == mirrored:
                 current.append(piece)
                 walk(end)
                 current.pop()

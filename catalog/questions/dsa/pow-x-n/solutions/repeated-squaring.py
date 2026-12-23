@@ -1,11 +1,12 @@
 def my_pow(x: float, n: int) -> float:
-    if n < 0:
+    exp = n
+    if exp < 0:
         x = 1 / x
-        n = -n
+        exp = -exp
     result = 1.0
-    while n > 0:
-        if n & 1:
+    while exp > 0:
+        if exp & 1:
             result *= x
         x *= x
-        n >>= 1
+        exp >>= 1
     return result

@@ -1,9 +1,15 @@
-You get a text `s` and a pattern `p`. The pattern is made of lowercase letters and two wildcards:
+You get a text `s` and a pattern `p`. The pattern can hold lowercase letters and two wildcards:
 
-- `?` stands for exactly one character, whatever that character is.
-- `*` stands for any run of characters, and that run may be empty.
+- `?` matches exactly one character, whichever it is.
+- `*` matches any run of characters, even an empty one.
 
-Decide whether the pattern covers the whole text, from its first character to its last. Return `true` if it does, and `false` otherwise. A pattern that matches only part of the text does not count.
+A letter in the pattern matches only that same letter.
+
+Return `true` if the pattern matches the whole text, from its first character to its last. Otherwise return `false`. Matching only part of the text does not count.
+
+<figure data-figure="question"></figure>
+
+Either string can be empty. An empty pattern matches only an empty text.
 
 ## Constraints
 

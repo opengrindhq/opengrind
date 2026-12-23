@@ -5,7 +5,8 @@ function maxProfit(prices) {
     for (let i = 1; i < prices.length; i++) {
         const previousSold = sold;
         sold = holding + prices[i];
-        holding = Math.max(holding, rest - prices[i]);
+        const buy = rest - prices[i];
+        holding = Math.max(holding, buy);
         rest = Math.max(rest, previousSold);
     }
     return Math.max(sold, rest);

@@ -15,15 +15,17 @@ class Solution {
         int[][] steps = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
         while (!stack.isEmpty()) {
             int[] cell = stack.pop();
+            int y = cell[0], x = cell[1];
+            // An O on one of its four sides with no mark yet can reach the edge through this cell.
             for (int[] step : steps) {
-                int nr = cell[0] + step[0], nc = cell[1] + step[1];
-                if (nr >= 0 && nr < m && nc >= 0 && nc < n && board[nr][nc] == 'O') {
-                    board[nr][nc] = '#';
-                    stack.push(new int[] {nr, nc});
+                int ny = y + step[0], nx = x + step[1];
+                if (ny >= 0 && ny < m && nx >= 0 && nx < n && board[ny][nx] == 'O') {
+                    board[ny][nx] = '#';
+                    stack.push(new int[] {ny, nx});
                 }
             }
         }
-        // Unmarked O cells are enclosed; marked ones touch the edge and go back to O.
+        // Unmarked O cells are enclosed; marked ones can reach the edge and go back to O.
         for (int r = 0; r < m; r++) {
             for (int c = 0; c < n; c++) {
                 if (board[r][c] == 'O') {
