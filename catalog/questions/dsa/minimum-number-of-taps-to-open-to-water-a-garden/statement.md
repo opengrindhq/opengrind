@@ -1,8 +1,12 @@
-A garden lies along a straight line from point 0 to point n. There are n + 1 taps, one at each whole point 0, 1, ..., n.
+A garden is a straight strip from point 0 to point `n`. It has `n + 1` taps, one at each whole point 0, 1, ..., `n`.
 
-Tap `i` has a range `ranges[i]`. When it is open, it waters every spot within that range of its point, so it waters the stretch from `i - ranges[i]` to `i + ranges[i]`. Parts of that stretch that lie outside the garden do not matter.
+When tap `i` is open, it waters every spot from `i - ranges[i]` to `i + ranges[i]`, both ends included. Any part of that stretch outside the garden is ignored.
 
-Find the fewest taps that must be open so that every spot of the garden, from 0 to n inclusive, is watered. A tap's stretch includes both of its ends. If no choice of taps can water all of it, return -1.
+Return the fewest taps you must open to water the whole garden. Every spot counts, also the ground between two whole points. If even all the taps together leave a dry spot, return -1.
+
+The picture shows the fourth example, with one bar for each tap.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
