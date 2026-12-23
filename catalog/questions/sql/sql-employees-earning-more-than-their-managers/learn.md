@@ -1,30 +1,31 @@
 ## Pattern
 
-Comparing each row with a related row in the same table, and keeping the rows where the comparison holds.
+Comparing each row with a related row of the same table. The running example is a crew of five. Ines is at the top and has no lead. Tomas is led by Ines and earns less. Lena and Deepak are led by Tomas: Lena earns more than Tomas, and Deepak earns the same. Omar's lead is not in the table.
 
 ## Key insight
 
-Each crew member is matched to their lead, and the two pays are compared. A crew member with no lead, or a lead who is missing, has nothing to compare, so that pair is dropped.
+A crew member's pay and their lead's pay are on two rows, and a filter sees one row at a time. So read the table twice, once as crew members and once as leads, and pair the rows where the lead's `crew_id` equals the crew member's `lead_id`. Both pays are then on one row, and one comparison finishes the job. Someone with no lead row makes no pair, so they drop out without a test.
 
 ## Questions that lead there
 
-1. In the example, who should be in the result? Name each one and the lead you compared them with.
-2. Ines has no lead. What would she have to be compared with, and should she be in the result?
-3. Ruth's lead is Ines. Where do you find Ines's pay while you are reading Ruth's row?
-4. Suppose a crew member's lead_id matches no row. What would the comparison give, and what should it give?
-5. Tomas and Ines are compared on pay. If both earned 2400, would Tomas belong in the result?
-6. How could one row carry both a crew member's pay and their lead's pay?
-7. Which pairs pass the test, and how many rows is that?
+1. Look at the crew (picture: crew-table). Who leads Lena, and does Lena earn more than that person? Does it matter what Ines earns?
+2. You are reading Lena's row. Which column tells you where to find the lead's pay, and which column do you search for that number (picture: find-lead)?
+3. Which crew members get no arrow, and why? What should happen to them?
+4. Now both pays are on one row (picture: compare-pay). Which rows pass the test, and what happens to Deepak?
+5. Suppose the two columns of the match are swapped (picture: wrong-way). Who is on the left now, and which question does the query answer?
+6. Suppose we keep everyone and count a missing lead's pay as zero (picture: fill-zero). Who comes back, and is that true of them?
+7. Could we fetch the lead's pay one crew member at a time, with no join (picture: look-up)? What does the fetch give for Ines, and what does the test make of it?
 
 ## Traps
 
-- **Dropping or keeping the top boss.** They either lose the crew member with no lead or keep them by mistake. Ask: "What does a comparison with nothing give you for Ines?" Let them run `top-boss-alone`.
+- **Keeping people with no lead.** They let in a crew member whose lead row is missing. Ask: "Whom does Ines earn more than?" Let them run `top-boss-alone`.
 - **Accepting equal pay.** They write at least as much and keep ties. Ask: "Is equal pay higher?" Let them run `equal-salary`.
-- **Trusting a missing lead.** A lead_id that matches no row is treated as zero pay. Ask: "What pay does the table give the lead who is not there?" Let them run `dangling-lead`.
+- **Counting a missing lead as zero.** They fill the empty pay with 0, so Ines and Omar both beat it. Ask: "What do we know about the pay of a lead who is not in the table?" Let them run `dangling-lead`.
+- **Joining the wrong way round.** They pair the rows with the lead on the crew member's side, so leads come back. Ask: "In your joined row, which side is the lead?" Let them run `nobody-earns-more`.
 
 ## Prerequisites
 
-- Filtering rows with WHERE and a comparison.
-- The idea of a lookup, where one row is matched to another row in the same table.
-- A comparison with an empty value is neither true nor false.
-- Reading a table where one column can be empty.
+- Filtering rows with `WHERE` and a comparison.
+- Matching rows of two tables with `JOIN` and a condition after `ON`.
+- Giving a table a short name with `AS`.
+- Knowing that a comparison with NULL is never true.
