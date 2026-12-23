@@ -1,8 +1,12 @@
-You receive two strings, `s` and `goal`. One shift takes the first letter of a string and moves it to the end. Shifts can be repeated any number of times, and zero shifts is allowed.
+You are given two strings, `s` and `goal`. One shift takes the first letter of `s` and moves it to the end.
 
-Return `true` if some number of shifts turns `s` into `goal`, and `false` otherwise.
+Return `true` if some number of shifts turns `s` into `goal`, and `false` if none does. Zero shifts counts, so a string always matches itself.
+
+The two strings may have different lengths.
+
+<figure data-figure="question"></figure>
 
 ## Constraints
 
 - `1 <= s.length, goal.length <= 100`
-- `s` and `goal` consist of lowercase English letters.
+- `s` and `goal` hold lowercase English letters only.

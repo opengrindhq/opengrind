@@ -1,15 +1,53 @@
 ## Try every shift
 
-If the lengths differ, the answer is no. Otherwise build each shift of `s` in turn: move the first `k` letters to the end, for `k` from 0 to `n - 1`. Compare each one with `goal`, and stop at the first match.
+A shift moves one letter, and you may shift as often as you like. So how many different strings do you have to check?
 
-There are only `n` shifts, and each is `n` letters long, so the work is O(n²) time and O(n) space. With strings of at most 100 letters, that is about ten thousand letter comparisons, so this is fast enough at these limits.
+Shift a string of `n` letters `n` times, and every letter has gone round once. You are back at `s`. So only shifts 0 to `n - 1` can give anything new.
+
+That makes a plain solution. If the lengths differ, return false, since a shift never adds or drops a letter. Otherwise build each shift: cut off the first `k` letters and put them behind the rest. Compare the result with `goal`.
+
+The picture below does this on the first example. Watch the orange letters, which are the ones that moved to the end.
+
+<figure data-figure="every-shift"></figure>
+
+The last shift counts too. On `s = "xyz"` and `goal = "zxy"`, only shift 2 matches. A loop that stops one early returns false there.
+
+### Cost
+
+There are up to `n` shifts, and building and comparing each one takes up to `n` steps. That is O(n²) time. Each shift is a new string, so it takes O(n) space. At 100 letters this is about ten thousand steps, which is fast enough. But most of that work builds strings we throw away.
 
 ## Search inside s joined to itself
 
-If the lengths differ, the answer is no. Otherwise, join `s` to itself and look for `goal` inside the result.
+Moving the front letters behind the rest needs a copy of those letters after the end of `s`. So write `s` a second time, right after itself. Now the letters that would move are already there.
 
-Every shift of `s` is a piece of `s + s` that starts inside the first copy and is `n` letters long. So if `goal` is a shift, the search finds it. And if the search finds `goal`, it is a piece of `s + s` of length `n`, which is a shift. The length check matters, because a longer goal can fit inside `s + s` without being a shift.
+The picture below lays the same shifts under `s + s`. Watch the orange letters again: this time they are the start of the second copy.
 
-On the first example, `s = "hello"` and `goal = "ohell"`. The joined string is `hellohello`. Counting from 0, the letters from index 4 are `o`, `h`, `e`, `l`, `l`, which is `goal`. So the answer is yes.
+<figure data-figure="shifts-inside"></figure>
 
-The search is linear in the length of `s + s` when it uses a linear-time method, so the time is O(n) and the space is O(n).
+So every shift of `s` is `n` letters in a row inside `s + s`. We don't have to build any of them. We search `s + s` once for `goal`. A piece of a string like this is called a substring, and every language has a search for one.
+
+The next picture shows what that one search has to settle. The rows are now `goal`, laid at each start.
+
+<figure data-figure="goal-inside"></figure>
+
+### When there is no match
+
+On the second example, `goal` has the right letters in the wrong order. No start fits, so one failed search rules out every shift.
+
+<figure data-figure="no-match"></figure>
+
+### Why it's correct
+
+If `goal` is shift `k` of `s`, it stands in `s + s` from position `k`, so the search finds it. The other way round, take any `n` letters in a row from `s + s`. They run from some letter of `s` to its end, then carry on from its front. That is a shift.
+
+The second half needs `goal` to be exactly `n` letters long. The picture below shows why, on the last example.
+
+<figure data-figure="length-check"></figure>
+
+A shorter `goal` breaks it too: `"bc"` is inside `"abcdabcd"`, but it is not a shift of `"abcd"`.
+
+### Cost
+
+The joined string has `2n` letters, so it takes O(n) space. The time is that of one search. Trying each start from scratch, as the picture does, is O(n²) again. A linear-time search such as KMP remembers which letters already matched, so it never rereads them, and that makes it O(n).
+
+A built-in search may not promise that. In some languages it can take O(n²) steps on awkward strings, such as long runs of one letter. At 100 letters the difference doesn't matter.
