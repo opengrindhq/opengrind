@@ -1,30 +1,34 @@
 ## Pattern
 
-Comparing each row with the average of its own group, then counting the passing rows for each venue.
+Comparing each row with a number taken from its own group: one summary row for each group, joined back to the rows, then a test on each row and a count of the rows that pass.
 
 ## Key insight
 
-Each kind has its own average, so each count is compared only with the average of its own kind. Then count how many kinds pass for each venue, and keep the venues with more than one.
+A count is only high or low next to others of its own kind. So work out one average for each kind, and put it beside every row of that kind. Then keep the rows strictly above their average, and keep the venues with more than one row left.
 
 ## Questions that lead there
 
-1. In the example, what is the average bookings count, and which venues have a bookings count above it?
-2. Venue 2 has a bookings count of 4 and a complaints count of 6. Is 6 above the complaints average? Is 4 above the bookings average?
-3. Venues 3 and 4 both have a bookings count of 7. Is 7 above the bookings average, and what does the rule say about a count that equals it?
-4. If you compared every count with the average of all counts together, which kinds would be mixed in, and would the answer change?
-5. How could you attach each row's own kind average to that row, so each count is compared with one average?
-6. After you keep only the rows above their kind averages, how would you count the qualifying kinds for each venue?
-7. Which venues remain once you keep only those with more than one qualifying kind? What does a venue with exactly one look like?
+1. Three venues and seven counts: venue 31 has 16 bookings and 4 complaints. What would you need to know to call either of them high? (picture: meet)
+2. If you take one average over all seven counts, which kinds pass the test and which never do? (picture: one-average)
+3. Venue 33 has the lowest count of every kind. Why does that one average let it in? (picture: one-average)
+4. How do you get one average for each kind, and which rows go into the events average? (picture: kind-averages)
+5. The averages have one row for each kind. What have you lost that the answer needs? (picture: beside)
+6. How do you put each average beside the rows it belongs to, and how many rows come out? (picture: beside)
+7. Which rows are above their average, and how many are left for each venue? (picture: test-and-count)
+8. Venue 32 has one row left. Where does the condition that removes it go, and why there? (picture: test-and-count)
+9. Venue 32's bookings are level with the average. Which sign keeps that row out? (picture: exact-test)
+10. The complaints average is 3.5. What happens to venue 31 if you round it? (picture: exact-test)
 
 ## Traps
 
-- **Comparing with one overall average.** They take one average over every count in the table. Ask: "Do bookings and events share an average in this table? What does that do to the comparison for the smaller kind?" Run `overall-average-skew`.
-- **Counting a tie as above.** They use greater-or-equal, so a count equal to its kind average qualifies. Ask: "Is a count equal to its kind average strictly above that average?" Run `all-equal-values`.
-- **Stopping at one kind.** They keep any venue that is above average on one kind. Ask: "How many kinds must a venue be above average on before it is returned?" Run `one-kind-only`.
-- **Rounding the average.** They round each kind average to a whole number before comparing. Ask: "Is a count of 3 above an average of 2.5?" Run `fractional-average`.
+- **Comparing with one average for the whole table.** Kinds with small numbers never pass, and kinds with large numbers pass too easily. Ask: "Which kinds went into the average you are comparing with?" Let them run `overall-average-skew`, then `three-venues`.
+- **Counting a level row as above.** The query uses greater-or-equal, so a count equal to its kind's average passes. Ask: "Is a count equal to the average strictly above it?" Let them run `all-equal-values`.
+- **Stopping at one kind.** The query returns every venue with a row above average. Ask: "How many kinds does a venue need?" Let them run `one-kind-only`.
+- **Rounding the average.** Rounded up, it can reach a count that was really above it. Ask: "Is 3 above 2.5, and is it above 2.5 rounded?" Let them run `fractional-average`.
 
 ## Prerequisites
 
-- Aggregate functions such as AVG and COUNT.
-- Joining a summary query back to the rows it describes.
-- Filtering grouped results with HAVING.
+- Grouping rows, and taking an average and a count for each group.
+- Reading a query's result as a table for another query.
+- Joining two tables on a column they share.
+- The difference between a condition on rows and a condition on groups.
