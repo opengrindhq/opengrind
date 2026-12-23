@@ -2,7 +2,7 @@ A choir has its members' email addresses. We want each domain that ends in `.com
 
 <figure data-figure="members"></figure>
 
-The hard part is deciding when two addresses use the same domain. Capitals don't make a new domain, but an extra part in front does. The database compares plain text, so the query has to say both.
+The hard part is deciding when two addresses use the same domain. Capitals don't make a new domain, but an extra part in front does. The database compares plain text, so it already keeps the longer domain apart. The capitals are the part our query has to deal with.
 
 ## Lower-case the domain, then count
 
@@ -36,7 +36,7 @@ The order of these two steps matters. A test on the typed text can lose a domain
 
 <figure data-figure="too-early"></figure>
 
-SQLite's `LIKE` ignores the case of English letters, so here it would have let that row through. In many other databases `LIKE` compares capitals exactly, as `GLOB` does. Testing the lower-case text gives the right rows in both.
+SQLite's `LIKE` ignores the case of English letters, so here it would have let that row through. In some other databases `LIKE` tells capitals from small letters, as `GLOB` does. Testing the lower-case text gives the right rows in both.
 
 ### Count each domain
 
@@ -80,6 +80,8 @@ Test it on small tables:
 - a subdomain and its parent
 - a member with no address
 - a table where nothing ends in `.com`, which gives no rows
+
+Each domain comes back once, so the order has no ties. A group exists only when a row falls into it, so no count is 0.
 
 The query reads every member once, then groups the rows that are left. An index, a sorted copy of a column, on `contact_email` doesn't help. It is sorted by the start of the address, and the domain is at the end.
 
