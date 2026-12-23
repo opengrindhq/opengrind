@@ -1,13 +1,11 @@
-#include <algorithm>
 #include <string>
 #include <unordered_map>
 #include <vector>
 using namespace std;
 
 class TimeMap {
-    // For each key, the timestamps and the values in the order they were set. Timestamps only increase.
-    unordered_map<string, vector<int>> times;
-    unordered_map<string, vector<string>> values;
+    unordered_map<string, vector<int>> times;      // key -> timestamps, in the order they were set (always increasing)
+    unordered_map<string, vector<string>> values;  // key -> values, in the same order
 
 public:
     TimeMap() {}
@@ -18,11 +16,17 @@ public:
     }
 
     string get(string key, int timestamp) {
-        auto it = times.find(key);
-        if (it == times.end()) return "";
-        const vector<int>& stamps = it->second;
-        // How many timestamps are at or before the query; the last of them holds the answer.
-        size_t i = upper_bound(stamps.begin(), stamps.end(), timestamp) - stamps.begin();
-        return i == 0 ? "" : values[key][i - 1];
+        auto found = times.find(key);
+        if (found == times.end()) return "";
+        const vector<int>& stamps = found->second;
+        // Every time before lo is at or before the query. Every time from hi on is after it.
+        int lo = 0, hi = stamps.size();
+        while (lo < hi) {
+            int mid = lo + (hi - lo) / 2;
+            int stamp = stamps[mid];
+            if (stamp <= timestamp) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo > 0 ? values[key][lo - 1] : "";
     }
 };
