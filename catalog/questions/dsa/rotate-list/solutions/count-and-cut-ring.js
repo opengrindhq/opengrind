@@ -8,8 +8,9 @@ function rotateRight(head, k) {
     }
     const shift = k % length;
     if (shift === 0) return head;
+    const steps = length - shift - 1;
     let newTail = head;
-    for (let i = 0; i < length - shift - 1; i++) {
+    for (let step = 1; step <= steps; step++) {
         newTail = newTail.next;
     }
     const newHead = newTail.next;

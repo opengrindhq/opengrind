@@ -1,5 +1,5 @@
 def rotate_right(head, k):
-    for _ in range(k):
+    for shift in range(k):
         if head is None or head.next is None:
             return head
         prev = None

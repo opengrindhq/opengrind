@@ -9,8 +9,9 @@ def rotate_right(head, k):
     shift = k % length
     if shift == 0:
         return head
+    steps = length - shift - 1
     new_tail = head
-    for _ in range(length - shift - 1):
+    for step in range(1, steps + 1):
         new_tail = new_tail.next
     new_head = new_tail.next
     new_tail.next = None

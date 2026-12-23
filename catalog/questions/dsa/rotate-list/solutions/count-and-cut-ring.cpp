@@ -10,8 +10,9 @@ public:
         }
         int shift = k % length;
         if (shift == 0) return head;
+        int steps = length - shift - 1;
         ListNode* newTail = head;
-        for (int i = 0; i < length - shift - 1; i++) {
+        for (int step = 1; step <= steps; step++) {
             newTail = newTail->next;
         }
         ListNode* newHead = newTail->next;
