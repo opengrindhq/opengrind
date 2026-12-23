@@ -22,6 +22,8 @@ struct CombineListsSheet: View {
     @State private var rowPicked = false
     /// What the picks come to, worked out when they change, not on every redraw.
     @State private var tally: (questions: Int, repeats: Int, note: String?) = (0, 0, nil)
+    /// How many of the picked questions the list being added to already has.
+    @State private var held = 0
     @FocusState private var nameHasFocus: Bool
     @FocusState private var searchHasFocus: Bool
 
@@ -51,13 +53,14 @@ struct CombineListsSheet: View {
                         .focused($nameHasFocus)
                 }
                 .padding(.top, 14)
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Start from other lists").font(.ui(13.5, .semibold)).foregroundStyle(Palette.label)
-                    Spacer(minLength: 8)
-                    Text("Optional").font(.ui(12.5)).foregroundStyle(Palette.label2)
-                }
-                .padding(.top, 20)
             }
+            HStack(alignment: .firstTextBaseline) {
+                let into = addTarget.map { app.list($0)?.name ?? "your list" }
+                Text(Self.picksHeading(into: into)).font(.ui(13.5, .semibold)).foregroundStyle(Palette.label).lineLimit(1).help(into ?? "")
+                Spacer(minLength: 8)
+                if !isAdding { Text("Optional").font(.ui(12.5)).foregroundStyle(Palette.label2) }
+            }
+            .padding(.top, isAdding ? 14 : 20)
             FieldChrome(height: 34, onPage: true) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").font(.ui(12)).foregroundStyle(Palette.label3)
@@ -66,7 +69,7 @@ struct CombineListsSheet: View {
                         .focused($searchHasFocus)
                 }
             }
-            .padding(.top, isAdding ? 14 : 8)
+            .padding(.top, 8)
             choices.padding(.top, 8)
             sums.padding(.top, 11)
             if !isAdding { goal.padding(.top, 8) }
@@ -101,10 +104,17 @@ struct CombineListsSheet: View {
         updateTally()
     }
 
-    private func updateTally() { tally = app.combineTally(picks.map(\.source), addingTo: addTarget) }
+    private func updateTally() {
+        let chosen = picks.map(\.source)
+        tally = app.combineTally(chosen, addingTo: addTarget)
+        held = isAdding && !chosen.isEmpty ? app.combineTally(chosen).questions - tally.questions : 0
+    }
 
     private var isAdding: Bool { if case .addTo = mode { true } else { false } }
     private var addTarget: String? { if case .addTo(let id) = mode { id } else { nil } }
+
+    /// Over the lists to pick from.
+    static func picksHeading(into list: String?) -> String { list.map { "Their questions are copied into \($0)" } ?? "Start from other lists" }
 
     // MARK: Lists to start from
 
@@ -115,7 +125,7 @@ struct CombineListsSheet: View {
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(shown) { group in
-                    SectionLabel(group.title).padding(.horizontal, 8).padding(.top, 14).padding(.bottom, 5)
+                    SectionLabel(group.title).padding(.horizontal, 8).padding(.top, group.id == shown.first?.id ? 14 : 12).padding(.bottom, 5)
                     ForEach(group.rows) { row in
                         CheckLine(title: row.shownName, isOn: taken.contains(row.source)) { RowClick.onFirst { toggle(row) } } trailing: {
                             Text(row.count.formatted()).font(.mono(11.5)).foregroundStyle(Palette.label3)
@@ -146,30 +156,35 @@ struct CombineListsSheet: View {
         }
     }
 
-    /// What the picks come to, or what stops the list from being made. Always there, so nothing under it moves.
+    /// What the picks come to, or what stops the list from being made. Always there, so nothing under it moves. What happens to their
+    /// sections matters to few, so it is the line's tooltip.
     private var sums: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        Group {
             if nameIsTaken {
                 Text(ListNameWords.taken).foregroundStyle(Palette.warning)
             } else {
-                let words = Self.tallyWords(questions: tally.questions, repeats: tally.repeats, picks: picks.count, adding: isAdding)
+                let words = Self.tallyWords(questions: tally.questions, repeats: tally.repeats, picks: picks.count, adding: isAdding, held: held)
                 Text("\(Text(words.lead).fontWeight(words.isCount ? .semibold : .regular).foregroundStyle(words.isCount ? Palette.label : Palette.label2))\(Text(words.rest.map { " " + $0 } ?? ""))")
                     .foregroundStyle(Palette.label2)
             }
-            // Said only when putting these together changes how one of them is laid out.
-            if let note = tally.note, !picks.isEmpty { Text(note).font(.ui(12)).foregroundStyle(Palette.label3) }
         }
         .font(.ui(13))
+        .help(picks.isEmpty ? "" : tally.note ?? "")
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Adding counts only what the list doesn't have, so a question it already holds is not a repeat.
-    static func tallyWords(questions: Int, repeats: Int, picks: Int, adding: Bool) -> (lead: String, rest: String?, isCount: Bool) {
+    /// Adding counts only what the list doesn't have: `held` is how many of the picks' questions it does.
+    static func tallyWords(questions: Int, repeats: Int, picks: Int, adding: Bool, held: Int = 0) -> (lead: String, rest: String?, isCount: Bool) {
         guard picks > 0 else { return (adding ? "Pick at least one list." : "Nothing picked. It starts empty.", nil, false) }
-        if adding && questions == 0 { return ("Nothing new to add.", "Your list already has these.", true) }
-        let lead = Format.count(questions, "question") + (adding ? " to add." : ".")
-        if repeats > 0, !adding { return (lead, "\(Format.count(repeats, "repeat")), each kept once.", true) }
-        return (lead, !adding && picks > 1 ? "None appear twice." : nil, true)
+        if adding {
+            if questions == 0 { return ("Nothing new to add.", "Your list already has these.", true) }
+            return ("\(questions.formatted()) to add.", held == 0 ? nil : held == 1 ? "1 is there already." : "\(held.formatted()) are there already.", true)
+        }
+        let lead = Format.count(questions, "question") + "."
+        if repeats == 0 { return (lead, picks > 1 ? "None appear twice." : nil, true) }
+        // In three lists or more a question can be there three times, so "twice" would be wrong.
+        if picks > 2 { return (lead, "\(Format.count(repeats, "repeat")), each kept once.", true) }
+        return (lead, repeats == 1 ? "1 appears twice and is kept once." : "\(repeats.formatted()) appear twice and are kept once.", true)
     }
 
     // MARK: The goal
