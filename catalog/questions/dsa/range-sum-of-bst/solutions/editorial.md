@@ -4,7 +4,7 @@ The values in range can be anywhere in the tree, and a node out of range can hav
 
 Walk the whole tree and write each value in a list. The walk keeps a stack, a pile where the last node put on is the first taken off. It holds the nodes still to visit. When the stack is empty, add up the values from `low` to `high`, both ends included.
 
-The picture below walks the fourth example, where the range is 22 to 35. Watch the right side of the root: four visits, and not one value in range.
+The picture below walks the fourth example, where the range is 22 to 35. Watch the right side of the root: three visits, and not one value in range.
 
 <figure data-figure="collect-all"></figure>
 
