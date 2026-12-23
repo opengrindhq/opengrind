@@ -32,7 +32,7 @@ When the walk arrives at `end`, every cell of the block has been asked how far i
 
 ### Two traps
 
-Don't land on the biggest number in range. What counts is the position plus the number. The picture below shows that rule on `[3, 3, 1, 2, 1, 2]`, where it takes 3 jumps instead of 2.
+Don't land on the biggest number in range. What counts is the position plus the number. The picture below shows the biggest-number rule on `[3, 3, 1, 2, 1, 2]`, where it takes 3 jumps instead of 2.
 
 <figure data-figure="biggest"></figure>
 

@@ -20,10 +20,10 @@ Cells with the same fewest jumps sit side by side in a block. The next block end
 
 ## Traps
 
-- **Landing on the biggest number.** Ask: "The number tells how far you go. From where?" The picture of landing on the biggest number shows it go wrong. Let them run `big-but-near`.
+- **Landing on the biggest number.** Ask: "The number tells how far you go. From where?" Show the picture of landing on the biggest number, where it goes wrong. Let them run `big-but-near`.
 - **Counting one jump too many at the end.** Ask: "Do you still jump after reaching the last cell?" Let them run `two-cells`.
-- **Fearing the zeros.** A zero adds nothing to the reach, but an earlier cell of the block can jump past it. Let them run `repeat-zeros`.
-- **Spending a jump whenever the reach grows.** Ask: "Is a later cell of this block any more expensive to stand on?" Let them run `example-1` and watch cell 3.
+- **Fearing the zeros.** A zero adds nothing to the reach, but an earlier cell can jump past it. Let them run `repeat-zeros`.
+- **Spending a jump whenever the reach grows.** Ask: "Is a later cell of this block any more expensive to stand on?" Let them run `all-threes`.
 
 ## Prerequisites
 
