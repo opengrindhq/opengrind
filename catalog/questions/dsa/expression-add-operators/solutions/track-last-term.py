@@ -15,9 +15,14 @@ def add_operators(num: str, target: int) -> list[str]:
             if start == 0:
                 extend(end, digits, operand, operand)
             else:
-                extend(end, f"{expr}+{digits}", value + operand, operand)
-                extend(end, f"{expr}-{digits}", value - operand, -operand)
-                extend(end, f"{expr}*{digits}", value - last + last * operand, last * operand)
+                plus = value + operand
+                minus = value - operand
+                rest = value - last  # the total without its last term
+                product = last * operand
+                times = rest + product
+                extend(end, f"{expr}+{digits}", plus, operand)
+                extend(end, f"{expr}-{digits}", minus, -operand)
+                extend(end, f"{expr}*{digits}", times, product)
 
     extend(0, "", 0, 0)
     return found
