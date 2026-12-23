@@ -1,26 +1,30 @@
 ## Pattern
 
-Walk down a search tree by comparing at each node, and attach the new value where the walk ends.
+Walk down a search tree from the root, let each comparison pick the side, and attach the new value at the first empty spot.
 
 ## Key insight
 
-A search tree tells you which side each value belongs on, at every node. A new value follows that same path down, and the first missing child is where it must go, as a leaf.
+One comparison with a node tells you which side the new value belongs on, so every empty spot on the other side is ruled out. The walk ends at the only spot left, and the new value goes there as a leaf.
 
 ## Questions that lead there
 
-1. Compare the new value with the root. Which side does it go to?
-2. What do you do at the next node?
-3. What happens when the child you need is missing?
-4. After the new node is made, which pointer must be set to keep it in the tree?
-5. What should happen when the tree has no nodes at all?
-6. Why is a loop safer than recursion for a very deep tree?
+1. Show `question`. Without moving any node, where could a new leaf go at all?
+2. How would you find the correct spot with no cleverness? What would checking every spot cost?
+3. Compare the new value with the root. Which side does it belong on? What does that say about every spot on the other side?
+4. Show `walk-down`, then step through it. At each step, which spots are crossed out, and why is each of them wrong?
+5. When does the walk stop, and what do you do there?
+6. Why is the new leaf on the correct side of every node above it, not only its parent?
+7. What should come back when the tree has no nodes at all?
+8. Now write the same walk as recursive calls. What does each caller have to do with the node it gets back? Show `lost-leaf`, then step through it.
+9. How many nodes does the walk visit at most? What is that on a balanced tree, and on a chain?
 
 ## Traps
 
 - **Not handling an empty tree.** Ask: "What should come back when there is no root?" Let them run `empty-root`.
-- **Creating the new node and losing it.** Ask: "After the call returns, does the parent point to the new node?" Let them run `single-node-trap`.
+- **Making the leaf and losing it.** Ask: "After the call returns, does the parent point to the new leaf?" Let them run `single-node-trap`.
+- **Returning the node where the walk stopped.** Ask: "Which node does the caller need to reach the whole tree?" Let them run `right-spine`.
 
 ## Prerequisites
 
-- Binary trees: nodes, children and the root.
-- The search property, and why it fixes where each value goes.
+- Binary trees: nodes, children, leaves and the root.
+- Search trees: smaller values on a node's left, larger ones on its right.

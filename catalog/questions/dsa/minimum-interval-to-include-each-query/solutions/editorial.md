@@ -1,24 +1,46 @@
 ## Scan every interval for every query
 
-For each query, check every interval. If the query lies between that interval's left and right ends, the interval is a candidate. The answer is the smallest candidate size, or -1 when there is none. This is correct, because every interval is checked for every query. It repeats the same work for each query, though. With 100,000 intervals and 100,000 queries, that is 10 billion checks, so it is too slow for the largest inputs.
+Many intervals may hold a query, and only the smallest one counts. Nothing in the input says which one that is.
 
-Time `O(n * m)`, space `O(1)` beyond the answers.
+The direct way is to look at them all. For each query, go through every interval, skip those that don't contain it, and keep the smallest size among the rest. If none contained it, the answer is -1.
+
+The picture below runs this on the fourth example. The orange stripe stands on the current query, and an interval contains it when its line crosses the stripe. Watch the grid: every query after the first fills its row by looking at the same intervals again.
+
+<figure data-figure="every-check"></figure>
+
+This is correct, because no interval is skipped. But it takes O(n × m) time for `n` intervals and `m` queries. At 100,000 of each, that is 10 billion checks. It needs O(1) space beyond the answers.
 
 ## Sweep the queries with a min-heap
 
-Sort the intervals by their left end. Sort the query positions by query value, and walk them from smallest to largest. Before each query, push every interval whose left end is at or below the query into a min-heap keyed by size. Then pop tops whose right end is before the query. Those intervals have ended, and they can never hold a later query, because the queries only go up. The top is now the smallest open interval, so it is the answer. If the heap is empty, the answer is -1. Write each answer back at the query's original position.
+The queries are all known before we start, so we may answer them in any order. Take them from smallest to largest. Now an interval that has ended before one query can't contain any query that comes later.
 
-The answer is correct because every interval in the heap has started at or before the query, and once the top is clean, the top has a right end at or after the query, so it contains the query. Since the heap is ordered by size, the top is the smallest interval that has started and not ended. Buried expired intervals may stay in the heap for a while, but they only leave once they reach the top.
+The picture below shows this at query 10. Everything still to come is in the shaded part.
 
-Time `O(n log n + m log m)`, space `O(n + m)`.
+<figure data-figure="ended"></figure>
 
-On Example 1, `intervals = [[4, 8], [2, 3], [6, 7], [9, 9]]` and `queries = [5, 2, 9, 1]`. The sorted intervals are [2, 3], [4, 8], [6, 7], [9, 9]. The sorted queries are 1, 2, 5, 9.
+So each interval joins once, when the queries reach its start, and leaves for good once it has ended. Among those that have joined, we want the smallest one that is still open. A min-heap, a collection that always has its smallest item in front, gives us that. We order it by size and store each interval's right end beside its size.
 
-| Query | Pushed | Expired and popped | Heap top after cleanup | Answer |
-|---|---|---|---|---|
-| 1 | none | none | empty | -1 |
-| 2 | [2, 3] size 2 | none | [2, 3] size 2 | 2 |
-| 5 | [4, 8] size 5 | [2, 3] (ended at 3) | [4, 8] size 5 | 5 |
-| 9 | [6, 7] size 2, [9, 9] size 1 | none at the top | [9, 9] size 1 | 1 |
+For each query, do three things:
 
-The interval [4, 8] ended before 9, but it sits under the top, so it stays until it reaches the top. The answers in original order are 5, 2, 1, -1.
+1. Push every interval that starts at or before the query.
+2. Pop the front while it ended before the query.
+3. If anything is left, the front's size is the answer. If not, the answer is -1.
+
+Moving along the number line like this, and handling things as we meet them, is called a sweep. The picture below runs it on the same example. Watch the heap when the stripe reaches 10: three intervals go, one after another, before the front can be trusted.
+
+<figure data-figure="sweep"></figure>
+
+### Why the front is right
+
+After the popping stops, the front started at or before the query and ends at or after it. So it contains the query. Every interval that contains the query is also in the heap: it has started, and only ended intervals are ever popped. The front is the smallest item in the heap, so none of them is smaller.
+
+An ended interval may sit behind the front for a while. That is harmless, because we only read the front. If it ever gets there, it is popped before we answer.
+
+### What goes wrong
+
+- **Popping only once.** Take `[1, 1]`, `[1, 2]` and `[1, 10]` with the query 3. Two intervals have ended. Pop only one and the front is `[1, 2]`, so the code returns 2. The answer is 10. Use a loop, not an `if`.
+- **Losing the order.** We answer the queries in sorted order, but must return them in the order given. So sort the positions of the queries, not the values, and write each answer at its own position.
+
+### Cost
+
+Sorting takes O(n log n) for the intervals and O(m log m) for the queries. Each interval is pushed once and popped at most once, at O(log n) each. The total is O(n log n + m log m) time. The sorted lists and the heap take O(n + m) space.
