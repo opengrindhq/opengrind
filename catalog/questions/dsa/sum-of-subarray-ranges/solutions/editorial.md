@@ -34,7 +34,7 @@ The smallest values need no new code. Flip every sign, and the smallest value be
 
 To fill `left`, we need the nearest bigger value before each value. Looking back one by one could cost O(n) each time.
 
-But some values can be forgotten. Once a bigger value arrives, a smaller one before it can't stop anyone later: the bigger value stands in between. So keep only the values that can still stop a later one. They get smaller towards the newest, so the ones to drop are always on top. This is called a monotonic stack.
+But some values can be forgotten. Once a bigger value arrives, a smaller one before it can't stop anyone later: the bigger value stands in between. So keep only the values that can still stop a later one. They never grow towards the newest, so the ones to drop are always on top. This is called a monotonic stack.
 
 <figure data-figure="reach-left"></figure>
 
