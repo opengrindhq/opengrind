@@ -11,4 +11,5 @@ def brace_expansion(s: str) -> list[str]:
         else:
             words = [word + s[i] for word in words]
             i += 1
-    return sorted(words)
+    words.sort()
+    return words
