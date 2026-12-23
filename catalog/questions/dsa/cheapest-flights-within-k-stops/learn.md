@@ -13,7 +13,7 @@ At most k stops means at most k plus one flights. The cheapest costs within one 
 3. How would you find the answer with no cleverness? Show `every-route`, then step through it.
 4. Two routes reach city 3. Why is the cheaper one no use here?
 5. If two routes reach the same city with the same number of flights, do you need to keep both?
-6. Suppose you know the cheapest cost to every city within one flight. How do you get the costs within two? Show `rounds`, then step to its second row.
+6. Suppose you know the cheapest cost to every city within one flight. How do you get the costs within two? Show `rounds`, then step until row 2 fills.
 7. In the last row, city 3 drops to 150. Can the flight to city 4 start from that 150? Step once more.
 8. What would happen if each round changed the costs with no copy? Show `no-copy`, then step through it.
 9. How many rounds do you need for k stops?
