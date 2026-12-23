@@ -6,8 +6,10 @@ function totalHammingDistance(nums) {
         for (const x of nums) {
             ones += (x >> bit) & 1;
         }
+        const zeros = n - ones;
         // A pair differs in this column when one number has a 1 there and the other has a 0.
-        total += ones * (n - ones);
+        const differ = ones * zeros;
+        total += differ;
     }
     return total;
 }

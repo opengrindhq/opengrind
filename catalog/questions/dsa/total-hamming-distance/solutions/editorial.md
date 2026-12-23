@@ -1,22 +1,43 @@
 ## Compare every pair
 
-Take each pair of positions `i < j`, XOR the two numbers, and count the 1 bits in the result. That count is their Hamming distance. Add it to a running total.
+The distance of one pair is easy to find. The trouble is how many pairs there are.
 
-This is correct and simple. But with 10,000 numbers there are about 50 million pairs, so it is O(n²) time. It is too slow for the largest tests.
+For one pair, use exclusive-or, written `^`. It compares two numbers digit by digit in binary, and gives a 1 in each place where they differ. So the Hamming distance is the number of 1s in `nums[i] ^ nums[j]`.
+
+Do that for every pair and add up the distances. The picture below runs it on the fourth example, `nums = [6, 5, 7, 13]`. The table has a row for each pair and a column for each place. An orange cell means that pair differs in that place. Watch the table fill one row at a time.
+
+<figure data-figure="every-pair"></figure>
+
+This is correct, because no pair is skipped. But 10,000 numbers make about 50 million pairs. That is O(n²) time, with up to 30 binary digits to count in each pair. The space is O(1). We need the total without visiting the pairs.
 
 ## Count the ones in each column
 
-Look at one bit column at a time. Two numbers differ in that column when one has a 1 there and the other has a 0. If `ones` numbers have a 1 in the column and `n - ones` have a 0, then exactly `ones × (n - ones)` pairs differ there.
+The answer is just the number of orange cells in that table. We counted them row by row, but we can also count them column by column. A column is easier to count, because it involves only one digit of each number.
 
-Each pair's distance is the sum of its column differences, so the total over all pairs is the sum of these products over all columns. Numbers up to 10^9 need 30 columns. The work is one pass per column: O(n) time with a fixed factor of 30, and O(1) extra space.
+Take a single place, such as the 2s place. Two numbers differ there only when one has a 1 and the other has a 0. The picture below splits the numbers into those two groups.
 
-Walk through the first example, `nums = [7, 1, 12]`:
+<figure data-figure="one-place"></figure>
 
-| Column | Bits (7, 1, 12) | Ones | Zeros | Pairs that differ |
-|---|---|---|---|---|
-| 0 | 1, 1, 0 | 2 | 1 | 2 |
-| 1 | 1, 0, 0 | 1 | 2 | 2 |
-| 2 | 1, 0, 1 | 2 | 1 | 2 |
-| 3 | 0, 0, 1 | 1 | 2 | 2 |
+Any number from one group makes a differing pair with any number from the other. So the number of pairs that differ in this place is `ones × zeros`. We never have to look at a pair to know it.
 
-Columns 4 and up are all zeros, so they add nothing. The total is 2 + 2 + 2 + 2 = 8, which matches the pair-by-pair count.
+Do this for each place and add the results. The picture below does so on the same list, starting from the lowest place. The table is there to check against: each product matches the number of orange cells in its column.
+
+<figure data-figure="place-by-place"></figure>
+
+In code, `(x >> bit) & 1` moves the digit we want to the end of `x` and reads it. Counting the 1s gives `ones`, and `zeros` is `n - ones`.
+
+### Why it is correct
+
+Each orange cell stands for one pair that differs in one place. It sits in one row and one column. So adding by columns counts it exactly once, just as adding by rows did.
+
+When every number has the same digit in a place, one group is empty. The product is 0, which is right: no pair differs there.
+
+### Two mistakes
+
+Looking at too few places loses the high digits. A value of 10^9 needs 30 binary digits, so the loop must cover 30 places. On `[1048581, 0]`, a loop over only 20 places returns 2, but the answer is 3. The test `bit-twenty-set` catches it.
+
+Comparing every number with the first one only is not enough either. On `[1, 2, 4]` it returns 4, but the answer is 6, because 2 and 4 are never compared. The test `first-compare-trap` catches it.
+
+### Cost
+
+There are 30 places, and each takes one pass over the list. That is 30 × n steps. The 30 doesn't grow with the list, so this is O(n) time. Only a few counters are kept, so it is O(1) space.
