@@ -435,8 +435,7 @@ public sealed partial class AppModel
     private void ChangeList(string id, Func<CatalogLists.List, CatalogLists.List> change) =>
         UpdateProgress(p => p with { MyLists = [.. p.MyLists.Select(l => l.Id == id ? change(l) : l)] });
 
-    /// One question into a list of yours, on the rules Add more lists follows, so either way of adding gives the list the same shape
-    ///.
+    /// One question into a list of yours, on the rules Bring in another list follows, so either way of adding gives the list the same shape.
     public void AddToMyList(string listID, string question)
     {
         if (progress.MyLists.FirstOrDefault(l => l.Id == listID) is not { } list || list.AllItems.Any(i => i.Id == question)) return;

@@ -13,6 +13,8 @@ public abstract record ListGroup
     public static readonly ListGroup Mine = new MineGroup();
     public static ListGroup Category(string id) => new CategoryGroup(id);
 
+    /// The lists for one kind of round, by the name `shared/home.json` gives them.
+    public sealed record RoundGroup(string Name) : ListGroup;
 }
 
 /// One group of the gallery with its lists, in order.
@@ -139,6 +141,55 @@ public static class ListsGallery
         return output;
     }
 
+    /// What New list and Bring in another list offer: your lists, newest first, then every curated list under its round, as the Lists page
+    /// has them. A track no list stands for is a row of its round too. What no round takes goes last, so nothing on offer is lost.
+    public static List<ListPickGroup> RoundPickGroups(
+        List<ListView> lists, List<CatalogRepository.Track> tracks, HomeFile file, List<HomeFile.Round> tabs, Func<ListView, string?> category,
+        Func<ListView, string> shownName, Func<ListView, int> count, Func<CatalogRepository.Track, ListView, bool> sameQuestions, string? excluding = null)
+    {
+        var output = new List<ListPickGroup>();
+        void Add(ListGroup group, string title, IEnumerable<ListPickRow> rows)
+        {
+            var filled = rows.Where(r => r.Count > 0).ToList();
+            if (filled.Count > 0) output.Add(new ListPickGroup(group, title, filled));
+        }
+        ListPickRow Row(ListView list, string shown) => new(new ListSource.List(list.Id), list.Name, shown, count(list));
+
+        Add(ListGroup.Mine, Title(ListGroup.Mine, []), lists.Where(l => l.IsMine && l.Id != excluding).Reverse().Select(l => Row(l, l.Name)));
+
+        // A company's questions are on its page.
+        var curated = lists.Where(l => l.Kind is not (CatalogLists.Kind.Mine or CatalogLists.Kind.Company or CatalogLists.Kind.Plan)).DistinctBy(l => l.Id).ToList();
+        var byId = curated.ToDictionary(l => l.Id);
+        var repeated = new HashSet<string>();
+        var (open, folded) = file.GroupsOf([.. curated.Select(l => (l.Id, category(l)))], tabs, (list, other) =>
+        {
+            var same = byId[list].Items.Select(i => i.Id).ToHashSet().SetEquals(byId[other].Items.Select(i => i.Id));
+            if (same) repeated.Add(list);
+            return same;
+        });
+
+        var free = tracks.Where(track => track.Count > 0
+            && !curated.Any(l => category(l) == track.CategoryID && (ListMaking.SameName(l.Name, track.Name) || ListMaking.SameName(shownName(l), track.Name)))
+            && !curated.Any(l => count(l) == track.Count && sameQuestions(track, l))).ToList();
+        string? HomeOf(CatalogRepository.Track track) =>
+            file.RoundOf(track.CategoryID, track.Id) is { } round ? file.Groups.Concat(file.Folded).FirstOrDefault(g => g.Rounds.Contains(round.Id))?.Name : null;
+        var byHome = free.ToLookup(HomeOf);
+        IEnumerable<ListPickRow> Tracks(string? home) => byHome[home].Select(t => new ListPickRow(new ListSource.Track(t.Id), t.Name, t.Name, t.Count));
+        void AddRound(HomeFile.Group group, bool withLists) => Add(new ListGroup.RoundGroup(group.Name), group.Name,
+            (withLists ? group.Lists.Select(id => Row(byId[id], shownName(byId[id]))) : []).Concat(Tracks(group.Name)));
+
+        var filled = open.Concat(folded).Select(g => g.Name).ToHashSet();
+        foreach (var group in open) AddRound(group, withLists: true);
+        foreach (var group in file.Groups.Where(g => !filled.Contains(g.Name))) AddRound(group, withLists: false);
+        foreach (var group in folded) AddRound(group, withLists: true);
+        foreach (var group in file.Folded.Where(g => !filled.Contains(g.Name))) AddRound(group, withLists: false);
+
+        var placed = open.Concat(folded).SelectMany(g => g.Lists).ToHashSet();
+        Add(ListGroup.Category(""), Title(ListGroup.Category(""), []),
+            curated.Where(l => !placed.Contains(l.Id) && !repeated.Contains(l.Id)).Select(l => Row(l, shownName(l))).Concat(Tracks(null)));
+        return output;
+    }
+
     /// `groups` narrowed to what holds what was typed, without the groups left empty. A row is searched as it is seen: its short name and the
     /// heading above it, so "coding" keeps every Coding list and "system hld" finds HLD Core. Names that hold the words come first.
     public static List<ListPickGroup> Filtered(List<ListPickGroup> groups, string query)
@@ -173,6 +224,7 @@ public static class ListsGallery
     }
 }
 
+#if !OG_PURE
 public sealed partial class AppModel
 {
     /// The category a catalog list's questions come from: the catalog says, or its first question does.
@@ -192,7 +244,8 @@ public sealed partial class AppModel
 
     /// Everything New list and Bring in another list offer. `excluding` is the list being added to.
     public List<ListPickGroup> ListPickGroups(string? excluding = null) =>
-        ListsGallery.PickGroups(AllLists, ListSourceTracks, Repo?.Categories() ?? [], Category, QuestionCount, HoldsSameQuestions, excluding);
+        ListsGallery.RoundPickGroups(AllLists, ListSourceTracks, HomeFile.Shared, HomeFile.Shared.TabsFor(Settings.Preparing), Category, ShortName, QuestionCount,
+            HoldsSameQuestions, excluding);
 
     private bool HoldsSameQuestions(CatalogRepository.Track track, ListView view)
     {
@@ -222,3 +275,4 @@ public sealed partial class AppModel
         return HomeFile.Joined([.. parts.Select(p => HomeFile.Shared.RoundOf(p.Round)?.Name).OfType<string>()]);
     }
 }
+#endif

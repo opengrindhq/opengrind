@@ -44,12 +44,14 @@ internal interface ISheetView
     void Confirm();
     /// The sheet is on screen: where the cursor goes first.
     void Opened();
+    /// Whether it is drawn as the cards over a page are, in their colour and rounder than a form.
+    bool IsCard => false;
 }
 
 /// The dialog a sheet is shown in: no title and no buttons of its own (a sheet draws them), the panel's colour, a hairline and a 12 point
-/// radius. The sheet it holds can be swapped for another in place, and another sheet can open over it (`Over`): WinUI shows one dialog at a
-/// time, so a sheet asked for from inside this one (sign-in from the welcome or the start sheet) is drawn in it, over the sheet underneath,
-/// which stays as it was.
+/// radius, or a card's colour and 16 (`ISheetView.IsCard`). The sheet it holds can be swapped for another in place, and another sheet can
+/// open over it (`Over`): WinUI shows one dialog at a time, so a sheet asked for from inside this one (sign-in from the welcome or the start
+/// sheet) is drawn in it, over the sheet underneath, which stays as it was.
 internal sealed class SheetDialog
 {
     public ContentDialog Dialog { get; }
@@ -118,7 +120,21 @@ internal sealed class SheetDialog
         sheet = content;
         frame.Children.Insert(0, content);
         view = content as ISheetView;
+        Dress();
         if (isOpen && over is null) view?.Opened();
+    }
+
+    private (Brush Fill, CornerRadius Shape) Look => view is { IsCard: true } ? (Palette.Menu, new CornerRadius(16)) : (Palette.Panel, new CornerRadius(12));
+
+    /// The dialog in the look of the sheet it holds, which one swapped in while it is open can change.
+    private void Dress()
+    {
+        var (fill, shape) = Look;
+        Dialog.Background = fill;
+        Dialog.CornerRadius = shape;
+        Dialog.Resources["ContentDialogBackground"] = fill;
+        Dialog.Resources["OverlayCornerRadius"] = shape;
+        if (isOpen) Strip();
     }
 
     /// Opens `content` over the sheet, the sheet dimmed under it and left as it is; `closed` runs once it goes, whichever way.
@@ -180,17 +196,18 @@ internal sealed class SheetDialog
         {
             if (Find(Dialog, name) is { } part) part.Visibility = Visibility.Collapsed;
         }
+        var (fill, shape) = Look;
         if (Find(Dialog, "BackgroundElement") is Border back)
         {
-            back.Background = Palette.Panel;
+            back.Background = fill;
             back.BorderBrush = Palette.Line2;
             back.BorderThickness = new Thickness(1);
-            back.CornerRadius = new CornerRadius(12);
+            back.CornerRadius = shape;
         }
         if (Find(Dialog, "DialogSpace") is Grid space)
         {
-            space.Background = Palette.Panel;
-            space.CornerRadius = new CornerRadius(12);
+            space.Background = fill;
+            space.CornerRadius = shape;
         }
         if (Find(Dialog, "ContentScrollViewer") is ScrollViewer scroller) scroller.Padding = new Thickness(0);
     }
@@ -248,397 +265,6 @@ public static class ListSheetHost
         ListSheet.Company company => new CompanyListSheet(app, company.Draft),
         _ => throw new ArgumentOutOfRangeException(nameof(page)),
     };
-}
-
-// MARK: - New list
-
-/// The name New list is filling in. It follows the picks until the person types their own. A value, so that is tested without a window.
-public sealed record ListNameDraft
-{
-    public string Name { get; set; } = "";
-    /// The name last suggested. A name that still reads this is not the person's own.
-    private string autoName = "";
-    private bool nameIsOwn;
-
-    public void NameChanged() => nameIsOwn = Name.Length > 0 && Name != autoName;
-
-    public void Suggest(string text)
-    {
-        autoName = text;
-        if (!nameIsOwn) Name = text;
-    }
-}
-
-/// One way to make a list: browse every list by category, pick any number or none, name it. It is also how more lists are added to one of yours (no name).
-public sealed partial class CombineListsSheet : UserControl, ISheetView
-{
-    public abstract record Mode
-    {
-        public sealed record Combine : Mode;
-        public sealed record AddTo(string Id) : Mode;
-    }
-
-    /// A list that is part of the new list, as it is shown.
-    public sealed record Pick(ListSource Source, string Name, int Count);
-
-    private readonly AppModel app;
-    private readonly Mode mode;
-    private string query = "";
-    private readonly List<Pick> picks = [];
-    private readonly ListNameDraft draft = new();
-    private bool makeGoal;
-    private DateTimeOffset? date;
-    /// Everything on offer, worked out when the sheet opens and when the catalog changes: typing only narrows it.
-    private List<ListPickGroup> available = [];
-    /// A row was picked since the last thing typed, so Return is the main button again.
-    private bool rowPicked;
-    /// What the picks come to, worked out when they change, not on every redraw.
-    private (int Questions, int Repeats, string? Note) tally = (0, 0, null);
-    private bool searchHasFocus;
-
-    private readonly SheetSearch search = new("Find a list");
-    private readonly SheetLines browserLines = new();
-    private readonly Dictionary<ListSource, SheetRow> rowsBySource = [];
-    private readonly Grid pickedBody = new();
-    private readonly StackPanel pickedRows = new();
-    private readonly TextBlock pickedEmpty;
-    private readonly StackPanel pickedTally = new() { Spacing = 4 };
-    private readonly Border pickedTallyBox;
-    private readonly StackPanel pickedBelow;
-    private PromptedField? nameField;
-    private TextBlock? nameNote;
-    private MakeGoalRow? goalRow;
-    private SheetNote? footnote;
-    private OpenGrindButton confirmButton = null!;
-
-    public CombineListsSheet(AppModel app, Mode mode, bool makeGoal = false, string? start = null)
-    {
-        this.app = app;
-        this.mode = mode;
-        this.makeGoal = makeGoal;
-        if (start is { } id && app.List(id) is { } view) picks.Add(new Pick(new ListSource.List(id), app.ShortName(view), app.QuestionCount(view)));
-
-        pickedEmpty = Ui.Text(IsAdding ? "Pick at least one list." : "Nothing picked. The list starts empty.", 12.5, Palette.Label3);
-        pickedEmpty.TextAlignment = TextAlignment.Center;
-        pickedEmpty.TextWrapping = TextWrapping.Wrap;
-        pickedEmpty.HorizontalAlignment = HorizontalAlignment.Center;
-        pickedEmpty.VerticalAlignment = VerticalAlignment.Center;
-        pickedEmpty.Margin = new Thickness(14);
-        pickedTallyBox = new Border { Padding = new Thickness(12, 9, 12, 9), Child = pickedTally };
-        pickedBelow = new StackPanel { Children = { Hairline.Make(), pickedTallyBox } };
-
-        var column = new StackPanel();
-        column.Children.Add(Sheet.Title(IsAdding ? "Add more lists" : "New list"));
-        var sub = Ui.Text(Subtitle, 13, Palette.Label2);
-        sub.Margin = new Thickness(0, 3, 0, 0);
-        sub.TextWrapping = TextWrapping.Wrap;
-        column.Children.Add(sub);
-
-        // The browser beside what is picked, as tall as the search box and the lines under it.
-        var panes = new Grid { ColumnSpacing = 14, Height = SheetSearch.Height + 8 + SheetLine.ListHeight, Margin = new Thickness(0, 14, 0, 0) };
-        panes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        panes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(272) });
-        var left = Ui.Column(8, search.Root, Sheet.Well(browserLines));
-        left.Margin = new Thickness(0);
-        panes.Children.Add(left);
-        var picked = PickedColumn();
-        Grid.SetColumn(picked, 1);
-        panes.Children.Add(picked);
-        column.Children.Add(panes);
-
-        if (!IsAdding)
-        {
-            nameNote = Ui.Text(" ", 12, Palette.Label2);
-            nameNote.HorizontalAlignment = HorizontalAlignment.Right;
-            var head = new Grid { Margin = new Thickness(0, 16, 0, 6) };
-            head.Children.Add(new SectionLabel("Name") { HorizontalAlignment = HorizontalAlignment.Left });
-            head.Children.Add(nameNote);
-            column.Children.Add(head);
-            nameField = Sheet.Plain(new PromptedField("Name", "Name your list"));
-            nameField.Box.TextChanged += (_, _) =>
-            {
-                draft.Name = nameField.Box.Text;
-                draft.NameChanged();
-                ShowName();
-            };
-            column.Children.Add(nameField);
-            goalRow = new MakeGoalRow { Margin = new Thickness(0, 14, 0, 0) };
-            goalRow.Toggled += on => { this.makeGoal = on; ShowAll(); };
-            goalRow.DateChanged += value => date = value;
-            column.Children.Add(goalRow);
-        }
-
-        var footer = new StackPanel { Spacing = 12, Margin = new Thickness(0, 18, 0, 0) };
-        if (!IsAdding)
-        {
-            footnote = new SheetNote(" ", false);
-            footer.Children.Add(footnote);
-        }
-        var cancel = Sheet.Button("Cancel", OpenGrindButton.Kind.Secondary, Cancel);
-        var confirm = Sheet.Button(IsAdding ? "Add" : "Create", OpenGrindButton.Kind.Primary, Confirm);
-        confirmButton = confirm.Button;
-        footer.Children.Add(Sheet.ButtonRow(null, cancel.Button, confirm.Button));
-        column.Children.Add(footer);
-
-        Content = Sheet.Frame(column, 720);
-        IsTabStop = false;
-
-        search.Box.TextChanged += (_, _) =>
-        {
-            query = search.Box.Text;
-            rowPicked = false;
-            ShowBrowser();
-            ShowFooter();
-        };
-        search.Box.GotFocus += (_, _) => searchHasFocus = true;
-        search.Box.LostFocus += (_, _) => searchHasFocus = false;
-        Loaded += (_, _) => app.PropertyChanged += OnApp;
-        Unloaded += (_, _) => app.PropertyChanged -= OnApp;
-        ShowAll();
-    }
-
-    // Opened while the catalog was still opening, or as an update lands: the lists it offers come with it.
-    private void OnApp(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(AppModel.CatalogRevision)) ReadChoices();
-    }
-
-    public async void Opened()
-    {
-        DispatcherQueue.TryEnqueue(() => search.Box.Focus(FocusState.Programmatic));
-        // Reading every list is the slow part of this sheet, so the sheet comes up first and its rows follow a frame later.
-        await Task.Delay(16);
-        ReadChoices();
-    }
-
-    private void ReadChoices()
-    {
-        available = app.ListPickGroups(AddTarget);
-        ShowBrowser();
-        UpdateTally();
-    }
-
-    private void UpdateTally()
-    {
-        tally = app.CombineTally([.. picks.Select(p => p.Source)], AddTarget);
-        if (!IsAdding) draft.Suggest(app.UniqueListName(ListMaking.SuggestedName([.. picks.Select(p => p.Name)])));
-        ShowPicked();
-        ShowName();
-        ShowFooter();
-    }
-
-    private bool IsAdding => mode is Mode.AddTo;
-    private string? AddTarget => mode is Mode.AddTo add ? add.Id : null;
-
-    private string Subtitle => mode switch
-    {
-        Mode.AddTo add => AddSubtitle(app.List(add.Id)?.Name ?? "your list", app.List(add.Id) is { } view && app.QuestionCount(view) > 0),
-        _ => "Pick lists to bring in, or create it empty and add questions later.",
-    };
-
-    public static string AddSubtitle(string into, bool hasQuestions) =>
-        $"Questions from these are copied into {into}." + (hasQuestions ? " Ones already there stay as they are." : "");
-
-    // MARK: Showing
-
-    private void ShowAll()
-    {
-        ShowBrowser();
-        ShowPicked();
-        ShowName();
-        ShowFooter();
-    }
-
-    private void ShowName()
-    {
-        if (nameField is null) return;
-        if (nameField.Box.Text != draft.Name) nameField.Box.Text = draft.Name;
-        if (nameNote is not null) nameNote.Text = ListNameWords.Note(NameIsTaken);
-        ShowFooter();
-    }
-
-    private void ShowFooter()
-    {
-        if (goalRow is not null)
-        {
-            goalRow.IsOn = BecomesGoal;
-            goalRow.IsEnabled = tally.Questions != 0;
-            goalRow.Opacity = tally.Questions == 0 ? 0.5 : 1;
-        }
-        footnote?.Set(Footnote ?? " ", ReplacedGoal is not null);
-        Sheet.Enable(confirmButton, CanConfirm);
-    }
-
-    // MARK: Browsing
-
-    private void ShowBrowser()
-    {
-        var rows = browserLines.Rows;
-        rows.Children.Clear();
-        rowsBySource.Clear();
-        var shown = ListsGallery.Filtered(available, query);
-        var taken = picks.Select(p => p.Source).ToHashSet();
-        foreach (var group in shown)
-        {
-            rows.Children.Add(new SheetHeading(group.Title, query));
-            foreach (var row in group.Rows)
-            {
-                var captured = row;
-                var line = new SheetRow(row.ShownName, null, row.Count, taken.Contains(row.Source), query, () => Toggle(captured));
-                rowsBySource[row.Source] = line;
-                rows.Children.Add(line);
-            }
-        }
-        // An open catalog with nothing yet is the frame before the rows arrive.
-        if (shown.Count == 0 && (available.Count != 0 || app.Repo is null)) rows.Children.Add(new SheetNoRows(available.Count == 0, query));
-    }
-
-    /// A row picks and unpicks, and what was typed stays, so several can be picked from one search.
-    private void Toggle(ListPickRow row)
-    {
-        rowPicked = true;
-        if (picks.RemoveAll(p => p.Source == row.Source) == 0) picks.Add(new Pick(row.Source, row.ShownName, row.Count));
-        if (rowsBySource.TryGetValue(row.Source, out var line)) line.Selected = picks.Any(p => p.Source == row.Source);
-        UpdateTally();
-    }
-
-    // MARK: Picked
-
-    private Border PickedColumn()
-    {
-        var scroller = new ScrollViewer { Content = pickedRows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        pickedBody.Children.Add(scroller);
-        pickedBody.Children.Add(pickedEmpty);
-        var grid = new Grid();
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.Children.Add(pickedBody);
-        Grid.SetRow(pickedBelow, 1);
-        grid.Children.Add(pickedBelow);
-        return Sheet.Well(grid);
-    }
-
-    private void ShowPicked()
-    {
-        pickedRows.Children.Clear();
-        for (var index = 0; index < picks.Count; index++)
-        {
-            var pick = picks[index];
-            var name = Ui.Text(pick.Name, 13, Palette.Label, FontWeights.SemiBold);
-            name.MaxLines = 1;
-            name.TextTrimming = TextTrimming.CharacterEllipsis;
-            name.VerticalAlignment = VerticalAlignment.Center;
-            name.Help(pick.Name);
-            var count = Ui.Text(pick.Count.ToString("N0", CultureInfo.CurrentCulture), 12, Palette.Label2, mono: true);
-            count.VerticalAlignment = VerticalAlignment.Center;
-            var cross = Ui.Image("xmark", 9.5, Palette.Label3);
-            cross.FontWeight = FontWeights.Bold;
-            var remove = new PlainButton { Width = 22, Height = 22, Content = new Border { Background = Sheet.Clear, Child = cross } };
-            remove.AllowFocusOnInteraction = false;
-            remove.VerticalAlignment = VerticalAlignment.Center;
-            AutomationProperties.SetName(remove, $"Remove {pick.Name}");
-            var captured = pick;
-            remove.Click += (_, _) =>
-            {
-                picks.RemoveAll(p => p.Source == captured.Source);
-                if (rowsBySource.TryGetValue(captured.Source, out var line)) line.Selected = false;
-                UpdateTally();
-            };
-            var row = new Grid { Height = 36, ColumnSpacing = 8, Padding = new Thickness(12, 0, 6, 0) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            Grid.SetColumn(count, 1);
-            Grid.SetColumn(remove, 2);
-            row.Children.Add(name);
-            row.Children.Add(count);
-            row.Children.Add(remove);
-            pickedRows.Children.Add(row);
-            if (index < picks.Count - 1) pickedRows.Children.Add(Hairline.Make());
-        }
-        pickedEmpty.Visibility = picks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-
-        // Inside the pane, so the pane keeps its size and stays level with the browser beside it. `available` is filled in with the
-        // tally: until then there is no count to say.
-        pickedTally.Children.Clear();
-        var words = picks.Count != 0 && available.Count != 0 ? TallyWords(tally.Questions, tally.Repeats, picks.Count, IsAdding) : null;
-        var show = picks.Count != 0 && available.Count != 0 && (words is not null || tally.Note is not null);
-        if (show)
-        {
-            if (words is { } w) pickedTally.Children.Add(TallyLine(w));
-            if (tally.Note is { } note)
-            {
-                var text = Ui.Text(note, 12, Palette.Label3);
-                text.TextWrapping = TextWrapping.Wrap;
-                pickedTally.Children.Add(text);
-            }
-        }
-        pickedBelow.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    /// "812 questions. None appear twice." The count is of questions once each, however many of the lists hold them.
-    private static TextBlock TallyLine((string Lead, string? Remainder) words)
-    {
-        var text = Ui.Text("", 12.5, Palette.Label2);
-        text.TextWrapping = TextWrapping.Wrap;
-        text.Inlines.Add(new Run { Text = words.Lead + " ", FontWeight = Typefaces.Weight(FontWeights.SemiBold), Foreground = Palette.Label });
-        text.Inlines.Add(new Run { Text = words.Remainder ?? "" });
-        return text;
-    }
-
-    /// What the picks come to, or null when one list's count is already on its row. Adding counts only what the list doesn't have, so a
-    /// question it already holds is not a repeat.
-    public static (string Lead, string? Remainder)? TallyWords(int questions, int repeats, int picks, bool adding)
-    {
-        if (adding && questions == 0) return ("Nothing new to add.", "Your list already has these.");
-        if (picks <= 1 && repeats == 0) return null;
-        var lead = Format.Count(questions, "question") + (adding ? " to add." : ".");
-        if (adding) return (lead, null);
-        return (lead, repeats > 0 ? $"{Format.Count(repeats, "repeat")}, each kept once." : "None appear twice.");
-    }
-
-    /// What is said of the new list. A list being added to is no copy, and the sheet already says its questions are copied.
-    public static string? CopyNote(List<string> picks, bool adding)
-    {
-        if (adding || picks.Count == 0) return null;
-        return ListMaking.CopyNote(picks.Count == 1 ? picks[0] : "these lists");
-    }
-
-    // MARK: Confirming
-
-    /// Ticked, and with something in it: a list of no questions can't be the goal.
-    private bool BecomesGoal => makeGoal && tally.Questions > 0;
-
-    /// The goal that goes if this is made and ticked as the goal: the new list is never the one the goal has.
-    private LocalProgress.GoalType? ReplacedGoal => mode is Mode.Combine && BecomesGoal ? app.Progress.Goal : null;
-
-    private string? Footnote => ReplacedGoal is { } goal ? GoalWords.Replacing(app.GoalName(goal), draft.Name) : CopyNote([.. picks.Select(p => p.Name)], IsAdding);
-
-    private bool NameIsTaken => app.IsListNameTaken(draft.Name);
-
-    private bool CanConfirm => IsAdding ? picks.Count != 0 && tally.Questions > 0 && !app.ProgressIsReadOnly : app.CanUseListName(draft.Name);
-
-    public void Cancel() => app.ListSheet = null;
-
-    public void Confirm()
-    {
-        if (!SheetKeys.Confirm(searchHasFocus, query, rowPicked) || !CanConfirm) return;
-        var chosen = picks.Select(p => p.Source).ToList();
-        var goalWas = app.Progress.Goal?.List;
-        switch (mode)
-        {
-            case Mode.AddTo add:
-                app.AddLists(chosen, add.Id);
-                app.ListSheet = null;
-                break;
-            default:
-                var made = chosen.Count == 0 ? app.CreateList(draft.Name) : app.CombineLists(chosen, draft.Name, makeGoal, date);
-                if (made is null) return;
-                app.ListSheet = null;
-                app.ShowMade(made, goalWas);
-                break;
-        }
-    }
 }
 
 // MARK: - Set a goal
@@ -1094,15 +720,6 @@ public sealed partial class ReservedSheetNote : UserControl
     }
 }
 
-public static class ListNameWords
-{
-    public const string Taken = "Another list has this name.";
-
-    /// The line above a sheet's name field. A space when the name is free, which keeps the line's height so the field doesn't move. An empty name needs no
-    /// note: the field's prompt says it.
-    public static string Note(bool isTaken) => isTaken ? Taken : " ";
-}
-
 public static class DeleteListWords
 {
     public static string Message(bool isGoal)
@@ -1110,14 +727,6 @@ public static class DeleteListWords
         const string stays = "The questions stay in Explore and your progress on them stays.";
         return isGoal ? "This list is your goal. Deleting it clears your goal. " + stays : stays;
     }
-}
-
-/// Return with words in a sheet's search box is part of searching: it can't make the list or the goal. Anywhere else in the sheet, an empty search box
-/// included, it confirms. Picking a row ends that search, so Return is then the main button, with the box still ready for the next search.
-public static class SheetKeys
-{
-    public static bool Confirm(bool searchHasFocus, string query, bool rowPicked) =>
-        !(searchHasFocus && !rowPicked && query.Trim().Length != 0);
 }
 
 /// One line of a sheet's list of lists: a heading and a row are the same height.
@@ -1172,6 +781,45 @@ internal static class Sheet
         var block = Ui.Text(text, 18, Palette.Label, FontWeights.Bold);
         block.CharacterSpacing = Font.Tracking(-0.3, 18);
         return block;
+    }
+
+    /// How wide a card sheet is (`ISheetView.IsCard`).
+    public const double CardWidth = 520;
+
+    public static TextBlock CardTitle(string text)
+    {
+        var block = Ui.Text(text, 19, Palette.Label, new Windows.UI.Text.FontWeight(650));
+        block.CharacterSpacing = Font.Tracking(-0.475, 19);
+        block.LineHeight = 25;
+        AutomationProperties.SetHeadingLevel(block, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
+        return block;
+    }
+
+    /// A card sheet's name, taller than its other fields: it is what the sheet is for.
+    public static (PromptedField Field, FieldChrome Chrome) NameField()
+    {
+        var field = new PromptedField("Name", "Name your list", well: false);
+        field.Box.FontFamily = Typefaces.Ui(14.5);
+        field.Box.FontSize = 14.5;
+        field.Box.FontWeight = Typefaces.Weight(FontWeights.Medium);
+        return (field, new FieldChrome(field, height: 40, onPage: true) { Margin = new Thickness(0, 14, 0, 0) });
+    }
+
+    /// The end of a card sheet: a quiet Cancel and the main button.
+    public static (StackPanel Row, OpenGrindButton Main) CardButtons(Action cancel, string title, Action confirm)
+    {
+        OpenGrindButton Make(string words, OpenGrindButton.Kind kind, Action action)
+        {
+            var button = new OpenGrindButton(OpenGrindButton.Words(words, kind, OpenGrindButton.Size.Large), kind, OpenGrindButton.Size.Large);
+            button.Click += (_, _) => action();
+            AutomationProperties.SetName(button, words);
+            return button;
+        }
+        var main = Make(title, OpenGrindButton.Kind.Primary, confirm);
+        var row = Ui.Row(8, Make("Cancel", OpenGrindButton.Kind.Ghost, cancel), main);
+        row.HorizontalAlignment = HorizontalAlignment.Right;
+        row.Margin = new Thickness(0, 18, 0, 0);
+        return (row, main);
     }
 
     /// A sunken box with a hairline: the sheets' lists.
@@ -1270,7 +918,8 @@ internal sealed class SheetSearch
     public TextBox Box => Field.Box;
     public FrameworkElement Root { get; }
 
-    public SheetSearch(string prompt)
+    /// `onCard`: in a card sheet, whose fields are a page's and not a form's.
+    public SheetSearch(string prompt, bool onCard = false)
     {
         Field = Sheet.Plain(new PromptedField(prompt, prompt, well: false));
         var glass = Ui.Image("magnifyingglass", 12.5, Palette.Label3);
@@ -1280,7 +929,31 @@ internal sealed class SheetSearch
         Grid.SetColumn(Field, 1);
         row.Children.Add(glass);
         row.Children.Add(Field);
-        Root = new FieldChrome(row, Height);
+        Root = onCard ? new FieldChrome(row, height: 34, onPage: true) : new FieldChrome(row, Height);
+    }
+}
+
+/// A `CheckLine` as the list sheets and Add to list have it: its words in the label's colour ticked or not, since each is a name to be read
+/// and not a choice already made, with what was searched for marked. A click leaves the keyboard where it was, so typing goes on.
+internal static class SheetCheck
+{
+    public static CheckLine Make(string title, bool isOn, Action toggle, string query = "", UIElement? trailing = null)
+    {
+        var line = new CheckLine(title, isOn, toggle, trailing) { AllowFocusOnInteraction = false };
+        if ((line.Content as Border)?.Child is not Grid row || row.Children.OfType<TextBlock>().FirstOrDefault() is not { } words) return line;
+        if (query.Length != 0) SheetMatch.Fill(words, title, query);
+        words.Help(title);
+        words.Foreground = Palette.Label;
+        // The line sets its own colour each time it is ticked.
+        var setting = false;
+        words.RegisterPropertyChangedCallback(TextBlock.ForegroundProperty, (_, _) =>
+        {
+            if (setting) return;
+            setting = true;
+            words.Foreground = Palette.Label;
+            setting = false;
+        });
+        return line;
     }
 }
 
