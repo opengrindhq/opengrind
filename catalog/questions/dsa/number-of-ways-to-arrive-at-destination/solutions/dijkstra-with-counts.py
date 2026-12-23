@@ -9,7 +9,8 @@ def count_paths(n: int, roads: list[list[int]]) -> int:
         adj[u].append((v, t))
         adj[v].append((u, t))
 
-    dist = [float("inf")] * n
+    INF = float("inf")
+    dist = [INF] * n
     ways = [0] * n
     dist[0] = 0
     ways[0] = 1
@@ -17,15 +18,16 @@ def count_paths(n: int, roads: list[list[int]]) -> int:
     while heap:
         d, u = heapq.heappop(heap)
         if d > dist[u]:
+            # Out of date: a quicker time for u was already handled.
             continue
         for v, t in adj[u]:
-            nd = d + t
-            if nd < dist[v]:
+            arrival = d + t
+            if arrival < dist[v]:
                 # A strictly quicker way replaces the old count.
-                dist[v] = nd
+                dist[v] = arrival
                 ways[v] = ways[u]
-                heapq.heappush(heap, (nd, v))
-            elif nd == dist[v]:
+                heapq.heappush(heap, (arrival, v))
+            elif arrival == dist[v]:
                 # An equally quick way adds to the count.
                 ways[v] = (ways[v] + ways[u]) % MOD
     return ways[n - 1]
