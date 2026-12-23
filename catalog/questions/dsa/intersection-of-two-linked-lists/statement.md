@@ -1,12 +1,16 @@
-Two singly linked lists may join. After the join point, both lists continue through the same nodes until they end. Before the join point, each list has nodes of its own.
+You get the heads of two singly linked lists, A and B. The lists may join: from some node on, both run through the very same nodes until the end. Before that, each list has only nodes of its own.
 
-Given the heads of the two lists, return the first node they share. Compare nodes by identity, not by value: two different nodes can hold the same number and still be separate nodes. If the two lists share no node, return nothing.
+Return the first node the two lists share. If they share no node, return nothing.
 
-Both lists must keep their links exactly as they were.
+<figure data-figure="question"></figure>
+
+Compare nodes, not values. Two different nodes can hold the same number, and they are still different nodes.
+
+Don't change either list.
 
 ## Constraints
 
-- Each list has between 1 and 3 * 10^4 nodes.
-- Each value is between 1 and 10^5.
-- The lists contain no loops.
+- Each list has between 1 and 30,000 nodes.
+- Each value is an integer between 1 and 100,000, and values may repeat.
+- Neither list contains a loop.
 - Try to use constant extra memory.
