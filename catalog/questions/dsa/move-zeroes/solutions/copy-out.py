@@ -1,3 +1,9 @@
 def move_zeroes(nums):
-    values = [value for value in nums if value != 0]
-    nums[:] = values + [0] * (len(nums) - len(values))
+    values = []
+    for read in range(len(nums)):
+        if nums[read] != 0:
+            values.append(nums[read])
+    while len(values) < len(nums):
+        values.append(0)
+    for i in range(len(nums)):
+        nums[i] = values[i]

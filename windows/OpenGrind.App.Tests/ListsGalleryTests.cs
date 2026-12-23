@@ -13,7 +13,10 @@ public class ListsGalleryTests
         HomeFile.Card pick = new("a", HomeFile.CardKind.Pick), mine = new("b", HomeFile.CardKind.Mine), goal = new("c", HomeFile.CardKind.Goal);
         Assert.Equal("One list for each of your rounds", ListsView.Line([pick]));
         Assert.Equal("Your lists first, then our picks for your rounds", ListsView.Line([mine, pick]));
-        Assert.Equal("Your goal first, then pinned lists, then lists you made", ListsView.Line([goal, mine, pick]));
+        Assert.Equal("Pinned lists first, then lists you made", ListsView.Line([mine]));
+        Assert.Equal("Your goal first, then our picks for your rounds", ListsView.Line([goal, pick]));
+        Assert.Equal("Your goal first, then your lists and our picks", ListsView.Line([goal, mine, pick]));
+        Assert.Equal("Your goal first, then pinned lists, then lists you made", ListsView.Line([goal, mine]));
         Assert.True(ListsView.CardColumns(719) == 2 && ListsView.CardColumns(720) == 3);
     }
 
