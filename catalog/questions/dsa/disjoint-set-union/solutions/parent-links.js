@@ -34,6 +34,8 @@ class DisjointSet {
   }
 
   find(u, v) {
-    return this.root(u) === this.root(v);
+    const ru = this.root(u);
+    const rv = this.root(v);
+    return ru === rv;
   }
 }

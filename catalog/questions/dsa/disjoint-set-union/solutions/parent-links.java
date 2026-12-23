@@ -40,7 +40,8 @@ class DisjointSet {
     }
 
     public boolean find(int u, int v) {
-        return root(u) == root(v);
+        int ru = root(u), rv = root(v);
+        return ru == rv;
     }
 
     private int root(int x) {
