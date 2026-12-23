@@ -6,7 +6,8 @@ using namespace std;
 class Solution {
 public:
     int minMultiplications(vector<int>& dims) {
-        return cost(dims, 0, (int)dims.size() - 2);
+        int least = cost(dims, 0, (int)dims.size() - 2);
+        return least;
     }
 
 private:

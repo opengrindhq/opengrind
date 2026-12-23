@@ -1,6 +1,7 @@
 class Solution {
     public int minMultiplications(int[] dims) {
-        return cost(dims, 0, dims.length - 2);
+        int least = cost(dims, 0, dims.length - 2);
+        return least;
     }
 
     // Cheapest way to multiply matrices i through j, counted from 0.

@@ -16,4 +16,5 @@ def min_multiplications(dims: list[int]) -> int:
             cheapest = min(cheapest, total)
         return cheapest
 
-    return cost(0, len(dims) - 2)
+    least = cost(0, len(dims) - 2)
+    return least

@@ -16,5 +16,6 @@ function minMultiplications(dims) {
     }
     return cheapest;
   }
-  return cost(0, dims.length - 2);
+  const least = cost(0, dims.length - 2);
+  return least;
 }
