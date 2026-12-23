@@ -1,11 +1,13 @@
-A farm stall sells a few products. Each row of `stall_items` is one product, with a unique `item_name` and an `item_code`. Neither column is ever NULL.
+A farm stall sells a few products and sometimes changes their prices. Find the average price each product sold for.
 
-Each row of `stall_prices` is one price period for one product: `item_code`, `valid_from`, `valid_to` and `unit_price`. The price applies on every day from `valid_from` to `valid_to`, and both of those days are included. The periods of one product never overlap. Every sale falls on a day covered by a period of its own product. No column in this table is NULL.
+- `stall_items` has one row for each product. Both `item_code` and `item_name` are unique.
+- `stall_prices` has one row for each price period of a product. `unit_price` holds on every day from `valid_from` to `valid_to`, both days included. A product's periods never overlap.
+- `stall_sales` has one row for each sale: the product, the day it was sold and how many `units`, at least 1. Every sale falls in a price period of its product.
 
-Each row of `stall_sales` is one sale: `item_code` is the product, `sold_on` is the day of the sale, and `units` is how many were sold, always at least 1. No column in this table is NULL. Dates in all tables are text in the form 'YYYY-MM-DD'. A product may have no sales at all.
+No column is ever NULL. Dates are text in the form 'YYYY-MM-DD'.
 
-For each product, its average selling price is the total revenue from its sales divided by the total units it sold. The revenue of one sale is its units times the unit price valid on the day of that sale. Round the average to two decimals. A product with no sales has an average of 0. Give every product in `stall_items`, including the ones with no sales.
+A product's average selling price is the money from all its sales, divided by the units it sold. The money from one sale is its `units` times the `unit_price` on the day of the sale. A product with no sales has an average of 0.
 
 ## Output
 
-Two columns: `item_name` and `average_price`. One row for each product in `stall_items`, in ascending order of `item_name`. Item names are unique, so this order is fixed.
+Two columns: `item_name` and `average_price`, rounded to two decimals. Give one row for each product in `stall_items`, in ascending order of `item_name`.

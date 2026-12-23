@@ -1,0 +1,332 @@
+format: 1
+tables:
+  dataset: new-price-and-unsold
+  queries:
+    items: SELECT item_code, item_name FROM stall_items ORDER BY item_name
+    prices: |
+      SELECT item_code, valid_from, valid_to, printf('%.2f', unit_price)
+      FROM stall_prices ORDER BY item_code, valid_from
+    sales: SELECT sale_id, item_code, sold_on, units FROM stall_sales ORDER BY sale_id
+    plain_join: |
+      SELECT i.item_name, COALESCE(s.sale_id, 'no row'), COALESCE(s.units, 'no row')
+      FROM stall_items i LEFT JOIN stall_sales s ON s.item_code = i.item_code
+      ORDER BY i.item_name, s.sale_id
+    left_join: |
+      SELECT i.item_name, s.sale_id, s.units
+      FROM stall_items i LEFT JOIN stall_sales s ON s.item_code = i.item_code
+      ORDER BY i.item_name, s.sale_id
+    paired: |
+      SELECT i.item_code, s.sold_on, p.valid_from, p.valid_to,
+             CASE WHEN p.unit_price IS NOT NULL THEN printf('%.2f', p.unit_price) END
+      FROM stall_items i
+      LEFT JOIN stall_sales s ON s.item_code = i.item_code
+      LEFT JOIN stall_prices p ON p.item_code = s.item_code
+      ORDER BY i.item_name, s.sale_id, p.valid_from
+    priced: |
+      SELECT i.item_name, s.sale_id, s.sold_on, s.units,
+             CASE WHEN p.unit_price IS NOT NULL THEN printf('%.2f', p.unit_price) END
+      FROM stall_items i
+      LEFT JOIN stall_sales s ON s.item_code = i.item_code
+      LEFT JOIN stall_prices p ON p.item_code = s.item_code AND s.sold_on >= p.valid_from AND s.sold_on <= p.valid_to
+      ORDER BY i.item_name, s.sale_id
+    filtered: |
+      WITH kept AS (
+        SELECT i.item_name, s.sale_id, s.sold_on, p.unit_price
+        FROM stall_items i
+        LEFT JOIN stall_sales s ON s.item_code = i.item_code
+        LEFT JOIN stall_prices p ON p.item_code = s.item_code
+        WHERE s.sold_on >= p.valid_from AND s.sold_on <= p.valid_to
+      )
+      SELECT i.item_name, COALESCE(k.sale_id, 'no row'), COALESCE(k.sold_on, 'no row'),
+             CASE WHEN k.sale_id IS NULL THEN 'no row' ELSE printf('%.2f', k.unit_price) END
+      FROM stall_items i LEFT JOIN kept k ON k.item_name = i.item_name
+      ORDER BY i.item_name, k.sale_id
+    strict: |
+      SELECT s.sale_id, s.sold_on, s.units,
+             (SELECT printf('%.2f', p.unit_price) FROM stall_prices p
+              WHERE p.item_code = s.item_code AND s.sold_on > p.valid_from AND s.sold_on < p.valid_to),
+             (SELECT printf('%.2f', p.unit_price) FROM stall_prices p
+              WHERE p.item_code = s.item_code AND s.sold_on >= p.valid_from AND s.sold_on <= p.valid_to)
+      FROM stall_sales s WHERE s.item_code = 'CHE' ORDER BY s.sale_id
+    strict_average: |
+      WITH tested AS (
+        SELECT 1 AS n, '> and <' AS test, s.units, p.unit_price
+        FROM stall_sales s LEFT JOIN stall_prices p
+          ON p.item_code = s.item_code AND s.sold_on > p.valid_from AND s.sold_on < p.valid_to
+        WHERE s.item_code = 'CHE'
+        UNION ALL
+        SELECT 2, '>= and <=', s.units, p.unit_price
+        FROM stall_sales s LEFT JOIN stall_prices p
+          ON p.item_code = s.item_code AND s.sold_on >= p.valid_from AND s.sold_on <= p.valid_to
+        WHERE s.item_code = 'CHE'
+      )
+      SELECT test, printf('%.2f', SUM(units * unit_price)), SUM(units), printf('%.2f', SUM(units * unit_price) / SUM(units))
+      FROM tested GROUP BY n, test ORDER BY n
+    per_sale: |
+      SELECT s.sale_id, s.units, printf('%.2f', p.unit_price)
+      FROM stall_sales s JOIN stall_prices p
+        ON p.item_code = s.item_code AND s.sold_on >= p.valid_from AND s.sold_on <= p.valid_to
+      WHERE s.item_code = 'CHE' ORDER BY s.sale_id
+    per_unit: |
+      WITH RECURSIVE sold(sale_id, unit, units, unit_price) AS (
+        SELECT s.sale_id, 1, s.units, p.unit_price
+        FROM stall_sales s JOIN stall_prices p
+          ON p.item_code = s.item_code AND s.sold_on >= p.valid_from AND s.sold_on <= p.valid_to
+        WHERE s.item_code = 'CHE'
+        UNION ALL
+        SELECT sale_id, unit + 1, units, unit_price FROM sold WHERE unit < units
+      )
+      SELECT sale_id, unit, printf('%.2f', unit_price) FROM sold ORDER BY sale_id, unit
+    two_ways: |
+      WITH cheese AS (
+        SELECT s.units, p.unit_price
+        FROM stall_sales s JOIN stall_prices p
+          ON p.item_code = s.item_code AND s.sold_on >= p.valid_from AND s.sold_on <= p.valid_to
+        WHERE s.item_code = 'CHE'
+      )
+      SELECT 'one price a sale', printf('%.2f', SUM(unit_price)), COUNT(*), printf('%.2f', AVG(unit_price)) FROM cheese
+      UNION ALL
+      SELECT 'one price a unit', printf('%.2f', SUM(units * unit_price)), SUM(units), printf('%.2f', SUM(units * unit_price) / SUM(units)) FROM cheese
+      ORDER BY 3
+    money: |
+      SELECT i.item_name, s.units, CASE WHEN p.unit_price IS NOT NULL THEN printf('%.2f', p.unit_price) END,
+             CASE WHEN p.unit_price IS NOT NULL THEN printf('%.2f', s.units * p.unit_price) END
+      FROM stall_items i
+      LEFT JOIN stall_sales s ON s.item_code = i.item_code
+      LEFT JOIN stall_prices p ON p.item_code = s.item_code AND s.sold_on >= p.valid_from AND s.sold_on <= p.valid_to
+      ORDER BY i.item_name, s.sale_id
+    sums: |
+      SELECT i.item_name,
+             CASE WHEN SUM(s.units) IS NOT NULL THEN printf('%.2f', SUM(s.units * p.unit_price)) END,
+             SUM(s.units),
+             CASE WHEN SUM(s.units) IS NOT NULL THEN printf('%.4f', SUM(s.units * p.unit_price) / SUM(s.units)) END
+      FROM stall_items i
+      LEFT JOIN stall_sales s ON s.item_code = i.item_code
+      LEFT JOIN stall_prices p ON p.item_code = s.item_code AND s.sold_on >= p.valid_from AND s.sold_on <= p.valid_to
+      GROUP BY i.item_code, i.item_name ORDER BY i.item_name
+    answer: |
+      SELECT i.item_name AS item_name,
+             ROUND(COALESCE(SUM(s.units * p.unit_price) / SUM(s.units), 0), 2) AS average_price
+      FROM stall_items i
+      LEFT JOIN stall_sales s ON s.item_code = i.item_code
+      LEFT JOIN stall_prices p ON p.item_code = s.item_code AND s.sold_on >= p.valid_from AND s.sold_on <= p.valid_to
+      GROUP BY i.item_code, i.item_name ORDER BY i.item_name
+  answer: answer
+figures:
+  - id: stall
+    title: What was sold, and at which price
+    look: sketch
+    say:
+      stages:
+        products: "We want one row for each product: its average selling price, which is the money it took divided by the units it sold."
+        sold: "Each sale says what was sold, when, and how many units, but not the price. {{given.items[1][1]}} ({{given.items[1][0]}}) has no sale at all, so its average must show as 0."
+        periods: "Prices are kept by period, and both end days count. {{given.items[0][1]}} ({{given.prices[0][0]}}) went from {{given.prices[0][3]}} to {{given.prices[1][3]}} on {{given.prices[1][1]}}, so its two sales were at different prices."
+    figures:
+      - id: products
+        form: grid
+        title: stall_items
+        reveal: [{id: products, role: setup, label: the products}]
+        grid:
+          style: table
+          columns: [item_code, item_name]
+          from: {each: "{{given.items}}", pick: ["[0]", "[1]"]}
+      - id: sold
+        form: grid
+        title: stall_sales
+        reveal: [{id: sold, role: setup, label: "the sales, with a day and a number of units"}]
+        grid:
+          style: table
+          columns: [sale_id, item_code, sold_on, units]
+          from: {each: "{{given.sales}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: periods
+        form: grid
+        title: stall_prices
+        reveal: [{id: periods, role: setup, label: "the price periods"}]
+        grid:
+          style: table
+          columns: [item_code, valid_from, valid_to, unit_price]
+          from: {each: "{{given.prices}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[products, sold], [periods]]
+    marks:
+      - {id: unsold, kind: highlight, at: ["products:1/*"], tone: muted, reveal: sold}
+      - {id: change, kind: highlight, at: ["periods:0/*", "periods:1/*"], tone: accent, reveal: periods}
+
+  - id: every-product
+    title: Attach the sales to every product
+    look: sketch
+    say:
+      stages:
+        plain: "First, attach each product to its sales by item_code. A plain join keeps only products that match a sale, so {{given.items[1][1]}} is not in its result."
+        outer: "A left join keeps every row of stall_items. {{given.items[1][1]}} stays, with NULL where a sale would be."
+    figures:
+      - id: plain
+        form: grid
+        title: "Plain join: the red row is lost"
+        reveal: [{id: plain, role: setup, label: "a plain join: the unsold product has no row"}]
+        grid:
+          style: table
+          columns: [item_name, sale_id, units]
+          from: {each: "{{given.plain_join}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: outer
+        form: grid
+        title: Left join
+        reveal: [{id: outer, role: answer, label: "a left join: the unsold product stays"}]
+        grid:
+          style: table
+          columns: [item_name, sale_id, units]
+          from: {each: "{{given.left_join}}", pick: ["[0]", "[1]", "[2]"]}
+    rows: [[plain, outer]]
+    marks:
+      - {id: lost, kind: highlight, at: ["plain:2/*"], tone: bad, reveal: plain}
+      - {id: stays, kind: highlight, at: ["outer:2/*"], tone: good, reveal: outer}
+
+  - id: which-price
+    title: Find the one price for each sale
+    look: sketch
+    say:
+      stages:
+        candidates: "Next, left join the prices, by the sale's item_code alone. Each {{given.items[0][0]}} sale gets two prices, the old and the new. {{given.items[1][1]}} has no sale to look up a price for, so its {{given.prices[2][3]}} isn't attached and the price is NULL."
+        priced: "So the join also tests the day: sold_on must lie from valid_from to valid_to. The red rows no longer match: the sale on {{given.sales[0][2]}} came before {{given.prices[1][3]}} began, the one on {{given.sales[1][2]}} after {{given.prices[0][3]}} ended. Each sale keeps one price."
+        filtered: "The day test must be part of the left join's match, in ON. In WHERE it runs after the joins, where {{given.items[1][1]}}'s sold_on is NULL. NULL lies in no period, so {{given.items[1][1]}} would be dropped."
+    figures:
+      - id: candidates
+        form: grid
+        title: Prices matched by item_code alone
+        reveal: [{id: candidates, role: setup, label: "each sale beside every price of its product"}]
+        grid:
+          style: table
+          columns: [item_code, sold_on, valid_from, valid_to, unit_price]
+          from: {each: "{{given.paired}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"]}
+      - id: priced
+        form: grid
+        title: Matched by item_code and day, in ON
+        reveal: [{id: priced, role: answer, label: "the day tested in the join: one price for each sale, and the unsold product kept"}]
+        grid:
+          style: table
+          columns: [item_name, sale_id, sold_on, units, unit_price]
+          from: {each: "{{given.priced}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"]}
+      - id: filtered
+        form: grid
+        title: "Day tested in WHERE: the red row is lost"
+        reveal: [{id: filtered, role: answer, label: "the day tested after the joins: the unsold product is lost"}]
+        grid:
+          style: table
+          columns: [item_name, sale_id, sold_on, unit_price]
+          from: {each: "{{given.filtered}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[candidates], [priced], [filtered]]
+    marks:
+      - {id: no-sale-yet, kind: highlight, at: ["candidates:4/*"], tone: muted, reveal: candidates}
+      - {id: wrong-price, kind: highlight, at: ["candidates:1/*", "candidates:2/*"], tone: bad, reveal: priced}
+      - {id: right-price, kind: highlight, at: ["candidates:0/*", "candidates:3/*", "candidates:5/*"], tone: good, reveal: priced}
+      - {id: no-sale, kind: highlight, at: ["priced:2/*"], tone: muted, reveal: priced}
+      - {id: filtered-out, kind: highlight, at: ["filtered:2/*"], tone: bad, reveal: filtered}
+
+  - id: period-ends
+    title: A sale on the last day of a period
+    look: sketch
+    say:
+      stages:
+        signs: "Sale {{given.sales[0][0]}} was on {{given.sales[0][2]}}, the last day of the {{given.prices[0][3]}} price. With > and < that day is outside every period, so the left join gives the sale a NULL price."
+        effect: "Its units times NULL is NULL, and SUM skips NULL. Its unit still counts but its money doesn't, so the average falls to {{given.strict_average[0][3]}}. With >= and <= the sale finds its {{given.prices[0][3]}}."
+    figures:
+      - id: signs
+        form: grid
+        title: Goat cheese, priced with each pair of signs
+        reveal: [{id: signs, role: setup, label: "the price each sale finds, with the end days left out and with them counted"}]
+        grid:
+          style: table
+          columns: [sale_id, sold_on, units, "price with > <", "price with >= <="]
+          from: {each: "{{given.strict}}", pick: ["[0]", "[1]", "[2]", "[3]", "[4]"]}
+      - id: effect
+        form: grid
+        title: What each gives
+        reveal: [{id: effect, role: answer, label: "the money, the units and the average with each"}]
+        grid:
+          style: table
+          columns: [signs, money, units, "money / units"]
+          from: {each: "{{given.strict_average}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[signs], [effect]]
+    marks:
+      - {id: no-price, kind: highlight, at: ["signs:0/3"], tone: bad, reveal: signs}
+      - {id: has-price, kind: highlight, at: ["signs:0/4"], tone: good, reveal: signs}
+      - {id: too-low, kind: highlight, at: ["effect:0/*"], tone: bad, reveal: effect}
+      - {id: right-ends, kind: highlight, at: ["effect:1/*"], tone: good, reveal: effect}
+
+  - id: count-units
+    title: One price for each sale, or for each unit
+    look: sketch
+    say:
+      stages:
+        per-sale: "Now the average, for {{given.items[0][1]}}. AVG(unit_price) takes one price from each sale, though sale {{given.sales[1][0]}} sold {{given.sales[1][3]}} units and sale {{given.sales[0][0]}} only {{given.sales[0][3]}}."
+        per-unit: "Here is one row for each unit sold. Sale {{given.sales[1][0]}} now counts {{given.sales[1][3]}} times, because {{given.sales[1][3]}} units went at {{given.prices[1][3]}}."
+        compare: "One price a sale gives {{given.two_ways[0][3]}}, too low, because the {{given.sales[1][3]}} units at {{given.prices[1][3]}} count as one. One price a unit adds up to all the money taken, and dividing by all the units gives {{given.two_ways[1][3]}}."
+    figures:
+      - id: per-sale
+        form: grid
+        title: Each sale
+        reveal: [{id: per-sale, role: setup, label: "one row for each sale"}]
+        grid:
+          style: table
+          columns: [sale_id, units, unit_price]
+          from: {each: "{{given.per_sale}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: per-unit
+        form: grid
+        title: Each unit sold
+        reveal: [{id: per-unit, role: answer, label: "one row for each unit sold"}]
+        grid:
+          style: table
+          columns: [sale_id, unit, unit_price]
+          from: {each: "{{given.per_unit}}", pick: ["[0]", "[1]", "[2]"]}
+      - id: compare
+        form: grid
+        title: The two averages
+        reveal: [{id: compare, role: answer, label: "the average of each"}]
+        grid:
+          style: table
+          columns: [counted, prices added, divided by, average]
+          from: {each: "{{given.two_ways}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+    rows: [[per-sale, per-unit], [compare]]
+    marks:
+      - {id: twice, kind: highlight, at: ["per-sale:1/*", "per-unit:1/*", "per-unit:2/*"], tone: accent, reveal: per-unit}
+      - {id: by-sale, kind: highlight, at: ["compare:0/*"], tone: bad, reveal: compare}
+      - {id: by-unit, kind: highlight, at: ["compare:1/*"], tone: good, reveal: compare}
+
+  - id: one-row-each
+    title: Add up, divide, and fill the gap
+    look: sketch
+    say:
+      stages:
+        money: "Units times unit_price is the money one sale took. It counts the price once for each unit, with no extra rows."
+        sums: "GROUP BY puts each product's rows together, and SUM adds up their money and their units. {{given.items[0][1]}} took {{given.sums[0][1]}} for {{given.sums[0][2]}} units; {{given.items[1][1]}} has nothing to add, so its sums and its division are NULL."
+        filled: "COALESCE turns that NULL into 0, as the question asks, and ROUND turns {{given.sums[0][3]}} into {{given.answer[0][1]}}. Every product has its one row, in item_name order."
+    figures:
+      - id: money
+        form: grid
+        title: Money for each sale
+        reveal: [{id: money, role: setup, label: "each sale with the money it took"}]
+        grid:
+          style: table
+          columns: [item_name, units, unit_price, money]
+          tones: [{is: Goat cheese, tone: c1}, {is: Plum jam, tone: c2}, {is: Rye bread, tone: c3}]
+          from: {each: "{{given.money}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: sums
+        form: grid
+        title: One row for each product
+        reveal: [{id: sums, role: answer, label: "the money and the units added up, and divided"}]
+        grid:
+          style: table
+          columns: [item_name, money, units, "money / units"]
+          tones: [{is: Goat cheese, tone: c1}, {is: Plum jam, tone: c2}, {is: Rye bread, tone: c3}, {is: "NULL", tone: bad}]
+          from: {each: "{{given.sums}}", pick: ["[0]", "[1]", "[2]", "[3]"]}
+      - id: filled
+        form: grid
+        title: The answer
+        reveal: [{id: filled, role: answer, label: "the average for every product"}]
+        grid:
+          style: table
+          columns: [item_name, average_price]
+          tones: [{is: Goat cheese, tone: c1}, {is: Plum jam, tone: c2}, {is: Rye bread, tone: c3}]
+          from: {each: "{{given.answer}}", pick: ["[0]", "[1]"]}
+    rows: [[money], [sums], [filled]]
+    marks:
+      - {id: zero, kind: highlight, at: ["filled:1/1"], tone: good, reveal: filled}
